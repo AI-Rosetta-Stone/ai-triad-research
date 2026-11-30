@@ -1,3 +1,40 @@
 .anonymous-banner-icon {
   flex-shrink: 0;
 }
+
+/* t/844: the links are one group pushed right; the message takes the rest and wraps. */
+.anonymous-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.anonymous-banner-actions {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.anonymous-banner-actions .anonymous-banner-link {
+  margin-left: 0;
+}
+
+/* t/844 (Design t/844#3): at <=767px the message takes the full width and the two links sit on a
+   row below it, so the message never squeezes into a one-word-per-line column. */
+@media (max-width: 767px) {
+  .anonymous-banner {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 4px;
+  }
+
+  .anonymous-banner-text {
+    flex-basis: calc(100% - 24px);
+  }
+
+  .anonymous-banner-actions {
+    /* 24px = the icon (16) plus the gap (8), so the links line up under the message. */
+    flex-basis: calc(100% - 24px);
+    margin-left: 24px;
+  }
+}
