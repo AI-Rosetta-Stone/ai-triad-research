@@ -92,6 +92,7 @@ jobs:
   build-ps-module:
     needs: [test, resolve-version]
     runs-on: ubuntu-latest
+    environment: release  # t/908 (t/853): secrets resolve from the main-only 'release' environment
     env:
       RELEASE_VERSION: ${{ needs.resolve-version.outputs.version }}
     steps:
