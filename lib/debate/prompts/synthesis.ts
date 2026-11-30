@@ -416,7 +416,7 @@ Rate the claim on the VERDICT axis — the polarity of the *core* claim. Pick ex
 - "unverifiable" — the claim can be neither confirmed nor denied with available evidence (web search found nothing relevant), or the evidence confirms only the general direction and nothing checks the claim's specific figure, date or named source. This is absence of evidence, not counter-evidence. When the direction is confirmed, say so in "finding_points" (e.g. "Growth in deployed agents is documented; the one-billion figure is unchecked.").
 
 SPECIFICS (for the rules above and below):
-- A SPECIFIC is any number, percentage, count, year or date, a quantifier with a definite numeric meaning ("doubled", "tripled", "half", "a majority"), or a source named as the one that said it (a firm such as IDC, a court, a statute, a study).
+- A SPECIFIC is any number, percentage, count, year or date, a quantifier with a definite numeric meaning ("doubled", "tripled", "half", "a majority"), or a source named as the one that said it (a firm such as IDC, a court, a statute, a named study).
 - NOT specifics: vague quantifiers ("significantly", "many", "a lot", "rapidly", "growing"). A claim with no specific is judged on its direction alone and can be "supported".
 - Threshold claims ("exceed one billion", "more than half"): "supported" needs a source whose figure is on the claimed side of the threshold, not merely "large" or "growing".
 - A specific contradicted by a source while the direction holds: "partially_accurate" with a discrepancy. A contradiction that reaches the central assertion: "false".
