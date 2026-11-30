@@ -233,13 +233,18 @@ function countOccurrences(s: string, needle: string): number {
 
 // ── t/864: a body that also holds characters cp437 cannot encode ──────────
 
-// cp437 bytes whose character is a symbol (Greek letters, maths signs) that the t/652 repair or the PDF itself may
-// hold. In the cp1252 arm these stay as they are: they cannot be told from the damaged form of a rare accented
-// letter. 0xE9 (Θ, the damaged é) is the one byte of that range that is inverted. Mirrors the PowerShell keep-list.
-const CP1252_ARM_KEEP_BYTES: ReadonlySet<number> = new Set([
-  0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xEA, 0xEB, 0xEC, 0xEE, 0xEF,
-  0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF7, 0xF8, 0xFB,
+// cp437 bytes E0 to FB also draw Greek letters and maths signs, which a document can hold for real. In the cp1252 arm
+// (CL's ruling on t/864, p/70#210): the infinity, identical-to and almost-equal signs always stay; the bytes in
+// BESIDE_LETTERS (and the black square, FE) are inverted only with an ASCII letter on both sides in the stretch,
+// since that is the damaged form of an accented letter inside a word, and stay otherwise. Mirrors the PowerShell lists.
+const CP1252_ARM_ALWAYS_KEEP: ReadonlySet<number> = new Set([0xEC, 0xF0, 0xF7]);
+const CP1252_ARM_BESIDE_LETTERS: ReadonlySet<number> = new Set([
+  0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xEA, 0xEB, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF8, 0xFB, 0xFE,
 ]);
+// cp1252 leaves these bytes undefined; cp437 draws them as ü ì Å É ¥. A stretch keeps the character.
+const CP1252_UNDEFINED_BYTES: ReadonlySet<number> = new Set([0x81, 0x8D, 0x8F, 0x90, 0x9D]);
+
+const isAsciiLetter = (ch: string | undefined): boolean => ch !== undefined && /^[A-Za-z]$/.test(ch);
 
 /** Inverts one cp437-encodable stretch with a variant that is already decided. */
 function invertCp437Run(run: string, variant: Exclude<MojibakedVariant, 'none'>): string {
@@ -249,8 +254,14 @@ function invertCp437Run(run: string, variant: Exclude<MojibakedVariant, 'none'>)
   const out: string[] = [];
   for (let i = 0; i < run.length; i++) {
     const b = bytes[i];
-    const cp = b < 0x80 || CP1252_ARM_KEEP_BYTES.has(b) ? null : cp1252ByteToCodePoint(b);
-    out.push(cp === null ? run[i] : String.fromCodePoint(cp)); // an undefined cp1252 byte keeps its own character
+    const ch = run[i];
+    const keep =
+      b < 0x80 ||
+      CP1252_ARM_ALWAYS_KEEP.has(b) ||
+      (CP1252_ARM_BESIDE_LETTERS.has(b) && !(isAsciiLetter(run[i - 1]) && isAsciiLetter(run[i + 1]))) ||
+      CP1252_UNDEFINED_BYTES.has(b);
+    const cp = keep ? null : cp1252ByteToCodePoint(b);
+    out.push(cp === null ? ch : String.fromCodePoint(cp));
   }
   return out.join('');
 }
@@ -259,7 +270,8 @@ function invertCp437Run(run: string, variant: Exclude<MojibakedVariant, 'none'>)
  * The repair for a body that holds characters cp437 cannot encode as well as the damage. The body is split into
  * maximal stretches of cp437-encodable code units and the other code units. The variant is decided on the
  * stretches joined together, by the same gate as a clean body, and only on a clear signature: three or more
- * in-word damaged apostrophes (letter, U+00C6, letter) or three or more U+0393 U+00C7 pairs. Each encodable
+ * in-word damaged apostrophes (letter, U+00C6, letter), three or more U+0393 U+00C7 pairs, or three or more
+ * space U+00F9 space (a damaged em dash; threshold stipulated, CL p/70#210). Each encodable
  * stretch is then inverted by itself; the other characters are copied unchanged. Returns null when nothing is
  * to be repaired. Mirrors Repair-SnapshotMojibakeMixed in the PowerShell counterpart (t/864).
  */
@@ -280,7 +292,9 @@ function repairMixedBody(body: string): SnapshotRepairResult | null {
 
   const projection = runs.filter(r => r.enc).map(r => r.text).join('');
   const apostrophes = (projection.match(/[A-Za-z]\u00C6[A-Za-z]/g) ?? []).length;
-  if (apostrophes < 3 && countOccurrences(projection, B_LEAD) < 3) return null;
+  // A damaged em dash (space, U+00F9, space) is a third signature: a real u-grave is attached to a word.
+  const emDashes = countOccurrences(projection, ' ù ');
+  if (apostrophes < 3 && countOccurrences(projection, B_LEAD) < 3 && emDashes < 3) return null;
 
   const probe = repairBody(projection);
   if (probe.variant === 'none') return null;
