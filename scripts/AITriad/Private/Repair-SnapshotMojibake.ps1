@@ -215,7 +215,11 @@ function Repair-SnapshotMojibakeMixed {
     $lead = [string][char]0x0393 + [char]0x00C7
     $apostrophes = [regex]::Matches($projection, '[A-Za-z]' + $ae + '[A-Za-z]').Count
     $leads = [regex]::Matches($projection, [regex]::Escape($lead)).Count
-    if ($apostrophes -lt 3 -and $leads -lt 3) { return $null }
+    # CL p/70#210 (c): a damaged em dash is a third signature. A space, U+00F9 and a space is the em dash of
+    # cp1252 read as cp437; Italian and French attach a real u-grave to a word, so it is essentially never a real
+    # character between two spaces (2,537 of them in 168 snapshots).
+    $emDashes = [regex]::Matches($projection, ' ' + [char]0x00F9 + ' ').Count
+    if ($apostrophes -lt 3 -and $leads -lt 3 -and $emDashes -lt 3) { return $null }
 
     # A first rule line of our own keeps a '---' inside the text from being read as the wrapper's end.
     $probe = Repair-SnapshotMojibake -Text ("x`n---`n" + $projection)

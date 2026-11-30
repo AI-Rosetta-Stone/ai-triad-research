@@ -155,6 +155,27 @@
       "input": "Let X = \u03b1A + eX, then \u03c3G, with A \u2261 B \u2248 C and \u221e, Let\u2261x. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
       "expected_variant": "cp1252-as-cp437",
       "expected_text": "Let X = \u03b1A + eX, then \u03c3G, with A \u2261 B \u2248 C and \u221e, Let\u2261x. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "mixed-emdash-signature",
+      "description": "t/864 (CL p/70#210 c): a body with a real check mark and no damaged apostrophe, whose only damage is the em dash read as u-grave between two spaces (three or more), is repaired; an excerpt shape from closing-trust-gap-case-independent-certification-2026",
+      "input": "The two cases can be drawn between them \u00f9 and addressing this distinction \u00f9 is what the survey does \u00f9 not more. See the table \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "The two cases can be drawn between them \u2014 and addressing this distinction \u2014 is what the survey does \u2014 not more. See the table \u2713."
+    },
+    {
+      "id": "nm-mixed-emdash-below-signature",
+      "description": "t/864 near miss: two u-grave between spaces and a real check mark is under the signature, so nothing is repaired",
+      "input": "One \u00f9 two \u00f9 three \u2713.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "nm-mixed-real-u-grave-attached",
+      "description": "t/864 near miss: a real u-grave attached to a word (Italian, French) is not the em dash signature, however many there are",
+      "input": "Citt\u00e0 e perch\u00e9: pi\u00f9, gi\u00f9, o\u00f9, l\u00f9, t\u00f9 \u2713.",
+      "expected_variant": "none",
+      "expected_text": null
     }
   ]
 }
