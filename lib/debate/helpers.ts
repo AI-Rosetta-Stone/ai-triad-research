@@ -384,6 +384,11 @@ export interface TranscriptCompressionOpts {
   statementLabels?: boolean;
 }
 
+/** `[S<n>] ` for an entry when statement labels are on (t/847), else ''. */
+function statementPrefix(transcript: TranscriptEntry[], e: TranscriptEntry, opts?: TranscriptCompressionOpts): string {
+  return opts?.statementLabels ? `[S${transcript.indexOf(e) + 1}] ` : '';
+}
+
 /** Format recent transcript entries for inclusion in prompts.
  *  When context summaries exist, prepends the latest summary for compressed history.
  *  After ~round 10 (30 non-system entries), automatically reduces the verbatim window
@@ -437,7 +442,7 @@ export function formatRecentTranscript(
       : POVER_INFO[e.speaker as Exclude<SpeakerId, 'user'>]?.label || e.speaker;
     const typeTag = e.type === 'question' ? ' [question]' : e.type === 'opening' ? ' [opening]' : '';
     const contentStr = typeof e.content === 'string' ? e.content : JSON.stringify(e.content);
-    const stmt = compressionOpts?.statementLabels ? `[S${transcript.indexOf(e) + 1}] ` : '';
+    const stmt = statementPrefix(transcript, e, compressionOpts);
     let entryText = `${stmt}${label}${typeTag}: ${contentStr}`;
 
     // Surface key_assumptions as potential attack vectors for opponents

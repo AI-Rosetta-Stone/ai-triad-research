@@ -172,6 +172,19 @@ function parsePhaseResponse(
   }
 }
 
+/** Phase 1's transcript: statement-labelled from the entries when given (t/847), else `transcript` as passed. */
+function extractTranscriptOf(input: SynthesisInput): { labelled: boolean; text: string } {
+  const entries = input.transcriptEntries ?? [];
+  if (entries.length === 0) return { labelled: false, text: input.transcript };
+  return { labelled: true, text: formatRecentTranscript(entries, SYNTHESIS_TRANSCRIPT_WINDOW, input.contextSummaries, { statementLabels: true }) };
+}
+
+/** Validate each position's `entry_id` against the entries (t/847); a no-op when Phase 1 saw no labels. */
+function linkStatementsWhenLabelled(data: Record<string, unknown>, input: SynthesisInput, warn?: SynthesisWarnFn): void {
+  const entries = input.transcriptEntries ?? [];
+  if (entries.length > 0) linkPositionsToStatements(data.areas_of_disagreement, entries, warn);
+}
+
 /**
  * Run the 3-phase synthesis pipeline: Extract → Map → Evaluate.
  * Pure orchestration — no DebateEngine coupling.
@@ -211,10 +224,7 @@ export async function runSynthesisPhases(
 
   // Phase 1: Extract core synthesis
   // t/847: with the entries, Phase 1 sees statement labels and names the statement behind each position.
-  const labelled = (input.transcriptEntries?.length ?? 0) > 0;
-  const extractTranscript = labelled
-    ? formatRecentTranscript(input.transcriptEntries!, SYNTHESIS_TRANSCRIPT_WINDOW, input.contextSummaries, { statementLabels: true })
-    : input.transcript;
+  const { labelled, text: extractTranscript } = extractTranscriptOf(input);
   checkAborted?.();
   onProgress?.(1, 'Phase 1/3: Extracting agreements and disagreements');
   const extractRaw = await synthGenerate(
@@ -230,7 +240,7 @@ export async function runSynthesisPhases(
   // t/808: ids on the disagreements (so Phase 3 can name them) and themes split off the questions.
   assignDisagreementIds(data.areas_of_disagreement);
   splitUnresolvedQuestions(data);
-  if (labelled) linkPositionsToStatements(data.areas_of_disagreement, input.transcriptEntries!, warn);
+  linkStatementsWhenLabelled(data, input, warn);
   noteRecoveredPhase(degradedPhases, extractData, 'extract');
 
   if (maxPhase === 1) {
