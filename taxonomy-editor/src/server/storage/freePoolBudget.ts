@@ -75,6 +75,14 @@ export interface FreePoolBudget {
    *  no-op-on-unknown-id contract as `commit`. */
   release(reservationId: string): Promise<void>;
 
+  /** t/863: end a reservation now, with the outcome the TTL sweep would give it later. A keyed reservation
+   *  (`reserveForKey`) that has drawn calls or tokens is committed at the drawn amount (the spend stays counted, the
+   *  unused remainder of the hold is freed); one that drew nothing, and any legacy `reserve()` entry, is deleted.
+   *  Use this, not `release`, at the end of a run that drew down: `release` deletes the record and so erases drawn
+   *  spend. Idempotent, a no-op for an unknown or already-committed id, and never throws (a failure is recorded and
+   *  the reservation expires on its own TTL, as before). */
+  settleKey(reservationId: string): Promise<void>;
+
   /** Current usage against today's caps.
    *
    *  **When the store is unreachable, this throws** (an `ActionableError`),
@@ -612,6 +620,32 @@ export class BlobFreePoolBudget implements FreePoolBudget {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'free-pool-budget', level: 'warn',
         message: `release failed — reservation left staged, will expire on its own TTL: ${reservationId}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+    }
+  }
+
+  async settleKey(reservationId: string): Promise<void> {
+    const day = this.dayOf(reservationId);
+    try {
+      await this.rmw<void>(day, (doc) => {
+        const r = doc.reservations[reservationId];
+        if (!r || r.committed) return undefined; // unknown or already settled: no-op
+        if (r.reservedCalls !== undefined && (r.calls > 0 || r.tokens > 0)) {
+          // Same as sweepExpired's early outcome: keep what was drawn, drop the unused hold.
+          r.committed = true;
+          r.expiresAt = null;
+          delete r.reservedCalls;
+          delete r.reservedTokens;
+        } else {
+          delete doc.reservations[reservationId];
+        }
+        return { result: undefined };
+      });
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'free-pool-budget', level: 'warn',
+        message: `settleKey failed — reservation left staged, will expire on its own TTL: ${reservationId}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
     }

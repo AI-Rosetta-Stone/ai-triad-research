@@ -149,6 +149,51 @@ describe('BlobFreePoolBudget (Azurite)', () => {
     await expect(budget.release('2020-01-01:00000000-0000-0000-0000-000000000000')).resolves.toBeUndefined();
   });
 
+  describe('t/863 settleKey', () => {
+    it('a keyed reservation that drew usage keeps the drawn calls and tokens and frees the rest of the hold', async () => {
+      const budget = makeBudget(prefix, { callsCap: 100, tokensCap: 500_000 });
+      const hold = await budget.reserveForKey({ calls: 7, tokens: 128_000, key: 'oped:run-1' });
+      if (!hold.ok) throw new Error('reserveForKey refused');
+      await budget.drawDown(hold.reservationId, { calls: 2, tokens: 3000 });
+      expect(await budget.headroom()).toMatchObject({ callsUsed: 7, tokensHeld: 125_000, tokensDrawn: 3000 }); // the full hold still counts while open
+      await budget.settleKey(hold.reservationId);
+      expect(await budget.headroom()).toMatchObject({ callsUsed: 2, tokensUsed: 3000, tokensHeld: 0, tokensDrawn: 3000 });
+    });
+
+    it('a keyed reservation that drew nothing is deleted: the whole hold is freed', async () => {
+      const budget = makeBudget(prefix, { callsCap: 100, tokensCap: 500_000 });
+      const hold = await budget.reserveForKey({ calls: 7, tokens: 128_000, key: 'oped:run-2' });
+      if (!hold.ok) throw new Error('reserveForKey refused');
+      await budget.settleKey(hold.reservationId);
+      expect(await budget.headroom()).toMatchObject({ callsUsed: 0, tokensUsed: 0, tokensHeld: 0, tokensDrawn: 0 });
+    });
+
+    it('is idempotent and a no-op once settled or committed; an unknown id does not throw', async () => {
+      const budget = makeBudget(prefix, { callsCap: 100, tokensCap: 500_000 });
+      const hold = await budget.reserveForKey({ calls: 3, tokens: 1000, key: 'oped:run-3' });
+      if (!hold.ok) throw new Error('reserveForKey refused');
+      await budget.drawDown(hold.reservationId, { calls: 1, tokens: 400 });
+      await budget.settleKey(hold.reservationId);
+      await budget.settleKey(hold.reservationId);
+      expect(await budget.headroom()).toMatchObject({ callsUsed: 1, tokensUsed: 400 });
+      const legacy = await budget.reserve({ calls: 1, tokens: 50, key: 'legacy' });
+      if (!legacy.ok) throw new Error('reserve refused');
+      await budget.commit(legacy.reservationId, { calls: 1, tokens: 60 });
+      await budget.settleKey(legacy.reservationId); // committed: untouched
+      expect(await budget.headroom()).toMatchObject({ callsUsed: 2, tokensUsed: 460 });
+      await expect(budget.settleKey('2020-01-01:00000000-0000-0000-0000-000000000000')).resolves.toBeUndefined();
+    });
+
+    it('release() on a keyed reservation that drew usage erases the spend; settleKey keeps it (why settleKey exists)', async () => {
+      const budget = makeBudget(prefix, { callsCap: 100, tokensCap: 500_000 });
+      const hold = await budget.reserveForKey({ calls: 3, tokens: 1000, key: 'oped:run-4' });
+      if (!hold.ok) throw new Error('reserveForKey refused');
+      await budget.drawDown(hold.reservationId, { calls: 1, tokens: 400 });
+      await budget.release(hold.reservationId);
+      expect((await budget.headroom()).tokensUsed).toBe(0);
+    });
+  });
+
   it('AC2: two concurrent reserve() calls against a nearly full budget never jointly exceed the cap', async () => {
     const callsCap = 5;
     const seeded = makeBudget(prefix, { callsCap });

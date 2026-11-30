@@ -319,6 +319,7 @@ describe.skipIf(SKIP_LOCAL_SKEW)('GitHubAPIBackend — shared overlay commit und
     try {
       const result = await a.rebaseAndRecommitConflictedOverlayEntries(USER, BRANCH);
       expect(result).toMatchObject({ committed: true, stillConflicted: [] });
+      expect(result.committedEntries).toEqual({ writes: [{ path: REPO_PATH, content: 'mine' }], deletes: [] }); // t/865
       expect(gh.committed.get(REPO_PATH)).toBe(blobSha('mine'));
       expect(await makeStore().listEntries(USER)).toEqual([]);
     } finally {

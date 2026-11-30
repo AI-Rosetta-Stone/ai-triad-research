@@ -5275,7 +5275,7 @@ export class GitHubAPIBackend implements StorageBackend {
    *  resolution for those, never auto-retry this call. */
   async rebaseAndRecommitConflictedOverlayEntries(
     userId: string, branchName: string,
-  ): Promise<{ committed: boolean; commitSha?: string; filesCommitted?: number; stillConflicted: string[] }> {
+  ): Promise<{ committed: boolean; commitSha?: string; filesCommitted?: number; stillConflicted: string[]; committedEntries?: NonNullable<OverlayCommitResult['committed']> }> {
     if (this.sharedSavesActive(userId)) {
       // t/551: the staged entries are the shared store's; re-base those, not the local read cache.
       if (!(await this.rebaseSharedEntriesForRecommit(userId, branchName))) return { committed: false, stillConflicted: [] };
@@ -5295,6 +5295,8 @@ export class GitHubAPIBackend implements StorageBackend {
       commitSha: result.commitSha,
       filesCommitted: result.filesCommitted,
       stillConflicted: result.conflictedPaths ?? [],
+      // t/865: what this commit put on the branch, so the caller broadcasts it without pre-capturing the overlay.
+      ...(result.committed ? { committedEntries: result.committed } : {}),
     };
   }
 
