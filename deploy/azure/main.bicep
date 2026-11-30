@@ -692,6 +692,17 @@ resource stagingPollCoordinationContainer 'Microsoft.Storage/storageAccounts/blo
   }
 }
 
+// t/554, t/503: staging's overlay-state container (PI-approved staging grant, t/554#18). Its literal name must equal
+// staging's AZURE_OVERLAY_STATE_CONTAINER in stagingEnvOverrides (tests/BicepOverlayStateStaging.Tests.ps1 pins it).
+// Prod's 'overlay-state' container and grant are NOT approved: none is declared. OVERLAY_SHARED_STATE_ENABLED stays unset.
+resource stagingOverlayStateContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-overlay-state'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // ── Brief Export artifact lifecycle policy (t/2821) ──
 // 30-day flat delete on brief-exports and staging-brief-exports.
 // Zero runtime cost; runs even when the app is scaled to 0.
@@ -1602,6 +1613,17 @@ resource blobRoleAssignmentStagingBriefExports 'Microsoft.Authorization/roleAssi
 resource blobRoleAssignmentStagingPollCoordination 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: stagingPollCoordinationContainer
   name: guid(stagingPollCoordinationContainer.id, containerAppStaging.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// t/554: staging's app reads and writes overlay state in staging-overlay-state: Storage Blob Data Contributor scoped to that one container.
+resource blobRoleAssignmentStagingOverlayState 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingOverlayStateContainer
+  name: guid(stagingOverlayStateContainer.id, containerAppStaging.id, blobDataContributorRoleId)
   properties: {
     principalId: containerAppStaging.identity.principalId
     principalType: 'ServicePrincipal'
