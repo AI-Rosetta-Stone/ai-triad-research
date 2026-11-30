@@ -8,7 +8,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyEjection, rearmCount, lastEjection, ejectionsSince, ejectingRun, settledBy, failingStepContext, MAX_PER_HEAD } from './infra-rearm-sweep.mjs';
+import fs from 'node:fs';
+import { classifyEjection, rearmCount, lastEjection, ejectionsSince, ejectingRun, ejectingRuns, evaluateEjection, isRateLimitError, settledBy, failingStepContext, MAX_PER_HEAD } from './infra-rearm-sweep.mjs';
 
 const job = (name, conclusion, failedStep, annotations = [], log = null) => ({
   name, conclusion, log,
@@ -136,4 +137,127 @@ test('ejectingRun: the latest completed merge_group run for that PR before the r
   const runs = [r(1, 5063, '2026-11-11T13:20:00Z'), r(2, 5063, '2026-11-11T14:00:00Z'), r(3, 5063, '2026-11-11T14:30:00Z'), r(4, 50630, '2026-11-11T14:10:00Z'), r(5, 5063, '2026-11-11T14:15:00Z', 'in_progress')];
   assert.equal(ejectingRun(runs, 5063, at).id, 2);
   assert.equal(ejectingRun(runs, 1, at), null);
+});
+
+// ── t/867: classify an ejection from EVERY failed run on the merge-group head; a rate-limited READ defers, never settles ──
+
+const SHA = 'a'.repeat(40);
+const mg = (id, workflow, conclusion, n = 5656, created = '2026-11-27T19:55:00Z', sha = SHA) => ({
+  id, name: workflow, path: `.github/workflows/${workflow}.yml@refs/heads/gh-readonly-queue/main/pr-${n}-${sha}`,
+  head_branch: `gh-readonly-queue/main/pr-${n}-${sha}`, created_at: created, status: 'completed', conclusion, html_url: `https://example.invalid/runs/${id}`,
+});
+const AT = Date.parse('2026-11-27T19:59:39Z');
+/** io over a map: runId -> jobs; annotations/logs from the jobs themselves. A value that is an Error is thrown. */
+const ioOf = (byRun) => ({
+  jobs: (id) => { const v = byRun[id]; if (v instanceof Error) throw v; if (!v) throw new Error('404'); return structuredClone(v); },
+  annotations: (jobId) => { for (const v of Object.values(byRun)) for (const j of Array.isArray(v) ? v : []) if (j.id === jobId) { if (j.annError) throw j.annError; return (j.ann ?? []).map((message) => ({ message })); } return []; },
+  log: () => '',
+});
+const guardJob = (id, name, ann) => ({ id, name, conclusion: 'failure', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Run actions/github-script@v9', conclusion: 'failure' }], ann });
+const RL = ['t1-approval-guard: RATE-LIMITED, re-run after 20:10Z. GitHub API quota exhausted.'];
+const RL2 = ['tier-check: HttpError: API rate limit exceeded for installation ID 12345'];
+const evalOn = (runs, byRun, n = 5656) => evaluateEjection({ ciRuns: runs.filter((r) => /\/ci\.yml@/.test(r.path)), headRuns: ejectingRuns(runs, n, AT), io: ioOf(byRun) });
+
+test('t/867 replay of #5656: required guards failed with RATE-LIMITED, no ci.yml merge_group run exists: INFRA, so it is re-armed', () => {
+  const runs = [mg(1, 't1-approval-guard', 'failure'), mg(2, 'tier-check', 'failure'), mg(3, 'merge-approval', 'success')];
+  const v = evalOn(runs, { 1: [guardJob(11, 'evaluate', RL)], 2: [guardJob(21, 'tier-check', RL2)], 3: [{ id: 31, name: 'compute', conclusion: 'success', steps: [] }] });
+  assert.equal(v.kind, 'infra', JSON.stringify(v.verdict));
+  assert.deepEqual(v.verdict.detail.map((d) => d.job).sort(), ['evaluate', 'tier-check']);
+  assert.equal(ejectingRun(runs.filter((r) => /ci\.yml/.test(r.path)), 5656, AT), null, 'there really is no CI run: the old code said "(not found)"');
+});
+
+test('t/867: a real CI test failure still is NOT infra, even next to a rate-limited guard', () => {
+  const runs = [mg(1, 'ci', 'failure'), mg(2, 't1-approval-guard', 'failure')];
+  const ciFail = { id: 12, name: 'test-node', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }], ann: ['AssertionError: expected 1 to equal 2'] };
+  const v = evalOn(runs, { 1: [ciFail, GATE], 2: [guardJob(21, 'evaluate', RL)] });
+  assert.equal(v.kind, 'notinfra');
+  assert.match(v.verdict.detail.map((d) => d.why).join('|'), /test\/check failure in step: Run tests/);
+});
+
+test('t/867: a guard POLICY verdict (not a rate limit) on the head is NOT infra', () => {
+  const runs = [mg(1, 'consult-hold-guard', 'failure')];
+  const v = evalOn(runs, { 1: [guardJob(11, 'check', ['consult-hold label present: merge blocked'])] });
+  assert.equal(v.kind, 'notinfra');
+});
+
+test('t/867: an unreadable run (not a rate limit) is NOT infra and settles as before; no run at all is unreadable too', () => {
+  const runs = [mg(1, 't1-approval-guard', 'failure')];
+  const v = evalOn(runs, { 1: new Error('HTTP 404: Not Found') });
+  assert.equal(v.kind, 'notinfra');
+  assert.match(v.verdict.reason, /unreadable/);
+  const none = evaluateEjection({ ciRuns: [], headRuns: [], io: ioOf({}) });
+  assert.equal(none.kind, 'notinfra');
+  assert.match(none.verdict.reason, /unreadable/);
+});
+
+test('t/867: a READ that is rate-limited defers (not "not infra"), whether the jobs call or an annotation call hit the limit', () => {
+  const limited = Object.assign(new Error('gh: API rate limit exceeded for installation (HTTP 403)'), { stderr: '' });
+  const runs = [mg(1, 't1-approval-guard', 'failure')];
+  const a = evalOn(runs, { 1: limited });
+  assert.equal(a.kind, 'deferred');
+  assert.equal(a.rateLimited, true);
+  const jobWithLimitedAnn = { ...guardJob(11, 'evaluate', []), annError: limited };
+  const b = evalOn(runs, { 1: [jobWithLimitedAnn] });
+  assert.equal(b.kind, 'deferred', 'the annotation could not be read, so "no infra signature" proves nothing');
+  // but an infra verdict that is already proven stands even if another read was limited
+  const mix = evalOn([mg(1, 't1-approval-guard', 'failure'), mg(2, 'tier-check', 'failure')], { 1: [guardJob(11, 'evaluate', RL)], 2: limited });
+  assert.equal(mix.kind, 'deferred', 'one failed run is unread: the verdict cannot be infra for every failed job');
+});
+
+test('t/867: isRateLimitError recognises the messages gh and the guards print, and not an ordinary 404', () => {
+  for (const m of ['gh: API rate limit exceeded for installation ID 1 (HTTP 403)', 'RATE-LIMITED, re-run after 20:10Z', 'You have exceeded a secondary rate limit', 'HTTP 429: Too Many Requests', 'abuse detection mechanism']) {
+    assert.equal(isRateLimitError(new Error(m)), true, m);
+  }
+  assert.equal(isRateLimitError(Object.assign(new Error('Command failed'), { stderr: 'gh: API rate limit exceeded' })), true, 'stderr counts');
+  for (const m of ['HTTP 404: Not Found', 'HTTP 502', 'ETIMEDOUT']) assert.equal(isRateLimitError(new Error(m)), false, m);
+});
+
+test('t/867: ejectingRuns takes every completed run on the LATEST ejecting merge-group head, and no other head or PR', () => {
+  const old = 'b'.repeat(40);
+  const runs = [mg(1, 'ci', 'failure', 5656, '2026-11-27T19:00:00Z', old), mg(2, 't1-approval-guard', 'failure', 5656, '2026-11-27T19:50:00Z'), mg(3, 'tier-check', 'failure', 5656, '2026-11-27T19:51:00Z'),
+    mg(4, 'tier-check', 'failure', 56560, '2026-11-27T19:52:00Z'), mg(5, 'merge-approval', 'failure', 5656, '2026-11-27T20:30:00Z'), { ...mg(6, 'ci', null), status: 'in_progress' }];
+  assert.deepEqual(ejectingRuns(runs, 5656, AT).map((r) => r.id).sort(), [2, 3, 6], 'an in-progress run on the head is included (its failed jobs are readable)');
+  assert.deepEqual(ejectingRuns(runs, 1, AT), []);
+});
+
+test('t/867: the sweep wiring lists merge_group runs of ALL workflows, reads every failed run on the head, and defers on a rate-limited read', () => {
+  const src = fs.readFileSync(new URL('./infra-rearm-sweep.mjs', import.meta.url), 'utf8');
+  assert.match(src, /actions\/runs\?event=merge_group/);
+  assert.doesNotMatch(src, /actions\/workflows\/ci\.yml\/runs/);
+  assert.match(src, /ejectingRuns\(runs, n, ej\.at\)/);
+  assert.match(src, /could not read: rate-limited, retry after/);
+  assert.match(src, /infra-rearm-ratelimited/);
+  // the deferred notice must NOT carry the settling NOT-INFRA marker (the next sweep has to retry)
+  const deferred = src.slice(src.indexOf("ev.kind === 'deferred'"), src.indexOf('const done = rearmCount'));
+  assert.doesNotMatch(deferred, /infra-rearm-notinfra/);
+});
+
+test('t/867 real shape of #5656 (runs 46059831630/46059831748): guards report EJECTED (a consequence), CodeQL carries the rate-limit cause: INFRA', () => {
+  const EJ = ['get-merge-group-prs: EJECTED -- PR #5656 at merge_group head 0cea0dbd5: mergeQueue entries for main is EMPTY, so this batch\'s entry was removed from the queue. Exit 3 (non-success, not a pass); the sweep must not re-queue it.'];
+  const codeql = { id: 41, name: 'CodeQL Analysis', conclusion: 'failure', steps: [{ name: 'Perform CodeQL Analysis', conclusion: 'failure' }], ann: ['Failed to gather information for telemetry: API rate limit exceeded for installation. If you reach out to GitHub Support'] };
+  const runs = [mg(1, 'ci', 'failure'), mg(2, 'codeql', 'failure'), mg(3, 'merge-approval-group-relay', 'success')];
+  const v = evalOn(runs, { 1: [guardJob(11, 't1-approval-guard', EJ), guardJob(12, 'consult-hold-guard', EJ), guardJob(13, 'joint-gv-guard', EJ), GATE], 2: [codeql], 3: [] });
+  assert.equal(v.kind, 'infra', JSON.stringify(v.verdict));
+  assert.deepEqual(v.verdict.detail.map((d) => d.job), ['CodeQL Analysis'], 'the EJECTED guards are consequences, not causes');
+  // the same guards with NO other failed job: nothing explains the ejection, so NOT infra
+  const alone = evalOn([mg(1, 'ci', 'failure')], { 1: [guardJob(11, 't1-approval-guard', EJ), GATE] });
+  assert.equal(alone.kind, 'notinfra');
+  assert.match(alone.verdict.reason, /only ejection-consequence failures/);
+  // and a real test failure beside them is still a real failure
+  const real = { id: 42, name: 'test-node', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }], ann: ['AssertionError: boom'] };
+  assert.equal(evalOn([mg(1, 'ci', 'failure')], { 1: [real, guardJob(11, 't1-approval-guard', EJ), GATE] }).kind, 'notinfra');
+});
+
+test('t/867 timing of the real #5656 case: CodeQL had failed on the rate limit but ci.yml was still IN PROGRESS when the sweep ran', () => {
+  const codeql = { id: 41, name: 'CodeQL Analysis', conclusion: 'failure', steps: [{ name: 'Perform CodeQL Analysis', conclusion: 'failure' }], ann: ['Failed to gather information for telemetry: API rate limit exceeded for installation.'] };
+  const inProgress = (id, workflow) => ({ ...mg(id, workflow, null), status: 'in_progress', conclusion: null });
+  // ci.yml still running, its jobs so far all fine or running: the completed CodeQL failure explains the ejection
+  const running = [{ id: 51, name: 'lint', conclusion: 'success', steps: [] }, { id: 52, name: 'test-node', conclusion: null, steps: [] }];
+  const a = evalOn([mg(2, 'codeql', 'failure'), inProgress(1, 'ci')], { 1: running, 2: [codeql] });
+  assert.equal(a.kind, 'infra', JSON.stringify(a.verdict));
+  // ci.yml still running but a job in it ALREADY failed for real: not infra
+  const realFail = [{ id: 53, name: 'test-node', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }], ann: ['AssertionError: boom'] }];
+  assert.equal(evalOn([mg(2, 'codeql', 'failure'), inProgress(1, 'ci')], { 1: realFail, 2: [codeql] }).kind, 'notinfra');
+  // nothing failed anywhere yet and nothing explains the ejection: not infra
+  assert.equal(evalOn([inProgress(1, 'ci')], { 1: running }).kind, 'notinfra');
 });

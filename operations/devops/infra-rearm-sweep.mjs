@@ -22,6 +22,15 @@
 // merge_group CI). GitHub cost: 1 GraphQL query (all open PRs), 1 REST listing of recent
 // merge_group CI runs, then per CANDIDATE 1 jobs call + up to MAX_ANNOTATION_CALLS annotation calls.
 //
+// t/867 (live case #5656, 2026-11-27): the first version looked only at ci.yml's merge_group run, but #5656 was ejected because REQUIRED GUARD
+// workflows failed with 'RATE-LIMITED, re-run after 20:10Z' / 'API rate limit exceeded for installation' and there was no CI run to read, so it
+// commented 'not infra: merge_group run unreadable' and did not re-arm. Now the sweep reads the FAILED runs of EVERY workflow on the ejecting
+// merge-group head (the head_branch gh-readonly-queue/<base>/pr-N-<sha>), classifies every failed job of all of them (a guard's own
+// RATE-LIMITED line is infra), and says 'could not read: rate-limited, retry after <reset>' when the READ itself is rate-limited, instead of
+// 'not infra': that case posts a one-per-ejection notice WITHOUT the settling marker, so the next sweep retries. A required check that is not
+// infra, an unreadable run (not a rate limit), and a real test failure still never re-arm. Cost per NEW ejection: 1 listing of recent
+// merge_group runs across all workflows (shared, up to 5 pages), then 1 jobs call per FAILED run of that head plus the capped annotation calls.
+//
 // Usage: node infra-rearm-sweep.mjs <owner/repo> [--dry-run] [--replay-since <ISO>]
 //   --replay-since: evaluate every removal since <ISO> regardless of the PR's current armed state
 //   and print decisions only (implies --dry-run). Evidence mode for t/387.
@@ -46,7 +55,7 @@ export const SETUP_STEP_RE = /^(set up job|run actions\/checkout@\S+|checkout\b|
 // guard's annotation. NETWORK: only infra in a failed SETUP step; in a test step the same text is
 // usually the test's own failure (vitest annotations: `connect ETIMEDOUT`, `Failed to fetch`, an
 // e2e `ECONNREFUSED 127.0.0.1:3000` from a crashed server, a check printing 503; Quality #5113).
-export const PLATFORM_RE = /INFRA rate-limit:|API rate limit (already )?exceeded|secondary rate limit|abuse detection|lost communication with the server|runner has received a shutdown signal|No space left on device|The hosted runner encountered an error/i;
+export const PLATFORM_RE = /INFRA rate-limit:|RATE-LIMITED, re-run|API rate limit (already )?exceeded|secondary rate limit|abuse detection|lost communication with the server|runner has received a shutdown signal|No space left on device|The hosted runner encountered an error/i;
 export const NETWORK_RE = /Temporary failure resolving|Temporary failure in name resolution|Could not resolve host|getaddrinfo (ENOTFOUND|EAI_AGAIN)|\bEAI_AGAIN\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|503 Service Unavailable|HTTP 503\b|status code 503\b|Failed to fetch|Connection timed out|TLS handshake timeout/i;
 // 1b: the log evidence is the failing step's last lines before its first `##[error]`, minus lines
 // that announce a retry: a retried ECONNRESET followed by a real ETARGET is the ETARGET's failure.
@@ -57,9 +66,21 @@ export function failingStepContext(log) {
   const end = err >= 0 ? err : lines.length;
   return lines.slice(Math.max(0, end - LOG_CONTEXT_LINES), end + 1).filter((l) => !/\bretry(ing)?\b|will retry|retrying in/i.test(l)).join('\n');
 }
+// t/867, read on #5656's real runs (46059831630 and siblings): the merge-group guards (t1-approval-guard, consult-hold-guard, joint-gv-guard)
+// failed with `get-merge-group-prs: EJECTED -- ... mergeQueue entries for main is EMPTY, so this batch's entry was removed from the queue`. That is
+// a CONSEQUENCE of the ejection (the entry was already gone when they ran), not its cause, so it is left out of the classification like the
+// aggregate gate; the cause is the other failed job (there: CodeQL Analysis, 'API rate limit exceeded for installation'). If only such
+// consequence failures remain, nothing explains the ejection, which is NOT infra (never re-arm on doubt).
+export const EJECTION_CONSEQUENCE_RE = /get-merge-group-prs: EJECTED\b/;
+const isEjectionConsequence = (j) => (j.annotations ?? []).some((a) => EJECTION_CONSEQUENCE_RE.test(String(a.message ?? '')));
 export const MARKER_RE = /<!-- infra-rearm head=([0-9a-f]{40}) n=(\d+) -->/g;
 export const NOTICE_RE = /<!-- infra-rearm-notinfra head=([0-9a-f]{40}) at=(\d+) -->/;
 export const CAP_RE = /<!-- infra-rearm-cap head=([0-9a-f]{40}) -->/;
+export const RATELIMIT_NOTICE_RE = /<!-- infra-rearm-ratelimited head=([0-9a-f]{40}) at=(\d+) -->/;
+/** PURE. True for a GitHub rate-limit error from gh (the message or stderr names it). */
+export function isRateLimitError(err) {
+  return /rate limit|RATE-LIMITED|secondary rate|HTTP 429|abuse detection/i.test(`${err?.message ?? ''} ${err?.stderr ?? ''}`);
+}
 
 /**
  * PURE. `jobs`: [{ name, conclusion, steps: [{ name, conclusion }], annotations: [{ message }] | null }].
@@ -67,7 +88,13 @@ export const CAP_RE = /<!-- infra-rearm-cap head=([0-9a-f]{40}) -->/;
  */
 export function classifyEjection({ jobs }) {
   if (!Array.isArray(jobs)) return { infra: false, reason: 'merge_group run unreadable', detail: [] };
-  const failed = jobs.filter((j) => FAILED.has(String(j.conclusion)) && !AGGREGATE_JOBS.has(j.name));
+  const failedAll = jobs.filter((j) => FAILED.has(String(j.conclusion)) && !AGGREGATE_JOBS.has(j.name));
+  const consequences = failedAll.filter(isEjectionConsequence);
+  const failed = failedAll.filter((j) => !consequences.includes(j));
+  if (!failed.length && consequences.length) {
+    return { infra: false, reason: 'only ejection-consequence failures (the guards saw the queue entry already removed); the cause is not among the failed jobs',
+      detail: consequences.map((j) => ({ job: j.name, step: null, infra: false, why: 'saw the queue entry already removed (a consequence, not the cause)' })) };
+  }
   if (!failed.length) return { infra: false, reason: 'no failed job in the merge_group run (another check ejected it)', detail: [] };
   const detail = failed.map((j) => {
     const step = (j.steps ?? []).find((s) => FAILED.has(String(s.conclusion)));
@@ -135,6 +162,59 @@ export function ejectingRun(runs, n, at) {
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
 }
 
+/**
+ * PURE (t/867). The merge_group runs, of EVERY workflow and ANY status, on the merge-group head that ejected PR #n: the head_branch
+ * (gh-readonly-queue/<base>/pr-N-<sha>) of the latest run created before `at`, then all runs on that same branch. Runs still in progress are
+ * included on purpose: on #5656 the sweep ran 16 s after the ejection, when CodeQL had already failed on the rate limit (the cause) but ci.yml was
+ * still running until 20:01:50Z, so a completed-only list found nothing to read.
+ */
+export function ejectingRuns(runs, n, at) {
+  const re = new RegExp(`/pr-${n}-[0-9a-f]{40}$`);
+  const mine = runs.filter((r) => re.test(r.head_branch) && Date.parse(r.created_at) <= at);
+  const latest = mine.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  return latest ? mine.filter((r) => r.head_branch === latest.head_branch) : [];
+}
+
+/**
+ * Reads and classifies one ejection from every failed run on its merge-group head. `io`: { jobs(runId), annotations(jobId), log(jobId) } (each may
+ * throw). Returns { kind: 'infra' | 'notinfra' | 'deferred', verdict, failedRuns, rateLimited }. 'deferred' = a READ was rate-limited and the
+ * verdict is not already infra: the caller must say so and retry next sweep, not settle the ejection as not-infra.
+ */
+export function evaluateEjection({ ciRuns, headRuns, io, warn = () => {} }) {
+  // A run that already failed, or one still running (its jobs may already carry a failed job, which is read the same way).
+  const failedRuns = headRuns.filter((r) => FAILED.has(String(r.conclusion)) || r.status !== 'completed');
+  const jobs = [];
+  let unreadable = false;
+  let rateLimited = false;
+  let annCalls = 0;
+  if (!headRuns.length && !ciRuns.length) unreadable = true;
+  for (const run of failedRuns) {
+    let rj = null;
+    // One retry: a single transient read failure should not cost a PR its re-arm (it still fails safe to NOT INFRA, with a WARN).
+    for (let attempt = 1; attempt <= 2 && !rj; attempt++) {
+      try { rj = io.jobs(run.id); } catch (e) {
+        if (isRateLimitError(e)) { rateLimited = true; break; }
+        warn(`::warning::infra-rearm: reading jobs of run ${run.id} failed (attempt ${attempt}/2): ${String(e.message).split('\n')[0]}`);
+      }
+    }
+    if (!rj) { unreadable = true; continue; }
+    for (const j of rj) {
+      if (!FAILED.has(String(j.conclusion))) { jobs.push(j); continue; }
+      if (annCalls >= MAX_ANNOTATION_CALLS) { j.annotations = null; jobs.push(j); continue; }
+      try { j.annotations = io.annotations(j.id); annCalls++; } catch (e) { j.annotations = null; if (isRateLimitError(e)) rateLimited = true; }
+      const failedStep = (j.steps ?? []).find((s) => FAILED.has(String(s.conclusion)));
+      if (failedStep && SETUP_STEP_RE.test(failedStep.name) && annCalls < MAX_ANNOTATION_CALLS) {
+        try { j.log = String(io.log(j.id)).slice(-65536); annCalls++; } catch (e) { j.log = null; if (isRateLimitError(e)) rateLimited = true; }
+      }
+      jobs.push(j);
+    }
+  }
+  const verdict = unreadable ? classifyEjection({ jobs: null }) : classifyEjection({ jobs });
+  if (verdict.infra) return { kind: 'infra', verdict, failedRuns, rateLimited };
+  if (rateLimited) return { kind: 'deferred', verdict, failedRuns, rateLimited };
+  return { kind: 'notinfra', verdict, failedRuns, rateLimited };
+}
+
 // ── I/O ───────────────────────────────────────────────────────────────────────────────────────
 const gh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, input, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
 const ghJson = (p) => JSON.parse(gh(['api', p]));
@@ -143,6 +223,11 @@ function openPrs(repo, replay = false) {
   const [owner, name] = repo.split('/');
   const q = `query($o:String!,$n:String!){repository(owner:$o,name:$n){pullRequests(states:${replay ? "[OPEN,MERGED,CLOSED]" : "OPEN"},first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number isDraft headRefOid isInMergeQueue autoMergeRequest{enabledAt} timelineItems(last:10,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT,ADDED_TO_MERGE_QUEUE_EVENT]){nodes{__typename ... on RemovedFromMergeQueueEvent{createdAt reason}}} comments(last:100){nodes{body}}}}}}`;
   return JSON.parse(gh(['api', 'graphql', '-f', `query=${q}`, '-f', `o=${owner}`, '-f', `n=${name}`])).data.repository.pullRequests.nodes;
+}
+
+// The core quota's reset time, for the 'retry after' text. GET /rate_limit does not count against the limit; if even that fails, say so.
+function resetOf() {
+  try { return new Date(ghJson('rate_limit').resources.core.reset * 1000).toISOString().replace(/\.\d+Z$/, 'Z'); } catch { return 'the next sweep (reset time unknown)'; }
 }
 
 async function main() {
@@ -161,53 +246,61 @@ async function main() {
 
   const oldest = new Date(Math.min(...candidates.map((c) => c.ej.at)) - 6 * 3600 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
   const runs = [];
-  for (let page = 1; page <= 5; page++) {
-    const b = ghJson(`repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&created=>=${oldest}&per_page=100&page=${page}`);
-    runs.push(...b.workflow_runs);
-    if (b.workflow_runs.length < 100) break;
+  try {
+    for (let page = 1; page <= 5; page++) {
+      const b = ghJson(`repos/${repo}/actions/runs?event=merge_group&created=>=${oldest}&per_page=100&page=${page}`);
+      runs.push(...b.workflow_runs);
+      if (b.workflow_runs.length < 100) break;
+    }
+  } catch (e) {
+    if (!isRateLimitError(e)) throw e;
+    console.log(`::warning::infra-rearm: could not read the merge_group runs: rate-limited (retry after ${resetOf()}); nothing was changed, the next sweep retries.`);
+    return;
   }
+  const ciRuns = runs.filter((r) => /(^|\/)ci\.yml(@|$)/.test(String(r.path ?? 'ci.yml')));
 
   for (const { pr, ej } of candidates) {
     const n = pr.number, head = pr.headRefOid;
     const settled = settledBy(pr.comments?.nodes, head, ej.at);
     if (settled.skip) { console.log(`SETTLED #${n} @ ${head.slice(0, 9)}: ${settled.reason}`); continue; }
-    const run = ejectingRun(runs, n, ej.at);
+    const run = ejectingRun(ciRuns, n, ej.at);
+    const headRuns = ejectingRuns(runs, n, ej.at);
     if (settled.action === 'cap') {
       console.log(`CAP #${n} @ ${head.slice(0, 9)}: already re-armed ${MAX_PER_HEAD}x at this head and ejected again`);
       if (!dryRun) gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
         `<!-- infra-rearm-cap head=${head} -->\n**Not re-armed again (t/387):** this head was already re-armed ${MAX_PER_HEAD}x after infra ejections and was ejected again. It may not be infra after all: check the run ${run?.html_url ?? ''}, then re-arm by hand with \`node operations/devops/enqueue-pr.mjs ${repo} ${n}\`.`);
       continue;
     }
-    let verdict;
-    if (!run) verdict = classifyEjection({ jobs: null });
-    else {
-      let jobs;
-      // One retry: a single transient read failure should not cost a PR its re-arm (it would still
-      // fail safe to NOT INFRA, with a WARN).
-      for (let attempt = 1; attempt <= 2 && !jobs; attempt++) {
-        try { jobs = ghJson(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`).jobs; }
-        catch (e) { jobs = null; console.log(`::warning::infra-rearm: reading jobs of run ${run.id} failed (attempt ${attempt}/2): ${String(e.message).split('\n')[0]}`); }
+    const ev = evaluateEjection({
+      ciRuns, headRuns, warn: (m) => console.log(m),
+      io: {
+        jobs: (id) => ghJson(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`).jobs,
+        annotations: (id) => ghJson(`repos/${repo}/check-runs/${id}/annotations?per_page=50`),
+        log: (id) => gh(['api', `repos/${repo}/actions/jobs/${id}/logs`]),
+      },
+    });
+    const verdict = ev.verdict;
+    const shown = run ?? ev.failedRuns[0] ?? headRuns[0] ?? null;
+    if (ev.kind === 'deferred') {
+      const reset = resetOf();
+      console.log(`DEFERRED #${n} @ ${head.slice(0, 9)} (removed ${new Date(ej.at).toISOString()}, ${ej.reason}): could not read: rate-limited, retry after ${reset}`);
+      const seen = (pr.comments?.nodes ?? []).some((c) => { const m = String(c.body ?? '').match(RATELIMIT_NOTICE_RE); return m && m[1] === head && Number(m[2]) === ej.at; });
+      if (!dryRun && !seen) {
+        try {
+          gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
+            `<!-- infra-rearm-ratelimited head=${head} at=${ej.at} -->\n**Merge queue ejection, not decided yet (t/867):** could not read the merge-group checks: rate-limited, retry after ${reset}. The next sweep tries again; this is not a verdict that the failure is real.`);
+        } catch (e) { console.log(`::warning::infra-rearm: could not post the rate-limited notice on #${n}: ${String(e.message).split('\n')[0]}`); }
       }
-      let annCalls = 0;
-      for (const j of jobs ?? []) {
-        if (!FAILED.has(String(j.conclusion))) continue;
-        if (annCalls >= MAX_ANNOTATION_CALLS) { j.annotations = null; continue; }
-        try { j.annotations = ghJson(`repos/${repo}/check-runs/${j.id}/annotations?per_page=50`); annCalls++; } catch { j.annotations = null; }
-        const failedStep = (j.steps ?? []).find((s) => FAILED.has(String(s.conclusion)));
-        if (failedStep && SETUP_STEP_RE.test(failedStep.name) && annCalls < MAX_ANNOTATION_CALLS) {
-          try { j.log = gh(['api', `repos/${repo}/actions/jobs/${j.id}/logs`]).slice(-65536); annCalls++; } catch { j.log = null; }
-        }
-      }
-      verdict = classifyEjection({ jobs });
+      continue;
     }
     const done = rearmCount(pr.comments?.nodes, head);
-    const label = `#${n} @ ${head.slice(0, 9)} (removed ${new Date(ej.at).toISOString()}, ${ej.reason}; run ${run?.id ?? 'none'})`;
+    const label = `#${n} @ ${head.slice(0, 9)} (removed ${new Date(ej.at).toISOString()}, ${ej.reason}; run ${shown?.id ?? 'none'}${headRuns.length > 1 ? `, ${ev.failedRuns.length} failed of ${headRuns.length} runs on the head` : ''})`;
     const why = verdict.detail.map((d) => `${d.job}: ${d.why}`).join('; ') || verdict.reason;
     if (!verdict.infra) {
       console.log(`NOT INFRA ${label}: ${why}`);
       if (!dryRun) {
         gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
-          `<!-- infra-rearm-notinfra head=${head} at=${ej.at} -->\n**Merge queue ejection, not re-armed (t/387):** the merge-group run ${run ? run.html_url : '(not found)'} failed for a reason that is not infra: ${why}. Fix it and re-arm with \`node operations/devops/enqueue-pr.mjs ${repo} ${n}\`.`);
+          `<!-- infra-rearm-notinfra head=${head} at=${ej.at} -->\n**Merge queue ejection, not re-armed (t/387):** the merge-group run ${shown ? shown.html_url : '(not found)'} failed for a reason that is not infra: ${why}. Fix it and re-arm with \`node operations/devops/enqueue-pr.mjs ${repo} ${n}\`.`);
       }
       continue;
     }
@@ -216,7 +309,7 @@ async function main() {
       const out = execFileSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'enqueue-pr.mjs'), repo, String(n)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
       console.log(`RE-ARMED ${label}: ${out.trim().split('\n').at(-1)}`);
       gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
-        `<!-- infra-rearm head=${head} n=${done + 1} -->\n**Re-armed after an infra ejection (t/387), attempt ${done + 1}/${MAX_PER_HEAD} at this head:** ${why}. Run: ${run.html_url}`);
+        `<!-- infra-rearm head=${head} n=${done + 1} -->\n**Re-armed after an infra ejection (t/387), attempt ${done + 1}/${MAX_PER_HEAD} at this head:** ${why}. Run: ${shown?.html_url ?? '(not found)'}`);
     } catch (e) {
       // enqueue-pr refused (approvals, tier guard, draft) or failed: report, never force.
       console.log(`::warning::infra-rearm: enqueue-pr refused or failed for ${label}: ${String(e.stdout ?? '').trim().split('\n').slice(-2).join(' ') || e.message}`);
