@@ -245,6 +245,11 @@ const CP1252_ARM_BESIDE_LETTERS: ReadonlySet<number> = new Set([
 const CP1252_UNDEFINED_BYTES: ReadonlySet<number> = new Set([0x81, 0x8D, 0x8F, 0x90, 0x9D]);
 
 const isAsciiLetter = (ch: string | undefined): boolean => ch !== undefined && /^[A-Za-z]$/.test(ch);
+const isLowerAsciiLetter = (ch: string | undefined): boolean => ch !== undefined && /^[a-z]$/.test(ch);
+
+// Byte 9A, a capital Ü in cp437, is the damaged form of š (Matoušek, Joško, Nebojša). CL p/70#213: inverted only with
+// a LOWERCASE ASCII letter on both sides in the stretch; TUV, TUSIAD (capitals) and a word-initial Ümit are real.
+const CP437_U_UMLAUT = 0x00DC;
 
 /** Inverts one cp437-encodable stretch with a variant that is already decided. */
 function invertCp437Run(run: string, variant: Exclude<MojibakedVariant, 'none'>): string {
@@ -258,6 +263,7 @@ function invertCp437Run(run: string, variant: Exclude<MojibakedVariant, 'none'>)
     const keep =
       b < 0x80 ||
       CP1252_ARM_ALWAYS_KEEP.has(b) ||
+      (run.charCodeAt(i) === CP437_U_UMLAUT && !(isLowerAsciiLetter(run[i - 1]) && isLowerAsciiLetter(run[i + 1]))) ||
       (CP1252_ARM_BESIDE_LETTERS.has(b) && !(isAsciiLetter(run[i - 1]) && isAsciiLetter(run[i + 1]))) ||
       CP1252_UNDEFINED_BYTES.has(b);
     const cp = keep ? null : cp1252ByteToCodePoint(b);
