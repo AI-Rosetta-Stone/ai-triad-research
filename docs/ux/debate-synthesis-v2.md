@@ -240,14 +240,14 @@ All camp names in free text sit on the page or card surface, and every value the
 In **Read both sides**, each camp's stance gets a **Show in transcript** link to the statement where that camp said it.
 
 **Data gap.** `areas_of_disagreement[].positions[]` is `{ pover, stance }` only: it doesn't say where the camp said it. Matching the stance text to an argument-network node by wording would sometimes link the wrong statement, the same research-integrity risk as the verdict join (t/816). So the link comes from the model, not from a guess:
-- **Debate Engine:** each position gets an optional `entry_id`, the id of the transcript statement the stance comes from (the statement id the synthesis prompt already shows the model). The engine **validates it**: it must be a statement by that camp in this debate; otherwise the id is dropped with a WARN naming the dispute and camp. Optional, backward compatible, like t/808.
+- **Debate Engine:** each position gets an optional `entry_id`, the stored id of the transcript statement the stance comes from. **The synthesis prompt does not show the model statement ids today, and the transcript's 'S12' is a position label (index + 1 over the full transcript), not a stored id.** So the synthesis transcript is given `[S12]` labels, the model cites one per position, and the engine maps the label to that entry's real id and **validates it**: it must be a statement by that camp in this debate; otherwise the id is dropped with a WARN naming the dispute and camp. (On the desktop path the transcript must reach the synthesis step; that is a one-line change in the synthesis slice, Rosetta Stone's, as a child ticket.) Optional, backward compatible, like t/808.
 - **Old debates** have no `entry_id` and show **no link**. Never infer one.
 
 **UI (DebateWorkspace).**
 - Under each camp's stance text, a muted **Show in transcript** link, the same control and behaviour as in Strongest arguments (§13.3): scrolls to the statement, outlines it, and its `aria-label` starts with the stance's first words. It is a real `<button>` or `<a href>`.
 - Shown only when the position has a valid `entry_id` that exists in the loaded debate.
 - If the statement is collapsed (t/783 collapse rule), the link opens it first.
-- The link is also on the stance in the Markdown brief as `(statement S12)`, using the same id the transcript shows (Debate Engine, with the builder).
+- The link is also on the stance in the Markdown brief as `(statement S12)`, using the same position label the transcript shows (Debate Engine, with the builder).
 - No link text change per camp; the camp name stays in its colour (§13.8).
 
 **Acceptance.** (1) A position with a valid `entry_id` shows the link and it lands on that statement, expanding it if collapsed; (2) a position without one shows no link; (3) the engine drops an id that points at another camp's statement or an unknown one, with a WARN, and a test covers it; (4) a before/after on one real synthesis from Debate Engine (after TL spend approval) shows every position linked correctly, which I check by reading the statement each link lands on; (5) keyboard operable; (6) export prints the statement id.
