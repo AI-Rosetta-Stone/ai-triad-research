@@ -64,7 +64,9 @@
   line-height: 1.25;
   color: var(--text-primary);
   white-space: normal;
-  overflow-wrap: break-word;
+  /* t/895 (t/844#2): break only at spaces; a narrow column used to split words ('generate / d'). */
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .debate-hdr-source {
   font-size: 0.75rem;
@@ -225,5 +227,20 @@
   .debate-hdr-debaters-summary + .debate-hdr-pov-cell {
     border-left: none;
     border-top: 1px solid var(--border-color);
+  }
+}
+
+/* t/895 (t/844#2): on a phone the toolbar wraps onto more lines instead of running off the right edge. */
+@media (max-width: 767px) {
+  .debate-toolbar.debate-hdr-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .debate-hdr-actions .debate-tier-global {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }

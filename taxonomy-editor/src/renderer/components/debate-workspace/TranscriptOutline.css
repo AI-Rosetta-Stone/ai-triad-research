@@ -76,3 +76,46 @@
   padding-left: 24px;
   color: var(--text-primary);
 }
+
+/* t/895 (t/844#2): at 767px and below the outline is a full-width disclosure above the transcript,
+   closed by default, so the transcript gets the whole width. The row stacks (DebateWorkspace.css). */
+.transcript-outline.transcript-outline-narrow {
+  flex: 0 0 auto;
+  align-self: auto;
+  border-right: none;
+  border-bottom: 1px solid var(--border-color);
+  padding: 4px 8px;
+  max-height: 50vh;
+}
+
+.transcript-outline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.transcript-outline-toggle::after {
+  content: '\25B8';
+  color: var(--text-secondary);
+}
+
+.transcript-outline-toggle[aria-expanded="true"]::after {
+  content: '\25BE';
+}
+
+.transcript-outline-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.transcript-outline-narrow .transcript-outline-list {
+  margin-top: 4px;
+}

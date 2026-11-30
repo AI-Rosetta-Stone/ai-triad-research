@@ -879,3 +879,15 @@
 .debate-continue-caret:disabled { opacity: 0.5; cursor: not-allowed; }
 .debate-continue-primary:focus-visible,
 .debate-continue-caret:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* t/895 (t/844#2): on a phone the composer's controls wrap instead of running past the right edge. */
+@media (max-width: 767px) {
+  .debate-composer-left,
+  .debate-composer-right {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .debate-audience-select {
+    max-width: 100%;
+  }
+}
