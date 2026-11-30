@@ -10,6 +10,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   selectT1Candidates, declaresT1, headBoundApprover, sweep, postGuardNudge, parseCliArgs, GUARD_APPROVED_SUMMARY, GUARD_NUDGE_MARKER,
+  HUMAN_REFUSAL_REASONS, NEEDS_HUMAN_MARKER, latestReviewId, needsHumanMarker, priorNeedsHuman,
 } from './t1-enqueue-sweep.mjs';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -662,4 +663,124 @@ test('shim: the approval is read only for T1 PRs; T0 PRs are not touched', async
     assert.deepEqual(calls.approval, []);
     assert.equal(calls.enqueue.length, 0);
   } finally { mocks.forEach((m) => m.mock.restore()); }
+});
+
+// ---- t/907: a refusal only a person can clear is a once-per-head skip, not a red run ----
+const gateRefusal = () => new Error(
+  'enqueue-pr: refusing to arm/enqueue #1 on o/r (gate_files_no_override).\n  Goal:       land #1 via the merge queue.');
+// The approval inputs with REST review ids and comment user types, as fetchApprovalInputs returns them.
+const withIds = (p, { reviewIds = [101], comments = [] } = {}) => {
+  p.approvalInputs.reviews = p.approvalInputs.reviews.map((r, i) => ({ ...r, id: reviewIds[i] ?? 100 + i }));
+  p.approvalInputs.comments = [...p.approvalInputs.comments, ...comments];
+  return p;
+};
+const botComment = (body) => ({ body, created_at: '2026-11-09T12:00:00Z', user: { login: 'ai-triad-dependabot-merge[bot]', type: 'Bot' } });
+function captureLogs() {
+  const out = { log: [], err: [] };
+  const mocks = [mock.method(console, 'log', (l) => out.log.push(String(l))), mock.method(console, 'warn', () => {}),
+    mock.method(console, 'error', (l) => out.err.push(String(l)))];
+  return { out, restore: () => mocks.forEach((m) => m.mock.restore()) };
+}
+
+test('t/907 pure: HUMAN_REFUSAL_REASONS, latestReviewId, and the marker round-trip (Bot comments only)', () => {
+  assert.deepEqual([...HUMAN_REFUSAL_REASONS], ['gate_files_no_override', 'no_auto_enqueue']);
+  assert.equal(latestReviewId([{ id: 5 }, { id: 9 }, { id: 7 }]), 9);
+  assert.equal(latestReviewId([]), 0);
+  assert.equal(latestReviewId(undefined), 0);
+  const m = needsHumanMarker(HEAD, 9, 'gate_files_no_override');
+  assert.ok(m.startsWith(NEEDS_HUMAN_MARKER));
+  assert.equal(priorNeedsHuman([botComment(`text\n${m}`)], HEAD, 9), 'gate_files_no_override');
+  assert.equal(priorNeedsHuman([botComment(m)], HEAD, 10), null, 'a newer review re-evaluates');
+  assert.equal(priorNeedsHuman([botComment(m)], 'otherhead', 9), null, 'a new head re-evaluates');
+  assert.equal(priorNeedsHuman([{ body: m, user: { login: 'someone', type: 'User' } }], HEAD, 9), null, 'a person pasting the marker parks nothing');
+  assert.equal(priorNeedsHuman(undefined, HEAD, 9), null);
+});
+
+test('t/907: gate_files_no_override -> ::notice::, one marker comment, no ::error::, the sweep resolves (exit 0)', async () => {
+  const { out, restore } = captureLogs();
+  try {
+    const { calls, deps } = harness({ listed: [withIds(pr(), { reviewIds: [4242] })], live: liveOpen });
+    deps.enqueueDeps.enqueue = async (repo, n, opts) => { calls.enqueue.push({ n, opts }); throw gateRefusal(); };
+    const posted = [];
+    deps.ghFn = (args) => { posted.push(args); return ''; };
+    assert.deepEqual(await sweep('o/r', { enqueueEnabled: true, deps }), { 1: 'needs_human:gate_files_no_override' });
+    assert.equal(calls.enqueue.length, 1);
+    assert.equal(out.err.length, 0, `no ::error:: (${out.err.join(' | ')})`);
+    assert.ok(out.log.some((l) => l.startsWith('::notice::#1: needs a person (gate_files_no_override)')), out.log.join('\n'));
+    assert.equal(posted.length, 1, 'exactly one comment');
+    assert.deepEqual(posted[0].slice(0, 2), ['api', 'repos/o/r/issues/1/comments']);
+    assert.ok(posted[0][3].includes(needsHumanMarker(HEAD, 4242, 'gate_files_no_override')), posted[0][3]);
+    assert.ok(posted[0][3].includes('--gate-change-review'), 'names the way out');
+  } finally { restore(); }
+});
+
+test('t/907: the next run with the same head and latest review calls neither enqueue-pr nor the live read, and posts nothing', async () => {
+  const { out, restore } = captureLogs();
+  try {
+    const marker = botComment(`**T1 sweep (t/907):** ...\n${needsHumanMarker(HEAD, 4242, 'gate_files_no_override')}`);
+    const { calls, deps } = harness({ listed: [withIds(pr(), { reviewIds: [4242], comments: [marker] })], live: liveOpen });
+    let live = 0;
+    deps.enqueueDeps.readLive = () => { live++; return liveOpen; };
+    deps.enqueueDeps.enqueue = async () => { calls.enqueue.push(1); throw gateRefusal(); };
+    const posted = [];
+    deps.ghFn = (args) => { posted.push(args); return ''; };
+    assert.deepEqual(await sweep('o/r', { enqueueEnabled: true, deps }), { 1: 'needs_human:gate_files_no_override' });
+    assert.equal(calls.enqueue.length, 0, 'enqueue-pr not called');
+    assert.equal(live, 0, 'no live re-read either');
+    assert.equal(posted.length, 0, 'no second comment');
+    assert.equal(out.err.length, 0);
+    assert.ok(out.log.some((l) => /^skip #1: refused at head2222 \(gate_files_no_override\) and nothing changed since/.test(l)), out.log.join('\n'));
+  } finally { restore(); }
+});
+
+test('t/907: a new head, or a newer review on the same head, is re-evaluated (enqueue-pr called again)', async () => {
+  const { restore } = captureLogs();
+  try {
+    // newer review: the marker names review 4242, the latest is now 5000
+    const oldMarker = botComment(needsHumanMarker(HEAD, 4242, 'gate_files_no_override'));
+    let h = harness({ listed: [withIds(pr({ reviews: [approvalAt(HEAD), approvalAt(HEAD, 'Security')] }), { reviewIds: [4242, 5000], comments: [oldMarker] })], live: liveOpen });
+    h.deps.ghFn = () => '';
+    assert.deepEqual(await sweep('o/r', { enqueueEnabled: true, deps: h.deps }), { 1: 'enqueued' });
+    assert.equal(h.calls.enqueue.length, 1);
+    // new head: the marker names the old head
+    const staleMarker = botComment(needsHumanMarker(OLD_HEAD, 4242, 'gate_files_no_override'));
+    h = harness({ listed: [withIds(pr(), { reviewIds: [4242], comments: [staleMarker] })], live: liveOpen });
+    h.deps.ghFn = () => '';
+    assert.deepEqual(await sweep('o/r', { enqueueEnabled: true, deps: h.deps }), { 1: 'enqueued' });
+    assert.equal(h.calls.enqueue.length, 1);
+  } finally { restore(); }
+});
+
+test('t/907: a real error still fails the run, and posts no needs-a-person comment', async () => {
+  for (const err of [new Error('gh: HTTP 502'), new Error('enqueue-pr: refusing to arm/enqueue #1 on o/r (vehicle_read_failed).')]) {
+    const { restore } = captureLogs();
+    try {
+      const { deps } = harness({ listed: [withIds(pr())], live: liveOpen });
+      deps.enqueueDeps.enqueue = async () => { throw err; };
+      const posted = [];
+      deps.ghFn = (args) => { posted.push(args); return ''; };
+      await assert.rejects(sweep('o/r', { enqueueEnabled: true, deps }), /t1-enqueue-sweep: failed to enqueue #1/);
+      assert.equal(posted.length, 0);
+    } finally { restore(); }
+  }
+});
+
+test('t/907: a failed comment post only WARNs; the run still resolves', async () => {
+  const { out, restore } = captureLogs();
+  try {
+    const { deps } = harness({ listed: [withIds(pr())], live: liveOpen });
+    deps.enqueueDeps.enqueue = async () => { throw gateRefusal(); };
+    deps.ghFn = () => { throw new Error('HTTP 403'); };
+    assert.deepEqual(await sweep('o/r', { enqueueEnabled: true, deps }), { 1: 'needs_human:gate_files_no_override' });
+    assert.ok(out.log.some((l) => l.startsWith('WARN: #1: could not post the needs-a-person comment')));
+  } finally { restore(); }
+});
+
+test('t/907: the T0 path (no humanReasons) keeps failing on gate_files_no_override, as before', async () => {
+  const { restore } = captureLogs();
+  try {
+    const r = await enqueueOne('o/r', { number: 1, headRefOid: HEAD, headRefName: 'feat/x', armed: false },
+      { deps: { readLive: () => liveOpen, enqueue: async () => { throw gateRefusal(); }, ghFn: () => '' } });
+    assert.equal(r, 'failed');
+  } finally { restore(); }
 });
