@@ -140,3 +140,21 @@
     text-align: left;
   }
 }
+
+/* t/902 (Design p/14#219): on a phone the collapsed turn's second line (the claim, and the kind
+   when it wraps) starts at the card's left padding, level with the caret, instead of indenting to
+   the speaker name. The speaker row is unchanged; desktop keeps the t/761 alignment. */
+@media (max-width: 767px) {
+  .debate-statement-collapsed .debate-statement-header {
+    flex-wrap: wrap;
+  }
+  .debate-statement-collapsed-body,
+  .debate-statement-collapsed-line {
+    display: contents;
+  }
+  .debate-statement-collapsed-claim,
+  .debate-statement-collapsed-claim.has-glyph {
+    flex: 1 1 100%;
+    padding-left: 0;
+  }
+}
