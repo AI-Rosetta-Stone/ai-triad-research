@@ -782,6 +782,7 @@ jobs:
           . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
           . ./operations/devops/FlakeVerdict.ps1            # t/3546 verdict message (content regression-guarded by tests/FlakeVerdict.Tests.ps1)
           . ./operations/devops/ShardBalancer.ps1           # t/4095: duration-balanced LPT bin-pack, replaces the t/3668 modulo slice
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/885: never a newer preinstalled Pester (autoload takes the HIGHEST version; Pester 6.x fails every test, t/859)
           $config = New-PesterConfiguration
           # t/4095: duration-balanced assignment, not round-robin-by-index (t/3668's `file-index %
           # shardTotal` ignored duration entirely, so the slowest shard set the critical path
@@ -1818,7 +1819,11 @@ jobs:
       - name: Run verify:config
         shell: pwsh
         continue-on-error: true
-        run: ./scripts/Verify-Config.ps1
+        run: |
+          # t/885: Verify-Config.ps1 builds its Pester configuration without importing a version, so autoload would take the highest installed. Import the
+          # pinned one first in this same session; the script then runs on it. (The script's own exit code is still the step's.)
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
+          ./scripts/Verify-Config.ps1
 
   # ── contrast-check: static token-contrast ratchet gate (t/2264) ──
   # Catches text reversed out over a tokenized fill that is light in some themes —
