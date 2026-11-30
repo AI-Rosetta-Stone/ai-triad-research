@@ -139,16 +139,16 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
       // replica: failed → healthy → failed) re-logs instead of being swallowed
       // by the sentinel still reading its pre-recovery state (Quality t/2059#5).
       lastReadinessState = null;
-      json(res, { status: 'healthy', dataRoot });
+      json(res, { status: 'healthy' }); // t/677 item 1: public, so no absolute data path
       return;
     }
     // Not ready → still 503 (readiness semantics unchanged), but name WHY so a
     // permanent data-load failure is distinguishable from a normal cold-start
-    // warm-up, in both the body and the server log (t/2059). `state` is
-    // 'warming' | 'failed'; on 'failed', `reason` carries the underlying cause.
+    // warm-up (t/2059). `state` ('warming' | 'failed') is in the body; the underlying cause (`reason`) and the
+    // data root go to the server log only, because /healthz is public (t/677 item 1, t/574).
     const readiness = classifyDataUnavailable(ctx, process.uptime());
     logReadinessTransition(readiness, dataRoot);
-    json(res, { status: 'unhealthy', state: readiness.state, reason: readiness.reason, dataRoot }, 503);
+    json(res, { status: 'unhealthy', state: readiness.state }, 503);
   });
 
   // t/3112/t/3165: deploy warm-gate + RESOLUTION gate. Constraint #1 (t/3090#11): no traffic
