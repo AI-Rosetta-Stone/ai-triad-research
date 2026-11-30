@@ -10,6 +10,7 @@
     ".github/workflows/tier-check.yml",
     "operations/devops/tier-check-predicate.mjs",
     "deploy/azure/main.bicep",
+    "deploy/azure/infra-monitoring.bicep",
     "deploy/azure/deploy.ps1",
     ".github/workflows/deploy-azure.yml",
     "taxonomy-editor/src/server/anonAiRoutes.ts",
