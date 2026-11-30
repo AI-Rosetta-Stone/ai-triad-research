@@ -220,7 +220,7 @@ Wherever the panel names a camp, the name is in that camp's colour. On prod toda
 - **Everywhere:** the Bottom line paragraph and Decisive crux, Next-moves context and body, Common ground items, dispute questions, the Why line, Read both sides stances, cruxes and their If yes / If no lines, Strongest arguments text and the empty-camp line ('No argument from <Camp> …'), Open questions, the legend's camp names, and the strip's tooltip text where it passes the contrast check below.
 - **Not in the Markdown export** (plain text there), and **not** in `aria-label`s.
 - **Colour is never the only signal:** the name is still text.
-- **Find** highlights inside the span (the existing highlight wraps the match; the camp colour stays under it).
+- **Find** highlights inside the span (the existing highlight wraps the match). **Inside a find match, the match's own text colour wins over the camp colour**, and the camp colour comes back when find ends. The camp colours fall to about 1:1 on the orange current-match mark (1.18:1 in bkc), and while the reader is searching, find is the task. Find numbering doesn't change. (Decided on t/846#3.)
 
 **Where it must not be used: chips and buttons on the third surface.** Contrast of the camp colours, measured live on prod on the panel's three surfaces (page, card, tinted chip/button):
 
@@ -233,7 +233,7 @@ Wherever the panel names a camp, the name is in that camp's colour. On prod toda
 
 All camp names in free text sit on the page or card surface, and every value there is at least 4.85:1. On the tinted surface (chips, buttons) Accelerationist in light, harvard and bkc and Safetyist in bkc fall below 4.5, so **camp-coloured text is not used inside a tinted chip or button**; those keep the neutral text colour.
 
-**Acceptance.** (1) Every camp name in the panel's free text is in the right colour: scan the rendered panel for camp names and assert each one's computed colour is its camp token (the same scan I ran on prod: 13 wrong of 32 today, 0 expected). (2) 'Skeptical' and 'skepticism' stay plain. (3) Find still highlights a camp name. (4) Unit test for the helper: plural, possessive, lower case, a name inside a longer word, two names in one sentence. (5) Contrast measured live in all four themes. (6) Shots (harvard and dark, 1280): the Bottom line, a dispute with Read both sides open, and a crux with Details open.
+**Acceptance.** (1) Every camp name in the panel's free text is in the right colour: scan the rendered panel for camp names and assert each one's computed colour is its camp token (the same scan I ran on prod: 13 wrong of 32 today, 0 expected). (2) 'Skeptical' and 'skepticism' stay plain. (3) Find still highlights a camp name, in the match's text colour. (4) Unit test for the helper: plural, possessive, lower case, a name inside a longer word, two names in one sentence. (5) Contrast measured live in all four themes. (6) Shots (harvard and dark, 1280): the Bottom line, a dispute with Read both sides open, and a crux with Details open.
 
 ### 13.9 Each side of a dispute links to the statement where it was said (human request, 2026-11-30)
 
