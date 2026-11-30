@@ -46,6 +46,8 @@ const STYLE_PRESETS: { id: DialecticalStyle; label: string; desc: string }[] = [
 
 interface NewDebateDialogProps {
   onClose: () => void; onAtCap?: () => void; initialTopic?: string; initialPovers?: readonly SpeakerId[]; // t/4563 starter-chip prefill (mirrors NewChatDialog); omitted ⇒ unprefilled
+  /** t/831: the source debate's audience ('Debate this question'); omitted ⇒ the last-used audience. */
+  initialAudience?: DebateAudience;
 }
 
 
@@ -942,7 +944,7 @@ function DebateStartHint({ activeModelExcluded }: DebateStartHintProps) {
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
 
-export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers }: NewDebateDialogProps) {
+export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers, initialAudience }: NewDebateDialogProps) {
   const { createDebate, loadDebate } = useDebateStore(
     useShallow(s => ({ createDebate: s.createDebate, loadDebate: s.loadDebate }))
   );
@@ -965,7 +967,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers 
 
   // Audience — persisted to localStorage
   const [audience, setAudience] = useState<DebateAudience>(() =>
-    (localStorage.getItem(LS_LAST_AUDIENCE) as DebateAudience | null) ?? 'policymakers'
+    initialAudience ?? (localStorage.getItem(LS_LAST_AUDIENCE) as DebateAudience | null) ?? 'policymakers'
   );
 
   // Preset system

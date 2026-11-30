@@ -26,7 +26,7 @@ import { PROMPT_CATALOG } from '../../data/promptCatalog';
 import { ToolbarPaneRenderer, isFullWidthPanel, PhoneToolClose } from '../shared/ToolbarPaneRenderer';
 import { TheoryLink } from '../shared/TheoryLink';
 import { LineageDetailView } from '../shared/LineageDetailView';
-import type { DebateSession, SpeakerId } from '../../types/debate';
+import type { DebateAudience, DebateSession, SpeakerId } from '../../types/debate';
 import { DebateGettingStarted } from './DebateGettingStarted';
 import { POVER_INFO, normalizeDebateOrigin } from '@lib/debate/types';
 import { ParameterHistoryPanel } from '../analysis/ParameterHistoryPanel';
@@ -45,6 +45,9 @@ import { buildDebateLibraryConfig, debateSafeTitle } from './debateLibraryConfig
 import { DebateInPlaceHint } from './DebateInPlaceHint';
 import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
 import './DebateTab.css';
+
+/** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
+type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience };
 
 // Prop-type aliases derived from the hooks/stores so the extracted presentational
 // sub-components stay in lockstep with the source types (no cross-boundary imports).
@@ -179,7 +182,8 @@ export function DebateTab() {
   const nav = useMobileNav();
   const [showNewDialog, setShowNewDialog] = useState(false);
   // t/4563: starter-chip prefill for NewDebateDialog — null means today's unprefilled open.
-  const [debatePrefill, setDebatePrefill] = useState<{ topic: string; povers?: readonly SpeakerId[] } | null>(null);
+  // t/831: `audience` is the source debate's, when 'Debate this question' opened it.
+  const [debatePrefill, setDebatePrefill] = useState<DebatePrefill | null>(null);
   const [quotaError, setQuotaError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
@@ -218,13 +222,16 @@ export function DebateTab() {
     setShowNewDialog(true);
   }, [checkDebateQuota]);
 
-  const handlePickDebateStarter = useCallback(async (topic: string, povers?: readonly SpeakerId[]) => {
+  const handlePickDebateStarter = useCallback(async (topic: string, povers?: readonly SpeakerId[], audience?: DebateAudience) => {
     if (!(await checkDebateQuota())) return;
-    setDebatePrefill({ topic, povers });
+    setDebatePrefill({ topic, povers, audience });
     setShowNewDialog(true);
   }, [checkDebateQuota]);
 
-  const handleDebateTopic = useCallback((topic: string) => { void handlePickDebateStarter(topic); }, [handlePickDebateStarter]);
+  // t/831: a question from the open debate's synthesis keeps that debate's audience (read at click time).
+  const handleDebateTopic = useCallback((topic: string) => {
+    void handlePickDebateStarter(topic, undefined, useDebateStore.getState().activeDebate?.audience);
+  }, [handlePickDebateStarter]);
 
   const closeNewDebateDialog = useCallback(() => {
     setShowNewDialog(false);
@@ -728,11 +735,11 @@ function ToolbarLeftPanel({
 // own function scope, not DebateTab's own complexity count (local/complexity-budget) — mirrors
 // ChatTab's NewChatDialogHost.
 function NewDebateDialogHost({ prefill, onClose, onAtCap }: {
-  prefill: { topic: string; povers?: readonly SpeakerId[] } | null;
+  prefill: DebatePrefill | null;
   onClose: () => void;
   onAtCap: () => void;
 }) {
-  return <NewDebateDialog onClose={onClose} onAtCap={onAtCap} initialTopic={prefill?.topic} initialPovers={prefill?.povers} />;
+  return <NewDebateDialog onClose={onClose} onAtCap={onAtCap} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} />;
 }
 
 // t/4691: the left pane's own branching (toolbar-panel/collapsed handled by the caller; this
