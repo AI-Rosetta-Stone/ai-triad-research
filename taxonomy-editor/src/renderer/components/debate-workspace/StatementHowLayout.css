@@ -154,3 +154,15 @@
   padding: 0 6px;
   white-space: nowrap;
 }
+
+/* t/849 (PI, t/843#3): the claim and its attacks/supports split the row 50/50. minmax(0, 1fr) keeps a
+   long unbroken id from widening one column. Below 767px the shared rule stacks them, as before. */
+.sh-layout .claim-map-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 766px) {
+  .sh-layout .claim-map-row {
+    grid-template-columns: 1fr;
+  }
+}
