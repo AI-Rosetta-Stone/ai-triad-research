@@ -479,9 +479,8 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       }
       const userId = getCurrentUserId();
       const { message } = (body || {}) as { message?: string };
-      // Capture pending entries before commitOverlay() clears them — needed for the
-      // taxonomy-updated broadcast below (t/652).
-      const pending = await githubBackend.getOverlayEntriesForBroadcast(userId); // t/691: the store in shared mode; null on a store failure skips the broadcast
+      // t/757 (t/865): the broadcast below carries the entries this commit actually committed (result.committed),
+      // not a capture taken before the commit lease, which could be stale in shared mode and cost a store read.
       const result = await githubBackend.commitOverlay(userId, message);
       if (!result) {
         json(res, { ok: true, commitSha: null, filesCommitted: 0, message: 'No pending changes' });
@@ -502,7 +501,8 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       json(res, { ok: true, commitSha: result.commitSha, filesCommitted: result.filesCommitted });
       // Phase 5F: best-effort notify other web clients. Response is already sent;
       // broadcastTaxonomyUpdate never throws, so the save result is unaffected (t/652).
-      await ctx.broadcastTaxonomyUpdate(githubBackend, pending, userId);
+      if (!result.committed) log.github.warn({ filesCommitted: result.filesCommitted }, 'sync commit: result carries no committed entries; skipping the taxonomy-updated broadcast (t/757)');
+      await ctx.broadcastTaxonomyUpdate(githubBackend, result.committed ?? null, userId);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'sync', level: 'error', message: 'sync request failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       error(res, String(err), 500, err);
