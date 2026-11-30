@@ -220,7 +220,8 @@ describe('DebateTab — table mode in-place open (t/4691)', () => {
     render(<DebateTab />);
 
     expect(screen.getByTestId('debate-workspace')).toBeInTheDocument();
-    expect(screen.queryByText('+ New Debate')).toBeNull();
+    // t/843: the library stays mounted (Back keeps its tab, search and scroll) but is hidden.
+    expect(screen.getByTestId('library-list-page').closest('.debate-session-list')).toHaveAttribute('hidden');
   });
 
   it('does not render the summary card on desktop (t/4799)', () => {

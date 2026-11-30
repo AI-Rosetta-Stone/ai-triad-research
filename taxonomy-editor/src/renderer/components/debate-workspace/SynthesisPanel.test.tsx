@@ -44,7 +44,9 @@ describe('SynthesisPanelView', () => {
     expect(container.querySelectorAll('[data-dispute]')).toHaveLength(2);
     expect(screen.getByText('Skeptic stronger')).toBeTruthy();
     expect(screen.getAllByText('No verdict')).toHaveLength(2); // the card chip and the legend entry
-    expect(screen.getByText("Why: the Skeptic's argument cited more or better evidence.")).toBeTruthy();
+    const why = [...document.querySelectorAll('.syn-why')].find(e => e.textContent === "Why: the Skeptic's argument cited more or better evidence.");
+    expect(why).toBeTruthy();
+    expect(why!.querySelector('.pov-name.pov-skp')?.textContent).toBe("Skeptic's"); // t/846
     expect(screen.getByText("· about what's true")).toBeTruthy();
     expect(container.textContent).not.toMatch(/\[EMPIRICAL\]|\{belief\}|D2-skeptic/);
   });

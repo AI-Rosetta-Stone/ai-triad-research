@@ -9,6 +9,7 @@ import { speakerLabel, STRENGTH_BAND, getNodeLabel } from './utils';
 import { bandColor as computeBandColor, CONFIDENCE_BANDS } from '../../lib/bandColor';
 // Direct import, not via the '../shared' barrel — the barrel crashes at test module-eval (t/2420).
 import { TheoryLink } from '../shared/TheoryLink';
+import { anLabel } from './anLabel';
 import './ClaimsView.css';
 
 const ATTACK_TYPE_WEIGHTS: Record<string, number> = { rebut: 1.0, undercut: 1.05, undermine: 1.1 };
@@ -29,7 +30,7 @@ function idColTitle(
   supports: ArgumentNetworkEdge[],
   truncText: string,
 ): string {
-  return `Argument Network node ${node.id}\nSpeaker: ${speakerLabel(node.speaker)}\n${bdiLabel ? `Category: ${bdiLabel}` : ''}${node.bdi_confidence != null ? ` (confidence: ${node.bdi_confidence.toFixed(2)})` : ''}\nStrength: ${computed.toFixed(2)} (base: ${base.toFixed(2)}, delta: ${delta >= 0 ? '+' : ''}${delta.toFixed(2)})\n${attacks.length} attack${attacks.length !== 1 ? 's' : ''}, ${supports.length} support${supports.length !== 1 ? 's' : ''}\n\n${truncText}`;
+  return `Argument Network node ${anLabel(node.id, node.speaker)}\nSpeaker: ${speakerLabel(node.speaker)}\n${bdiLabel ? `Category: ${bdiLabel}` : ''}${node.bdi_confidence != null ? ` (confidence: ${node.bdi_confidence.toFixed(2)})` : ''}\nStrength: ${computed.toFixed(2)} (base: ${base.toFixed(2)}, delta: ${delta >= 0 ? '+' : ''}${delta.toFixed(2)})\n${attacks.length} attack${attacks.length !== 1 ? 's' : ''}, ${supports.length} support${supports.length !== 1 ? 's' : ''}\n\n${truncText}`;
 }
 
 function bdiColTitle(bdiLabel: string, node: ArgumentNetworkNode): string | undefined {
@@ -115,7 +116,7 @@ function ClaimGrid({ node, computed, base, delta, band, bandColor, bdiLabel, att
       <strong
         className="claims-id"
         title={idColTitle(node, bdiLabel, computed, base, delta, attacks, supports, truncText)}
-      >{node.id}</strong>
+      >{anLabel(node.id, node.speaker)}</strong>
       {/* Col 2: BDI category */}
       <span title={bdiColTitle(bdiLabel, node)}>{bdiLabel}</span>
       {/* Col 3: Attribution */}
@@ -161,7 +162,7 @@ function ClaimEdges({ attacks, supports, allNodes, strengthMap }: {
         const contribution = srcStr != null ? srcStr * edgeWeight * atkMult : undefined;
         return (
           <div key={`a-${e.source}`} className="claims-attack">
-            ← <strong title={src ? `${src.id} by ${speakerLabel(src.speaker)}\n${src.text}` : e.source}>{e.source}</strong>{' '}
+            ← <strong title={src ? `${anLabel(src.id, src.speaker)} by ${speakerLabel(src.speaker)}\n${src.text}` : e.source}>{src ? anLabel(src.id, src.speaker) : e.source}</strong>{' '}
             <span title={`Attack type: ${e.attack_type ?? 'rebut'} (multiplier: ${atkMult.toFixed(1)})\nEdge weight: ${edgeWeight.toFixed(2)}${hasWeight ? '' : ' (default — no AI weight)'}${contribution != null ? `\nContribution: −${contribution.toFixed(2)} (${(srcStr ?? 0).toFixed(2)} × ${edgeWeight.toFixed(1)} × ${atkMult.toFixed(1)})` : ''}`}>
               {e.attack_type ?? 'rebut'}
             </span>{' '}
@@ -177,7 +178,7 @@ function ClaimEdges({ attacks, supports, allNodes, strengthMap }: {
         const contribution = srcStr != null ? srcStr * edgeWeight : undefined;
         return (
           <div key={`s-${e.source}`} className="claims-support">
-            ← <strong title={src ? `${src.id} by ${speakerLabel(src.speaker)}\n${src.text}` : e.source}>{e.source}</strong>{' '}
+            ← <strong title={src ? `${anLabel(src.id, src.speaker)} by ${speakerLabel(src.speaker)}\n${src.text}` : e.source}>{src ? anLabel(src.id, src.speaker) : e.source}</strong>{' '}
             <span title={`Support\nEdge weight: ${edgeWeight.toFixed(2)}${hasWeight ? '' : ' (default — no AI weight)'}${contribution != null ? `\nContribution: +${contribution.toFixed(2)} (${(srcStr ?? 0).toFixed(2)} × ${edgeWeight.toFixed(1)})` : ''}`}>
               support
             </span>{' '}
