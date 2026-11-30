@@ -11,8 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   latestBlocker, resolveOwner, citedTickets, planRun, recordSent, keyOf, run, parseArgs,
-  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, trainArea,
-} from './stuck-pr-ping.mjs';
+  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, trainArea, HOLD_LABELS, holdLabelOf } from './stuck-pr-ping.mjs';
 import { ENQUEUE_REMEDY } from './stuck-pr-classifier.mjs';
 
 const A = '11111111-1111-1111-1111-111111111111';
@@ -399,4 +398,23 @@ test('pin (Lead p/233#201): every landing-vehicle TRAIN_AREAS entry, and docs/we
   }
   assert.ok(TRAIN_OWNERS['docs-weekly'], 'docs/weekly has an owner');
   assert.deepEqual(Object.keys(TRAIN_OWNERS).filter((k) => k !== 'docs-weekly').sort(), [...TRAIN_AREAS].sort(), 'no owner for an area landing-vehicle does not accept');
+});
+
+// ── TL p/143#39: deliberate holds are not pinged ──
+
+test('t/535: a PR labelled no-auto-enqueue or consult-hold is a deliberate hold: not pinged, not escalated, listed; an unlabelled one still pings', () => {
+  assert.deepEqual([...HOLD_LABELS], ['no-auto-enqueue', 'consult-hold']);
+  assert.equal(holdLabelOf(pr(1, { labels: ['x', 'consult-hold'] })), 'consult-hold');
+  assert.equal(holdLabelOf(pr(1, { labels: ['consult-hold-cleared', 'no-auto-enqueue-ish'] })), null, 'lookalike labels are not holds');
+  assert.equal(holdLabelOf(pr(1, {})), null);
+  const items = [item(1, A, 'idle', { labels: ['no-auto-enqueue'] }), item(2, A, 'idle', { labels: ['consult-hold'] }), item(3, A, 'idle', { labels: ['stuck-pr-alert-owner'] })];
+  const r = planRun(items, { keys: {} }, NOW);
+  assert.deepEqual(r.held.map((x) => [x.pr.number, x.hold]), [[1, 'no-auto-enqueue'], [2, 'consult-hold']]);
+  assert.equal(r.messages.length, 1);
+  assert.deepEqual(r.messages[0].keys, [keyOf(items[2].pr, items[2].blocker)], 'only the unlabelled PR is pinged');
+  // escalation: a held PR with an old ledger key is not escalated either
+  const old = { keys: { [keyOf(items[0].pr, items[0].blocker)]: { firstPingedAt: new Date(NOW - 10 * 86400e3).toISOString(), to: A } } };
+  assert.deepEqual(planRun([items[0]], old, NOW).messages, []);
+  // removing the label brings the alert back
+  assert.equal(planRun([item(1, A, 'idle', { labels: [] })], { keys: {} }, NOW).messages.length, 1);
 });
