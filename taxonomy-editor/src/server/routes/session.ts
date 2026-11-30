@@ -20,7 +20,7 @@ import type { ServerCtx } from './context.js';
 import { json, error, getClientIp, query } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
-import { deriveStorageUserId, isAuthDisabledMode } from '../security/userContext.js';
+import { deriveStorageUserId, getStorageUserId, isAuthDisabledMode } from '../security/userContext.js';
 import { isSafeId } from '../storage/fileIO.js';
 import { getQuotaLimits } from '../security/quotas.js';
 import { resolveReadOnlyFlag } from '../readOnlyGuard.js';
@@ -72,15 +72,6 @@ function resolveAuthMeAdmin(principalName: string, idp: string, isAnon: boolean)
       'Signed-in user resolved non-admin on /api/auth/me');
   }
   return { admin, storageUserId };
-}
-
-/** Derive the analytics user id for a request from the Easy Auth principal headers
- *  (only when Azure auth is enabled), falling back to '_local'. */
-function deriveRequestUserId(req: IncomingMessage): string {
-  const azureAuth = process.env.WEBSITE_AUTH_ENABLED === 'True' || process.env.WEBSITE_AUTH_ENABLED === 'true';
-  const principalName = azureAuth ? (req.headers['x-ms-client-principal-name'] as string) || '' : '';
-  const idp = azureAuth ? (req.headers['x-ms-client-principal-idp'] as string) || '' : '';
-  return deriveStorageUserId(principalName || '_local', idp || '_local');
 }
 
 /** §7.3 subject WHO breakdown — admin-only. Extracted so the engagement handler
@@ -331,7 +322,8 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
     const exclusion = parseExclusionParams(url.searchParams);
     if ('invalid' in exclusion) { error(res, exclusion.invalid, 400); return; }
 
-    const currentUserId = deriveRequestUserId(req);
+    // t/593: the request context's storage id (the same id every per-user store uses; a staging persona is itself).
+    const currentUserId = getStorageUserId();
     const admin = engagementAccess(currentUserId, user, session, subject);
     if (admin === null) { forbid(res); return; }
     if (subject !== undefined) { await serveSubjectBreakdown(res, from, to, subject, groupBy, user, exclusion); return; }
