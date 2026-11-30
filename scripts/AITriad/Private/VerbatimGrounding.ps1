@@ -613,10 +613,15 @@ function ConvertTo-VerbatimStoreLetterIndex {
     param([string]$Store, [int]$Index, [switch]$End)
     $Shift = 0
     $Pattern = ($script:VerbatimLigatureMojibake | ForEach-Object { [regex]::Escape($_[0]) }) -join '|'
+    # A modifier letter (U+02BC, U+02EE) is a letter in the stored copy and a mark, which has no letter, in the
+    # folded copy: one letter more per such character (t/695). Its alternative comes last, so a ligature
+    # damage that holds one is still read as that damage.
+    if ($script:VerbatimFoldModifierLetters) { $Pattern += '|[' + (-join $script:VerbatimModifierLetterChars) + ']' }
     foreach ($M in [regex]::Matches($Store, $Pattern)) {
         $StorePos = ((ConvertTo-EvidenceKey -Quote $Store.Substring(0, $M.Index)) -replace ' ', '').Length
         $StoreLen = ((ConvertTo-EvidenceKey -Quote $M.Value) -replace ' ', '').Length
-        $CleanLen = @($script:VerbatimLigatureMojibake | Where-Object { $_[0] -ceq $M.Value })[0][1].Length
+        $Damage = @($script:VerbatimLigatureMojibake | Where-Object { $_[0] -ceq $M.Value })
+        $CleanLen = if ($Damage.Count -gt 0) { $Damage[0][1].Length } else { 0 }
         $CleanPos = $StorePos + $Shift
         if ($Index -le $CleanPos) { break }
         if ($Index -ge $CleanPos + $CleanLen) { $Shift += $CleanLen - $StoreLen; continue }
@@ -1786,15 +1791,20 @@ function Add-VerbatimModifierLetterDiag {
     # The source passage is looked up only in a snapshot that has such a letter at all.
     param([object]$Source, [string]$Quote, [string[]]$Texts)
     if (-not $script:VerbatimFoldModifierLetters) { return }
-    $Found = $Quote.IndexOfAny($script:VerbatimModifierLetterChars) -ge 0
-    if (-not $Found -and $Source.PSObject.Properties['HasModifierLetters'] -and $Source.HasModifierLetters) {
-        foreach ($T in $Texts) {
-            if ([string]::IsNullOrWhiteSpace($T)) { continue }
-            $At = Find-VerbatimSnap -Source $Source -Quote (Remove-VerbatimQuoteNoise -Source $Source -Quote $T)
-            if ($At -and $Source.Text.Substring($At.Start, $At.End - $At.Start).IndexOfAny($script:VerbatimModifierLetterChars) -ge 0) { $Found = $true; break }
+    # Audit only: a failure here must never change the decision it records, which would drop a good quote
+    # through the per-quote catch (Quality, t/695#2).
+    try {
+        $Found = $Quote.IndexOfAny($script:VerbatimModifierLetterChars) -ge 0
+        if (-not $Found -and $Source.PSObject.Properties['HasModifierLetters'] -and $Source.HasModifierLetters) {
+            foreach ($T in $Texts) {
+                if ([string]::IsNullOrWhiteSpace($T)) { continue }
+                $At = Find-VerbatimSnap -Source $Source -Quote (Remove-VerbatimQuoteNoise -Source $Source -Quote $T)
+                if ($At -and $Source.Text.Substring($At.Start, $At.End - $At.Start).IndexOfAny($script:VerbatimModifierLetterChars) -ge 0) { $Found = $true; break }
+            }
         }
+        if ($Found -and -not $script:VerbatimDiag.Contains($script:VerbatimModifierLetterDiag)) { $script:VerbatimDiag.Add($script:VerbatimModifierLetterDiag) }
     }
-    if ($Found -and -not $script:VerbatimDiag.Contains($script:VerbatimModifierLetterDiag)) { $script:VerbatimDiag.Add($script:VerbatimModifierLetterDiag) }
+    catch { Write-Warning "Finalize-Summary: the modifier-letter audit note could not be written ($($_.Exception.Message)); the decision is unchanged (t/695)" }
 }
 
 function Test-VerbatimRunInSource {
