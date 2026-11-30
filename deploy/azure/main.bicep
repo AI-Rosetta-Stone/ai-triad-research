@@ -410,8 +410,8 @@ var oauthSecrets = concat(sharedOauthSecrets, easyAuthKeySecretsProd,
 )
 // t/654 (t/92 B2; PI 2026-11-25, TL p/12#265/#267): staging holds NO prod secret except the three
 // sign-in OAuth client secrets, which the PI accepted as a risk (t/92#73, review 2027-02-25).
-//   - no gemini-paid-key: staging uses the free tier only (env reference gone now; the secret entry
-//     goes in step 2, see stagingPaidKeyRetained);
+//   - no gemini-paid-key: staging uses the free tier only (no env reference and no secret entry; the
+//     entry went in step 2, t/654);
 //   - no github-sync-token or github-webhook-secret, ever;
 //   - no fallback to prod's free-tier-gemini-key: staging's FREE_TIER_GEMINI_KEY comes only from its own
 //     key (t/269). With the staging key empty, staging has no free-tier key and deploy-azure WARNs.
@@ -422,14 +422,8 @@ var stagingOauthSecrets = concat(
   githubEnabled ? [ { name: githubClientSecretName, value: githubClientSecret } ] : [],
   aadEnabled ? [ { name: aadClientSecretName, value: aadClientSecret } ] : []
 )
-// STEP 1 of 2: staging's env stops referencing gemini-paid-key (stagingContainerEnv below), but the secret
-// itself stays for now. ACA rejects an apply that drops a secret an ACTIVE revision still references, and
-// that one apply also deploys prod (deploy-azure.yml, t/4732 SO condition 3). Step 2 removes this entry
-// once no active staging revision references it (t/654).
-var stagingPaidKeyRetained = paidTierEnabled ? [ { name: paidTierSecretName, value: geminiPaidKey } ] : []
 // t/669: staging's OWN EasyAuth cookie keys (its vault, per environment) are allowed; never prod's.
 var stagingSecrets = concat(stagingOauthSecrets, easyAuthKeySecretsStaging,
-  stagingPaidKeyRetained,
   freeTierStagingKeyProvided ? [ { name: freeTierStagingSecretName, value: freeTierGeminiKeyStaging } ] : [])
 
 // ── Log Analytics ──
