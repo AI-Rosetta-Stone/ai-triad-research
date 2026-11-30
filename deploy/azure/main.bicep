@@ -174,7 +174,7 @@ param anonDebateCounterLifecycleAgeDays int = 2
 @description('Apply the non-current version retention rules (30/7/90 days) to the staging containers (t/838).')
 param versionRetentionStagingEnabled bool = true
 @description('Apply the non-current version retention rules (30/7/90 days) to the prod containers (t/838). Deletes prod data: PI-approved, T2.')
-param versionRetentionProdEnabled bool = false
+param versionRetentionProdEnabled bool = true
 
 @description('AZURE_COMMUNITY_CONTAINER override for staging only (t/4738). Isolates staging community submissions from prod — without this, a staging test item could be approved and published on the public prod site.')
 param azureCommunityContainerStaging string = 'staging-community'
