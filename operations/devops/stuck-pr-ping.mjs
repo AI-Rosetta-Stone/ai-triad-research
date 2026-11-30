@@ -182,11 +182,6 @@ function line(item) {
   return parts.join('; ');
 }
 
-/**
- * PURE. Plans one run. `items`: [{ pr, blocker, owner }]; `ledger`: { keys: { [key]: { firstPingedAt,
- * to, escalatedAt? } } }; `nowMs`. Returns { messages: [{ to, body, keys, kind }], } -- one 'owner'
- * message per owner with new keys, and at most one 'escalation' message to the Tech Lead.
- */
 /** TL p/143#39: a PR carrying one of these labels is a DELIBERATE hold; the stuck-PR alert never pings its owner about it. */
 export const HOLD_LABELS = Object.freeze(['no-auto-enqueue', 'consult-hold']);
 /** PURE. The hold label on a PR, or null. */
@@ -195,6 +190,11 @@ export function holdLabelOf(pr) {
   return HOLD_LABELS.find((l) => names.has(l)) ?? null;
 }
 
+/**
+ * PURE. Plans one run. `items`: [{ pr, blocker, owner }]; `ledger`: { keys: { [key]: { firstPingedAt,
+ * to, escalatedAt? } } }; `nowMs`. Returns { messages: [{ to, body, keys, kind }], stale, vehicle, own,
+ * held } -- one 'owner' message per owner with new keys, and at most one 'escalation' message to the Tech Lead.
+ */
 export function planRun(items, ledger, nowMs) {
   const keys = ledger?.keys ?? {};
   const byOwner = new Map();
@@ -241,7 +241,7 @@ export function planRun(items, ledger, nowMs) {
         ...escalate.map((x) => `${line(x)}; owner pinged: ${x.pingedTo} at ${x.firstPingedAt}`)].join('\n'),
     });
   }
-  for (const l of [stale, vehicle, own]) l.sort((a, b) => a.pr.number - b.pr.number);
+  for (const l of [stale, vehicle, own, held]) l.sort((a, b) => a.pr.number - b.pr.number);
   return { messages, stale, vehicle, own, held };
 }
 
