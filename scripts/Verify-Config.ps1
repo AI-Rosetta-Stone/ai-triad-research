@@ -134,7 +134,13 @@ if ($foundPester.Count -gt 0) {
     $pesterPin = Get-CiPesterVersion -RepoRoot $RepoRoot
     if ($pesterPin) {
         try { Import-Module Pester -RequiredVersion $pesterPin -Force -ErrorAction Stop }
-        catch { Write-Warning "verify:config: Pester $pesterPin (the ci.yml pin) is not installed ($($_.Exception.Message)); running with the Pester that autoloads, which may report false failures on 6.x (t/859). Fix: Install-Module Pester -RequiredVersion $pesterPin -Scope CurrentUser" }
+        catch {
+            # t/859 follow-up: tell "not installed" apart from "another Pester is already loaded here".
+            . (Join-Path $PSScriptRoot 'PesterPinWarning.ps1')
+            Write-Warning (Get-PesterPinImportWarning -Pin $pesterPin -ErrorMessage $_.Exception.Message `
+                -LoadedVersions @(Get-Module Pester | ForEach-Object { $_.Version.ToString() }) `
+                -InstalledVersions @(Get-Module Pester -ListAvailable | ForEach-Object { $_.Version.ToString() }))
+        }
     }
     else { Write-Warning "verify:config: could not read PESTER_VERSION from .github/workflows/ci.yml; running with the Pester that autoloads (t/859)" }
     $run = & {
