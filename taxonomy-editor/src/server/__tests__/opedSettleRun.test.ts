@@ -30,21 +30,22 @@ beforeEach(() => {
 
 describe('t/721: settleOpEdRun', () => {
   it('settles the run admission through settleKey, never release', async () => {
-    await settleOpEdRun('2026-11-30:res-1');
+    await settleOpEdRun({ reservationId: '2026-11-30:res-1' });
     expect(store.value!.settleKey).toHaveBeenCalledWith('2026-11-30:res-1');
     expect(store.value!.release).not.toHaveBeenCalled();
   });
 
   it('is a no-op for a null reservation (BYOK run) and when the budget is not enforced', async () => {
-    await settleOpEdRun(null);
+    await settleOpEdRun(undefined);
+    await settleOpEdRun({ reservationId: null });
     enforced.value = false;
-    await settleOpEdRun('2026-11-30:res-2');
+    await settleOpEdRun({ reservationId: '2026-11-30:res-2' });
     expect(store.value!.settleKey).not.toHaveBeenCalled();
   });
 
   it('with no store wired, WARNs and leaves the hold to its TTL (no throw)', async () => {
     store.value = null;
-    await expect(settleOpEdRun('2026-11-30:res-3')).resolves.toBeUndefined();
+    await expect(settleOpEdRun({ reservationId: '2026-11-30:res-3' })).resolves.toBeUndefined();
     expect(warnSpy).toHaveBeenCalledTimes(1);
   });
 });

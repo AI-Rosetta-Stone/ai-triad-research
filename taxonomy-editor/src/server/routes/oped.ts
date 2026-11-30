@@ -271,7 +271,7 @@ async function driveOpEdRun(
   } finally {
     clearInterval(heartbeat);
     // t/721 item 1: settle the run's free-pool admission now (drawn kept, unused hold freed), not at the TTL sweep.
-    await settleOpEdRun(adapterOptions.pool?.reservationId ?? null);
+    await settleOpEdRun(adapterOptions.pool);
     // t/2893: no startedAt restart — that fed the removed in-process TTL sweep. The shared store
     // lazy-expires stale 'running' only; a TERMINAL record persists for the status-GET window (its
     // status is terminal → never counted toward the concurrency cap). Terminal state was persisted above.
