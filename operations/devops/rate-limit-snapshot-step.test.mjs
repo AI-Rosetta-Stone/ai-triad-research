@@ -198,7 +198,8 @@ test('SO p/136#62: a multi-line gh error stays on ONE ::warning:: line in all th
     const r = runWithFakeGh(body, step);
     assert.equal(r.code, 0, name);
     const lines = r.out.split('\n');
-    assert.ok(lines.some((l) => /^::warning::t\/(563|314|318): could not read GET \/rate_limit/.test(l) && l.includes('HTTP 502') && l.includes('::add-mask::secret')), `${name}: one warning line holding the whole error\n${r.out}`);
+    // t/886: the warning carries the status line (the FIRST line), not the injected lines after it; and it is still ONE line.
+    assert.ok(lines.some((l) => /^::warning::t\/(563|314|318): could not read GET \/rate_limit/.test(l) && l.includes('HTTP 502') && !l.includes('::add-mask::secret') && !l.includes('::set-env')), `${name}: one warning line with the status line only\n${r.out}`);
     assert.ok(!lines.some((l) => /^::(add-mask|set-env)/.test(l)), `${name}: no line may start a workflow command\n${r.out}`);
   }
 });
@@ -287,5 +288,54 @@ test('t/881: every workflow copy of the steps carries TOKEN_NAME with the right 
     assert.doesNotMatch(body, /echo[^\n]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/, 'a snapshot step must never echo a token variable');
     assert.doesNotMatch(body, /printf[^\n]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/);
     assert.doesNotMatch(body, /\bset -x\b/);
+  }
+});
+
+// ── t/886: a failed `gh api -i rate_limit` call warns with the status line, gh's own error line and the header VALUES, not the whole header block ──
+const FAIL_WITH_HEADERS = `printf 'HTTP/2.0 403 Forbidden\\r\\nAccess-Control-Allow-Origin: *\\r\\nContent-Type: application/json; charset=utf-8\\r\\nX-Github-Request-Id: AAAA:BBBB:1:2:3\\r\\nX-Ratelimit-Limit: 5000\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: 1794371400\\r\\nX-Ratelimit-Resource: core\\r\\nX-Ratelimit-Used: 5000\\r\\n\\r\\n{"message":"API rate limit exceeded"}\\n'; echo 'gh: API rate limit exceeded for installation. (HTTP 403)' >&2; exit 1`;
+
+test('t/886: a failed call (403 with a full header block) warns with the status line, gh\'s error line and resource/used/reset only', { skip: !BASH && 'no bash' }, () => {
+  for (const [name, step, tag] of [['start', START, '563'], ['end', CANONICAL, '314'], ['app', APP_STEP, '318']]) {
+    const r = runWithFakeGh(FAIL_WITH_HEADERS, step, TOKEN_ENV);
+    assert.equal(r.code, 0, name);
+    const warn = r.out.split('\n').filter((l) => l.startsWith(`::warning::t/${tag}: could not read GET /rate_limit`));
+    assert.equal(warn.length, 1, `${name}: exactly one warning line\n${r.out}`);
+    assert.match(warn[0], /HTTP\/2\.0 403 Forbidden/);
+    assert.match(warn[0], /gh: API rate limit exceeded for installation\. \(HTTP 403\)/);
+    assert.match(warn[0], /\(resource=core used=5000 reset=1794371400\)/);
+    // NOT the header block
+    for (const noise of ['Access-Control-Allow-Origin', 'Content-Type', 'X-Github-Request-Id', 'X-Ratelimit-Limit', 'application/json']) assert.ok(!warn[0].includes(noise), `${name}: warning must not carry ${noise}`);
+    assert.equal(r.summary, '', `${name}: no summary on failure`);
+    assert.doesNotMatch(r.out, new RegExp(APP_TOKEN_VALUE), `${name}: no token value`);
+  }
+});
+
+test('t/886: a failed call with no HTTP response (network down, gh missing) still warns on one line with gh\'s text and unknown header values', { skip: !BASH && 'no bash' }, () => {
+  const r = runWithFakeGh(`echo 'gh: could not connect to api.github.com (dial tcp: i/o timeout)' >&2; exit 1`, START, TOKEN_ENV);
+  const warn = r.out.split('\n').filter((l) => l.startsWith('::warning::t/563'));
+  assert.equal(warn.length, 1);
+  assert.match(warn[0], /gh: could not connect to api\.github\.com \(dial tcp: i\/o timeout\) \| gh: could not connect/);
+  assert.match(warn[0], /\(resource=unknown used=unknown reset=unknown\)/);
+});
+
+test('t/886: an over-long status or gh line is cut to 200 characters each, and odd header values are cut to unknown', { skip: !BASH && 'no bash' }, () => {
+  const long = 'x'.repeat(500);
+  const r = runWithFakeGh(`printf 'HTTP/2.0 502 ${long}\\r\\nX-Ratelimit-Resource: core ::add-mask::x\\r\\n\\r\\n'; echo 'gh: ${long}' >&2; exit 1`, START, TOKEN_ENV);
+  const warn = r.out.split('\n').filter((l) => l.startsWith('::warning::t/563'));
+  assert.equal(warn.length, 1);
+  assert.ok(warn[0].length < 520, `bounded: ${warn[0].length}`);
+  assert.match(warn[0], /\(resource=unknown used=unknown reset=unknown\)/);
+  assert.ok(!warn[0].includes('::add-mask::x'));
+});
+
+test('t/886: every workflow copy has the new failure block verbatim (the old whole-block line is gone everywhere)', () => {
+  for (const f of ['rate-limit-snapshot-start-step.yml', 'rate-limit-snapshot-step.yml', 'rate-limit-snapshot-step-app.yml']) {
+    const t = lf(readFileSync(path.join(here, f), 'utf8'));
+    assert.match(t, /# t\/886: a failed call warns with the HTTP status line/);
+    assert.doesNotMatch(t, /\|\| out=\$raw/);
+  }
+  for (const [file] of SNAPSHOT_TARGETS) {
+    const t = lf(readFileSync(path.join(root, '.github', 'workflows', file), 'utf8'));
+    assert.doesNotMatch(t, /\[ "\$rc" -eq 0 \] \|\| out=\$raw/, file);
   }
 });

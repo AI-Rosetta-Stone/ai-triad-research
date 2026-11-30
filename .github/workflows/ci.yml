@@ -157,7 +157,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -273,7 +278,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -1876,7 +1886,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -2000,7 +2015,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -3409,7 +3429,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -3479,7 +3504,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -3815,7 +3845,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -3945,7 +3980,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -4008,7 +4048,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -4205,7 +4250,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -4596,7 +4646,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -4878,7 +4933,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -4930,7 +4990,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -5001,7 +5066,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -5054,7 +5124,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -5141,7 +5216,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -5195,7 +5275,12 @@ jobs:
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -5345,7 +5430,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
-            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
