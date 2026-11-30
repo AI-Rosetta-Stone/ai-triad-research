@@ -117,7 +117,6 @@ const ALL = workflows.map((f) => [f, read(path.join(WF_DIR, f))]);
 const CONSUMERS = pesterConsumerScripts(ALL.map(([, t]) => t), readScript);
 
 test('t/885: EVERY workflow imports the pinned Pester before it builds a configuration, calls Invoke-Pester, or runs a script that does', () => {
-  assert.ok(CONSUMERS.includes('scripts/Verify-Config.ps1'), `the consumer scan finds Verify-Config.ps1 (found: ${CONSUMERS.join(', ')})`);
   for (const [f, text] of ALL) assert.deepEqual(importViolations(text, CONSUMERS), [], f);
 });
 
@@ -140,7 +139,9 @@ test('t/885 red arms: ci.yml as it was (no import in the shard step, or none bef
   // dropping the verify-config import is caught ONLY because Verify-Config.ps1 is a known consumer
   const last = lines[lines.length - 1];
   const noVerify = ci.slice(0, last.index) + ci.slice(last.index + last[0].length);
-  assert.equal(importViolations(noVerify, CONSUMERS).length, 1, 'verify-config import dropped');
+  // EXPLICIT consumer list: whether Verify-Config.ps1 is still derived as a consumer depends on whether the script imports its own pin (PowerShell's #5683 does),
+  // and this arm must pass either way. The derivation itself is covered by the fixture test below.
+  assert.equal(importViolations(noVerify, ['scripts/Verify-Config.ps1']).length, 1, 'verify-config import dropped');
   assert.equal(importViolations(noVerify, []).length, 0, 'without the consumer list the script call is invisible (why the list is derived)');
   // an import AFTER the use is as bad as none
   const late = 'steps:\n      - name: x\n        run: |\n          $c = New-PesterConfiguration\n          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force\n';
