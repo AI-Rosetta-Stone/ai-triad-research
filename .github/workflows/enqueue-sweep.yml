@@ -93,6 +93,11 @@ concurrency:
 jobs:
   sweep:
     runs-on: ubuntu-latest
+    # t/882: the re-run step uses GITHUB_TOKEN to re-run a failed guard run (rerun-failed-jobs needs actions: write). Scoped to THIS job; every other
+    # write in it still uses the App token. The checkout is the default branch only, with no persisted credentials.
+    permissions:
+      contents: read
+      actions: write  # t/882
     timeout-minutes: 25   # up to 16 min of idle-window waiting in the T0 step, plus the sweeps
     steps:
       # t/563 (spend attribution): CANONICAL COPY of this step lives in
@@ -213,6 +218,19 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: node operations/devops/infra-rearm-sweep.mjs "${{ github.repository }}" $DRY_RUN
+
+      # t/882 (t/788, TL p/9#919): re-run the failed jobs of a PR whose ONLY failures are RATE-LIMITED guard crashes ('RATE-LIMITED,
+      # re-run after 12:42Z'), once per run, after the reset the guard named and only while the Actions pool has headroom (core remaining
+      # >= 500). Reads the PR list on the App token (the App's own pool); the re-run call and the headroom read use GITHUB_TOKEN, which
+      # this job holds with actions: write (job-level, below). A PR with any other failure is untouched. The matcher is infra-rearm-sweep.mjs's
+      # (t/867), imported. With no RERUN_GH_TOKEN the script only logs what it would do. Runs even if earlier sweeps failed.
+      - name: Re-run guards that crashed RATE-LIMITED (t/882)
+        if: always() && steps.cfg.outputs.configured == 'true' && steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RERUN_GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: node operations/devops/rate-limited-rerun-sweep.mjs "${{ github.repository }}" $DRY_RUN
 
       # t/318 (TL p/9#46): App-token variant of the canonical snapshot step, for the enqueue sweep, whose
       # work runs on the GitHub App installation token it mints (steps.app). Same script as
