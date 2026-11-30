@@ -10,8 +10,11 @@
  *   this code never creates it. Missing vault URL, missing secret, a short secret or a read failure leave
  *   signing unavailable: FAIL CLOSED (no anonymous session is minted or verified), with an ERROR and a
  *   flight-recorder event. Never an unsigned or locally generated fallback on a hosted container.
- * - Local / Electron / dev (not hosted): a 32-byte random secret in `<state root>/.aitriad-anon-session-hmac`
- *   (mode 0600), created on first use with a WARN. Single-user, so a local secret only has to be stable.
+ * - Local / Electron / dev (not hosted): a 32-byte random secret in a file `.aitriad-anon-session-hmac` (mode 0600),
+ *   created on first use with a WARN. Single-user, so a local secret only has to be stable. Where it lives
+ *   (localSecretPath, t/896): `<AI_TRIAD_STATE_ROOT>` when that is set, otherwise `~/.aitriad/` (dir mode 0700),
+ *   NEVER the data root, which is a checkout of the public ai-triad-data repo. A copy left in the data root by an
+ *   older build is moved once (copied to the new place, then deleted from the data root) on the next start.
  *
  * The secret value is never logged, returned or put in an error.
  *
@@ -33,11 +36,12 @@
  */
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { getStateRoot } from '../config.js';
+import { getStateRoot, getDataRoot } from '../config.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { setAnonSessionSecret, ANON_SESSION_SECRET_MIN_BYTES } from './anonSessionSigning.js';
 
@@ -118,12 +122,66 @@ function readLocalSecret(p: string): Buffer | null {
  * EXCLUSIVELY ('wx'). If another process created it first (EEXIST), read theirs, so every local process ends up
  * with the same secret.
  */
+/**
+ * t/896: where the local secret lives. An explicit AI_TRIAD_STATE_ROOT keeps its meaning (an isolated, writable
+ * state mount). Without one, getStateRoot() falls back to the DATA root, which locally is a checkout of the public
+ * ai-triad-data repo, so the secret goes to a per-user directory instead.
+ */
+export function localSecretPath(env: NodeJS.ProcessEnv = process.env): string {
+  if ((env.AI_TRIAD_STATE_ROOT ?? '').trim()) return path.join(getStateRoot(), LOCAL_SECRET_FILE);
+  return path.join(os.homedir(), '.aitriad', LOCAL_SECRET_FILE);
+}
+
+/**
+ * t/896: a copy written into the data root by an older build is moved to `target` once: copied there (exclusive
+ * create, so a secret already at the target wins), then deleted from the data root. Only after the target exists is
+ * the old file removed, so a failed copy never loses the secret. A short or unreadable legacy file is not copied;
+ * it is deleted with a WARN (it could not have been used). Never throws.
+ */
+function migrateLegacyLocalSecret(target: string, env: NodeJS.ProcessEnv = process.env): void {
+  // With an explicit state root, older builds already wrote there (the same path as now): nothing to move.
+  if ((env.AI_TRIAD_STATE_ROOT ?? '').trim()) return;
+  let legacy: string;
+  try {
+    legacy = path.join(getDataRoot(), LOCAL_SECRET_FILE);
+  } catch (err) {
+    log.security.warn({ err: (err as Error).name }, 'WARN: no data root resolved, so there is no legacy local anonymous-session secret to move (t/896)');
+    return;
+  }
+  if (path.resolve(legacy) === path.resolve(target) || !fs.existsSync(legacy)) return;
+  let bytes: Buffer | null = null;
+  try {
+    bytes = readLocalSecret(legacy);
+  } catch (err) {
+    log.security.warn({ file: legacy, err: (err as Error).name }, 'WARN: the local anonymous-session secret left in the data root is unusable; deleting it without copying (t/896)');
+  }
+  if (bytes) {
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(target, bytes, { flag: 'wx', mode: 0o600 });
+      log.security.warn({ from: legacy, to: target }, 'WARN: moved the local anonymous-session secret out of the data root (t/896); anonymous sessions are kept');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') {
+        log.security.warn({ file: legacy, err: (err as Error).name }, 'WARN: could not copy the local anonymous-session secret out of the data root; leaving it in place for the next start (t/896)');
+        return;
+      }
+      log.security.warn({ from: legacy, to: target }, 'WARN: a local anonymous-session secret already exists outside the data root; keeping it and deleting the data-root copy (t/896)');
+    }
+  }
+  try {
+    fs.rmSync(legacy, { force: true });
+  } catch (err) {
+    log.security.warn({ file: legacy, err: (err as Error).name }, 'WARN: could not delete the local anonymous-session secret from the data root; it is ignored by .gitignore (t/896) but should be removed');
+  }
+}
+
 function loadLocalSecret(): Buffer {
-  const p = path.join(getStateRoot(), LOCAL_SECRET_FILE);
+  const p = localSecretPath();
+  migrateLegacyLocalSecret(p);
   const existing = readLocalSecret(p);
   if (existing) return existing;
   const fresh = crypto.randomBytes(32);
-  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
   try {
     fs.writeFileSync(p, fresh, { flag: 'wx', mode: 0o600 });
   } catch (err) {
