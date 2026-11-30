@@ -11,6 +11,10 @@
 //   - ALERTS to the Tech Lead: every single-ticket PR merged today that is not an incident, Dependabot
 //     or automated PR; and a 7-day median under MEDIAN_FLOOR (3);
 //   - PRs opened and merged today, for context only (no threshold).
+// t/889 (TL ruling p/9#951): ONE open train per area at a time (train/<area>-YYYYMMDD, tickets added until it closes). The report also groups the OPEN
+// train PRs by area (a trailing letter suffix such as 20261130b is the same area) and names every area with 2 or more, as a **Train alert** in the same
+// message. A train whose PR body has an `Isolation: <why>` line is shown but not counted (a T2 change that must deploy in isolation says so there).
+// incident/* is exempt. REPORT ONLY: nothing is blocked (the PR count is monitored, not gated).
 // Not measured yet: time from ticket-done to landed (needs the tickets' Done timestamps; t/656 follow-up).
 // Read-only on GitHub. DRY-RUN BY DEFAULT. With `--send --sender <id> --tl <id>` it sends ONE message,
 // to the Tech Lead; no PR owner is pinged, and nothing is ever refused. A failed send is a WARN.
@@ -20,9 +24,9 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addDays, fetchPrsCreated, isDependabotAuthor, utcDay } from './pr-budget.mjs';
+import { addDays, fetchPrsCreated, isDependabotAuthor, readPrFacts, utcDay } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
-import { classifyBranch, ticketTableFacts } from './landing-vehicle.mjs';
+import { classifyBranch, ticketTableFacts, TRAIN_RE } from './landing-vehicle.mjs';
 
 export const MEDIAN_FLOOR = 3;
 export const WINDOW_DAYS = 7;
@@ -58,6 +62,51 @@ export function vehicleOf(pr) {
   if (isDependabotAuthor(pr.author)) return 'dependabot';
   const k = classifyBranch(pr.headRefName).kind;
   return k === 'none' ? 'other' : k;
+}
+
+/** PURE. The area of a train branch (train/<area>-YYYYMMDD[x]), or null for anything else (incident/*, docs/weekly-*, a feature branch). */
+export function trainAreaOf(branch) {
+  const m = TRAIN_RE.exec(String(branch ?? ''));
+  return m ? m[1] : null;
+}
+
+/**
+ * PURE. The isolation reason from a PR body, or null. The marker is a LINE that starts with `Isolation:` (docs/pr-landing.md, the wording the Lead and
+ * AI Rosetta Stone landed in e7daff424): optional leading whitespace, the word exactly as written, a colon, then a NON-EMPTY reason. A mention inside a
+ * sentence does not count. The one literal that does not count is the doc's own placeholder `<why>` (copying the template names no reason).
+ */
+export function isolationReason(body) {
+  const m = /^[ \t]*Isolation:[ \t]*(\S.*)$/m.exec(String(body ?? ''));
+  if (!m) return null;
+  const why = m[1].trim();
+  return why === '<why>' ? null : why;
+}
+
+/**
+ * PURE. The areas with 2 or more OPEN train PRs, from the PR list and a body reader (called ONLY for the areas with 2+ open trains, so the common case reads
+ * no body). `bodyOf(number)` returns the body text or throws; an unreadable body counts as no isolation reason (it is flagged, with the note).
+ * Returns { areas: [{ area, trains: [{ number, branch, title, isolation, unreadable }], counted }], flagged: [area rows with counted >= 2] }.
+ */
+export function openTrainAreas(prs, bodyOf) {
+  const byArea = new Map();
+  for (const p of prs) {
+    if (p.state !== 'OPEN' || isDependabotAuthor(p.author)) continue;
+    const area = trainAreaOf(p.headRefName);
+    if (!area) continue;
+    if (!byArea.has(area)) byArea.set(area, []);
+    byArea.get(area).push(p);
+  }
+  const areas = [];
+  for (const [area, list] of [...byArea].sort(([a], [b]) => a.localeCompare(b))) {
+    if (list.length < 2) continue;
+    const trains = list.sort((a, b) => a.number - b.number).map((p) => {
+      let isolation = null; let unreadable = false;
+      try { isolation = isolationReason(bodyOf(p.number)); } catch { unreadable = true; }
+      return { number: p.number, branch: p.headRefName, title: p.title, isolation, unreadable };
+    });
+    areas.push({ area, trains, counted: trains.filter((t) => !t.isolation).length });
+  }
+  return { areas, flagged: areas.filter((a) => a.counted >= 2) };
 }
 
 const EXCLUDED = new Set(['dependabot', 'automated']);
@@ -101,9 +150,19 @@ export function analyze(prs, nowIso) {
 const pct = (x) => (x == null ? 'n/a' : `${Math.round(x * 100)}%`);
 const num = (x) => (x == null ? 'n/a' : String(x));
 
+/** PURE. The Train alert lines from openTrainAreas's result (empty when nothing is flagged). */
+export function formatTrains(t) {
+  if (!t || !t.flagged.length) return [];
+  const row = (x) => `  #${x.number} ${x.branch}${x.isolation ? ` [Isolation: ${x.isolation}, not counted]` : ''}${x.unreadable ? ' [body unreadable: counted]' : ''}`;
+  return ['**Train alert** (t/889, TL ruling p/9#951: one open train per area):',
+    ...t.flagged.flatMap((a) => [`- ${a.area}: ${a.counted} open trains counted (${a.trains.length} open)`, ...a.trains.map(row)]),
+    'Add tickets to the one open train instead; a second train needs an `Isolation: <why>` line in its PR body (T2 deploying in isolation).', ''];
+}
+
 export function formatText(r) {
   const row = (x) => `  #${x.pr.number} [${x.vehicle}] ${x.tickets.length} ticket(s)${x.tickets.length ? ` (${x.tickets.join(', ')})` : ''}: ${x.pr.title}`;
   return [
+    ...formatTrains(r.openTrains),
     ...(r.alert ? ['**Batching alert** (t/655):',
       ...(r.singleAlerts.length ? [`- ${r.singleAlerts.length} single-ticket non-incident PR(s) merged today: ${r.singleAlerts.map((x) => `#${x.pr.number}`).join(', ')}`] : []),
       ...(r.medianAlert ? [`- the ${WINDOW_DAYS}-day median is ${num(r.week.medianTickets)} ticket(s) per PR, under ${r.medianFloor}`] : []),
@@ -133,7 +192,10 @@ export async function run(o, deps = {}) {
   const start = Date.parse(`${addDays(utcDay(nowIso), -LOOKBACK_DAYS)}T00:00:00Z`);
   const { prs, calls } = (deps.fetch ?? fetchPrsCreated)(o.repo, start, now, deps.gh);
   const r = analyze(prs, nowIso);
-  const report = { ...r, githubCalls: { search: calls } };
+  // t/889: bodies are not in the search result (they would make it heavy), so they are read ONLY for the areas that already have 2+ open trains.
+  let bodyReads = 0;
+  r.openTrains = openTrainAreas(prs, (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); });
+  const report = { ...r, githubCalls: { search: calls, bodyReads } };
   if (o.json) log(JSON.stringify({ ...report, mergedTodayList: r.mergedTodayList.map(slim), singleAlerts: r.singleAlerts.map(slim) }, null, 2));
   else log(formatText(r));
   // Never ping yourself: chat refuses a send to the sender.
