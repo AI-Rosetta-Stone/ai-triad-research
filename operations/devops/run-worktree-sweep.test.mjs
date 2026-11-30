@@ -196,5 +196,6 @@ test('t/718: without a remotePass (a test run) nothing remote is read; the CLI w
   const none = await runWithRemote(null);
   assert.equal(none.json.remoteBranches, null);
   const src = readFileSync(new URL('./run-worktree-sweep.mjs', import.meta.url), 'utf8');
-  assert.match(src, /run\(\{ reportOnly: args\.includes\('--report-only'\), remotePass: \(\) => remoteBranchPass\(\) \}\)/);
+  assert.match(src, /run\(\{ reportOnly: args\.includes\('--report-only'\), remotePass: \(\) => remoteBranchPass\(\{ deleteMerged: args\.includes\('--delete-remote-merged'\) \}\) \}\)/);
+  assert.match(src, /usage: node operations\/devops\/run-worktree-sweep\.mjs \[--report-only\] \[--delete-remote-merged\]/);
 });
