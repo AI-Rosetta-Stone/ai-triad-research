@@ -270,7 +270,7 @@ if (STORAGE_MODE === 'github-api') {
   const pollLease = pollLeaseConfigFromEnv(process.env, getMaxReplicas());
   // t/613: the shutdown/crash dump cap and its prune floor, so the live retention rule is visible in the boot log.
   { const since = lifecycleDumpPruneSince(); log.server.info({ maxCount: LIFECYCLE_DUMP_MAX_COUNT, maxAgeDays: LIFECYCLE_DUMP_MAX_AGE_MS / 86_400_000, pruneSince: since === null ? 'none' : new Date(since).toISOString() }, 'lifecycle dump retention at boot (t/613)'); }
-  log.server.info({ pollLease: pollLease ? { maxReplicas: pollLease.maxReplicas, armed: pollLease.maxReplicas > 1 } : null }, 'GitHub poll lease config at boot (t/509)');
+  log.server.info({ pollLease: pollLease ? { maxReplicas: pollLease.maxReplicas, armed: pollLease.maxReplicas > 1, container: pollLease.container ?? '(backend default)' } : null }, 'GitHub poll lease config at boot (t/509)');
   // t/553 (t/503 PR 4): shared overlay state + commit lock, only when the account URL and container are both set.
   const sharedOverlayState = sharedOverlayStateFromEnv(process.env);
   githubBackend = new GitHubAPIBackend({
