@@ -12,7 +12,7 @@
 import { normalizeVerdict, FACT_VERDICTS, type FactVerdict } from './types/factVerdict.js';
 import type { FactCheckResult, FactDiscrepancy } from './types/synthesis.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
-import { parseFactCheckFinding, type ParsedFactCheckFinding, type ReaderTextOptions } from './factCheckFinding.js';
+import { parseFactCheckFinding, type ParsedFactCheckFinding } from './factCheckFinding.js';
 
 /** WARN for a dropped finding and for each point or limit removed from a kept one (t/763). */
 function warnFindingFallbacks(finding: ParsedFactCheckFinding, verdict: FactVerdict, debateId?: string): void {
@@ -115,9 +115,7 @@ function coerceDiscrepancy(raw: unknown): FactDiscrepancy | undefined {
  * @param raw the parsed JSON object from the classifier (already run through parseAIJson).
  * @param debateId optional debate id for flight-recorder correlation.
  */
-/** `opts.webSearchRan`: pass `true` when a web search ran for this check; otherwise a finding, point or limit that
- *  mentions web search is removed (t/869). */
-export function validateFactCheckResult(raw: unknown, debateId?: string, opts: ReaderTextOptions = {}): FactCheckResult {
+export function validateFactCheckResult(raw: unknown, debateId?: string): FactCheckResult {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
 
   const rawVerdict = typeof obj.verdict === 'string' ? normalizeVerdict(obj.verdict) : 'unverifiable';
@@ -140,7 +138,7 @@ export function validateFactCheckResult(raw: unknown, debateId?: string, opts: R
     : [];
 
   // t/763: the pithy finding, checked against the verdict that survived the gate.
-  const finding = parseFactCheckFinding(obj, resolvedVerdict, opts);
+  const finding = parseFactCheckFinding(obj, resolvedVerdict);
   warnFindingFallbacks(finding, resolvedVerdict, debateId);
 
   return {

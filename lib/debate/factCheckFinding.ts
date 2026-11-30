@@ -36,19 +36,16 @@ export const INTERNAL_STORE = /\bconflict (?:data|logs?|records?|evidence|notes?
 /** Claims that something is absent from all public data (Design ruling 2): describe what was checked instead. */
 export const PUBLIC_ABSENCE = /\b(?:public|publicly available)\s+(?:[\w-]+\s+){0,3}?(?:data|databases?|records?)\b|\ball public\b/i;
 
-/** Mentions of web search (t/869). Readers get sources by title or publisher, never our pipeline; a mention is allowed
- *  only when the host says a search ran (Design ruling 3, t/763; p/308#113). */
+/** Mentions of web search (t/869). Reader text names the source, never the method, even when a search ran
+ *  (Design ruling 3 tightened to 'never', p/308#115). */
 export const WEB_SEARCH = /\bweb[- ]?search(?:es|ed)?\b|\bweb results?\b|\bonline search(?:es)?\b|\bsearch results?\b|\bsearched the web\b/i;
 
-/** What the host knows about the check. `webSearchRan: true` only when a web search really ran for it. */
-export interface ReaderTextOptions { webSearchRan?: boolean }
-
 /** Why reader-facing text breaks the wording rules, or undefined. Applied to the finding, each point and the limit. */
-export function readerTextProblem(text: string, opts: ReaderTextOptions = {}): string | undefined {
+export function readerTextProblem(text: string): string | undefined {
   const store = INTERNAL_STORE.exec(text);
   if (store) return `names an internal store ('${store[0]}')`;
-  const web = opts.webSearchRan === true ? null : WEB_SEARCH.exec(text);
-  if (web) return `mentions web search though none is known to have run ('${web[0]}')`;
+  const web = WEB_SEARCH.exec(text);
+  if (web) return `names the search method ('${web[0]}')`;
   const absent = PUBLIC_ABSENCE.exec(text);
   if (absent) return `claims absence from public data ('${absent[0]}')`;
   return undefined;
@@ -76,7 +73,7 @@ const words = (s: string) => s.trim().split(/\s+/).length;
 // Typographic apostrophes are common in model output; compare on the ASCII form.
 const asciiQuote = (s: string) => s.replace(/[‘’]/g, "'");
 
-function findingProblem(finding: unknown, verdict: FactVerdict, opts: ReaderTextOptions): string | undefined {
+function findingProblem(finding: unknown, verdict: FactVerdict): string | undefined {
   if (!nonEmpty(finding)) return 'finding missing or empty';
   if (words(finding) > FINDING_MAX_WORDS) return `finding has ${words(finding)} words (cap ${FINDING_MAX_WORDS})`;
   const text = asciiQuote(finding.trim());
@@ -91,13 +88,13 @@ function findingProblem(finding: unknown, verdict: FactVerdict, opts: ReaderText
   // Design ruling (t/763): a raw id may appear in a point, as the speaker's, but never in the finding.
   const id = RAW_ID.exec(text);
   if (id) return `finding contains a raw identifier ('${id[0]}')`;
-  const wording = readerTextProblem(text, opts);
+  const wording = readerTextProblem(text);
   return wording ? `finding ${wording}` : undefined;
 }
 
-function problem(obj: Record<string, unknown>, verdict: FactVerdict, opts: ReaderTextOptions): string | undefined {
+function problem(obj: Record<string, unknown>, verdict: FactVerdict): string | undefined {
   const { finding_points: points, limit } = obj;
-  const f = findingProblem(obj.finding, verdict, opts);
+  const f = findingProblem(obj.finding, verdict);
   if (f) return f;
   if (!Array.isArray(points)) return 'finding_points is not an array';
   if (points.length < 1 || points.length > 3) return `finding_points has ${points.length} items (want 1-3)`;
@@ -116,14 +113,14 @@ function problem(obj: Record<string, unknown>, verdict: FactVerdict, opts: Reade
  * Validate the finding fields of a raw fact-check object against the verdict that survived the
  * gate. An object with none of the three fields returns `{ dropped: 'finding fields absent' }`.
  */
-export function parseFactCheckFinding(raw: unknown, verdict: FactVerdict, opts: ReaderTextOptions = {}): ParsedFactCheckFinding {
+export function parseFactCheckFinding(raw: unknown, verdict: FactVerdict): ParsedFactCheckFinding {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (obj.finding === undefined && obj.finding_points === undefined && obj.limit === undefined) {
     return { dropped: 'finding fields absent' };
   }
-  const why = problem(obj, verdict, opts);
+  const why = problem(obj, verdict);
   if (why) return { dropped: why };
-  const { points, limit, removed } = screenSupportingLines(obj.finding_points as string[], obj.limit, opts);
+  const { points, limit, removed } = screenSupportingLines(obj.finding_points as string[], obj.limit);
   if (points.length === 0) return { dropped: `every finding_point removed (${removed.join('; ')})` };
   const value: FactCheckFinding = { finding: asciiQuote((obj.finding as string).trim()), finding_points: points };
   if (limit) value.limit = limit;
@@ -131,15 +128,15 @@ export function parseFactCheckFinding(raw: unknown, verdict: FactVerdict, opts: 
 }
 
 /** Readers see points and the limit too, so a line that breaks the wording rules is removed (Design, t/763#12). */
-function screenSupportingLines(rawPoints: string[], rawLimit: unknown, opts: ReaderTextOptions): { points: string[]; limit?: string; removed: string[] } {
+function screenSupportingLines(rawPoints: string[], rawLimit: unknown): { points: string[]; limit?: string; removed: string[] } {
   const removed: string[] = [];
   const points = rawPoints.map(p => p.trim()).filter((p, i) => {
-    const bad = readerTextProblem(p, opts);
+    const bad = readerTextProblem(p);
     if (bad) removed.push(`finding_points[${i}] ${bad}`);
     return !bad;
   });
   if (!nonEmpty(rawLimit)) return { points, removed };
-  const bad = readerTextProblem(rawLimit, opts);
+  const bad = readerTextProblem(rawLimit);
   if (bad) { removed.push(`limit ${bad}`); return { points, removed }; }
   return { points, limit: rawLimit.trim(), removed };
 }

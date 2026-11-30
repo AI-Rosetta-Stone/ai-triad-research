@@ -195,41 +195,40 @@ describe('verdict rule for specifics (t/767, Comp-Linguist p/183#91)', () => {
   });
 });
 
-describe('pipeline names in reader text (t/869, Design p/308#113)', () => {
+describe('pipeline names in reader text (t/869, Design p/308#113, #115)', () => {
   const finding = "Can't be verified. No source checked here reports the Fortune AIQ 50 female leadership statistics.";
   const keep = 'A 2026 news article reports the 18 percent figure.';
+  afterEach(() => clearGlobalRecorder());
 
-  it("removes a point saying 'No web search was performed' when no search is known to have run", () => {
-    const raw = { finding, finding_points: ['No web search was performed to check the proprietary Fortune AIQ 50 list metrics.', keep] };
-    for (const opts of [undefined, { webSearchRan: false }]) {
-      const r = parseFactCheckFinding(raw, 'unverifiable', opts);
-      expect(r.value?.finding_points).toEqual([keep]);
-      expect(r.removed?.[0]).toMatch(/finding_points\[0\] mentions web search/);
-    }
+  it("removes a point saying 'No web search was performed', with a WARN naming the field and the term", () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as unknown as FlightRecorder);
+    const raw = { verdict: 'unverifiable', explanation: 'x', finding, finding_points: ['No web search was performed to check the proprietary Fortune AIQ 50 list metrics.', keep] };
+    expect(validateFactCheckResult(raw).finding_points).toEqual([keep]);
+    const msgs = record.mock.calls.map(c => (c[0] as RecordInput).message ?? '');
+    expect(msgs.some(m => m.includes("finding_points[0] names the search method ('web search')") && m.includes('removed'))).toBe(true);
   });
 
-  it('keeps a web-search mention when the host says a search ran', () => {
-    const raw = { finding, finding_points: ['Web search results include a 2026 article with the figure.'] };
-    expect(parseFactCheckFinding(raw, 'unverifiable', { webSearchRan: true }).value?.finding_points).toHaveLength(1);
+  it('removes a web-search mention even when a search ran (names the source, never the method)', () => {
+    const r = parseFactCheckFinding({ finding, finding_points: ['Web search results include a 2026 article with the figure.', keep] }, 'unverifiable');
+    expect(r.value?.finding_points).toEqual([keep]);
   });
 
-  it('drops a finding that mentions web search (card falls back to the explanation)', () => {
-    const r = parseFactCheckFinding({ finding: "Can't be verified. No web search was performed for this figure.", finding_points: [keep] }, 'unverifiable');
-    expect(r.dropped).toMatch(/finding mentions web search/);
+  it('drops a finding that mentions web search, with a WARN naming the term (card falls back to the explanation)', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as unknown as FlightRecorder);
+    const raw = { verdict: 'unverifiable', explanation: 'x', finding: "Can't be verified. No web search was performed for this figure.", finding_points: [keep] };
+    expect(validateFactCheckResult(raw).finding).toBeUndefined();
+    const msgs = record.mock.calls.map(c => (c[0] as RecordInput).message ?? '');
+    expect(msgs.some(m => m.includes("finding dropped (finding names the search method ('web search'))"))).toBe(true);
   });
 
   it.each([
-    'Internal evidence shows only a repeating conflict note without external verification.',
-    'Conflict evidence confirms that women lead 18% of Fortune AIQ 50 companies compared to 11% of Fortune 500 companies in 2025.',
-  ])('removes a point naming an internal store: %s', point => {
+    ['Internal evidence shows only a repeating conflict note without external verification.', 'internal evidence'],
+    ['Conflict evidence confirms that women lead 18% of Fortune AIQ 50 companies compared to 11% of Fortune 500 companies in 2025.', 'conflict evidence'],
+  ])('removes a point naming an internal store: %s', (point, term) => {
     const r = parseFactCheckFinding({ finding, finding_points: [point, keep] }, 'unverifiable');
     expect(r.value?.finding_points).toEqual([keep]);
-    expect(r.removed?.[0]).toMatch(/names an internal store/);
-  });
-
-  it('validateFactCheckResult passes webSearchRan through', () => {
-    const raw = { verdict: 'unverifiable', explanation: 'x', finding, finding_points: ['Web search results include a 2026 article.', keep] };
-    expect(validateFactCheckResult(raw).finding_points).toEqual([keep]);
-    expect(validateFactCheckResult(raw, undefined, { webSearchRan: true }).finding_points).toHaveLength(2);
+    expect(r.removed?.[0].toLowerCase()).toContain(`names an internal store ('${term}')`);
   });
 });
