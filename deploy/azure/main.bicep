@@ -169,6 +169,13 @@ param anonDebateCounterLifecycleProdEnabled bool = false
 @description('Age in days after last modification before a counter record is deleted. Two days: a record is useless after its UTC day, and the policy runs daily.')
 param anonDebateCounterLifecycleAgeDays int = 2
 
+// t/838 (PI decision 2026-11-30, t/838#11; Security's proposal t/838#3): expire NON-CURRENT blob versions.
+// Current blobs are never touched by these rules (no baseBlob action). Staging first with the same rules.
+@description('Apply the non-current version retention rules (30/7/90 days) to the staging containers (t/838).')
+param versionRetentionStagingEnabled bool = true
+@description('Apply the non-current version retention rules (30/7/90 days) to the prod containers (t/838). Deletes prod data: PI-approved, T2.')
+param versionRetentionProdEnabled bool = false
+
 @description('AZURE_COMMUNITY_CONTAINER override for staging only (t/4738). Isolates staging community submissions from prod — without this, a staging test item could be approved and published on the public prod site.')
 param azureCommunityContainerStaging string = 'staging-community'
 @description('AZURE_BRIEF_EXPORTS_CONTAINER override for staging only (t/4738). Isolates staging brief exports from prod.')
@@ -779,6 +786,65 @@ var anonDebateCounterLifecycleRules = concat(
     : []
 )
 
+// t/838: non-current version retention (PI 2026-11-30, t/838#11). Versions only: no baseBlob action, so a current
+// blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
+// versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
+// Appended AFTER the existing rules so their array positions don't move (the what-if shows only these rules).
+// Not covered on purpose (not in the approved proposal): other user-content top-level prefixes (oped-runs/, oped-sets/,
+// inquiry-results/, oped-shares.json, anon-oped-spend/); anon-oped/ and anon-debate-counter/ have their own rules.
+func versionRetentionRules(env string, days int, prefixes string[]) object[] => [
+  {
+    name: 'expire-versions-${days}d-${env}'
+    enabled: true
+    type: 'Lifecycle'
+    definition: {
+      actions: {
+        version: { delete: { daysAfterCreationGreaterThan: days } }
+      }
+      filters: {
+        blobTypes: ['blockBlob']
+        prefixMatch: prefixes
+      }
+    }
+  }
+]
+var versionRetentionRulesStaging = versionRetentionStagingEnabled
+  ? concat(
+      versionRetentionRules('staging', 30, [
+        'staging-user-content/users/'
+        'staging-community/'
+        'staging-brief-exports/'
+      ]),
+      versionRetentionRules('staging', 7, [
+        'staging-user-content/_system/'
+        'staging-user-content/public/'
+        'staging-user-content/mnt/'
+        'staging-user-content/admin/'
+      ]),
+      versionRetentionRules('staging', 90, [
+        'staging-analytics/'
+      ])
+    )
+  : []
+var versionRetentionRulesProd = versionRetentionProdEnabled
+  ? concat(
+      versionRetentionRules('prod', 30, [
+        'user-content/users/'
+        'community/'
+        'brief-exports/'
+      ]),
+      versionRetentionRules('prod', 7, [
+        'user-content/_system/'
+        'user-content/public/'
+        'user-content/mnt/'
+        'user-content/admin/'
+      ]),
+      versionRetentionRules('prod', 90, [
+        'analytics/'
+      ])
+    )
+  : []
+
 resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
   parent: storageAccount
   name: 'default'
@@ -806,7 +872,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd)
     }
   }
 }
