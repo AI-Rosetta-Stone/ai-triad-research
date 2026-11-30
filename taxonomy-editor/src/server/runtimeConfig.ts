@@ -81,12 +81,16 @@ export interface RuntimeConfig {
     anonOpEdMaxVoices: number;
     /** t/500: anonymous admission bound, words per voice (TL t/500#27: the largest outlet band, 1,500). */
     anonOpEdMaxWords: number;
+    /** t/818: how many anonymous sessions ONE IP address may mint per hour (a request with a valid cookie is not a mint). */
+    anonMintPerIpPerHour: number;
     /** t/746: the per-call ceiling (prompt bytes + output cap) of the durable daily token allowance; provisional until measured. */
     dailyTokenPerCallCeilingTokens: number;
     /** t/746: the output cap held for a call that sends none (the assumed provider maximum). */
     dailyTokenDefaultOutputCapTokens: number;
     /** t/746: how many prompt BYTES one token is assumed to be when sizing a hold. Measured about 4.0 on chat prompts (569,593 to 695,000 characters = 140,000 to 175,000 tokens, t/494#1); never set it above the measured value. */
     dailyTokenBytesPerToken: number;
+    /** t/811: tokens of PAID-key fallback retries allowed per UTC day (all callers together). The code default is 4,300,000 (about $2 a day at the measured $0.47 per million), so a missing config FAILS CLOSED on a real-money path (TL p/16#501, Security p/93#160); set it explicitly in prod's runtime-config. An explicit 0 means no cap. */
+    paidFallbackDailyTokens: number;
   };
   analytics: {
     retentionDays: number;
@@ -216,9 +220,11 @@ const DEFAULTS: RuntimeConfig = {
     anonOpEdByteCap: 106_496,
     anonOpEdMaxVoices: 3,
     anonOpEdMaxWords: 1_500,
+    anonMintPerIpPerHour: 60,
     dailyTokenPerCallCeilingTokens: 128_000,
     dailyTokenDefaultOutputCapTokens: 65_536,
     dailyTokenBytesPerToken: 3.5,
+    paidFallbackDailyTokens: 4_300_000,
   },
   analytics: {
     retentionDays: 90,
@@ -468,9 +474,11 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
       anonOpEdByteCap: vNum(sess.anonOpEdByteCap, defaults.sessions.anonOpEdByteCap, { min: 1_024, max: 10_485_760, integer: true }, 'sessions.anonOpEdByteCap', errors),
       anonOpEdMaxVoices: vNum(sess.anonOpEdMaxVoices, defaults.sessions.anonOpEdMaxVoices, { min: 1, max: 3, integer: true }, 'sessions.anonOpEdMaxVoices', errors),
       anonOpEdMaxWords: vNum(sess.anonOpEdMaxWords, defaults.sessions.anonOpEdMaxWords, { min: 100, max: 1_500, integer: true }, 'sessions.anonOpEdMaxWords', errors),
+      anonMintPerIpPerHour: vNum(sess.anonMintPerIpPerHour, defaults.sessions.anonMintPerIpPerHour, { min: 1, max: 100_000, integer: true }, 'sessions.anonMintPerIpPerHour', errors),
       dailyTokenPerCallCeilingTokens: vNum(sess.dailyTokenPerCallCeilingTokens, defaults.sessions.dailyTokenPerCallCeilingTokens, { min: 1_000, max: 2_000_000, integer: true }, 'sessions.dailyTokenPerCallCeilingTokens', errors),
       dailyTokenDefaultOutputCapTokens: vNum(sess.dailyTokenDefaultOutputCapTokens, defaults.sessions.dailyTokenDefaultOutputCapTokens, { min: 256, max: 1_000_000, integer: true }, 'sessions.dailyTokenDefaultOutputCapTokens', errors),
       dailyTokenBytesPerToken: vNum(sess.dailyTokenBytesPerToken, defaults.sessions.dailyTokenBytesPerToken, { min: 1, max: 4 }, 'sessions.dailyTokenBytesPerToken', errors),
+      paidFallbackDailyTokens: vNum(sess.paidFallbackDailyTokens, defaults.sessions.paidFallbackDailyTokens, { min: 0, max: 1_000_000_000, integer: true }, 'sessions.paidFallbackDailyTokens', errors),
     },
     analytics: {
       retentionDays: vNum(an.retentionDays, defaults.analytics.retentionDays, { min: 1, max: 3_650, integer: true }, 'analytics.retentionDays', errors),

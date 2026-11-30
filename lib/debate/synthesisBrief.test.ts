@@ -64,12 +64,12 @@ describe('synthesisBrief (t/810)', () => {
 
   it('writes next moves and what settles each from the rule table', () => {
     expect(md).toContain('Definitional → Clearer terms (D3)');
-    expect(md).toMatch(/\*\*Find a way to measure .+\*\* \(Bears on D2\)/);
-    expect(md).toMatch(/\*\*Name the trade-off on .+\*\* \(Answers D1\)/);
+    expect(md).toContain('**Find a way to measure it** (Bears on D2)');
+    expect(md).toContain('**Name the trade-off** (Answers D1)');
   });
 
   it('keeps each crux if-yes and if-no as nested lines', () => {
-    expect(md).toContain('- **C1** (Empirical) Does a pause slow rivals too?\n  - If yes, weakens: The skeptic concedes.\n  - If no, weakens: The safetyist concedes.');
+    expect(md).toContain('- **C1** (Empirical) Does a pause slow rivals too?\n  - **If yes:** The skeptic concedes.\n  - **If no:** The safetyist concedes.');
   });
 
   it('two cruxes with identical text each keep their own if-yes/if-no (t/822)', () => {
@@ -78,8 +78,8 @@ describe('synthesisBrief (t/810)', () => {
       { question: 'Same question?', type: 'VALUES', if_yes: 'second yes', if_no: 'second no' },
     ] };
     const out = synthesisBrief(twin, { debaters: DEBATERS }).join('\n');
-    expect(out).toContain('**C1** (Empirical) Same question?\n  - If yes, weakens: first yes\n  - If no, weakens: first no');
-    expect(out).toContain('**C2** (Values) Same question?\n  - If yes, weakens: second yes\n  - If no, weakens: second no');
+    expect(out).toContain('**C1** (Empirical) Same question?\n  - **If yes:** first yes\n  - **If no:** first no');
+    expect(out).toContain('**C2** (Values) Same question?\n  - **If yes:** second yes\n  - **If no:** second no');
   });
 
   it('nests the full dispute under its next move, not as a sibling bullet', () => {

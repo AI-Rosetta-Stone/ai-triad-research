@@ -3,14 +3,14 @@
 
 // t/809 (spec §12, human decision 2026-11-27): the synthesis panel sits at the top of the debate
 // page, under the header and toolbar, only once a synthesis exists (nothing reserved before). The
-// concluding entry stays in the transcript as a one-line pointer row. Behind the short-lived
-// `synthesisV2` switch (default OFF), removed one train after the human signs off.
+// concluding entry stays in the transcript as a one-line pointer row. On by default since t/826.
 
 import { useCallback, useMemo, useState } from 'react';
 import type { TranscriptEntry } from '../../types/debate';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
+import { hasStructuredSynthesis } from '@lib/debate/synthesisBrief';
 import { synthesisFindOffsets } from './synthesisFind';
-import { isSynthesisV2On, readCollapsed, writeCollapsed } from './synthesisStorage';
+import { readCollapsed, writeCollapsed } from './synthesisStorage';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 
 const TOP_ID = 'synthesis-v2-top';
@@ -20,31 +20,36 @@ interface DebateLike {
   active_povers?: readonly string[];
   topic?: { final?: string };
   transcript: readonly TranscriptEntry[];
+  /** The debate's argument network (t/825): nodes and supports/attacks edges. */
+  argument_network?: { nodes?: unknown; edges?: unknown } | null;
 }
 
 export interface SynthesisTopData { entry: TranscriptEntry; view: SynthesisView }
 
-/** The structured synthesis of a debate that has concluded, when the switch is on. Null otherwise
+/** The structured synthesis of a debate that has concluded. Null otherwise
  *  (a running or failed synthesis reserves nothing). */
 export function useSynthesisTop(debate: DebateLike | null | undefined): SynthesisTopData | null {
-  const entry = debate && isSynthesisV2On() ? findSynthesisEntry(debate.transcript) : null;
+  const entry = debate ? findSynthesisEntry(debate.transcript) : null;
   const synthesis = entry?.metadata?.synthesis;
   const povers = debate?.active_povers?.join('|') ?? '';
   const topic = debate?.topic?.final;
+  const argumentNetwork = debate?.argument_network;
   return useMemo(
     () => (entry && synthesis
-      ? { entry, view: buildSynthesisView({ synthesis, debaters: povers ? povers.split('|') : [], topic }) }
+      ? { entry, view: buildSynthesisView({ synthesis, debaters: povers ? povers.split('|') : [], topic, argumentNetwork }) }
       : null),
     // `entry` changes identity only when the transcript entry does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [synthesis, povers, topic],
+    [synthesis, povers, topic, argumentNetwork],
   );
 }
 
 export function findSynthesisEntry(transcript: readonly TranscriptEntry[]): TranscriptEntry | null {
   for (let i = transcript.length - 1; i >= 0; i--) {
     const e = transcript[i];
-    if (e.type === 'concluding' && e.metadata && typeof e.metadata.synthesis === 'object' && e.metadata.synthesis !== null) return e;
+    // The same "has something to show" test the export uses: `{}` or a fully degraded synthesis keeps the
+    // entry's own rendering (its stored conclusion text) instead of an empty panel and a pointer row.
+    if (e.type === 'concluding' && hasStructuredSynthesis(e.metadata?.synthesis)) return e;
   }
   return null;
 }
@@ -62,8 +67,10 @@ function skipToTranscript(): void {
   first.focus({ preventScroll: true });
 }
 
-export function SynthesisTop({ top, debateId, findQuery, findCurrentIndex, onExport }: {
+export function SynthesisTop({ top, debateId, findQuery, findCurrentIndex, onExport, onDebateTopic }: {
   top: SynthesisTopData; debateId: string; findQuery: string; findCurrentIndex: number;
+  /** Opens the New Debate dialog on a question (t/824); the buttons are hidden without it. */
+  onDebateTopic?: (topic: string) => void;
   /** The page's export handler; "Export brief" exports the Markdown brief and is hidden without it. */
   onExport?: (format: string) => void;
 }) {
@@ -83,6 +90,7 @@ export function SynthesisTop({ top, debateId, findQuery, findCurrentIndex, onExp
         onToggleCollapsed={toggle}
         onSkip={skipToTranscript}
         onExportBrief={onExport ? () => onExport('markdown') : undefined}
+        onDebateTopic={onDebateTopic}
       />
     </div>
   );
