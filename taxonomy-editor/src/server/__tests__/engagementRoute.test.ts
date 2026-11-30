@@ -32,6 +32,7 @@ vi.mock('../community/analytics.js', () => ({
 }));
 
 import { registerSessionRoutes } from '../routes/session.js';
+import { runWithUser } from '../security/userContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
 
@@ -156,6 +157,37 @@ describe('GET /api/analytics/engagement — route layer (t/2559)', () => {
     const res = fakeRes();
     await engagement(fakeReq('?user=someone-else'), res, undefined);
     expect(res._status).toBe(403);
+    expect(queryEngagement).not.toHaveBeenCalled();
+  });
+
+  // t/593: the caller id is the request context's storage id (a staging X-Test-Persona run is that persona),
+  // not a re-derivation from the Easy Auth headers.
+  const persona = { principalName: 'persona-ana@test', idp: 'test', storageUserId: 'persona-ana', isAnonymous: false };
+
+  it('t/593: a signed-in non-admin (e.g. a staging persona) reads their own activity, keyed by the context id', async () => {
+    const res = fakeRes();
+    await runWithUser(persona, () => engagement(fakeReq('?user=persona-ana'), res, undefined));
+    expect(res._status).toBe(200);
+    expect(queryEngagement).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ user: 'persona-ana', includeSessions: false }));
+    const body = JSON.parse(res._body!);
+    expect(body.users).toBeUndefined();
+  });
+
+  it('t/593: the same persona is refused for another user', async () => {
+    const res = fakeRes();
+    await runWithUser(persona, () => engagement(fakeReq('?user=persona-bob'), res, undefined));
+    expect(res._status).toBe(403);
+    expect(queryEngagement).not.toHaveBeenCalled();
+  });
+
+  it("t/593: an anonymous context is refused even when it names its own storage id; outside any context the id is '_local' and refused", async () => {
+    const anon = { principalName: '', idp: '', storageUserId: 'anon-1234', isAnonymous: true };
+    const res1 = fakeRes();
+    await runWithUser(anon, () => engagement(fakeReq('?user=anon-1234'), res1, undefined));
+    expect(res1._status).toBe(403);
+    const res2 = fakeRes();
+    await engagement(fakeReq('?user=_local'), res2, undefined);
+    expect(res2._status).toBe(403);
     expect(queryEngagement).not.toHaveBeenCalled();
   });
 });

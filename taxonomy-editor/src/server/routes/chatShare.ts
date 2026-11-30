@@ -9,7 +9,7 @@
 
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, getClientIp } from '../httpKit.js';
+import { json, error, param, limiterKeyIp } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { checkRate } from '../security/rateLimiter.js';
 import { getCurrentUserId, isAnonymousUser } from '../security/userContext.js';
@@ -111,7 +111,7 @@ export function registerChatShareRoutes(r: Router, _ctx: ServerCtx): void {
       const shareId = param(req, 'shareId', '/api/public/chat/:shareId');
 
       // Rate limit per IP: 100 reads/hour
-      const clientIp = getClientIp(req);
+      const clientIp = limiterKeyIp(req);
       const limitKey = `chat-share-read:${clientIp}`;
       const rateCheck = checkRate(limitKey, PUBLIC_READ_RATE_LIMIT_PER_HOUR, 3600_000);
       if (!rateCheck.allowed) {

@@ -17,7 +17,8 @@ const { mockCallerIdentity, mockGetClientIp, mockResolveTier, mockResolveBackend
 
 vi.mock('../security/accessControl.js', () => ({ callerTierIdentity: mockCallerIdentity }));
 vi.mock('../security/userContext.js', () => ({ getCurrentUser: vi.fn(() => null) }));
-vi.mock('../httpKit.js', () => ({ getClientIp: mockGetClientIp }));
+// t/841: limiter keys come from limiterKeyIp (the /64-aware wrapper); this mock stands in for it.
+vi.mock('../httpKit.js', () => ({ getClientIp: mockGetClientIp, limiterKeyIp: mockGetClientIp }));
 vi.mock('../ai/proxyTiers.js', () => ({ resolveTier: mockResolveTier, isBackendAllowed: vi.fn(() => true) }));
 vi.mock('../ai/aiBackends.js', () => ({ resolveBackend: mockResolveBackend }));
 vi.mock('../../../../lib/ai-client/index.js', () => ({ DEFAULT_MODEL: 'test-model' }));

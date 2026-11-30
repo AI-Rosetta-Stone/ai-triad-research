@@ -20,7 +20,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, getClientIp } from '../httpKit.js';
+import { json, error, param, limiterKeyIp } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { checkRate } from '../security/rateLimiter.js';
 import { invalidRouteParam } from '../security/accessControl.js';
@@ -114,7 +114,7 @@ export function registerPublicShareRoutes(r: Router, _ctx: ServerCtx): void {
       // 1. Rate-limit FIRST (Server-Auth spec) — per-IP 30/min. Mirrors the
       //    write-rate 429 idiom in server.ts (~L961): setHeader('Retry-After')
       //    then json(..., 429) so writeHead preserves the header and it ships.
-      const rate = checkRate(`public-pov:${getClientIp(req)}`, 30, 60_000);
+      const rate = checkRate(`public-pov:${limiterKeyIp(req)}`, 30, 60_000);
       if (!rate.allowed) {
         const retryAfter = Math.ceil((rate.retryAfterMs ?? 60_000) / 1000);
         res.setHeader('Retry-After', String(retryAfter));

@@ -86,3 +86,30 @@ describe('merged-PR session-branch cleanup honours the configured prefix (t/4448
     expect(sm.deleteBranch).not.toHaveBeenCalled();
   });
 });
+
+// t/708: the merge check compares the PR's base with this deployment's real base branch (the webhook handler passes
+// githubBackend.getBaseBranch()), not the literal 'main'. Staging's base is 'staging'.
+describe('merged-PR cleanup matches the deployment base branch (t/708)', () => {
+  const orig = process.env.SESSION_BRANCH_PREFIX;
+  beforeEach(() => { vi.resetModules(); process.env.SESSION_BRANCH_PREFIX = 'staging-api-session/'; });
+  afterEach(() => {
+    if (orig === undefined) delete process.env.SESSION_BRANCH_PREFIX;
+    else process.env.SESSION_BRANCH_PREFIX = orig;
+  });
+  const mergedInto = (base: string) =>
+    ({ action: 'closed', pull_request: { merged: true, base: { ref: base }, head: { ref: 'staging-api-session/alice' } } });
+
+  it("on a 'staging' base, a PR merged into staging cleans up its session branch", async () => {
+    const cleanup = await loadCleanup();
+    const sm = fakeSessionManager([{ userId: 'alice', branch: 'staging-api-session/alice' }]);
+    cleanup(mergedInto('staging'), sm as never, 'staging');
+    expect(sm.deleteBranch).toHaveBeenCalledWith('alice', 'pr-merged');
+  });
+
+  it("on a 'staging' base, a PR merged into main is not this deployment's merge and is ignored", async () => {
+    const cleanup = await loadCleanup();
+    const sm = fakeSessionManager([{ userId: 'alice', branch: 'staging-api-session/alice' }]);
+    cleanup(mergedInto('main'), sm as never, 'staging');
+    expect(sm.deleteBranch).not.toHaveBeenCalled();
+  });
+});

@@ -13,7 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error } from '../httpKit.js';
+import { json, error, unparseableClientIpCount } from '../httpKit.js';
 import { classifyDataUnavailable, type ReadinessState } from './readiness.js';
 import { getDataRootReadyState } from './dataRootReadiness.js'; // t/3309: cache-once data-root readiness
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -279,6 +279,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
         freePoolBudget: freePoolBudgetHealth(),
         blobBackend: blobBackendHealth(),
         chatReplyParse: getChatReplyParseCounts(), // t/618: finished chat replies that failed to parse (counts only)
+        unparseableClientIpCount: unparseableClientIpCount(), // t/866: requests keyed on the shared ip-unparseable limiter bucket
         ...sharedOverlayDrainField,
         anonSessionSigning: anonSessionSigningState(), // t/664/t/666: 'unavailable' = no anon-session-hmac secret, anonymous sessions refused 503 (SO p/252#59)
       });
@@ -303,6 +304,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
         mode: STORAGE_MODE,
       },
       chatReplyParse: getChatReplyParseCounts(), // t/618
+      unparseableClientIpCount: unparseableClientIpCount(), // t/866
       anonSessionSigning: anonSessionSigningState(), // t/666
     };
 

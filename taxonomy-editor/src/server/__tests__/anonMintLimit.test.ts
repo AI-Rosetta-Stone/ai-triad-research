@@ -106,4 +106,12 @@ describe('t/818: per-IP limit on minting anonymous sessions', () => {
     expect(warnSpy.mock.calls.some((c) => JSON.stringify(c).includes('anon_mint_rate_limited'))).toBe(true);
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('198.51.100');
   });
+
+  it('t/841: an IPv6 client is keyed by its /64, so rotating addresses inside it does not escape the limit', async () => {
+    getConfig().sessions.anonMintPerIpPerHour = 2;
+    expect((await mint('POST', '2001:db8:841:1::1')).status).toBe(200);
+    expect((await mint('POST', '2001:db8:841:1:aaaa:bbbb:cccc:dddd')).status).toBe(200);
+    expect((await mint('POST', '2001:db8:841:1::ffff')).status).toBe(429); // same /64, third mint
+    expect((await mint('POST', '2001:db8:841:2::1')).status).toBe(200);    // a different /64 has its own window
+  });
 });

@@ -12,7 +12,7 @@
 import type http from 'http';
 import { anonSessionCookiesWithCreated } from './routes/session.js';
 import { log } from './logger.js';
-import { getClientIp } from './httpKit.js';
+import { limiterKeyIp } from './httpKit.js';
 import { checkRate } from './security/rateLimiter.js';
 import { getConfig } from './runtimeConfig.js';
 import { parseCookies } from './httpCookies.js';
@@ -40,7 +40,7 @@ const MINT_WINDOW_MS = 3_600_000;
 function refuseOverMintLimit(req: http.IncomingMessage, res: http.ServerResponse, asJson: boolean): boolean {
   if (verifyAnonSessionCookie(parseCookies(req).get('anon_session_id'))) return false;
   const limit = getConfig().sessions.anonMintPerIpPerHour;
-  const r = checkRate(`anon-mint:${getClientIp(req)}`, limit, MINT_WINDOW_MS);
+  const r = checkRate(`anon-mint:${limiterKeyIp(req)}`, limit, MINT_WINDOW_MS);
   if (r.allowed) return false;
   const retryAfter = Math.max(1, Math.ceil((r.retryAfterMs ?? MINT_WINDOW_MS) / 1000));
   log.server.warn({ component: 'anon-session', reason: 'anon_mint_rate_limited', limit, retryAfterSeconds: retryAfter }, 'Anonymous session mint refused: too many new sessions from this address in the last hour (t/818)');
