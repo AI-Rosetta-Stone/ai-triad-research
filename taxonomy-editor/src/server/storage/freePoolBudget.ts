@@ -216,7 +216,12 @@ export type FreePoolBudgetReserveForKeyResult =
 export interface FreePoolBudgetHeadroom {
   callsUsed: number;
   callsCap: number;
+  /** Tokens counted against the cap: `tokensHeld + tokensDrawn`. */
   tokensUsed: number;
+  /** t/863: tokens promised to open reservations and not yet drawn (a worst-case hold nobody has released or committed). */
+  tokensHeld: number;
+  /** t/863: tokens actually spent: committed reservations plus what open keyed reservations have drawn so far. */
+  tokensDrawn: number;
   /** `null` when no token cap is configured — the call cap binds first. */
   tokensCap: number | null;
   /** The UTC calendar day this headroom covers, `YYYY-MM-DD`. */
@@ -444,13 +449,16 @@ export class BlobFreePoolBudget implements FreePoolBudget {
    *  refuses), the larger real total counts instead, keeping the cap honest
    *  against actual spend. Legacy `reserve()` entries are unaffected
    *  (`reservedCalls` undefined → `max(r.calls, r.calls)` is just `r.calls`). */
-  private usage(doc: BudgetDoc): { calls: number; tokens: number } {
-    let calls = 0, tokens = 0;
+  private usage(doc: BudgetDoc): { calls: number; tokens: number; tokensDrawn: number } {
+    let calls = 0, tokens = 0, tokensDrawn = 0;
     for (const r of Object.values(doc.reservations)) {
       calls += Math.max(r.calls, r.reservedCalls ?? r.calls);
       tokens += Math.max(r.tokens, r.reservedTokens ?? r.tokens);
+      // Drawn = real spend: a committed record's tokens, or a keyed record's running total. A legacy open
+      // reserve() entry's tokens are only an estimate, so it is all held.
+      if (r.committed || r.reservedTokens !== undefined) tokensDrawn += r.tokens;
     }
-    return { calls, tokens };
+    return { calls, tokens, tokensDrawn };
   }
 
   /**
@@ -616,7 +624,7 @@ export class BlobFreePoolBudget implements FreePoolBudget {
       const doc = current?.doc ?? freshDoc(day, this.callsCap, this.tokensCap);
       this.sweepExpired(doc, this.now());
       const used = this.usage(doc);
-      return { callsUsed: used.calls, callsCap: this.callsCap, tokensUsed: used.tokens, tokensCap: this.tokensCap, day };
+      return { callsUsed: used.calls, callsCap: this.callsCap, tokensUsed: used.tokens, tokensHeld: used.tokens - used.tokensDrawn, tokensDrawn: used.tokensDrawn, tokensCap: this.tokensCap, day };
     } catch (err) {
       // headroom() throws on a genuine failure (interface contract) —
       // never a zeroed result that could misread as "plenty left".

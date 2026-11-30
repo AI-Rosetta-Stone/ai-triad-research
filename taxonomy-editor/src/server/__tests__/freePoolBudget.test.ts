@@ -115,6 +115,40 @@ describe('BlobFreePoolBudget (Azurite)', () => {
     expect(await budget.reserve({ calls: 1, tokens: 1, key: 'tok-3' })).toMatchObject({ ok: false, reason: 'daily_cap' });
   });
 
+  it('t/863: headroom reports tokensHeld (open hold) and tokensDrawn (committed) separately; tokensUsed is their sum', async () => {
+    const budget = makeBudget(prefix, { callsCap: 100, tokensCap: 1_000_000 });
+    const done = await budget.reserve({ calls: 1, tokens: 1000, key: 'held-a' });
+    const open = await budget.reserve({ calls: 1, tokens: 128_000, key: 'held-b' });
+    if (!done.ok || !open.ok) throw new Error('reserve refused');
+    await budget.commit(done.reservationId, { calls: 1, tokens: 700 });
+    expect(await budget.headroom()).toMatchObject({ tokensHeld: 128_000, tokensDrawn: 700, tokensUsed: 128_700 });
+  });
+
+  it('t/863: release returns an unused hold (tokens and calls) and is idempotent', async () => {
+    const budget = makeBudget(prefix, { callsCap: 100, tokensCap: 200_000 });
+    const hold = await budget.reserve({ calls: 3, tokens: 128_000, key: 'oped-run' });
+    if (!hold.ok) throw new Error('reserve refused');
+    expect(await budget.reserve({ calls: 1, tokens: 100_000, key: 'blocked' })).toMatchObject({ ok: false, reason: 'daily_cap' });
+    await budget.release(hold.reservationId);
+    await budget.release(hold.reservationId); // second release: no-op, no throw
+    expect(await budget.headroom()).toMatchObject({ tokensHeld: 0, tokensDrawn: 0, tokensUsed: 0, callsUsed: 0 });
+    expect((await budget.reserve({ calls: 1, tokens: 100_000, key: 'now-fits' })).ok).toBe(true);
+  });
+
+  it('t/863: release after commit is a no-op; the drawn tokens stay counted', async () => {
+    const budget = makeBudget(prefix, { callsCap: 100, tokensCap: 1_000_000 });
+    const r = await budget.reserve({ calls: 1, tokens: 128_000, key: 'committed-run' });
+    if (!r.ok) throw new Error('reserve refused');
+    await budget.commit(r.reservationId, { calls: 1, tokens: 5000 });
+    await budget.release(r.reservationId);
+    expect(await budget.headroom()).toMatchObject({ tokensHeld: 0, tokensDrawn: 5000, tokensUsed: 5000 });
+  });
+
+  it('t/863: release of an unknown reservation id does not throw', async () => {
+    const budget = makeBudget(prefix, {});
+    await expect(budget.release('2020-01-01:00000000-0000-0000-0000-000000000000')).resolves.toBeUndefined();
+  });
+
   it('AC2: two concurrent reserve() calls against a nearly full budget never jointly exceed the cap', async () => {
     const callsCap = 5;
     const seeded = makeBudget(prefix, { callsCap });
