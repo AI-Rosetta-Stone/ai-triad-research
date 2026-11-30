@@ -7,7 +7,14 @@
 # is installed and the real cause is another Pester already loaded in the process.
 
 BeforeAll {
-    . (Join-Path $PSScriptRoot '..' 'scripts' 'PesterPinWarning.ps1')
+    # The function lives inside Verify-Config.ps1 (a required-check script; a separate dot-sourced file would need
+    # its own gate-file-change classification, t/543). Running that script runs every gate, so parse it and
+    # define only this function.
+    $scriptPath = Join-Path $PSScriptRoot '..' 'scripts' 'Verify-Config.ps1'
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$null, [ref]$null)
+    $fnAst = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PesterPinImportWarning' }, $true)
+    if (-not $fnAst) { throw "Get-PesterPinImportWarning not found in $scriptPath" }
+    . ([scriptblock]::Create($fnAst.Extent.Text))
 }
 
 Describe 'Get-PesterPinImportWarning' {

@@ -56,9 +56,9 @@ Describe 'Get-DebateSessionState' -Tag 'debate' {
         $result = Get-DebateSessionState -DebateId $script:SampleId -DataRoot $script:FixtureRoot
         $result.Phase            | Should -Be 'closing'
         $result.RunId            | Should -Be 'run-t879'
-        # ConvertFrom-Json turns an ISO time into a DateTime, and [string] then formats it in the current culture,
-        # so only the instant is asserted here, not the text form.
-        [datetime]::Parse($result.UpdatedAt, [cultureinfo]::CurrentCulture).ToString('yyyy-MM-dd HH:mm') | Should -Be '2026-11-30 12:00'
+        # ConvertFrom-Json turns an ISO time into a DateTime, and the cmdlet's [string] cast formats it with the
+        # invariant culture (MM/dd/yyyy), so only the instant is asserted here, parsed the same way.
+        [datetime]::Parse($result.UpdatedAt, [cultureinfo]::InvariantCulture).ToString('yyyy-MM-dd HH:mm') | Should -Be '2026-11-30 12:00'
         $result.TranscriptLength | Should -Be 3
     }
 
