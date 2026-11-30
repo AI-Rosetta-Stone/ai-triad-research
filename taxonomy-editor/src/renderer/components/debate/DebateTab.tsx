@@ -44,6 +44,7 @@ import { useDialog } from '../shared/useDialog'; // t/4901
 import { buildDebateLibraryConfig, debateSafeTitle } from './debateLibraryConfig';
 import { DebateInPlaceHint } from './DebateInPlaceHint';
 import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
+import { loadDocument } from '../../utils/loadDocument';
 import './DebateTab.css';
 
 // Prop-type aliases derived from the hooks/stores so the extracted presentational
@@ -1248,7 +1249,7 @@ function CommunityDebateDetail({ debate, onExport, exportStatus }: {
     // from it, and DEBATE_ROUTE then closes the very debate the reader asked for.
     const hash = `debate-window?id=${encodeURIComponent(debate.id)}&source=community`;
     if (isMobilePlatform()) {
-      window.location.assign(`${location.origin}/#${hash}`);
+      loadDocument(`${location.origin}/#${hash}`);
     } else {
       window.open(`${location.origin}/#${hash}`, '_blank');
     }
