@@ -333,18 +333,68 @@ jobs:
   # holds the DEPENDABOT_MERGE App key), because actions: write can also dispatch workflows (deploy-azure.yml on prod), cancel runs and delete
   # runs, logs and caches: this job has NO App token and NO secrets, one token (github.token) on one step, a sparse checkout of main limited to
   # the script and its one import, and no install. Its permissions block is pinned exactly by rate-limited-rerun-sweep.test.mjs.
-  # Scheduled and dispatched runs only (not every workflow_run): a crashed guard waits for a reset time, not for the next CI completion.
+  # t/891: GitHub fires this cron about every 6 h, so the job also runs on workflow_run (every CI / t1-approval-guard completion), THROTTLED:
+  # a job-level concurrency group (one running, one pending, nothing cancelled mid-sweep) and a 10-minute minimum interval between sweeps that
+  # did the work, read from a marker in the Actions cache (the cache action authenticates with the runner's own runtime token, so the gate costs
+  # no call on the default-token pool and the job's permissions block is unchanged). A trigger inside the interval ends after the gate step.
+  # schedule and workflow_dispatch skip the gate. The sweep script itself still skips below 500 remaining (headroom floor, read first).
   rerun:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: enqueue-sweep-rerun
+      cancel-in-progress: false
     permissions:
       contents: read
       actions: write
       pull-requests: read
       checks: read
     steps:
+      - name: Look up the last sweep marker (t/891)
+        id: marker
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .rerun-marker
+          key: rerun-marker-none
+          restore-keys: rerun-marker-
+          lookup-only: true
+
+      - name: Minimum interval gate (t/891)
+        id: gate
+        env:
+          MATCHED: ${{ steps.marker.outputs.cache-matched-key }}
+          EVENT: ${{ github.event_name }}
+          MIN_INTERVAL_SECONDS: '600'
+        run: |
+          now=$(date +%s)
+          last=${MATCHED#rerun-marker-}
+          if [ "$EVENT" != workflow_run ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "now=$now" >> "$GITHUB_OUTPUT"
+          elif [[ "$last" =~ ^[0-9]+$ ]] && [ $((now - last)) -lt "$MIN_INTERVAL_SECONDS" ]; then
+            echo "due=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::t/891: last rerun sweep was $((now - last))s ago (< ${MIN_INTERVAL_SECONDS}s), skipping this trigger."
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "now=$now" >> "$GITHUB_OUTPUT"
+            [ -z "$last" ] && echo "::warning::t/891: no sweep marker found (first run, or the cache entry was evicted), sweeping now."
+          fi
+
+      - name: Write the marker (t/891)
+        if: steps.gate.outputs.due == 'true'
+        env:
+          NOW: ${{ steps.gate.outputs.now }}
+        run: echo "$NOW" > .rerun-marker
+
+      - name: Save the marker (t/891)
+        if: steps.gate.outputs.due == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .rerun-marker
+          key: rerun-marker-${{ steps.gate.outputs.now }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        if: steps.gate.outputs.due == 'true'
         with:
           ref: main
           persist-credentials: false
@@ -354,6 +404,7 @@ jobs:
             operations/devops/infra-rearm-sweep.mjs
 
       - name: Re-run guards that crashed RATE-LIMITED (t/882)
+        if: steps.gate.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
