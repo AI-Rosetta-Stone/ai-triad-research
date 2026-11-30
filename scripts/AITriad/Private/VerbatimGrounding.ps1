@@ -215,9 +215,10 @@ $script:VerbatimQuoteMojibake = @(
 # its length and offsets, and the NFKC fold below turns it into its letters, on the source side and in the quote.
 # Pre-registered oracle (t/698#8, CL p/70#223): 0 wrong in 451 fills, no fill on a true '?'.
 $script:VerbatimLigatureShapeRule = $true
-# What a quote whose '?' was filled stores (CL to rule; t/389#90 says letters are stored as written): 'as-written'
-# keeps the model's '?', 'filled' stores the ligature character.
-$script:VerbatimLigatureShapeStore = 'as-written'
+# What a quote whose '?' was filled stores (CL p/70#230): 'letters' stores the fill's letters (a filled '?' is a
+# damaged mark, stored repaired); 'as-written' keeps the model's '?', for audit scripts.
+$script:VerbatimLigatureShapeStore = 'letters'
+$script:VerbatimLigatureFillDiag = "ligature '?' filled by the shape rule"   # one VerbatimDiag entry per fill: "<class>: <side> <word> (<fill>)"
 $script:VerbatimLigatureShapeCandidates = [ordered]@{ 'fi' = [char]0xFB01; 'fl' = [char]0xFB02; 'ff' = [char]0xFB00; 'ffi' = [char]0xFB03; 'ffl' = [char]0xFB04 }
 $script:VerbatimLigatureShapePattern = '(?<=[A-Za-z])\?(?=[a-z])'
 $script:VerbatimElisionMaxGap = 1000  # letters between two segments of an elided quote (CL t/389#40, stipulated; to be revisited)
@@ -243,10 +244,11 @@ function Get-VerbatimLigatureFill {
     # The ligature shape rule (t/698; see VerbatimLigatureShapeRule). Returns { Text; Fills; Words }: Text has the
     # same length as the input, with each '?' the rule decides replaced by its single ligature character.
     param([AllowNull()][AllowEmptyString()][string]$Text, [System.Collections.Generic.HashSet[string]]$Vocabulary)
-    $None = [pscustomobject]@{ Text = $Text; Fills = 0; Words = @() }
+    $None = [pscustomobject]@{ Text = $Text; Fills = 0; Words = @(); FillOf = @() }
     if ([string]::IsNullOrEmpty($Text) -or $null -eq $Vocabulary -or $Vocabulary.Count -eq 0 -or $Text.IndexOf('?') -lt 0) { return $None }
     $Chars = $Text.ToCharArray()
     $Words = [System.Collections.Generic.List[string]]::new()
+    $FillOf = [System.Collections.Generic.List[string]]::new()
     foreach ($M in [regex]::Matches($Text, $script:VerbatimLigatureShapePattern)) {
         $I = $M.Index
         $A = $I; while ($A -gt 0 -and $Text[$A - 1] -match '[A-Za-z]') { $A-- }
@@ -256,9 +258,10 @@ function Get-VerbatimLigatureFill {
         if ($Hits.Count -ne 1) { continue }
         $Chars[$I] = $script:VerbatimLigatureShapeCandidates[$Hits[0]]
         $Words.Add($Left + $Hits[0] + $Right)
+        $FillOf.Add($Hits[0])
     }
     if ($Words.Count -eq 0) { return $None }
-    [pscustomobject]@{ Text = [string]::new($Chars); Fills = $Words.Count; Words = $Words.ToArray() }
+    [pscustomobject]@{ Text = [string]::new($Chars); Fills = $Words.Count; Words = $Words.ToArray(); FillOf = $FillOf.ToArray() }
 }
 
 function Get-VerbatimSource {
@@ -294,7 +297,7 @@ function Get-VerbatimSource {
             $W = $Fill.Text
             $Shown = (@($Fill.Words | Select-Object -Unique -First 10) -join ', ')
             Write-Warning "VerbatimGrounding: read $($Fill.Fills) '?' in the snapshot as a lost ligature (t/698 shape rule): $Shown"
-            $script:VerbatimDiag.Add("source: $($Fill.Fills) '?' read as a ligature")
+            Add-VerbatimLigatureFillDiag -Side 'source' -Fill $Fill
         }
     }
     if ($script:VerbatimFoldSpaceMojibake) { $W = [regex]::Replace($W, $script:VerbatimSpaceMojibakePattern, '   ') }
@@ -1890,10 +1893,12 @@ function Test-VerbatimRunInSource {
 function Resolve-VerbatimQuote {
     # Decides one quote: the t/698 ligature shape rule on the quote, then Resolve-VerbatimQuoteCore.
     # The quote's '?' is read with the snapshot's own words, so "de?ned" matches a snapshot that says "defined"
-    # (or the same '?', read the same way). Under VerbatimLigatureShapeStore 'as-written' the stored text keeps
-    # the model's '?' (CL t/389#90): the fill only changes what is matched. That needs the quote to have held no
-    # ligature character of its own; when it did, a fill and a kept character cannot be told apart in the stored
-    # text, so the filled text is stored and a WARN says so.
+    # (or the same '?', read the same way). A filled '?' is damage the model copied, a mark, not a letter it chose,
+    # so it is stored repaired (CL p/70#230, under t/389#90's marks rule): under VerbatimLigatureShapeStore
+    # 'letters' the stored text has the fill's letters (fi, fl, ff, ffi, ffl), as t/652 wrote the snapshots; a '?'
+    # the gate did not fill stays as written. 'as-written' keeps the model's '?' (for audits). Either needs the
+    # quote to have held no ligature character of its own; when it did, a fill and a kept character cannot be told
+    # apart in the stored text, so the fill is stored as the ligature character and a WARN says so.
     param([object]$Source, [string]$Quote)
     $Fill = $null
     if ($script:VerbatimLigatureShapeRule -and $null -ne $Source -and $Source.PSObject.Properties['Vocabulary'] -and $null -ne $Source.Vocabulary) {
@@ -1901,17 +1906,34 @@ function Resolve-VerbatimQuote {
     }
     if ($null -eq $Fill -or $Fill.Fills -eq 0) { return Resolve-VerbatimQuoteCore -Source $Source -Quote $Quote }
     Write-Warning "VerbatimGrounding: read $($Fill.Fills) '?' in a quote as a lost ligature (t/698 shape rule): $(@($Fill.Words) -join ', ')"
-    $script:VerbatimDiag.Add("quote: $($Fill.Fills) '?' read as a ligature")
+    Add-VerbatimLigatureFillDiag -Side 'quote' -Fill $Fill
     $R = Resolve-VerbatimQuoteCore -Source $Source -Quote $Fill.Text
-    if ($script:VerbatimLigatureShapeStore -eq 'as-written' -and @($R.Texts).Count -gt 0) {
+    if (@($R.Texts).Count -gt 0) {
         $LigChars = [char[]]@($script:VerbatimLigatureShapeCandidates.Values)
-        if ($Quote.IndexOfAny($LigChars) -lt 0) {
-            $R.Texts = @(foreach ($T in $R.Texts) { $S = $T; foreach ($C in $LigChars) { $S = $S.Replace([string]$C, '?') }; $S })
+        if ($Quote.IndexOfAny($LigChars) -ge 0) {
+            Write-Warning "VerbatimGrounding: a quote with a '?' read as a ligature also holds a ligature character of its own; the fill is stored as the ligature character (t/698)."
         } else {
-            Write-Warning "VerbatimGrounding: a quote with a '?' read as a ligature also holds a ligature character of its own; stored with the fill (t/698)."
+            $To = @{}
+            foreach ($K in $script:VerbatimLigatureShapeCandidates.Keys) {
+                $To[[string]$script:VerbatimLigatureShapeCandidates[$K]] = if ($script:VerbatimLigatureShapeStore -eq 'as-written') { '?' } else { $K }
+            }
+            $R.Texts = @(foreach ($T in $R.Texts) { $S = $T; foreach ($C in $To.Keys) { $S = $S.Replace($C, $To[$C]) }; $S })
+        }
+        # The stored text now differs from what the model returned, which is a snap, as a repaired mark is.
+        if ($R.Decision -eq 'exact' -and (@($R.Texts) -join "`n") -cne $Quote) {
+            $R.Decision = 'snapped'
+            $R.SegmentDecisions = @($R.SegmentDecisions | ForEach-Object { if ($_ -eq 'exact') { 'snapped' } else { $_ } })
         }
     }
     return $R
+}
+
+function Add-VerbatimLigatureFillDiag {
+    # One VerbatimDiag entry per fill (CL p/70#230), so an audit can count fills per document from the diag alone.
+    param([string]$Side, [object]$Fill)
+    for ($I = 0; $I -lt @($Fill.Words).Count; $I++) {
+        $script:VerbatimDiag.Add("$($script:VerbatimLigatureFillDiag): $Side $($Fill.Words[$I]) ($($Fill.FillOf[$I]))")
+    }
 }
 
 function Resolve-VerbatimQuoteCore {

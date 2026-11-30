@@ -110,10 +110,42 @@ Describe 'Get-VerbatimLigatureVocabulary (t/698)' -Tag 'summarization' {
 
 Describe 'Quote guard with the shape rule (t/698)' -Tag 'summarization' {
 
-    It 'keeps a quote with de?ned against a snapshot repaired to defined, stored as the model wrote it' {
+    It 'keeps a quote with de?ned against a snapshot repaired to defined, and stores the fill as letters (CL p/70#230)' {
         $G = Invoke-Guard 'Many groups now operate with defined roles and affiliate programs. The defined roles matter.' 'Many groups now operate with de?ned roles and a?liate programs'
         $G.Result.Dropped | Should -Be 0
-        $G.Stored | Should -Be 'Many groups now operate with de?ned roles and a?liate programs'
+        $G.Result.Snapped | Should -Be 1
+        $G.Stored | Should -BeExactly 'Many groups now operate with defined roles and affiliate programs'
+    }
+
+    It 'stores a ? the gate did not fill unchanged' {
+        $G = Invoke-Guard 'We saw Sta?czak report on the defined roles of each group.' 'We saw Sta?czak report on the defined roles of each group'
+        $G.Result.Dropped | Should -Be 0
+        $G.Result.Snapped | Should -Be 0
+        $G.Stored | Should -BeExactly 'We saw Sta?czak report on the defined roles of each group'
+    }
+
+    It 'stores a filled quote and an unfilled ? side by side: only the filled one becomes letters' {
+        $G = Invoke-Guard 'Sta?czak notes that defined roles matter for each group.' 'Sta?czak notes that de?ned roles matter for each group'
+        $G.Stored | Should -BeExactly 'Sta?czak notes that defined roles matter for each group'
+    }
+
+    It 'keeps the model''s ? under VerbatimLigatureShapeStore as-written (audit mode)' {
+        InModuleScope AITriad { $script:VerbatimLigatureShapeStore = 'as-written' }
+        try {
+            $G = Invoke-Guard 'Many groups now operate with defined roles and programs.' 'Many groups now operate with de?ned roles'
+            $G.Stored | Should -BeExactly 'Many groups now operate with de?ned roles'
+        }
+        finally { InModuleScope AITriad { $script:VerbatimLigatureShapeStore = 'letters' } }
+    }
+
+    It 'writes one VerbatimDiag entry per fill, source and quote, so fills per document can be counted (CL p/70#230)' {
+        $null = Invoke-Guard 'Roles are de?ned here. Many groups now operate with defined roles and a?liate programs. Our affiliate programs grow.' 'Many groups now operate with de?ned roles and a?liate programs'
+        $Diag = InModuleScope AITriad { @($script:VerbatimDiag) }
+        $Fills = @($Diag | Where-Object { $_ -like "ligature '?' filled by the shape rule: *" })
+        @($Fills | Where-Object { $_ -like '*: source *' }).Count | Should -Be 2
+        @($Fills | Where-Object { $_ -like '*: quote *' }).Count | Should -Be 2
+        $Fills | Should -Contain "ligature '?' filled by the shape rule: quote defined (fi)"
+        $Fills | Should -Contain "ligature '?' filled by the shape rule: quote affiliate (ffi)"
     }
 
     It 'keeps a quote with defined against a snapshot that still has de?ned, when the snapshot spells it elsewhere' {
