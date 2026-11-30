@@ -171,6 +171,26 @@ describe('t/653: the hosted PAT fallback is never silent', () => {
     expect(PAT_FALLBACK_WARN_INTERVAL_MS).toBe(60_000);
   });
 
+  it('t/750 (Quality, #5678): the comparison uses the 60 s boundary itself: suppressed at +59,999 ms, reported at +60,000 ms', async () => {
+    process.env.CONTAINER_APP_NAME = 'taxonomy-editor';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const t0 = new Date('2026-11-27T00:00:00Z').getTime();
+      vi.setSystemTime(t0);
+      await getCredentials(); // first fallback: reported
+      vi.setSystemTime(t0 + 59_999);
+      await getCredentials(); // one ms short of the interval: suppressed
+      expect(frCalls()).toHaveLength(1);
+      vi.setSystemTime(t0 + 60_000);
+      await getCredentials(); // exactly the interval: reported, carrying the one suppressed
+      const calls = frCalls();
+      expect(calls).toHaveLength(2);
+      expect(calls[1].message).toContain('1 more fallback(s) since the last report');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('t/679: the staging refusal is unchanged (every call records an error)', async () => {
     process.env.CONTAINER_APP_NAME = 'taxonomy-editor-staging';
     for (let i = 0; i < 3; i++) expect(await getCredentials()).toBeNull();
