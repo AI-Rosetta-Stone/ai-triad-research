@@ -1285,6 +1285,8 @@ resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
         // per copy. Raise again only after: liveness on /health (this PR), the refusal type
         // confirmed, startup reading the shared cache (or the t/4179 lease), and a monitored
         // 2-copy test. MUST equal MAX_REPLICAS in baseEnv (t/4177, t/4178).
+        // Above 1 also needs a prod container named as baseEnv's POLL_COORDINATION_CONTAINER and a
+        // Blob Data Contributor grant scoped to it for this app (t/887, tests/BicepProdReplicaLeaseGuard.Tests.ps1).
         maxReplicas: 1
         rules: [
           {
