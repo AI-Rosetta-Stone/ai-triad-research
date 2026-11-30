@@ -115,7 +115,9 @@ test("ci.yml: every gated family trims on merge_group only on a positive full=='
   assert.doesNotMatch(CI, /'workflow_dispatch' \|\| github\.event_name == 'merge_group' \|\|/);
   // 21, not 26: verify-config, dependency-audit, debate-eval, schema-validation and schema-drift are not in
   // ci-gate's needs and no longer run on merge_group at all (see "never-gating jobs and the merge queue" in ci-gate).
-  assert.equal(CI.split("(github.event_name == 'merge_group' && needs.changes.outputs.full != 'false')").length - 1, 21);
+  // t/704: 22. The clause moved from seven folded jobs' job-level if: to their STEP-level if: (fast-checks, advisory-checks), and bicep-aca-resources'
+  // two steps each carry it. fold-checks-workflow.test.mjs pins each folded step's condition against operations/devops/fold-checks-verdict.mjs's REGISTRY.
+  assert.equal(CI.split("(github.event_name == 'merge_group' && needs.changes.outputs.full != 'false')").length - 1, 22);
 });
 
 // ── 2b. never-gating jobs skip on merge_group (t/702) ──
