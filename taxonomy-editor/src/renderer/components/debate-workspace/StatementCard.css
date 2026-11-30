@@ -670,3 +670,23 @@ a.lineage-link,
 .qbaf-net-delta { margin-left: auto; font-size: var(--text-2xs); font-weight: 600; white-space: nowrap; padding: 1px 5px; border-radius: var(--radius-sm); }
 .qbaf-net-delta.qbaf-delta-up { background: rgba(22,163,74,0.1); }
 .qbaf-net-delta.qbaf-delta-down { background: rgba(220,38,38,0.1); }
+
+/* t/895 (t/844#2): on a phone the statement header wraps, so the Statement / Why / How pills take
+   their own line instead of widening the transcript pane (it scrolled sideways at 390). */
+@media (max-width: 767px) {
+  .debate-statement-header {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .debate-statement-header .debate-tier-pills,
+  .debate-tier-pills {
+    margin-left: 0;
+  }
+  /* The desktop indent (8px margins from responsive.css, plus 16px padding from DebateWorkspace.css)
+     left about 186px of text at 390. The transcript column scopes this so it outranks both. */
+  .debate-transcript-column .debate-statement {
+    margin-left: 0;
+    margin-right: 0;
+    padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-3);
+  }
+}
