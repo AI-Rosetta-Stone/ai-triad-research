@@ -37,7 +37,7 @@ As of 2026-11-30 it is the **only** Quality instance. For the current set, run t
 Design's review is a **gate** for user-facing changes, on top of the tier's own review.
 
 - **User-facing:** the PR changes non-test `.tsx` or `.css` under `taxonomy-editor/src/renderer/**`, `poviewer/src/**` or `summary-viewer/src/**`; user-visible copy (`lib/electron-shared/introCopy.ts`); or `index.html` / public share pages. Test-, fixture- and type-only changes are not.
-- **Author:** attach before/after screenshots or a short recording from the running app (plus the hosted view for a web surface) and ping Design (`main.engineering-design@…`) with the PR number.
+- **Author:** attach before/after screenshots or a short recording from the running app (plus the hosted view for a web surface) and ping Design by collaborator id (`b3036a9f-409f-454c-9d90-42b3bffeb192`) with the PR number.
 - **Passes the gate:** Design posts, through the reviewer App **on the current head**, either `Approved (Design): …` or `Design-exempt (Design): <reason>` (no visible change). **Only Design grants an exemption.** A new push needs Design again.
 - **Arming:** a user-facing PR arms only after Design passes it, **even at T0**. A user-facing T1 needs both Quality's and Design's approvals.
 - **Who counts as the tier's review (t/739):** A T1 or T2 approval counts only from a T1 reviewer role: Quality, Tech Lead or Security (`T1_REVIEWER_ROLES` in `operations/devops/t1-approval-guard-predicate.mjs`). `Approved (Design):` is the Design gate and never counts as the T1 review. The branch owner's own role never counts.
@@ -115,11 +115,11 @@ Agents must NOT use async review for novel architecture, cross-scope work, or an
 When a worker posts a design and routes it for Quality review, they must do **three things** — not just ping:
 
 1. **Transition the ticket to "In Review"** status.
-2. **Reassign the ticket to the Quality instance receiving the review** (Quality-TechLead, assignee `28ee1e30-b8a6-42b9-a908-7267533913b6`, or round-robin if more Quality instances exist). This is the queue: `list_tickets(all: false)` on a Quality instance returns only tickets assigned to it.
+2. **Reassign the ticket to the Quality instance receiving the review** (Quality-TechLead, assignee `28ee1e30-b8a6-42b9-a908-7267533913b6`, or round-robin if more Quality instances exist). This is the queue: the tickets app's `list` with `assignee` set to the Quality instance's id returns only tickets assigned to it.
 3. **Ping** that same id with the ticket ref.
 
 Quality instance on receiving a review:
-- Picks it up via `list_tickets(all: false)` at session start (standard queue check).
+- Picks it up with the tickets app's `list` filtered to its own id at session start (standard queue check).
 - Posts review comment on the ticket.
 - **Reassigns the ticket back to the worker** and pings them.
 
