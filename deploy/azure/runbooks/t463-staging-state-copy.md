@@ -135,6 +135,8 @@ Privileged Reader grant (created 2026-11-24T01:01:03Z), both named below.
 
 ## State at the stop (written down, per SO condition a, TL p/9#370)
 Decision: the mount change is NOT deployed before the copy, because it would point staging at an empty
+
+**The mount change is gated in main.bicep (t/463, SO p/59#228, TL p/104#160):** param `stagingStateOnSeparateAccount` defaults `false`, so merging the PR and any prod dispatch leave staging's mount on the OLD share. The flip to `true` is a one-line default change (T2, own PR or in the window's deploy) made only in the copy window, after the copy is verified. Rollback (B) is setting it back to `false`, not a revert of the PR. What-if, gate false vs main: identical; gate true: only the staging mount's `accountName` changes.
 destination. So at any stop, the state is defined as follows and is never left undefined:
 - Staging stays at ZERO replicas (paused). It does not write to the old share, to the new share, or to prod's
   `taxonomy-data`. This is a staging outage for the duration, which the PI accepts for the copy window only.
