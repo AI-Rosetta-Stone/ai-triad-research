@@ -113,6 +113,97 @@
       "input": "It’s damÆged here.",
       "expected_variant": "none",
       "expected_text": null
+    },
+    {
+      "id": "mixed-excerpt-real-symbols",
+      "description": "t/864: an excerpt of a real damaged snapshot (concrete-problems-ai-safety-2026-1: the title block with two real U+2217 footnote marks, then a passage with a real U+03C0 and five damaged apostrophes). The body is not wholly cp437-encodable, but the encodable stretches carry the damage: they are repaired and the real symbols are copied unchanged",
+      "input": "Concrete Problems in AI Safety\n\nDario Amodei\u2217\nGoogle Brain\n\nChris Olah\u2217\nGoogle Brain\n\nA slightly more sophisticated approach might involve comparing the future state under the\nagent\u00c6s current policy, to the future state (or distribution over future states) under a hypothet-\nical policy \u03c0null where the agent acted very passively (for instance, where a robot just stood in\nplace and didn\u00c6t move any actuators). This attempts to factor out changes that occur in the\nnatural course of the environment\u00c6s evolution, leaving only changes attributable to the agent\u00c6s\nintervention. However, defining the baseline policy ?null isn\u00c6t necessarily straightforward, since",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "Concrete Problems in AI Safety\n\nDario Amodei\u2217\nGoogle Brain\n\nChris Olah\u2217\nGoogle Brain\n\nA slightly more sophisticated approach might involve comparing the future state under the\nagent\u2019s current policy, to the future state (or distribution over future states) under a hypothet-\nical policy \u03c0null where the agent acted very passively (for instance, where a robot just stood in\nplace and didn\u2019t move any actuators). This attempts to factor out changes that occur in the\nnatural course of the environment\u2019s evolution, leaving only changes attributable to the agent\u2019s\nintervention. However, defining the baseline policy ?null isn\u2019t necessarily straightforward, since"
+    },
+    {
+      "id": "mixed-utf8-variant-real-symbol",
+      "description": "t/864: utf8-as-cp437 damage (three apostrophe triplets) in a body that also holds a real check mark U+2713; the check mark survives byte-for-byte",
+      "input": "It\u0393\u00c7\u00d6s done \u2713. She\u0393\u00c7\u00d6s here. That\u0393\u00c7\u00d6s all.",
+      "expected_variant": "utf8-as-cp437",
+      "expected_text": "It\u2019s done \u2713. She\u2019s here. That\u2019s all."
+    },
+    {
+      "id": "nm-mixed-below-signature",
+      "description": "t/864 near miss: a foreign character and only two damaged apostrophes is under the signature (three), so nothing is repaired",
+      "input": "It\u00c6s done \u2713. She\u00c6s here.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "nm-clean-french-with-foreign-symbol",
+      "description": "t/864 near miss: clean French with a CJK word has accented letters but no apostrophe or triplet signature, so it is left alone",
+      "input": "Le c\u00f4t\u00e9 o\u00f9 l'\u00e9t\u00e9 commence, \u6570\u636e, c\u00f4t\u00e9 et co\u00fbt, K\u00f6ln.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "mixed-names-repaired",
+      "description": "t/864 (CL p/70#210 b): Greek letters and maths signs with an ASCII letter on both sides are the damaged form of an accented letter and are inverted: Tramer, Hofstatter, Ramon Lopez, Castaneda, Francois, naive, Jorgen, Gael (with accents), in a body that also holds a real check mark",
+      "input": "References: Tram\u03a6r, Hofst\u03a3tter, Ram\u2264n L\u2264pez, Casta\u00b1eda, Fran\u03c4ois, na\u2229ve, J\u00b0rgen, Ga\u03b4l. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "References: Tram\u00e8r, Hofst\u00e4tter, Ram\u00f3n L\u00f3pez, Casta\u00f1eda, Fran\u00e7ois, na\u00efve, J\u00f8rgen, Ga\u00ebl. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "mixed-maths-kept",
+      "description": "t/864 (CL p/70#210 b): a Greek letter beside a space or a digit, and the identical-to, almost-equal and infinity signs wherever they stand (including right after a letter), stay as written; the damaged apostrophes in the same body are repaired",
+      "input": "Let X = \u03b1A + eX, then \u03c3G, with A \u2261 B \u2248 C and \u221e, Let\u2261x. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "Let X = \u03b1A + eX, then \u03c3G, with A \u2261 B \u2248 C and \u221e, Let\u2261x. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "mixed-emdash-signature",
+      "description": "t/864 (CL p/70#210 c): a body with a real check mark and no damaged apostrophe, whose only damage is the em dash read as u-grave between two spaces (three or more), is repaired; an excerpt shape from closing-trust-gap-case-independent-certification-2026",
+      "input": "The two cases can be drawn between them \u00f9 and addressing this distinction \u00f9 is what the survey does \u00f9 not more. See the table \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "The two cases can be drawn between them \u2014 and addressing this distinction \u2014 is what the survey does \u2014 not more. See the table \u2713."
+    },
+    {
+      "id": "nm-mixed-emdash-below-signature",
+      "description": "t/864 near miss: two u-grave between spaces and a real check mark is under the signature, so nothing is repaired",
+      "input": "One \u00f9 two \u00f9 three \u2713.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "nm-mixed-real-u-grave-attached",
+      "description": "t/864 near miss: a real u-grave attached to a word (Italian, French) is not the em dash signature, however many there are",
+      "input": "Citt\u00e0 e perch\u00e9: pi\u00f9, gi\u00f9, o\u00f9, l\u00f9, t\u00f9 \u2713.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "nm-undefined-cp1252-byte",
+      "description": "t/874 (Shared Lib): cp437 u-umlaut is byte 0x81, which cp1252 leaves undefined; .NET writes a control character for it where a strict decode must fail. A wholly cp437 body with three damaged apostrophes and a u-umlaut is left unchanged",
+      "input": "Mu\u00fcller said it\u00c6s fine, she\u00c6s here, that\u00c6s all.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "mixed-black-square-kept",
+      "description": "t/864: the black square U+25A0 (cp437 byte FE, damaged it would be a thorn) beside spaces stays as written in a mixed body; the damaged apostrophes are repaired",
+      "input": "A \u25a0 item. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "A \u25a0 item. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "mixed-s-caron-lowercase-only",
+      "description": "t/864 (CL p/70#213): byte 9A (U+00DC) is s-caron when a lowercase ASCII letter stands on both sides (Matousek, Josko, Nebojsa) and is kept otherwise: TUV and TUSIAD (capitals) and Umit (word-initial) are real",
+      "input": "Authors: Matou\u00dcek, Jo\u00dcko, Neboj\u00dca, T\u00dcV, T\u00dcSIAD and \u00dcmit. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "Authors: Matou\u0161ek, Jo\u0161ko, Neboj\u0161a, T\u00dcV, T\u00dcSIAD and \u00dcmit. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "nm-mixed-undefined-byte-in-stretch",
+      "description": "t/874 (Quality, #5690): a mixed body with three damaged apostrophes, a real check mark and a real u-umlaut (cp437 byte 0x81, undefined in cp1252) in the stretch that would be repaired: the whole body is left alone, as for a body without the check mark",
+      "input": "M\u00fcller said it\u00c6s fine, she\u00c6s here, that\u00c6s all \u2713.",
+      "expected_variant": "none",
+      "expected_text": null
     }
   ]
 }

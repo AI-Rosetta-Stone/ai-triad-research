@@ -50,6 +50,31 @@ describe('repairSnapshotMojibake — fixture cases', () => {
   }
 });
 
+// ── t/864: bodies that also hold characters cp437 cannot encode ──────────────
+// Cases below agree with Repair-SnapshotMojibake.ps1 on the same inputs (checked by running both).
+
+describe('repairSnapshotMojibake — mixed bodies (t/864)', () => {
+  const wrap = (body: string) => `x\n---\n${body}`;
+
+  it('a non-encodable surrogate pair (emoji) is copied whole between repaired stretches', () => {
+    const r = repairSnapshotMojibake(wrap('ItΓÇÖs \u{1F600} aΓÇÖb cΓÇÖ'));
+    expect(r.variant).toBe('utf8-as-cp437');
+    expect(r.text).toBe(wrap('It’s \u{1F600} a’b c’'));
+  });
+
+  it('cp1252 arm: damaged apostrophes and a damaged e-acute are inverted; a check mark and pi stay', () => {
+    const r = repairSnapshotMojibake(wrap('abÆcd efÆgh ijÆkl ✓ ôk Θ π'));
+    expect(r.variant).toBe('cp1252-as-cp437');
+    // Æ -> ’, ô -> “, Θ (damaged é) -> é; ✓ and π are kept.
+    expect(r.text).toBe(wrap('ab’cd ef’gh ij’kl ✓ “k é π'));
+  });
+
+  it('the signature is judged on the encodable stretches joined: two damaged apostrophes repair nothing', () => {
+    const body = 'ItÆs ✓ SheÆs done.';
+    expect(repairSnapshotMojibake(wrap(body))).toEqual({ text: wrap(body), variant: 'none' });
+  });
+});
+
 // ── Read-path-only contract ───────────────────────────────────────────────────
 
 describe('repairSnapshotMojibake — read-path-only contract', () => {
