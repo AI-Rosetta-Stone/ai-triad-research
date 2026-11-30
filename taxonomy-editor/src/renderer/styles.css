@@ -47,6 +47,7 @@
   --danger: #ef4444;
   --error: var(--danger); /* alias — single source of truth for "the red" (t/2566) */
   --success: #22c55e; --success-text: #15803d; /* AA green TEXT on --bg-primary; --success stays fill (t/2260) */
+  --btn-primary-bg: #15803d; --btn-primary-hover: #166534; --btn-primary-text: #ffffff; /* t/836: 5.02 / 7.13 */
   --warning: #a16207;
   --focus-ring: #2563eb;  /* t/123: was #3b82f6, white text on it 3.68 */
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -142,6 +143,7 @@
   --danger: #ef4444;
   --error: var(--danger); /* alias (t/2566) */
   --success: #22c55e; --success-text: #22c55e; /* reuses fill; AA on dark bg (t/2260) */
+  --btn-primary-bg: #22c55e; --btn-primary-hover: #4ade80; --btn-primary-text: #052e16; /* t/836: 6.54 / 8.55 */
   --warning: #f59e0b;
   --focus-ring: #60a5fa;
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -237,6 +239,7 @@
   --danger: #fb2c36;
   --error: var(--danger); /* alias (t/2566) */
   --success: #00ff4c; --success-text: #00ff4c; /* reuses fill; AA on dark bg (t/2260) */
+  --btn-primary-bg: #00ff4c; --btn-primary-hover: #66ff8c; --btn-primary-text: #000000; /* t/836: 15.41 / 16.25 */
   --warning: #d9a441;
   --focus-ring: #4d7a8b;
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -330,6 +333,7 @@
   --danger: #C53B4A;
   --error: var(--danger); /* alias (t/2566) */
   --success: #2D6A4F; --success-text: #2D6A4F; /* reuses forest green; already AA (t/2260) */
+  --btn-primary-bg: #2d6a4f; --btn-primary-hover: #1f4d38; --btn-primary-text: #ffffff; /* t/836: 5.33 / 9.65 */
   --warning: #8B6508;
   --focus-ring: #A51C30;
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -1438,14 +1442,16 @@ body {
   filter: grayscale(40%);
 }
 
+/* t/836: primary-button tokens per theme (Design spec t/836#4); --success stays the fill for badges. */
 .btn-primary {
-  background: var(--success);
-  border-color: var(--success);
-  color: #fff;
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #16a34a;
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
 }
 
 .btn-refine {
