@@ -658,6 +658,28 @@ export function DebateTab() {
   );
 }
 
+/** t/878 (Design): crossing a breakpoint never changes what is open. useMobileNav's phone stack
+ *  restarts at 'list' whenever the breakpoint enters phone (rotating back to portrait, or a phone
+ *  deep link to a My debate), so with a debate open the phone showed the list under the debate's
+ *  URL and header. When the phone stack is on 'list' while an item is open, step into it. Back
+ *  still works: DEBATE_ROUTE clears the selection and resets the stack in the same pass, so
+ *  nothing is open by the time this runs again. */
+function usePhoneStackFollowsOpenItem(
+  nav: ReturnType<typeof useMobileNav>,
+  isPhone: boolean,
+  variant: 'my' | 'community',
+  community: { id: string } | null,
+  my: { id: string } | null,
+): void {
+  const onList = nav.current.view === 'list';
+  const { push } = nav;
+  const view = variant === 'community' ? 'detail' : 'debate';
+  const id = (variant === 'community' ? community : my)?.id;
+  useEffect(() => {
+    if (isPhone && onList && id) push({ view, id });
+  }, [isPhone, onList, view, id, push]);
+}
+
 // ── Toolbar left panel (Search / Prompts / Lineage / etc.) ──
 
 function ToolbarLeftPanel({
@@ -705,28 +727,6 @@ function ToolbarLeftPanel({
 // Thin host so the debatePrefill?.topic / debatePrefill?.povers optional-chains live in their
 // own function scope, not DebateTab's own complexity count (local/complexity-budget) — mirrors
 // ChatTab's NewChatDialogHost.
-/** t/878 (Design): crossing a breakpoint never changes what is open. useMobileNav's phone stack
- *  restarts at 'list' whenever the breakpoint enters phone (rotating back to portrait, or a phone
- *  deep link to a My debate), so with a debate open the phone showed the list under the debate's
- *  URL and header. When the phone stack is on 'list' while an item is open, step into it. Back
- *  still works: DEBATE_ROUTE clears the selection and resets the stack in the same pass, so
- *  nothing is open by the time this runs again. */
-function usePhoneStackFollowsOpenItem(
-  nav: ReturnType<typeof useMobileNav>,
-  isPhone: boolean,
-  variant: 'my' | 'community',
-  community: { id: string } | null,
-  my: { id: string } | null,
-): void {
-  const onList = nav.current.view === 'list';
-  const { push } = nav;
-  const view = variant === 'community' ? 'detail' : 'debate';
-  const id = (variant === 'community' ? community : my)?.id;
-  useEffect(() => {
-    if (isPhone && onList && id) push({ view, id });
-  }, [isPhone, onList, view, id, push]);
-}
-
 function NewDebateDialogHost({ prefill, onClose, onAtCap }: {
   prefill: { topic: string; povers?: readonly SpeakerId[] } | null;
   onClose: () => void;
