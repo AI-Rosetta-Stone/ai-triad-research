@@ -168,8 +168,8 @@ serverRecorder.setContextProvider(() => {
     },
   };
 
-  // t/899: the caller behind the dump (identity classes only, no names or ids).
-  ctx.caller = frCallerContext();
+  // t/899: the caller behind the dump (identity classes only, no names or ids): auth.{idp,has_stable_id,is_admin,...}, quota.tier.
+  Object.assign(ctx, frCallerContext());
 
   // Add GitHub API state when in API mode (githubBackend populated after startup)
   if (githubBackend) {
