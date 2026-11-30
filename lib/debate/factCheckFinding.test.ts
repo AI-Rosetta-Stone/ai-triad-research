@@ -238,6 +238,8 @@ describe('searched checks: name the source, never the method (t/869, Quality #56
     const ran = factCheckPrompt('c', 'ctx', 'n', 'x', undefined, true);
     expect(ran).toContain('Name the source, never the method');
     expect(ran).toContain('never as "web search results"');
+    expect(ran).toContain('never supply a publisher from memory');
+    expect(ran).toContain('To say nothing was found, write "No source checked here reports ..."');
   });
   it('the none-ran branch keeps its own rule', () => {
     expect(factCheckPrompt('c', 'ctx', 'n', 'x', undefined, false)).toContain('Do not mention web search');
