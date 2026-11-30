@@ -130,4 +130,25 @@ describe('PublicInquiryShareContent direct answer and debated topic (t/286)', ()
     expect(container.querySelector('.inquiry-direct-answer')).toBeNull();
     expect(container.querySelector('.inquiry-debated-topic')).toBeNull();
   });
+
+  // Design t/286#19: the group sits directly under the provenance line and above the camps, for new and old shares.
+  const withCamps = (doc: PublicInquiryShare) => ({
+    ...doc,
+    campVerdicts: [{ camp: 'acc', verdict: 'Harm requires realized damage.', nodes: [] }],
+  }) as unknown as PublicInquiryShare;
+
+  it.each([
+    ['with the direct answer', withFields],
+    ['an old share (headline and caveat only)', { ...BASE_DOC, synthesizedHeadline: 'Camps converge on outcome, diverge on intent.' } as PublicInquiryShare],
+  ])('places the group right after provenance and before the camps: %s', (_name, doc) => {
+    const { container } = render(<PublicInquiryShareContent doc={withCamps(doc)} />);
+    const group = container.querySelector('.pov-inquiry-headline-group')!;
+    const prov = container.querySelector('.pov-inquiry-prov')!;
+    const camps = screen.getByText('How each camp draws the line');
+    expect(prov.nextElementSibling).toBe(group);
+    expect(group.compareDocumentPosition(camps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Why (and How after it) come after the group, so the answer no longer reads as part of How.
+    const why = screen.getByText('Why');
+    expect(group.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
