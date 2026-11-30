@@ -199,10 +199,25 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
   return 0;
 }
 
+/**
+ * PURE. The CLI flags as run options. --report-only WINS over --delete-remote-merged (Security, #5689): report-only means nothing is
+ * deleted, remote branches included; the combination is reported with a WARN line and runs as report-only.
+ */
+export function cliOptions(args) {
+  const reportOnly = args.includes('--report-only');
+  const deleteAsked = args.includes('--delete-remote-merged');
+  const warn = reportOnly && deleteAsked
+    ? 'WARN run-worktree-sweep: --delete-remote-merged ignored because --report-only is set (report-only deletes nothing, remote branches included).'
+    : null;
+  return { reportOnly, deleteMerged: deleteAsked && !reportOnly, warn };
+}
+
 const isCli = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isCli) {
   const args = process.argv.slice(2);
   const unknown = args.filter((a) => a !== '--report-only' && a !== '--delete-remote-merged');
   if (unknown.length) { console.error('usage: node operations/devops/run-worktree-sweep.mjs [--report-only] [--delete-remote-merged]'); process.exit(1); }
-  run({ reportOnly: args.includes('--report-only'), remotePass: () => remoteBranchPass({ deleteMerged: args.includes('--delete-remote-merged') }) }).then((code) => process.exit(code), (err) => { console.error(err?.stack ?? err); process.exit(1); });
+  const opts = cliOptions(args);
+  if (opts.warn) console.error(opts.warn);
+  run({ reportOnly: opts.reportOnly, remotePass: () => remoteBranchPass({ deleteMerged: opts.deleteMerged }) }).then((code) => process.exit(code), (err) => { console.error(err?.stack ?? err); process.exit(1); });
 }
