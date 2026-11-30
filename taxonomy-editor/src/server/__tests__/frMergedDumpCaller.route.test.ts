@@ -4,7 +4,7 @@
 
 // t/899 (Quality p/17#92): GET /api/flight-recorder/download-merged/:dumpId through the real route and the real
 // readMergedDump, in github-api mode, under real request contexts. A signed-in user without a session branch (the
-// t/898 case: the server half is omitted) gets reason 'no-session-branch' and the caller in server_source; an
+// t/898 case: the server half is omitted) gets reason 'no-session-branch' and the downloader in server_source.requested_by; an
 // anonymous visitor gets 'anonymous-session' and idp 'anonymous'. Only the storage mode, the dump backend (an in-memory
 // map holding one client dump) and the quota lookup are stubbed.
 
@@ -72,13 +72,13 @@ beforeEach(() => {
 afterEach(() => { if (saved === undefined) delete process.env.ADMIN_USERS; else process.env.ADMIN_USERS = saved; });
 
 describe('t/899: download-merged through the real route and readMergedDump (github-api, no session branch)', () => {
-  it("signed-in Google user (the t/898 case): reason 'no-session-branch' and the caller in server_source", async () => {
+  it("signed-in Google user (the t/898 case): reason 'no-session-branch' and the downloader in server_source.requested_by", async () => {
     const { status, header, text } = await getMergedHeader(GOOGLE);
     expect(status).toBe(200);
     expect(header.server_source).toEqual({
       attempted: false,
       reason: 'no-session-branch',
-      caller: {
+      requested_by: {
         auth: { in_request: true, idp: 'google', has_stable_id: false, is_admin: false, has_session_branch: false },
         quota: { tier: 'default' },
       },
@@ -89,8 +89,8 @@ describe('t/899: download-merged through the real route and readMergedDump (gith
   it("anonymous visitor: reason 'anonymous-session' and idp 'anonymous'", async () => {
     const { status, header } = await getMergedHeader(ANON);
     expect(status).toBe(200);
-    const src = header.server_source as { reason: string; caller: { auth: { idp: string } } };
+    const src = header.server_source as { reason: string; requested_by: { auth: { idp: string } } };
     expect(src.reason).toBe('anonymous-session');
-    expect(src.caller.auth.idp).toBe('anonymous');
+    expect(src.requested_by.auth.idp).toBe('anonymous');
   });
 });

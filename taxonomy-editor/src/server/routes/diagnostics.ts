@@ -226,7 +226,7 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
     // t/899: a signed-in caller without a session branch is not 'anonymous-session'.
     const serverOmissionReason = !includeServer ? serverOmissionReasonFor(isAnonymousRequest()) : undefined;
     try {
-      const merged = await readMergedDump(getStateRoot(), dumpId, { includeServer, serverOmissionReason, caller: frCallerContext() }); // t/899: caller in the header // t/4372: must match the writeDump root above
+      const merged = await readMergedDump(getStateRoot(), dumpId, { includeServer, serverOmissionReason, requestedBy: frCallerContext() }); // t/899: the downloader, server_source.requested_by // t/4372: must match the writeDump root above
       if (merged === null) {
         // Actionable, copy-pasteable diagnostics (ADR-001 shape) instead of a bare
         // "failed" — relative paths only, no secrets/absolute fs layout.

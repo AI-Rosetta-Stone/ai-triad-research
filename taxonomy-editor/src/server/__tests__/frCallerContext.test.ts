@@ -75,22 +75,22 @@ describe('t/899: serverOmissionReasonFor', () => {
   });
 });
 
-describe('t/899: the merged header carries the caller even when the server half is omitted', () => {
+describe('t/899: the merged header carries requested_by (the downloader) even when the server half is omitted', () => {
   const clientDump = [
     JSON.stringify({ _type: 'header', timestamp: '2026-11-30T00:00:00Z', uptime_ms: 1 }),
     JSON.stringify({ _type: 'event', type: 'x', _wall: 1 }),
   ].join('\n');
 
-  it('includeServer false (signed in, no branch): server_source has reason no-session-branch and the caller', () => {
-    const caller = runWithUser(google, () => frCallerContext());
-    const header = JSON.parse(mergeDumps(clientDump, null, serverOmissionReasonFor(false), caller).split('\n')[0]);
+  it('includeServer false (signed in, no branch): server_source has reason no-session-branch and requested_by', () => {
+    const requestedBy = runWithUser(google, () => frCallerContext());
+    const header = JSON.parse(mergeDumps(clientDump, null, serverOmissionReasonFor(false), requestedBy).split('\n')[0]);
     expect(header.server_source).toEqual({
       attempted: false, reason: 'no-session-branch',
-      caller: { auth: { in_request: true, idp: 'google', has_stable_id: false, is_admin: false, has_session_branch: false }, quota: { tier: 'default' } },
+      requested_by: { auth: { in_request: true, idp: 'google', has_stable_id: false, is_admin: false, has_session_branch: false }, quota: { tier: 'default' } },
     });
   });
 
-  it('without a caller the header is unchanged (no caller key)', () => {
+  it('without a caller the header is unchanged (no requested_by key)', () => {
     const header = JSON.parse(mergeDumps(clientDump, null, 'anonymous-session').split('\n')[0]);
     expect(header.server_source).toEqual({ attempted: false, reason: 'anonymous-session' });
   });

@@ -231,7 +231,7 @@ function buildMergedHeaderLine(
   client: ParsedDump | null,
   server: ParsedDump | null,
   serverOmissionReason?: string,
-  caller?: object,
+  requestedBy?: object,
 ): string {
   const mergedHeader: Record<string, unknown> = {
     _type: 'header',
@@ -244,8 +244,10 @@ function buildMergedHeaderLine(
   mergedHeader.server_source = server !== null
     ? { attempted: true, events_contributed: server.events.length }
     : { attempted: false, reason: serverOmissionReason ?? 'unknown' };
-  // t/899: who requested the merged dump (identity classes only), so it is there even when the server half is omitted.
-  if (caller) (mergedHeader.server_source as Record<string, unknown>).caller = caller;
+  // t/899: who DOWNLOADED this merged dump (identity classes only), present even when the server half is omitted.
+  // It describes the requester, not the dump's subject: an admin triaging someone else's dump sees their own
+  // classes here (SO p/252#114), hence `requested_by`, never `caller` or `user`.
+  if (requestedBy) (mergedHeader.server_source as Record<string, unknown>).requested_by = requestedBy;
   for (const [src, dump] of [['client', client], ['server', server]] as const) {
     if (!dump?.header) continue;
     const h = dump.header;
@@ -319,7 +321,7 @@ function buildTriggerLines(client: ParsedDump | null, server: ParsedDump | null)
   return lines;
 }
 
-export function mergeDumps(clientNdjson: string | null, serverNdjson: string | null, serverOmissionReason?: string, caller?: object): string {
+export function mergeDumps(clientNdjson: string | null, serverNdjson: string | null, serverOmissionReason?: string, requestedBy?: object): string {
   const client = clientNdjson ? parseDumpNdjson(clientNdjson) : null;
   const server = serverNdjson ? parseDumpNdjson(serverNdjson) : null;
 
@@ -336,7 +338,7 @@ export function mergeDumps(clientNdjson: string | null, serverNdjson: string | n
 
   // Section order is the dump contract: header → dictionary → context → events → triggers.
   const lines: string[] = [
-    buildMergedHeaderLine(client, server, server === null ? serverOmissionReason : undefined, caller),
+    buildMergedHeaderLine(client, server, server === null ? serverOmissionReason : undefined, requestedBy),
     ...buildMergedDictionaryLines(client, server),
     buildMergedContextLine(client, server),
     ...buildInterleavedEventLines(client, server),
@@ -357,7 +359,7 @@ export function mergeDumps(clientNdjson: string | null, serverNdjson: string | n
 export async function readMergedDump(
   dataRoot: string,
   dumpId: string,
-  opts: { includeServer?: boolean; serverOmissionReason?: string; caller?: object } = {},
+  opts: { includeServer?: boolean; serverOmissionReason?: string; requestedBy?: object } = {},
 ): Promise<string | null> {
   const includeServer = opts.includeServer !== false;
   const backend = getUserContentBackend();
@@ -370,5 +372,5 @@ export async function readMergedDump(
   if (clientNdjson === null && serverNdjson === null) return null;
 
   // t/3081: pass the omission reason so the merged header stamps server_source explicitly.
-  return mergeDumps(clientNdjson, serverNdjson, !includeServer ? opts.serverOmissionReason : undefined, opts.caller);
+  return mergeDumps(clientNdjson, serverNdjson, !includeServer ? opts.serverOmissionReason : undefined, opts.requestedBy);
 }
