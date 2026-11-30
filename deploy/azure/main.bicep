@@ -176,7 +176,10 @@ param azureBriefExportsContainerStaging string = 'staging-brief-exports'
 // t/860, t/510: the poll-lease coordination container (the server reads POLL_COORDINATION_CONTAINER; unset it falls back to 'poll-coordination' with a boot WARN).
 // Prod keeps the literal 'poll-coordination' in baseEnv (the server's own default, so prod is unchanged) and NO container or grant is created for prod here.
 // Staging gets its own container, named with the staging- prefix the container-var isolation gate requires, and a container-scoped grant.
-@description('POLL_COORDINATION_CONTAINER override for staging only (t/860, t/510). Must start with staging- (container-var isolation gate).')
+@description('POLL_COORDINATION_CONTAINER override for staging only (t/860, t/510). Must start with staging- (container-var isolation gate). Pinned to the one container the staging app holds a grant on (Security, #5702): any other value would 403 on the lease write.')
+@allowed([
+  'staging-poll-coordination'
+])
 param pollCoordinationContainerStaging string = 'staging-poll-coordination'
 // t/4794: same gap as t/4738, a fourth instance — AZURE_ANALYTICS_CONTAINER was never wired for
 // either app, so staging fell back to server.ts's `|| 'analytics'` default and wrote into prod's
