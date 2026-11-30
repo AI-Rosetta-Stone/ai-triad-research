@@ -57,6 +57,23 @@ describe('SynthesisPanelView', () => {
     expect(screen.getByRole('group', { name: 'D1: Skeptic stronger. D2: no verdict.' })).toBeTruthy();
   });
 
+  it('the strip legend colours each camp name and leaves the other outcomes plain (t/873)', () => {
+    const { container } = mount();
+    const items = [...container.querySelectorAll('.syn-legend-item')].map(li => ({
+      text: li.textContent, coloured: [...li.querySelectorAll('.pov-name')].map(s => `${s.textContent}|${s.className}`),
+    }));
+    const camp: Record<string, string> = { Accelerationist: 'pov-acc', Safetyist: 'pov-saf', Skeptic: 'pov-skp' };
+    const campItems = items.filter(i => Object.keys(camp).some(c => i.text!.startsWith(c)));
+    expect(campItems.length).toBeGreaterThan(0);
+    for (const i of campItems) {
+      const name = Object.keys(camp).find(c => i.text!.startsWith(c))!;
+      expect(i.coloured).toEqual([`${name}|pov-name ${camp[name]}`]);
+    }
+    const others = items.filter(i => !campItems.includes(i));
+    expect(others.map(i => i.text)).toContain('No verdict 1');
+    for (const i of others) expect(i.coloured).toEqual([]);
+  });
+
   it('does not render Share, Run another round or Debate this (no backing action), nor Export brief without a handler', () => {
     mount();
     for (const name of [/share/i, /export brief/i, /run another round/i, /debate this/i]) {
