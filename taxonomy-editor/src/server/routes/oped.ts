@@ -271,6 +271,9 @@ async function driveOpEdRun(
   } finally {
     clearInterval(heartbeat);
     // t/721 item 1: settle the run's free-pool admission now (drawn kept, unused hold freed), not at the TTL sweep.
+    // Ordering (Security p/93#182): a drawDown after the settle is a no-op on the committed record (a late call is
+    // counted through fallbackCall instead). That is safe because voices run sequentially and this run awaits each
+    // one before reaching here. If voices ever run in parallel or detached, this settle must wait for all of them.
     await settleOpEdRun(adapterOptions.pool);
     // t/2893: no startedAt restart — that fed the removed in-process TTL sweep. The shared store
     // lazy-expires stale 'running' only; a TERMINAL record persists for the status-GET window (its
