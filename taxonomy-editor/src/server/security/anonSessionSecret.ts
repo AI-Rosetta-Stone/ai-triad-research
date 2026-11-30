@@ -23,6 +23,11 @@
  *    (deriveCommunityPseudonymKey). Items already published keep their stored pseudonym; items published after
  *    the rotation get a new one, so one contributor can appear under two names. Pseudonyms stable across a
  *    rotation would need a dedicated secret, which is a PI credential decision.
+ *
+ * Rotation runbook step (t/658, t/693): in the same window as the new secret version, delete the four community
+ * listing indexes, `community/{chats,debates,opeds,inquiries}/_index.json`. They are caches (community.ts, t/726):
+ * the next listing rebuilds each one from the item files, so no listing keeps serving metadata built under the old
+ * secret. Deleting them loses no data.
  */
 
 import fs from 'fs';
