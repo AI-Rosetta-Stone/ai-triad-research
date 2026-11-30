@@ -177,6 +177,50 @@ describe.each([
     expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
   });
 
+  // t/878 (Design): rotating back to portrait must land on the open debate, not the list under
+  // the debate's URL (useMobileNav's phone stack restarts at 'list' on entering phone).
+  it.runIf(bp === 'phone')('portrait -> landscape -> portrait keeps the debate open, and Back still returns to the list', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<DebateTab />);
+    await user.click(screen.getByRole('tab', { name: /^Community/ }));
+    await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+    await screen.findByTestId('debate-workspace');
+
+    breakpoint.value = 'tablet';
+    rerender(<DebateTab />);
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    breakpoint.value = 'phone';
+    rerender(<DebateTab />);
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+
+    expect(container.querySelector('.two-column')).toHaveClass('has-selection');
+    expect(screen.getByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
+    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
+
+    await act(async () => { window.history.back(); });
+    await waitFor(() => expect(location.pathname + location.search).toBe('/debate'));
+    await waitFor(() => expect(container.querySelector('.two-column')).not.toHaveClass('has-selection'));
+    expect(screen.queryByTestId('debate-workspace')).not.toBeInTheDocument();
+  });
+
+  // t/878: the same from a landscape (tablet-width) start: opened there, then rotated to portrait.
+  it.runIf(bp === 'tablet')('opened in landscape, rotating to portrait shows the debate, not the list', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<DebateTab />);
+    await user.click(screen.getByRole('tab', { name: /^Community/ }));
+    await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+    await screen.findByTestId('debate-workspace');
+
+    breakpoint.value = 'phone';
+    rerender(<DebateTab />);
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+
+    expect(container.querySelector('.two-column')).toHaveClass('has-selection');
+    expect(screen.getByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
+    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+  });
+
   // While the reader's own debate runs, a community debate isn't loaded in place; its "open in a new
   // window now" button on a touch UA loads the popout as a full document, never by a hash write
   // (a hash write fires popstate and the router closes the debate: the t/843 bug).
