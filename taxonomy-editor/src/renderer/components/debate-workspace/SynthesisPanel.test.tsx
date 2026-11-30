@@ -313,6 +313,17 @@ describe('SynthesisTop placement (spec §12)', () => {
     expect(renderHook(() => useSynthesisTop(null)).result.current).toBeNull();
   });
 
+  it('passes the transcript ids to the builder, so a position links only to a statement in this debate, and rebuilds when the transcript changes (t/848)', () => {
+    const s = synthesis({ areas_of_disagreement: [{ point: 'Does it work?', type: 'EMPIRICAL', positions: [{ pover: 'skeptic', stance: 'No.', entry_id: 'statement' }] }] });
+    const concluding = entry('concluding', { metadata: { synthesis: s } });
+    const firstPosition = (top: ReturnType<typeof useSynthesisTop>) => top?.view.disputes[0].positions[0];
+    const { result, rerender } = renderHook(({ d }) => useSynthesisTop(d), { initialProps: { d: debate([concluding]) } });
+    expect(firstPosition(result.current)?.sourceEntryId).toBeUndefined(); // the statement isn't in this transcript
+    rerender({ d: debate([entry('statement'), concluding]) }); // same synthesis object, new transcript
+    expect(firstPosition(result.current)?.sourceEntryId).toBe('statement');
+    expect(firstPosition(result.current)?.statementLabel).toBe('S1');
+  });
+
   it('find offsets: the panel counts first and a missing panel counts nothing', () => {
     const top = { entry: entry('concluding') as never, view: viewOf() };
     expect(panelFindOffsets(top, 'fair').total).toBe(2);
