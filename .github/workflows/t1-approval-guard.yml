@@ -151,9 +151,17 @@ jobs:
         || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), '<!-- t1-sweep-guard-rerun:')
         || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), '/recheck-guards')
         )
+        && (
+        github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        )
         ) && 'evaluate' || github.run_id }}
       # END comment-filter (group copy)
       cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+    # LABEL FILTER (t/871, t/788 cut 1): this guard reads NO label (its verdict comes from the reviewer-App reviews, the comments and the commits;
+    # role-review-verdicts.mjs and t1-approval-guard-predicate.mjs read none), so a `labeled` run could never change its result: it is skipped
+    # before any API call. Every other action (opened, reopened, synchronize, edited), every verdict comment, relay and deletion run is decided as
+    # before. The clause is in BOTH copies (`if:` and the group), so a skipped label run never shares the PR's group and cancels a run that is
+    # evaluating. If the guard ever reads a label, change the clause here and in comment-filter-workflow.test.mjs (it pins the clause).
     # BEGIN comment-filter
     if: >-
       ${{
@@ -166,6 +174,9 @@ jobs:
       || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), 'Design-exempt')
       || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), '<!-- t1-sweep-guard-rerun:')
       || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), '/recheck-guards')
+      )
+      && (
+      github.event.action != 'labeled' && github.event.action != 'unlabeled'
       )
       }}
     # END comment-filter
