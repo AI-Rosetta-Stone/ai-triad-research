@@ -172,3 +172,17 @@ export async function drawDownOpEdCall(reservationId: string | null, key: string
   if (over) return fallbackCall(key);
   return { settle: (actualTokens: number) => reconcileDebateDrawDown(reservationId, actualTokens) };
 }
+
+/** t/721 item 1: settle the run's admission as soon as the run ends (call it from the run's finally), instead of
+ *  waiting for the hold's TTL sweep. `settleKey` keeps what was drawn (committed at the real amount) and frees the
+ *  unused remainder of the worst-case hold; a run that drew nothing is deleted. NOT `release()`, which would erase
+ *  the drawn spend. Never throws; a no-op for a null id (BYOK or budget not enforced). */
+export async function settleOpEdRun(reservationId: string | null): Promise<void> {
+  if (!reservationId || !isFreePoolBudgetEnforced()) return;
+  const store = getFreePoolBudget();
+  if (!store) {
+    log.api.warn({ component: 'free-pool-budget' }, 'op-ed run ended with no free-pool store; its hold expires on its own TTL (t/721)');
+    return;
+  }
+  await store.settleKey(reservationId); // never throws (its own contract); a failure leaves the hold to the TTL sweep
+}
