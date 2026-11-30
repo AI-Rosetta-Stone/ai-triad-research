@@ -87,6 +87,18 @@ Describe 'New-OrgEdgeRationale: the agreed wording (t/584#8)' -Tag 'organization
             Should -BeExactly 'Rejected: the document is a marked copy of AI RMF Playbook. It is not shown as a publisher of its own.'
     }
 
+    It 'a rejected marked copy quotes the reviewer''s note whole after the marked-copy sentence (t/696)' {
+        & $script:Rationale @{ Kind = 'Rejected'; CanonicalTitle = 'AI RMF Playbook'; ReviewNote = 'Duplicate of the NIST page' } |
+            Should -BeExactly "Rejected: the document is a marked copy of AI RMF Playbook. It is not shown as a publisher of its own. Reviewer's note: $($script:L)Duplicate of the NIST page$($script:R)"
+    }
+
+    It 'a rejected marked copy with a blank note returns the marked-copy sentence alone (t/696)' {
+        foreach ($Note in '', '   ', $null) {
+            & $script:Rationale @{ Kind = 'Rejected'; CanonicalTitle = 'AI RMF Playbook'; ReviewNote = $Note } |
+                Should -BeExactly 'Rejected: the document is a marked copy of AI RMF Playbook. It is not shown as a publisher of its own.'
+        }
+    }
+
     It 'a rejected edge with neither a site nor a canonical document is refused' {
         { & $script:Rationale @{ Kind = 'Rejected'; OrgName = 'RAND' } } | Should -Throw -ExpectedMessage '*site host nor a canonical document*'
         { & $script:Rationale @{ Kind = 'Rejected'; SiteHost = 'rand.org' } } | Should -Throw -ExpectedMessage '*organization name*'
