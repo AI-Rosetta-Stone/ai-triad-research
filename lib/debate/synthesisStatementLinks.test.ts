@@ -59,6 +59,15 @@ describe('linkPositionsToStatements', () => {
     expect(linkPositionsToStatements(ds, REFS).dropped).toBe(1);
   });
 
+  it('treats a null entry_id as absent: not counted, no WARN, and the builder shows no link', () => {
+    const ds = dispute([{ pover: 'safetyist', stance: 'x', entry_id: null }]);
+    const warn = vi.fn();
+    expect(linkPositionsToStatements(ds, REFS, warn)).toEqual({ total: 0, kept: 0, dropped: 0 });
+    expect(warn).not.toHaveBeenCalled();
+    const view = buildSynthesisView({ synthesis: { areas_of_disagreement: ds }, debaters: ['safetyist'], transcriptIds: REFS.map(r => r.id) });
+    expect(view.disputes[0].positions[0].sourceEntryId).toBeUndefined();
+  });
+
   it('leaves positions with no entry_id alone and does not WARN (old debates)', () => {
     const ds = dispute([{ pover: 'safetyist', stance: 'x' }]);
     const warn = vi.fn();

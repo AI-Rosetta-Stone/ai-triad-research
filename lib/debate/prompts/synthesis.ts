@@ -384,7 +384,7 @@ export function factCheckPrompt(
 ): string {
   const ranWeb = webSearchRan ?? /=== WEB SEARCH RESULTS ===/.test(conflictData);
   const webLine = ranWeb
-    ? 'WEB SEARCH: a web search ran for this check; its results are in the section above.'
+    ? 'WEB SEARCH: a web search ran for this check; its results are in the section above. Name the source, never the method: cite a result by its title, publisher or author, and never write "web search", "search results", "web results" or how the evidence was found.'
     : 'WEB SEARCH: none ran for this check. Do not mention web search, web results or online searches anywhere in your answer.';
   return `You are a fact-checker analyzing a claim made during a structured AI policy debate.
 ${getReadingLevel(audience)}
@@ -431,7 +431,7 @@ When the verdict is "partially_accurate", emit a "discrepancy" object naming the
 - "severity": "minor" (does not change the claim's force) | "major" (materially weakens the reasoning, though the direction still holds)
 A "partially_accurate" verdict WITHOUT a discrepancy carrying claimed + actual + source will be REJECTED and downgraded — you cannot use it as a hedge.
 
-When web search results are available, cite them specifically in your explanation.
+When web search results are available, cite them specifically in your explanation, by title, publisher or author (never as "web search results").
 
 Also write the reader-facing finding:
 - "finding": ONE sentence of 25 words or fewer that opens with the plain verdict word for your verdict, then states what the evidence shows. Verdict words: supported → "Accurate."; partially_accurate → "Partly accurate." (or "Overstated." when the speaker over-claimed a number or scope); disputed → "Disputed."; false → "False."; unverifiable → "Can't be verified.".

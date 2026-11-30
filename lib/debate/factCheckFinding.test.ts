@@ -232,3 +232,14 @@ describe('pipeline names in reader text (t/869, Design p/308#113, #115)', () => 
     expect(r.removed?.[0].toLowerCase()).toContain(`names an internal store ('${term}')`);
   });
 });
+
+describe('searched checks: name the source, never the method (t/869, Quality #5684)', () => {
+  it('the ran branch tells the model not to name the search', () => {
+    const ran = factCheckPrompt('c', 'ctx', 'n', 'x', undefined, true);
+    expect(ran).toContain('Name the source, never the method');
+    expect(ran).toContain('never as "web search results"');
+  });
+  it('the none-ran branch keeps its own rule', () => {
+    expect(factCheckPrompt('c', 'ctx', 'n', 'x', undefined, false)).toContain('Do not mention web search');
+  });
+});
