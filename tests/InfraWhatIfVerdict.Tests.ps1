@@ -27,8 +27,10 @@ BeforeAll {
     function Get-MetricAlertFixture([object[]] $Groups = @($script:Ag), [bool] $Enabled = $true) {
         @{ properties = @{ enabled = $Enabled; actions = @($Groups | ForEach-Object { @{ actionGroupId = $_ } }) } }
     }
-    function Get-ActionGroupFixture([string[]] $Emails = @('owner@example.org'), [bool] $Enabled = $true) {
-        @{ properties = @{ enabled = $Enabled; groupShortName = 'RestartLoop'; emailReceivers = @($Emails | ForEach-Object { @{ name = 'owner'; emailAddress = $_ } }) } }
+    function Get-ActionGroupFixture([string[]] $Emails = @('owner@example.org'), [bool] $Enabled = $true, [hashtable] $Extra = @{}) {
+        $props = @{ enabled = $Enabled; groupShortName = 'RestartLoop'; emailReceivers = @($Emails | ForEach-Object { @{ name = 'owner'; emailAddress = $_ } }) }
+        foreach ($k in $Extra.Keys) { $props[$k] = $Extra[$k] }
+        @{ properties = $props }
     }
     $script:Quiet = { Get-ChangeFixture 'Microsoft.Insights/scheduledQueryRules' 'alert-quiet' 'NoChange' (Get-QueryAlertFixture) (Get-QueryAlertFixture) }
 }
@@ -53,11 +55,11 @@ Describe 'Get-InfraWhatIfVerdict (t/75)' -Tag 'devops' {
             $v.Changed[0] | Should -Match '^Modify .*alert-restart-loop$'
         }
 
-        It 'a new alert with an action group, a new metric alert with one, and an added receiver all pass' {
+        It 'a new alert with an action group, a new metric alert with one, and an edit to an action group that keeps its address set all pass' {
             $v = Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @(
                     (Get-ChangeFixture 'Microsoft.Insights/scheduledQueryRules' 'alert-new' 'Create' $null (Get-QueryAlertFixture)),
                     (Get-ChangeFixture 'Microsoft.Insights/metricAlerts' 'alert-5xx' 'Create' $null (Get-MetricAlertFixture)),
-                    (Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag-aitriad-restart-alert' 'Modify' (Get-ActionGroupFixture) (Get-ActionGroupFixture -Emails 'a@example.org', 'b@example.org'))))
+                    (Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag-aitriad-restart-alert' 'Modify' (Get-ActionGroupFixture) (Get-ActionGroupFixture -Emails 'OWNER@example.org'))))
             $v.Pass | Should -BeTrue -Because ($v.Reasons -join '; ')
         }
 
@@ -200,6 +202,63 @@ Describe 'Get-InfraWhatIfVerdict (t/75)' -Tag 'devops' {
             (Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($emptied))).Reasons -join "`n" | Should -Match 'no email receiver'
             $fewer = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Modify' (Get-ActionGroupFixture -Emails 'a@example.org', 'b@example.org') (Get-ActionGroupFixture)
             (Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($fewer))).Reasons -join "`n" | Should -Match 'would lose an email receiver \(2 before, 1 after\)'
+        }
+    }
+
+    # SO on PR #5675 (p/44#144), gap 1: recipients are compared as SETS. A count check passes a wrong but
+    # non-empty address, a swapped group id, or one added next to one removed.
+    Context 'recipients are compared as sets, not counts (SO #5675 gap 1)' {
+        It 'refuses an action group whose email address is replaced by another one (same count)' {
+            $c = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Modify' (Get-ActionGroupFixture) (Get-ActionGroupFixture -Emails 'typo@example.org')
+            $v = Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($c))
+            $v.Pass | Should -BeFalse
+            $v.Reasons -join "`n" | Should -Match 'email address set would change'
+        }
+        It 'refuses an address ADDED next to the old one (the set changed)' {
+            $c = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Modify' (Get-ActionGroupFixture) (Get-ActionGroupFixture -Emails 'owner@example.org', 'extra@example.org')
+            (Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($c))).Pass | Should -BeFalse
+        }
+        It 'refuses a scheduled query alert and a metric alert whose action group id is swapped (same count)' {
+            $other = "$script:Rg/providers/Microsoft.Insights/actionGroups/some-other-group"
+            $q = Get-ChangeFixture 'Microsoft.Insights/scheduledQueryRules' 'alert-q' 'Modify' (Get-QueryAlertFixture) (Get-QueryAlertFixture -Groups @($other))
+            $m = Get-ChangeFixture 'Microsoft.Insights/metricAlerts' 'alert-m' 'Modify' (Get-MetricAlertFixture) (Get-MetricAlertFixture -Groups @($other))
+            $v = Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($q, $m))
+            $v.Pass | Should -BeFalse
+            ($v.Reasons | Where-Object { $_ -match 'action-group id set would change' }) | Should -HaveCount 2
+        }
+        It 'passes the same ids in a different letter case, and the same addresses in another order' {
+            $ag = $script:Ag.ToUpperInvariant()
+            $q = Get-ChangeFixture 'Microsoft.Insights/scheduledQueryRules' 'alert-q' 'Modify' (Get-QueryAlertFixture) (Get-QueryAlertFixture -Groups @($ag) -Threshold 9)
+            $g = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Modify' (Get-ActionGroupFixture -Emails 'a@example.org', 'b@example.org') (Get-ActionGroupFixture -Emails 'b@example.org', 'a@example.org')
+            $v = Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($q, $g))
+            $v.Pass | Should -BeTrue -Because ($v.Reasons -join '; ')
+        }
+    }
+
+    # SO on PR #5675 (p/44#144), gap 2: only email receivers may be applied by this path.
+    Context 'the action group may carry email receivers only (SO #5675 gap 2)' {
+        It 'refuses a <Kind> receiver added to the action group' -ForEach @(
+            @{ Kind = 'webhookReceivers' }, @{ Kind = 'automationRunbookReceivers' }, @{ Kind = 'logicAppReceivers' },
+            @{ Kind = 'azureFunctionReceivers' }, @{ Kind = 'armRoleReceivers' }, @{ Kind = 'eventHubReceivers' },
+            @{ Kind = 'smsReceivers' }, @{ Kind = 'voiceReceivers' }
+        ) {
+            $after = Get-ActionGroupFixture -Extra @{ $Kind = @(@{ name = 'x' }) }
+            $c = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Modify' (Get-ActionGroupFixture) $after
+            $v = Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($c))
+            $v.Pass | Should -BeFalse
+            $v.Reasons -join "`n" | Should -Match "non-email receivers \($Kind\)"
+        }
+        It 'refuses a non-email receiver that is being REMOVED, and one on a created action group' {
+            $rm = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Modify' (Get-ActionGroupFixture -Extra @{ webhookReceivers = @(@{ name = 'w' }) }) (Get-ActionGroupFixture)
+            (Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($rm))).Pass | Should -BeFalse
+            $new = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Create' $null (Get-ActionGroupFixture -Extra @{ logicAppReceivers = @(@{ name = 'l' }) })
+            (Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($new))).Pass | Should -BeFalse
+        }
+        It 'passes empty non-email receiver lists (what-if prints them as [])' {
+            $after = Get-ActionGroupFixture -Extra @{ webhookReceivers = @(); smsReceivers = @() }
+            $c = Get-ChangeFixture 'Microsoft.Insights/actionGroups' 'ag' 'Modify' (Get-ActionGroupFixture) $after
+            $v = Get-InfraWhatIfVerdict -Result (Get-WhatIfFixture @($c))
+            $v.Pass | Should -BeTrue -Because ($v.Reasons -join '; ')
         }
     }
 }

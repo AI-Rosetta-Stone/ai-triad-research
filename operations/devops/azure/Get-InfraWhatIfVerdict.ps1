@@ -26,6 +26,13 @@
          (budgetAlertEmail) used to turn all 22 alerts' action groups into [] as allow-listed Modifies.
       5. No alert is disabled, and none is created disabled (condition 2).
       6. The action group is not disabled and does not lose a receiver.
+      7. (SO t/75, PR #5675) Recipients are compared as SETS, not counts: on a Modify the alert's
+         action-group id set and the action group's email-address set must be unchanged, so a wrong
+         but non-empty alertEmail or a swapped action-group id is refused. Changing the address or the
+         group an alert uses rides the full deploy.
+      8. (SO t/75, PR #5675) The action group may carry email receivers ONLY: a webhook, runbook, logic
+         app, function, ARM role, event hub, SMS, voice, ITSM or push receiver (any `*Receivers`
+         property but emailReceivers) that is non-empty before or after is refused.
 
     The function never throws on bad input: unreadable input is a refusal with a reason, so the
     caller's only decision is `if (-not $verdict.Pass) { stop }`.
@@ -86,6 +93,27 @@ function Get-InfraWhatIfVerdict {
         if ($Value -isnot [array]) { return -1 }
         return @($Value | Where-Object { $_ }).Count
     }
+    # The set of action-group ids an alert names (lower-cased, sorted, joined), or $null if unreadable.
+    function Get-GroupIdSet($State, [string] $Type) {
+        $actions = Get-Prop $State @('properties', 'actions')
+        $items = if ($Type -ieq 'Microsoft.Insights/metricAlerts') { @($actions | ForEach-Object { Get-Prop $_ @('actionGroupId') }) }
+                 else { @(Get-Prop $actions @('actionGroups')) }
+        $ids = @($items | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique)
+        return ($ids -join '|')
+    }
+    function Get-EmailSet($State) {
+        $r = Get-Prop $State @('properties', 'emailReceivers')
+        $addr = @(@($r) | Where-Object { $_ } | ForEach-Object { [string](Get-Prop $_ @('emailAddress')) } | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique)
+        return ($addr -join '|')
+    }
+    # Names of receiver lists other than emailReceivers that are present and not an empty list.
+    function Get-NonEmailReceivers($State) {
+        $props = Get-Prop $State @('properties')
+        if ($null -eq $props -or $props -isnot [psobject]) { return @() }
+        @($props.PSObject.Properties | Where-Object { $_.Name -like '*Receivers' -and $_.Name -ine 'emailReceivers' } |
+            Where-Object { $null -ne $_.Value -and -not ($_.Value -is [array] -and @($_.Value | Where-Object { $null -ne $_ }).Count -eq 0) } |
+            ForEach-Object { $_.Name })
+    }
     function Get-RecipientCount($State, [string] $Type) {
         $actions = Get-Prop $State @('properties', 'actions')
         if ($Type -ieq 'Microsoft.Insights/metricAlerts') { return Get-ListCount $actions }
@@ -143,6 +171,9 @@ function Get-InfraWhatIfVerdict {
             if ($nAfter -lt 0 -or $nBefore -lt 0) { $reasons.Add("$kind on $id`: the alert's action groups are not a list in the what-if (an unevaluated expression), so its recipients cannot be checked") }
             elseif ($nAfter -eq 0) { $reasons.Add("$kind on $id`: the alert would have no action group, so it would fire to nobody") }
             elseif ($nAfter -lt $nBefore) { $reasons.Add("Modify on $id`: the alert would lose an action group ($nBefore before, $nAfter after)") }
+            elseif ($kind -eq 'Modify' -and (Get-GroupIdSet $before $type) -ne (Get-GroupIdSet $after $type)) {
+                $reasons.Add("Modify on $id`: the alert's action-group id set would change ('$(Get-GroupIdSet $before $type)' to '$(Get-GroupIdSet $after $type)'); a swapped or replaced group rides the full deploy")
+            }
         }
         elseif ($typeKey -eq 'microsoft.insights/actiongroups') {
             $rAfter = Get-ListCount (Get-Prop $after @('properties', 'emailReceivers'))
@@ -150,6 +181,11 @@ function Get-InfraWhatIfVerdict {
             if ($rAfter -lt 0 -or $rBefore -lt 0) { $reasons.Add("$kind on $id`: the action group's email receivers are not a list in the what-if (an unevaluated expression), so they cannot be checked") }
             elseif ($rAfter -eq 0) { $reasons.Add("$kind on $id`: the action group would have no email receiver, so every alert that uses it would reach nobody") }
             elseif ($rAfter -lt $rBefore) { $reasons.Add("Modify on $id`: the action group would lose an email receiver ($rBefore before, $rAfter after)") }
+            elseif ($kind -eq 'Modify' -and (Get-EmailSet $before) -ne (Get-EmailSet $after)) {
+                $reasons.Add("Modify on $id`: the action group's email address set would change; changing who is alerted rides the full deploy")
+            }
+            $other = @(Get-NonEmailReceivers $after) + @(if ($kind -eq 'Modify') { Get-NonEmailReceivers $before })
+            if ($other.Count -gt 0) { $reasons.Add("$kind on $id`: the action group carries non-email receivers ($((@($other) | Sort-Object -Unique) -join ', ')); only email receivers may be applied by this path") }
         }
     }
 
