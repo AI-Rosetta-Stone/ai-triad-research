@@ -12,7 +12,7 @@ vi.mock('./VocabularyPanel', () => ({
 
 import { StatementHowLayout } from './StatementHowLayout';
 import { buildStatementHow, collapseItems } from './statementHow';
-import { pairLabel } from './StatementHowClaims';
+import { pairLabel, PairLabel } from './StatementHowClaims';
 
 const ENTRY = { id: 'e2', type: 'statement', speaker: 'skeptic', content: 'Body text.', metadata: {} } as never;
 
@@ -195,5 +195,17 @@ describe('claim labels and attacker speaker (t/469 amendment)', () => {
     expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' })).toBe('AN-34 ATTACKED by Safetyist SAF-AN-42');
     expect(pairLabel('AN-34', { id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('AN-34 SUPPORTED by Skeptic SKP-AN-39');
     expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks' })).toBe('AN-34 ATTACKED by AN-42');
+  });
+
+  it('renders the attacker camp name in its camp colour; the id and the rest stay neutral (t/845)', () => {
+    const { container } = render(<div><PairLabel claimId="AN-34" item={{ id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' }} /></div>);
+    expect(container.textContent).toBe(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' }));
+    const coloured = container.querySelectorAll('.pov-name');
+    expect(coloured).toHaveLength(1);
+    expect(coloured[0].className).toBe('pov-name pov-saf');
+    expect(coloured[0].textContent).toBe('Safetyist');
+    const plain = render(<div><PairLabel claimId="AN-34" item={{ id: 'AN-42', text: '', kind: 'supports' }} /></div>).container;
+    expect(plain.querySelector('.pov-name')).toBeNull();
+    expect(plain.textContent).toBe('AN-34 SUPPORTED by AN-42');
   });
 });

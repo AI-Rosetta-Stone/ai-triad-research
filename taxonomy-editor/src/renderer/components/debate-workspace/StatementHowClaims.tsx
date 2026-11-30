@@ -5,6 +5,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { collapseItems, type StatementHowClaim, type StatementHowItem } from './statementHow';
 import { anLabel } from './anLabel';
+import '../../utils/colorizePov.css';
 // Loaded on first open, so this module does not evaluate the taxonomy-store chain on render.
 const TaxNodeDetail = lazy(() => import('../shared/TaxNodeDetail').then(m => ({ default: m.TaxNodeDetail })));
 
@@ -21,6 +22,25 @@ export function pairLabel(claimId: string, item: StatementHowItem): string {
   const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
   const by = item.speaker ? `${POV_LABEL[item.speaker]} ${anLabel(item.id, item.speaker)}` : item.id;
   return `${claimId} ${verb} by ${by}`;
+}
+
+const POV_CLASS: Record<NonNullable<StatementHowItem['speaker']>, string> = {
+  accelerationist: 'pov-acc',
+  safetyist: 'pov-saf',
+  skeptic: 'pov-skp',
+};
+
+/** pairLabel as rendered: the attacker's camp name in its camp colour (as in the transcript); the id stays neutral (t/845, Design p/14#197). */
+export function PairLabel({ claimId, item }: { claimId: string; item: StatementHowItem }) {
+  const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
+  if (!item.speaker) return <>{`${claimId} ${verb} by ${item.id}`}</>;
+  return (
+    <>
+      {`${claimId} ${verb} by `}
+      <span className={`pov-name ${POV_CLASS[item.speaker]}`}>{POV_LABEL[item.speaker]}</span>
+      {` ${anLabel(item.id, item.speaker)}`}
+    </>
+  );
 }
 
 /** One claim and its attacks and supports. The first three are shown; the rest sit behind "Show N more".
@@ -77,7 +97,7 @@ function HowItemCard({ item, claimId }: { item: StatementHowItem; claimId: strin
   if (item.kind === 'attacks') {
     return (
       <div className="claim-map-attack-card">
-        <div className="claim-map-attack-eyebrow">{pairLabel(claimId, item)}</div>
+        <div className="claim-map-attack-eyebrow"><PairLabel claimId={claimId} item={item} /></div>
         <p className="claim-map-attack-text">{item.text}</p>
         <div className="claim-map-attack-footer">
           <span className="claim-map-attack-status">Unverified</span>
@@ -87,7 +107,7 @@ function HowItemCard({ item, claimId }: { item: StatementHowItem; claimId: strin
   }
   return (
     <div className="sh-support-card">
-      <div className="sh-support-eyebrow">{pairLabel(claimId, item)}</div>
+      <div className="sh-support-eyebrow"><PairLabel claimId={claimId} item={item} /></div>
       <p className="sh-support-text">{item.text}</p>
     </div>
   );
