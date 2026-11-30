@@ -21,6 +21,8 @@ Describe 'deploy-azure.yml t/463 staging data account preflight' {
         [IO.File]::WriteAllText((Join-Path $script:Root 'step.sh'), $script:Script.Replace("`r", ''))
         $az = "#!/bin/sh`ncase `"`$*`" in`n *'storage account show'*) echo `"`$FAKE_DSO`";;`n *'share-rm show'*) echo `"`$FAKE_SHARE`";;`nesac`n"
         [IO.File]::WriteAllText((Join-Path $script:Root 'bin' 'az'), $az)
+        # WriteAllText leaves the file non-executable; on Linux bash would skip it and find the runner's real az.
+        if (-not $IsWindows) { & chmod +x (Join-Path $script:Root 'bin' 'az') }
 
         function script:Invoke-Preflight([string]$BicepLine, [string]$Dso, [string]$Share) {
             [IO.File]::WriteAllText((Join-Path $script:Root 'deploy' 'azure' 'main.bicep'), "$BicepLine`n")
