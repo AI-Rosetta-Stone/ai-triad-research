@@ -147,6 +147,17 @@ describe('StatementHowLayout', () => {
     expect(container.querySelector('.claim-map-assumptions')).not.toBeNull();
   });
 
+  it('labels a move target with its camp, as on the claim cards; an id with no camp speaker stays as is (t/845 follow-up)', () => {
+    const e = { ...ENTRY, metadata: { move_types: [
+      { move: 'UNDERCUT', target: 'AN-17' }, { move: 'SPECIFY', target: 'AN-2' }, { move: 'CONCEDE', target: 'D-3' },
+    ] } };
+    const nodes = [...NODES, { ...(node('AN-17', 'e1', 'Opponent claim') as object), speaker: 'safetyist' }];
+    renderHow({ entry: e, nodes });
+    expect(screen.getByText('→ SAF-AN-17')).toBeTruthy();
+    expect(screen.getByText('→ AN-2')).toBeTruthy(); // the fixture node has no speaker
+    expect(screen.getByText('→ D-3')).toBeTruthy();
+  });
+
   it('keeps the empty-state copy when there is no argument network', () => {
     renderHow({ nodes: undefined, edges: undefined });
     expect(screen.getByText('No argument network yet')).toBeTruthy();
