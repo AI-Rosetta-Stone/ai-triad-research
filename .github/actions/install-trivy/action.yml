@@ -5,7 +5,8 @@ description: >
   504s, no retry; t/834, t/842). THE PIN LIVES HERE, in one place: bump TRIVY_VERSION and TRIVY_SHA256 together (the hash is the
   trivy_<version>_Linux-64bit.tar.gz line in the release's trivy_<version>_checksums.txt). container.yml keeps an inline copy of the
   same step (the deploy path); a test fails if the two pins differ. The sigstore bundle is NOT verified (an optional second layer).
-  Needs no inputs and no secrets, and uses no ${{ }} expressions in the script.
+  Needs no inputs and no secrets, and uses no workflow expressions anywhere in this file (the runner parses them in the
+  description too: a literal empty one here failed the action's load on run 46403622673).
 
 runs:
   using: composite

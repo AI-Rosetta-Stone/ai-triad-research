@@ -38,7 +38,9 @@ export function actionViolations(text) {
   const iCheck = text.indexOf('sha256sum -c'); const iTar = text.indexOf('tar -xzf');
   if (iCheck < 0 || iTar < 0 || iCheck > iTar) out.push('the hash must be checked (sha256sum -c) before tar -xzf');
   if (!/--fail\b/.test(text) || !/--retry 5/.test(text) || !/--retry-all-errors/.test(text)) out.push('curl is not --fail with --retry 5 --retry-all-errors');
-  if (/\$\{\{/.test(text.replace(/^\s*description:[\s\S]*?\n\nruns:/m, 'runs:'))) out.push('uses a ${{ }} expression');
+  // The whole file, description included: the runner parses expressions in an action's description too, and a
+  // literal empty one there fails the action's load ("An expression was expected", run 46403622673, t/842).
+  if (/\$\{\{/.test(text)) out.push('has a workflow expression (anywhere in the file, description included)');
   return out;
 }
 
@@ -89,6 +91,7 @@ test('t/842: the old shape and broken variants of the action are violations', ()
     'check after extract': good.replace(/( {8}echo "\$TRIVY_SHA256[^\n]*\n)( {8}mkdir[^\n]*\n)( {8}tar[^\n]*\n)/, '$2$3$1'),
     'no retry': good.replace('--retry 5 --retry-all-errors --retry-delay 5 ', ''),
     'expression in script': good.replace('set -euo pipefail', 'set -euo pipefail\n        echo ${{ github.head_ref }}'),
+    'expression in description': good.replace('Fails closed.', 'Fails closed. ${{ }}'),
   };
   for (const [label, text] of Object.entries(variants)) {
     assert.notEqual(text, good, `${label}: applied`);
