@@ -197,6 +197,13 @@
       "input": "Authors: Matou\u00dcek, Jo\u00dcko, Neboj\u00dca, T\u00dcV, T\u00dcSIAD and \u00dcmit. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
       "expected_variant": "cp1252-as-cp437",
       "expected_text": "Authors: Matou\u0161ek, Jo\u0161ko, Neboj\u0161a, T\u00dcV, T\u00dcSIAD and \u00dcmit. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "nm-mixed-undefined-byte-in-stretch",
+      "description": "t/874 (Quality, #5690): a mixed body with three damaged apostrophes, a real check mark and a real u-umlaut (cp437 byte 0x81, undefined in cp1252) in the stretch that would be repaired: the whole body is left alone, as for a body without the check mark",
+      "input": "M\u00fcller said it\u00c6s fine, she\u00c6s here, that\u00c6s all \u2713.",
+      "expected_variant": "none",
+      "expected_text": null
     }
   ]
 }

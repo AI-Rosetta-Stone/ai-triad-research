@@ -118,7 +118,10 @@ function Repair-SnapshotMojibake {
     # writes a C1 control character. cp437 draws those bytes as u-umlaut, i-grave, A-ring, E-acute and yen, so a body
     # that holds one of them is not wholly cp1252 text read as cp437, and the inverse would put a control character
     # in it. Treated as the strict decode's failure (Shared Lib, t/874).
-    if (@($bytes | Where-Object { $_ -in 0x81, 0x8D, 0x8F, 0x90, 0x9D }).Count -gt 0) { return $unchanged }
+    # A character test, not a pass over the bytes: step 4 is reached by every clean body with an accented name, and the
+    # pipeline cost about a second on a 456k-character body (Quality, #5690). The five bytes are cp437's u-umlaut,
+    # i-grave, A-ring, E-acute and yen.
+    if ($body -cmatch ('[' + (& $c 0x00FC, 0x00EC, 0x00C5, 0x00C9, 0x00A5) + ']')) { return $unchanged }
 
     $rsq = & $c 0x2019; $ldq = & $c 0x201C; $rdq = & $c 0x201D; $en = & $c 0x2013; $em = & $c 0x2014
     $smart        = '[' + $rsq + $ldq + $rdq + $en + $em + ']'
@@ -169,7 +172,7 @@ function ConvertFrom-SnapshotCp437Run {
                 $both = $i -gt 0 -and $i -lt $Run.Length - 1 -and ([string]$Run[$i - 1]) -match $ascii -and ([string]$Run[$i + 1]) -match $ascii
                 if (-not $both) { [void]$sb.Append($ch); continue }
             }
-            if ($bytes[$i] -in 0x81, 0x8D, 0x8F, 0x90, 0x9D) { [void]$sb.Append($ch); continue }   # undefined in cp1252: keep the character
+            if ($bytes[$i] -in 0x81, 0x8D, 0x8F, 0x90, 0x9D) { [void]$sb.Append($ch); continue }   # undefined in cp1252: keep the character (defensive: the probe has already refused a body that holds one)
             try { [void]$sb.Append($cp1252.GetString($bytes, $i, 1)) } catch [Text.DecoderFallbackException] { [void]$sb.Append($ch) }
         }
         return $sb.ToString()
