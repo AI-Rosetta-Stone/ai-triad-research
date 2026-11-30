@@ -31,15 +31,21 @@ export const RAW_ID = /\b\d{4}\.\d{4,5}(?:v\d+)?\b|\b(?:acc|saf|skp|cc)-[a-z]+-\
 
 /** Internal-store names readers must never see (Design ruling, t/763#12). "this project's taxonomy" and
  *  "the debate so far" are the allowed names, so a bare "taxonomy" is not flagged on its own. */
-export const INTERNAL_STORE = /\bconflict (?:data|logs?|records?)\b|\btaxonomy (?:records?|nodes?|data)\b|\bnodes?\b|\bdebate (?:record|materials)\b|\bverified record\b/i;
+export const INTERNAL_STORE = /\bconflict (?:data|logs?|records?|evidence|notes?)\b|\binternal (?:evidence|data|records?)\b|\btaxonomy (?:records?|nodes?|data)\b|\bnodes?\b|\bdebate (?:record|materials)\b|\bverified record\b/i;
 
 /** Claims that something is absent from all public data (Design ruling 2): describe what was checked instead. */
 export const PUBLIC_ABSENCE = /\b(?:public|publicly available)\s+(?:[\w-]+\s+){0,3}?(?:data|databases?|records?)\b|\ball public\b/i;
+
+/** Mentions of web search (t/869). Reader text names the source, never the method, even when a search ran
+ *  (Design ruling 3 tightened to 'never', p/308#115). */
+export const WEB_SEARCH = /\bweb[- ]?search(?:es|ed)?\b|\bweb results?\b|\bonline search(?:es)?\b|\bsearch results?\b|\bsearched the web\b/i;
 
 /** Why reader-facing text breaks the wording rules, or undefined. Applied to the finding, each point and the limit. */
 export function readerTextProblem(text: string): string | undefined {
   const store = INTERNAL_STORE.exec(text);
   if (store) return `names an internal store ('${store[0]}')`;
+  const web = WEB_SEARCH.exec(text);
+  if (web) return `names the search method ('${web[0]}')`;
   const absent = PUBLIC_ABSENCE.exec(text);
   if (absent) return `claims absence from public data ('${absent[0]}')`;
   return undefined;

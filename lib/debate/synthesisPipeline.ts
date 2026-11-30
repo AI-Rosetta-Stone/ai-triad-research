@@ -20,7 +20,7 @@ import type { EntryDiagnostics } from './types.js';
 import type { SpeakerMapping, NeutralEvaluation } from './neutralEvaluator.js';
 import { POVER_INFO, POV_KEYS } from './types.js';
 import { formatRecentTranscript, parseJsonRobust } from './helpers.js';
-import { runSynthesisPhases } from './synthesisPhases.js';
+import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW } from './synthesisPhases.js';
 import { missingArgumentsPrompt, taxonomyRefinementPrompt } from './prompts.js';
 import { generateDialecticTraces } from './dialecticTrace.js';
 import { computeExtractionCoverage } from './calibrationLogger.js';
@@ -56,7 +56,7 @@ export class SynthesisPipeline {
   async runSynthesis(maxPhase?: number): Promise<void> {
     this.ctx.progress('concluding', undefined, 'Generating synthesis');
 
-    const fullTranscript = formatRecentTranscript(this.ctx.session.transcript, 50, this.ctx.session.context_summaries);
+    const fullTranscript = formatRecentTranscript(this.ctx.session.transcript, SYNTHESIS_TRANSCRIPT_WINDOW, this.ctx.session.context_summaries);
 
     const policyLines = this.ctx.taxonomy.policyRegistry.length > 0
       ? this.ctx.taxonomy.policyRegistry.slice(0, 10).map(p => `${p.id}: ${p.action}`)
@@ -71,6 +71,8 @@ export class SynthesisPipeline {
         policyLines,
         hasSourceDoc: this.ctx.config.sourceType === 'document' || this.ctx.config.sourceType === 'url',
         debateId: this.ctx.session.id,
+        transcriptEntries: this.ctx.session.transcript,
+        contextSummaries: this.ctx.session.context_summaries,
       },
       (prompt, label) => this.ctx.generate(prompt, label),
       (_phase, label) => this.ctx.progress('concluding', undefined, label),
