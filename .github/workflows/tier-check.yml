@@ -106,9 +106,19 @@ jobs:
         || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), 'SO clearing comment')
         || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), '/recheck-guards')
         )
+        && (
+        github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        || github.event.label.name == 'consult-hold'
+        )
         ) && 'evaluate' || github.run_id }}
       # END comment-filter (group copy)
       cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+    # LABEL FILTER (t/871, t/788 cut 1): a `labeled`/`unlabeled` run is for ONE label only. This check reads exactly one label, `consult-hold`
+    # (R5 and R6, tier-check-predicate.mjs), so a label event for any other label (no-auto-enqueue, dependencies, stuck-pr-alert-*, ...) changes
+    # nothing it reads and the job is skipped before any API call. Every other pull_request_target action (opened, reopened, edited, synchronize,
+    # ready_for_review) and every comment, relay or deletion run is decided as before. The clause is in BOTH copies (`if:` and the group), like the
+    # comment filter, so a skipped label run never shares the PR's group and cancels a run that is evaluating (cancel-in-progress). If the
+    # predicate ever reads another label, add it here and in comment-filter-workflow.test.mjs (it pins the clause).
     # BEGIN comment-filter
     if: >-
       ${{
@@ -120,6 +130,10 @@ jobs:
       || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), 'SO did not review')
       || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), 'SO clearing comment')
       || contains(format('{0} {1}', github.event.comment.body, github.event.changes.body.from), '/recheck-guards')
+      )
+      && (
+      github.event.action != 'labeled' && github.event.action != 'unlabeled'
+      || github.event.label.name == 'consult-hold'
       )
       }}
     # END comment-filter
