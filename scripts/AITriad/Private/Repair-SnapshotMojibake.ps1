@@ -136,16 +136,26 @@ function ConvertFrom-SnapshotCp437Run {
     param([string]$Run, [string]$Variant, [Text.Encoding]$Cp437)
     $bytes = $Cp437.GetBytes($Run)
     if ($Variant -eq 'cp1252-as-cp437') {
-        # A symbol the t/652 repair wrote over a lost mark, or the PDF held, and cp437 also has (pi, sigma, a
-        # math sign) cannot be told from the damaged form of a rare accented letter, so it stays as it is.
-        # That costs a real a-tilde or a-umlaut in such a body, which an English corpus has next to none of.
-        $keep = [Text.Encoding]::GetEncoding(437).GetString([byte[]](0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xEE, 0xEF, 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF7, 0xF8, 0xFB))
-        $keep = $keep.Replace([string][char]0x00F4, '').Replace([string][char]0x00F6, '').Replace([string][char]0x00FB, '').Replace([string][char]0x0398, '').Replace([string][char]0x00E6, '')
+        # cp437 bytes E0 to FB also draw Greek letters and maths signs, and a document can hold those for real (a
+        # symbol the t/652 repair wrote over a lost mark, or the PDF's own maths). CL's ruling on t/864 (p/70#210,
+        # stipulated: a corpus census, no labels): a Greek letter or maths sign that has an ASCII letter on BOTH sides
+        # is the damaged form of an accented letter (Tramer, Hofstatter, Ramon Lopez, Castaneda, Francois, naive:
+        # about 590 of them in the 36 firing documents) and is inverted; with anything else beside it, it stays.
+        # The identical-to, almost-equal and infinity signs stay whatever stands beside them (`Let` + identical-to).
+        # Word-final damage (Giuffre, Heikkila) stays damaged: a later rule needs its own before/after.
+        $always = [Text.Encoding]::GetEncoding(437).GetString([byte[]](0xEC, 0xF0, 0xF7))
+        $beside = [Text.Encoding]::GetEncoding(437).GetString([byte[]](0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xEA, 0xEB, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF8, 0xFB))
+        $ascii = '[A-Za-z]'
         $cp1252 = [Text.Encoding]::GetEncoding(1252, [Text.EncoderFallback]::ExceptionFallback, [Text.DecoderFallback]::ExceptionFallback)
         $sb = [Text.StringBuilder]::new($Run.Length)
         for ($i = 0; $i -lt $bytes.Length; $i++) {
-            if ($bytes[$i] -lt 0x80 -or $keep.IndexOf($Run[$i]) -ge 0) { [void]$sb.Append($Run[$i]); continue }
-            try { [void]$sb.Append($cp1252.GetString($bytes, $i, 1)) } catch [Text.DecoderFallbackException] { [void]$sb.Append($Run[$i]) }
+            $ch = $Run[$i]
+            if ($bytes[$i] -lt 0x80 -or $always.IndexOf($ch) -ge 0) { [void]$sb.Append($ch); continue }
+            if ($beside.IndexOf($ch) -ge 0) {
+                $both = $i -gt 0 -and $i -lt $Run.Length - 1 -and ([string]$Run[$i - 1]) -match $ascii -and ([string]$Run[$i + 1]) -match $ascii
+                if (-not $both) { [void]$sb.Append($ch); continue }
+            }
+            try { [void]$sb.Append($cp1252.GetString($bytes, $i, 1)) } catch [Text.DecoderFallbackException] { [void]$sb.Append($ch) }
         }
         return $sb.ToString()
     }
@@ -174,7 +184,8 @@ function Repair-SnapshotMojibakeMixed {
     .DESCRIPTION
         The body is split into stretches the console code page could have produced and the characters it
         could not. The variant is decided on the stretches joined together, by the same gate as a clean body
-        (Repair-SnapshotMojibake), and only on a clear signature: three or more in-word apostrophes written as
+        (Repair-SnapshotMojibake), and only on a clear signature (the threshold of three is stipulated, CL p/70#210:
+        a corpus census, no labels; any threshold from 1 to 4 gives the same 36 documents on the corpus): three or more in-word apostrophes written as
         the damaged form (a letter, U+00C6, a letter) or three or more U+0393 U+00C7 pairs. A clean document
         that merely holds a foreign character and a few accented letters has neither. When the variant fires,
         each encodable stretch is inverted by itself and the other characters are copied unchanged, so a real

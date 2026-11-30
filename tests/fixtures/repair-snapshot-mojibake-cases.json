@@ -141,6 +141,20 @@
       "input": "Le c\u00f4t\u00e9 o\u00f9 l'\u00e9t\u00e9 commence, \u6570\u636e, c\u00f4t\u00e9 et co\u00fbt, K\u00f6ln.",
       "expected_variant": "none",
       "expected_text": null
+    },
+    {
+      "id": "mixed-names-repaired",
+      "description": "t/864 (CL p/70#210 b): Greek letters and maths signs with an ASCII letter on both sides are the damaged form of an accented letter and are inverted: Tramer, Hofstatter, Ramon Lopez, Castaneda, Francois, naive, Jorgen, Gael (with accents), in a body that also holds a real check mark",
+      "input": "References: Tram\u03a6r, Hofst\u03a3tter, Ram\u2264n L\u2264pez, Casta\u00b1eda, Fran\u03c4ois, na\u2229ve, J\u00b0rgen, Ga\u03b4l. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "References: Tram\u00e8r, Hofst\u00e4tter, Ram\u00f3n L\u00f3pez, Casta\u00f1eda, Fran\u00e7ois, na\u00efve, J\u00f8rgen, Ga\u00ebl. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "mixed-maths-kept",
+      "description": "t/864 (CL p/70#210 b): a Greek letter beside a space or a digit, and the identical-to, almost-equal and infinity signs wherever they stand (including right after a letter), stay as written; the damaged apostrophes in the same body are repaired",
+      "input": "Let X = \u03b1A + eX, then \u03c3G, with A \u2261 B \u2248 C and \u221e, Let\u2261x. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "Let X = \u03b1A + eX, then \u03c3G, with A \u2261 B \u2248 C and \u221e, Let\u2261x. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
     }
   ]
 }
