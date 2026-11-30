@@ -54,6 +54,12 @@ export const ALLOWED_WORKFLOWS = Object.freeze([
   // A CodeQL run that failed on FINDINGS (alerts, an analysis failure) is not a rate-limit crash and is never re-run (a test pins it).
   '.github/workflows/codeql.yml',
 ]);
+/**
+ * SO's condition (t/882#11): the `name:` of each ALLOWED_WORKFLOWS file, because the GraphQL result carries the workflow NAME, not its path. A PR with a failed
+ * check from a workflow NOT named here is skipped before ANY annotation read (a red ci.yml job beside a rate-limited guard costs nothing). A test pins this
+ * list to the files' own `name:` lines, so it cannot drift from ALLOWED_WORKFLOWS.
+ */
+export const ALLOWED_WORKFLOW_NAMES = Object.freeze(['tier-check', 't1-approval-guard', 'consult-hold-guard', 'joint-gv-guard', 'foreign-commit-check', 'cl-path-check', 'Stray File Guard', 'CodeQL SAST']);
 /** The path of a run's workflow file from the REST run object ('.github/workflows/x.yml@refs/heads/main' -> '.github/workflows/x.yml'). */
 export const workflowPathOf = (run) => String(run?.path ?? '').split('@')[0];
 const RERUNNABLE_EVENTS = new Set(['pull_request', 'pull_request_target']);
@@ -84,6 +90,15 @@ export function classifyPr(pr, annotationsOf = (n) => (n.annotations?.nodes ?? [
   if (pr.isDraft) return { eligible: false, why: 'draft', runs: [] };
   if (!ctx) return { eligible: false, why: 'no checks at the head', runs: [] };
   if (ctx.pageInfo?.hasNextPage) return { eligible: false, why: 'more than 100 checks: cannot judge every failure', runs: [] };
+  // SO t/882#11: any failed check that comes from a workflow run NOT on the allowlist disqualifies the PR BEFORE a single annotation is read. (A failed check
+  // that belongs to no workflow run, such as code scanning's own 'CodeQL Analysis' check, is judged by its annotations as before.)
+  for (const n of ctx.nodes ?? []) {
+    if (n.__typename !== 'CheckRun' || String(n.status) !== 'COMPLETED' || !FAILED.has(String(n.conclusion))) continue;
+    const wf = n.checkSuite?.workflowRun?.workflow?.name;
+    if (n.checkSuite?.workflowRun && !ALLOWED_WORKFLOW_NAMES.includes(wf)) {
+      return { eligible: false, why: `${n.name} failed in workflow "${wf ?? 'unknown'}", which is not on the allowlist (no annotation was read)`, runs: [] };
+    }
+  }
   const runs = new Map();
   let failed = 0;
   let rateLimited = 0;

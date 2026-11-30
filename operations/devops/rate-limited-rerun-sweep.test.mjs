@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classifyPr, headroom, reRunAfter, sweep, workflowPathOf, ALLOWED_WORKFLOWS, HEADROOM_FLOOR, MAX_RERUNS, MAX_ANNOTATION_READS } from './rate-limited-rerun-sweep.mjs';
+import { classifyPr, headroom, reRunAfter, sweep, workflowPathOf, ALLOWED_WORKFLOWS, ALLOWED_WORKFLOW_NAMES, HEADROOM_FLOOR, MAX_RERUNS, MAX_ANNOTATION_READS } from './rate-limited-rerun-sweep.mjs';
 
 const RL = 't1-approval-guard: RATE-LIMITED, re-run after 12:42Z. GitHub API quota exhausted.';
 const HEAD = 'a'.repeat(40);
@@ -55,7 +55,7 @@ test('classifyPr: cancelled and skipped checks are not failures; a still-running
   assert.equal(classifyPr(pr(1, [check('evaluate'), check('x', { conclusion: 'CANCELLED', annotations: { nodes: [] } }), check('y', { conclusion: 'SKIPPED', annotations: { nodes: [] } })])).eligible, true);
   assert.equal(classifyPr(pr(1, [check('evaluate'), check('z', { status: 'IN_PROGRESS', conclusion: null, annotations: { nodes: [] } })])).eligible, true);
   for (const event of ['merge_group', 'push', 'issue_comment', 'schedule']) {
-    const v = classifyPr(pr(1, [check('evaluate', { checkSuite: { workflowRun: { databaseId: 5, event, workflow: { name: 'w' } } } })]));
+    const v = classifyPr(pr(1, [check('evaluate', { checkSuite: { workflowRun: { databaseId: 5, event, workflow: { name: 'tier-check' } } } })]));
     assert.equal(v.eligible, false, event);
     assert.match(v.why, /re-runnable pull_request run/);
   }
@@ -158,7 +158,7 @@ test('sweep: dry-run only logs what WOULD be re-run, and never calls rerun', asy
 });
 
 test('sweep: the per-sweep cap, a failed re-run call, an unreadable list and an unreadable run each degrade to a WARN, never a crash', async () => {
-  const many = Array.from({ length: MAX_RERUNS + 2 }, (_, i) => pr(100 + i, [check('evaluate', { checkSuite: { workflowRun: { databaseId: 500 + i, event: 'pull_request', workflow: { name: 'w' } } } })]));
+  const many = Array.from({ length: MAX_RERUNS + 2 }, (_, i) => pr(100 + i, [check('evaluate', { checkSuite: { workflowRun: { databaseId: 500 + i, event: 'pull_request', workflow: { name: 'tier-check' } } } })]));
   const f = fakeIo({ prs: many });
   const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
   assert.equal(r.actions.filter((a) => a.done).length, MAX_RERUNS);
@@ -362,4 +362,52 @@ test('t/882#7: CodeQL stays inside the same rules: a merge_group CodeQL run, an 
     assert.ok(!f.calls.some((c) => c.startsWith('rerun')), label);
     assert.deepEqual(r.actions, [], label);
   }
+});
+
+// ── SO's condition (t/882#11): a failed check from a workflow NOT on the allowlist skips the PR with zero reads ──
+const ciJob = (name = 'test-node', over = {}) => check(name, {
+  annotations: { nodes: [{ message: 'AssertionError: expected 1 to equal 2' }] },
+  checkSuite: { workflowRun: { databaseId: 9, event: 'pull_request', workflow: { name: 'CI' } } },
+  ...over,
+});
+
+test('t/882#11: a red ci.yml job beside a rate-limited guard costs 0 annotation reads and no re-run, in either order', async () => {
+  for (const nodes of [[check('evaluate'), ciJob()], [ciJob(), check('evaluate')]]) {
+    const f = fakeIo({ prs: [pr(5800, nodes)] });
+    const { l, log } = lines();
+    const r = await sweep({ io: f.io, now: AFTER_RESET, log });
+    assert.equal(r.calls.annotations, 0, 'zero annotation reads');
+    assert.ok(!f.calls.includes('annotations'));
+    assert.ok(!f.calls.some((c) => /^(get|rerun)/.test(c)), 'no run call and no re-run');
+    assert.deepEqual(r.actions, []);
+    assert.match(r.skipped[0].why, /test-node failed in workflow "CI", which is not on the allowlist \(no annotation was read\)/);
+    assert.ok(!l.some((x) => /re-ran|WOULD re-run/.test(x)));
+  }
+  // the failed ci.yml job need not have a rate-limit lookalike: ANY non-allowlisted workflow does it (deploy, release, a heal)
+  for (const name of ['Deploy to Azure', 'continuous-deploy', 'dependabot-lockfile-heal', 'CodeQL SAST lookalike']) {
+    const f = fakeIo({ prs: [pr(5801, [check('evaluate'), ciJob('x', { checkSuite: { workflowRun: { databaseId: 8, event: 'pull_request', workflow: { name } } } })])] });
+    const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
+    assert.equal(r.calls.annotations, 0, name);
+    assert.deepEqual(r.actions, [], name);
+  }
+});
+
+test('t/882#11: the same PR WITHOUT the red ci.yml job is still re-run (the new rule only adds a disqualifier)', async () => {
+  const f = fakeIo({ prs: [pr(5802, [check('evaluate'), { ...ciJob('lint'), conclusion: 'SUCCESS', annotations: { nodes: [] } }])] });
+  const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
+  assert.deepEqual(r.actions, [{ pr: 5802, run: 111, done: true }]);
+});
+
+test('t/882#11: a failed check that belongs to NO workflow run (code scanning\'s own check) is still judged by its annotations, as before', () => {
+  const noRun = check('CodeQL Analysis', { checkSuite: null, annotations: { nodes: [{ message: 'API rate limit exceeded for installation' }] } });
+  const v = classifyPr(pr(1, [noRun, check('evaluate')]));
+  assert.equal(v.eligible, true, v.why);
+  const findings = check('CodeQL Analysis', { checkSuite: null, annotations: { nodes: [{ message: '3 new alerts' }] } });
+  assert.equal(classifyPr(pr(1, [findings, check('evaluate')])).eligible, false);
+});
+
+test('t/882#11: ALLOWED_WORKFLOW_NAMES is exactly the `name:` of each ALLOWED_WORKFLOWS file (so the two lists cannot drift)', () => {
+  const names = ALLOWED_WORKFLOWS.map((p) => /^name:\s*(.+?)\s*$/m.exec(fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n'))?.[1].replace(/^['"]|['"]$/g, ''));
+  assert.deepEqual([...ALLOWED_WORKFLOW_NAMES].sort(), names.sort());
+  assert.equal(ALLOWED_WORKFLOW_NAMES.length, ALLOWED_WORKFLOWS.length);
 });
