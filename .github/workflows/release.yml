@@ -17,6 +17,8 @@ permissions:
   contents: write
 
 env:
+  # t/859: keep equal to ci.yml's PESTER_VERSION (pester-pin.test.mjs enforces it); Pester 6.x is not supported here.
+  PESTER_VERSION: '5.7.1'
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   NODE_VERSION: '22'
   PWSH_VERSION: '7.5'
@@ -74,11 +76,12 @@ jobs:
 
       - name: Install Pester
         shell: pwsh
-        run: Install-Module Pester -Force -Scope CurrentUser
+        run: Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop
 
       - name: Run Pester tests
         shell: pwsh
         run: |
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/859: never a newer preinstalled Pester
           $config = New-PesterConfiguration
           $config.Run.Path = './tests/'
           $config.Output.Verbosity = 'Detailed'

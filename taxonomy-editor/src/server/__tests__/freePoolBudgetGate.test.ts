@@ -119,9 +119,15 @@ describe('reserveFreePoolCall / commitFreePoolCall / releaseFreePoolCall (enforc
   });
 
   it('getFreePoolHeadroomSnapshot reads through to the real store\'s headroom()', async () => {
-    fakeStore.headroom.mockResolvedValue({ callsUsed: 10, callsCap: 1500, tokensUsed: 0, tokensCap: null, day: '2026-10-25' });
+    fakeStore.headroom.mockResolvedValue({ callsUsed: 10, callsCap: 1500, tokensUsed: 0, tokensHeld: 0, tokensDrawn: 0, tokensCap: null, day: '2026-10-25' });
     const snapshot = await getFreePoolHeadroomSnapshot();
-    expect(snapshot).toEqual({ callsUsed: 10, callsCap: 1500, tokensUsed: 0, tokensCap: null, day: '2026-10-25' });
+    expect(snapshot).toEqual({ callsUsed: 10, callsCap: 1500, tokensUsed: 0, tokensHeld: 0, tokensDrawn: 0, tokensCap: null, day: '2026-10-25' });
+  });
+
+  it('t/721 item 2: the tier gauge reports held and drawn tokens separately (a hold is not read as usage)', async () => {
+    fakeStore.headroom.mockResolvedValue({ callsUsed: 8, callsCap: 300, tokensUsed: 900_466, tokensHeld: 883_772, tokensDrawn: 16_694, tokensCap: null, day: '2026-11-26' });
+    const snapshot = await getFreePoolHeadroomSnapshot();
+    expect(snapshot).toMatchObject({ tokensUsed: 900_466, tokensHeld: 883_772, tokensDrawn: 16_694 });
   });
 });
 

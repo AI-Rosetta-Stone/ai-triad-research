@@ -120,6 +120,24 @@ export function devopsFilesFor(jobBody) {
   return [...files].sort();
 }
 
+/**
+ * t/704: a FOLDED job (fast-checks, advisory-checks) carries each old job's path condition on its STEP, not on the job. Splits a job body
+ * into the preamble (before the first step) and one chunk per step, each with its own `if:` text ('' when it has none).
+ */
+export function stepChunks(body) {
+  const lines = body.split('\n');
+  const starts = lines.map((l, i) => (/^ {6}- /.test(l) ? i : -1)).filter((i) => i >= 0);
+  const chunks = [{ text: lines.slice(0, starts[0] ?? lines.length).join('\n'), ifText: '', step: '(job)' }];
+  starts.forEach((s, k) => {
+    const e = k + 1 < starts.length ? starts[k + 1] : lines.length;
+    const text = lines.slice(s, e).join('\n');
+    const m = /^ {8}if: (.*)$/m.exec(text);
+    const id = /^ {8}id: (\S+)/m.exec(text)?.[1] ?? /^ {6}- name: (.*)$/m.exec(text)?.[1]?.slice(0, 40) ?? '(step)';
+    chunks.push({ text, ifText: m ? m[1] : '', step: id });
+  });
+  return chunks;
+}
+
 /** One row per (job, devops file): the job, its gate keys, the file, and whether a key covers it. */
 export function coverage(yml = ciYml) {
   const filters = parseFilters(yml);
@@ -127,9 +145,24 @@ export function coverage(yml = ciYml) {
   const rows = [];
   for (const [name, job] of Object.entries(jobs)) {
     if (name === 'changes') continue; // the filter source: its own globs are not script calls
-    const files = devopsFilesFor(job.body);
-    if (files.length === 0) continue;
-    const keys = gateKeys(job.ifText);
+    // A step whose own `if:` reads filter keys is judged on THOSE keys (the folded jobs); every other step by the job's gate, as before.
+    const jobKeys = gateKeys(job.ifText);
+    const perStep = stepChunks(job.body).map((c) => ({ ...c, keys: gateKeys(c.ifText).length ? gateKeys(c.ifText) : jobKeys }));
+    const groups = new Map();
+    for (const c of perStep) {
+      const k = c.keys.join(',');
+      groups.set(k, (groups.get(k) ?? '') + '\n' + c.text);
+    }
+    for (const [keyText, text] of groups) rows.push(...coverageRows(name, text, keyText ? keyText.split(',') : [], filters));
+  }
+  return rows;
+}
+
+function coverageRows(name, bodyText, keys, filters) {
+  const rows = [];
+  {
+    const files = devopsFilesFor(bodyText);
+    if (files.length === 0) return rows;
     // No file-filter key in `if:` (none, or event-only): the job runs on every devops-only change.
     const ungated = keys.length === 0;
     for (const f of files) {
@@ -176,10 +209,11 @@ test('parser sanity: the powershell filter covers operations/devops/**, and the 
 // SO p/59#62: this test parses ci.yml as text, so a reformat could silently drop jobs or rows and
 // the coverage check would still pass. The floors below fail first. They are minimums, not exact
 // counts, so an ordinary job change does not need an edit here; only a shrink does.
-test('floor: ci.yml still parses to at least 47 jobs, with the gate-bearing jobs present', () => {
+// t/704: 35, not 47: fifteen sub-30-second jobs were folded into fast-checks and advisory-checks (48 jobs - 15 + 2).
+test('floor: ci.yml still parses to at least 35 jobs, with the gate-bearing jobs present', () => {
   const jobs = Object.keys(parseJobs(ciYml));
-  assert.ok(jobs.length >= 47, `ci.yml parsed to ${jobs.length} jobs, expected at least 47: a reformat may have dropped jobs`);
-  for (const name of ['changes', 'gate-self-health', 'test-powershell', 'complexity-budget', 'test-electron-coverage', 'ci-gate']) {
+  assert.ok(jobs.length >= 35, `ci.yml parsed to ${jobs.length} jobs, expected at least 35: a reformat may have dropped jobs`);
+  for (const name of ['changes', 'gate-self-health', 'test-powershell', 'complexity-budget', 'test-electron-coverage', 'ci-gate', 'fast-checks', 'advisory-checks', 'workflow-lint']) {
     assert.ok(jobs.includes(name), `job "${name}" is missing from the parse`);
   }
 });
@@ -196,3 +230,25 @@ if (process.argv.includes('--table')) {
   console.log('|---|---|---|---|');
   for (const r of rows) console.log(`| ${r.job} | ${r.gate} | ${r.file} | ${r.covered ? r.by : 'NOT COVERED'} |`);
 }
+
+// ── t/704: step-level conditions of the folded jobs ──
+test('t/704: a step\'s own filter key is what covers the script it runs (a folded job\'s job-level if has none)', () => {
+  const rows = coverage();
+  const fast = rows.filter((r) => r.job === 'fast-checks');
+  assert.ok(fast.length > 0, 'fast-checks must be visible to the parse');
+  // Test-BicepEnvDrift.ps1 runs behind the bicep-env key, not as an always-on file: the row names that key
+  const drift = fast.find((r) => r.file === 'Test-BicepEnvDrift.ps1');
+  assert.ok(drift, 'the bicep-env-drift step is parsed');
+  assert.equal(drift.gate, 'bicep-env');
+  assert.equal(drift.covered, true);
+  assert.deepEqual(rows.filter((r) => ['fast-checks', 'advisory-checks'].includes(r.job) && !r.covered), []);
+});
+
+test('t/704 arm: a step gated on a key that does NOT cover its script is reported', () => {
+  const broken = ciYml.replace(
+    /(      - name: Bicep baseEnv ↔ ExpectedEnvVars drift check\n        id: bicep-env-drift\n        if: [^\n]*needs\.changes\.outputs\.)bicep-env( == 'true'\))/,
+    '$1electron$2');
+  assert.notEqual(broken, ciYml, 'fixture: the bicep-env-drift step was not found');
+  const bad = coverage(broken).filter((r) => !r.covered);
+  assert.ok(bad.some((r) => r.job === 'fast-checks' && r.file === 'Test-BicepEnvDrift.ps1'), JSON.stringify(bad));
+});

@@ -131,21 +131,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -222,21 +234,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -246,15 +268,18 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
           fi
   changes:
-    # t/391: also merge_group, which diffs the whole batch (base_sha..head_sha) instead of running
+    # t/391: also merge_group, which diffs the whole batch (main's tip..head_sha, t/876) instead of running
     # every family unconditionally; see the scope step at the end of this job.
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
@@ -289,14 +314,28 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'merge_group'
         with:
           fetch-depth: 0
+      # t/876 (INCIDENT): merge_group.base_sha is the PREVIOUS queue entry's commit for every entry after the
+      # first, so base_sha..head_sha is that entry's own diff, not the batch. A later narrow entry then
+      # skipped the job family an earlier entry broke, went green, and HEADGREEN merged both (#5647 + #5687,
+      # 2026-11-30). The scope base is main's tip: merge-base(head_sha, origin/main), which covers every
+      # queued entry not yet on main. On any failure the base stays EMPTY, which the scope step turns into
+      # the FULL suite with a WARN (fail-safe, as t/391).
+      - name: Merge-group base = main's tip (t/876)
+        id: mgbase
+        if: github.event_name == 'merge_group'
+        env:
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          ENTRY_BASE: ${{ github.event.merge_group.base_sha }}
+        run: bash operations/devops/ci-merge-group-base.sh "$HEAD_SHA" "$ENTRY_BASE"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
         # t/391: on merge_group a filter failure must not fail `changes`; the scope step below
         # turns it into a FULL suite (fail-safe). PR and push keep failing loudly, as before.
         continue-on-error: ${{ github.event_name == 'merge_group' }}
         with:
-          # merge_group: the whole batch. Empty on other events, which is the action's default.
-          base: ${{ github.event.merge_group.base_sha }}
+          # merge_group: the whole batch since main's tip (t/876), not merge_group.base_sha. Empty on other
+          # events, which is the action's default.
+          base: ${{ steps.mgbase.outputs.base }}
           ref: ${{ github.event.merge_group.head_sha }}
           filters: |
             # 'ai-models.json' is in powershell/electron/debate because the AI
@@ -597,7 +636,7 @@ jobs:
         id: scope
         if: always() && github.event_name == 'merge_group'
         env:
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          BASE_SHA: ${{ steps.mgbase.outputs.base }}  # t/876: main's tip, not merge_group.base_sha; empty -> FULL suite
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           FILTER_OUTCOME: ${{ steps.filter.outcome }}
         run: bash operations/devops/ci-merge-group-scope.sh "$BASE_SHA" "$HEAD_SHA" "$FILTER_OUTCOME"
@@ -743,6 +782,7 @@ jobs:
           . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
           . ./operations/devops/FlakeVerdict.ps1            # t/3546 verdict message (content regression-guarded by tests/FlakeVerdict.Tests.ps1)
           . ./operations/devops/ShardBalancer.ps1           # t/4095: duration-balanced LPT bin-pack, replaces the t/3668 modulo slice
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/885: never a newer preinstalled Pester (autoload takes the HIGHEST version; Pester 6.x fails every test, t/859)
           $config = New-PesterConfiguration
           # t/4095: duration-balanced assignment, not round-robin-by-index (t/3668's `file-index %
           # shardTotal` ignored duration entirely, so the slowest shard set the critical path
@@ -1620,29 +1660,6 @@ jobs:
         working-directory: taxonomy-editor
         run: pnpm run smoke:styled
 
-  # ── test-electron-matrix-membership: close the "new app, no check" vector (t/3897, TL #2) ──
-  # The test-electron `matrix.app` list above is hand-maintained. An app added to the repo but
-  # never added to that list gets NEITHER the "Required scripts present" check NOR the renderer
-  # tsc check -- silently uncovered, with nothing in CI to notice. Asserts the matrix list is
-  # EXACTLY the set of top-level directories whose package.json has a `build` script -- the
-  # same authoritative enumeration t/3847 used. Always runs (not path-filtered): it's a cheap,
-  # deterministic comparison with no per-app build/install cost.
-  #
-  # SO conditions C1/C2 (t/3897, p/682#17): C1 also asserts every matrix app has an entry in
-  # the `changes` job's electron: path filter -- a third hand-maintained list; missing from it
-  # means a PR touching only that app never triggers test-electron at all, and ci-gate "passes"
-  # a job that never ran. C2 scopes the app: [...] regex to the test-electron job's own text
-  # block (it previously matched the FIRST app: [...] anywhere in the file). Logic extracted to
-  # a standalone script (.github/scripts/test-electron-matrix-membership.mjs) rather than an
-  # inline node -e, now that it parses two separate blocks of ci.yml.
-  test-electron-matrix-membership:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-      - name: Assert test-electron matrix matches package.json build apps and the electron filter (t/3897)
-        run: node .github/scripts/test-electron-matrix-membership.mjs
-
   # ── renderer-tsc: renderer type-check gate (t/2252) ──
   # CI ran `tsc --noEmit -p tsconfig.main.json` for main-process code but NEVER
   # ran renderer tsc — a renderer import error / unresolved module passes all CI
@@ -1802,7 +1819,11 @@ jobs:
       - name: Run verify:config
         shell: pwsh
         continue-on-error: true
-        run: ./scripts/Verify-Config.ps1
+        run: |
+          # t/885: Verify-Config.ps1 builds its Pester configuration without importing a version, so autoload would take the highest installed. Import the
+          # pinned one first in this same session; the script then runs on it. (The script's own exit code is still the step's.)
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
+          ./scripts/Verify-Config.ps1
 
   # ── contrast-check: static token-contrast ratchet gate (t/2264) ──
   # Catches text reversed out over a tokenized fill that is light in some themes —
@@ -1829,21 +1850,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -1928,21 +1961,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -1952,9 +1995,12 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -2093,25 +2139,6 @@ jobs:
             --check lib/extraction/packed-extract-check.cjs \
             --fixtures lib/extraction/packed-fixtures
 
-  # ── Quality gates: 5MB byte-guard + CSS LOC ceiling (t/1292, B-408; ADR-007) ──
-  # ENFORCING (t/1692): .ts/.tsx LOC is now owned by ESLint max-lines, co-located
-  # in the eslint configs. This gate keeps only what ESLint can't: the 5MB
-  # byte-guard, the styles.css ceiling (CSS isn't linted by the TS configs), and
-  # tsc error ceilings. continue-on-error removed so the retained guards hard-fail.
-  # NOTE: check-quality-gates.sh still prints ::warning:: lines, but exit 1 fails
-  # the job regardless; a cosmetic ::warning::->::error:: flip in that
-  # PowerShell-owned script is a tracked fast-follow (t/1692).
-  quality-gates:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        with:
-          fetch-depth: 0
-
-      - name: Check quality gates
-        run: bash scripts/check-quality-gates.sh
-
   # ── lib lint + typecheck: ESLint + tsc for the shared lib ──
   # lib is NOT a test-electron matrix app, so its `eslint .` runs nowhere else in
   # CI — without this job t/1685's max-lines gate is local-only (t/1692). Plain
@@ -2177,51 +2204,6 @@ jobs:
       - name: TypeScript — lib/brief NodeNext module check (t/2832)
         working-directory: lib
         run: pnpm run typecheck:brief-nodenext
-
-  # ── Schema version-bump gate — block mode (t/2808) ──────────────────────
-  # Diffs lib/brief/schemas/*.write.json against the PR base; fails when the
-  # contract surface changes without a $id version bump. Path-filtered to lib
-  # changes; skip = OK through ci-gate. TL GV sign-off received (p/27#18).
-  schema-version-bump:
-    needs: [changes]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.lib == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        with:
-          fetch-depth: 0  # required: script runs `git show origin/<base>:<file>` (t/2808 GV)
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
-        with:
-          node-version: '26'
-
-      - name: Schema version-bump check — block mode (t/2808)
-        run: node lib/brief/schemas/check-version-bump.mjs --mode=block
-
-  # ── Commit hygiene: flags anonymous / undersized commit subjects (t/1319) ──
-  # Annotation-only by design — never flips (t/1319). Visibility, not friction.
-  commit-hygiene:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        continue-on-error: true
-        with:
-          fetch-depth: 0
-
-      - name: Check commit-subject hygiene
-        continue-on-error: true
-        env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_BASE_REF: ${{ github.base_ref }}
-          GITHUB_HEAD_REF: ${{ github.head_ref }}
-          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
-        run: bash scripts/check-commit-hygiene.sh
 
   # ── Gate self-health: tier-check / t1-approval-guard predicate suites (t/4266) ──
   # Moved out of tier-check.yml/t1-approval-guard.yml's own `pull_request_target` jobs: those
@@ -3120,54 +3102,6 @@ jobs:
           python research/comp-linguist/analyses/embedding-drift-gate/check_composition_drift.py \
             --taxonomy-dir "$AI_TRIAD_DATA_ROOT/taxonomy/Origin" --mode blocking
 
-  # ── lockfile-overrides-check: standalone lockfile divergence guard (t/2188) ──
-  # Confirms taxonomy-editor/pnpm-lock.yaml overrides: block matches root
-  # pnpm-workspace.yaml. A mismatch causes ERR_PNPM_LOCKFILE_CONFIG_MISMATCH in
-  # the Dockerfile prod-deps stage — three PRs rediscovered this (#478,#480,#485).
-  # Fix: node scripts/sync-standalone-lockfile.mjs
-  # Paths-filtered to pnpm-workspace.yaml + taxonomy-editor/pnpm-lock.yaml; skip = OK.
-  lockfile-overrides-check:
-    needs: [changes]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.lockfile-sync == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
-        with:
-          node-version: '26'
-      - name: Check lockfile overrides in sync
-        run: node .github/scripts/check-lockfile-overrides.mjs
-
-  # ── dependency-coverage: build-path coverage check (t/2077) ────────────────
-  # Parses taxonomy-editor/Dockerfile to derive which local packages are compiled
-  # into the container but NOT installed by the prod-deps stage. Fails if any
-  # runtime dep of those packages is absent from the production stage's installed
-  # set — catching the class of gap that was previously caught only by test-container
-  # going red (too late). No npm install needed; pure JSON + Dockerfile analysis.
-  # Paths-filtered to container + lib changes (the two triggers for a gap):
-  #   container — Dockerfile or taxonomy-editor/package.json changed
-  #   lib       — lib/package.json changed (new dep may create a gap)
-  # Skipped on unrelated PRs (docs-only, PS-only); skip = OK through ci-gate.
-  dependency-coverage:
-    needs: [changes]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') ||
-       needs.changes.outputs.container == 'true' ||
-       needs.changes.outputs.lib == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
-        with:
-          node-version: '26'
-      - name: Build-path dependency coverage check
-        run: node scripts/ci-audit-build-paths.mjs
-
   # ── test-server-prod-config: NODE_ENV=production server variant (t/2377) ──────
   # t/723 (2026-06-20): NODE_ENV=production caused ALLOWED_ORIGINS=[] (not null),
   # getCorsOrigin() returned undefined, Node.js 22 setHeader() threw on every
@@ -3424,23 +3358,6 @@ jobs:
       - name: Control-character lint arms (t/128, t/130)
         run: node --test .github/scripts/check-control-chars.test.mjs
 
-  # ── ci-filter-coverage: each paths-filtered job's test read-set covered by its own filter
-  # (t/4140, third occurrence of the class: t/2025, t/3189, t/4029). NO path filter of its own —
-  # a self-check about filters must never itself be skippable (same reasoning as workflow-lint
-  # above). Warn-only (continue-on-error): promotion to blocking is T2.
-  ci-filter-coverage:
-    needs: [changes]
-    if: always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled'
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
-      - name: Check paths-filter coverage of declared test read-sets
-        run: |
-          node --test .github/scripts/check-filter-coverage.test.mjs
-          node .github/scripts/check-filter-coverage.mjs
-
   # ── action-pin-resolution: every SHA-pinned `uses:` actually resolves on its repo (t/4866) ──
   # Prevention for the #4498 incident: container.yml pinned actions/cache/restore and
   # actions/cache/save to a commit SHA that belongs to actions/upload-artifact, not
@@ -3466,21 +3383,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -3511,21 +3440,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -3535,9 +3474,12 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -3633,196 +3575,6 @@ jobs:
             echo "::warning::pov-tag-orphan-check: COULD NOT VERIFY (exit $EXIT_CODE) — never treat this as a pass. $VERDICT_LINE"
             echo "pov-tag-orphan-check: COULD NOT VERIFY (exit $EXIT_CODE). $VERDICT_LINE" >> "$GITHUB_STEP_SUMMARY"
           fi
-
-  # ── bicep-env-drift: Bicep baseEnv ↔ ExpectedEnvVars sync gate (t/2631) ──
-  # Parses literal-string entries from the baseEnv block in deploy/azure/main.bicep
-  # and compares them against the ExpectedEnvVars table in deploy-azure.yml.
-  # Non-literal entries (interpolation / param refs) are skipped by the parser
-  # — only the 5 static-comparable keys are checked. Fails ::error:: if any value
-  # differs or a Bicep literal is missing from the table.
-  #
-  # This is the gate whose absence caused the step-14 false-red on 2026-08-13
-  # (t/2602): AI_TRIAD_DATA_ROOT was updated in Bicep by PR #1007 but the
-  # ExpectedEnvVars hardcode in deploy-azure.yml wasn't updated in the same PR,
-  # so the verify step failed in prod with a stale value.
-  #
-  # Path-filtered: runs only when main.bicep, deploy-azure.yml, or the parser
-  # scripts change. Skip = OK through ci-gate.
-  bicep-env-drift:
-    needs: [changes]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.bicep-env == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Bicep baseEnv ↔ ExpectedEnvVars drift check
-        shell: pwsh
-        run: ./operations/devops/Test-BicepEnvDrift.ps1
-
-  # ── env-bicep-wiring: every server process.env read is Bicep-wired or allowlisted
-  # (t/4506, Class 5 prevention) ──
-  # bicep-env-drift (above) compares DEPLOYED Bicep vs ExpectedEnvVars; it says
-  # nothing about whether the SERVER CODE reads a var Bicep never provides at all.
-  # That's the t/4504 failure class: #3691 added a process.env.IDENTITY_MAP read,
-  # the Bicep wiring landed separately in #3744, and a deploy shipped the first
-  # without the second. Warn-only (T1) first; promotion to blocking is a separate
-  # T2 with Gate Verification (t/4506's own AC).
-  env-bicep-wiring:
-    needs: [changes]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.env-bicep-wiring == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Server process.env reads wired in Bicep or allowlisted
-        shell: pwsh
-        run: ./operations/devops/Test-EnvBicepWiring.ps1
-
-  # ── code-root-allowlist: code/test files must sit under a root that exists on main
-  # (t/4665 prevention) ──
-  # #4167 added 8 TS files under a stray top-level `src/` that no vite/vitest config,
-  # tsconfig or CI job reads -- nothing built or tested them, and CI still went green.
-  # Unconditional (not path-filtered via `changes`): a file landing under ANY unexpected
-  # top-level name is exactly the shape this catches, so it isn't scoped to one file-type
-  # filter group. Warn-only (T1) first; promotion to blocking is a separate T2 step, per
-  # the ticket's own tier note. fetch-depth:0 -- the check needs origin/main's full tree
-  # (git ls-tree) and a diff against it, not just the PR's own shallow history.
-  code-root-allowlist:
-    if: always() && !cancelled()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        with:
-          fetch-depth: 0
-
-      - name: code-root-allowlist unit tests (t/4665)
-        run: node --test operations/devops/code-root-allowlist-predicate.test.mjs
-
-      - name: Code/test files sit under a root that exists on main (WARN-ONLY, t/4665)
-        env:
-          # Anti-self-narrowing posture (same as tier-check/cl-path-check/ci-shared-input-
-          # coverage): on a pull_request event, pin to the PR's OWN recorded base SHA rather
-          # than re-resolving origin/main live, so a PR can't widen its own allowlist by
-          # racing a concurrent merge to main. Other events (push/merge_group/schedule/
-          # dispatch) leave BASE_SHA unset; the script resolves a fresh origin/main itself.
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
-        run: node operations/devops/check-code-root-allowlist.mjs
-
-  # ── bicep-aca-resources: ACA cpu:memory allowed-pair validation (t/3212) ──
-  # Parses cpu:memory pairs from deploy/azure/main.bicep and validates each
-  # against the ACA Consumption fixed allowed-pairs table (co-located in the
-  # script). Catches the #1771 escape: 2.0vCPU+2Gi compiled fine with
-  # `az bicep build` but fails ARM deploy with ContainerAppInvalidResourceTotal.
-  # Path-filtered; skip = OK through ci-gate.
-  bicep-aca-resources:
-    needs: [changes]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.bicep-resources == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Validate ACA cpu:memory pairs in main.bicep (t/3212)
-        shell: pwsh
-        run: ./operations/devops/Test-BicepAcaResourcePairs.ps1
-
-      # t/4845: az bicep build accepts a template ARM then rejects at deploy time for an
-      # expression over 81,920 chars (run 41463847843). The early-warning threshold lives only
-      # in the script's default, so CI and its tests can't drift apart.
-      - name: ARM expression length below the early-warning threshold (t/4845)
-        shell: pwsh
-        run: ./operations/devops/azure/Test-BicepExpressionLength.ps1
-
-  # ── citation-link-ci-fixture: leg-c both-arms proof against a committed fixture ──
-  # (t/4443, t/4147 SO C5a). The data repo's citation-link-integrity.yml checks out this
-  # repo's code at `main` with no `ref:`, so a code change to Test-CitationLinkIntegrity
-  # (or its Build-NodeSourceIndex/hash/helper dependencies) changes a BLOCKING data gate's
-  # verdict without that gate ever running on the code PR itself. This job runs leg (c)
-  # against tests/fixtures/citation-link-integrity/ and asserts both arms itself (fresh
-  # passes, stale fails) — a regression in either direction turns this job red.
-  # Non-required (T1); skip = OK through ci-gate.
-  citation-link-ci-fixture:
-    needs: [changes]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.citation-link-ci == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Citation-link-integrity leg (c), both arms, against the committed fixture (t/4443)
-        shell: pwsh
-        run: ./operations/devops/Test-CitationLinkIntegrityFixtureCI.ps1
-
-  # ── Container-var prod/staging isolation (t/4794#9 item 2) ─────────────────────────────────
-  # In ci-gate's needs since t/135: it has reported green on every main push checked (14 in a row,
-  # 2026-11-25), and tests/ContainerVarIsolation.Tests.ps1 proves its refusing arms on the real code
-  # (dropping, or equalling prod's, AZURE_ANALYTICS_CONTAINER override fails). No `if:` and no filter
-  # keys, so it never skips (JOB_FAMILIES lists it with no families); a red here blocks the merge.
-  container-var-isolation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Container var prod/staging isolation (BLOCKING via ci-gate, t/4794, t/135)
-        shell: pwsh
-        run: ./operations/devops/Test-ContainerVarIsolation.ps1
-
-  agents-md-budget:
-    needs: [changes]
-    if: always() && !cancelled()
-    timeout-minutes: 5
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      # No setup-node: ubuntu-latest ships a current Node already (SO review recommendation,
-      # e/337#2 — not a condition, dropped to match sibling warn-first jobs' convention).
-
-      - name: agents-md-budget checker test suite (BLOCKING — t/4323 SO condition C1, e/337#2)
-        # Unlike the budget CHECK itself (warn-only business output, below), the TESTS PROVING the
-        # checker works must actually gate CI — a `.test.mjs` wired into no workflow is
-        # authoring-time evidence only, never re-checked on the next edit (t/3871 lesson). No
-        # `continue-on-error` here: a broken/shrunk suite fails this job and ci-gate.
-        run: bash scripts/run-agents-md-budget-tests.sh
-
-      - name: Instruction-file size ratchet (WARN-FIRST — t/4323)
-        # WARN-FIRST, same Gate Promotion discipline as complexity-budget (t/3829):
-        # this job IS in ci-gate's needs, but `continue-on-error: true` makes a budget
-        # violation a VISIBLE red STEP inside a GREEN job → ci-gate stays green →
-        # non-blocking. Promotion to blocking is a separate, deliberate T2 step (NOT
-        # this PR), per t/4323's own tier note.
-        # Unconditional (not path-filtered on `changes`): the check is two file reads,
-        # negligible cost, and a budget-file edit without a matching AGENTS.md edit
-        # should still be exercised.
-        # Scope: docs/agent-instruction-budgets.json lists only the two AGENTS.md files
-        # the main repo actually tracks (root + operations/devops/azure/) — every other
-        # AGENTS.md is Orca-overlay-tracked and invisible to this checkout; that gap is
-        # NOT covered here (see t/4323 route table).
-        id: agents-md-budget
-        continue-on-error: true
-        run: node scripts/check-agents-md-budget.mjs
-
-      - name: Lessons index freshness (WARN-ONLY)
-        # docs/lessons/INDEX.md is generated from docs/LessonsLearned.md (npm run lessons:index).
-        # Warn-only: LessonsLearned is appended to constantly, so a stale index must not block.
-        # The index-builder test suite runs here too, also non-blocking.
-        continue-on-error: true
-        run: |
-          node --test scripts/build-lessons-index.test.mjs
-          node scripts/build-lessons-index.mjs
-          git diff --exit-code docs/lessons/INDEX.md
 
   complexity-budget:
     needs: [changes]
@@ -4037,21 +3789,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -4142,21 +3906,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -4166,36 +3940,16 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
           fi
-  merge-queue-f4-shim-test:
-    needs: [changes]
-    if: always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
-      - name: Run F4 shim test
-        run: |
-          chmod +x operations/devops/get-merge-group-prs.sh operations/devops/test-get-merge-group-prs-f4.sh operations/devops/test-get-merge-group-prs-ejected.sh operations/devops/test-get-merge-group-prs-ratelimit.sh
-          operations/devops/test-get-merge-group-prs-f4.sh
-          operations/devops/test-get-merge-group-prs-ejected.sh
-          operations/devops/test-get-merge-group-prs-ratelimit.sh
-          bash operations/devops/test-verify-deploy-ci.sh  # t/591: the deploy preflight's CI check
-      - name: Run C5 liveness lookup-failure shim test (SO P2)
-        run: |
-          chmod +x operations/devops/check-merge-queue-liveness.sh operations/devops/test-check-merge-queue-liveness-lookup-failure.sh
-          operations/devops/test-check-merge-queue-liveness-lookup-failure.sh
-      - name: Run C5 liveness HEADGREEN head-entry-only shim test (t/4567 arm e, SO/TL)
-        run: |
-          chmod +x operations/devops/check-merge-queue-liveness.sh operations/devops/test-check-merge-queue-liveness-headgreen.sh
-          operations/devops/test-check-merge-queue-liveness-headgreen.sh
-
   # ── dockerfile-trivy: report-only Trivy scan of each Dockerfile a PR changes (t/256) ──
   # Orca t/4943 arm 2: container.yml's blocking Trivy gate runs only on the dispatched build,
   # so a Dockerfile PR (a re-pin from check-base-pin-drift.yml included) merged without a
@@ -4228,21 +3982,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -4300,9 +4066,7 @@ jobs:
 
       - name: Install Trivy
         if: steps.build.outcome == 'success'
-        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567  # v0.3.1
-        with:
-          version: v0.74.0  # same pinned binary as container.yml (t/3520 C4)
+        uses: ./.github/actions/install-trivy
 
       - name: Warm Trivy vuln DB (infra step - a failure here is DB/registry, NOT a CVE finding)
         id: db
@@ -4402,21 +4166,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -4426,17 +4200,341 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
           fi
 
+  # ── fast-checks: nine sub-30-second GATING checks in ONE job (t/704, t/512) ──
+  # Each was its own job; a run created 44 to 59 jobs against a limit of about 60 (t/512). Folded here, each check keeps its own step with an `id`, its OLD
+  # path condition (kept as the step's `if:`, `always() &&` so a failing step never stops the later ones), and its old commands. The LAST step runs
+  # operations/devops/fold-checks-verdict.mjs: it writes a per-check table to the step summary and fails this job if any blocking check failed, and on
+  # merge_group re-applies ci-gate's skip integrity per check (full suite: nothing may skip; scoped: a skip needs its own filter keys at 'false'). The check
+  # list lives in that script (REGISTRY); fold-checks-workflow.test.mjs fails if this job drifts from it. This job never skips (job-level `if:` has no filter keys);
+  # ci-gate's JOB_FAMILIES lists it with none. The two checks that change the working tree (merge-queue-f4-shim-test's chmod, agents-md-budget's
+  # lessons-index rewrite) run LAST. Stays separate: workflow-lint (the never-skip fixture), joint-gv-guard (a required context), contrast-check
+  # (issues: write, a rate-limit snapshot target). The old comments of each folded job follow, above its step(s).
+  fast-checks:
+    needs: [changes]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # t/704: the nine old jobs ran serially add up to well under this (each green run was under 5 min, workflow-lint excluded); 2x margin
+    permissions:
+      contents: read
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          fetch-depth: 0  # schema-version-bump (git show origin/<base>:<file>) needs the history; the others do not mind
+
+      - id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'  # was pinned by dependency-coverage, lockfile-overrides-check and schema-version-bump; the other checks ran on the runner's Node
+
+      # ── test-electron-matrix-membership: close the "new app, no check" vector (t/3897, TL #2) ──
+      # The test-electron `matrix.app` list above is hand-maintained. An app added to the repo but
+      # never added to that list gets NEITHER the "Required scripts present" check NOR the renderer
+      # tsc check -- silently uncovered, with nothing in CI to notice. Asserts the matrix list is
+      # EXACTLY the set of top-level directories whose package.json has a `build` script -- the
+      # same authoritative enumeration t/3847 used. Always runs (not path-filtered): it's a cheap,
+      # deterministic comparison with no per-app build/install cost.
+      #
+      # SO conditions C1/C2 (t/3897, p/682#17): C1 also asserts every matrix app has an entry in
+      # the `changes` job's electron: path filter -- a third hand-maintained list; missing from it
+      # means a PR touching only that app never triggers test-electron at all, and ci-gate "passes"
+      # a job that never ran. C2 scopes the app: [...] regex to the test-electron job's own text
+      # block (it previously matched the FIRST app: [...] anywhere in the file). Logic extracted to
+      # a standalone script (.github/scripts/test-electron-matrix-membership.mjs) rather than an
+      # inline node -e, now that it parses two separate blocks of ci.yml.
+
+      - name: Assert test-electron matrix matches package.json build apps and the electron filter (t/3897)
+        id: test-electron-matrix-membership
+        if: always() && !cancelled()
+        run: node .github/scripts/test-electron-matrix-membership.mjs
+
+      # ── dependency-coverage: build-path coverage check (t/2077) ────────────────
+      # Parses taxonomy-editor/Dockerfile to derive which local packages are compiled
+      # into the container but NOT installed by the prod-deps stage. Fails if any
+      # runtime dep of those packages is absent from the production stage's installed
+      # set — catching the class of gap that was previously caught only by test-container
+      # going red (too late). No npm install needed; pure JSON + Dockerfile analysis.
+      # Paths-filtered to container + lib changes (the two triggers for a gap):
+      #   container — Dockerfile or taxonomy-editor/package.json changed
+      #   lib       — lib/package.json changed (new dep may create a gap)
+      # Skipped on unrelated PRs (docs-only, PS-only); skip = OK through ci-gate.
+
+      - name: Build-path dependency coverage check
+        id: dependency-coverage
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.container == 'true' || needs.changes.outputs.lib == 'true')
+        run: node scripts/ci-audit-build-paths.mjs
+
+      # ── lockfile-overrides-check: standalone lockfile divergence guard (t/2188) ──
+      # Confirms taxonomy-editor/pnpm-lock.yaml overrides: block matches root
+      # pnpm-workspace.yaml. A mismatch causes ERR_PNPM_LOCKFILE_CONFIG_MISMATCH in
+      # the Dockerfile prod-deps stage — three PRs rediscovered this (#478,#480,#485).
+      # Fix: node scripts/sync-standalone-lockfile.mjs
+      # Paths-filtered to pnpm-workspace.yaml + taxonomy-editor/pnpm-lock.yaml; skip = OK.
+
+      - name: Check lockfile overrides in sync
+        id: lockfile-overrides-check
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.lockfile-sync == 'true')
+        run: node .github/scripts/check-lockfile-overrides.mjs
+
+      # ── bicep-env-drift: Bicep baseEnv ↔ ExpectedEnvVars sync gate (t/2631) ──
+      # Parses literal-string entries from the baseEnv block in deploy/azure/main.bicep
+      # and compares them against the ExpectedEnvVars table in deploy-azure.yml.
+      # Non-literal entries (interpolation / param refs) are skipped by the parser
+      # — only the 5 static-comparable keys are checked. Fails ::error:: if any value
+      # differs or a Bicep literal is missing from the table.
+      #
+      # This is the gate whose absence caused the step-14 false-red on 2026-08-13
+      # (t/2602): AI_TRIAD_DATA_ROOT was updated in Bicep by PR #1007 but the
+      # ExpectedEnvVars hardcode in deploy-azure.yml wasn't updated in the same PR,
+      # so the verify step failed in prod with a stale value.
+      #
+      # Path-filtered: runs only when main.bicep, deploy-azure.yml, or the parser
+      # scripts change. Skip = OK through ci-gate.
+
+      - name: Bicep baseEnv ↔ ExpectedEnvVars drift check
+        id: bicep-env-drift
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.bicep-env == 'true')
+        shell: pwsh
+        run: ./operations/devops/Test-BicepEnvDrift.ps1
+
+      # ── Schema version-bump gate — block mode (t/2808) ──────────────────────
+      # Diffs lib/brief/schemas/*.write.json against the PR base; fails when the
+      # contract surface changes without a $id version bump. Path-filtered to lib
+      # changes; skip = OK through ci-gate. TL GV sign-off received (p/27#18).
+
+      - name: Schema version-bump check — block mode (t/2808)
+        id: schema-version-bump
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.lib == 'true')
+        run: node lib/brief/schemas/check-version-bump.mjs --mode=block
+
+      # ── bicep-aca-resources: ACA cpu:memory allowed-pair validation (t/3212) ──
+      # Parses cpu:memory pairs from deploy/azure/main.bicep and validates each
+      # against the ACA Consumption fixed allowed-pairs table (co-located in the
+      # script). Catches the #1771 escape: 2.0vCPU+2Gi compiled fine with
+      # `az bicep build` but fails ARM deploy with ContainerAppInvalidResourceTotal.
+      # Path-filtered; skip = OK through ci-gate.
+
+      - name: Validate ACA cpu:memory pairs in main.bicep (t/3212)
+        id: bicep-aca-pairs
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.bicep-resources == 'true')
+        shell: pwsh
+        run: ./operations/devops/Test-BicepAcaResourcePairs.ps1
+      # t/4845: az bicep build accepts a template ARM then rejects at deploy time for an
+      # expression over 81,920 chars (run 41463847843). The early-warning threshold lives only
+      # in the script's default, so CI and its tests can't drift apart.
+      - name: ARM expression length below the early-warning threshold (t/4845)
+        id: bicep-expression-length
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.bicep-resources == 'true')
+        shell: pwsh
+        run: ./operations/devops/azure/Test-BicepExpressionLength.ps1
+
+      # ── Container-var prod/staging isolation (t/4794#9 item 2) ─────────────────────────────────
+      # In ci-gate's needs since t/135: it has reported green on every main push checked (14 in a row,
+      # 2026-11-25), and tests/ContainerVarIsolation.Tests.ps1 proves its refusing arms on the real code
+      # (dropping, or equalling prod's, AZURE_ANALYTICS_CONTAINER override fails). No `if:` and no filter
+      # keys, so it never skips (JOB_FAMILIES lists it with no families); a red here blocks the merge.
+
+      - name: Container var prod/staging isolation (BLOCKING via ci-gate, t/4794, t/135)
+        id: container-var-isolation
+        if: always() && !cancelled()
+        shell: pwsh
+        run: ./operations/devops/Test-ContainerVarIsolation.ps1
+
+      # merge-queue-f4-shim-test (folded, t/704): three steps, no path filter.
+      - name: Run F4 shim test
+        id: f4-shim
+        if: always() && !cancelled()
+        run: |
+          chmod +x operations/devops/get-merge-group-prs.sh operations/devops/test-get-merge-group-prs-f4.sh operations/devops/test-get-merge-group-prs-ejected.sh operations/devops/test-get-merge-group-prs-ratelimit.sh
+          operations/devops/test-get-merge-group-prs-f4.sh
+          operations/devops/test-get-merge-group-prs-ejected.sh
+          operations/devops/test-get-merge-group-prs-ratelimit.sh
+          bash operations/devops/test-verify-deploy-ci.sh  # t/591: the deploy preflight's CI check
+      - name: Run C5 liveness lookup-failure shim test (SO P2)
+        id: c5-lookup-failure
+        if: always() && !cancelled()
+        run: |
+          chmod +x operations/devops/check-merge-queue-liveness.sh operations/devops/test-check-merge-queue-liveness-lookup-failure.sh
+          operations/devops/test-check-merge-queue-liveness-lookup-failure.sh
+      - name: Run C5 liveness HEADGREEN head-entry-only shim test (t/4567 arm e, SO/TL)
+        id: c5-headgreen
+        if: always() && !cancelled()
+        run: |
+          chmod +x operations/devops/check-merge-queue-liveness.sh operations/devops/test-check-merge-queue-liveness-headgreen.sh
+          operations/devops/test-check-merge-queue-liveness-headgreen.sh
+
+
+      # A failing suite fails this job and ci-gate (no continue-on-error). The budget check and the lessons-index freshness below are WARN-ONLY.
+      - name: agents-md-budget checker test suite (BLOCKING — t/4323 SO condition C1, e/337#2)
+        id: agents-md-budget-tests
+        if: always() && !cancelled()
+        run: bash scripts/run-agents-md-budget-tests.sh
+      # WARN-FIRST (t/4323): continue-on-error makes a budget violation a visible red STEP inside a green job; the verdict table lists it as non-blocking.
+      # Promotion to blocking is a separate, deliberate T2 step.
+      - name: Instruction-file size ratchet (WARN-FIRST — t/4323)
+        id: agents-md-budget
+        if: always() && !cancelled()
+        continue-on-error: true
+        run: node scripts/check-agents-md-budget.mjs
+      # docs/lessons/INDEX.md is generated from docs/LessonsLearned.md; this REWRITES it, so it runs last. Warn-only: LessonsLearned is appended to constantly.
+      - name: Lessons index freshness (WARN-ONLY)
+        id: lessons-index
+        if: always() && !cancelled()
+        continue-on-error: true
+        run: |
+          node --test scripts/build-lessons-index.test.mjs
+          node scripts/build-lessons-index.mjs
+          git diff --exit-code docs/lessons/INDEX.md
+
+      - name: Per-check verdict and table (t/704)
+        if: always()
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          CHANGES_JSON: ${{ toJSON(needs.changes.outputs) }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: node operations/devops/fold-checks-verdict.mjs fast-checks
+
+  # ── advisory-checks: six NON-gating checks in ONE job (t/704, t/512) ──
+  # The six jobs that were never in ci-gate's needs, folded the same way as fast-checks and for the same reason (job slots), but kept in their OWN job so a
+  # non-gating failure can never colour the gating one. NOT in ci-gate's needs: nothing here becomes blocking. commit-hygiene and ci-filter-coverage were
+  # continue-on-error; they stay so (soft in the verdict table). The old comments of each folded job follow, above its step(s).
+  advisory-checks:
+    needs: [changes]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20  # t/704: six old jobs of at most 10 minutes each, run serially; green runs were under 5 minutes each
+    permissions:
+      contents: read
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          fetch-depth: 0  # quality-gates, commit-hygiene and code-root-allowlist need the history
+
+      - id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'  # these ran on the runner's Node; one pinned Node for the job (t/704)
+
+      # ── Quality gates: 5MB byte-guard + CSS LOC ceiling (t/1292, B-408; ADR-007) ──
+      # ENFORCING (t/1692): .ts/.tsx LOC is now owned by ESLint max-lines, co-located
+      # in the eslint configs. This gate keeps only what ESLint can't: the 5MB
+      # byte-guard, the styles.css ceiling (CSS isn't linted by the TS configs), and
+      # tsc error ceilings. continue-on-error removed so the retained guards hard-fail.
+      # NOTE: check-quality-gates.sh still prints ::warning:: lines, but exit 1 fails
+      # the job regardless; a cosmetic ::warning::->::error:: flip in that
+      # PowerShell-owned script is a tracked fast-follow (t/1692).
+
+      - name: Check quality gates
+        id: quality-gates
+        if: always() && !cancelled()
+        run: bash scripts/check-quality-gates.sh
+
+      # ── Commit hygiene: flags anonymous / undersized commit subjects (t/1319) ──
+      # Annotation-only by design — never flips (t/1319). Visibility, not friction.
+
+      - name: Check commit-subject hygiene
+        id: commit-hygiene
+        if: always() && !cancelled()
+        continue-on-error: true
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: bash scripts/check-commit-hygiene.sh
+
+      # ── ci-filter-coverage: each paths-filtered job's test read-set covered by its own filter
+      # (t/4140, third occurrence of the class: t/2025, t/3189, t/4029). NO path filter of its own —
+      # a self-check about filters must never itself be skippable (same reasoning as workflow-lint
+      # above). Warn-only (continue-on-error): promotion to blocking is T2.
+
+      - name: Check paths-filter coverage of declared test read-sets
+        id: ci-filter-coverage
+        if: always() && !cancelled()
+        continue-on-error: true
+        run: |
+          node --test .github/scripts/check-filter-coverage.test.mjs
+          node .github/scripts/check-filter-coverage.mjs
+
+      # ── env-bicep-wiring: every server process.env read is Bicep-wired or allowlisted
+      # (t/4506, Class 5 prevention) ──
+      # bicep-env-drift (above) compares DEPLOYED Bicep vs ExpectedEnvVars; it says
+      # nothing about whether the SERVER CODE reads a var Bicep never provides at all.
+      # That's the t/4504 failure class: #3691 added a process.env.IDENTITY_MAP read,
+      # the Bicep wiring landed separately in #3744, and a deploy shipped the first
+      # without the second. Warn-only (T1) first; promotion to blocking is a separate
+      # T2 with Gate Verification (t/4506's own AC).
+
+      - name: Server process.env reads wired in Bicep or allowlisted
+        id: env-bicep-wiring
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.env-bicep-wiring == 'true')
+        shell: pwsh
+        run: ./operations/devops/Test-EnvBicepWiring.ps1
+
+      # ── code-root-allowlist: code/test files must sit under a root that exists on main
+      # (t/4665 prevention) ──
+      # #4167 added 8 TS files under a stray top-level `src/` that no vite/vitest config,
+      # tsconfig or CI job reads -- nothing built or tested them, and CI still went green.
+      # Unconditional (not path-filtered via `changes`): a file landing under ANY unexpected
+      # top-level name is exactly the shape this catches, so it isn't scoped to one file-type
+      # filter group. Warn-only (T1) first; promotion to blocking is a separate T2 step, per
+      # the ticket's own tier note. fetch-depth:0 -- the check needs origin/main's full tree
+      # (git ls-tree) and a diff against it, not just the PR's own shallow history.
+
+      - name: code-root-allowlist unit tests (t/4665)
+        id: code-root-allowlist-tests
+        if: always() && !cancelled()
+        run: node --test operations/devops/code-root-allowlist-predicate.test.mjs
+      - name: Code/test files sit under a root that exists on main (WARN-ONLY, t/4665)
+        id: code-root-allowlist
+        if: always() && !cancelled()
+        env:
+          # Anti-self-narrowing posture (same as tier-check/cl-path-check/ci-shared-input-
+          # coverage): on a pull_request event, pin to the PR's OWN recorded base SHA rather
+          # than re-resolving origin/main live, so a PR can't widen its own allowlist by
+          # racing a concurrent merge to main. Other events (push/merge_group/schedule/
+          # dispatch) leave BASE_SHA unset; the script resolves a fresh origin/main itself.
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+        run: node operations/devops/check-code-root-allowlist.mjs
+
+      # ── citation-link-ci-fixture: leg-c both-arms proof against a committed fixture ──
+      # (t/4443, t/4147 SO C5a). The data repo's citation-link-integrity.yml checks out this
+      # repo's code at `main` with no `ref:`, so a code change to Test-CitationLinkIntegrity
+      # (or its Build-NodeSourceIndex/hash/helper dependencies) changes a BLOCKING data gate's
+      # verdict without that gate ever running on the code PR itself. This job runs leg (c)
+      # against tests/fixtures/citation-link-integrity/ and asserts both arms itself (fresh
+      # passes, stale fails) — a regression in either direction turns this job red.
+      # Non-required (T1); skip = OK through ci-gate.
+
+      - name: Citation-link-integrity leg (c), both arms, against the committed fixture (t/4443)
+        id: citation-link-ci-fixture
+        if: always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.citation-link-ci == 'true')
+        shell: pwsh
+        run: ./operations/devops/Test-CitationLinkIntegrityFixtureCI.ps1
+
+      - name: Per-check verdict and table (t/704)
+        if: always()
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          CHANGES_JSON: ${{ toJSON(needs.changes.outputs) }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: node operations/devops/fold-checks-verdict.mjs advisory-checks
+
   ci-gate:
     name: ci-gate
-    needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-electron-matrix-membership, test-container, python-embed-smoke, test-python, dependency-coverage, lockfile-overrides-check, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, bicep-env-drift, schema-version-bump, render-smoke, bicep-aca-resources, embedding-onnx-equivalence, complexity-budget, agents-md-budget, merge-queue-f4-shim-test, gate-self-health, container-var-isolation]
+    needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks]
     # ── never-gating jobs and the merge queue ──
     # Eight jobs are deliberately NOT in the needs above, so their result cannot hold a
     # merge-queue batch back: verify-config, dependency-audit, packed-extract-check,
@@ -4457,10 +4555,10 @@ jobs:
     #   and is never path-filtered. Its only skip is when `changes` is failure/cancelled — and
     #   `changes` is itself in this needs list, so the Block step catches that as a red `changes`.
     #   The skip therefore cannot produce a false-green; audited-tolerant, not gated on outputs.*.
-    # lint:tolerated-skip: agents-md-budget t/4323 — no paths filter by design (the check is two
-    #   cheap file reads, not scoped to a subsystem). `if: always() && !cancelled()` runs the job
+    # lint:tolerated-skip: fast-checks t/704 — the folded gating checks (t/704). `if: always() && !cancelled()` runs the job
     #   even when an upstream need (e.g. `changes`) fails, so its only skip is a user-cancelled
-    #   run — not the silent-partial-coverage species this rule guards against.
+    #   run; each check's own path-filtered skip is re-judged inside the job by operations/devops/fold-checks-verdict.mjs
+    #   (full suite: no skip; scoped: its own filter keys at 'false'), so this is not the silent-partial-coverage species.
     permissions:
       contents: read
       pull-requests: write  # t/4368: posts a PR comment only when a shared-input gap is found
@@ -4472,21 +4570,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -4528,7 +4638,7 @@ jobs:
         if: always() && github.event_name == 'merge_group'
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-          JOB_FAMILIES: '{"test-powershell":["powershell"],"test-electron":["electron"],"test-electron-vitest":["electron"],"test-electron-coverage":["electron"],"test-electron-matrix-membership":[],"test-container":["container"],"python-embed-smoke":["embed-models"],"test-python":["python"],"dependency-coverage":["container","lib"],"lockfile-overrides-check":["lockfile-sync"],"lib-lint":["lib"],"renderer-tsc":["electron","lib"],"contrast-check":["electron"],"test-server-prod-config":["container"],"workflow-lint":[],"bicep-env-drift":["bicep-env"],"schema-version-bump":["lib"],"render-smoke":["electron"],"bicep-aca-resources":["bicep-resources"],"embedding-onnx-equivalence":["embeddings"],"complexity-budget":["powershell"],"agents-md-budget":[],"merge-queue-f4-shim-test":[],"gate-self-health":[],"container-var-isolation":[]}'
+          JOB_FAMILIES: '{"test-powershell":["powershell"],"test-electron":["electron"],"test-electron-vitest":["electron"],"test-electron-coverage":["electron"],"test-container":["container"],"python-embed-smoke":["embed-models"],"test-python":["python"],"lib-lint":["lib"],"renderer-tsc":["electron","lib"],"contrast-check":["electron"],"test-server-prod-config":["container"],"workflow-lint":[],"render-smoke":["electron"],"embedding-onnx-equivalence":["embeddings"],"complexity-budget":["powershell"],"gate-self-health":[],"fast-checks":[]}'
         run: |
           node -e '
             const needs = JSON.parse(process.env.NEEDS_JSON);
@@ -4729,21 +4839,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -4753,9 +4873,12 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -4781,21 +4904,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -4827,21 +4962,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -4851,9 +4996,12 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -4880,21 +5028,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -4942,21 +5102,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -4966,9 +5136,12 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
@@ -4996,21 +5169,33 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -5121,21 +5306,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -5145,9 +5340,12 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."

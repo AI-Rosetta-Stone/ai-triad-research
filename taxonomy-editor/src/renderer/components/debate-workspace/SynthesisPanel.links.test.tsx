@@ -1,0 +1,69 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/848 (spec §13.9): each side of a dispute in Read both sides links to the statement where the camp
+// said it, only when the position carries a validated entry_id that is in the loaded debate.
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { SynthesisPanelView } from './SynthesisPanel';
+import { buildSynthesisView } from '@lib/debate/synthesisView';
+import { isTurnCollapsed, resetTurnCollapse } from './turnCollapse';
+
+const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
+
+const synthesis = {
+  topic_resolution: { restated_question: 'Q?', where_it_landed: 'It landed.' },
+  areas_of_agreement: [],
+  areas_of_disagreement: [{
+    point: 'Does it work?', type: 'EMPIRICAL',
+    positions: [
+      { pover: 'accelerationist', stance: 'Held-out evaluations show the gains are real', entry_id: 'e1' },
+      { pover: 'skeptic', stance: 'Most reported jumps come from contamination', entry_id: 'e-not-in-debate' },
+      { pover: 'safetyist', stance: 'Narrow gains compound when deployed as agents' },
+    ],
+  }],
+  cruxes: [],
+  unresolved_questions: [],
+};
+
+// Five turns, so the oldest starts collapsed under the t/783 rule.
+const turns = ['e0', 'e1', 'e2', 'e3', 'e4'].map(id => ({ id, type: 'statement' }));
+
+function renderPanel(transcriptIds: string[] | undefined) {
+  const view = buildSynthesisView({ synthesis, debaters: CAMPS, transcriptIds });
+  render(<SynthesisPanelView debateId="d848" view={view} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Read both sides' }));
+}
+
+afterEach(() => { resetTurnCollapse(); vi.restoreAllMocks(); });
+
+describe('Show in transcript on dispute positions (spec 13.9, t/848)', () => {
+  it('shows a link only for a position whose entry is in the loaded debate', () => {
+    renderPanel(turns.map(t => t.id));
+    const links = screen.getAllByRole('link', { name: /^Show in transcript:/ });
+    expect(links.map(l => l.getAttribute('aria-label'))).toEqual(['Show in transcript: Held-out evaluations show the gains are']);
+    expect(links[0].getAttribute('href')).toBe('#debate-entry-e1');
+  });
+
+  it('shows no link in an old debate (no transcript ids, so no position carries one)', () => {
+    renderPanel(undefined);
+    expect(screen.queryByRole('link', { name: /^Show in transcript:/ })).toBeNull();
+  });
+
+  it('opens a collapsed statement, then scrolls to it and outlines it', () => {
+    renderPanel(turns.map(t => t.id));
+    expect(isTurnCollapsed('d848', turns, 'e1')).toBe(true);
+    const target = document.createElement('div');
+    target.id = 'debate-entry-e1';
+    document.body.appendChild(target);
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { cb(0); return 0; });
+    fireEvent.click(screen.getByRole('link', { name: /^Show in transcript: Held-out/ }));
+    expect(isTurnCollapsed('d848', turns, 'e1')).toBe(false);
+    expect(scroll).toHaveBeenCalled();
+    expect(target.classList.contains('syn-flash')).toBe(true);
+    target.remove();
+  });
+});

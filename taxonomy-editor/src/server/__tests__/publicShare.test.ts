@@ -52,7 +52,7 @@ interface InvokeResult { status: number; body: unknown; headers: Record<string, 
 
 // `pov`/`nodeId` are inserted verbatim (caller controls encoding) so a test can
 // send an encoded-traversal segment. `ip` seeds x-forwarded-for → the rate key.
-async function invoke(pov: string, nodeId: string, ip = `1.2.3.${Math.floor(Math.random() * 1e6)}`): Promise<InvokeResult> {
+async function invoke(pov: string, nodeId: string, ip = `1.2.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`): Promise<InvokeResult> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
   registerPublicShareRoutes(createRouter(routes), {} as ServerCtx);
   const route = routes.find(r => r.path === ROUTE);

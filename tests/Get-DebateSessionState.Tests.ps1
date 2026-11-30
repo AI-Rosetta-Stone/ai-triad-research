@@ -12,12 +12,20 @@
 $_wt = & git worktree list --porcelain 2>$null
 $_mainRoot = ($_wt | Where-Object { $_ -match '^worktree ' } | Select-Object -First 1) -replace '^worktree ',''
 $_cfg      = if ($_mainRoot) { Join-Path $_mainRoot '.aitriad.json' } else { $null }
+# t/875: the folder existing is not enough. t/651 removed every debates/debate-*.json from the data repo, so the
+# folder can exist with nothing in it and the happy-path tests would run against $null. Available means at least
+# one debate-*.json is there.
+function script:Test-DebateFilesPresent([string]$DataRoot) {
+    $dir = Join-Path $DataRoot 'debates'
+    (Test-Path -LiteralPath $dir) -and
+        (@(Get-ChildItem -LiteralPath $dir -Filter 'debate-*.json' -File -ErrorAction SilentlyContinue).Count -gt 0)
+}
 $script:DEBATES_AVAILABLE = if (-not [string]::IsNullOrWhiteSpace($env:AI_TRIAD_DATA_ROOT)) {
-    Test-Path (Join-Path $env:AI_TRIAD_DATA_ROOT 'debates')
+    Test-DebateFilesPresent $env:AI_TRIAD_DATA_ROOT
 } elseif ($_cfg -and (Test-Path $_cfg)) {
     $_cfgData = Get-Content $_cfg -Raw | ConvertFrom-Json
     $_dr = [System.IO.Path]::GetFullPath((Join-Path (Split-Path $_cfg -Parent) $_cfgData.data_root))
-    Test-Path (Join-Path $_dr 'debates')
+    Test-DebateFilesPresent $_dr
 } else { $false }
 
 BeforeAll {

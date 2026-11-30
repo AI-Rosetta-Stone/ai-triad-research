@@ -56,15 +56,27 @@ function foldedScalar(yml, beginMarker, endMarker, key) {
   return body.map((l) => l.trim()).join(' ');
 }
 
-function readFilter(yml) {
+function readFilter(yml, name) {
   const ifExpr = foldedScalar(yml, '# BEGIN comment-filter', '# END comment-filter', 'if');
   const group = foldedScalar(yml, '# BEGIN comment-filter (group copy)', '# END comment-filter (group copy)', 'group');
   const tokens = [...ifExpr.matchAll(/contains\(format\('\{0\} \{1\}', github\.event\.comment\.body, github\.event\.changes\.body\.from\), '([^']*)'\)/g)].map((m) => m[1]);
+  Object.defineProperty(tokens, 'labelRule', { value: LABEL_RULE[name] });   // the verified rule rides on the token list jobRuns() already receives
   return { ifExpr, group, tokens };
 }
 
 /** The exact expression a token list must produce. Pins the whole `if:`, not only its strings. */
-function expectedIf(tokens) {
+// t/871: the label clause each workflow's job-level if (and group copy) carries after the comment clause. tier-check reads one label
+// (consult-hold: R5/R6); t1-approval-guard reads none. Pinned verbatim, like the comment clause, so the JS rule below stays valid.
+const LABEL_TERM = {
+  't1-approval-guard.yml': "github.event.action != 'labeled' && github.event.action != 'unlabeled'",
+  'tier-check.yml': "github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'consult-hold'",
+};
+const LABEL_RULE = {
+  't1-approval-guard.yml': (e) => e.action !== 'labeled' && e.action !== 'unlabeled',
+  'tier-check.yml': (e) => (e.action !== 'labeled' && e.action !== 'unlabeled') || e.label?.name === 'consult-hold',
+};
+
+function expectedIf(tokens, label) {
   return [
     '${{',
     '(github.event.issue.pull_request || !github.event.issue)',
@@ -72,6 +84,9 @@ function expectedIf(tokens) {
     "github.event_name != 'issue_comment'",
     "|| github.event.action == 'deleted'",
     ...tokens.map((t) => `|| contains(${HAYSTACK}, '${t}')`),
+    ')',
+    '&& (',
+    label,
     ')',
     '}}',
   ].join(' ');
@@ -84,6 +99,7 @@ function expectedIf(tokens) {
 function jobRuns(tokens, event) {
   const isPrOrNotIssue = Boolean(event.issue?.pull_request) || !event.issue;
   if (!isPrOrNotIssue) return false;
+  if (tokens.labelRule && !tokens.labelRule(event)) return false;   // t/871: a label event for a label the workflow does not read
   if (event.eventName !== 'issue_comment') return true;
   if (event.action === 'deleted') return true; // never filtered: the body of a deletion is not relied on
   const haystack = `${event.comment?.body ?? ''} ${event.changes?.body?.from ?? ''}`.toLowerCase();
@@ -93,8 +109,8 @@ function jobRuns(tokens, event) {
 const prComment = (body) => ({ eventName: 'issue_comment', issue: { number: 7, pull_request: {} }, comment: { body } });
 const prCommentEdit = (body, from) => ({ ...prComment(body), changes: { body: { from } } });
 
-const guard = readFilter(guardYml);
-const tier = readFilter(tierYml);
+const guard = readFilter(guardYml, 't1-approval-guard.yml');
+const tier = readFilter(tierYml, 'tier-check.yml');
 
 // ── Candidate bodies ────────────────────────────────────────────────────────────────────────────
 
@@ -185,7 +201,7 @@ const CHATTER = [
 for (const [name, f] of [['t1-approval-guard.yml', guard], ['tier-check.yml', tier]]) {
   test(`${name}: the if: is exactly the PR-comment condition AND (not issue_comment OR a listed substring)`, () => {
     assert.ok(f.tokens.length > 0, 'no filter substrings found');
-    assert.equal(f.ifExpr, expectedIf(f.tokens));
+    assert.equal(f.ifExpr, expectedIf(f.tokens, LABEL_TERM[name]));
     for (const t of f.tokens) assert.ok(t.length >= 8, `"${t}" is too short to be distinctive`);
   });
 
@@ -312,6 +328,8 @@ const created = (body) => onPr('created', body);
 const edited = (from, to) => onPr('edited', to, from);
 const deleted = (body) => onPr('deleted', body);
 
+const labelEvent = (action, name) => ({ eventName: 'pull_request_target', action, pull_request: { number: 7 }, label: { name } });
+
 const SHAPES = [
   // name, event, guard runs, tier-check runs
   ['verdict created (approval)', created('Approved (Quality): ok at abc123'), true, false],
@@ -368,6 +386,19 @@ const SHAPES = [
   ['pull_request_review submitted (never filtered)', { eventName: 'pull_request_review', action: 'submitted', pull_request: { number: 7 } }, true, true],
   ['pull_request_review dismissed (never filtered)', { eventName: 'pull_request_review', action: 'dismissed', pull_request: { number: 7 } }, true, true],
   ['pull_request_target synchronize (never filtered)', { eventName: 'pull_request_target', action: 'synchronize', pull_request: { number: 7 } }, true, true],
+  // t/871 (t/788 cut 1): label events. tier-check reads exactly one label, consult-hold; t1-approval-guard reads none.
+  ['label consult-hold ADDED -> tier-check runs (R5/R6 read it), the guard skips', labelEvent('labeled', 'consult-hold'), false, true],
+  ['label consult-hold REMOVED -> tier-check runs, the guard skips', labelEvent('unlabeled', 'consult-hold'), false, true],
+  ['label no-auto-enqueue added -> both skip', labelEvent('labeled', 'no-auto-enqueue'), false, false],
+  ['label no-auto-enqueue removed -> both skip', labelEvent('unlabeled', 'no-auto-enqueue'), false, false],
+  ['an unrelated label (dependencies) added -> both skip', labelEvent('labeled', 'dependencies'), false, false],
+  ['a lookalike label (consult-hold-cleared) is not consult-hold -> both skip', labelEvent('labeled', 'consult-hold-cleared'), false, false],
+  ['a stuck-pr-alert label (the sweep writes these) -> both skip', labelEvent('labeled', 'stuck-pr-alert-owner'), false, false],
+  ['pull_request_target opened (never filtered, even with labels on the PR)', { eventName: 'pull_request_target', action: 'opened', pull_request: { number: 7, labels: [{ name: 'dependencies' }] } }, true, true],
+  ['pull_request_target reopened (never filtered)', { eventName: 'pull_request_target', action: 'reopened', pull_request: { number: 7 } }, true, true],
+  ['pull_request_target ready_for_review (never filtered)', { eventName: 'pull_request_target', action: 'ready_for_review', pull_request: { number: 7 } }, true, true],
+  ['pull_request_target edited: the body (Tier line) changed (never filtered)', { eventName: 'pull_request_target', action: 'edited', pull_request: { number: 7 }, changes: { body: { from: 'Tier: T1' } } }, true, true],
+  ['workflow_run from the review relay (never filtered)', { eventName: 'workflow_run', action: 'completed' }, true, true],
 ];
 
 for (const [name, event, guardRuns, tierRuns] of SHAPES) {
@@ -381,7 +412,7 @@ test('shapes: every edit row matches on exactly one half, and both halves are ex
   const half = (tokens, text) => tokens.some((t) => String(text).toLowerCase().includes(t.toLowerCase()));
   const seen = { guard: { newBody: 0, previous: 0 }, tier: { newBody: 0, previous: 0 } };
   for (const [name, event] of SHAPES) {
-    if (event.action !== 'edited') continue;
+    if (event.action !== 'edited' || event.eventName !== 'issue_comment') continue;
     for (const [key, tokens] of [['guard', guard.tokens], ['tier', tier.tokens]]) {
       const inNew = half(tokens, event.comment.body);
       const inPrev = half(tokens, event.changes.body.from);
@@ -577,4 +608,37 @@ test('tier-check R6: a PI approval COMMENT never clears the advisory (PI ruling 
 // comment run cancel the PR-event run, leaving tier-check CANCELLED with no head-pinned verdict.
 test('tier-check.yml: the concurrency group is keyed on github.event_name, so event types never cancel each other', () => {
   assert.match(tier.group, /^\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-/);
+});
+
+// ── t/871: the label clause sits in BOTH copies of each filter, and the triggers it filters are still there ──
+for (const [name, yml, f] of [['t1-approval-guard.yml', guardYml, guard], ['tier-check.yml', tierYml, tier]]) {
+  test(`t/871 ${name}: the label clause is in the if: and in the group copy (a skipped label run never shares an evaluating run's group)`, () => {
+    assert.ok(f.ifExpr.includes(`&& ( ${LABEL_TERM[name]} )`), 'the if: has the label clause');
+    assert.ok(f.group.includes(`&& ( ${LABEL_TERM[name]} )`), 'the group copy has the label clause');
+    assert.ok(yml.includes('LABEL FILTER (t/871'), 'the header comment explains it');
+  });
+}
+
+test('t/871: tier-check reads exactly one label (consult-hold) and t1-approval-guard reads none, so the clauses lose no verdict', () => {
+  const read = (f) => readFileSync(path.join(here, f), 'utf8');
+  // Every label the tier-check predicate tests is consult-hold; nothing else is compared to a label name.
+  const tierLabels = [...read('tier-check-predicate.mjs').matchAll(/labels \?\? \[\]\)\.includes\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(tierLabels.length >= 2, 'the predicate tests labels (R5 and R6)');
+  assert.deepEqual([...new Set(tierLabels)], ['consult-hold']);
+  // The workflow script passes the PR's labels to the predicate and reads no label by name itself.
+  const refs = tierYml.replace(/^\s*#.*$/gm, '').match(/\.labels\b/g) ?? [];
+  assert.equal(refs.length, 1, 'the only label read in the script is the PR label list handed to the predicate');
+  // t1-approval-guard's predicate and verdict code read no PR label at all.
+  for (const f of ['t1-approval-guard-predicate.mjs', 'role-review-verdicts.mjs']) assert.doesNotMatch(read(f).replace(/^\s*(\/\/|\*).*$/gm, ''), /\.labels\b|\blabels\./, f);
+  assert.doesNotMatch(guardYml.replace(/^\s*#.*$/gm, ''), /\.labels\b|pull_request\.labels|event\.label\.name\s*==/, 'the guard workflow script reads no label');
+});
+
+test('t/871: a skipped label run is a skipped JOB, so it cannot read as a verdict and does not touch the head\'s check run', () => {
+  for (const f of [guard, tier]) {
+    const evt = labelEvent('labeled', 'dependencies');
+    assert.equal(jobRuns(f.tokens, evt), false);
+  }
+  // the job ids are not the posted check names (the existing t/538 guarantee still holds for the new skip path)
+  assert.match(guardYml, /^  evaluate:/m);
+  assert.match(tierYml, /^  tier-check:/m);
 });
