@@ -55,7 +55,10 @@ export const SETUP_STEP_RE = /^(set up job|run actions\/checkout@\S+|checkout\b|
 // guard's annotation. NETWORK: only infra in a failed SETUP step; in a test step the same text is
 // usually the test's own failure (vitest annotations: `connect ETIMEDOUT`, `Failed to fetch`, an
 // e2e `ECONNREFUSED 127.0.0.1:3000` from a crashed server, a check printing 503; Quality #5113).
-export const PLATFORM_RE = /INFRA rate-limit:|RATE-LIMITED, re-run|API rate limit (already )?exceeded|secondary rate limit|abuse detection|lost communication with the server|runner has received a shutdown signal|No space left on device|The hosted runner encountered an error/i;
+// t/882: the RATE-LIMITED subset, ONE definition. PLATFORM_RE (below) is built from it, and rate-limited-rerun-sweep.mjs imports it, so the two
+// sweeps can never disagree about what a rate-limit crash looks like.
+export const RATE_LIMITED_RE = /INFRA rate-limit:|RATE-LIMITED, re-run|API rate limit (already )?exceeded|secondary rate limit|abuse detection/i;
+export const PLATFORM_RE = new RegExp(`${RATE_LIMITED_RE.source}|lost communication with the server|runner has received a shutdown signal|No space left on device|The hosted runner encountered an error`, 'i');
 export const NETWORK_RE = /Temporary failure resolving|Temporary failure in name resolution|Could not resolve host|getaddrinfo (ENOTFOUND|EAI_AGAIN)|\bEAI_AGAIN\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|503 Service Unavailable|HTTP 503\b|status code 503\b|Failed to fetch|Connection timed out|TLS handshake timeout/i;
 // 1b: the log evidence is the failing step's last lines before its first `##[error]`, minus lines
 // that announce a retry: a retried ECONNRESET followed by a real ETARGET is the ETARGET's failure.

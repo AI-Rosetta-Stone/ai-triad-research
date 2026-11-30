@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classifyEjection, rearmCount, lastEjection, ejectionsSince, ejectingRun, ejectingRuns, evaluateEjection, isRateLimitError, settledBy, failingStepContext, MAX_PER_HEAD } from './infra-rearm-sweep.mjs';
+import { RATE_LIMITED_RE, PLATFORM_RE, classifyEjection, rearmCount, lastEjection, ejectionsSince, ejectingRun, ejectingRuns, evaluateEjection, isRateLimitError, settledBy, failingStepContext, MAX_PER_HEAD } from './infra-rearm-sweep.mjs';
 
 const job = (name, conclusion, failedStep, annotations = [], log = null) => ({
   name, conclusion, log,
@@ -260,4 +260,18 @@ test('t/867 timing of the real #5656 case: CodeQL had failed on the rate limit b
   assert.equal(evalOn([mg(2, 'codeql', 'failure'), inProgress(1, 'ci')], { 1: realFail, 2: [codeql] }).kind, 'notinfra');
   // nothing failed anywhere yet and nothing explains the ejection: not infra
   assert.equal(evalOn([inProgress(1, 'ci')], { 1: running }).kind, 'notinfra');
+});
+
+test('t/882: RATE_LIMITED_RE is the one definition PLATFORM_RE is built from, and the re-run sweep imports it', () => {
+  assert.ok(PLATFORM_RE.source.startsWith(RATE_LIMITED_RE.source), 'PLATFORM_RE starts with the shared source');
+  for (const m of ['t1-approval-guard: RATE-LIMITED, re-run after 12:42Z', 'HttpError: API rate limit exceeded for installation', 'You have exceeded a secondary rate limit', 'abuse detection mechanism', 'INFRA rate-limit: quota exhausted']) {
+    assert.equal(RATE_LIMITED_RE.test(m), true, m);
+    assert.equal(PLATFORM_RE.test(m), true, m);
+  }
+  // runner loss is platform infra but NOT a rate limit
+  assert.equal(PLATFORM_RE.test('The hosted runner encountered an error'), true);
+  assert.equal(RATE_LIMITED_RE.test('The hosted runner encountered an error'), false);
+  const sweep = fs.readFileSync(new URL('./rate-limited-rerun-sweep.mjs', import.meta.url), 'utf8');
+  assert.match(sweep, /import \{ RATE_LIMITED_RE \} from '\.\/infra-rearm-sweep\.mjs';/);
+  assert.doesNotMatch(sweep, /rate limit \(already/i, 'the sweep does not carry its own copy of the pattern');
 });
