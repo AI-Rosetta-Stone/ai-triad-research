@@ -21,6 +21,7 @@ Batch your work into a vehicle: every change lands in one of three. We measure t
   - `train/devops-YYYYMMDD`: `operations/devops`, `.github`, CI and gate scripts. Owner: DevOps Lead.
   - `train/server-YYYYMMDD`: `taxonomy-editor/src/server`. Owner: TaxonomyServer.
   - `train/renderer-YYYYMMDD`: `taxonomy-editor/src/renderer` and the web build. Owner: Rosetta Stone.
+    - `taxonomy-editor/src/main` (Electron main) also rides `train/renderer`, owner Rosetta Stone (TL ruling, t/735). It has no train of its own.
   - `train/debate-YYYYMMDD`: `lib/debate` and `lib/ai-client`. Owner: Debate Engine.
   - `docs/weekly-YYYY-WW`: docs, AGENTS.md and guidance (the weekly docs train). Owners: Documentation and AI Rosetta Stone.
   - Other areas use the nearest train. When it's unclear, ask the TL.
