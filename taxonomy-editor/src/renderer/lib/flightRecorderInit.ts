@@ -622,47 +622,65 @@ function registerHmrListeners(recorder: FlightRecorder, loadGeneration: number):
   });
 }
 
-/** How long auth.callback_landing waits for the /api/auth/me probe before recording without it (t/901). */
-export const AUTH_LANDING_WAIT_MS = 5_000;
+/** How long the post-callback identity event waits for the /api/auth/me probe before recording without it (t/901). */
+export const AUTH_IDENTITY_WAIT_MS = 5_000;
 
 /**
- * Records the auth callback landing event (t/901). It waits for the /api/auth/me probe so the event says
- * who landed (user_type, idp, is_admin: identity class only, never a name). The old fields misled
- * triage: `has_session_cookie` read the HttpOnly AppServiceAuthSession cookie, which JS can never see,
- * so it was always false; `principal` read a field _authState never had, so it was always null. A
- * signed-in user looked anonymous. If the probe hasn't answered in AUTH_LANDING_WAIT_MS, or failed,
- * the event records `auth_resolved: false` and `user_type: 'unknown'`, never 'anonymous'.
+ * Records the auth callback landing event, synchronously (t/901): an auth-loop dump persists right after
+ * it, and in a real loop the page often navigates away within seconds, so it must not wait. It carries
+ * no identity fields. The old `has_session_cookie` read the HttpOnly AppServiceAuthSession cookie, which
+ * JS can never see (always false), and `principal` read a field _authState never had (always null), so a
+ * signed-in user looked anonymous in triage. Who landed comes in recordAuthIdentityResolved.
  */
 function recordAuthCallbackLanding(
   recorder: FlightRecorder,
   tracking: AuthRedirectTracking,
   elapsed: number,
 ): void {
+  recorder.record({
+    type: 'auth.callback_landing',
+    component: 'auth',
+    level: 'info',
+    message: `OAuth callback: provider=${tracking.provider}, redirects=${tracking.redirectCount}`,
+    data: {
+      provider: tracking.provider,
+      redirect_count: tracking.redirectCount,
+      elapsed_ms: elapsed,
+    },
+  });
+}
+
+/**
+ * After an OAuth callback, records who landed once the /api/auth/me probe settles (t/901): user_type, idp
+ * and is_admin, the identity class only, never a name or user id. A `state.change` event with component
+ * 'auth' and the message 'auth.identity_resolved' (the event-type union lives in lib/flight-recorder). If
+ * the probe fails or hasn't answered in AUTH_IDENTITY_WAIT_MS, it records `auth_resolved: false` and
+ * `user_type: 'unknown'`, never 'anonymous', with a WARN.
+ */
+function recordAuthIdentityResolved(recorder: FlightRecorder, provider: string): void {
   let recorded = false;
   const record = (timedOut: boolean): void => {
     if (recorded) return;
     recorded = true;
     const resolved = _authState !== null;
     if (!resolved) {
-      console.warn(`[FlightRecorder] WARN auth.callback_landing recorded without auth state (${timedOut ? `/api/auth/me did not answer in ${AUTH_LANDING_WAIT_MS}ms` : '/api/auth/me failed'}); user_type=unknown`);
+      console.warn(`[FlightRecorder] WARN auth.identity_resolved recorded without auth state (${timedOut ? `/api/auth/me did not answer in ${AUTH_IDENTITY_WAIT_MS}ms` : '/api/auth/me failed'}); user_type=unknown`);
     }
     recorder.record({
-      type: 'auth.callback_landing',
+      type: 'state.change',
       component: 'auth',
-      level: 'info',
-      message: `OAuth callback: provider=${tracking.provider}, redirects=${tracking.redirectCount}`,
+      level: resolved ? 'info' : 'warn',
+      message: 'auth.identity_resolved',
       data: {
-        provider: tracking.provider,
+        provider,
         auth_resolved: resolved,
         user_type: _authState?.user_type ?? 'unknown',
         idp: _authIdentity?.idp ?? null,
         is_admin: _authIdentity?.is_admin ?? null,
-        redirect_count: tracking.redirectCount,
-        elapsed_ms: elapsed,
       },
     });
   };
-  const timer = setTimeout(() => record(true), AUTH_LANDING_WAIT_MS);
+  const timer = setTimeout(() => record(true), AUTH_IDENTITY_WAIT_MS);
   void _authStateReady.then(() => { clearTimeout(timer); record(false); });
 }
 
@@ -699,6 +717,7 @@ function initAuthInstrumentation(recorder: FlightRecorder): void {
       clearAuthTracking();
     } else {
       recordAuthCallbackLanding(recorder, tracking, elapsed);
+      recordAuthIdentityResolved(recorder, tracking.provider);
       if (tracking.redirectCount >= AUTH_LOOP_THRESHOLD && elapsed < AUTH_LOOP_WINDOW_MS) {
         handleAuthRedirectLoop(recorder, tracking, elapsed);
       } else {
