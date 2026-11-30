@@ -8,7 +8,7 @@
 import http from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { error, getClientIp } from '../httpKit.js';
+import { error, limiterKeyIp } from '../httpKit.js';
 import { callerTierIdentity, missingApiKeyError, clientSafeMessage } from '../security/accessControl.js';
 import { getCurrentUser } from '../security/userContext.js';
 import { log } from '../logger.js';
@@ -179,7 +179,7 @@ export function boundedId(v: unknown): string | undefined {
  *  below, not unconditionally (getClientIp has logging side effects a non-debate call has no
  *  reason to trigger just to compute a value it won't use). */
 function requesterIdFor(req: http.IncomingMessage): string {
-  return getCurrentUser()?.principalName || `ip:${getClientIp(req)}`;
+  return getCurrentUser()?.principalName || `ip:${limiterKeyIp(req)}`;
 }
 
 type AdmitFreePoolCallResult =

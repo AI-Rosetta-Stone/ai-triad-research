@@ -227,7 +227,7 @@ describe('§5 plain header', () => {
     const kind = container.querySelector('.debate-statement-kind') as HTMLElement;
     expect(container.querySelector('.debate-statement-speaker')?.textContent).toBe('Accelerationist');
     expect(kind.textContent).toBe('· Opening statement');
-    expect(kind.getAttribute('title')).toBe('Statement S2 · argument node AN-1');
+    expect(kind.getAttribute('title')).toBe('Statement S2 · argument node ACC-AN-1'); // the entry's camp in front of the stored AN-1 (anLabel)
     expect(kind.id).toBe('stmt-S2');
     // The ids are not visible text anywhere in the header.
     const header = container.querySelector('.debate-statement-header') as HTMLElement;

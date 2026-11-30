@@ -10,11 +10,13 @@ Full mechanics for how implementation reviews are routed, queued, and handled in
 
 ## Review Routing — Quality (TL) vs Main (TL)
 
-To reduce review queue bottleneck, **Quality (Tech Lead)** (`quality.engineering-tech-lead@ai-triad-research.orca.local`) handles routine implementation reviews. Route directly to Main (TL) only when escalation criteria are met.
+To reduce the review queue bottleneck, the Quality reviewer handles routine implementation reviews. Route directly to Main (TL) only when escalation criteria are met.
 
-As of 2026-10-15 it is the **only** Quality instance; check `list_instances` (role `engineering/tech-lead`) for the current set. The name "Quality (Technical Lead)" does not resolve, so use the name or address above. If more Quality instances are added, assign round-robin or pick the one with the shortest queue; they share the same scope and escalation rules.
+**The Quality reviewer is Quality-TechLead, collaborator id `28ee1e30-b8a6-42b9-a908-7267533913b6`** (t/858). Send review pings to that id and assign review tickets to it. Never address the reviewer by the name "Quality". A Sage instance was named "Quality-Sage" until 2026-11-30, and five review requests went to Sage that way.
 
-**Route to Quality (Tech Lead):**
+As of 2026-11-30 it is the **only** Quality instance. For the current set, run the org-chart app's `collaborators` command on this local team and take the non-Main collaborators of the Tech Lead role. If more Quality instances are added, assign round-robin or pick the one with the shortest queue; they share the same scope and escalation rules.
+
+**Route to Quality-TechLead:**
 - Single-role implementation ticket (all changes within one scope)
 - Follows an existing pattern (CRUD endpoint, bridge method, PS cmdlet, test addition, UI-only renderer change)
 - No new cross-role interfaces introduced
@@ -35,7 +37,7 @@ As of 2026-10-15 it is the **only** Quality instance; check `list_instances` (ro
 Design's review is a **gate** for user-facing changes, on top of the tier's own review.
 
 - **User-facing:** the PR changes non-test `.tsx` or `.css` under `taxonomy-editor/src/renderer/**`, `poviewer/src/**` or `summary-viewer/src/**`; user-visible copy (`lib/electron-shared/introCopy.ts`); or `index.html` / public share pages. Test-, fixture- and type-only changes are not.
-- **Author:** attach before/after screenshots or a short recording from the running app (plus the hosted view for a web surface) and ping Design (`main.engineering-design@…`) with the PR number.
+- **Author:** attach before/after screenshots or a short recording from the running app (plus the hosted view for a web surface) and ping Design by collaborator id (`b3036a9f-409f-454c-9d90-42b3bffeb192`) with the PR number.
 - **Passes the gate:** Design posts, through the reviewer App **on the current head**, either `Approved (Design): …` or `Design-exempt (Design): <reason>` (no visible change). **Only Design grants an exemption.** A new push needs Design again.
 - **Arming:** a user-facing PR arms only after Design passes it, **even at T0**. A user-facing T1 needs both Quality's and Design's approvals.
 - **Who counts as the tier's review (t/739):** A T1 or T2 approval counts only from a T1 reviewer role: Quality, Tech Lead or Security (`T1_REVIEWER_ROLES` in `operations/devops/t1-approval-guard-predicate.mjs`). `Approved (Design):` is the Design gate and never counts as the T1 review. The branch owner's own role never counts.
@@ -59,7 +61,7 @@ skim before merge**, scoped to **accuracy of the recorded pattern** — does the
 describe the incident/behavior it cites, and is the prescribed rule the right generalization?
 Style, tone, and formatting are explicitly out of scope.
 
-- Route to Quality (Tech Lead), the same as routine reviews.
+- Route to Quality-TechLead (`28ee1e30-b8a6-42b9-a908-7267533913b6`), the same as routine reviews.
 - The skim is a fast gate (target: same working session), sized to a read-and-confirm, not a
   design review. A finding routes back to the author; Main (TL) arbitrates disputes.
 - **Sage batch flow:** to avoid stalling batch landings, Sage may open the batch PR and request
@@ -103,7 +105,7 @@ For **low-risk tickets** — single-scope, no new public API, no data model chan
 **How to use async review:**
 1. Begin implementation, noting in the ticket: "Using async review — low-risk criteria met."
 2. Commit code, run verify gate, note SHA.
-3. Ping a Quality reviewer with the ticket key.
+3. Ping the Quality reviewer by id (`28ee1e30-b8a6-42b9-a908-7267533913b6`) with the ticket key.
 4. Pick up next ticket. If reviewer requests changes, fix before that ticket's Done transition.
 
 Agents must NOT use async review for novel architecture, cross-scope work, or anything a self-cert playbook explicitly excludes.
@@ -113,11 +115,11 @@ Agents must NOT use async review for novel architecture, cross-scope work, or an
 When a worker posts a design and routes it for Quality review, they must do **three things** — not just ping:
 
 1. **Transition the ticket to "In Review"** status.
-2. **Reassign the ticket to the Quality instance receiving the review** (`Quality (Tech Lead)`, or round-robin if more Quality instances exist). This is the queue: `list_tickets(all: false)` on a Quality instance returns only tickets assigned to it.
-3. **Ping** Quality with the ticket ref.
+2. **Reassign the ticket to the Quality instance receiving the review** (Quality-TechLead, assignee `28ee1e30-b8a6-42b9-a908-7267533913b6`, or round-robin if more Quality instances exist). This is the queue: the tickets app's `list` with `assignee` set to the Quality instance's id returns only tickets assigned to it.
+3. **Ping** that same id with the ticket ref.
 
 Quality instance on receiving a review:
-- Picks it up via `list_tickets(all: false)` at session start (standard queue check).
+- Picks it up with the tickets app's `list` filtered to its own id at session start (standard queue check).
 - Posts review comment on the ticket.
 - **Reassigns the ticket back to the worker** and pings them.
 

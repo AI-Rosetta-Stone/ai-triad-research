@@ -34,13 +34,15 @@ export function useSynthesisTop(debate: DebateLike | null | undefined): Synthesi
   const povers = debate?.active_povers?.join('|') ?? '';
   const topic = debate?.topic?.final;
   const argumentNetwork = debate?.argument_network;
+  // t/848: a dispute position links to its statement only when that entry is in this debate.
+  const transcriptIds = debate?.transcript.map(e => e.id).join('|') ?? '';
   return useMemo(
     () => (entry && synthesis
-      ? { entry, view: buildSynthesisView({ synthesis, debaters: povers ? povers.split('|') : [], topic, argumentNetwork }) }
+      ? { entry, view: buildSynthesisView({ synthesis, debaters: povers ? povers.split('|') : [], topic, argumentNetwork, transcriptIds: transcriptIds ? transcriptIds.split('|') : [] }) }
       : null),
     // `entry` changes identity only when the transcript entry does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [synthesis, povers, topic, argumentNetwork],
+    [synthesis, povers, topic, argumentNetwork, transcriptIds],
   );
 }
 

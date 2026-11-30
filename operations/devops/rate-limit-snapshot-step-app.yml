@@ -10,14 +10,23 @@
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          TOKEN_NAME: DEPENDABOT_MERGE_APP
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: pool=app workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: pool=app workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GitHub App installation token rate limit at end of job (t/318)"
               echo ""
@@ -27,9 +36,12 @@
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            [ "$rc" -eq 0 ] || out=$raw   # a failed call: gh's own error text
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/318: could not read GET /rate_limit with the App token, so no App-pool snapshot for this job (${out:-no output})."

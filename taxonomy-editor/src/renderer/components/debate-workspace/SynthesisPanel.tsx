@@ -10,18 +10,18 @@ import { createContext, useCallback, useContext, useId, useMemo, useRef, useStat
 import { Check } from 'lucide-react';
 import type { CampRef, DisputeCardView, StripLegendItem, StripSegment, StrongestArgumentsCamp, SynthesisView } from '@lib/debate/synthesisView';
 import { readCheckedQuestions, writeCheckedQuestions } from './synthesisStorage';
-import { HighlightedText } from './StatementCard';
+import { CampText } from './campText';
+import { setTurnCollapsed } from './turnCollapse';
 import './SynthesisPanel.css';
 
 /** In-debate find state for the panel (spec §12): offsets are per keyed text, see synthesisFind.ts. */
 export interface PanelFind { query: string; current: number; offsets: Map<string, number> }
 const FindContext = createContext<PanelFind | null>(null);
 
-/** One highlightable string; `k` is its key in synthesisFindTexts. */
+/** One highlightable string; `k` is its key in synthesisFindTexts. Camp names are in the camp's colour (t/846, §13.8). */
 function Hl({ k, text }: { k: string; text: string }) {
   const f = useContext(FindContext);
-  if (!f || !f.query) return <>{text}</>;
-  return <HighlightedText text={text} query={f.query} matchOffset={f.offsets.get(k) ?? 0} currentIndex={f.current} />;
+  return <CampText text={text} find={f && f.query ? { query: f.query, offset: f.offsets.get(k) ?? 0, current: f.current } : undefined} />;
 }
 
 /** While a find is active every expander is open, so each counted match has an element. */
@@ -31,6 +31,9 @@ function useFindOpen(): boolean {
 
 /** t/824 (spec §13.2): opens the New Debate dialog with a question prefilled; absent = no button. */
 const DebateTopicContext = createContext<((topic: string) => void) | null>(null);
+
+/** The debate the panel belongs to, so Show in transcript can open a collapsed statement (t/848). */
+const DebateIdContext = createContext<string | null>(null);
 
 function DebateThisQuestion({ text }: { text: string }) {
   const open = useContext(DebateTopicContext);
@@ -129,7 +132,7 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
   const dot = (l: StripLegendItem) => (
     <li key={l.key} className="syn-legend-item">
       <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} aria-hidden="true" />
-      {l.label} <strong>{l.count}</strong>
+      <CampText text={l.label} /> <strong>{l.count}</strong>
     </li>
   );
   return (
@@ -176,6 +179,7 @@ function DisputeCard({ d }: { d: DisputeCardView }) {
             <div key={i} className="syn-position">
               <CampChip camp={p.camp} />
               <p><Hl k={`${d.n}.pos${i}`} text={p.stance} /></p>
+              {p.sourceEntryId && <TranscriptLink entryId={p.sourceEntryId} text={p.stance} />}
             </div>
           ))}
         </div>
@@ -408,13 +412,30 @@ function Cruxes({ cruxes, id }: { cruxes: SynthesisView['cruxes']; id: string })
   );
 }
 
-/** t/825 (spec §13.3): "Show in transcript" scrolls to the statement and flashes it. */
-function showInTranscript(entryId: string): void {
-  const el = document.getElementById(`debate-entry-${entryId}`);
-  if (!el) return;
-  el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  el.classList.add('syn-flash');
-  window.setTimeout(() => el.classList.remove('syn-flash'), 2000);
+/** t/825 (spec §13.3): "Show in transcript" scrolls to the statement and flashes it. t/848 (§13.9): a statement
+ *  collapsed under the t/783 rule is opened first (recorded as the user's own choice, like the caret). */
+function showInTranscript(entryId: string, debateId: string | null): void {
+  if (debateId) setTurnCollapsed(debateId, entryId, false);
+  // One frame for the opened card to lay out before scrolling to it.
+  window.requestAnimationFrame(() => {
+    const el = document.getElementById(`debate-entry-${entryId}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    el.classList.add('syn-flash');
+    window.setTimeout(() => el.classList.remove('syn-flash'), 2000);
+  });
+}
+
+/** The muted "Show in transcript" link; its aria-label starts with the first words of the text it belongs to. */
+function TranscriptLink({ entryId, text }: { entryId: string; text: string }) {
+  const debateId = useContext(DebateIdContext);
+  return (
+    <a href={`#debate-entry-${entryId}`} className="syn-arg-link"
+      aria-label={`Show in transcript: ${text.split(/\s+/).slice(0, 6).join(' ')}`}
+      onClick={e => { e.preventDefault(); showInTranscript(entryId, debateId); }}>
+      Show in transcript
+    </a>
+  );
 }
 
 function argumentLine(a: StrongestArgumentsCamp['items'][number]): string | null {
@@ -432,7 +453,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
           <section key={c.camp.id} className="syn-arg-camp" aria-label={`Strongest arguments: ${c.camp.label}`}>
             <CampChip camp={c.camp} />
             {c.items.length === 0 ? (
-              <p className="syn-arg-none">No argument from {c.camp.label} was supported or challenged by another.</p>
+              <p className="syn-arg-none"><CampText text={`No argument from ${c.camp.label} was supported or challenged by another.`} /></p>
             ) : (
               <ol className="syn-arg-list">
                 {c.items.map(a => {
@@ -441,11 +462,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
                     <li key={a.id} className="syn-arg">
                       <p><Hl k={`arg.${c.camp.id}.${a.id}`} text={a.text} /></p>
                       {line && <p className="syn-arg-meta">{line}</p>}
-                      <a href={`#debate-entry-${a.sourceEntryId}`} className="syn-arg-link"
-                        aria-label={`Show in transcript: ${a.text.split(/\s+/).slice(0, 6).join(' ')}`}
-                        onClick={e => { e.preventDefault(); showInTranscript(a.sourceEntryId); }}>
-                        Show in transcript
-                      </a>
+                      <TranscriptLink entryId={a.sourceEntryId} text={a.text} />
                     </li>
                   );
                 })}
@@ -531,6 +548,7 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
     <FindContext.Provider value={find}>
      <DisputeLinksContext.Provider value={disputeLinks}>
      <DebateTopicContext.Provider value={onDebateTopic ?? null}>
+     <DebateIdContext.Provider value={debateId}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2" data-collapsed={isCollapsed || undefined}>
         <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} onExportBrief={onExportBrief} />
         <div id={bodyId} className="syn-body">
@@ -538,6 +556,7 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
           {!isCollapsed && <ExpandedSections view={view} ids={ids} debateId={debateId} onExportBrief={onExportBrief} />}
         </div>
       </div>
+     </DebateIdContext.Provider>
      </DebateTopicContext.Provider>
      </DisputeLinksContext.Provider>
     </FindContext.Provider>

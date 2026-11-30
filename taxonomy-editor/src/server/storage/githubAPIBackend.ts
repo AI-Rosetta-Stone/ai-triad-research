@@ -180,6 +180,7 @@ const POLL_INTERVAL_MS = 60_000;
  *  the listings and the strict reads. */
 export { BASE_BRANCH_REF } from './baseBranchRef.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
+import type { OverlayCommitResult } from './overlayCommitScheduler.js';
 const ERROR_BUFFER_CAPACITY = 100;
 
 // t/4179 (TL R1/R2/R3): single-holder poll coordination constants.
@@ -403,8 +404,8 @@ export class GitHubAPIBackend implements StorageBackend {
   // so it does not hold across replicas. Remove once t/4311's cross-replica commit lock lands.
   private commitChain: Map<string, Promise<void>> = new Map();
   private commitPending: Map<string, {
-    promise: Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null>;
-    resolve: (result: { commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null) => void;
+    promise: Promise<OverlayCommitResult | null>;
+    resolve: (result: OverlayCommitResult | null) => void;
     reject: (err: unknown) => void;
   }> = new Map();
 
@@ -2593,7 +2594,7 @@ export class GitHubAPIBackend implements StorageBackend {
    */
   async commitOverlay(
     userId: string, message?: string, opts?: { branchName?: string },
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     // t/4258/t/4277 (C2): a commit already queued-but-not-started for this
     // user absorbs this trigger — join its promise instead of racing a
     // second PATCH /git/refs/heads/<branch> against it. A commit already
@@ -2602,9 +2603,9 @@ export class GitHubAPIBackend implements StorageBackend {
     const pending = this.commitPending.get(userId);
     if (pending) return pending.promise;
 
-    let resolve!: (result: { commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null) => void;
+    let resolve!: (result: OverlayCommitResult | null) => void;
     let reject!: (err: unknown) => void;
-    const promise = new Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null>((res, rej) => {
+    const promise = new Promise<OverlayCommitResult | null>((res, rej) => {
       resolve = res;
       reject = rej;
     });
@@ -2627,7 +2628,7 @@ export class GitHubAPIBackend implements StorageBackend {
 
   private async commitOverlayGuarded(
     userId: string, message?: string, branchName?: string,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     try {
       return await this.commitOverlayImpl(userId, message, branchName);
     } catch (err) {
@@ -2659,7 +2660,7 @@ export class GitHubAPIBackend implements StorageBackend {
 
   private async commitOverlayImpl(
     userId: string, message?: string, branchName?: string,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     const entries = this.localCommitBatch(userId);
     if (entries === 'nothing') return null;
 
@@ -2749,7 +2750,7 @@ export class GitHubAPIBackend implements StorageBackend {
     // t/4312: also refreshes/clears sessionOverlayBaseShas (conditions 2/3).
     this.clearCommittedOverlayEntries(userId, entries);
 
-    return { commitSha, filesCommitted };
+    return { commitSha, filesCommitted, committed: { writes: entries.writes, deletes: entries.deletes } };
   }
 
   async createOrUpdatePR(
@@ -4647,7 +4648,7 @@ export class GitHubAPIBackend implements StorageBackend {
    *  and released in finally. */
   private async commitSharedOverlay(
     userId: string, branch: string, message?: string,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     const store = this.sharedOverlayStore!;
     const cfg = this.commitLockConfig();
     const lease = new BlobLease({
@@ -4683,7 +4684,7 @@ export class GitHubAPIBackend implements StorageBackend {
   private async commitSharedBatch(
     store: SharedOverlayStore, userId: string, branch: string, message: string | undefined,
     beforeRefUpdate: () => Promise<void>,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     const listed = await store.listEntries(userId);
     // t/503 B1, t/689 (TL t/503#26): local copies of paths the store no longer holds are stale (another replica
     // committed or discarded them). Prune them on every batch, not only an empty one, so they stop counting toward the
@@ -4727,7 +4728,7 @@ export class GitHubAPIBackend implements StorageBackend {
     await this.clearCommittedSharedEntries(store, userId, pending.listed);
     this.clearCommittedOverlayEntries(userId, pending); // the local map is a read cache; drop what was committed
     this.sharedOverlayReadCache.delete(userId); // the next read re-lists
-    return { commitSha, filesCommitted: pending.listed.length };
+    return { commitSha, filesCommitted: pending.listed.length, committed: { writes: pending.writes, deletes: pending.deletes } };
   }
 
   /**
@@ -4952,6 +4953,15 @@ export class GitHubAPIBackend implements StorageBackend {
 
   /** t/552: whether DRAINING is on, and what is left in the shared store: users with staged entries and their count.
    *  The flag may be turned off once `stagedEntries` is 0. Null when shared state is off. Throws on a store failure. */
+  /**
+   * t/865: the resolved shared-overlay gate, for the boot log and /health. `configured`: a store was handed in.
+   * `active`: the backend really runs in shared mode (configured AND OVERLAY_SHARED_STATE_ENABLED AND COMMIT_READY);
+   * reading env alone can say active while this is inert. `draining`: shared state is being drained back (rollback).
+   */
+  getSharedOverlayState(): { configured: boolean; active: boolean; draining: boolean } {
+    return { configured: this.sharedOverlayStore !== null, active: this.sharedOverlayStateActive, draining: this.sharedOverlayDraining };
+  }
+
   async getSharedOverlayDrainStatus(): Promise<{ draining: boolean; usersWithEntries: string[]; stagedEntries: number } | null> {
     if (!this.sharedOverlayStateActive || !this.sharedOverlayStore) return null;
     const counts = await this.sharedOverlayStore.countStagedEntriesByUser();
@@ -5265,7 +5275,7 @@ export class GitHubAPIBackend implements StorageBackend {
    *  resolution for those, never auto-retry this call. */
   async rebaseAndRecommitConflictedOverlayEntries(
     userId: string, branchName: string,
-  ): Promise<{ committed: boolean; commitSha?: string; filesCommitted?: number; stillConflicted: string[] }> {
+  ): Promise<{ committed: boolean; commitSha?: string; filesCommitted?: number; stillConflicted: string[]; committedEntries?: NonNullable<OverlayCommitResult['committed']> }> {
     if (this.sharedSavesActive(userId)) {
       // t/551: the staged entries are the shared store's; re-base those, not the local read cache.
       if (!(await this.rebaseSharedEntriesForRecommit(userId, branchName))) return { committed: false, stillConflicted: [] };
@@ -5285,6 +5295,8 @@ export class GitHubAPIBackend implements StorageBackend {
       commitSha: result.commitSha,
       filesCommitted: result.filesCommitted,
       stillConflicted: result.conflictedPaths ?? [],
+      // t/865: what this commit put on the branch, so the caller broadcasts it without pre-capturing the overlay.
+      ...(result.committed ? { committedEntries: result.committed } : {}),
     };
   }
 

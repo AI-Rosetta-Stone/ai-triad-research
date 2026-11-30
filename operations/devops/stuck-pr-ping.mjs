@@ -182,10 +182,18 @@ function line(item) {
   return parts.join('; ');
 }
 
+/** TL p/143#39: a PR carrying one of these labels is a DELIBERATE hold; the stuck-PR alert never pings its owner about it. */
+export const HOLD_LABELS = Object.freeze(['no-auto-enqueue', 'consult-hold']);
+/** PURE. The hold label on a PR, or null. */
+export function holdLabelOf(pr) {
+  const names = new Set((pr?.labels ?? []).map(String));
+  return HOLD_LABELS.find((l) => names.has(l)) ?? null;
+}
+
 /**
  * PURE. Plans one run. `items`: [{ pr, blocker, owner }]; `ledger`: { keys: { [key]: { firstPingedAt,
- * to, escalatedAt? } } }; `nowMs`. Returns { messages: [{ to, body, keys, kind }], } -- one 'owner'
- * message per owner with new keys, and at most one 'escalation' message to the Tech Lead.
+ * to, escalatedAt? } } }; `nowMs`. Returns { messages: [{ to, body, keys, kind }], stale, vehicle, own,
+ * held } -- one 'owner' message per owner with new keys, and at most one 'escalation' message to the Tech Lead.
  */
 export function planRun(items, ledger, nowMs) {
   const keys = ledger?.keys ?? {};
@@ -194,8 +202,12 @@ export function planRun(items, ledger, nowMs) {
   const stale = [];
   const vehicle = [];
   const own = [];
+  const held = [];
   for (const it of items) {
     const key = keyOf(it.pr, it.blocker);
+    // A deliberate hold (no-auto-enqueue / consult-hold label): not pinged and not escalated. Not recorded, so removing the label brings the alert back.
+    const hold = holdLabelOf(it.pr);
+    if (hold) { held.push({ ...it, key, hold }); continue; }
     // An alert raised at an older head is not pinged (t/535#5): the PR moved since, so the blocker
     // may be fixed; pr-triage raises a new alert for the new head if it is still stuck.
     if (isStale(it)) { stale.push({ ...it, key }); continue; }
@@ -229,8 +241,8 @@ export function planRun(items, ledger, nowMs) {
         ...escalate.map((x) => `${line(x)}; owner pinged: ${x.pingedTo} at ${x.firstPingedAt}`)].join('\n'),
     });
   }
-  for (const l of [stale, vehicle, own]) l.sort((a, b) => a.pr.number - b.pr.number);
-  return { messages, stale, vehicle, own };
+  for (const l of [stale, vehicle, own, held]) l.sort((a, b) => a.pr.number - b.pr.number);
+  return { messages, stale, vehicle, own, held };
 }
 
 /** PURE. The ledger after `sent` messages were accepted (only those). */
@@ -275,7 +287,7 @@ export function readAlerts(repo) {
 export function readPrFacts(repo, numbers) {
   if (!numbers.length) return new Map();
   const [owner, name] = repo.split('/');
-  const fields = 'number title body headRefName headRefOid author{login} comments(last:100){nodes{body}}';
+  const fields = 'number title body headRefName headRefOid author{login} labels(first:50){nodes{name}} comments(last:100){nodes{body}}';
   const q = `query{repository(owner:"${owner}",name:"${name}"){${numbers.map((n) => `p${n}:pullRequest(number:${n}){${fields}}`).join(' ')}}}`;
   const data = JSON.parse(gh(['api', 'graphql', '-f', `query=${q}`])).data.repository;
   const facts = new Map();
@@ -283,7 +295,7 @@ export function readPrFacts(repo, numbers) {
     const p = data[`p${n}`];
     if (!p) continue;
     facts.set(n, {
-      pr: { number: n, title: p.title, body: p.body, branch: p.headRefName, head: p.headRefOid, author: p.author?.login ?? '' },
+      pr: { number: n, title: p.title, body: p.body, branch: p.headRefName, head: p.headRefOid, author: p.author?.login ?? '', labels: (p.labels?.nodes ?? []).map((l) => l.name) },
       blocker: latestBlocker(p.comments?.nodes ?? []),
     });
   }
@@ -411,7 +423,8 @@ export async function run(o, deps = {}) {
 
   const ledgerPath = o.ledger;
   const ledger = deps.ledger ?? (existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, 'utf8')) : { keys: {} });
-  const { messages, stale, vehicle, own } = planRun(items, ledger, nowMs);
+  const { messages, stale, vehicle, own, held } = planRun(items, ledger, nowMs);
+  for (const x of held) log(`deliberate hold (label \`${x.hold}\`), not pinged: #${x.pr.number} \`${x.blocker?.class ?? 'unknown'}\` (owner would be ${x.owner.to}).`);
   for (const x of stale) log(`stale alert, not pinged: #${x.pr.number} \`${x.blocker.class}\` raised at ${x.blocker.sha.slice(0, 9)}, head is now ${x.pr.head.slice(0, 9)} (owner would be ${x.owner.to}).`);
   for (const x of vehicle) log(`would be refused by the landing-vehicle check (${x.vehicleHold}), not pinged: #${x.pr.number} \`${x.blocker.class}\` on ${x.pr.branch} (owner ${x.owner.to}).`);
   for (const x of own) log(`owner is the sender, not pinged: #${x.pr.number} \`${x.blocker?.class ?? 'unknown'}\` (${x.owner.why}).`);
@@ -438,7 +451,7 @@ export async function run(o, deps = {}) {
     else { mkdirSync(path.dirname(ledgerPath), { recursive: true }); writeFileSync(ledgerPath, JSON.stringify(next, null, 2)); }
   }
   log(`stuck-pr-ping: ${numbers.length} alerted PR(s); ${messages.length} message(s) ${o.send ? `sent ${sent.length}, failed ${failed.length}` : 'planned (dry-run, nothing sent; pass --send to send)'}.`);
-  return { messages, stale, vehicle, own, sent, failed, items };
+  return { messages, stale, vehicle, own, held, sent, failed, items };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -6,9 +6,10 @@
 // the answering agreement first (the engine and the app can't diverge again) and that a list the model
 // returned unreadable shows Design's reader line instead of vanishing.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { makeSession, mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
+import { synthExtractPrompt } from '@lib/debate/prompts';
 
 function setup() {
   const session = makeSession({
@@ -69,5 +70,34 @@ describe('requestSynthesis card markdown (t/777)', () => {
     expect(md).toContain("Agreements couldn't be read for this synthesis.");
     expect(md).toContain('A readable dispute');
     expect(md).not.toContain("Disagreements couldn't be read");
+  });
+});
+
+// t/851 (t/847): the app path passes the transcript entries, so Phase 1 is built from a statement-
+// labelled transcript (labelled = true) and a dispute side's entry_id is resolved to the statement it
+// came from (the CLI path already did this). The harness mocks the prompt builders, so this reads the
+// mocked synthExtractPrompt's arguments rather than prompt text.
+describe('requestSynthesis statement links (t/851)', () => {
+  it('builds Phase 1 from labelled statements and stores the resolved entry_id on the dispute side', async () => {
+    setup();
+    vi.mocked(synthExtractPrompt).mockClear();
+    mockApi.generateText.mockReset();
+    mockApi.generateText.mockImplementation(async (_prompt: string, _model: string, _timeout: number, _x: unknown, opts?: { purpose?: string }) => ({
+      text: /Extract/.test(opts?.purpose ?? '')
+        ? JSON.stringify({
+          areas_of_agreement: [],
+          areas_of_disagreement: [{ point: 'Pace', positions: [{ pover: 'accelerationist', stance: 'Faster', entry_id: 'S1' }] }],
+          cruxes: [],
+          unresolved_questions: [],
+        })
+        : '{}',
+    }));
+    await useDebateStore.getState().requestSynthesis();
+
+    const labelled = vi.mocked(synthExtractPrompt).mock.calls[0][4];
+    expect(labelled).toBe(true);
+    const entry = useDebateStore.getState().activeDebate?.transcript.find(e => e.type === 'concluding');
+    const synthesis = (entry?.metadata as { synthesis?: { areas_of_disagreement?: { positions: Record<string, unknown>[] }[] } })?.synthesis;
+    expect(synthesis?.areas_of_disagreement?.[0].positions[0].entry_id).toBe('e1');
   });
 });

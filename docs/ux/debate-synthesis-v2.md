@@ -220,7 +220,7 @@ Wherever the panel names a camp, the name is in that camp's colour. On prod toda
 - **Everywhere:** the Bottom line paragraph and Decisive crux, Next-moves context and body, Common ground items, dispute questions, the Why line, Read both sides stances, cruxes and their If yes / If no lines, Strongest arguments text and the empty-camp line ('No argument from <Camp> …'), Open questions, the legend's camp names, and the strip's tooltip text where it passes the contrast check below.
 - **Not in the Markdown export** (plain text there), and **not** in `aria-label`s.
 - **Colour is never the only signal:** the name is still text.
-- **Find** highlights inside the span (the existing highlight wraps the match; the camp colour stays under it).
+- **Find** highlights inside the span (the existing highlight wraps the match). **Inside a find match, the match's own text colour wins over the camp colour**, and the camp colour comes back when find ends. The camp colours fall to about 1:1 on the orange current-match mark (1.18:1 in bkc), and while the reader is searching, find is the task. Find numbering doesn't change. (Decided on t/846#3.)
 
 **Where it must not be used: chips and buttons on the third surface.** Contrast of the camp colours, measured live on prod on the panel's three surfaces (page, card, tinted chip/button):
 
@@ -233,21 +233,21 @@ Wherever the panel names a camp, the name is in that camp's colour. On prod toda
 
 All camp names in free text sit on the page or card surface, and every value there is at least 4.85:1. On the tinted surface (chips, buttons) Accelerationist in light, harvard and bkc and Safetyist in bkc fall below 4.5, so **camp-coloured text is not used inside a tinted chip or button**; those keep the neutral text colour.
 
-**Acceptance.** (1) Every camp name in the panel's free text is in the right colour: scan the rendered panel for camp names and assert each one's computed colour is its camp token (the same scan I ran on prod: 13 wrong of 32 today, 0 expected). (2) 'Skeptical' and 'skepticism' stay plain. (3) Find still highlights a camp name. (4) Unit test for the helper: plural, possessive, lower case, a name inside a longer word, two names in one sentence. (5) Contrast measured live in all four themes. (6) Shots (harvard and dark, 1280): the Bottom line, a dispute with Read both sides open, and a crux with Details open.
+**Acceptance.** (1) Every camp name in the panel's free text is in the right colour: scan the rendered panel for camp names and assert each one's computed colour is its camp token (the same scan I ran on prod: 13 wrong of 32 today, 0 expected). (2) 'Skeptical' and 'skepticism' stay plain. (3) Find still highlights a camp name, in the match's text colour. (4) Unit test for the helper: plural, possessive, lower case, a name inside a longer word, two names in one sentence. (5) Contrast measured live in all four themes. (6) Shots (harvard and dark, 1280): the Bottom line, a dispute with Read both sides open, and a crux with Details open.
 
 ### 13.9 Each side of a dispute links to the statement where it was said (human request, 2026-11-30)
 
 In **Read both sides**, each camp's stance gets a **Show in transcript** link to the statement where that camp said it.
 
 **Data gap.** `areas_of_disagreement[].positions[]` is `{ pover, stance }` only: it doesn't say where the camp said it. Matching the stance text to an argument-network node by wording would sometimes link the wrong statement, the same research-integrity risk as the verdict join (t/816). So the link comes from the model, not from a guess:
-- **Debate Engine:** each position gets an optional `entry_id`, the id of the transcript statement the stance comes from (the statement id the synthesis prompt already shows the model). The engine **validates it**: it must be a statement by that camp in this debate; otherwise the id is dropped with a WARN naming the dispute and camp. Optional, backward compatible, like t/808.
+- **Debate Engine:** each position gets an optional `entry_id`, the stored id of the transcript statement the stance comes from. **The synthesis prompt does not show the model statement ids today, and the transcript's 'S12' is a position label (index + 1 over the full transcript), not a stored id.** So the synthesis transcript is given `[S12]` labels, the model cites one per position, and the engine maps the label to that entry's real id and **validates it**: it must be a statement by that camp in this debate; otherwise the id is dropped with a WARN naming the dispute and camp. (On the desktop path the transcript must reach the synthesis step; that is a one-line change in the synthesis slice, Rosetta Stone's, as a child ticket.) Optional, backward compatible, like t/808.
 - **Old debates** have no `entry_id` and show **no link**. Never infer one.
 
 **UI (DebateWorkspace).**
 - Under each camp's stance text, a muted **Show in transcript** link, the same control and behaviour as in Strongest arguments (§13.3): scrolls to the statement, outlines it, and its `aria-label` starts with the stance's first words. It is a real `<button>` or `<a href>`.
 - Shown only when the position has a valid `entry_id` that exists in the loaded debate.
 - If the statement is collapsed (t/783 collapse rule), the link opens it first.
-- The link is also on the stance in the Markdown brief as `(statement S12)`, using the same id the transcript shows (Debate Engine, with the builder).
+- The link is also on the stance in the Markdown brief as `(statement S12)`, using the same position label the transcript shows (Debate Engine, with the builder).
 - No link text change per camp; the camp name stays in its colour (§13.8).
 
 **Acceptance.** (1) A position with a valid `entry_id` shows the link and it lands on that statement, expanding it if collapsed; (2) a position without one shows no link; (3) the engine drops an id that points at another camp's statement or an unknown one, with a WARN, and a test covers it; (4) a before/after on one real synthesis from Debate Engine (after TL spend approval) shows every position linked correctly, which I check by reading the statement each link lands on; (5) keyboard operable; (6) export prints the statement id.

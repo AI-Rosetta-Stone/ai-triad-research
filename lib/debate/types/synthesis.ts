@@ -98,7 +98,9 @@ export interface SynthesisResult {
     /** Stable id within this synthesis (`d1`, `d2`, ...), assigned in code (t/808). Absent in debates saved before t/808. */
     id?: string;
     point: string;
-    positions: { pover: SpeakerId; stance: string }[];
+    /** `entry_id`: the transcript entry id (TranscriptEntry.id) of the statement where this camp states the stance,
+     *  validated as that camp's statement in this debate (t/847). Absent in older debates and when not validated. */
+    positions: { pover: SpeakerId; stance: string; entry_id?: string }[];
     /** BDI layer classification — added in dolce-phase-1. Absent in older debates. */
     bdi_layer?: 'belief' | 'desire' | 'intention';
     /** How this disagreement could be resolved — added in dolce-phase-1. Absent in older debates. */

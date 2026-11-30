@@ -17,7 +17,16 @@ export function synthExtractPrompt(
   transcript: string,
   audience?: DebateAudience,
   cruxResolutionContext?: string,
+  /** True when every transcript entry carries an `[S<n>]` statement label (t/847): each position then names
+   *  the statement it comes from as `entry_id`. False or absent: the prompt is unchanged. */
+  statementIds?: boolean,
 ): string {
+  const statementBlock = statementIds
+    ? `\nSTATEMENT IDS: each transcript entry starts with its statement id in brackets, e.g. [S12]. For every position in areas_of_disagreement, set "entry_id" to the id of ONE statement by THAT debater where they state this stance, written as "S12" (no brackets). Use only an id shown in the transcript, from an entry spoken by that same debater. If no single statement by that debater states it, omit "entry_id" for that position. Never guess an id.\n`
+    : '';
+  const positionsSchema = statementIds
+    ? `[{"pover": "accelerationist", "stance": "...", "entry_id": "S4"}, {"pover": "safetyist", "stance": "...", "entry_id": "S7"}]`
+    : `[{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]`;
   const cruxBlock = cruxResolutionContext
     ? `\n=== CRUX RESOLUTION STATUS (from argument network analysis) ===\n${cruxResolutionContext}\nUse this to accurately classify crux resolution_status:\n- "resolved": the crux was engaged and settled (evidence or argument converged).\n- "irreducible": the crux was identified AND shown permanently unresolvable (e.g. a values clash that cannot be adjudicated by evidence).\n- "active": the crux is under productive live examination.\n- "undecided": the debate terminated without establishing whether the crux is resolvable — either the crux was never surfaced as an explicit point of disagreement, or the iteration cap was reached before sufficient evidence accumulated. Use ONLY when the crux was NOT adjudicated by both sides; if both debaters engaged the crux proposition, choose resolved/irreducible/active instead. (This convergence-layer "undecided" is distinct from the preference-layer "undecidable", which means two claims' strength cannot be ordered.)\n`
     : '';
@@ -55,12 +64,12 @@ After completing your analysis, review every free-text field before writing the 
 - "point" and "question" fields must read as neutral descriptions of the issue, not as advocacy for either side
 - Attributed fields ("stance", "if_yes", "if_no") may retain position-specific language since they describe which debater must concede, but strip emotional amplification (e.g., "argues X is dangerous" → "argues X poses risks")
 
-ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
+${statementBlock}ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
-  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": [{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]}],
+  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": ${positionsSchema}}],
   "cruxes": [
     {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form", "resolution_status": "resolved or irreducible or active or undecided", "resolution_evidence": "what resolved it, if applicable"}
   ],
@@ -375,7 +384,7 @@ export function factCheckPrompt(
 ): string {
   const ranWeb = webSearchRan ?? /=== WEB SEARCH RESULTS ===/.test(conflictData);
   const webLine = ranWeb
-    ? 'WEB SEARCH: a web search ran for this check; its results are in the section above.'
+    ? 'WEB SEARCH: a web search ran for this check; its results are in the section above. Name the source, never the method: cite a result by its title, publisher or author, using only what the result itself shows; if it shows none of the three, cite its site name, and never supply a publisher from memory. Never write "web search", "search results" or "web results", and never say how you found the evidence. To say nothing was found, write "No source checked here reports ...".'
     : 'WEB SEARCH: none ran for this check. Do not mention web search, web results or online searches anywhere in your answer.';
   return `You are a fact-checker analyzing a claim made during a structured AI policy debate.
 ${getReadingLevel(audience)}
@@ -400,11 +409,19 @@ Evaluate whether this claim is factually accurate using ALL available evidence:
 4. Temporal accuracy: Is it current, or does it rely on outdated information?
 
 Rate the claim on the VERDICT axis — the polarity of the *core* claim. Pick exactly one:
-- "supported" — the core claim AND its material details are corroborated by the weight of evidence. Exact figures and immaterial rounding count as supported. Use this when nothing material is off.
+- "supported" — the core claim AND its material details are corroborated by the weight of evidence. Exact figures and immaterial rounding count as supported. Use this when nothing material is off. When the claim states a SPECIFIC (see below), "supported" requires evidence that confirms THAT specific; evidence that confirms only the general direction is not enough.
 - "partially_accurate" — the core claim's DIRECTION is corroborated, but the evidence identifies a SPECIFIC, MATERIAL discrepancy in a detail (e.g. "12 states" when the truth is 10). This is a *support* verdict with one named error. You MUST populate the "discrepancy" object below. Do NOT use this for a vague "roughly right" hunch with no nameable, sourced error — if nothing is off, use "supported"; if the substance itself is contested or unconfirmable, use "disputed"/"unverifiable".
 - "disputed" — a *contested* verdict: authoritative sources conflict on the claim's CENTRAL assertion and the evidence is mixed, not decisive. This is NOT for peripheral detail errors (those are "partially_accurate") — reserve it for genuine dispute about the substance.
 - "false" — the central assertion is DIRECTLY contradicted by authoritative sources: the direction is wrong, decisively (not merely a detail that is off).
-- "unverifiable" — the claim can be neither confirmed nor denied with available evidence (web search found nothing relevant). This is absence of evidence, not counter-evidence.
+- "unverifiable" — the claim can be neither confirmed nor denied with available evidence (web search found nothing relevant), or the evidence confirms only the general direction and nothing checks the claim's specific figure, date or named source. This is absence of evidence, not counter-evidence. When the direction is confirmed, say so in "finding_points" (e.g. "Growth in deployed agents is documented; the one-billion figure is unchecked.").
+
+SPECIFICS (for the rules above and below):
+- A SPECIFIC is any number, percentage, count, year or date, a quantifier with a definite numeric meaning ("doubled", "tripled", "half", "a majority"), or a source named as the one that said it (a firm such as IDC, a court, a statute, a named study).
+- NOT specifics: vague quantifiers ("significantly", "many", "a lot", "rapidly", "growing"). A claim with no specific is judged on its direction alone and can be "supported".
+- Threshold claims ("exceed one billion", "more than half"): "supported" needs a source whose figure is on the claimed side of the threshold, not merely "large" or "growing".
+- A specific contradicted by a source while the direction holds: "partially_accurate" with a discrepancy. A contradiction that reaches the central assertion: "false".
+- Named source: if the figure is confirmed by a DIFFERENT source and the named source itself is not checked, "supported" is allowed only with a "limit" saying the attribution to the named source is unchecked. Use "partially_accurate" with dimension "attribution" only when a source shows the figure came from someone else.
+- The same figure in different words ("1.0 billion" vs "one billion", "50%" vs "half") counts as confirmed.
 
 When the verdict is "partially_accurate", emit a "discrepancy" object naming the error and sourcing the truth:
 - "dimension": one of "magnitude" (off-by-N count/percentage) | "temporal" (stale/wrong date) | "attribution" (right fact, wrong actor/source) | "scope" (over/under-generalized, e.g. "all" vs "some") | "existence" (phenomenon real, a specific instance wrong)
@@ -414,7 +431,7 @@ When the verdict is "partially_accurate", emit a "discrepancy" object naming the
 - "severity": "minor" (does not change the claim's force) | "major" (materially weakens the reasoning, though the direction still holds)
 A "partially_accurate" verdict WITHOUT a discrepancy carrying claimed + actual + source will be REJECTED and downgraded — you cannot use it as a hedge.
 
-When web search results are available, cite them specifically in your explanation.
+When web search results are available, cite them specifically in your explanation, by title, publisher or author (never as "web search results").
 
 Also write the reader-facing finding:
 - "finding": ONE sentence of 25 words or fewer that opens with the plain verdict word for your verdict, then states what the evidence shows. Verdict words: supported → "Accurate."; partially_accurate → "Partly accurate." (or "Overstated." when the speaker over-claimed a number or scope); disputed → "Disputed."; false → "False."; unverifiable → "Can't be verified.".

@@ -11,7 +11,7 @@
 // Signed-in pool runs also book their reported usage to their own daily token bucket (TL p/16#376 answer 3).
 
 import type http from 'http';
-import { getClientIp } from '../httpKit.js';
+import { limiterKeyIp } from '../httpKit.js';
 import { getCurrentUser, isAnonymousUser, isHostedAnonymousRequest } from '../security/userContext.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { bookDailyTokens } from './dailyTokenGate.js';
@@ -40,7 +40,7 @@ export interface OpEdFundingInput {
  *  every visitor would share one cap. */
 function requesterIdFor(req: http.IncomingMessage): string {
   const principal = isAnonymousUser() ? undefined : getCurrentUser()?.principalName;
-  return principal || `ip:${getClientIp(req)}`;
+  return principal || `ip:${limiterKeyIp(req)}`;
 }
 
 async function usesFreePool(input: OpEdFundingInput): Promise<boolean> {

@@ -6,8 +6,8 @@
 /**
  * t/517: base-pinned reads say `{ ref: BASE_BRANCH_REF }`, never the literal `{ ref: 'main' }`. The literal is
  * not a branch name (t/505 maps it to the deployment's base branch), and writing it at call sites is how
- * staging ended up reading the wrong branch. This guard covers storage/; TaxonomyServer's routes/ sites are
- * added to SCANNED_DIRS when their half of t/517 lands.
+ * staging ended up reading the wrong branch. This guard covers storage/ and (t/708) routes/, and also the
+ * compareBranches / readFileAtRef call shapes, which take the ref positionally.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -16,8 +16,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SCANNED_DIRS = [path.resolve(here, '../storage')];
-const LITERAL = /\bref\s*:\s*['"]main['"]/;
+const SCANNED_DIRS = [path.resolve(here, '../storage'), path.resolve(here, '../routes')];
+const LITERAL = /\bref\s*:\s*['"]main['"]|\b(?:compareBranches|readFileAtRef)\([^)]*['"]main['"]/;
 
 function codeLines(file: string): Array<{ line: number; text: string }> {
   const out: Array<{ line: number; text: string }> = [];

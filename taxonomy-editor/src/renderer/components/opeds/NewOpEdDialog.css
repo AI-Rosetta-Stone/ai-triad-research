@@ -257,7 +257,7 @@
   cursor: not-allowed;
 }
 .oped-dialog-footer .btn[aria-disabled="true"]:hover { background: var(--bg-panel); }
-.oped-dialog-footer .btn-primary[aria-disabled="true"]:hover { background: var(--success); }
+.oped-dialog-footer .btn-primary[aria-disabled="true"]:hover { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
 
 /* "Draft 3 op-eds" must not break at the hyphen at 390px (Design p/25#136). */
 .oped-footer-right .btn { white-space: nowrap; }

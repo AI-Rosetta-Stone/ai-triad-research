@@ -13,7 +13,7 @@
 
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, query, getClientIp } from '../httpKit.js';
+import { json, error, param, query, limiterKeyIp } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { assertKeyForBackend } from '../../../../lib/ai-client/apiKeyFallback.js';
@@ -200,7 +200,7 @@ export function registerKeysRoutes(r: Router, _ctx: ServerCtx): void {
     const { key, backend } = (body ?? {}) as { key?: string; backend?: string };
     if (!key || !backend) { error(res, 'key and backend are required', 400); return; }
 
-    const rateCheck = rateLimiter.checkRate(`key-validate:${getClientIp(req)}`, 5, 60_000);
+    const rateCheck = rateLimiter.checkRate(`key-validate:${limiterKeyIp(req)}`, 5, 60_000);
     if (!rateCheck.allowed) {
       res.writeHead(429, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ valid: false, error: 'Rate limit exceeded — try again shortly' }));
@@ -218,7 +218,7 @@ export function registerKeysRoutes(r: Router, _ctx: ServerCtx): void {
     const { backend } = (body ?? {}) as { backend?: string };
     if (!backend) { error(res, 'backend is required', 400); return; }
 
-    const rateCheck = rateLimiter.checkRate(`key-verify-stored:${getClientIp(req)}`, 5, 60_000);
+    const rateCheck = rateLimiter.checkRate(`key-verify-stored:${limiterKeyIp(req)}`, 5, 60_000);
     if (!rateCheck.allowed) {
       res.writeHead(429, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Rate limit exceeded — try again shortly' }));

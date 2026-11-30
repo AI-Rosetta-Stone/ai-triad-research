@@ -106,6 +106,7 @@ describe('POST /api/sync/overlay-conflicts/keep-mine (t/4315)', () => {
       getOverlayEntriesForBroadcast: vi.fn().mockResolvedValue({ writes: [{ path: 'a.json', content: '{}' }], deletes: [] }),
       rebaseAndRecommitConflictedOverlayEntries: vi.fn().mockResolvedValue({
         committed: true, commitSha: 'sha123', filesCommitted: 1, stillConflicted: [],
+        committedEntries: { writes: [{ path: 'a.json', content: '{}' }], deletes: [] },
       }),
       ...overrides,
     };
@@ -122,14 +123,15 @@ describe('POST /api/sync/overlay-conflicts/keep-mine (t/4315)', () => {
       },
     });
     expect(status).toBe(200);
-    expect(body).toEqual({ committed: true, commitSha: 'sha123', filesCommitted: 1, stillConflicted: [] });
+    expect(body).toEqual({ committed: true, commitSha: 'sha123', filesCommitted: 1, stillConflicted: [] }); // t/757: committedEntries (file content) stays out of the body
     expect(backend.rebaseAndRecommitConflictedOverlayEntries).toHaveBeenCalledWith('tester', 'api-session/tester');
+    expect(backend.getOverlayEntriesForBroadcast).not.toHaveBeenCalled(); // t/757: no pre-commit capture
     expect(broadcastTaxonomyUpdate).toHaveBeenCalledWith(backend, { writes: [{ path: 'a.json', content: '{}' }], deletes: [] }, 'tester');
   });
 
-  // t/691: in shared mode a store failure yields null entries; the commit still answers, the broadcast gets null (skipped).
-  it('passes null entries through to the broadcast when the store listing failed', async () => {
-    const backend = fakeBackend({ getOverlayEntriesForBroadcast: vi.fn().mockResolvedValue(null) });
+  // t/757: a commit result without committedEntries passes null to the broadcast (skipped), with a WARN.
+  it('passes null to the broadcast when the commit result carries no committed entries', async () => {
+    const backend = fakeBackend({ rebaseAndRecommitConflictedOverlayEntries: vi.fn().mockResolvedValue({ committed: true, commitSha: 's', filesCommitted: 1, stillConflicted: [] }) });
     const broadcastTaxonomyUpdate = vi.fn().mockResolvedValue(undefined);
     const { status } = await invoke('/api/sync/overlay-conflicts/keep-mine', {
       ctx: {
@@ -139,7 +141,6 @@ describe('POST /api/sync/overlay-conflicts/keep-mine (t/4315)', () => {
       },
     });
     expect(status).toBe(200);
-    expect(backend.getOverlayEntriesForBroadcast).toHaveBeenCalledWith('tester');
     expect(broadcastTaxonomyUpdate).toHaveBeenCalledWith(backend, null, 'tester');
   });
 

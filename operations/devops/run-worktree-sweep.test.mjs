@@ -8,7 +8,7 @@
 import { test, mock } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE } from './run-worktree-sweep.mjs';
+import { run, summarize, scriptCurrency, resolveSh, SELF, DONE_LINE, cliOptions } from './run-worktree-sweep.mjs';
 
 const CURRENT = () => ({ ok: true, reason: 'current', mainSha: 'abc123', paths: [SELF] });
 const quiet = (fn) => async () => {
@@ -196,5 +196,19 @@ test('t/718: without a remotePass (a test run) nothing remote is read; the CLI w
   const none = await runWithRemote(null);
   assert.equal(none.json.remoteBranches, null);
   const src = readFileSync(new URL('./run-worktree-sweep.mjs', import.meta.url), 'utf8');
-  assert.match(src, /run\(\{ reportOnly: args\.includes\('--report-only'\), remotePass: \(\) => remoteBranchPass\(\) \}\)/);
+  assert.match(src, /const opts = cliOptions\(args\);/);
+  assert.match(src, /run\(\{ reportOnly: opts\.reportOnly, remotePass: \(\) => remoteBranchPass\(\{ deleteMerged: opts\.deleteMerged \}\) \}\)/);
+  assert.match(src, /usage: node operations\/devops\/run-worktree-sweep\.mjs \[--report-only\] \[--delete-remote-merged\]/);
+});
+
+test('#5689 Security: --report-only wins over --delete-remote-merged (nothing deleted, a WARN says so)', () => {
+  assert.deepEqual(cliOptions([]), { reportOnly: false, deleteMerged: false, warn: null });
+  assert.deepEqual(cliOptions(['--report-only']), { reportOnly: true, deleteMerged: false, warn: null });
+  assert.deepEqual(cliOptions(['--delete-remote-merged']), { reportOnly: false, deleteMerged: true, warn: null });
+  for (const args of [['--report-only', '--delete-remote-merged'], ['--delete-remote-merged', '--report-only']]) {
+    const o = cliOptions(args);
+    assert.equal(o.reportOnly, true);
+    assert.equal(o.deleteMerged, false, `${args.join(' ')}: must not delete`);
+    assert.match(o.warn, /^WARN run-worktree-sweep: --delete-remote-merged ignored because --report-only is set/);
+  }
 });

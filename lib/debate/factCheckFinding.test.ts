@@ -175,3 +175,73 @@ describe('factCheckPrompt web-search line (t/763 ruling 3)', () => {
     expect(factCheckPrompt('c', 'ctx', 'n', 'x\n\n=== WEB SEARCH RESULTS ===\nr')).toContain('a web search ran for this check');
   });
 });
+
+describe('verdict rule for specifics (t/767, Comp-Linguist p/183#91)', () => {
+  const p = factCheckPrompt('c', 'ctx', 'n', 'x');
+  it('requires the specific itself to be confirmed for supported', () => {
+    expect(p).toContain('"supported" requires evidence that confirms THAT specific');
+  });
+  it('routes direction-only evidence to unverifiable and keeps the direction in finding_points', () => {
+    expect(p).toContain('or the evidence confirms only the general direction and nothing checks');
+    expect(p).toContain('When the direction is confirmed, say so in "finding_points"');
+  });
+  it('defines specifics, excludes vague quantifiers, and covers thresholds, contradiction, attribution and rewording', () => {
+    expect(p).toMatch(/A SPECIFIC is any number, percentage, count, year or date/);
+    expect(p).toMatch(/NOT specifics: vague quantifiers/);
+    expect(p).toMatch(/Threshold claims/);
+    expect(p).toMatch(/A contradiction that reaches the central assertion: "false"/);
+    expect(p).toMatch(/attribution to the named source is unchecked/);
+    expect(p).toMatch(/"1\.0 billion" vs "one billion"/);
+  });
+});
+
+describe('pipeline names in reader text (t/869, Design p/308#113, #115)', () => {
+  const finding = "Can't be verified. No source checked here reports the Fortune AIQ 50 female leadership statistics.";
+  const keep = 'A 2026 news article reports the 18 percent figure.';
+  afterEach(() => clearGlobalRecorder());
+
+  it("removes a point saying 'No web search was performed', with a WARN naming the field and the term", () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as unknown as FlightRecorder);
+    const raw = { verdict: 'unverifiable', explanation: 'x', finding, finding_points: ['No web search was performed to check the proprietary Fortune AIQ 50 list metrics.', keep] };
+    expect(validateFactCheckResult(raw).finding_points).toEqual([keep]);
+    const msgs = record.mock.calls.map(c => (c[0] as RecordInput).message ?? '');
+    expect(msgs.some(m => m.includes("finding_points[0] names the search method ('web search')") && m.includes('removed'))).toBe(true);
+  });
+
+  it('removes a web-search mention even when a search ran (names the source, never the method)', () => {
+    const r = parseFactCheckFinding({ finding, finding_points: ['Web search results include a 2026 article with the figure.', keep] }, 'unverifiable');
+    expect(r.value?.finding_points).toEqual([keep]);
+  });
+
+  it('drops a finding that mentions web search, with a WARN naming the term (card falls back to the explanation)', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as unknown as FlightRecorder);
+    const raw = { verdict: 'unverifiable', explanation: 'x', finding: "Can't be verified. No web search was performed for this figure.", finding_points: [keep] };
+    expect(validateFactCheckResult(raw).finding).toBeUndefined();
+    const msgs = record.mock.calls.map(c => (c[0] as RecordInput).message ?? '');
+    expect(msgs.some(m => m.includes("finding dropped (finding names the search method ('web search'))"))).toBe(true);
+  });
+
+  it.each([
+    ['Internal evidence shows only a repeating conflict note without external verification.', 'internal evidence'],
+    ['Conflict evidence confirms that women lead 18% of Fortune AIQ 50 companies compared to 11% of Fortune 500 companies in 2025.', 'conflict evidence'],
+  ])('removes a point naming an internal store: %s', (point, term) => {
+    const r = parseFactCheckFinding({ finding, finding_points: [point, keep] }, 'unverifiable');
+    expect(r.value?.finding_points).toEqual([keep]);
+    expect(r.removed?.[0].toLowerCase()).toContain(`names an internal store ('${term}')`);
+  });
+});
+
+describe('searched checks: name the source, never the method (t/869, Quality #5684)', () => {
+  it('the ran branch tells the model not to name the search', () => {
+    const ran = factCheckPrompt('c', 'ctx', 'n', 'x', undefined, true);
+    expect(ran).toContain('Name the source, never the method');
+    expect(ran).toContain('never as "web search results"');
+    expect(ran).toContain('never supply a publisher from memory');
+    expect(ran).toContain('To say nothing was found, write "No source checked here reports ..."');
+  });
+  it('the none-ran branch keeps its own rule', () => {
+    expect(factCheckPrompt('c', 'ctx', 'n', 'x', undefined, false)).toContain('Do not mention web search');
+  });
+});

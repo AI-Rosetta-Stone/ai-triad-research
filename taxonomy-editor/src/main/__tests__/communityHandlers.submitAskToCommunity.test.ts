@@ -28,6 +28,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { ipcMain } from 'electron';
 import { registerCommunityHandlers } from '../ipc/communityHandlers.js';
 import type { InquiryResult } from '../../../../lib/inquiry/index.js';
+import { makeDriftedResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
 
 type Handler = (...args: unknown[]) => unknown;
 function handlers(): Record<string, Handler> {
@@ -112,5 +113,25 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
     const h = handlers();
     await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'note')).rejects.toThrow('ECONNREFUSED');
+  });
+
+  // t/735 (t/285 gated keys): the stored result carries questionDrift.warning and per-camp
+  // answeredLiteralQuestion/answerNote; the posted body must carry none of them.
+  it('posts none of the t/285 gated keys even when the stored result has them', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'x', link: 'https://x' }) });
+    const h = handlers();
+    const drifted = makeDriftedResult() as unknown as InquiryResult;
+    expect(JSON.stringify(drifted)).toContain('answerNote'); // the fixture does carry them
+    await h['submit-ask-to-community'](null, BASE_URL, drifted, 'note');
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string);
+    expect(body.result.questionDrift ?? {}).not.toHaveProperty('warning');
+    expect(body.result.campVerdicts.length).toBeGreaterThan(0);
+    for (const v of body.result.campVerdicts) {
+      expect(v).not.toHaveProperty('answeredLiteralQuestion');
+      expect(v).not.toHaveProperty('answerNote');
+    }
+    expect(init.body as string).not.toMatch(/"warning"|answeredLiteralQuestion|answerNote/);
   });
 });
