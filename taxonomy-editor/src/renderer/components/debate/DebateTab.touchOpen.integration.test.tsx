@@ -102,7 +102,7 @@ describe.each([
     sessionStorage.clear();
     window.history.replaceState(null, '', '/debate');
     useTaxonomyStore.setState({ activeTab: 'debate', toolbarPanel: null } as never);
-    useDebateStore.setState({ activeDebateId: null, activeDebate: null, activeCommunityDebate: null, sessions: [], sessionsLoading: false, loadSessions: vi.fn().mockResolvedValue(undefined) } as never);
+    useDebateStore.setState({ activeDebateId: null, activeDebate: null, activeCommunityDebate: null, debateGenerating: false, communityReadOnly: false, sessions: [], sessionsLoading: false, loadSessions: vi.fn().mockResolvedValue(undefined) } as never);
     useCommunityStore.setState({ debates: [COMMUNITY_DEBATE, OTHER_DEBATE], loading: false, fetchDebates: vi.fn().mockResolvedValue(undefined) } as never);
     unsubscribe = installNavSubscriber(
       { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore },
@@ -153,5 +153,48 @@ describe.each([
     else expect((container.querySelector('.debate-session-list') as HTMLElement).hidden).toBe(false);
     expect(screen.getByRole('tab', { name: /^Community/ })).toHaveAttribute('aria-selected', 'true');
     expect((screen.getByPlaceholderText(/^Search/) as HTMLInputElement).value).toBe('personhood');
+  });
+
+  // Quality #5673: nav.reset changes identity across the phone/tablet line; it must not re-run the
+  // close-signal effect and clear an open debate when a phone is rotated after a Back round trip.
+  it.runIf(bp === 'phone')('after a Back round trip, rotating to tablet with a debate open keeps it open', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DebateTab />);
+    await user.click(screen.getByRole('tab', { name: /^Community/ }));
+    await user.click(screen.getByText(OTHER_DEBATE.title));
+    await screen.findByTestId('debate-workspace');
+    await act(async () => { window.history.back(); });
+    await waitFor(() => expect(location.pathname).toBe('/debate'));
+    await waitFor(() => expect(screen.queryByTestId('debate-workspace')).not.toBeInTheDocument());
+    await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+    expect(await screen.findByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
+    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+
+    breakpoint.value = 'tablet'; // 390 -> 844
+    rerender(<DebateTab />);
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
+  });
+
+  // While the reader's own debate runs, a community debate isn't loaded in place; its "open in a new
+  // window now" button on a touch UA loads the popout as a full document, never by a hash write
+  // (a hash write fires popstate and the router closes the debate: the t/843 bug).
+  it('the busy-state "Open in a new window now" button never writes the hash', async () => {
+    useDebateStore.setState({ debateGenerating: true, communityReadOnly: false } as never);
+    const user = userEvent.setup();
+    render(<DebateTab />);
+    await user.click(screen.getByRole('tab', { name: /^Community/ }));
+    await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+    const button = await screen.findByRole('button', { name: 'Open in a new window now' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom: "Not implemented: navigation"
+    try {
+      await user.click(button);
+    } finally {
+      errorSpy.mockRestore();
+    }
+    expect(location.hash).toBe('');
+    expect(popstates).toEqual([]);
+    expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
   });
 });

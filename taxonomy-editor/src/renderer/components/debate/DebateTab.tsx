@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useState, useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { subscribeRunning, runningCountByTool } from '../../navigation/runningSignal';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -310,14 +310,17 @@ export function DebateTab() {
   // is the only thing that can reach this component's own local state in response.
   // t/843: the phone's own view stack goes back to the list too — otherwise Back left the stack on
   // 'detail'/'debate' with nothing selected, and the phone showed the empty pane over the list.
-  const resetPhoneNav = nav.reset;
+  // Read through a ref, never as a dep: nav.reset changes identity when the breakpoint crosses
+  // phone/tablet, and re-running this effect then would clear an open selection (Quality, #5673).
+  const navRef = useRef(nav);
+  navRef.current = nav;
   useEffect(() => {
     if (closeCommunityDebateSignal > 0) {
       setSelectedCommunityDebate(null);
       setLastOpenedVariant('my');
-      resetPhoneNav();
+      navRef.current.reset();
     }
-  }, [closeCommunityDebateSignal, resetPhoneNav]);
+  }, [closeCommunityDebateSignal]);
 
   // Condition 2 (t/2305): runExport accepts explicit `session` so table rows can pass
   // their own data directly — `activeDebate` from the store is not loaded on row click,
