@@ -117,6 +117,41 @@ export function classifyEjection({ jobs }) {
   return { infra, reason: infra ? 'every failed job is infra' : 'a real failure', detail };
 }
 
+/**
+ * t/905. #5619 (11-30) was added to the queue 22:12:50Z, got NO merge_group run on any workflow for its entry, and was removed 23:13:49Z
+ * (checks_timed_out, check_response_timeout_minutes 60) during the Actions token's quota outage. A missing run is not a failed check: the
+ * old path called it 'not infra: no failed job in the merge_group run'. Now it is `infra:no-checks-reported`, re-armed ONCE per head;
+ * a second such ejection on the same head is commented (and the owner pinged via the stuck-PR alert) instead of re-armed again.
+ */
+export const NOCHECKS_MARKER_RE = /<!-- infra-rearm-nochecks head=([0-9a-f]{40}) -->/g;
+export const NOCHECKS_CAP_RE = /<!-- infra-rearm-nochecks-cap head=([0-9a-f]{40}) -->/;
+
+/** PURE. The latest AddedToMergeQueueEvent at or before `at` (epoch ms), or null when the timeline doesn't show one. */
+export function addedBefore(pr, at) {
+  const adds = (pr.timelineItems?.nodes ?? []).filter((e) => e.__typename === 'AddedToMergeQueueEvent' && e.createdAt && Date.parse(e.createdAt) <= at);
+  return adds.length ? Math.max(...adds.map((e) => Date.parse(e.createdAt))) : null;
+}
+
+/**
+ * PURE. True only when we KNOW no merge_group run (any workflow, any status) was created for PR #n's entry between its add and its
+ * removal: the add time is known and the run list was read in full (not cut off by the page cap). Anything uncertain -> false, so the
+ * existing classification applies. `listedFrom` (epoch ms): where the run list starts; an add before it is uncertain too.
+ */
+export function noChecksReported({ runs, n, addedAt, at, runsComplete, listedFrom = null }) {
+  if (addedAt == null || !runsComplete || !Array.isArray(runs)) return false;
+  if (listedFrom != null && addedAt < listedFrom) return false; // the run list starts after the add: a run could exist unlisted
+  const re = new RegExp(`/pr-${n}-[0-9a-f]{40}$`);
+  return !runs.some((r) => re.test(String(r.head_branch)) && Date.parse(r.created_at) >= addedAt && Date.parse(r.created_at) <= at);
+}
+
+/** PURE. For a no-checks ejection on `head`: 'rearm' (first), 'escalate' (already re-armed once for no checks), 'skip' (already escalated). */
+export function noChecksAction(comments, head) {
+  const bodies = (comments ?? []).map((c) => String(c.body ?? ''));
+  if (bodies.some((b) => b.match(NOCHECKS_CAP_RE)?.[1] === head)) return 'skip';
+  if (bodies.some((b) => [...b.matchAll(NOCHECKS_MARKER_RE)].some((m) => m[1] === head))) return 'escalate';
+  return 'rearm';
+}
+
 /** PURE. Re-arms already made for `headSha`, from the PR's comment markers. */
 export function rearmCount(comments, headSha) {
   let n = 0;
@@ -224,7 +259,7 @@ const ghJson = (p) => JSON.parse(gh(['api', p]));
 
 function openPrs(repo, replay = false) {
   const [owner, name] = repo.split('/');
-  const q = `query($o:String!,$n:String!){repository(owner:$o,name:$n){pullRequests(states:${replay ? "[OPEN,MERGED,CLOSED]" : "OPEN"},first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number isDraft headRefOid isInMergeQueue autoMergeRequest{enabledAt} timelineItems(last:10,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT,ADDED_TO_MERGE_QUEUE_EVENT]){nodes{__typename ... on RemovedFromMergeQueueEvent{createdAt reason}}} comments(last:100){nodes{body}}}}}}`;
+  const q = `query($o:String!,$n:String!){repository(owner:$o,name:$n){pullRequests(states:${replay ? "[OPEN,MERGED,CLOSED]" : "OPEN"},first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number isDraft headRefOid isInMergeQueue autoMergeRequest{enabledAt} timelineItems(last:10,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT,ADDED_TO_MERGE_QUEUE_EVENT]){nodes{__typename ... on RemovedFromMergeQueueEvent{createdAt reason} ... on AddedToMergeQueueEvent{createdAt}}} comments(last:100){nodes{body}}}}}}`;
   return JSON.parse(gh(['api', 'graphql', '-f', `query=${q}`, '-f', `o=${owner}`, '-f', `n=${name}`])).data.repository.pullRequests.nodes;
 }
 
@@ -249,11 +284,12 @@ async function main() {
 
   const oldest = new Date(Math.min(...candidates.map((c) => c.ej.at)) - 6 * 3600 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
   const runs = [];
+  let runsComplete = false; // t/905: false when the page cap cut the list off, so a missing run proves nothing
   try {
     for (let page = 1; page <= 5; page++) {
       const b = ghJson(`repos/${repo}/actions/runs?event=merge_group&created=>=${oldest}&per_page=100&page=${page}`);
       runs.push(...b.workflow_runs);
-      if (b.workflow_runs.length < 100) break;
+      if (b.workflow_runs.length < 100) { runsComplete = true; break; }
     }
   } catch (e) {
     if (!isRateLimitError(e)) throw e;
@@ -272,6 +308,29 @@ async function main() {
       console.log(`CAP #${n} @ ${head.slice(0, 9)}: already re-armed ${MAX_PER_HEAD}x at this head and ejected again`);
       if (!dryRun) gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
         `<!-- infra-rearm-cap head=${head} -->\n**Not re-armed again (t/387):** this head was already re-armed ${MAX_PER_HEAD}x after infra ejections and was ejected again. It may not be infra after all: check the run ${run?.html_url ?? ''}, then re-arm by hand with \`node operations/devops/enqueue-pr.mjs ${repo} ${n}\`.`);
+      continue;
+    }
+    // t/905: no merge_group run at all for this entry (checks never reported, e.g. #5619's 60-min checks_timed_out) is infra, not a red check.
+    if (noChecksReported({ runs, n, addedAt: addedBefore(pr, ej.at), at: ej.at, runsComplete, listedFrom: Date.parse(oldest) })) {
+      const act = noChecksAction(pr.comments?.nodes, head);
+      const nlabel = `#${n} @ ${head.slice(0, 9)} (removed ${new Date(ej.at).toISOString()}, ${ej.reason}; no merge_group run since it was added)`;
+      if (act === 'skip') { console.log(`SETTLED ${nlabel}: no-checks escalation already posted for this head`); continue; }
+      if (act === 'escalate') {
+        console.log(`::warning::infra-rearm: ${nlabel}: infra:no-checks-reported a second time at this head; not re-armed again, owner notified by comment.`);
+        if (!dryRun) gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
+          `<!-- infra-rearm-nochecks-cap head=${head} -->\n**Not re-armed again (t/905):** this head was ejected twice with no merge-group checks reported (infra:no-checks-reported); it was already re-armed once for that. Check why no merge_group run starts for it (Actions quota, queue grouping, a required check that never reports), then re-arm by hand with \`node operations/devops/enqueue-pr.mjs ${repo} ${n}\`.`);
+        continue;
+      }
+      const prior = rearmCount(pr.comments?.nodes, head);
+      if (dryRun) { console.log(`WOULD RE-ARM ${nlabel}: infra:no-checks-reported`); continue; }
+      try {
+        const out = execFileSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'enqueue-pr.mjs'), repo, String(n)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        console.log(`RE-ARMED ${nlabel}: infra:no-checks-reported: ${out.trim().split('\n').at(-1)}`);
+        gh(['pr', 'comment', String(n), '--repo', repo, '--body-file', '-'],
+          `<!-- infra-rearm head=${head} n=${prior + 1} -->\n<!-- infra-rearm-nochecks head=${head} -->\n**Re-armed after an infra ejection (t/905), infra:no-checks-reported:** no merge-group run started for this queue entry before it was removed (${ej.reason}). Re-armed once for this at this head; a second such ejection is not re-armed.`);
+      } catch (e) {
+        console.log(`::warning::infra-rearm: enqueue-pr refused or failed for ${nlabel}: ${String(e.stdout ?? '').trim().split('\n').slice(-2).join(' ') || e.message}`);
+      }
       continue;
     }
     const ev = evaluateEjection({
