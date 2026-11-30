@@ -177,7 +177,7 @@ test('t/702: every never-gating job ci-gate lists skips on merge_group by the ex
 test('t/702 arms: a missing term, a missing job, a job in needs, an unlisted excluder and a lost list are each reported', () => {
   const term = "github.event_name != 'merge_group' && ";
   // Arm 1b: the term removed from a single-line if.
-  const oneLine = "    if: always() && !cancelled() && github.event_name != 'merge_group' && needs.changes.result != 'failure' && needs.changes.result != 'cancelled'";
+  const oneLine = "    if: always() && !cancelled() && github.event_name != 'merge_group' && needs.changes.result != 'cancelled' && (needs.changes.result != 'success' || needs.changes.outputs.action-pins == 'true')";
   const apr = CI.indexOf('\n  action-pin-resolution:\n');
   const at = CI.indexOf(oneLine, apr);
   assert.ok(apr >= 0 && at > apr, 'fixture: action-pin-resolution\'s single-line if was not found');

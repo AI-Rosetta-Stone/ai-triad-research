@@ -184,6 +184,12 @@ export function repeatComment({ details }, ctx) {
   return [`Hit the budget again in ${trigger(ctx)}:`, '', ...details.map(d => `- ${d}`)].join('\n')
 }
 
+/** t/892: two report bodies are the same when they differ only in the `Updated <date>.` stamp. */
+export function sameReport(a, b) {
+  const norm = s => String(s ?? '').replace(/Updated \d{4}-\d{2}-\d{2}\./, 'Updated <date>.').replace(/\r\n/g, '\n').trim()
+  return norm(a) === norm(b)
+}
+
 export function reportBody(rows, { top, refactorIssues, date }) {
   const issueFor = new Map(refactorIssues.map(i => [pathFromTitle(i.title), i.number]))
   const byArea = new Map()
@@ -248,10 +254,10 @@ export function makeGh(dryRun, run = ghCli) {
     return write()
   }
   return {
-    /** Open issues with the label, newest first (the issues endpoint also returns PRs; they are dropped). */
-    list(label) {
+    /** Open issues with the label, newest first (the issues endpoint also returns PRs; they are dropped). `withBody` adds each body (already in the same response, no extra call). */
+    list(label, withBody = false) {
       try {
-        return readLines('issues', ['state=open', `labels=${label}`, 'per_page=100'], '.[] | select(.pull_request == null) | {number, title} | @json')
+        return readLines('issues', ['state=open', `labels=${label}`, 'per_page=100'], `.[] | select(.pull_request == null) | {number, title${withBody ? ', body' : ''}} | @json`)
       } catch (err) {
         if (!dryRun) throw err
         console.warn(`WARN complexity-tickets: gh issue list failed in dry-run, treating as no open issues: ${err.message}`)
@@ -277,6 +283,8 @@ export function makeGh(dryRun, run = ghCli) {
       send('POST', `issues/${n}/comments`, { body: text })
       send('PATCH', `issues/${n}`, { state: 'closed', state_reason: 'completed' })
     },
+    /** t/892: the files a PR changes (one call per 100 files), so a PR run touches only the issues of its own files. */
+    prFiles: n => readLines(`pulls/${n}/files`, ['per_page=100'], '.[] | .filename | @json'),
     /** Issue body + all comment bodies, for "already recorded?" checks. */
     texts(n) {
       try {
@@ -291,14 +299,35 @@ export function makeGh(dryRun, run = ghCli) {
   }
 }
 
+/**
+ * t/892: on a PR run, keep only the violations in files the PR changed. The reports can list every over-budget file
+ * the job saw, and each one cost ~2 issue reads (body + comments) per run: median 458 GITHUB_TOKEN calls a run, 16 runs
+ * in one hour (t/788#12). Push to main, the nightly schedule and dispatch carry no PR number and still file for every
+ * violation (the full sync). If the PR's file list cannot be read, fall back to the full set with a WARN.
+ */
+export function scopeToPr(files, gh, ctx) {
+  if (!ctx.pr) return files
+  let changed
+  try { changed = new Set(gh.prFiles(ctx.pr)) }
+  catch (err) {
+    console.warn(`WARN complexity-tickets: could not read the changed files of PR #${ctx.pr}; filing for every reported violation instead: ${err.message}`)
+    return files
+  }
+  const kept = files.filter(f => changed.has(f.path))
+  console.log(`PR #${ctx.pr}: ${kept.length} of ${files.length} reported file(s) are in the PR's changed files; the rest are left to the push and nightly sync.`)
+  return kept
+}
+
 export function fileViolations({ dir, repoRoot, dryRun, run }) {
-  const files = groupByPath(readReports(dir, repoRoot))
-  if (files.length === 0) { console.log('No complexity-budget violations reported; nothing to file.'); return }
+  const all = groupByPath(readReports(dir, repoRoot))
+  if (all.length === 0) { console.log('No complexity-budget violations reported; nothing to file.'); return }
   const gh = makeGh(dryRun, run)
+  const ctx = context()
+  const files = scopeToPr(all, gh, ctx)
+  if (files.length === 0) { console.log('No violation is in a file this PR changed; no issue calls made.'); return }
   gh.ensureLabel(REFACTOR_LABEL, 'D93F0B', 'File is over its complexity budget; refactor it below baseline')
   const open = new Map(gh.list(REFACTOR_LABEL).map(i => [i.title, i.number]))
   const baseline = new Map(loadOffenders(repoRoot).map(r => [r.path, r]))
-  const ctx = context()
   for (const f of files) {
     const title = issueTitle(f.path)
     const existing = open.get(title)
@@ -334,8 +363,10 @@ export function report({ repoRoot, top, dryRun, run }) {
   const stillOpen = refactorIssues.filter(i => offenderPaths.has(pathFromTitle(i.title)))
 
   const body = reportBody(rows, { top, refactorIssues: stillOpen, date: new Date().toISOString().slice(0, 10) })
-  const [existing] = gh.list(REPORT_LABEL)
-  if (existing) { gh.edit(existing.number, body); console.log(`Report: updated #${existing.number}`) }
+  const [existing] = gh.list(REPORT_LABEL, true)
+  // t/892: skip the PATCH when nothing but the date line changed
+  if (existing && sameReport(existing.body, body)) console.log(`Report: #${existing.number} already current; not rewriting`)
+  else if (existing) { gh.edit(existing.number, body); console.log(`Report: updated #${existing.number}`) }
   else { console.log(`Report: opened ${gh.create(REPORT_TITLE, REPORT_LABEL, body) || '(dry-run)'}`) }
 }
 
