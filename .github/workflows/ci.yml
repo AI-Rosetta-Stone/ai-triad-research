@@ -1820,8 +1820,9 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          # t/885: Verify-Config.ps1 builds its Pester configuration without importing a version, so autoload would take the highest installed. Import the
-          # pinned one first in this same session; the script then runs on it. (The script's own exit code is still the step's.)
+          # t/885, t/894: since #5683 Verify-Config.ps1 imports the ci.yml Pester pin itself, so this import is belt-and-braces: a second guard if the
+          # script's own import is ever removed (autoload would then take the HIGHEST installed Pester, and 6.x fails every test, t/859), and it keeps the pin
+          # in force for any other Pester use in this step. (The script's own exit code is still the step's.)
           Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
           ./scripts/Verify-Config.ps1
 
