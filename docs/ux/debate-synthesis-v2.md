@@ -209,3 +209,28 @@ Each crux row gets an expandable **Details** that shows how positions would move
 - The expansion state is per crux, in memory only, and reset by **Show fewer**. A find match inside a collapsed Details opens it, like the other expanders (§12).
 - **Export:** the Markdown brief prints the same two lines under each crux (Debate Engine, with the builder change).
 - **Acceptance:** a crux with both fields shows Details and the two lines in order; with one field shows one line; with neither shows no Details button; keyboard: Enter or Space toggles, `aria-expanded` is correct; no raw tags; export prints the lines.
+
+### 13.8 Camp names are always in the camp's colour (human request, 2026-11-30)
+
+Wherever the panel names a camp, the name is in that camp's colour. On prod today 13 of 32 camp-name mentions in one real synthesis are plain text: the Why line ("the Skeptic's argument was more specific"), the Read both sides stance text, the Bottom line paragraph, the Decisive crux, a Next-moves body, the legend's names, and (once t/829 shows) the crux's **If yes / If no** lines.
+
+**Rule.**
+- **One helper for all free text in the panel** (the `Hl` text helper that every panel string already goes through, so find highlighting keeps working): wrap each camp name in `<span class="pov-name pov-acc|pov-saf|pov-skp">`. These classes and their colours already exist (`utils/colorizePov.css`: `--color-acc`, `--color-saf`, `--color-skp`, weight 500). **No new tokens.**
+- **Matching:** whole words only, case-insensitive, with the original casing kept: Accelerationist, Safetyist, Skeptic, plus their plurals and possessives (`Skeptic's`, `skeptics`, `Accelerationists`). **Not** `Skeptical`, `skepticism` or other words that merely start with a camp name. (The shared transcript plugin `remarkColorizePov` has no word boundary and colours the 'Skeptic' in 'Skeptical'; the panel helper must not copy that, and the shared plugin should be fixed separately.)
+- **Everywhere:** the Bottom line paragraph and Decisive crux, Next-moves context and body, Common ground items, dispute questions, the Why line, Read both sides stances, cruxes and their If yes / If no lines, Strongest arguments text and the empty-camp line ('No argument from <Camp> …'), Open questions, the legend's camp names, and the strip's tooltip text where it passes the contrast check below.
+- **Not in the Markdown export** (plain text there), and **not** in `aria-label`s.
+- **Colour is never the only signal:** the name is still text.
+- **Find** highlights inside the span (the existing highlight wraps the match; the camp colour stays under it).
+
+**Where it must not be used: chips and buttons on the third surface.** Contrast of the camp colours, measured live on prod on the panel's three surfaces (page, card, tinted chip/button):
+
+| Theme | Page surface (acc / saf / skp) | Card surface (acc / saf / skp) | Tinted surface (acc / saf / skp) |
+|---|---|---|---|
+| light | 5.08 / 6.28 / 5.98 | 4.85 / 6.00 / 5.72 | 4.47 / 5.54 / 5.27 |
+| harvard | 5.33 / 7.06 / 6.75 | 4.97 / 6.58 / 6.29 | **4.30** / 5.69 / 5.45 |
+| dark | 7.42 / 6.83 / 7.26 | 6.14 / 5.65 / 6.01 | 5.18 / 4.77 / 5.07 |
+| bkc | 5.21 / 5.23 / 5.97 | 5.04 / 5.06 / 5.77 | **4.08** / **4.10** / 4.68 |
+
+All camp names in free text sit on the page or card surface, and every value there is at least 4.85:1. On the tinted surface (chips, buttons) Accelerationist in light, harvard and bkc and Safetyist in bkc fall below 4.5, so **camp-coloured text is not used inside a tinted chip or button**; those keep the neutral text colour.
+
+**Acceptance.** (1) Every camp name in the panel's free text is in the right colour: scan the rendered panel for camp names and assert each one's computed colour is its camp token (the same scan I ran on prod: 13 wrong of 32 today, 0 expected). (2) 'Skeptical' and 'skepticism' stay plain. (3) Find still highlights a camp name. (4) Unit test for the helper: plural, possessive, lower case, a name inside a longer word, two names in one sentence. (5) Contrast measured live in all four themes. (6) Shots (harvard and dark, 1280): the Bottom line, a dispute with Read both sides open, and a crux with Details open.
