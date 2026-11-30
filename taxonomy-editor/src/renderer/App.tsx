@@ -51,6 +51,7 @@ import { EmbeddingsStaleBanner } from './components/shared/EmbeddingsStaleBanner
 import { OrphanedTagsBanner } from './components/shared/OrphanedTagsBanner';
 import { RetiredModelBanner } from './components/shared/RetiredModelBanner';
 import { FreeTierDisclosure } from './components/shared/FreeTierDisclosure';
+import { skipForAnonymous } from './utils/anonRouteGate';
 import { pullDataTracked } from './utils/syncApi';
 import { useFeatureFlagStore, useFlag } from './hooks/useFeatureFlags';
 import { useTheoryLinkHotkey } from './hooks/useTheoryLinkHotkey';
@@ -406,7 +407,8 @@ function MainApp() {
     // Check if data is available before loading
     void Promise.all([
       api.isDataAvailable(),
-      api.getDataRoot().catch((err) => {
+      // t/678: /api/data/root is denied to anonymous visitors; the path is only shown to signed-in users.
+      skipForAnonymous('/api/data/root', 'app').then(skip => (skip ? '' : api.getDataRoot())).catch((err) => {
         getGlobalRecorder()?.record({ type: 'system.error', component: 'app', level: 'warn', message: 'getDataRoot failed (expected for non-admin users)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
         return '';
       }),

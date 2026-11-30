@@ -14,6 +14,7 @@
  * (POV-camp disagreements) — this is git edit/merge conflict detection.
  */
 
+import { skipForAnonymous } from '../../../utils/anonRouteGate';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../../../bridge/web-bridge';
 
@@ -63,6 +64,8 @@ export async function getNodeConflicts(): Promise<NodeConflictsResponse> {
   if (import.meta.env.VITE_TARGET !== 'web' && !import.meta.env.DEV) {
     return DISABLED_NODE_CONFLICTS;
   }
+  // t/678: denied to anonymous visitors; 'disabled' also stops useNodeConflicts' poll.
+  if (await skipForAnonymous('/api/sync/node-conflicts', 'node-conflicts-api')) return DISABLED_NODE_CONFLICTS;
   try {
     return await bridgeGet<NodeConflictsResponse>('/api/sync/node-conflicts');
   } catch (err) {
