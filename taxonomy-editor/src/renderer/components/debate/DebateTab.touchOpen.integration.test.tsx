@@ -1,0 +1,157 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/843 (PI, prod 872cf8edb): on the phone and the iPad Air, tapping a debate in the list did not
+// show it. Cause: CommunityDebateDetail's mobile auto-navigation set `location.hash`, a fragment
+// navigation fires popstate, WebHistory restored /debate from it, and DEBATE_ROUTE's
+// closeCommunityDebateSignal cleared the selection — the phone fell to the empty pane, the tablet
+// back to the list. Mocked-store tests could not see it, so this runs the REAL DebateTab,
+// LibraryListPage, debate/community/taxonomy stores, WebHistory (window.history + popstate),
+// installNavSubscriber and the real routes, and taps a row at phone and tablet widths with a
+// touch user agent. Design's spec (t/843#2): a stack below ~1024 px, a real route push on every
+// width, no empty state, Back returns to the list with its tab and search.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, waitFor, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+Object.defineProperty(window, 'matchMedia', {
+  writable: true,
+  value: vi.fn().mockImplementation((query: string) => ({
+    matches: false, media: query, onchange: null,
+    addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+  })),
+});
+
+// The real debate store loads the vocabulary through the Electron bridge in jsdom; every IPC call
+// resolves empty here.
+(window as unknown as { electronAPI: unknown }).electronAPI = new Proxy({}, { get: () => async () => null });
+
+const breakpoint = vi.hoisted(() => ({ value: 'phone' as 'phone' | 'tablet' }));
+vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => breakpoint.value }));
+vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: true }), useUserProfile: () => null }));
+vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => false }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
+
+const COMMUNITY_DEBATE = {
+  id: 'cd-843', title: 'Legal personhood for fiduciary duty', created_at: '2026-11-23', updated_at: '2026-11-23',
+  community_metadata: { submitted_by_display: 'Contributor-017abd68', submitted_at: '2026-11-23', approved_at: '2026-11-23', original_id: 'o-1' },
+};
+const OTHER_DEBATE = { ...COMMUNITY_DEBATE, id: 'cd-other', title: 'Records retention' };
+
+vi.mock('@bridge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@bridge')>();
+  return {
+    ...actual,
+    isElectronMode: () => false,
+    api: {
+      ...actual.api,
+      getDebateQuotaStatus: vi.fn(),
+      openDebateWindow: vi.fn(),
+      listDebateSessions: vi.fn().mockResolvedValue([]),
+      loadCommunityDebateSession: vi.fn().mockImplementation(async (id: string) => ({
+        id, title: id === COMMUNITY_DEBATE.id ? COMMUNITY_DEBATE.title : OTHER_DEBATE.title,
+        created_at: '2026-11-23', updated_at: '2026-11-23', phase: 'closed', topic: { original: 't', refined: null, final: 't' },
+        source_type: 'topic', source_ref: '', source_content: '', active_povers: ['prometheus', 'sentinel', 'cassandra'],
+        user_is_pover: false, transcript: [], context_summaries: [],
+      })),
+    },
+  };
+});
+
+// The workspace is heavy and not under test; it shows which debate the store has open.
+vi.mock('../debate-workspace', async () => {
+  const { useDebateStore } = await import('../../hooks/useDebateStore');
+  return {
+    DebateWorkspace: () => {
+      const title = useDebateStore(s => s.activeDebate?.title);
+      return <div data-testid="debate-workspace">{title}</div>;
+    },
+  };
+});
+vi.mock('./NewDebateDialog', async (importOriginal) => ({ ...(await importOriginal<typeof import('./NewDebateDialog')>()), NewDebateDialog: () => null }));
+vi.mock('../shared/TheoryLink', () => ({ TheoryLink: () => null }));
+
+import { DebateTab } from './DebateTab';
+import { WebHistory } from '../../navigation/navHistory';
+import { installNavSubscriber } from '../../navigation/subscriber';
+import { restorePath } from '../../navigation/restore';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useDebateStore } from '../../hooks/useDebateStore';
+import { useCommunityStore } from '../../hooks/useCommunityStore';
+import { useChatStore } from '../../hooks/useChatStore';
+import { useOpEdStore } from '../../hooks/useOpEdStore';
+import { useInquiryStore } from '../../hooks/useInquiryStore';
+
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const EMPTY_STATE = /Select a debate from the list or create a new one/;
+
+describe.each([
+  { name: 'phone (390 px, iPhone)', bp: 'phone' as const, ua: IPHONE_UA },
+  { name: 'tablet (820 px, iPad Air)', bp: 'tablet' as const, ua: IPAD_UA },
+])('DebateTab — tapping a Community debate on $name (t/843)', ({ bp, ua }) => {
+  const originalUA = navigator.userAgent;
+  let unsubscribe: () => void;
+  let popstates: string[];
+  const onPop = () => popstates.push(location.pathname + location.search + location.hash);
+
+  beforeEach(() => {
+    breakpoint.value = bp;
+    Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/debate');
+    useTaxonomyStore.setState({ activeTab: 'debate', toolbarPanel: null } as never);
+    useDebateStore.setState({ activeDebateId: null, activeDebate: null, activeCommunityDebate: null, sessions: [], sessionsLoading: false, loadSessions: vi.fn().mockResolvedValue(undefined) } as never);
+    useCommunityStore.setState({ debates: [COMMUNITY_DEBATE, OTHER_DEBATE], loading: false, fetchDebates: vi.fn().mockResolvedValue(undefined) } as never);
+    unsubscribe = installNavSubscriber(
+      { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore },
+      new WebHistory(),
+      restorePath,
+    );
+    popstates = [];
+    window.addEventListener('popstate', onPop);
+  });
+
+  afterEach(() => {
+    window.removeEventListener('popstate', onPop);
+    unsubscribe();
+    cleanup();
+    Object.defineProperty(navigator, 'userAgent', { value: originalUA, configurable: true });
+  });
+
+  it('shows the tapped debate, pushes its route, and Back returns to the list with tab and search kept', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<DebateTab />);
+
+    await user.click(screen.getByRole('tab', { name: /^Community/ }));
+    const search = screen.getByPlaceholderText(/^Search/) as HTMLInputElement;
+    await user.type(search, 'personhood');
+    // Phone renders list items, tablet the table (one layout in the DOM at a time, t/4571).
+    await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+
+    // The tapped debate renders, full width, with no empty pane and no stray popstate.
+    expect(await screen.findByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
+    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_STATE)).not.toBeInTheDocument();
+    expect(popstates).toEqual([]);
+    // A real route, pushed (not replaced): Back has somewhere to go.
+    expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
+    expect(location.hash).toBe('');
+    // Stack: the list is not visible beside the debate.
+    const list = container.querySelector('.debate-session-list') as HTMLElement;
+    if (bp === 'phone') expect(container.querySelector('.two-column')).toHaveClass('has-selection');
+    else expect(list.hidden).toBe(true);
+
+    // Back.
+    await act(async () => { window.history.back(); });
+    await waitFor(() => expect(location.pathname + location.search).toBe('/debate'));
+    await waitFor(() => expect(screen.queryByTestId('debate-workspace')).not.toBeInTheDocument());
+    // The phone's detail pane stays in the DOM, hidden by CSS unless .has-selection; the tablet
+    // has no second pane at all.
+    if (bp === 'phone') expect(container.querySelector('.two-column')).not.toHaveClass('has-selection');
+    else expect((container.querySelector('.debate-session-list') as HTMLElement).hidden).toBe(false);
+    expect(screen.getByRole('tab', { name: /^Community/ })).toHaveAttribute('aria-selected', 'true');
+    expect((screen.getByPlaceholderText(/^Search/) as HTMLInputElement).value).toBe('personhood');
+  });
+});
