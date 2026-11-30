@@ -451,8 +451,33 @@ export function limiterKeyForIp(raw: string): string {
       return `${g.slice(0, 4).map(x => x.toString(16)).join(':')}::/64`;
     }
   }
-  warnClientIpOnce('client address is not an IP; keying on the shared unparseable bucket', {});
+  noteUnparseableClientIp();
   return UNPARSEABLE_IP_KEY;
+}
+
+// t/866 (SO p/252#110): every client whose address doesn't parse shares ONE limiter bucket, so a proxy header
+// shape we reject would 429 them all together. Count it (on /health) and WARN at most once a minute with the
+// count since the last WARN, so the onset is visible. Counts only; the value is never logged.
+const UNPARSEABLE_WARN_INTERVAL_MS = 60_000;
+let unparseableTotal = 0;
+let unparseableSinceWarn = 0;
+let unparseableLastWarnAt = 0;
+function noteUnparseableClientIp(now = Date.now()): void {
+  unparseableTotal++;
+  unparseableSinceWarn++;
+  if (unparseableLastWarnAt !== 0 && now - unparseableLastWarnAt < UNPARSEABLE_WARN_INTERVAL_MS) return;
+  log.security.warn({ component: 'client-ip', reason: 'unparseable_client_ip', count: unparseableSinceWarn, total: unparseableTotal },
+    'client address is not an IP; keying on the shared ip-unparseable limiter bucket (t/841, t/866)');
+  unparseableSinceWarn = 0;
+  unparseableLastWarnAt = now;
+}
+
+/** t/866: how many requests keyed on the shared ip-unparseable bucket since this process started (for /health). */
+export function unparseableClientIpCount(): number { return unparseableTotal; }
+
+/** Test seam (t/866): reset the counter and its WARN window. */
+export function _resetUnparseableClientIpForTest(): void {
+  unparseableTotal = 0; unparseableSinceWarn = 0; unparseableLastWarnAt = 0;
 }
 
 /** `limiterKeyForIp(getClientIp(req))`: the client part of every per-IP limiter key. */

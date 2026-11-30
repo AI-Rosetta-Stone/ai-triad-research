@@ -15,9 +15,9 @@ vi.mock('../logger.js', async (importOriginal) => {
   return { ...orig, log: { ...orig.log, security: { ...orig.log.security, warn: warnMock } } };
 });
 
-import { limiterKeyForIp, limiterKeyIp, UNPARSEABLE_IP_KEY, _resetClientIpWarningsForTest } from '../httpKit.js';
+import { limiterKeyForIp, limiterKeyIp, UNPARSEABLE_IP_KEY, _resetClientIpWarningsForTest, unparseableClientIpCount, _resetUnparseableClientIpForTest } from '../httpKit.js';
 
-beforeEach(() => { warnMock.mockClear(); _resetClientIpWarningsForTest(); });
+beforeEach(() => { warnMock.mockClear(); _resetClientIpWarningsForTest(); _resetUnparseableClientIpForTest(); vi.useRealTimers(); });
 
 describe('t/841: limiterKeyForIp', () => {
   it('keeps an IPv4 address unchanged', () => {
@@ -77,5 +77,26 @@ describe('t/841: limiterKeyIp(req) reads the same client address getClientIp doe
   it('a direct public IPv6 peer is masked; a direct IPv4-mapped peer keys as IPv4', () => {
     expect(limiterKeyIp(req('2001:db8:a:b::77'))).toBe('2001:db8:a:b::/64');
     expect(limiterKeyIp(req('::ffff:203.0.113.9'))).toBe('203.0.113.9');
+  });
+});
+
+describe('t/866: the shared ip-unparseable bucket is counted and its WARN repeats with a count', () => {
+  it('counts every unparseable address (valid ones are not counted)', () => {
+    limiterKeyForIp('198.51.100.1');
+    limiterKeyForIp('nope'); limiterKeyForIp('also nope'); limiterKeyForIp('');
+    expect(unparseableClientIpCount()).toBe(3);
+  });
+
+  it('WARNs at most once a minute, each WARN carrying the count since the last one, never the value', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    limiterKeyForIp('bad-1');
+    for (let i = 0; i < 4; i++) limiterKeyForIp('bad-x');
+    expect(warnMock).toHaveBeenCalledTimes(1);
+    expect(warnMock.mock.calls[0][0]).toMatchObject({ reason: 'unparseable_client_ip', count: 1, total: 1 });
+    vi.setSystemTime(1_000_000 + 60_000);
+    limiterKeyForIp('bad-2');
+    expect(warnMock).toHaveBeenCalledTimes(2);
+    expect(warnMock.mock.calls[1][0]).toMatchObject({ count: 5, total: 6 });
+    expect(JSON.stringify(warnMock.mock.calls)).not.toMatch(/bad-/);
   });
 });
