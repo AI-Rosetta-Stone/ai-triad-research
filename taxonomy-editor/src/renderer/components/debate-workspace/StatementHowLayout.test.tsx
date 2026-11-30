@@ -192,8 +192,8 @@ describe('planned moves show their detail (t/469 amendment)', () => {
 
 describe('claim labels and attacker speaker (t/469 amendment)', () => {
   it('labels claims by node id and shows the attacker POV speaker only when it is a POV speaker', () => {
-    expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' })).toBe('AN-34 ATTACKED by Safetyist AN-42');
-    expect(pairLabel('AN-34', { id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('AN-34 SUPPORTED by Skeptic AN-39');
+    expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' })).toBe('AN-34 ATTACKED by Safetyist SAF-AN-42');
+    expect(pairLabel('AN-34', { id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('AN-34 SUPPORTED by Skeptic SKP-AN-39');
     expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks' })).toBe('AN-34 ATTACKED by AN-42');
   });
 });

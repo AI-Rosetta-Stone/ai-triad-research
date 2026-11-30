@@ -4,6 +4,7 @@
 
 import { lazy, Suspense, useState } from 'react';
 import { collapseItems, type StatementHowClaim, type StatementHowItem } from './statementHow';
+import { anLabel } from './anLabel';
 // Loaded on first open, so this module does not evaluate the taxonomy-store chain on render.
 const TaxNodeDetail = lazy(() => import('../shared/TaxNodeDetail').then(m => ({ default: m.TaxNodeDetail })));
 
@@ -18,7 +19,7 @@ const POV_LABEL: Record<NonNullable<StatementHowItem['speaker']>, string> = {
 /** "AN-34 ATTACKED by Safetyist AN-42", or "AN-34 ATTACKED by AN-42" when the attacker is not a POV speaker. */
 export function pairLabel(claimId: string, item: StatementHowItem): string {
   const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
-  const by = item.speaker ? `${POV_LABEL[item.speaker]} ${item.id}` : item.id;
+  const by = item.speaker ? `${POV_LABEL[item.speaker]} ${anLabel(item.id, item.speaker)}` : item.id;
   return `${claimId} ${verb} by ${by}`;
 }
 
@@ -30,7 +31,7 @@ export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
   const items: StatementHowItem[] = [...claim.attacks, ...claim.supports];
   const { shown, hidden } = collapseItems(items, COLLAPSE_AT);
   const visible = expanded ? items : shown;
-  const claimId = claim.node.id;
+  const claimId = anLabel(claim.node.id, claim.node.speaker);
   const anchor = (claim.node.taxonomy_refs ?? [])[0] as string | undefined;
   return (
     <li className="claim-map-row">

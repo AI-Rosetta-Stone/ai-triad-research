@@ -48,6 +48,7 @@ import {
 import { StatementSteelmans } from '../shared/Steelman';
 import { useDiagnoseEntry } from './useDiagnoseEntry';
 import { api } from '@bridge';
+import { anLabel } from './anLabel';
 import { ConcludingSections } from './SynthesisSections';
 
 /** Remark pipeline for debate transcript text: GFM + POV colorization + ID-token ref links (t/1776). */
@@ -378,7 +379,7 @@ function StatementCardHeader({
             id={statementId ? `stmt-${statementId}` : undefined}
             data-statement-id={statementId}
             data-an-id={anNodeId ?? undefined}
-            title={[statementId && `Statement ${statementId}`, anNodeId && `argument node ${anNodeId}`].filter(Boolean).join(' · ') || undefined}
+            title={[statementId && `Statement ${statementId}`, anNodeId && `argument node ${anLabel(anNodeId, entry.speaker)}`].filter(Boolean).join(' · ') || undefined}
           >
             <span aria-hidden="true">· </span>{kindLabel(entry.type)}
           </span>
