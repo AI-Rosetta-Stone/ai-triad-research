@@ -11,6 +11,7 @@
  * Scope grammar (compound parts joined by '+', ALL must match):
  *   global                 — everyone
  *   role:admin             — admin users (ADMIN_USERS)
+ *   role:anonymous         — anonymous visitors (t/677: their own audience; a user: scope never matches them)
  *   user:jpsnover,alice    — listed principals / storage ids
  *   env:web | env:electron — the running environment
  *   role:admin+env:web     — admin AND web
@@ -62,6 +63,9 @@ export interface FlagUserContext {
   storageUserId: string;
   principalName: string;
   isAdmin: boolean;
+  /** t/677 item 2: an anonymous visitor (signed anon session). Their principal is the shared '_local', so without this
+   *  a flag aimed at the local operator (user:_local) would resolve true for every anonymous visitor. */
+  isAnonymous: boolean;
   env: 'web' | 'electron';
 }
 
@@ -314,8 +318,10 @@ function matchScopePart(part: string, ctx: FlagUserContext): boolean {
   const value = i < 0 ? '' : part.slice(i + 1);
   switch (type) {
     case 'role':
+      if (value === 'anonymous') return ctx.isAnonymous;
       return value === 'admin' && ctx.isAdmin;
     case 'user':
+      if (ctx.isAnonymous) return false; // t/677 item 2: anonymous visitors are never a listed principal
       return value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
         .some(id => id === ctx.principalName.toLowerCase() || id === ctx.storageUserId.toLowerCase());
     case 'env':
@@ -342,6 +348,7 @@ function currentContext(): FlagUserContext {
     storageUserId: user?.storageUserId ?? '_local',
     principalName: user?.principalName ?? '',
     isAdmin: isAdmin(user?.storageUserId),
+    isAnonymous: user?.isAnonymous === true,
     env: currentEnv(),
   };
 }
