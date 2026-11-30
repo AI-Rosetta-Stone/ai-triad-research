@@ -175,3 +175,22 @@ describe('factCheckPrompt web-search line (t/763 ruling 3)', () => {
     expect(factCheckPrompt('c', 'ctx', 'n', 'x\n\n=== WEB SEARCH RESULTS ===\nr')).toContain('a web search ran for this check');
   });
 });
+
+describe('verdict rule for specifics (t/767, Comp-Linguist p/183#91)', () => {
+  const p = factCheckPrompt('c', 'ctx', 'n', 'x');
+  it('requires the specific itself to be confirmed for supported', () => {
+    expect(p).toContain('"supported" requires evidence that confirms THAT specific');
+  });
+  it('routes direction-only evidence to unverifiable and keeps the direction in finding_points', () => {
+    expect(p).toContain('or the evidence confirms only the general direction and nothing checks');
+    expect(p).toContain('When the direction is confirmed, say so in "finding_points"');
+  });
+  it('defines specifics, excludes vague quantifiers, and covers thresholds, contradiction, attribution and rewording', () => {
+    expect(p).toMatch(/A SPECIFIC is any number, percentage, count, year or date/);
+    expect(p).toMatch(/NOT specifics: vague quantifiers/);
+    expect(p).toMatch(/Threshold claims/);
+    expect(p).toMatch(/A contradiction that reaches the central assertion: "false"/);
+    expect(p).toMatch(/attribution to the named source is unchecked/);
+    expect(p).toMatch(/"1\.0 billion" vs "one billion"/);
+  });
+});

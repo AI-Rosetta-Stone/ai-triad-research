@@ -409,11 +409,19 @@ Evaluate whether this claim is factually accurate using ALL available evidence:
 4. Temporal accuracy: Is it current, or does it rely on outdated information?
 
 Rate the claim on the VERDICT axis — the polarity of the *core* claim. Pick exactly one:
-- "supported" — the core claim AND its material details are corroborated by the weight of evidence. Exact figures and immaterial rounding count as supported. Use this when nothing material is off.
+- "supported" — the core claim AND its material details are corroborated by the weight of evidence. Exact figures and immaterial rounding count as supported. Use this when nothing material is off. When the claim states a SPECIFIC (see below), "supported" requires evidence that confirms THAT specific; evidence that confirms only the general direction is not enough.
 - "partially_accurate" — the core claim's DIRECTION is corroborated, but the evidence identifies a SPECIFIC, MATERIAL discrepancy in a detail (e.g. "12 states" when the truth is 10). This is a *support* verdict with one named error. You MUST populate the "discrepancy" object below. Do NOT use this for a vague "roughly right" hunch with no nameable, sourced error — if nothing is off, use "supported"; if the substance itself is contested or unconfirmable, use "disputed"/"unverifiable".
 - "disputed" — a *contested* verdict: authoritative sources conflict on the claim's CENTRAL assertion and the evidence is mixed, not decisive. This is NOT for peripheral detail errors (those are "partially_accurate") — reserve it for genuine dispute about the substance.
 - "false" — the central assertion is DIRECTLY contradicted by authoritative sources: the direction is wrong, decisively (not merely a detail that is off).
-- "unverifiable" — the claim can be neither confirmed nor denied with available evidence (web search found nothing relevant). This is absence of evidence, not counter-evidence.
+- "unverifiable" — the claim can be neither confirmed nor denied with available evidence (web search found nothing relevant), or the evidence confirms only the general direction and nothing checks the claim's specific figure, date or named source. This is absence of evidence, not counter-evidence. When the direction is confirmed, say so in "finding_points" (e.g. "Growth in deployed agents is documented; the one-billion figure is unchecked.").
+
+SPECIFICS (for the rules above and below):
+- A SPECIFIC is any number, percentage, count, year or date, a quantifier with a definite numeric meaning ("doubled", "tripled", "half", "a majority"), or a source named as the one that said it (a firm such as IDC, a court, a statute, a study).
+- NOT specifics: vague quantifiers ("significantly", "many", "a lot", "rapidly", "growing"). A claim with no specific is judged on its direction alone and can be "supported".
+- Threshold claims ("exceed one billion", "more than half"): "supported" needs a source whose figure is on the claimed side of the threshold, not merely "large" or "growing".
+- A specific contradicted by a source while the direction holds: "partially_accurate" with a discrepancy. A contradiction that reaches the central assertion: "false".
+- Named source: if the figure is confirmed by a DIFFERENT source and the named source itself is not checked, "supported" is allowed only with a "limit" saying the attribution to the named source is unchecked. Use "partially_accurate" with dimension "attribution" only when a source shows the figure came from someone else.
+- The same figure in different words ("1.0 billion" vs "one billion", "50%" vs "half") counts as confirmed.
 
 When the verdict is "partially_accurate", emit a "discrepancy" object naming the error and sourcing the truth:
 - "dimension": one of "magnitude" (off-by-N count/percentage) | "temporal" (stale/wrong date) | "attribution" (right fact, wrong actor/source) | "scope" (over/under-generalized, e.g. "all" vs "some") | "existence" (phenomenon real, a specific instance wrong)
