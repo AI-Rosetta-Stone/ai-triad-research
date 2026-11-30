@@ -68,6 +68,42 @@ export const GUARD_APPROVED_SUMMARY = 'approved after the latest push';
 export const GUARD_NEVER_RAN = ['guard_missing', 'guard_skipped'];
 export const GUARD_NUDGE_MARKER = '<!-- t1-sweep-guard-rerun:';
 
+// t/907: enqueue-pr refusals only a person can clear. gate_files_no_override needs a TL/Security
+// `--gate-change-review <id>`; no_auto_enqueue needs the author to drop the label (or --override-hold).
+// The sweep treats them as a per-PR skip: one ::notice::, one marker comment per head and latest
+// review id, exit 0, and no enqueue-pr call on later runs until the head or the latest review changes.
+// Every other refusal and failure still fails the run.
+export const HUMAN_REFUSAL_REASONS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue']);
+export const NEEDS_HUMAN_MARKER = '<!-- t1-sweep-needs-human:';
+
+/** PURE. The highest review id in the API's review list (0 when none or unreadable). */
+export function latestReviewId(reviews) {
+  let max = 0;
+  for (const r of Array.isArray(reviews) ? reviews : []) if (Number.isSafeInteger(r?.id) && r.id > max) max = r.id;
+  return max;
+}
+
+/** PURE. The marker for one head and latest review id, with the refusal reason. */
+export function needsHumanMarker(headSha, reviewId, reason) {
+  return `${NEEDS_HUMAN_MARKER}${headSha}:${reviewId}:${reason} -->`;
+}
+
+/**
+ * PURE. The refusal reason recorded for this head and latest review id, or null. Only a Bot's comment
+ * counts (the sweep posts as its App), so a person pasting the marker can't park a PR. A forged marker
+ * could only stop the auto-enqueue, never cause one.
+ */
+export function priorNeedsHuman(comments, headSha, reviewId) {
+  const prefix = `${NEEDS_HUMAN_MARKER}${headSha}:${reviewId}:`;
+  for (const c of Array.isArray(comments) ? comments : []) {
+    if (c?.user?.type !== 'Bot') continue;
+    const body = String(c.body ?? '');
+    const i = body.indexOf(prefix);
+    if (i >= 0) return /^([a-z0-9_]+) -->/.exec(body.slice(i + prefix.length))?.[1] ?? 'unknown';
+  }
+  return null;
+}
+
 function gh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 }
@@ -153,6 +189,34 @@ export function postGuardNudge(repo, number, { headRefOid }, { ghFn = gh, nowMs 
   }
 }
 
+const NEEDS_HUMAN_NEXT = {
+  gate_files_no_override: 'It changes workflow or gate files, so a Tech Lead or Security reviewer-App approval at this head is needed, then enqueue it by hand: `node operations/devops/enqueue-pr.mjs <owner>/<repo> <N> --gate-change-review <review id> --by <collaborator id>`.',
+  no_auto_enqueue: 'It carries `no-auto-enqueue`; its author removes the label when the head is final.',
+};
+
+/**
+ * t/907: one comment per head and latest review id, saying why the sweep stopped trying. The sweep reads
+ * the marker from the comments it already fetched, so later runs skip the PR without calling enqueue-pr.
+ * Best-effort: a failed post only WARNs (the next run calls enqueue-pr again and retries the comment).
+ * Returns 'posted' or 'failed'.
+ */
+export function postNeedsHuman(repo, pr, reason, { ghFn = gh } = {}) {
+  const body = [
+    `**T1 sweep (t/907):** enqueue-pr refused this PR at \`${pr.headRefOid.slice(0, 9)}\` (\`${reason}\`), and only a person can clear that. ` +
+      (NEEDS_HUMAN_NEXT[reason] ?? 'See the sweep log for the refusal.') +
+      ' The sweep won\'t retry until a new commit or a new review lands.',
+    needsHumanMarker(pr.headRefOid, pr.reviewId ?? 0, reason),
+  ].join('\n');
+  try {
+    ghFn(['api', `repos/${repo}/issues/${pr.number}/comments`, '-f', `body=${body}`]);
+    console.log(`commented on #${pr.number}: needs a person (${reason}) at ${pr.headRefOid.slice(0, 9)}`);
+    return 'posted';
+  } catch (err) {
+    console.log(`WARN: #${pr.number}: could not post the needs-a-person comment (${err.message ?? err}); the next sweep calls enqueue-pr again`);
+    return 'failed';
+  }
+}
+
 /**
  * PURE. The CLI's arguments: `<owner>/<repo> [--dry-run] [--enqueue] [--nudge] [--nudge-pr=<N>]`.
  * Each gate is on only with its own exact flag; `--nudge-pr` takes a positive integer or is ignored.
@@ -185,7 +249,7 @@ export function parseCliArgs(argv) {
  * with the workflow flags is a follow-up.
  */
 export async function sweep(repo, { dryRun = false, enqueueEnabled = false, nudgeEnabled = false, nudgeOnlyPr = null, deps = {} } = {}) {
-  const { list = listOpenPRs, fetchApproval = fetchApprovalInputs, enqueueDeps } = deps;
+  const { list = listOpenPRs, fetchApproval = fetchApprovalInputs, enqueueDeps, ghFn = gh } = deps;
   // Only the boolean: a stray 'off' or 'false' string must not enqueue.
   const enqueueOn = enqueueEnabled === true;
   if (!dryRun) {
@@ -214,8 +278,20 @@ export async function sweep(repo, { dryRun = false, enqueueEnabled = false, nudg
   for (const pr of enqueue) {
     if (dryRun) { console.log(`[dry-run] would enqueue #${pr.number} at ${pr.headRefOid}`); continue; }
     if (!enqueueOn) { console.log(`[enqueue off] would enqueue #${pr.number} at ${pr.headRefOid}`); continue; }
-    outcomes[pr.number] = await enqueueOne(repo, pr, { enqueueOpts: { expectedHeadOid: pr.headRefOid }, deps: enqueueDeps });
+    // t/907: read from the approval inputs already fetched this run, so the once-per-head skip costs no extra call.
+    const inputs = prs.find((p) => p.number === pr.number)?.approvalInputs;
+    pr.reviewId = latestReviewId(inputs?.reviews);
+    const prior = priorNeedsHuman(inputs?.comments, pr.headRefOid, pr.reviewId);
+    if (prior) {
+      console.log(`skip #${pr.number}: refused at ${pr.headRefOid.slice(0, 9)} (${prior}) and nothing changed since (same head, latest review ${pr.reviewId}); waiting for a person, enqueue-pr not called (t/907)`);
+      outcomes[pr.number] = `needs_human:${prior}`;
+      continue;
+    }
+    outcomes[pr.number] = await enqueueOne(repo, pr, { enqueueOpts: { expectedHeadOid: pr.headRefOid }, deps: enqueueDeps, humanReasons: HUMAN_REFUSAL_REASONS });
     if (outcomes[pr.number] === 'failed') failures.push(pr.number);
+    else if (String(outcomes[pr.number]).startsWith('needs_human:')) {
+      postNeedsHuman(repo, pr, outcomes[pr.number].slice('needs_human:'.length), { ghFn });
+    }
   }
   if (failures.length) {
     throw new Error(
