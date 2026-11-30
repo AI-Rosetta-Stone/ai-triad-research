@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classifyPr, headroom, reRunAfter, sweep, HEADROOM_FLOOR, MAX_RERUNS } from './rate-limited-rerun-sweep.mjs';
+import { classifyPr, headroom, reRunAfter, sweep, workflowPathOf, ALLOWED_WORKFLOWS, HEADROOM_FLOOR, MAX_RERUNS, MAX_ANNOTATION_READS } from './rate-limited-rerun-sweep.mjs';
 
 const RL = 't1-approval-guard: RATE-LIMITED, re-run after 12:42Z. GitHub API quota exhausted.';
 const HEAD = 'a'.repeat(40);
@@ -87,7 +87,7 @@ function fakeIo({ prs, annotationError, core = { remaining: 4000, reset: 1796046
       },
       listPrs: () => { calls.push('list'); if (failList) throw new Error(failList); return prs; },
       rateLimitCore: () => { calls.push('rate_limit'); if (core instanceof Error) throw core; return core; },
-      getRun: (id) => { calls.push(`get ${id}`); const r = runs[id] ?? { status: 'completed', run_attempt: 1, head_sha: HEAD }; if (r instanceof Error) throw r; return r; },
+      getRun: (id) => { calls.push(`get ${id}`); const r = runs[id] ?? { status: 'completed', run_attempt: 1, head_sha: HEAD, path: '.github/workflows/t1-approval-guard.yml@refs/heads/main', event: 'pull_request_target' }; if (r instanceof Error) throw r; return r; },
       rerun: (id) => { calls.push(`rerun ${id}`); if (failRerun.has(id)) throw new Error('HTTP 403'); },
     },
   };
@@ -98,10 +98,10 @@ test('sweep: only-RATE-LIMITED PR past its reset with headroom: the failed jobs 
   const f = fakeIo({ prs: [pr(5692, [check('evaluate')]), pr(5693, [ok('lint')])] });
   const { l, log } = lines();
   const r = await sweep({ io: f.io, now: AFTER_RESET, log });
-  assert.deepEqual(f.calls, ['list', 'annotations', 'rate_limit', 'get 111', 'rerun 111']);
+  assert.deepEqual(f.calls, ['rate_limit', 'list', 'annotations', 'get 111', 'rerun 111']);
   assert.deepEqual(r.actions, [{ pr: 5692, run: 111, done: true }]);
   const warn = l.find((x) => /re-ran the failed jobs/.test(x));
-  assert.match(warn, /^::warning::WARN: rate-limited-rerun: re-ran the failed jobs of #5692 run 111 \(t1-approval-guard, pull_request_target\), the guard's named reset 12:42Z after a RATE-LIMITED crash/);
+  assert.match(warn, /^::warning::WARN: rate-limited-rerun: re-ran the failed jobs of #5692 run 111 \(\.github\/workflows\/t1-approval-guard\.yml, pull_request_target\), the guard's named reset 12:42Z after a RATE-LIMITED crash/);
   assert.deepEqual(r.calls, { graphql: 1, annotations: 1, rateLimit: 1, getRun: 1, rerun: 1 });
 });
 
@@ -109,45 +109,45 @@ test('sweep: a mixed-failure PR is left alone (no run call at all)', async () =>
   const real = check('test-node', { annotations: { nodes: [{ message: 'AssertionError' }] } });
   const f = fakeIo({ prs: [pr(1, [check('evaluate'), real])] });
   const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
-  assert.deepEqual(f.calls.filter((c) => c !== 'annotations'), ['list'], 'not even rate_limit: nothing qualified');
+  assert.deepEqual(f.calls.filter((c) => c !== 'annotations'), ['rate_limit', 'list'], 'no run call: nothing qualified');
   assert.deepEqual(r.actions, []);
   assert.match(r.skipped[0].why, /not a rate limit/);
 });
 
 test('sweep: once per run per head: a run already at attempt 2 (our own earlier re-run, or a human one) is never re-run again', async () => {
-  const f = fakeIo({ prs: [pr(5692, [check('evaluate')])], runs: { 111: { status: 'completed', run_attempt: 2, head_sha: HEAD } } });
+  const f = fakeIo({ prs: [pr(5692, [check('evaluate')])], runs: { 111: { status: 'completed', run_attempt: 2, head_sha: HEAD, path: '.github/workflows/t1-approval-guard.yml@refs/heads/main', event: 'pull_request_target' } } });
   const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
-  assert.deepEqual(f.calls, ['list', 'annotations', 'rate_limit', 'get 111']);
+  assert.deepEqual(f.calls, ['rate_limit', 'list', 'annotations', 'get 111']);
   assert.match(r.skipped.at(-1).why, /already re-run \(attempt 2\): once per run/);
   // a run still in progress, or one for an older head, is not re-run either
-  const g = fakeIo({ prs: [pr(1, [check('evaluate')])], runs: { 111: { status: 'in_progress', run_attempt: 1, head_sha: HEAD } } });
+  const g = fakeIo({ prs: [pr(1, [check('evaluate')])], runs: { 111: { status: 'in_progress', run_attempt: 1, head_sha: HEAD, path: '.github/workflows/t1-approval-guard.yml@refs/heads/main', event: 'pull_request_target' } } });
   assert.deepEqual((await sweep({ io: g.io, now: AFTER_RESET, log: () => {} })).actions, []);
-  const h = fakeIo({ prs: [pr(1, [check('evaluate')])], runs: { 111: { status: 'completed', run_attempt: 1, head_sha: 'b'.repeat(40) } } });
+  const h = fakeIo({ prs: [pr(1, [check('evaluate')])], runs: { 111: { status: 'completed', run_attempt: 1, head_sha: 'b'.repeat(40), path: '.github/workflows/t1-approval-guard.yml@refs/heads/main', event: 'pull_request_target' } } });
   assert.deepEqual((await sweep({ io: h.io, now: AFTER_RESET, log: () => {} })).actions, []);
 });
 
 test('sweep: no re-run before the reset the guard named', async () => {
   const f = fakeIo({ prs: [pr(5692, [check('evaluate')])] });
   const r = await sweep({ io: f.io, now: BEFORE_RESET, log: () => {} });
-  assert.deepEqual(f.calls, ['list', 'annotations'], 'nothing past its reset: no rate_limit and no run call');
+  assert.deepEqual(f.calls, ['rate_limit', 'list', 'annotations'], 'nothing past its reset: no run call');
   assert.match(r.skipped[0].why, /re-run after 12:42Z/);
 });
 
-test('sweep: no re-run below the headroom floor (or when rate_limit is unreadable); a WARN says why and the next sweep tries again', async () => {
-  for (const core of [{ remaining: 120, reset: 1796046000 }, new Error('HTTP 502')]) {
+test('sweep: below the headroom floor (or with rate_limit unreadable) it makes NO further call at all: no list, no annotations, no run call', async () => {
+  for (const core of [{ remaining: 120, reset: 1796046000 }, new Error('HTTP 502'), { remaining: 'x', reset: 1 }]) {
     const f = fakeIo({ prs: [pr(5692, [check('evaluate')])], core });
     const { l, log } = lines();
     const r = await sweep({ io: f.io, now: AFTER_RESET, log });
-    assert.ok(!f.calls.some((c) => /^(get|rerun)/.test(c)), 'no run call');
+    assert.deepEqual(f.calls, ['rate_limit'], 'zero cost beyond the free rate_limit read');
     assert.deepEqual(r.actions, []);
-    assert.ok(l.some((x) => /::warning::WARN: rate-limited-rerun: not re-running 1 PR\(s\): /.test(x)));
+    assert.ok(l.some((x) => /::warning::WARN: rate-limited-rerun: not looking at any PR: /.test(x)));
   }
   const low = fakeIo({ prs: [pr(5692, [check('evaluate')])], core: { remaining: 120, reset: 1796046000 } });
   assert.deepEqual((await sweep({ io: low.io, now: AFTER_RESET, floor: 100, log: () => {} })).actions.map((a) => a.run), [111], 'the floor is a parameter');
 });
 
-test('sweep: dry-run and a missing re-run token only log what WOULD be re-run, and never call rerun', async () => {
-  for (const opts of [{ dryRun: true }, { canRerun: false }]) {
+test('sweep: dry-run only logs what WOULD be re-run, and never calls rerun', async () => {
+  for (const opts of [{ dryRun: true }]) {
     const f = fakeIo({ prs: [pr(5692, [check('evaluate')])] });
     const { l, log } = lines();
     const r = await sweep({ io: f.io, now: AFTER_RESET, log, ...opts });
@@ -175,24 +175,10 @@ test('sweep: the per-sweep cap, a failed re-run call, an unreadable list and an 
   assert.deepEqual((await sweep({ io: noRun.io, now: AFTER_RESET, log: () => {} })).actions, []);
 });
 
-test('the matcher is the one t/867 uses (imported, not copied), and the workflow wires the sweep with both tokens', () => {
-  const src = fs.readFileSync(new URL('./rate-limited-rerun-sweep.mjs', import.meta.url), 'utf8');
-  assert.match(src, /import \{ RATE_LIMITED_RE \} from '\.\/infra-rearm-sweep\.mjs';/);
-  assert.doesNotMatch(src, /API rate limit \(already/, 'the sweep does not carry its own copy of the pattern');
-  const yml = fs.readFileSync(new URL('../../.github/workflows/enqueue-sweep.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const step = yml.slice(yml.indexOf('- name: Re-run guards that crashed RATE-LIMITED (t/882)'));
-  assert.ok(step.length > 100, 'the step exists');
-  const body = step.slice(0, step.indexOf('\n      # t/318'));
-  assert.match(body, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
-  assert.match(body, /RERUN_GH_TOKEN: \$\{\{ github\.token \}\}/);
-  assert.match(body, /node operations\/devops\/rate-limited-rerun-sweep\.mjs "\$\{\{ github\.repository \}\}" \$DRY_RUN/);
-  assert.match(yml, /^ {4}permissions:\n {6}contents: read\n {6}actions: write {2}# t\/882/m, 'the sweep job has actions: write, scoped to the job');
-});
-
 test('t/882 cost: a PR with no failed check costs no annotations call; a PR with a failed commit status is dropped BEFORE any annotations call; unreadable annotations leave the PR alone', async () => {
   const g = fakeIo({ prs: [pr(1, [ok('lint')]), pr(2, [{ __typename: 'StatusContext', context: 'x', state: 'ERROR' }, check('evaluate')])] });
   await sweep({ io: g.io, now: AFTER_RESET, log: () => {} });
-  assert.deepEqual(g.calls, ['list'], 'no annotation read for either PR');
+  assert.deepEqual(g.calls, ['rate_limit', 'list'], 'no annotation read for either PR');
   const h = fakeIo({ prs: [pr(1, [check('evaluate')])], annotationError: 'HTTP 502' });
   const r = await sweep({ io: h.io, now: AFTER_RESET, log: () => {} });
   assert.deepEqual(r.actions, []);
@@ -204,4 +190,121 @@ test('t/882: the GraphQL query is the light one (no annotations field), so it ca
   const q = /const QUERY = `([\s\S]*?)`;/.exec(src)[1];
   assert.doesNotMatch(q, /annotations/);
   assert.match(q, /databaseId name status conclusion completedAt/);
+});
+
+// ── Security's shape (t/882#4): its own job, minimal permissions, one token, a sparse checkout, an allowlist ──
+const YML = fs.readFileSync(new URL('../../.github/workflows/enqueue-sweep.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const JOBS_AT = YML.indexOf('\njobs:\n');
+function jobText(name) {
+  const m = new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [A-Za-z0-9_-]+:\\n|(?![\\s\\S]))`, 'm').exec(YML.slice(JOBS_AT));
+  return m ? m[0] : null;
+}
+const RERUN = jobText('rerun');
+const SCRIPT_FILE = new URL('./rate-limited-rerun-sweep.mjs', import.meta.url);
+const SCRIPT = fs.readFileSync(SCRIPT_FILE, 'utf8');
+
+test('t/882 (1): the rerun job is its OWN job and its permissions block is EXACTLY contents: read, actions: write, pull-requests: read, checks: read', () => {
+  assert.ok(RERUN, 'a job named rerun');
+  const perms = /^ {4}permissions:\n((?: {6}\S.*\n)+)/m.exec(RERUN);
+  assert.ok(perms, 'a job-level permissions block');
+  assert.equal(perms[1], '      contents: read\n      actions: write\n      pull-requests: read\n      checks: read\n');
+  // the sweep job (which holds the App key) did NOT gain a permission block or actions: write
+  const sweepJob = jobText('sweep').replace(/^\s*#.*$/gm, '');   // comments (the next job's header comment sits at its end) are not configuration
+  assert.doesNotMatch(sweepJob, /^ {4}permissions:/m);
+  assert.doesNotMatch(sweepJob, /actions: write/);
+  assert.doesNotMatch(sweepJob, /rate-limited-rerun-sweep/);
+  // and the workflow-level permissions stay contents: read
+  assert.match(YML, /^permissions:\n {2}contents: read /m);
+});
+
+test('t/882 (1): the rerun job has no App token, no secrets, no vars and no other job as a need', () => {
+  assert.doesNotMatch(RERUN, /create-github-app-token|steps\.app|secrets\.|vars\.|DEPENDABOT_MERGE|APP_PRIVATE_KEY/);
+  assert.doesNotMatch(RERUN, /^ {4}needs:/m);
+  assert.doesNotMatch(RERUN, /^ {4}environment:/m);
+  assert.match(RERUN, /^ {4}if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'$/m);
+});
+
+test('t/882 (2): a sparse checkout of main, persist-credentials false, limited to the script and its imports, and no install', () => {
+  const co = /- uses: actions\/checkout@[0-9a-f]{40} {2}# v\d+\n {8}with:\n((?: {10}.*\n| {12}.*\n)+)/.exec(RERUN);
+  assert.ok(co, 'the checkout step');
+  assert.match(co[1], /^ {10}ref: main$/m);
+  assert.match(co[1], /^ {10}persist-credentials: false$/m);
+  assert.match(co[1], /^ {10}sparse-checkout-cone-mode: false$/m);
+  const listed = [...co[1].matchAll(/^ {12}(operations\/devops\/\S+)$/gm)].map((m) => m[1]).sort();
+  // the closure of local imports starting at the script, read from the files
+  const closure = new Set(['operations/devops/rate-limited-rerun-sweep.mjs']);
+  const queue = [...closure];
+  while (queue.length) {
+    const f = queue.pop();
+    const text = fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+    for (const m of text.matchAll(/(?:from|import)\s*['"]\.\/([A-Za-z0-9._-]+\.mjs)['"]/g)) {
+      const dep = `operations/devops/${m[1]}`;
+      if (!closure.has(dep)) { closure.add(dep); queue.push(dep); }
+    }
+  }
+  assert.deepEqual(listed, [...closure].sort(), 'the sparse list is EXACTLY the import closure of the script');
+  assert.doesNotMatch(RERUN, /\b(npm|pnpm|yarn|pip|pip3|corepack|apt|apt-get|setup-node|setup-python)\b/, 'no install and no toolchain setup');
+});
+
+test('t/882 (3): github.token is on the one step only, and it is the only token in the job', () => {
+  const tokens = RERUN.match(/\$\{\{ [^}]*token[^}]* \}\}/g) ?? [];
+  assert.deepEqual(tokens, ['${{ github.token }}']);
+  assert.equal((RERUN.match(/GH_TOKEN:/g) ?? []).length, 1);
+  assert.match(RERUN, /- name: Re-run guards that crashed RATE-LIMITED \(t\/882\)\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}DRY_RUN:/);
+  assert.match(RERUN, /run: node operations\/devops\/rate-limited-rerun-sweep\.mjs "\$\{\{ github\.repository \}\}" \$DRY_RUN/);
+  assert.equal((RERUN.match(/^ {6}- /gm) ?? []).length, 2, 'exactly two steps: the checkout and the sweep');
+  // the script reads no other token variable
+  assert.doesNotMatch(SCRIPT, /process\.env\.(?!GH_TOKEN\b)\w*TOKEN/);
+  assert.doesNotMatch(SCRIPT, /RERUN_GH_TOKEN/);
+});
+
+test('t/882 (4): the allowlist names guard workflows by path, each a real file; a deploy or release workflow is never on it', () => {
+  assert.ok(ALLOWED_WORKFLOWS.length >= 5);
+  for (const p of ALLOWED_WORKFLOWS) {
+    assert.match(p, /^\.github\/workflows\/[a-z0-9-]+\.yml$/, p);
+    assert.ok(fs.existsSync(new URL(`../../${p}`, import.meta.url)), `${p} exists`);
+  }
+  for (const bad of ['deploy-azure', 'continuous-deploy', 'container', 'base-image', 'release', 'ci.yml', 'dependabot-lockfile-heal']) {
+    assert.ok(!ALLOWED_WORKFLOWS.some((p) => p.includes(bad)), `${bad} must not be on the allowlist`);
+  }
+  assert.equal(workflowPathOf({ path: '.github/workflows/tier-check.yml@refs/heads/main' }), '.github/workflows/tier-check.yml');
+  assert.equal(workflowPathOf({}), '');
+});
+
+test('t/882 (4): a run whose workflow is NOT on the allowlist is never re-run, even for a RATE-LIMITED pull_request run; an unknown path is not on it either', async () => {
+  for (const path of ['.github/workflows/deploy-azure.yml@refs/heads/main', '.github/workflows/ci.yml@refs/pull/9/merge', '.github/workflows/codeql.yml@refs/heads/main', '']) {
+    const f = fakeIo({ prs: [pr(5681, [check('evaluate')])], runs: { 111: { status: 'completed', run_attempt: 1, head_sha: HEAD, path, event: 'pull_request' } } });
+    const { l, log } = lines();
+    const r = await sweep({ io: f.io, now: AFTER_RESET, log });
+    assert.ok(!f.calls.some((c) => c.startsWith('rerun')), `re-ran ${path}`);
+    assert.deepEqual(r.actions, []);
+    assert.match(r.skipped.at(-1).why, /is not on the allowlist/);
+  }
+  // an allowlisted path with an event that is not re-runnable (a workflow_dispatch of a guard) is refused too
+  const g = fakeIo({ prs: [pr(1, [check('evaluate')])], runs: { 111: { status: 'completed', run_attempt: 1, head_sha: HEAD, path: '.github/workflows/tier-check.yml@refs/heads/main', event: 'workflow_dispatch' } } });
+  assert.deepEqual((await sweep({ io: g.io, now: AFTER_RESET, log: () => {} })).actions, []);
+});
+
+test('t/882: the script uses only these actions/GitHub endpoints: rate_limit, graphql, check-run annotations, GET run, and POST rerun-failed-jobs (never dispatches, cancels or deletes)', () => {
+  const endpoints = [...SCRIPT.matchAll(/gh\(\[([^\]]*)\]\)/g)].map((m) => m[1]);
+  assert.ok(endpoints.length >= 5);
+  for (const e of endpoints) assert.match(e, /'api'/, e);
+  assert.doesNotMatch(SCRIPT, /dispatches|\/cancel|force-cancel|-X', 'DELETE'|'DELETE'|workflow_dispatch|\/logs|\/caches|gh', \['run'|'workflow'/);
+  assert.doesNotMatch(SCRIPT, /-X', 'PUT'|-X', 'PATCH'/);
+  const posts = [...SCRIPT.matchAll(/'-X', '(POST|PUT|PATCH|DELETE)', `([^`]*)`/g)].map((m) => `${m[1]} ${m[2]}`);
+  assert.deepEqual(posts, ['POST repos/${repo}/actions/runs/${id}/rerun-failed-jobs']);
+});
+
+test('t/882: annotation reads are capped per sweep; beyond the cap the remaining PRs are left alone, not guessed', async () => {
+  const many = Array.from({ length: MAX_ANNOTATION_READS + 5 }, (_, i) => pr(200 + i, [check('evaluate', { annotations: { nodes: [{ message: 'AssertionError' }] } })]));
+  const f = fakeIo({ prs: many });
+  const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
+  assert.equal(r.calls.annotations, MAX_ANNOTATION_READS);
+  assert.equal(r.actions.length, 0);
+  assert.ok(r.skipped.some((x) => /per-sweep cap of 30 annotation reads/.test(x.why)));
+});
+
+test('t/882: the matcher is the one t/867 uses (imported, not copied)', () => {
+  assert.match(SCRIPT, /import \{ RATE_LIMITED_RE \} from '\.\/infra-rearm-sweep\.mjs';/);
+  assert.doesNotMatch(SCRIPT, /API rate limit \(already/, 'the sweep does not carry its own copy of the pattern');
 });

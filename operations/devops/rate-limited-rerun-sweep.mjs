@@ -4,26 +4,31 @@
 
 // t/882 (t/788, TL-approved p/9#919): a guard that crashes RATE-LIMITED ('RATE-LIMITED, re-run after 12:42Z', 'API rate limit exceeded
 // for installation') leaves its PR red until somebody re-runs it: #5692 sat red for 40 minutes on 2026-11-30 after its gates said so,
-// and the same happened at 11:27Z and on 11-26 / 11-27. This sweep does the re-run itself, once, when it is safe:
-//   - It lists the open PRs once (ONE light GraphQL query on the App token, so it spends the App's pool, not the Actions pool the guards
-//     crash on) with each head's check runs, the workflow run each belongs to, and its event. A heavier query that also asked for every
-//     check's annotations answered 502 Bad Gateway live, so the annotations of a FAILED check are read one REST call at a time, only
-//     for a PR that has no other disqualifier.
-//   - A PR qualifies only if EVERY failed check at its head is a RATE-LIMITED crash: the failed check run's annotations match
-//     RATE_LIMITED_RE, the SAME definition infra-rearm-sweep.mjs (t/867) classifies with, imported here, not copied. Any other
-//     failure (a test, a policy verdict, a failed commit status, a check list too long to read whole) leaves the PR alone.
-//   - It re-runs exactly the failed jobs of the workflow runs behind those checks (`gh run rerun --failed`), only for pull_request and
-//     pull_request_target runs (a merge_group run is not re-run: the queue entry is already gone, infra-rearm re-arms it), only for a
-//     COMPLETED run whose run_attempt is 1 (this sweep's own re-run bumps the attempt, so each run is re-run at most once per head, with
-//     no ledger to write; a new head is a new run), and at most MAX_RERUNS runs per sweep.
-//   - It re-runs only when the pool has headroom: the token that makes the re-run reports core.remaining >= HEADROOM_FLOOR
-//     (GET /rate_limit does not count against the limit), and the reset time the guard named ('re-run after HH:MMZ') has passed.
-//     Re-running into a nearly empty pool would only start the next exhaustion.
-//   - Every re-run is logged as a ::warning:: WARN line naming the PR, the run, the workflow and the reset time.
-// Two tokens: GH_TOKEN (the sweep's App token) reads the PR list; RERUN_GH_TOKEN (GITHUB_TOKEN, with actions: write on the sweep job)
-// reads the headroom and makes the re-run. With no RERUN_GH_TOKEN it lists and logs what it would do (never re-runs).
-// COST per sweep: 1 GraphQL + 1 REST annotations call per failed check of a PR still in play (App pool), 1 GET /rate_limit (free); then per
-// CANDIDATE run only: 1 GET run + 1 POST re-run (Actions pool).
+// and the same happened at 11:27Z and on 11-26 / 11-27. This sweep does the re-run itself, once, when it is safe.
+//
+// SHAPE (Security p/131#165, t/882#4): it runs as its OWN job (`rerun` in enqueue-sweep.yml) holding only contents: read, actions: write,
+// pull-requests: read, checks: read, with NO App token and NO secrets, ONE token (GH_TOKEN = github.token, on the one step), a sparse checkout of
+// main limited to this file and its one import, and no install. actions: write can also dispatch workflows (deploy-azure.yml on prod), cancel
+// runs and delete runs, logs and caches, so this script can do exactly ONE of those: re-run the failed jobs of a run whose WORKFLOW FILE is on
+// ALLOWED_WORKFLOWS (the guard workflows, by path), and never calls any other actions endpoint (a test pins the endpoints it may use).
+//
+// Rules, in order (the cheapest first):
+//   1. Headroom first: GET /rate_limit (free) on the token; the pool is the one the guards crash on, and every list/annotation read below
+//      spends it, so below HEADROOM_FLOOR (core.remaining) it stops with ZERO further calls.
+//   2. One light GraphQL query lists the open PRs with each head's check runs, the workflow run each belongs to, and its event. (A heavier
+//      query that also asked for every check's annotations answered 502 Bad Gateway live, so the annotations of a FAILED check are read one
+//      REST call at a time, only for a PR with no other disqualifier, and at most MAX_ANNOTATION_READS per sweep.)
+//   3. A PR qualifies only if EVERY failed check at its head is a RATE-LIMITED crash: the failed check run's annotations match
+//      RATE_LIMITED_RE, the SAME definition infra-rearm-sweep.mjs (t/867) classifies with, imported here, not copied. Any other failure (a
+//      test, a policy verdict, a failed commit status, a check list too long to read whole) leaves the PR alone.
+//   4. It re-runs exactly the failed jobs of the workflow runs behind those checks, only for pull_request / pull_request_target runs (a
+//      merge_group run is not re-run: the queue entry is gone, infra-rearm re-arms it), only for a run whose REST `path` is on ALLOWED_WORKFLOWS,
+//      only a COMPLETED run for the PR's CURRENT head with run_attempt 1 (this sweep's own re-run bumps the attempt, so each run is re-run once
+//      per head with no ledger to write; a new head is a new run), not before the 're-run after HH:MMZ' the guard named, at most MAX_RERUNS runs
+//      per sweep.
+//   5. Every re-run is a ::warning:: WARN line naming the PR, the run, the workflow and the reset time. --dry-run only logs what it would do.
+// COST per sweep, all on the GITHUB_TOKEN pool: 1 GET /rate_limit (free); if there is headroom, 1 GraphQL + 1 REST annotations call per failed check
+// of a PR still in play (capped); then per CANDIDATE run 1 GET run + 1 POST re-run.
 //
 // Usage: node rate-limited-rerun-sweep.mjs <owner/repo> [--dry-run] [--floor=N]
 
@@ -33,6 +38,19 @@ import { RATE_LIMITED_RE } from './infra-rearm-sweep.mjs';
 
 export const HEADROOM_FLOOR = 500;
 export const MAX_RERUNS = 3;
+export const MAX_ANNOTATION_READS = 30;
+/** Security's allowlist (t/882#4): the ONLY workflow files this sweep may re-run, by repo-relative path (the run's REST `path` without its @ref). */
+export const ALLOWED_WORKFLOWS = Object.freeze([
+  '.github/workflows/tier-check.yml',
+  '.github/workflows/t1-approval-guard.yml',
+  '.github/workflows/consult-hold-guard.yml',
+  '.github/workflows/joint-gv-guard.yml',
+  '.github/workflows/foreign-commit-check.yml',
+  '.github/workflows/cl-path-check.yml',
+  '.github/workflows/stray-file-guard.yml',
+]);
+/** The path of a run's workflow file from the REST run object ('.github/workflows/x.yml@refs/heads/main' -> '.github/workflows/x.yml'). */
+export const workflowPathOf = (run) => String(run?.path ?? '').split('@')[0];
 const RERUNNABLE_EVENTS = new Set(['pull_request', 'pull_request_target']);
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED', 'STALE']);   // CANCELLED, SKIPPED, NEUTRAL are not failures
 const BAD_STATUS = new Set(['FAILURE', 'ERROR']);
@@ -102,41 +120,51 @@ const QUERY = `query($o:String!,$n:String!){repository(owner:$o,name:$n){pullReq
     ... on StatusContext{context state}}}}}}}}}}}`;
 
 /**
- * The sweep. `io`: { listPrs(), rateLimitCore(), getRun(id), rerun(id) } (each may throw). Returns { actions, skipped, calls }.
- * Never re-runs without `canRerun`; never throws on a single PR's failure.
+ * The sweep. `io`: { rateLimitCore(), listPrs(), annotations(id), getRun(id), rerun(id) } (each may throw). Returns { actions, skipped, calls }.
+ * Never throws on a single PR's failure.
  */
-export async function sweep({ io, dryRun = false, canRerun = true, floor = HEADROOM_FLOOR, now = Date.now(), log = console.log, maxReruns = MAX_RERUNS }) {
+export async function sweep({ io, dryRun = false, floor = HEADROOM_FLOOR, now = Date.now(), log = console.log, maxReruns = MAX_RERUNS, maxAnnotationReads = MAX_ANNOTATION_READS }) {
   const out = { actions: [], skipped: [], calls: { graphql: 0, annotations: 0, rateLimit: 0, getRun: 0, rerun: 0 } };
+  // 1. Headroom FIRST: the reads below spend the same pool.
+  let core = null;
+  try { out.calls.rateLimit++; core = io.rateLimitCore(); } catch (e) { core = null; }
+  const room = headroom(core, floor);
+  if (!room.ok) { log(`::warning::WARN: rate-limited-rerun: not looking at any PR: ${room.why}; the next sweep tries again.`); return out; }
+  // 2. The open PRs.
   let prs;
   try { out.calls.graphql++; prs = io.listPrs(); } catch (e) {
     log(`::warning::WARN: rate-limited-rerun: could not list the open PRs (${String(e.message).split('\n')[0]}); nothing re-run.`);
     return out;
   }
+  // 3. Who qualifies.
   const candidates = [];
   for (const pr of prs) {
-    const v = classifyPr(pr, (n) => { out.calls.annotations++; return io.annotations(n.databaseId); });
+    const v = classifyPr(pr, (n) => {
+      if (out.calls.annotations >= maxAnnotationReads) throw new Error(`the per-sweep cap of ${maxAnnotationReads} annotation reads`);
+      out.calls.annotations++;
+      return io.annotations(n.databaseId);
+    });
     if (!v.eligible) { out.skipped.push({ pr: pr.number, why: v.why }); continue; }
     if (v.notBefore !== null && now < v.notBefore) { out.skipped.push({ pr: pr.number, why: `its guard said re-run after ${new Date(v.notBefore).toISOString().slice(11, 16)}Z` }); continue; }
     candidates.push({ pr, v });
   }
-  log(`rate-limited-rerun: ${prs.length} open PR(s); ${candidates.length} with only RATE-LIMITED failures and past their reset${out.skipped.length ? `; ${out.skipped.length} left alone` : ''}.`);
-  if (!candidates.length) return out;
-  let core = null;
-  try { out.calls.rateLimit++; core = io.rateLimitCore(); } catch (e) { core = null; }
-  const room = headroom(core, floor);
-  if (!room.ok) { log(`::warning::WARN: rate-limited-rerun: not re-running ${candidates.length} PR(s): ${room.why}; the next sweep tries again.`); out.skipped.push(...candidates.map((c) => ({ pr: c.pr.number, why: room.why }))); return out; }
+  log(`rate-limited-rerun: ${room.why}; ${prs.length} open PR(s); ${candidates.length} with only RATE-LIMITED failures and past their reset${out.skipped.length ? `; ${out.skipped.length} left alone` : ''}.`);
+  // 4. The re-runs.
   let done = 0;
   for (const { pr, v } of candidates) {
     for (const run of v.runs) {
       if (done >= maxReruns) { out.skipped.push({ pr: pr.number, run: run.id, why: `the per-sweep cap of ${maxReruns} re-runs` }); continue; }
       let meta;
       try { out.calls.getRun++; meta = io.getRun(run.id); } catch (e) { out.skipped.push({ pr: pr.number, run: run.id, why: 'run unreadable' }); continue; }
+      const wf = workflowPathOf(meta);
+      if (!ALLOWED_WORKFLOWS.includes(wf)) { out.skipped.push({ pr: pr.number, run: run.id, why: `workflow ${wf || '(unknown)'} is not on the allowlist` }); continue; }
+      if (!RERUNNABLE_EVENTS.has(String(meta.event).toLowerCase())) { out.skipped.push({ pr: pr.number, run: run.id, why: `event ${meta.event} is not re-runnable` }); continue; }
       if (meta.status !== 'completed') { out.skipped.push({ pr: pr.number, run: run.id, why: 'run still in progress' }); continue; }
       if (meta.run_attempt !== 1) { out.skipped.push({ pr: pr.number, run: run.id, why: `already re-run (attempt ${meta.run_attempt}): once per run` }); continue; }
       if (meta.head_sha && pr.headRefOid && meta.head_sha !== pr.headRefOid) { out.skipped.push({ pr: pr.number, run: run.id, why: 'run is for an older head' }); continue; }
       const resetAt = v.notBefore ? `${new Date(v.notBefore).toISOString().slice(11, 16)}Z` : 'unspecified';
-      const tag = `#${pr.number} run ${run.id} (${run.workflow}, ${run.event}), the guard's named reset ${resetAt}`;
-      if (dryRun || !canRerun) { log(`::warning::WARN: rate-limited-rerun: WOULD re-run the failed jobs of ${tag}${canRerun ? '' : ' (no RERUN_GH_TOKEN: never re-runs)'}`); out.actions.push({ pr: pr.number, run: run.id, done: false }); done++; continue; }
+      const tag = `#${pr.number} run ${run.id} (${wf}, ${meta.event}), the guard's named reset ${resetAt}`;
+      if (dryRun) { log(`::warning::WARN: rate-limited-rerun: WOULD re-run the failed jobs of ${tag}`); out.actions.push({ pr: pr.number, run: run.id, done: false }); done++; continue; }
       try {
         out.calls.rerun++; io.rerun(run.id);
         log(`::warning::WARN: rate-limited-rerun: re-ran the failed jobs of ${tag} after a RATE-LIMITED crash (${room.why}).`);
@@ -152,7 +180,8 @@ export async function sweep({ io, dryRun = false, canRerun = true, floor = HEADR
 }
 
 // ── I/O ──────────────────────────────────────────────────────────────
-const ghWith = (tokenEnv) => (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GH_TOKEN: process.env[tokenEnv] } });
+// ONE token (GH_TOKEN, the job's github.token). The ONLY actions endpoints this file uses are listed here; a test pins that.
+const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 
 function main() {
   const argv = process.argv.slice(2);
@@ -162,18 +191,15 @@ function main() {
   const floorArg = argv.find((a) => a.startsWith('--floor='));
   const floor = floorArg ? Number(floorArg.slice('--floor='.length)) : HEADROOM_FLOOR;
   if (!Number.isInteger(floor) || floor < 0) throw new Error('--floor must be a non-negative integer');
-  const canRerun = Boolean(process.env.RERUN_GH_TOKEN);
-  const app = ghWith('GH_TOKEN');
-  const rerunGh = canRerun ? ghWith('RERUN_GH_TOKEN') : app;
   const io = {
-    listPrs: () => JSON.parse(app(['api', 'graphql', '-f', `query=${QUERY}`, '-f', `o=${owner}`, '-f', `n=${name}`])).data.repository.pullRequests.nodes,
-    annotations: (id) => JSON.parse(app(['api', `repos/${repo}/check-runs/${id}/annotations?per_page=50`])).map((a) => String(a.message ?? '')),
-    rateLimitCore: () => JSON.parse(rerunGh(['api', 'rate_limit'])).resources.core,
-    getRun: (id) => JSON.parse(rerunGh(['api', `repos/${repo}/actions/runs/${id}`])),
-    rerun: (id) => rerunGh(['api', '-X', 'POST', `repos/${repo}/actions/runs/${id}/rerun-failed-jobs`]),
+    rateLimitCore: () => JSON.parse(gh(['api', 'rate_limit'])).resources.core,
+    listPrs: () => JSON.parse(gh(['api', 'graphql', '-f', `query=${QUERY}`, '-f', `o=${owner}`, '-f', `n=${name}`])).data.repository.pullRequests.nodes,
+    annotations: (id) => JSON.parse(gh(['api', `repos/${repo}/check-runs/${id}/annotations?per_page=50`])).map((a) => String(a.message ?? '')),
+    getRun: (id) => JSON.parse(gh(['api', `repos/${repo}/actions/runs/${id}`])),
+    rerun: (id) => gh(['api', '-X', 'POST', `repos/${repo}/actions/runs/${id}/rerun-failed-jobs`]),
   };
-  return sweep({ io, dryRun: argv.includes('--dry-run'), canRerun, floor }).then((r) => {
-    console.log(`rate-limited-rerun: cost this sweep: ${r.calls.graphql} GraphQL + ${r.calls.annotations} annotations (App pool), ${r.calls.rateLimit} rate_limit (free), ${r.calls.getRun} GET run + ${r.calls.rerun} POST re-run (Actions pool); ${r.actions.length} action(s).`);
+  return sweep({ io, dryRun: argv.includes('--dry-run'), floor }).then((r) => {
+    console.log(`rate-limited-rerun: cost this sweep (GITHUB_TOKEN pool): ${r.calls.rateLimit} rate_limit (free), ${r.calls.graphql} GraphQL + ${r.calls.annotations} annotations, ${r.calls.getRun} GET run + ${r.calls.rerun} POST re-run; ${r.actions.length} action(s).`);
   });
 }
 
