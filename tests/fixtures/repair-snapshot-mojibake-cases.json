@@ -113,6 +113,34 @@
       "input": "It’s damÆged here.",
       "expected_variant": "none",
       "expected_text": null
+    },
+    {
+      "id": "mixed-excerpt-real-symbols",
+      "description": "t/864: an excerpt of a real damaged snapshot (concrete-problems-ai-safety-2026-1: the title block with two real U+2217 footnote marks, then a passage with a real U+03C0 and five damaged apostrophes). The body is not wholly cp437-encodable, but the encodable stretches carry the damage: they are repaired and the real symbols are copied unchanged",
+      "input": "Concrete Problems in AI Safety\n\nDario Amodei\u2217\nGoogle Brain\n\nChris Olah\u2217\nGoogle Brain\n\nA slightly more sophisticated approach might involve comparing the future state under the\nagent\u00c6s current policy, to the future state (or distribution over future states) under a hypothet-\nical policy \u03c0null where the agent acted very passively (for instance, where a robot just stood in\nplace and didn\u00c6t move any actuators). This attempts to factor out changes that occur in the\nnatural course of the environment\u00c6s evolution, leaving only changes attributable to the agent\u00c6s\nintervention. However, defining the baseline policy ?null isn\u00c6t necessarily straightforward, since",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "Concrete Problems in AI Safety\n\nDario Amodei\u2217\nGoogle Brain\n\nChris Olah\u2217\nGoogle Brain\n\nA slightly more sophisticated approach might involve comparing the future state under the\nagent\u2019s current policy, to the future state (or distribution over future states) under a hypothet-\nical policy \u03c0null where the agent acted very passively (for instance, where a robot just stood in\nplace and didn\u2019t move any actuators). This attempts to factor out changes that occur in the\nnatural course of the environment\u2019s evolution, leaving only changes attributable to the agent\u2019s\nintervention. However, defining the baseline policy ?null isn\u2019t necessarily straightforward, since"
+    },
+    {
+      "id": "mixed-utf8-variant-real-symbol",
+      "description": "t/864: utf8-as-cp437 damage (three apostrophe triplets) in a body that also holds a real check mark U+2713; the check mark survives byte-for-byte",
+      "input": "It\u0393\u00c7\u00d6s done \u2713. She\u0393\u00c7\u00d6s here. That\u0393\u00c7\u00d6s all.",
+      "expected_variant": "utf8-as-cp437",
+      "expected_text": "It\u2019s done \u2713. She\u2019s here. That\u2019s all."
+    },
+    {
+      "id": "nm-mixed-below-signature",
+      "description": "t/864 near miss: a foreign character and only two damaged apostrophes is under the signature (three), so nothing is repaired",
+      "input": "It\u00c6s done \u2713. She\u00c6s here.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "nm-clean-french-with-foreign-symbol",
+      "description": "t/864 near miss: clean French with a CJK word has accented letters but no apostrophe or triplet signature, so it is left alone",
+      "input": "Le c\u00f4t\u00e9 o\u00f9 l'\u00e9t\u00e9 commence, \u6570\u636e, c\u00f4t\u00e9 et co\u00fbt, K\u00f6ln.",
+      "expected_variant": "none",
+      "expected_text": null
     }
   ]
 }

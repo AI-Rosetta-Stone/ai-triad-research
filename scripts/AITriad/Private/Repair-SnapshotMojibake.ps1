@@ -72,7 +72,15 @@ function Repair-SnapshotMojibake {
     $strictD = [Text.DecoderFallback]::ExceptionFallback
     $cp437   = [Text.Encoding]::GetEncoding(437, $strictE, $strictD)
     try { $bytes = $cp437.GetBytes($body) }
-    catch [Text.EncoderFallbackException] { return $unchanged }
+    catch [Text.EncoderFallbackException] {
+        # t/864: a body that also holds a character cp437 cannot encode is not wholly clean. The t/652 repair wrote
+        # real symbols (a check mark, a bullet, Greek letters) over lost marks, and a PDF can hold CJK or maths
+        # symbols of its own, so the damaged text around them was never repaired. Judge and invert the encodable
+        # stretches, and leave every other character where it is.
+        $mixed = Repair-SnapshotMojibakeMixed -Body $body -Cp437 $cp437
+        if ($null -eq $mixed) { return $unchanged }
+        return [pscustomobject]@{ Text = $head + $mixed.Text; Variant = $mixed.Variant }
+    }
 
     # 3. UTF-8 written, cp437 read. Checked first: its bytes often also decode as cp1252, wrongly.
     $utf8 = [Text.UTF8Encoding]::new($false, $true)
@@ -122,3 +130,90 @@ function Repair-SnapshotMojibake {
 
     $unchanged
 }
+
+function ConvertFrom-SnapshotCp437Run {
+    # Inverts one stretch of cp437-encodable text with a variant that is already decided (t/864). Pure.
+    param([string]$Run, [string]$Variant, [Text.Encoding]$Cp437)
+    $bytes = $Cp437.GetBytes($Run)
+    if ($Variant -eq 'cp1252-as-cp437') {
+        # A symbol the t/652 repair wrote over a lost mark, or the PDF held, and cp437 also has (pi, sigma, a
+        # math sign) cannot be told from the damaged form of a rare accented letter, so it stays as it is.
+        # That costs a real a-tilde or a-umlaut in such a body, which an English corpus has next to none of.
+        $keep = [Text.Encoding]::GetEncoding(437).GetString([byte[]](0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xEE, 0xEF, 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF7, 0xF8, 0xFB))
+        $keep = $keep.Replace([string][char]0x00F4, '').Replace([string][char]0x00F6, '').Replace([string][char]0x00FB, '').Replace([string][char]0x0398, '').Replace([string][char]0x00E6, '')
+        $cp1252 = [Text.Encoding]::GetEncoding(1252, [Text.EncoderFallback]::ExceptionFallback, [Text.DecoderFallback]::ExceptionFallback)
+        $sb = [Text.StringBuilder]::new($Run.Length)
+        for ($i = 0; $i -lt $bytes.Length; $i++) {
+            if ($bytes[$i] -lt 0x80 -or $keep.IndexOf($Run[$i]) -ge 0) { [void]$sb.Append($Run[$i]); continue }
+            try { [void]$sb.Append($cp1252.GetString($bytes, $i, 1)) } catch [Text.DecoderFallbackException] { [void]$sb.Append($Run[$i]) }
+        }
+        return $sb.ToString()
+    }
+    # utf8-as-cp437, lenient like step 3b: a byte that starts no valid sequence keeps its own character.
+    $utf8 = [Text.UTF8Encoding]::new($false, $true)
+    $sb = [Text.StringBuilder]::new($Run.Length)
+    $i = 0
+    while ($i -lt $bytes.Length) {
+        $b0 = $bytes[$i]
+        if ($b0 -lt 0x80) { [void]$sb.Append([char]$b0); $i++; continue }
+        $len = if ($b0 -ge 0xC2 -and $b0 -le 0xDF) { 2 } elseif ($b0 -ge 0xE0 -and $b0 -le 0xEF) { 3 } elseif ($b0 -ge 0xF0 -and $b0 -le 0xF4) { 4 } else { 0 }
+        $seq = $null
+        if ($len -gt 0 -and ($i + $len) -le $bytes.Length) {
+            try { $seq = $utf8.GetString($bytes, $i, $len) } catch [Text.DecoderFallbackException] { $seq = $null }
+        }
+        if ($null -ne $seq) { [void]$sb.Append($seq); $i += $len }
+        else { [void]$sb.Append($Run[$i]); $i++ }
+    }
+    $sb.ToString()
+}
+
+function Repair-SnapshotMojibakeMixed {
+    <#
+    .SYNOPSIS
+        t/864: the repair for a body that holds characters cp437 cannot encode as well as the damage.
+    .DESCRIPTION
+        The body is split into stretches the console code page could have produced and the characters it
+        could not. The variant is decided on the stretches joined together, by the same gate as a clean body
+        (Repair-SnapshotMojibake), and only on a clear signature: three or more in-word apostrophes written as
+        the damaged form (a letter, U+00C6, a letter) or three or more U+0393 U+00C7 pairs. A clean document
+        that merely holds a foreign character and a few accented letters has neither. When the variant fires,
+        each encodable stretch is inverted by itself and the other characters are copied unchanged, so a real
+        symbol is never altered. Returns $null when nothing is to be repaired.
+    #>
+    [CmdletBinding()]
+    param([string]$Body, [Text.Encoding]$Cp437)
+    $encodable = [System.Collections.Generic.HashSet[char]]::new()
+    foreach ($ch in $Cp437.GetChars([byte[]](0..255))) {
+        try { if ($Cp437.GetBytes([string]$ch).Length -eq 1) { [void]$encodable.Add($ch) } } catch [Text.EncoderFallbackException] { }
+    }
+    $runs = [System.Collections.Generic.List[object]]::new()
+    $sb = [Text.StringBuilder]::new()
+    $inEnc = $true
+    foreach ($ch in $Body.ToCharArray()) {
+        $isEnc = $encodable.Contains($ch)
+        if ($isEnc -ne $inEnc) {
+            if ($sb.Length -gt 0) { $runs.Add([pscustomobject]@{ Enc = $inEnc; Text = $sb.ToString() }) }
+            [void]$sb.Clear(); $inEnc = $isEnc
+        }
+        [void]$sb.Append($ch)
+    }
+    if ($sb.Length -gt 0) { $runs.Add([pscustomobject]@{ Enc = $inEnc; Text = $sb.ToString() }) }
+
+    $projection = -join @($runs | Where-Object { $_.Enc } | ForEach-Object { $_.Text })
+    $ae = [string][char]0x00C6
+    $lead = [string][char]0x0393 + [char]0x00C7
+    $apostrophes = [regex]::Matches($projection, '[A-Za-z]' + $ae + '[A-Za-z]').Count
+    $leads = [regex]::Matches($projection, [regex]::Escape($lead)).Count
+    if ($apostrophes -lt 3 -and $leads -lt 3) { return $null }
+
+    # A first rule line of our own keeps a '---' inside the text from being read as the wrapper's end.
+    $probe = Repair-SnapshotMojibake -Text ("x`n---`n" + $projection)
+    if ($probe.Variant -eq 'none') { return $null }
+    $out = [Text.StringBuilder]::new($Body.Length)
+    foreach ($r in $runs) {
+        if ($r.Enc) { [void]$out.Append((ConvertFrom-SnapshotCp437Run -Run $r.Text -Variant $probe.Variant -Cp437 $Cp437)) }
+        else { [void]$out.Append($r.Text) }
+    }
+    [pscustomobject]@{ Text = $out.ToString(); Variant = $probe.Variant }
+}
+
