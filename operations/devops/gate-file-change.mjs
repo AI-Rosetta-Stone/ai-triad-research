@@ -71,6 +71,7 @@ export const WORKFLOW_RUN_SCRIPTS = [
   'operations/devops/AgentAppToken.psm1',
   'operations/devops/DataRepoHooksVerdict.ps1',
   'operations/devops/FlakeVerdict.ps1',
+  'operations/devops/fold-checks-verdict.mjs',   // t/704: the last step of ci.yml's fast-checks and advisory-checks (the per-check table and verdict)
   'operations/devops/GateVerdict.ps1',
   'operations/devops/Get-BicepBaseEnv.ps1',
   'operations/devops/Get-PesterExcludePaths.ps1',
