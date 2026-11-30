@@ -6,18 +6,18 @@
  * Decoupled from DebateEngine — usable from both CLI engine and GUI store.
  */
 
-import type { DebateAudience, TrackedCrux } from './types.js';
+import type { DebateAudience, TrackedCrux, TranscriptEntry } from './types.js';
 import {
   synthExtractPrompt,
   synthMapPrompt,
   synthEvaluatePrompt,
 } from './prompts.js';
 import { formatCruxResolutionContext } from './cruxResolution.js';
-import { parseJsonRobust, stripCodeFences } from './helpers.js';
+import { formatRecentTranscript, parseJsonRobust, stripCodeFences } from './helpers.js';
 import { salvageJsonArray } from './partialJsonSalvage.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { prepareSynthesisLists } from './synthesisOrder.js';
-import { assignDisagreementIds, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
+import { assignDisagreementIds, linkPositionsToStatements, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
 import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
 import { callByUsage } from '../ai-client/usageRegistry.js';
 
@@ -34,7 +34,16 @@ export interface SynthesisInput {
   hasSourceDoc?: boolean;
   /** For flight-recorder correlation of the list-normalisation WARNs (t/775). */
   debateId?: string;
+  /** The full transcript (t/847). When given, Phase 1 sees each entry with its `[S<n>]` statement label and
+   *  names the statement behind each disagreement position (`entry_id`), validated against these entries.
+   *  Absent: Phase 1 uses `transcript` unchanged and positions carry no `entry_id`. */
+  transcriptEntries?: TranscriptEntry[];
+  /** Context summaries for the labelled Phase 1 transcript, as the caller passed when building `transcript`. */
+  contextSummaries?: { up_to_entry_id: string; summary: string; tier?: string }[];
 }
+
+/** Verbatim window of the synthesis transcript; both callers build `transcript` with the same 50 (t/847). */
+export const SYNTHESIS_TRANSCRIPT_WINDOW = 50;
 
 export type SynthesisGenerateFn = (prompt: string, label: string) => Promise<string>;
 
@@ -201,11 +210,16 @@ export async function runSynthesisPhases(
     : undefined;
 
   // Phase 1: Extract core synthesis
+  // t/847: with the entries, Phase 1 sees statement labels and names the statement behind each position.
+  const labelled = (input.transcriptEntries?.length ?? 0) > 0;
+  const extractTranscript = labelled
+    ? formatRecentTranscript(input.transcriptEntries!, SYNTHESIS_TRANSCRIPT_WINDOW, input.contextSummaries, { statementLabels: true })
+    : input.transcript;
   checkAborted?.();
   onProgress?.(1, 'Phase 1/3: Extracting agreements and disagreements');
   const extractRaw = await synthGenerate(
     'synthesis.extract',
-    synthExtractPrompt(input.topic, input.transcript, input.audience, cruxContext),
+    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled),
     'Synthesis Phase 1: Extract',
   );
   const extractData = parsePhaseResponse(extractRaw, 'Phase 1', PHASE_KEYS.extract, warn);
@@ -216,6 +230,7 @@ export async function runSynthesisPhases(
   // t/808: ids on the disagreements (so Phase 3 can name them) and themes split off the questions.
   assignDisagreementIds(data.areas_of_disagreement);
   splitUnresolvedQuestions(data);
+  if (labelled) linkPositionsToStatements(data.areas_of_disagreement, input.transcriptEntries!, warn);
   noteRecoveredPhase(degradedPhases, extractData, 'extract');
 
   if (maxPhase === 1) {

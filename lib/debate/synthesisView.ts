@@ -22,6 +22,11 @@ export interface DisputeVerdict {
   raw?: string;
 }
 
+/** One camp's side of a dispute. `sourceEntryId` (the transcript entry where the camp states it) and
+ *  `statementLabel` (`S12`, its 1-based transcript position, the label the transcript shows) are set only when
+ *  the synthesis carries a validated `entry_id` and that entry is in the loaded debate (spec §13.9, t/847). */
+export interface DisputePosition { camp: CampRef; stance: string; sourceEntryId?: string; statementLabel?: string }
+
 export interface DisputeCardView {
   /** D1…Dn, in display order. */
   n: string;
@@ -37,7 +42,7 @@ export interface DisputeCardView {
   rationale: string | null;
   whatWouldChange: string | null;
   resolvability: string | null;
-  positions: { camp: CampRef; stance: string }[];
+  positions: DisputePosition[];
   /** True for a preference that matched no disagreement: its own card, no type chip. */
   unmatched: boolean;
 }
@@ -248,6 +253,9 @@ export interface BuildSynthesisInput {
   /** The debate's `argument_network` (nodes with id, text, speaker, source_entry_id, computed_strength, turn_number;
    *  edges with source, target, type), for Strongest arguments (spec §13.3, t/827). Absent or null: no section. */
   argumentNetwork?: { nodes?: unknown; edges?: unknown } | null;
+  /** The loaded debate's transcript entry ids in order (`transcript.map(e => e.id)`), for each dispute side's
+   *  statement link (t/847). Absent: no side gets a link. */
+  transcriptIds?: readonly string[];
 }
 
 interface Pref { conflict: string; prevails: string | null; criterion: string | null; rationale: string | null; change: string | null; disagreementId: string | null }
@@ -270,7 +278,18 @@ function readPrefs(v: unknown): Pref[] {
   return out;
 }
 
-function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, debaters: CampRef[]): DisputeCardView {
+/** Entry id → 1-based transcript position. */
+type StatementIndex = ReadonlyMap<string, number>;
+
+function positionOf(p: Rec, statements: StatementIndex): DisputePosition {
+  const pos: DisputePosition = { camp: campRef(str(p.pover) ?? 'unknown'), stance: str(p.stance) ?? '' };
+  const entryId = str(p.entry_id);
+  const at = entryId ? statements.get(entryId) : undefined;
+  if (entryId && at !== undefined) { pos.sourceEntryId = entryId; pos.statementLabel = `S${at}`; }
+  return pos;
+}
+
+function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex): DisputeCardView {
   const rawType = str(d.type);
   const key = typeKeyOf(rawType);
   const layer = str(d.bdi_layer)?.toLowerCase();
@@ -287,7 +306,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
     whatWouldChange: pref?.change ?? null,
     resolvability: str(d.resolvability),
     positions: arr(d.positions).filter(isRec)
-      .map(p => ({ camp: campRef(str(p.pover) ?? 'unknown'), stance: str(p.stance) ?? '' }))
+      .map(p => positionOf(p, statements))
       .filter(p => p.stance),
     unmatched: false,
   };
@@ -296,7 +315,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
 /** Disputes with the preference join (a valid disagreement_id first, then the engine's unique text
  *  match); a preference that matches no disagreement keeps its own card at the end, never dropped.
  *  Numbers them D1…Dn. */
-function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[]): DisputeCardView[] {
+function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex): DisputeCardView[] {
   const prefs = readPrefs(s.preferences);
   const raw = arr(s.areas_of_disagreement).filter(isRec).filter(d => str(d.point));
   const points = raw.map(d => str(d.point) as string);
@@ -309,7 +328,7 @@ function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[])
   const disputes = raw.map((d, di) => {
     const pi = target.findIndex((t, k) => t === di && !used.has(k));
     if (pi >= 0) used.add(pi);
-    return disputeFromRaw(d, pi >= 0 ? prefs[pi] : null, claims, debaters);
+    return disputeFromRaw(d, pi >= 0 ? prefs[pi] : null, claims, debaters, statements);
   });
   prefs.forEach((p, i) => {
     if (used.has(i)) return;
@@ -514,7 +533,9 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
   const s: Rec = isRec(input.synthesis) ? input.synthesis : {};
   const debaters = input.debaters.filter(d => d in POVER_INFO && d !== 'user').map(campRef);
   const tr: Rec = isRec(s.topic_resolution) ? s.topic_resolution : {};
-  const disputes = buildDisputes(s, claimCamps(s.argument_map), debaters);
+  const statements = new Map<string, number>();
+  (input.transcriptIds ?? []).forEach((id, i) => { if (typeof id === 'string' && !statements.has(id)) statements.set(id, i + 1); });
+  const disputes = buildDisputes(s, claimCamps(s.argument_map), debaters, statements);
   const agreementItems = arr(s.areas_of_agreement).map(textOf2).filter((x): x is string => !!x);
   const agreementsUnreadable = agreementItems.length === 0 && arr(s.unreadable_lists).includes('areas_of_agreement');
   const cruxes = buildCruxes(s);

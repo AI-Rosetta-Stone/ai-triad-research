@@ -17,7 +17,16 @@ export function synthExtractPrompt(
   transcript: string,
   audience?: DebateAudience,
   cruxResolutionContext?: string,
+  /** True when every transcript entry carries an `[S<n>]` statement label (t/847): each position then names
+   *  the statement it comes from as `entry_id`. False or absent: the prompt is unchanged. */
+  statementIds?: boolean,
 ): string {
+  const statementBlock = statementIds
+    ? `\nSTATEMENT IDS: each transcript entry starts with its statement id in brackets, e.g. [S12]. For every position in areas_of_disagreement, set "entry_id" to the id of ONE statement by THAT debater where they state this stance, written as "S12" (no brackets). Use only an id shown in the transcript, from an entry spoken by that same debater. If no single statement by that debater states it, omit "entry_id" for that position. Never guess an id.\n`
+    : '';
+  const positionsSchema = statementIds
+    ? `[{"pover": "accelerationist", "stance": "...", "entry_id": "S4"}, {"pover": "safetyist", "stance": "...", "entry_id": "S7"}]`
+    : `[{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]`;
   const cruxBlock = cruxResolutionContext
     ? `\n=== CRUX RESOLUTION STATUS (from argument network analysis) ===\n${cruxResolutionContext}\nUse this to accurately classify crux resolution_status:\n- "resolved": the crux was engaged and settled (evidence or argument converged).\n- "irreducible": the crux was identified AND shown permanently unresolvable (e.g. a values clash that cannot be adjudicated by evidence).\n- "active": the crux is under productive live examination.\n- "undecided": the debate terminated without establishing whether the crux is resolvable — either the crux was never surfaced as an explicit point of disagreement, or the iteration cap was reached before sufficient evidence accumulated. Use ONLY when the crux was NOT adjudicated by both sides; if both debaters engaged the crux proposition, choose resolved/irreducible/active instead. (This convergence-layer "undecided" is distinct from the preference-layer "undecidable", which means two claims' strength cannot be ordered.)\n`
     : '';
@@ -55,12 +64,12 @@ After completing your analysis, review every free-text field before writing the 
 - "point" and "question" fields must read as neutral descriptions of the issue, not as advocacy for either side
 - Attributed fields ("stance", "if_yes", "if_no") may retain position-specific language since they describe which debater must concede, but strip emotional amplification (e.g., "argues X is dangerous" → "argues X poses risks")
 
-ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
+${statementBlock}ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
-  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": [{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]}],
+  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": ${positionsSchema}}],
   "cruxes": [
     {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form", "resolution_status": "resolved or irreducible or active or undecided", "resolution_evidence": "what resolved it, if applicable"}
   ],

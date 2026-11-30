@@ -111,3 +111,52 @@ export function splitUnresolvedQuestions(data: Item): number {
   else delete data.unresolved_question_themes;
   return themed;
 }
+
+/** A transcript entry as the statement-link validator needs it (t/847). */
+export interface StatementRef { id: string; speaker: string }
+
+export interface StatementLinkCounts { total: number; kept: number; dropped: number }
+
+const STATEMENT_LABEL = /^\[?S(\d+)\]?$/i;
+
+/**
+ * Turn each disagreement position's model-given `entry_id` (a statement label like `S12`: the 1-based index in
+ * the full transcript, the label the prompt and the transcript view show) into the entry's real id, after
+ * checking the entry exists and was spoken by that position's camp (spec §13.9, t/847). Anything else is
+ * dropped, never guessed, with one WARN per dropped id naming the dispute and camp. A position with no
+ * `entry_id` is left alone. Run after `assignDisagreementIds` so the WARN can name the dispute. Mutates the items.
+ */
+export function linkPositionsToStatements(
+  disagreements: unknown,
+  transcript: readonly StatementRef[],
+  warn?: Warn,
+): StatementLinkCounts {
+  const counts: StatementLinkCounts = { total: 0, kept: 0, dropped: 0 };
+  if (!Array.isArray(disagreements)) return counts;
+  disagreements.forEach((d, i) => {
+    if (!isItem(d) || !Array.isArray(d.positions)) return;
+    const dispute = typeof d.id === 'string' ? d.id : `#${i + 1}`;
+    for (const p of d.positions) {
+      if (!isItem(p) || p.entry_id === undefined || p.entry_id === null) continue;
+      counts.total++;
+      const raw = p.entry_id;
+      const camp = typeof p.pover === 'string' ? p.pover.trim().toLowerCase() : '';
+      const m = typeof raw === 'string' ? STATEMENT_LABEL.exec(raw.trim()) : null;
+      const entry = m ? transcript[Number(m[1]) - 1] : undefined;
+      if (entry && camp !== '' && entry.speaker.toLowerCase() === camp) {
+        p.entry_id = entry.id;
+        counts.kept++;
+        continue;
+      }
+      delete p.entry_id;
+      counts.dropped++;
+      const why = !m ? 'is not a statement id' : !entry ? 'names no statement in this debate' : `is a statement by ${entry.speaker}`;
+      warn?.(
+        'Synthesis position statement link',
+        `dispute ${dispute}, camp ${camp || '(none)'}: entry_id ${JSON.stringify(raw).slice(0, 40)} ${why}`,
+        'Dropped the id; this side of the dispute shows no transcript link',
+      );
+    }
+  });
+  return counts;
+}

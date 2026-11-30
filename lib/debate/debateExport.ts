@@ -102,7 +102,7 @@ function synthesisEntryBrief(entry: TranscriptEntry, session: ExportableDebateSe
   const raw = (entry.metadata as Record<string, unknown> | undefined)?.synthesis;
   if (!hasStructuredSynthesis(raw)) return null;
   const ordered = orderSynthesisLists(raw as Record<string, unknown>);
-  return synthesisBrief(ordered, { debaters: session.active_povers, topic: session.topic.final, argumentNetwork: session.argument_network }, { level: 4, format });
+  return synthesisBrief(ordered, { debaters: session.active_povers, topic: session.topic.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id) }, { level: 4, format });
 }
 
 /** One transcript entry's body in the Markdown export. A fact check's verdict lives in metadata, not content (t/771). */

@@ -379,6 +379,9 @@ export interface TranscriptCompressionOpts {
   /** Include taxonomy_ref relevance annotations on recent entries. Default: true.
    *  Set false for moderator-facing transcripts to prevent refs leaking as debater claims. */
   includeTaxonomyRefs?: boolean;
+  /** Prefix each entry with its statement label `[S<n>]`, n = its 1-based index in the full `transcript` array
+   *  (system entries counted), the same label the transcript view shows (t/847). Default: false. */
+  statementLabels?: boolean;
 }
 
 /** Format recent transcript entries for inclusion in prompts.
@@ -434,7 +437,8 @@ export function formatRecentTranscript(
       : POVER_INFO[e.speaker as Exclude<SpeakerId, 'user'>]?.label || e.speaker;
     const typeTag = e.type === 'question' ? ' [question]' : e.type === 'opening' ? ' [opening]' : '';
     const contentStr = typeof e.content === 'string' ? e.content : JSON.stringify(e.content);
-    let entryText = `${label}${typeTag}: ${contentStr}`;
+    const stmt = compressionOpts?.statementLabels ? `[S${transcript.indexOf(e) + 1}] ` : '';
+    let entryText = `${stmt}${label}${typeTag}: ${contentStr}`;
 
     // Surface key_assumptions as potential attack vectors for opponents
     // The Brief naturally uses other speakers' assumptions offensively and own assumptions defensively
