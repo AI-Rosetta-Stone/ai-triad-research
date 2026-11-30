@@ -813,9 +813,26 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
 // Prod's 'taxonomy-data' share is NOT declared here (managed externally) — it
 // will be flipped to ReadOnly in a follow-up deploy once getStateRoot() is live.
 
-resource stagingStateShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
+// t/463 (PI option a, TL p/9#354): the staging share can live on the SEPARATE staging account
+// staitriadstg19, declared in deploy/azure/staging-data-account.bicep and deployed FIRST as its own
+// staging-only deploy. The repoint is GATED (SO p/59#228, TL p/104#160): stagingStateOnSeparateAccount
+// is false by default, so a prod dispatch after this merges changes nothing about staging's mount and
+// the copy runbook's "mount change NOT deployed before the copy" holds. Flip it to true (one-line
+// default change, T2) only inside the copy window, after the copy is verified. Rollback = set false.
+@description('t/463: mount staging state from the separate account staitriadstg19. Flip to true only after the state copy (runbooks/t463-staging-state-copy.md).')
+param stagingStateOnSeparateAccount bool = false
+
+@description('Separate staging data account (t/463). Must exist before the gate is flipped to true.')
+param stagingDataAccountName string = 'staitriadstg19'
+
+// Declared only while the gate is off (the pre-t/463 behaviour, unchanged).
+resource stagingStateShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = if (!stagingStateOnSeparateAccount) {
   name: '${storageAccount.name}/default/taxonomy-data-staging'
   properties: { shareQuota: 100 }
+}
+
+resource stagingDataAccount 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
+  name: stagingDataAccountName
 }
 
 resource envStorageStagingState 'Microsoft.App/managedEnvironments/storages@2024-03-01' = {
@@ -823,8 +840,8 @@ resource envStorageStagingState 'Microsoft.App/managedEnvironments/storages@2024
   name: 'taxonomy-data-staging'
   properties: {
     azureFile: {
-      accountName: storageAccount.name
-      accountKey: storageAccount.listKeys().keys[0].value
+      accountName: stagingStateOnSeparateAccount ? stagingDataAccount.name : storageAccount.name
+      accountKey: stagingStateOnSeparateAccount ? stagingDataAccount.listKeys().keys[0].value : storageAccount.listKeys().keys[0].value
       shareName: 'taxonomy-data-staging'
       accessMode: 'ReadWrite'
     }
