@@ -53,7 +53,9 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
       'Safetyist claim one', 'Safetyist claim two',
     ]);
     expect(screen.queryByText('Skeptic claim with no edges')).toBeNull();
-    expect(screen.getByText('No argument from Skeptic was supported or challenged by another.')).toBeTruthy();
+    const none = document.querySelector('.syn-arg-none')!;
+    expect(none.textContent).toBe('No argument from Skeptic was supported or challenged by another.');
+    expect(none.querySelector('.pov-name.pov-skp')?.textContent).toBe('Skeptic'); // t/846
   });
 
   it('the muted line is Supported by / Challenged by, or Engages N when both are zero', () => {

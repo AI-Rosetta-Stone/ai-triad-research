@@ -10,18 +10,17 @@ import { createContext, useCallback, useContext, useId, useMemo, useRef, useStat
 import { Check } from 'lucide-react';
 import type { CampRef, DisputeCardView, StripLegendItem, StripSegment, StrongestArgumentsCamp, SynthesisView } from '@lib/debate/synthesisView';
 import { readCheckedQuestions, writeCheckedQuestions } from './synthesisStorage';
-import { HighlightedText } from './StatementCard';
+import { CampText } from './campText';
 import './SynthesisPanel.css';
 
 /** In-debate find state for the panel (spec §12): offsets are per keyed text, see synthesisFind.ts. */
 export interface PanelFind { query: string; current: number; offsets: Map<string, number> }
 const FindContext = createContext<PanelFind | null>(null);
 
-/** One highlightable string; `k` is its key in synthesisFindTexts. */
+/** One highlightable string; `k` is its key in synthesisFindTexts. Camp names are in the camp's colour (t/846, §13.8). */
 function Hl({ k, text }: { k: string; text: string }) {
   const f = useContext(FindContext);
-  if (!f || !f.query) return <>{text}</>;
-  return <HighlightedText text={text} query={f.query} matchOffset={f.offsets.get(k) ?? 0} currentIndex={f.current} />;
+  return <CampText text={text} find={f && f.query ? { query: f.query, offset: f.offsets.get(k) ?? 0, current: f.current } : undefined} />;
 }
 
 /** While a find is active every expander is open, so each counted match has an element. */
@@ -129,7 +128,7 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
   const dot = (l: StripLegendItem) => (
     <li key={l.key} className="syn-legend-item">
       <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} aria-hidden="true" />
-      {l.label} <strong>{l.count}</strong>
+      <CampText text={l.label} /> <strong>{l.count}</strong>
     </li>
   );
   return (
@@ -432,7 +431,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
           <section key={c.camp.id} className="syn-arg-camp" aria-label={`Strongest arguments: ${c.camp.label}`}>
             <CampChip camp={c.camp} />
             {c.items.length === 0 ? (
-              <p className="syn-arg-none">No argument from {c.camp.label} was supported or challenged by another.</p>
+              <p className="syn-arg-none"><CampText text={`No argument from ${c.camp.label} was supported or challenged by another.`} /></p>
             ) : (
               <ol className="syn-arg-list">
                 {c.items.map(a => {
