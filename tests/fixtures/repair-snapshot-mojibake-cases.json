@@ -190,6 +190,13 @@
       "input": "A \u25a0 item. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
       "expected_variant": "cp1252-as-cp437",
       "expected_text": "A \u25a0 item. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
+    },
+    {
+      "id": "mixed-s-caron-lowercase-only",
+      "description": "t/864 (CL p/70#213): byte 9A (U+00DC) is s-caron when a lowercase ASCII letter stands on both sides (Matousek, Josko, Nebojsa) and is kept otherwise: TUV and TUSIAD (capitals) and Umit (word-initial) are real",
+      "input": "Authors: Matou\u00dcek, Jo\u00dcko, Neboj\u00dca, T\u00dcV, T\u00dcSIAD and \u00dcmit. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "Authors: Matou\u0161ek, Jo\u0161ko, Neboj\u0161a, T\u00dcV, T\u00dcSIAD and \u00dcmit. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
     }
   ]
 }

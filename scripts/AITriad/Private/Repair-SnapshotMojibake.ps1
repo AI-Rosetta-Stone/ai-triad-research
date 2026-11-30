@@ -158,6 +158,13 @@ function ConvertFrom-SnapshotCp437Run {
         for ($i = 0; $i -lt $bytes.Length; $i++) {
             $ch = $Run[$i]
             if ($bytes[$i] -lt 0x80 -or $always.IndexOf($ch) -ge 0) { [void]$sb.Append($ch); continue }
+            if ($ch -eq [char]0x00DC) {
+                # Byte 9A, a capital U-umlaut in cp437, is the damaged form of s-caron (Matousek, Josko, Nebojsa). CL (p/70#213,
+                # stipulated: 13 of 13 contexts with a lowercase ASCII letter on both sides were s-caron): inverted only
+                # with a LOWERCASE ASCII letter on both sides. TUV and TUSIAD (capitals) and Ustun (word-initial) are real.
+                $lower = $i -gt 0 -and $i -lt $Run.Length - 1 -and ([string]$Run[$i - 1]) -cmatch '[a-z]' -and ([string]$Run[$i + 1]) -cmatch '[a-z]'
+                if (-not $lower) { [void]$sb.Append($ch); continue }
+            }
             if ($beside.IndexOf($ch) -ge 0) {
                 $both = $i -gt 0 -and $i -lt $Run.Length - 1 -and ([string]$Run[$i - 1]) -match $ascii -and ([string]$Run[$i + 1]) -match $ascii
                 if (-not $both) { [void]$sb.Append($ch); continue }
