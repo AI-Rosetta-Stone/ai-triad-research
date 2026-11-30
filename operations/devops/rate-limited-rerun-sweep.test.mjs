@@ -258,8 +258,9 @@ test('t/882 (3): github.token is on the one step only, and it is the only token 
   assert.doesNotMatch(SCRIPT, /RERUN_GH_TOKEN/);
 });
 
-test('t/882 (4): the allowlist names guard workflows by path, each a real file; a deploy or release workflow is never on it', () => {
+test('t/882 (4): the allowlist names the guard workflows and codeql.yml by path, each a real file; a deploy or release workflow is never on it', () => {
   assert.ok(ALLOWED_WORKFLOWS.length >= 5);
+  assert.ok(ALLOWED_WORKFLOWS.includes('.github/workflows/codeql.yml'), 'Security p/131#167: CodeQL Analysis is required, so its rate-limit crashes are re-run too');
   for (const p of ALLOWED_WORKFLOWS) {
     assert.match(p, /^\.github\/workflows\/[a-z0-9-]+\.yml$/, p);
     assert.ok(fs.existsSync(new URL(`../../${p}`, import.meta.url)), `${p} exists`);
@@ -272,7 +273,7 @@ test('t/882 (4): the allowlist names guard workflows by path, each a real file; 
 });
 
 test('t/882 (4): a run whose workflow is NOT on the allowlist is never re-run, even for a RATE-LIMITED pull_request run; an unknown path is not on it either', async () => {
-  for (const path of ['.github/workflows/deploy-azure.yml@refs/heads/main', '.github/workflows/ci.yml@refs/pull/9/merge', '.github/workflows/codeql.yml@refs/heads/main', '']) {
+  for (const path of ['.github/workflows/deploy-azure.yml@refs/heads/main', '.github/workflows/ci.yml@refs/pull/9/merge', '.github/workflows/codeql-lookalike.yml@refs/heads/main', '.github/workflows/not-codeql.yml@refs/heads/main', '']) {
     const f = fakeIo({ prs: [pr(5681, [check('evaluate')])], runs: { 111: { status: 'completed', run_attempt: 1, head_sha: HEAD, path, event: 'pull_request' } } });
     const { l, log } = lines();
     const r = await sweep({ io: f.io, now: AFTER_RESET, log });
@@ -307,4 +308,58 @@ test('t/882: annotation reads are capped per sweep; beyond the cap the remaining
 test('t/882: the matcher is the one t/867 uses (imported, not copied)', () => {
   assert.match(SCRIPT, /import \{ RATE_LIMITED_RE \} from '\.\/infra-rearm-sweep\.mjs';/);
   assert.doesNotMatch(SCRIPT, /API rate limit \(already/, 'the sweep does not carry its own copy of the pattern');
+});
+
+// ── t/882#7 (Security p/131#167): codeql.yml is allowed, and ONLY for a rate-limit crash ──
+const CODEQL = '.github/workflows/codeql.yml@refs/heads/main';
+const codeqlRun = { 111: { status: 'completed', run_attempt: 1, head_sha: HEAD, path: CODEQL, event: 'pull_request' } };
+const codeqlCheck = (name, message, over = {}) => check(name, {
+  annotations: { nodes: [{ message }] },
+  checkSuite: { workflowRun: { databaseId: 111, event: 'pull_request', workflow: { name: 'CodeQL SAST' } } },
+  ...over,
+});
+
+test('t/882#7: a CodeQL pull_request run that crashed on the RATE LIMIT is re-run (it is on the allowlist), and the line names codeql.yml', async () => {
+  const f = fakeIo({ prs: [pr(5681, [codeqlCheck('Analyze (javascript-typescript)', 'Failed to gather information for telemetry: API rate limit exceeded for installation.')])], runs: codeqlRun });
+  const { l, log } = lines();
+  const r = await sweep({ io: f.io, now: AFTER_RESET, log });
+  assert.deepEqual(r.actions, [{ pr: 5681, run: 111, done: true }]);
+  assert.ok(f.calls.includes('rerun 111'));
+  assert.ok(l.some((x) => /re-ran the failed jobs of #5681 run 111 \(\.github\/workflows\/codeql\.yml, pull_request\)/.test(x)));
+});
+
+test('t/882#7: a CodeQL run that failed on FINDINGS (alerts or an analysis failure, not a rate-limit crash) is NEVER re-run, alone or beside a rate-limit crash', async () => {
+  const findings = [
+    'CodeQL detected 3 new alerts: js/sql-injection in taxonomy-editor/src/server/query.ts',
+    'Code scanning found 1 high severity alert in this pull request.',
+    'CodeQL analysis failed: the extractor reported a fatal error while building the database (exit code 32).',
+    'Process completed with exit code 1.',
+    'A fatal error occurred: Unable to find a CodeQL database for language javascript-typescript',
+  ];
+  for (const message of findings) {
+    const f = fakeIo({ prs: [pr(5700, [codeqlCheck('Analyze (javascript-typescript)', message)])], runs: codeqlRun });
+    const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
+    assert.deepEqual(r.actions, [], message);
+    assert.ok(!f.calls.some((c) => /^(get|rerun)/.test(c)), `no run call for: ${message}`);
+    assert.match(r.skipped[0].why, /not a rate limit/, message);
+    // the same findings failure next to a genuine rate-limit crash in the SAME run still leaves the PR alone (every failure must be a crash)
+    const mixed = fakeIo({ prs: [pr(5701, [codeqlCheck('Analyze (javascript-typescript)', message), codeqlCheck('Analyze (python)', 'Failed to gather information for telemetry: API rate limit exceeded for installation.')])], runs: codeqlRun });
+    const rm = await sweep({ io: mixed.io, now: AFTER_RESET, log: () => {} });
+    assert.deepEqual(rm.actions, [], `mixed: ${message}`);
+    assert.ok(!mixed.calls.some((c) => c.startsWith('rerun')), `mixed: ${message}`);
+  }
+});
+
+test('t/882#7: CodeQL stays inside the same rules: a merge_group CodeQL run, an attempt-2 run and a push-event run are not re-run', async () => {
+  const rl = 'Failed to gather information for telemetry: API rate limit exceeded for installation.';
+  for (const [label, meta, ev] of [
+    ['merge_group event', { ...codeqlRun[111], event: 'merge_group' }, 'merge_group'],
+    ['attempt 2', { ...codeqlRun[111], run_attempt: 2 }, 'pull_request'],
+    ['push event', { ...codeqlRun[111], event: 'push' }, 'push'],
+  ]) {
+    const f = fakeIo({ prs: [pr(1, [codeqlCheck('Analyze (javascript-typescript)', rl, { checkSuite: { workflowRun: { databaseId: 111, event: ev, workflow: { name: 'CodeQL SAST' } } } })])], runs: { 111: meta } });
+    const r = await sweep({ io: f.io, now: AFTER_RESET, log: () => {} });
+    assert.ok(!f.calls.some((c) => c.startsWith('rerun')), label);
+    assert.deepEqual(r.actions, [], label);
+  }
 });

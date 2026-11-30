@@ -10,7 +10,7 @@
 // pull-requests: read, checks: read, with NO App token and NO secrets, ONE token (GH_TOKEN = github.token, on the one step), a sparse checkout of
 // main limited to this file and its one import, and no install. actions: write can also dispatch workflows (deploy-azure.yml on prod), cancel
 // runs and delete runs, logs and caches, so this script can do exactly ONE of those: re-run the failed jobs of a run whose WORKFLOW FILE is on
-// ALLOWED_WORKFLOWS (the guard workflows, by path), and never calls any other actions endpoint (a test pins the endpoints it may use).
+// ALLOWED_WORKFLOWS (the guard workflows and codeql.yml, by path), and never calls any other actions endpoint (a test pins the endpoints it may use).
 //
 // Rules, in order (the cheapest first):
 //   1. Headroom first: GET /rate_limit (free) on the token; the pool is the one the guards crash on, and every list/annotation read below
@@ -48,6 +48,11 @@ export const ALLOWED_WORKFLOWS = Object.freeze([
   '.github/workflows/foreign-commit-check.yml',
   '.github/workflows/cl-path-check.yml',
   '.github/workflows/stray-file-guard.yml',
+  // Security p/131#167 (t/882#7): CodeQL Analysis is a REQUIRED check, so a stuck rate-limited crash blocks merges like a guard does. A re-run repeats the
+  // run with codeql.yml's OWN permissions (security-events: write lives there, not in this job's token), so allowing it gives this job nothing. Same
+  // rules as the guards: pull_request / pull_request_target only, every failed check at the head a RATE-LIMITED crash, once per run, max 3.
+  // A CodeQL run that failed on FINDINGS (alerts, an analysis failure) is not a rate-limit crash and is never re-run (a test pins it).
+  '.github/workflows/codeql.yml',
 ]);
 /** The path of a run's workflow file from the REST run object ('.github/workflows/x.yml@refs/heads/main' -> '.github/workflows/x.yml'). */
 export const workflowPathOf = (run) => String(run?.path ?? '').split('@')[0];
