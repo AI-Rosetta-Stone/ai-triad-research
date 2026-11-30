@@ -173,6 +173,11 @@ param anonDebateCounterLifecycleAgeDays int = 2
 param azureCommunityContainerStaging string = 'staging-community'
 @description('AZURE_BRIEF_EXPORTS_CONTAINER override for staging only (t/4738). Isolates staging brief exports from prod.')
 param azureBriefExportsContainerStaging string = 'staging-brief-exports'
+// t/860, t/510: the poll-lease coordination container (the server reads POLL_COORDINATION_CONTAINER; unset it falls back to 'poll-coordination' with a boot WARN).
+// Prod keeps the literal 'poll-coordination' in baseEnv (the server's own default, so prod is unchanged) and NO container or grant is created for prod here.
+// Staging gets its own container, named with the staging- prefix the container-var isolation gate requires, and a container-scoped grant.
+@description('POLL_COORDINATION_CONTAINER override for staging only (t/860, t/510). Must start with staging- (container-var isolation gate).')
+param pollCoordinationContainerStaging string = 'staging-poll-coordination'
 // t/4794: same gap as t/4738, a fourth instance — AZURE_ANALYTICS_CONTAINER was never wired for
 // either app, so staging fell back to server.ts's `|| 'analytics'` default and wrote into prod's
 // analytics container (213 staging-origin events found, 11-02 incident window). `staging-analytics`
@@ -673,6 +678,16 @@ resource stagingBriefExportsContainer 'Microsoft.Storage/storageAccounts/blobSer
   }
 }
 
+// t/510, t/860: staging's poll-lease coordination container. Its literal name must equal pollCoordinationContainerStaging's default
+// (tests/BicepPollCoordination.Tests.ps1 pins it). Prod gets no container here: it is 1 replica and the lease is not armed there.
+resource stagingPollCoordinationContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-poll-coordination'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // ── Brief Export artifact lifecycle policy (t/2821) ──
 // 30-day flat delete on brief-exports and staging-brief-exports.
 // Zero runtime cost; runs even when the app is scaled to 0.
@@ -952,6 +967,7 @@ var baseEnv = [
   { name: 'AZURE_USER_CONTENT_CONTAINER', value: 'user-content' }
   { name: 'AZURE_COMMUNITY_CONTAINER', value: 'community' }
   { name: 'AZURE_BRIEF_EXPORTS_CONTAINER', value: 'brief-exports' }
+  { name: 'POLL_COORDINATION_CONTAINER', value: 'poll-coordination' } // t/860: the server default, so prod is unchanged
   // t/4794: same reasoning as the three above — explicit, not relying on server.ts's
   // `|| 'analytics'` default. Staging overrides to its own staging-analytics container below.
   { name: 'AZURE_ANALYTICS_CONTAINER', value: 'analytics' }
@@ -1068,6 +1084,7 @@ var stagingEnvOverrides = [
   { name: 'AZURE_USER_CONTENT_CONTAINER', value: azureUserContentContainerStaging }
   { name: 'AZURE_COMMUNITY_CONTAINER', value: azureCommunityContainerStaging }
   { name: 'AZURE_BRIEF_EXPORTS_CONTAINER', value: azureBriefExportsContainerStaging }
+  { name: 'POLL_COORDINATION_CONTAINER', value: pollCoordinationContainerStaging }
   // t/4794: a fourth container nobody wired — same incident class as the three above.
   // staging-analytics and its RBAC grant (t/2701) already existed; only this line was missing.
   { name: 'AZURE_ANALYTICS_CONTAINER', value: azureAnalyticsContainerStaging }
@@ -1485,6 +1502,17 @@ resource blobRoleAssignmentStagingAnalytics 'Microsoft.Authorization/roleAssignm
 resource blobRoleAssignmentStagingBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: stagingBriefExportsContainer
   name: '237665b7-8bde-42b5-b8d7-7eaa9959f88d'
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// t/510: staging's app writes the poll-lease blob in staging-poll-coordination: Storage Blob Data Contributor scoped to that one container.
+resource blobRoleAssignmentStagingPollCoordination 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingPollCoordinationContainer
+  name: guid(stagingPollCoordinationContainer.id, containerAppStaging.id, blobDataContributorRoleId)
   properties: {
     principalId: containerAppStaging.identity.principalId
     principalType: 'ServicePrincipal'
