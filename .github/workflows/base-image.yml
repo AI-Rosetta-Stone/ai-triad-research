@@ -141,7 +141,7 @@ jobs:
 
       - name: Install Trivy
         if: github.event_name != 'pull_request'
-        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567  # v0.3.1
+        uses: ./.github/actions/install-trivy
 
       - name: Scan image with Trivy
         if: github.event_name != 'pull_request'

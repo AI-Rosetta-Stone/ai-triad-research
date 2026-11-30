@@ -240,11 +240,11 @@ test('workflow: four jobs; only `repin` holds the author-app environment and the
   }
 });
 
-test('workflow: `cves` is read-only, uses the pinned setup-trivy at v0.74.0, and runs the classifier', () => {
+test('workflow: `cves` is read-only, installs Trivy through the pinned-tarball composite action (t/842), and runs the classifier', () => {
   const cves = jobsOf(fs.readFileSync(WORKFLOW, 'utf8')).cves;
   assert.match(cves, /permissions:\n\s+contents: read\n\s+outputs:/, 'contents: read and nothing else');
-  assert.match(cves, /aquasecurity\/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567/);
-  assert.match(cves, /version: v0\.74\.0/);
+  assert.match(cves, /uses: \.\/\.github\/actions\/install-trivy\b/);
+  assert.doesNotMatch(cves, /setup-trivy@/);
   assert.match(cves, /base-pin-cves\.mjs scan "\$PINNED_DIGEST" "\$LATEST_DIGEST"/);
 });
 

@@ -3949,9 +3949,7 @@ jobs:
 
       - name: Install Trivy
         if: steps.build.outcome == 'success'
-        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567  # v0.3.1
-        with:
-          version: v0.74.0  # same pinned binary as container.yml (t/3520 C4)
+        uses: ./.github/actions/install-trivy
 
       - name: Warm Trivy vuln DB (infra step - a failure here is DB/registry, NOT a CVE finding)
         id: db
