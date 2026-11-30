@@ -89,6 +89,7 @@ export const WORKFLOW_RUN_SCRIPTS = [
   'operations/devops/check-dockerfile-store-mounts.mjs',
   'operations/devops/check-merge-queue-liveness.sh',
   'operations/devops/check-vitest-shard-blobs.sh',
+  'operations/devops/ci-merge-group-base.sh',
   'operations/devops/ci-merge-group-scope.sh',
   'operations/devops/ci-shared-input-coverage-predicate.mjs',
   'operations/devops/ci-shared-inputs.json',

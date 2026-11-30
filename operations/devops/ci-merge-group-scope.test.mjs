@@ -105,7 +105,7 @@ test('FAIL-SAFE: every way the scope cannot be judged means full=true with a WAR
 test('ci.yml: changes runs on merge_group, diffs the batch, and never fails the job on merge_group', () => {
   assert.match(CI, /^  changes:\n(?:    #.*\n)*    if: github\.event_name == 'pull_request' \|\| github\.event_name == 'push' \|\| github\.event_name == 'merge_group'$/m);
   assert.match(CI, /if: github\.event_name == 'push' \|\| github\.event_name == 'merge_group'\n        with:\n          fetch-depth: 0/);
-  assert.match(CI, /id: filter\n(?:        #.*\n)*        continue-on-error: \$\{\{ github\.event_name == 'merge_group' \}\}\n        with:\n(?:          #.*\n)*          base: \$\{\{ github\.event\.merge_group\.base_sha \}\}\n          ref: \$\{\{ github\.event\.merge_group\.head_sha \}\}/);
+  assert.match(CI, /id: filter\n(?:        #.*\n)*        continue-on-error: \$\{\{ github\.event_name == 'merge_group' \}\}\n        with:\n(?:          #.*\n)*          base: \$\{\{ steps\.mgbase\.outputs\.base \}\}\n          ref: \$\{\{ github\.event\.merge_group\.head_sha \}\}/);
   assert.match(CI, /      full: \$\{\{ steps\.scope\.outputs\.full \}\}/);
   assert.match(CI, /id: scope\n        if: always\(\) && github\.event_name == 'merge_group'\n[\s\S]*?run: bash operations\/devops\/ci-merge-group-scope\.sh "\$BASE_SHA" "\$HEAD_SHA" "\$FILTER_OUTCOME"/);
 });

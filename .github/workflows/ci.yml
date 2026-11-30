@@ -254,7 +254,7 @@ jobs:
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
           fi
   changes:
-    # t/391: also merge_group, which diffs the whole batch (base_sha..head_sha) instead of running
+    # t/391: also merge_group, which diffs the whole batch (main's tip..head_sha, t/876) instead of running
     # every family unconditionally; see the scope step at the end of this job.
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
@@ -289,14 +289,28 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'merge_group'
         with:
           fetch-depth: 0
+      # t/876 (INCIDENT): merge_group.base_sha is the PREVIOUS queue entry's commit for every entry after the
+      # first, so base_sha..head_sha is that entry's own diff, not the batch. A later narrow entry then
+      # skipped the job family an earlier entry broke, went green, and HEADGREEN merged both (#5647 + #5687,
+      # 2026-11-30). The scope base is main's tip: merge-base(head_sha, origin/main), which covers every
+      # queued entry not yet on main. On any failure the base stays EMPTY, which the scope step turns into
+      # the FULL suite with a WARN (fail-safe, as t/391).
+      - name: Merge-group base = main's tip (t/876)
+        id: mgbase
+        if: github.event_name == 'merge_group'
+        env:
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          ENTRY_BASE: ${{ github.event.merge_group.base_sha }}
+        run: bash operations/devops/ci-merge-group-base.sh "$HEAD_SHA" "$ENTRY_BASE"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
         # t/391: on merge_group a filter failure must not fail `changes`; the scope step below
         # turns it into a FULL suite (fail-safe). PR and push keep failing loudly, as before.
         continue-on-error: ${{ github.event_name == 'merge_group' }}
         with:
-          # merge_group: the whole batch. Empty on other events, which is the action's default.
-          base: ${{ github.event.merge_group.base_sha }}
+          # merge_group: the whole batch since main's tip (t/876), not merge_group.base_sha. Empty on other
+          # events, which is the action's default.
+          base: ${{ steps.mgbase.outputs.base }}
           ref: ${{ github.event.merge_group.head_sha }}
           filters: |
             # 'ai-models.json' is in powershell/electron/debate because the AI
@@ -597,7 +611,7 @@ jobs:
         id: scope
         if: always() && github.event_name == 'merge_group'
         env:
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          BASE_SHA: ${{ steps.mgbase.outputs.base }}  # t/876: main's tip, not merge_group.base_sha; empty -> FULL suite
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           FILTER_OUTCOME: ${{ steps.filter.outcome }}
         run: bash operations/devops/ci-merge-group-scope.sh "$BASE_SHA" "$HEAD_SHA" "$FILTER_OUTCOME"
