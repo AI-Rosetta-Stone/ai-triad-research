@@ -72,7 +72,9 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     document.body.appendChild(target);
     const scroll = vi.fn();
     HTMLElement.prototype.scrollIntoView = scroll;
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { cb(0); return 0; }); // t/848: scrolls after a frame
     fireEvent.click(screen.getByRole('link', { name: 'Show in transcript: Accelerationist claim one' }));
+    raf.mockRestore();
     expect(scroll).toHaveBeenCalled();
     expect(target.classList.contains('syn-flash')).toBe(true);
     target.remove();

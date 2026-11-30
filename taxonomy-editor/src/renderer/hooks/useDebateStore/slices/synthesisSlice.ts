@@ -938,6 +938,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       cruxTracker: finalCruxTracker,
       policyLines,
       hasSourceDoc,
+      // t/851 (t/847): the entries let Phase 1 show statement labels and each dispute side record the
+      // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
+      transcriptEntries: activeDebate.transcript,
     };
 
     try {
