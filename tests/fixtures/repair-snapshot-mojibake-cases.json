@@ -176,6 +176,20 @@
       "input": "Citt\u00e0 e perch\u00e9: pi\u00f9, gi\u00f9, o\u00f9, l\u00f9, t\u00f9 \u2713.",
       "expected_variant": "none",
       "expected_text": null
+    },
+    {
+      "id": "nm-undefined-cp1252-byte",
+      "description": "t/874 (Shared Lib): cp437 u-umlaut is byte 0x81, which cp1252 leaves undefined; .NET writes a control character for it where a strict decode must fail. A wholly cp437 body with three damaged apostrophes and a u-umlaut is left unchanged",
+      "input": "Mu\u00fcller said it\u00c6s fine, she\u00c6s here, that\u00c6s all.",
+      "expected_variant": "none",
+      "expected_text": null
+    },
+    {
+      "id": "mixed-black-square-kept",
+      "description": "t/864: the black square U+25A0 (cp437 byte FE, damaged it would be a thorn) beside spaces stays as written in a mixed body; the damaged apostrophes are repaired",
+      "input": "A \u25a0 item. It\u00c6s what they\u00c6re saying; don\u00c6t ignore it \u2713.",
+      "expected_variant": "cp1252-as-cp437",
+      "expected_text": "A \u25a0 item. It\u2019s what they\u2019re saying; don\u2019t ignore it \u2713."
     }
   ]
 }

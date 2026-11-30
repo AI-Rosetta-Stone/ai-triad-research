@@ -114,6 +114,11 @@ function Repair-SnapshotMojibake {
     $cp1252 = [Text.Encoding]::GetEncoding(1252, $strictE, $strictD)
     try { $asCp1252 = $cp1252.GetString($bytes) }
     catch [Text.DecoderFallbackException] { return $unchanged }
+    # .NET's 1252 decoder does not throw for the five bytes cp1252 leaves undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D): it
+    # writes a C1 control character. cp437 draws those bytes as u-umlaut, i-grave, A-ring, E-acute and yen, so a body
+    # that holds one of them is not wholly cp1252 text read as cp437, and the inverse would put a control character
+    # in it. Treated as the strict decode's failure (Shared Lib, t/874).
+    if (@($bytes | Where-Object { $_ -in 0x81, 0x8D, 0x8F, 0x90, 0x9D }).Count -gt 0) { return $unchanged }
 
     $rsq = & $c 0x2019; $ldq = & $c 0x201C; $rdq = & $c 0x201D; $en = & $c 0x2013; $em = & $c 0x2014
     $smart        = '[' + $rsq + $ldq + $rdq + $en + $em + ']'
@@ -143,8 +148,10 @@ function ConvertFrom-SnapshotCp437Run {
         # about 590 of them in the 36 firing documents) and is inverted; with anything else beside it, it stays.
         # The identical-to, almost-equal and infinity signs stay whatever stands beside them (`Let` + identical-to).
         # Word-final damage (Giuffre, Heikkila) stays damaged: a later rule needs its own before/after.
+        # The black square (byte FE) is in the same list: damaged it is a thorn, which an English corpus does not have,
+        # and as a real bullet it is common.
         $always = [Text.Encoding]::GetEncoding(437).GetString([byte[]](0xEC, 0xF0, 0xF7))
-        $beside = [Text.Encoding]::GetEncoding(437).GetString([byte[]](0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xEA, 0xEB, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF8, 0xFB))
+        $beside = [Text.Encoding]::GetEncoding(437).GetString([byte[]](0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xEA, 0xEB, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF8, 0xFB, 0xFE))
         $ascii = '[A-Za-z]'
         $cp1252 = [Text.Encoding]::GetEncoding(1252, [Text.EncoderFallback]::ExceptionFallback, [Text.DecoderFallback]::ExceptionFallback)
         $sb = [Text.StringBuilder]::new($Run.Length)
@@ -155,6 +162,7 @@ function ConvertFrom-SnapshotCp437Run {
                 $both = $i -gt 0 -and $i -lt $Run.Length - 1 -and ([string]$Run[$i - 1]) -match $ascii -and ([string]$Run[$i + 1]) -match $ascii
                 if (-not $both) { [void]$sb.Append($ch); continue }
             }
+            if ($bytes[$i] -in 0x81, 0x8D, 0x8F, 0x90, 0x9D) { [void]$sb.Append($ch); continue }   # undefined in cp1252: keep the character
             try { [void]$sb.Append($cp1252.GetString($bytes, $i, 1)) } catch [Text.DecoderFallbackException] { [void]$sb.Append($ch) }
         }
         return $sb.ToString()
