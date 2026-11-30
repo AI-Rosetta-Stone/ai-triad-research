@@ -153,6 +153,10 @@
   min-width: 28px;
   padding: 0 6px;
   white-space: nowrap;
+  /* t/845 (Design p/14#200): neutral chip fill, not the generic blue, which reads as Safetyist next to an SKP/ACC prefix. */
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
 }
 
 /* t/849 (PI, t/843#3): the claim and its attacks/supports split the row 50/50. minmax(0, 1fr) keeps a
