@@ -384,7 +384,7 @@ export function factCheckPrompt(
 ): string {
   const ranWeb = webSearchRan ?? /=== WEB SEARCH RESULTS ===/.test(conflictData);
   const webLine = ranWeb
-    ? 'WEB SEARCH: a web search ran for this check; its results are in the section above. Name the source, never the method: cite a result by its title, publisher or author, and never write "web search", "search results", "web results" or how the evidence was found.'
+    ? 'WEB SEARCH: a web search ran for this check; its results are in the section above. Name the source, never the method: cite a result by its title, publisher or author, and never write "web search", "search results" or "web results", and never say how you found the evidence.'
     : 'WEB SEARCH: none ran for this check. Do not mention web search, web results or online searches anywhere in your answer.';
   return `You are a fact-checker analyzing a claim made during a structured AI policy debate.
 ${getReadingLevel(audience)}
