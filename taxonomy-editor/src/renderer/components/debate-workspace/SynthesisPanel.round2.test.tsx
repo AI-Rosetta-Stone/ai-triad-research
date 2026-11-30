@@ -53,7 +53,9 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
       'Safetyist claim one', 'Safetyist claim two',
     ]);
     expect(screen.queryByText('Skeptic claim with no edges')).toBeNull();
-    expect(screen.getByText('No argument from Skeptic was supported or challenged by another.')).toBeTruthy();
+    const none = document.querySelector('.syn-arg-none')!;
+    expect(none.textContent).toBe('No argument from Skeptic was supported or challenged by another.');
+    expect(none.querySelector('.pov-name.pov-skp')?.textContent).toBe('Skeptic'); // t/846
   });
 
   it('the muted line is Supported by / Challenged by, or Engages N when both are zero', () => {
@@ -70,7 +72,9 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     document.body.appendChild(target);
     const scroll = vi.fn();
     HTMLElement.prototype.scrollIntoView = scroll;
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { cb(0); return 0; }); // t/848: scrolls after a frame
     fireEvent.click(screen.getByRole('link', { name: 'Show in transcript: Accelerationist claim one' }));
+    raf.mockRestore();
     expect(scroll).toHaveBeenCalled();
     expect(target.classList.contains('syn-flash')).toBe(true);
     target.remove();

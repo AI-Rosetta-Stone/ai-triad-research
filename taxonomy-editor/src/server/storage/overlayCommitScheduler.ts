@@ -23,7 +23,13 @@ import { sessionBranchNameFor } from './sessionBranchManager.js';
 import { getBackend } from './fileIO.js';
 
 /** What `commitOverlay` returns today: the commit, or null when there was nothing to commit. */
-export type OverlayCommitResult = { commitSha: string; filesCommitted: number; conflictedPaths?: string[] };
+export type OverlayCommitResult = {
+  commitSha: string; filesCommitted: number; conflictedPaths?: string[];
+  /** t/865: the entries this commit actually put on the branch (writes with their content, deletes by path), in
+   *  getOverlayEntries' shape. Absent when nothing was committed (a conflict). Broadcast this, not a pre-commit capture:
+   *  entries another replica already landed, or that were staged after the commit's listing, are not in it. */
+  committed?: { writes: { path: string; content: string }[]; deletes: string[] };
+};
 
 /** t/549 (t/503 PR 1, type only): the outcome once the cross-replica commit lease exists (t/550). 'busy'
  *  means another replica holds this user's commit lease: nothing was committed and nothing failed, so the

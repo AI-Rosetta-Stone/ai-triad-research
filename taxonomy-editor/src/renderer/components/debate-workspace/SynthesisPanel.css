@@ -192,3 +192,9 @@
 .syn-ref:hover .syn-tip, .syn-ref:focus-within .syn-tip { display: block; }
 .syn-strip-bar > li:last-child .syn-tip { left: auto; right: 0; transform: none; }
 .syn-strip-bar > li:first-child .syn-tip { left: 0; transform: none; }
+
+/* t/846: a camp name inside a find match takes the match's text colour; camp colours on the orange
+   highlight fall to about 1:1 in dark. The colour returns when the find ends. */
+.syn-panel .debate-find-match .pov-name {
+  color: inherit;
+}

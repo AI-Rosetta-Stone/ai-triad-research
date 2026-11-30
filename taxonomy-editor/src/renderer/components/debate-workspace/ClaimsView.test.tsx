@@ -163,6 +163,24 @@ describe('ClaimNodeRow', () => {
     expect(screen.getByText('an-001')).toBeInTheDocument();
   });
 
+  it('shows the camp in front of an AN id (display only; the stored id is unchanged)', async () => {
+    const node = makeNode({ id: 'AN-3', speaker: 'skeptic' });
+    const attacker = makeNode({ id: 'AN-4', speaker: 'safetyist', text: 'A rebuttal.' });
+    render(
+      <ClaimNodeRow
+        node={node}
+        attacks={[makeEdge({ source: 'AN-4', target: 'AN-3', type: 'attacks' })]}
+        supports={[]}
+        allNodes={[node, attacker]}
+        strengthMap={new Map()}
+      />,
+    );
+    expect(screen.getByText('SKP-AN-3')).toBeInTheDocument();
+    expect(screen.queryByText('AN-3')).toBeNull();
+    await userEvent.click(screen.getByText('▶'));
+    expect(screen.getByText('SAF-AN-4')).toBeInTheDocument(); // the attacker, by its own camp
+  });
+
   it('renders the claim text', () => {
     render(
       <ClaimNodeRow

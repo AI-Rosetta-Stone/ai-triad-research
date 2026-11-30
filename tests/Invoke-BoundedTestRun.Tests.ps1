@@ -58,7 +58,9 @@ Describe 'Invoke-BoundedTestRun (t/4626)' -Tag 'taxonomy' {
             -TimeoutMinutes 2 -MaxMemoryMB 1024 -PollSeconds 1
         $r.KilledReason | Should -BeNullOrEmpty
         $r.ExitCode     | Should -Be 0
-        $r.PeakMemoryMB | Should -BeGreaterThan 0
+        # A fast child can exit before the runner's first memory sample, so the peak may stay 0 (t/893).
+        # The MemoryHog test below proves that sampling records a real peak.
+        $r.PeakMemoryMB | Should -BeGreaterOrEqual 0 -Because 'a fast child can exit before the first memory sample (t/893)'
     }
 
     It 'runs the tests on the Pester version ci.yml pins, not whichever is newest on the machine (t/594)' {

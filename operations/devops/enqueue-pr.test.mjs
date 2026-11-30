@@ -679,6 +679,21 @@ test('tierCheckDisagreesAt: the real argv passed to ghFn includes -X GET (t/4939
   assert.ok(calls[0].includes('check_name=tier-check'));
 });
 
+// t/877 (SO on #5691): a later SKIPPED tier-check run (a label event the job-level filter skips) must not hide an earlier failure.
+test('t/877 tierCheckDisagreesAt: failure then a LATER skipped run still disagrees (the WARN is not hidden); skipped only does not', () => {
+  const at = (runs) => tierCheckDisagreesAt('o/r', 'abc123', () => JSON.stringify({ check_runs: runs }));
+  assert.deepEqual(at([tierCheckRun('failure', '2026-11-09T00:00:00Z'), tierCheckRun('skipped', '2026-11-09T00:05:00Z')]), { disagrees: true, lookupError: false });
+  assert.deepEqual(at([tierCheckRun('skipped', '2026-11-09T00:05:00Z'), tierCheckRun('failure', '2026-11-09T00:00:00Z')]), { disagrees: true, lookupError: false }, 'input order does not matter');
+  assert.deepEqual(at([tierCheckRun('skipped', '2026-11-09T00:05:00Z')]), { disagrees: false, lookupError: false }, 'skipped only: no WARN');
+  assert.deepEqual(at([tierCheckRun('skipped', '2026-11-09T00:05:00Z'), tierCheckRun('skipped', '2026-11-09T00:06:00Z')]), { disagrees: false, lookupError: false });
+  // the old behaviours stay: the latest NON-skipped decides
+  assert.deepEqual(at([tierCheckRun('failure', '2026-11-09T00:00:00Z'), tierCheckRun('success', '2026-11-09T00:05:00Z'), tierCheckRun('skipped', '2026-11-09T00:09:00Z')]), { disagrees: false, lookupError: false }, 'a later success clears an earlier failure');
+  assert.deepEqual(at([tierCheckRun('success', '2026-11-09T00:00:00Z'), tierCheckRun('failure', '2026-11-09T00:05:00Z'), tierCheckRun('skipped', '2026-11-09T00:09:00Z')]), { disagrees: true, lookupError: false });
+  // an in-progress or foreign-app run is still ignored
+  assert.deepEqual(at([{ ...tierCheckRun('failure'), status: 'in_progress' }]), { disagrees: false, lookupError: false });
+  assert.deepEqual(at([{ ...tierCheckRun('failure'), app: { slug: 'other' } }]), { disagrees: false, lookupError: false });
+});
+
 test('tierCheckDisagreesAt: a thrown lookup WARNs (naming repo, SHA and error) and is marked lookupError, not agreement', () => {
   const boom = new Error('HTTP 502: simulated outage');
   const warnMock = mock.method(console, 'warn', () => {});

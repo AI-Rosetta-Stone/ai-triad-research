@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/4672 (PI): on mobile, tapping a community debate used to show an interstitial requiring a
+// t/4672 (PI), revised by t/843: on mobile, tapping a community debate used to show an interstitial requiring a
 // manual "Open in Window" tap instead of navigating straight to the debate view. Mirrors the
 // mock scaffold proven in DebateTab.anon.test.tsx / DebateTab.gettingStarted.test.tsx.
 
@@ -110,7 +110,11 @@ describe('DebateTab — mobile tapping a community debate (t/4672)', () => {
     Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
   });
 
-  it('on a mobile user agent, navigates straight to the debate view — no "Open in Window" tap needed', async () => {
+  // t/843: the t/4672 auto-navigation to #debate-window is gone — a fragment navigation fires
+  // popstate, the router restored /debate and cleared the selection (empty pane on prod). The
+  // debate now opens in place on mobile too; DebateTab.touchOpen.integration.test.tsx covers it
+  // end to end with the real router.
+  it('on a mobile user agent, does not hash-navigate and shows no "Open in Window" interstitial', async () => {
     Object.defineProperty(navigator, 'userAgent', {
       value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
       configurable: true,
@@ -118,7 +122,9 @@ describe('DebateTab — mobile tapping a community debate (t/4672)', () => {
 
     await selectTheCommunityDebate();
 
-    expect(window.location.hash).toBe(`#debate-window?id=${COMMUNITY_DEBATE.id}&source=community`);
+    expect(window.location.hash).toBe('');
+    expect(screen.queryByRole('button', { name: 'Open in Window' })).not.toBeInTheDocument();
+    expect(mockLoadCommunityDebateSession).toHaveBeenCalledWith(COMMUNITY_DEBATE.id);
   });
 
   // t/4899: desktop no longer shows the "Open in Window" interstitial; it opens in place

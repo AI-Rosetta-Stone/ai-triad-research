@@ -136,7 +136,7 @@ function writeDisputes(w: Writer, view: SynthesisView): void {
     w.line(`${w.bold('Verdict')}: ${verdictText(d)}${d.why ? `. ${d.why}` : ''}`);
     if (d.rationale) w.line(w.italic(d.rationale));
     if (d.whatWouldChange) w.line(`Would change if: ${d.whatWouldChange}`);
-    for (const p of d.positions) w.bullet(`${w.bold(`${p.camp.label}:`)} ${p.stance}`);
+    for (const p of d.positions) w.bullet(`${w.bold(`${p.camp.label}:`)} ${p.stance}${p.statementLabel ? ` (statement ${p.statementLabel})` : ''}`);
     if (d.positions.length > 0) w.blank();
   }
 }
@@ -203,8 +203,8 @@ export function synthesisBriefLines(view: SynthesisView, options: BriefOptions =
 /** Build the view from a stored synthesis and render it. */
 export function synthesisBrief(
   synthesis: unknown,
-  context: { debaters: readonly string[]; topic?: string; argumentNetwork?: { nodes?: unknown; edges?: unknown } | null },
+  context: { debaters: readonly string[]; topic?: string; argumentNetwork?: { nodes?: unknown; edges?: unknown } | null; transcriptIds?: readonly string[] },
   options: BriefOptions = {},
 ): string[] {
-  return synthesisBriefLines(buildSynthesisView({ synthesis, debaters: context.debaters, topic: context.topic, argumentNetwork: context.argumentNetwork }), options);
+  return synthesisBriefLines(buildSynthesisView({ synthesis, debaters: context.debaters, topic: context.topic, argumentNetwork: context.argumentNetwork, transcriptIds: context.transcriptIds }), options);
 }

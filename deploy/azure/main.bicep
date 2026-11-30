@@ -72,16 +72,9 @@ param trafficPinRevisionNameStaging string = ''
 // (p/241#90) — confirming class-A writes already route to /mnt/staging-state, not /mnt/shared.
 // The RO flip makes the hard boundary live: missed write sites EROFS instead of silently
 // mutating prod. Lands with the first deploy after the t/4258 hold, with the PI's go.
-// t/617: staging's /mnt/shared is now always read-only (see the shared-data volume below).
-// This parameter stays because deploy-azure.yml still passes it, but only true is allowed:
-// a deploy with stagingSharedReadOnly=false fails validation instead of mounting prod's
-// share read-write on staging.
-@description('Must be true. Staging always mounts /mnt/shared read-only (t/2643, t/617).')
-@allowed([
-  true
-])
-#disable-next-line no-unused-params // kept only so deploy-azure.yml's parameter is accepted; @allowed is the guard
-param stagingSharedReadOnly bool = true
+// t/617, t/749: staging's /mnt/shared is always read-only (see the shared-data volume below). The
+// stagingSharedReadOnly parameter that used to guard this is retired together with deploy-azure.yml's
+// two literal lines; the read-write registration no longer exists in this template, so there is no switch to flip.
 
 // ── Staging load-test sizing (t/4203) ──
 // A PARAMETER, not a hand-applied resize: t/4176's own history (t/4242) shows a manual
@@ -180,6 +173,11 @@ param anonDebateCounterLifecycleAgeDays int = 2
 param azureCommunityContainerStaging string = 'staging-community'
 @description('AZURE_BRIEF_EXPORTS_CONTAINER override for staging only (t/4738). Isolates staging brief exports from prod.')
 param azureBriefExportsContainerStaging string = 'staging-brief-exports'
+// t/860, t/510: the poll-lease coordination container (the server reads POLL_COORDINATION_CONTAINER; unset it falls back to 'poll-coordination' with a boot WARN).
+// Prod keeps the literal 'poll-coordination' in baseEnv (the server's own default, so prod is unchanged) and NO container or grant is created for prod here.
+// Staging gets its own container, named with the staging- prefix the container-var isolation gate requires, and a container-scoped grant.
+@description('POLL_COORDINATION_CONTAINER override for staging only (t/860, t/510). Must start with staging- (container-var isolation gate).')
+param pollCoordinationContainerStaging string = 'staging-poll-coordination'
 // t/4794: same gap as t/4738, a fourth instance — AZURE_ANALYTICS_CONTAINER was never wired for
 // either app, so staging fell back to server.ts's `|| 'analytics'` default and wrote into prod's
 // analytics container (213 staging-origin events found, 11-02 incident window). `staging-analytics`
@@ -310,7 +308,7 @@ param stagingKeyVaultUrl string = 'https://kv-ait-stg-kvwl3nywge4iw.vault.azure.
 @description('t/669: staging uses its own EasyAuth cookie keys from kv-ait-stg. True only after both secrets exist there.')
 param easyAuthOwnKeysStaging bool = true
 @description('t/669: prod uses its own EasyAuth cookie keys from kv-ait. True only after both secrets exist there, and after staging proved them.')
-param easyAuthOwnKeysProd bool = false
+param easyAuthOwnKeysProd bool = true
 
 @secure()
 @description('Optional GITHUB_TOKEN (PAT) fallback when no App is registered. Prefer the App for production.')
@@ -680,6 +678,16 @@ resource stagingBriefExportsContainer 'Microsoft.Storage/storageAccounts/blobSer
   }
 }
 
+// t/510, t/860: staging's poll-lease coordination container. Its literal name must equal pollCoordinationContainerStaging's default
+// (tests/BicepPollCoordination.Tests.ps1 pins it). Prod gets no container here: it is 1 replica and the lease is not armed there.
+resource stagingPollCoordinationContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-poll-coordination'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // ── Brief Export artifact lifecycle policy (t/2821) ──
 // 30-day flat delete on brief-exports and staging-brief-exports.
 // Zero runtime cost; runs even when the app is scaled to 0.
@@ -857,8 +865,7 @@ resource envStorageProdState 'Microsoft.App/managedEnvironments/storages@2024-03
 }
 
 // Read-only registration of the shared taxonomy-data share.
-// Always provisioned so the RO flip (stagingSharedReadOnly=true) is a
-// single-param redeploy — no resource creation race at flip time.
+// Always provisioned (the read-only registration staging mounts; t/749 retired the parameter that used to switch it).
 // Arm A verification: with staging referencing this, a write to /mnt/shared
 // must fail with EACCES/EPERM (Azure Files surfaces RO writes as EACCES).
 resource envStorageSharedRO 'Microsoft.App/managedEnvironments/storages@2024-03-01' = {
@@ -960,6 +967,7 @@ var baseEnv = [
   { name: 'AZURE_USER_CONTENT_CONTAINER', value: 'user-content' }
   { name: 'AZURE_COMMUNITY_CONTAINER', value: 'community' }
   { name: 'AZURE_BRIEF_EXPORTS_CONTAINER', value: 'brief-exports' }
+  { name: 'POLL_COORDINATION_CONTAINER', value: 'poll-coordination' } // t/860: the server default, so prod is unchanged
   // t/4794: same reasoning as the three above — explicit, not relying on server.ts's
   // `|| 'analytics'` default. Staging overrides to its own staging-analytics container below.
   { name: 'AZURE_ANALYTICS_CONTAINER', value: 'analytics' }
@@ -1076,6 +1084,7 @@ var stagingEnvOverrides = [
   { name: 'AZURE_USER_CONTENT_CONTAINER', value: azureUserContentContainerStaging }
   { name: 'AZURE_COMMUNITY_CONTAINER', value: azureCommunityContainerStaging }
   { name: 'AZURE_BRIEF_EXPORTS_CONTAINER', value: azureBriefExportsContainerStaging }
+  { name: 'POLL_COORDINATION_CONTAINER', value: pollCoordinationContainerStaging }
   // t/4794: a fourth container nobody wired — same incident class as the three above.
   // staging-analytics and its RBAC grant (t/2701) already existed; only this line was missing.
   { name: 'AZURE_ANALYTICS_CONTAINER', value: azureAnalyticsContainerStaging }
@@ -1364,7 +1373,7 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
         {
           name: 'shared-data'
           storageType: 'AzureFile'
-          // RO flip (step 3): deploy with stagingSharedReadOnly=true AFTER arm-B
+          // RO flip (step 3, long done): staging mounts the read-only registration AFTER arm-B
           // confirms class-A writes route to /mnt/staging-state. The -ro registration
           // (ReadOnly accessMode) makes the hard boundary live: any missed write site
           // fails with EACCES rather than silently mutating prod (t/2643#3 cond 3,
@@ -1377,8 +1386,8 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
           // this also doubles as that verification once a load test actually runs.
           //
           // t/617: always the read-only registration. The read-write branch
-          // ('taxonomy-data' when stagingSharedReadOnly=false) is removed, so staging can
-          // never mount prod's share writable. stagingSharedReadOnly now only accepts true.
+          // is removed (and the parameter that selected it, t/749), so staging can
+          // never mount prod's share writable.
           storageName: 'taxonomy-data-ro'
         }
         {
@@ -1493,6 +1502,17 @@ resource blobRoleAssignmentStagingAnalytics 'Microsoft.Authorization/roleAssignm
 resource blobRoleAssignmentStagingBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: stagingBriefExportsContainer
   name: '237665b7-8bde-42b5-b8d7-7eaa9959f88d'
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// t/510: staging's app writes the poll-lease blob in staging-poll-coordination: Storage Blob Data Contributor scoped to that one container.
+resource blobRoleAssignmentStagingPollCoordination 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingPollCoordinationContainer
+  name: guid(stagingPollCoordinationContainer.id, containerAppStaging.id, blobDataContributorRoleId)
   properties: {
     principalId: containerAppStaging.identity.principalId
     principalType: 'ServicePrincipal'

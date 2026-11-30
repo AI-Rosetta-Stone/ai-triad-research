@@ -60,7 +60,9 @@ export function jobRange(lines, id) {
   for (let i = start + 1; i < lines.length; i++) {
     if (JOB_KEY.test(lines[i]) || /^\S/.test(lines[i])) { end = i; break; }
   }
-  while (end > start + 1 && lines[end - 1].trim() === '') end--;
+  // Trailing blank lines AND the 2-space comment block that belongs to the NEXT job (t/704: a job removed from between two jobs left
+  // the next job's header comment directly after this job's last step; a step comment is indented 6, so it is never trimmed).
+  while (end > start + 1 && (lines[end - 1].trim() === '' || /^ {2}#/.test(lines[end - 1]))) end--;
   return [start, end];
 }
 

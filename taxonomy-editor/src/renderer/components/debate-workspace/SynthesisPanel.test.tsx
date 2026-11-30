@@ -44,7 +44,9 @@ describe('SynthesisPanelView', () => {
     expect(container.querySelectorAll('[data-dispute]')).toHaveLength(2);
     expect(screen.getByText('Skeptic stronger')).toBeTruthy();
     expect(screen.getAllByText('No verdict')).toHaveLength(2); // the card chip and the legend entry
-    expect(screen.getByText("Why: the Skeptic's argument cited more or better evidence.")).toBeTruthy();
+    const why = [...document.querySelectorAll('.syn-why')].find(e => e.textContent === "Why: the Skeptic's argument cited more or better evidence.");
+    expect(why).toBeTruthy();
+    expect(why!.querySelector('.pov-name.pov-skp')?.textContent).toBe("Skeptic's"); // t/846
     expect(screen.getByText("· about what's true")).toBeTruthy();
     expect(container.textContent).not.toMatch(/\[EMPIRICAL\]|\{belief\}|D2-skeptic/);
   });
@@ -53,6 +55,23 @@ describe('SynthesisPanelView', () => {
     mount();
     expect(screen.getByText(/Which camp made the stronger case \(model.s assessment\)/)).toBeTruthy();
     expect(screen.getByRole('group', { name: 'D1: Skeptic stronger. D2: no verdict.' })).toBeTruthy();
+  });
+
+  it('the strip legend colours each camp name and leaves the other outcomes plain (t/873)', () => {
+    const { container } = mount();
+    const items = [...container.querySelectorAll('.syn-legend-item')].map(li => ({
+      text: li.textContent, coloured: [...li.querySelectorAll('.pov-name')].map(s => `${s.textContent}|${s.className}`),
+    }));
+    const camp: Record<string, string> = { Accelerationist: 'pov-acc', Safetyist: 'pov-saf', Skeptic: 'pov-skp' };
+    const campItems = items.filter(i => Object.keys(camp).some(c => i.text!.startsWith(c)));
+    expect(campItems.length).toBeGreaterThan(0);
+    for (const i of campItems) {
+      const name = Object.keys(camp).find(c => i.text!.startsWith(c))!;
+      expect(i.coloured).toEqual([`${name}|pov-name ${camp[name]}`]);
+    }
+    const others = items.filter(i => !campItems.includes(i));
+    expect(others.map(i => i.text)).toContain('No verdict 1');
+    for (const i of others) expect(i.coloured).toEqual([]);
   });
 
   it('does not render Share, Run another round or Debate this (no backing action), nor Export brief without a handler', () => {
@@ -292,6 +311,17 @@ describe('SynthesisTop placement (spec §12)', () => {
     expect(renderHook(() => useSynthesisTop(debate([entry('concluding', { metadata: { synthesis: { degraded: true, degraded_phases: ['extract', 'map'] } } })]))).result.current).toBeNull();
     expect(findSynthesisEntry([entry('concluding', { metadata: { synthesis: {} } }) as never])).toBeNull();
     expect(renderHook(() => useSynthesisTop(null)).result.current).toBeNull();
+  });
+
+  it('passes the transcript ids to the builder, so a position links only to a statement in this debate, and rebuilds when the transcript changes (t/848)', () => {
+    const s = synthesis({ areas_of_disagreement: [{ point: 'Does it work?', type: 'EMPIRICAL', positions: [{ pover: 'skeptic', stance: 'No.', entry_id: 'statement' }] }] });
+    const concluding = entry('concluding', { metadata: { synthesis: s } });
+    const firstPosition = (top: ReturnType<typeof useSynthesisTop>) => top?.view.disputes[0].positions[0];
+    const { result, rerender } = renderHook(({ d }) => useSynthesisTop(d), { initialProps: { d: debate([concluding]) } });
+    expect(firstPosition(result.current)?.sourceEntryId).toBeUndefined(); // the statement isn't in this transcript
+    rerender({ d: debate([entry('statement'), concluding]) }); // same synthesis object, new transcript
+    expect(firstPosition(result.current)?.sourceEntryId).toBe('statement');
+    expect(firstPosition(result.current)?.statementLabel).toBe('S1');
   });
 
   it('find offsets: the panel counts first and a missing panel counts nothing', () => {

@@ -61,14 +61,14 @@ export function registerOverlayConflictsRoutes(r: Router, ctx: ServerCtx): void 
         json(res, { committed: false, stillConflicted: [] }); // nothing staged — no session branch at all
         return;
       }
-      // Captured before the rebase+commit clears the overlay — same pattern as POST
-      // /api/sync/commit (routes/sync.ts) — so the broadcast below carries real content.
-      const pending = await githubBackend.getOverlayEntriesForBroadcast(userId); // t/691: the store in shared mode; null skips the broadcast
-      const result = await githubBackend.rebaseAndRecommitConflictedOverlayEntries(userId, branch);
+      // t/757 (t/865): the broadcast carries the entries the recommit actually committed (committedEntries), not a
+      // capture taken before it. committedEntries stays out of the response body (it holds file content).
+      const { committedEntries, ...result } = await githubBackend.rebaseAndRecommitConflictedOverlayEntries(userId, branch);
       json(res, result);
       if (result.committed) {
+        if (!committedEntries) log.github.warn('keep-mine: commit result carries no committed entries; skipping the taxonomy-updated broadcast (t/757)');
         // Best-effort; response already sent, never throws (t/652).
-        await ctx.broadcastTaxonomyUpdate(githubBackend, pending, userId);
+        await ctx.broadcastTaxonomyUpdate(githubBackend, committedEntries ?? null, userId);
       }
     } catch (err) {
       getGlobalRecorder()?.record({

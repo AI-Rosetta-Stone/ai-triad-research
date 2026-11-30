@@ -91,6 +91,12 @@ if ($PSCmdlet.ParameterSetName -eq 'FromCi') {
 }
 else {
     . ./operations/devops/Get-PesterExcludePaths.ps1
+    # t/859: measure under CI's pinned Pester (ci.yml PESTER_VERSION), never a newer one installed here (6.2.0 failed every test).
+    $pin = Select-String -LiteralPath ./.github/workflows/ci.yml -Pattern "^\s*PESTER_VERSION:\s*'?([0-9][0-9.]*)'?\s*$" | Select-Object -First 1
+    if (-not $pin) {
+        throw (Format-DurationsError 'PESTER_VERSION not found in .github/workflows/ci.yml (t/859: durations are measured under the pinned Pester).' 'run from the repo root; check ci.yml still has PESTER_VERSION.')
+    }
+    Import-Module Pester -RequiredVersion $pin.Matches[0].Groups[1].Value -Force -ErrorAction Stop
     $config = New-PesterConfiguration
     $allTests = @(Get-ChildItem ./tests -Recurse -Filter *.Tests.ps1 | Sort-Object FullName)
     $config.Run.Path = @($allTests.FullName)

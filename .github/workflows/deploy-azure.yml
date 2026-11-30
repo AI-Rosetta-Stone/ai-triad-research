@@ -565,7 +565,6 @@ jobs:
               freeTierGeminiKeyStaging=${{ secrets.FREE_TIER_GEMINI_KEY_STAGING }} \
               geminiPaidKey=${{ secrets.GEMINI_PAID_KEY }} \
               budgetAlertEmail=${{ vars.ALERT_EMAIL }} \
-              stagingSharedReadOnly=true \
               stagingLoadTestSize=${{ inputs.staging_load_test_size == 'true' && 'true' || 'false' }} \
             --no-pretty-print 2>&1) || true
           echo "$RESULT"
@@ -637,7 +636,6 @@ jobs:
             budgetAlertEmail=${{ vars.ALERT_EMAIL }}
             trafficPinRevisionName=${{ steps.current_revision.outputs.revision }}
             trafficPinRevisionNameStaging=${{ steps.current_revision.outputs.staging_revision }}
-            stagingSharedReadOnly=true
             stagingLoadTestSize=${{ inputs.staging_load_test_size == 'true' && 'true' || 'false' }}
 
       # NOTE: the current active revision is now captured BEFORE the Bicep apply
@@ -1237,6 +1235,7 @@ jobs:
               AZURE_USER_CONTENT_CONTAINER       = 'user-content'  # t/4738 — explicit prod container name, must match main.bicep baseEnv
               AZURE_COMMUNITY_CONTAINER          = 'community'  # t/4738 — explicit prod container name, must match main.bicep baseEnv
               AZURE_BRIEF_EXPORTS_CONTAINER      = 'brief-exports'  # t/4738 — explicit prod container name, must match main.bicep baseEnv
+              POLL_COORDINATION_CONTAINER        = 'poll-coordination'  # t/860 — the server default (prod unchanged); must match main.bicep baseEnv
               AZURE_ANALYTICS_CONTAINER          = 'analytics'  # t/4794 — explicit prod container name, must match main.bicep baseEnv
               AZURE_OVERLAY_STATE_CONTAINER      = 'overlay-state'  # t/554 — explicit prod container name, must match main.bicep baseEnv
               EMBEDDING_WORKER_OFFLOAD           = '1'  # t/3165 durable close — gate verifies the offload flag is deployed

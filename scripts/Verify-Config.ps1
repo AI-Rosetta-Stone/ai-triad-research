@@ -127,6 +127,16 @@ if ($foundPester.Count -gt 0) {
     # with no ambient strict mode, so it is green; matching that is correct behaviour, not
     # a workaround. The `& { ... }` child scope confines `-Off` to this one invocation —
     # the rest of the script keeps strict mode. Config-object invocation also mirrors ci.yml.
+    # t/859: load the Pester that CI pins, not whichever autoloads. Pester 6.2.0 reports every test Failed with
+    # no error, which turns this gate red on any machine that has 6.x installed. The pin is read from ci.yml by
+    # the same function the pre-push lint uses, so there is no second literal.
+    . (Join-Path $RepoRoot 'operations/devops/Invoke-PrePushPsLint.ps1')
+    $pesterPin = Get-CiPesterVersion -RepoRoot $RepoRoot
+    if ($pesterPin) {
+        try { Import-Module Pester -RequiredVersion $pesterPin -Force -ErrorAction Stop }
+        catch { Write-Warning "verify:config: Pester $pesterPin (the ci.yml pin) is not installed ($($_.Exception.Message)); running with the Pester that autoloads, which may report false failures on 6.x (t/859). Fix: Install-Module Pester -RequiredVersion $pesterPin -Scope CurrentUser" }
+    }
+    else { Write-Warning "verify:config: could not read PESTER_VERSION from .github/workflows/ci.yml; running with the Pester that autoloads (t/859)" }
     $run = & {
         Set-StrictMode -Off
         $pconf = New-PesterConfiguration

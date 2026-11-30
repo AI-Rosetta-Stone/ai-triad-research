@@ -16,7 +16,7 @@
 import http from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, getClientIp, withEndpointTimeout } from '../httpKit.js';
+import { json, error, param, limiterKeyIp, withEndpointTimeout } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { callerTierIdentity, missingApiKeyError, expiredAuthCookies } from '../security/accessControl.js';
 import { getCurrentUser, getCurrentUserId, getStorageUserId } from '../security/userContext.js';
@@ -128,7 +128,7 @@ function enforceAiRateLimits(res: http.ServerResponse, isFree: boolean, limitKey
  *  unconditionally — `getClientIp` has logging side effects (a proxy-without-XFF WARN) that a
  *  platform/BYOK call has no reason to trigger just to compute a value it won't use. */
 function requesterIdFor(req: http.IncomingMessage): string {
-  return callerIdentity().principalName || `ip:${getClientIp(req)}`;
+  return callerIdentity().principalName || `ip:${limiterKeyIp(req)}`;
 }
 
 type AdmitFreePoolCallResult =
@@ -781,7 +781,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const { principalName, idp } = callerIdentity();
     const tier = proxyTiers.resolveTier(principalName, idp);
     if (tier.level !== 'free') return { blocked: false };
-    const limitKey = `embed:${getClientIp(req)}`;
+    const limitKey = `embed:${limiterKeyIp(req)}`;
     const rpmCheck = rateLimiter.checkRate(limitKey, proxyTiers.LOCAL_EMBED_RPM_PER_IP, 60_000);
     if (!rpmCheck.allowed) {
       res.writeHead(429); res.end(JSON.stringify({ error: 'Rate limit exceeded', limitType: 'embed_requests_per_minute', rate_limit_source: 'per_ip_rpm', rate_limit_type: 'local_compute', retryAfterMs: rpmCheck.retryAfterMs, limit: rpmCheck.limit, current: rpmCheck.current }));

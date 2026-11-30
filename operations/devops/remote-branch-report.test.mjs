@@ -11,7 +11,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  buildReport, mergeStateOf, parseRemoteBranches, protectedReason, remoteBranchPass, repoSlugOf, ticketOf,
+  buildReport, deletionCandidates, DELETE_EXCLUDED_PREFIXES, mergeStateOf, parseRemoteBranches, protectedReason, remoteBranchPass, repoSlugOf, ticketOf,
 } from './remote-branch-report.mjs';
 
 const SLUG = 'o/r';
@@ -110,7 +110,7 @@ test('t/718 real git: one branch of each kind, the protected prefixes, and a bra
     fx.g(['checkout', '-q', 'main']);
     const r = remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([{ ref: 'x' }].map(() => ['feat/t16-open', SLUG])), repoSlug: SLUG });
     assert.equal(r.evaluated, true, r.summary);
-    assert.equal(r.summary, 'remote branches: 3 without a PR; 1 ancestor, 1 patch-equivalent, 1 unmerged; 6 protected (report only, nothing deleted)');
+    assert.equal(r.summary, 'remote branches: 3 without a PR; 1 ancestor, 1 patch-equivalent, 1 unmerged; 6 protected; 0 delete candidates (report only, nothing deleted)');
     const text = r.lines.join('\n');
     assert.match(text, /ancestor feat\/t10-ancestor /);
     assert.match(text, /patch-equivalent feat\/t11-equiv /);
@@ -184,5 +184,132 @@ test('t/718: the pass never issues a destructive git or gh call (report only)', 
       assert.doesNotMatch(call, /\b(push|branch -[dD]|--delete|update-ref -d|reset|checkout|clean|rm|DELETE|-X|--method)\b/, call);
     }
     assert.ok(seen.some((c) => c.startsWith('git fetch --prune')), 'it prunes remote-tracking refs (local only)');
+  } finally { fx.cleanup(); }
+});
+
+// ── t/718 step 2: delete candidates and the guarded deletion (TL t/718#9) ──
+
+const FUTURE = new Date(Date.now() + 30 * 24 * 3600 * 1000);   // 30 days on: every fixture branch is older than 7 days
+const sha = (c) => c.repeat(40);
+
+test('t/718 pure: a candidate is merged, older than 7 days, and not train/incident/release/gh-readonly-queue/dependabot', () => {
+  const now = new Date('2026-12-10T00:00:00Z');
+  const b = (name, state, date, s = sha('a')) => ({ name, sha: s, date, state });
+  const old = '2026-12-01T00:00:00Z';
+  const got = deletionCandidates([
+    b('feat/t1-old-ancestor', 'ancestor', old), b('feat/t2-old-equiv', 'patch-equivalent', old),
+    b('feat/t3-unmerged', 'unmerged', old), b('feat/t4-young', 'ancestor', '2026-12-05T00:00:00Z'),
+    b('feat/t5-exactly-7d', 'ancestor', '2026-12-03T00:00:00Z'), b('feat/t6-6d23h', 'ancestor', '2026-12-03T00:00:01Z'),
+    b('train/devops-20261201', 'ancestor', old), b('incident/t9-x', 'ancestor', old), b('release/1.0', 'ancestor', old),
+    b('gh-readonly-queue/main/pr-1', 'ancestor', old), b('dependabot/npm/x', 'ancestor', old),
+    b('feat/t7-baddate', 'ancestor', 'not a date'), b('feat/t8-badsha', 'ancestor', old, 'xyz'),
+    b('trains/not-excluded-lookalike', 'ancestor', old),
+  ], { now });
+  assert.deepEqual(got.map((x) => x.name), ['feat/t1-old-ancestor', 'feat/t2-old-equiv', 'feat/t5-exactly-7d', 'trains/not-excluded-lookalike']);
+  assert.deepEqual([...DELETE_EXCLUDED_PREFIXES], ['train/', 'incident/', 'release/', 'gh-readonly-queue/', 'dependabot/']);
+});
+
+function twoBranchFixture() {
+  const fx = fixture();
+  fx.commitOn('feat/t20-landed', 'f20.txt', 'twenty\n');
+  fx.g(['checkout', '-q', 'main']); fx.g(['merge', '-q', '--ff-only', 'feat/t20-landed']); fx.g(['push', '-q', 'origin', 'main']);
+  const eq = fx.commitOn('feat/t21-equiv', 'f21.txt', 'twentyone\n');
+  fx.g(['checkout', '-q', 'main']); fx.g(['cherry-pick', '-x', eq]); fx.g(['push', '-q', 'origin', 'main']);
+  fx.commitOn('feat/t22-unmerged', 'f22.txt', 'twentytwo\n');
+  fx.commitOn('train/devops-20261201', 'f23.txt', 'train\n');           // unmerged AND excluded
+  fx.g(['checkout', '-q', 'main']);
+  fx.g(['merge', '-q', '--ff-only', 'feat/t20-landed']);
+  fx.commitOn('train/merged-train', 'f24.txt', 'mt\n');
+  fx.g(['checkout', '-q', 'main']); fx.g(['merge', '-q', '--ff-only', 'train/merged-train']); fx.g(['push', '-q', 'origin', 'main']);   // merged but excluded by name
+  fx.commitOn('feat/t25-open', 'f25.txt', 'open\n');
+  fx.g(['checkout', '-q', 'main']); fx.g(['merge', '-q', '--ff-only', 'feat/t25-open']); fx.g(['push', '-q', 'origin', 'main']);        // merged but has an open PR
+  fx.g(['checkout', '-q', 'main']);
+  return fx;
+}
+const heads = (fx) => fx.g(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean).map((l) => l.split('\t')[1].replace('refs/heads/', '')).sort();
+
+test('t/718 real git: without the flag the old branches are listed as candidates and NOTHING is deleted', () => {
+  const fx = twoBranchFixture();
+  try {
+    const before = heads(fx);
+    const r = remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE });
+    assert.equal(r.evaluated, true, r.summary);
+    const cand = r.lines.filter((l) => l.startsWith('remote-branch-delete-candidate: ')).map((l) => l.split(' ')[1]);
+    assert.deepEqual(cand, ['feat/t20-landed', 'feat/t21-equiv']);
+    assert.match(r.summary, /; 2 delete candidates \(report only, nothing deleted\)$/);
+    assert.deepEqual(heads(fx), before);
+    assert.ok(r.lines.some((l) => /candidate: feat\/t20-landed sha=[0-9a-f]{40} pushed=/.test(l)), 'full sha logged');
+  } finally { fx.cleanup(); }
+});
+
+test('t/718 real git: with deleteMerged only the candidates go, each logs name + full sha + the restore command, and the branch is restorable', () => {
+  const fx = twoBranchFixture();
+  try {
+    const tip = fx.g(['rev-parse', 'refs/remotes/origin/feat/t20-landed']).trim();
+    const r = remoteBranchPass({ gitFn: fx.g, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    assert.equal(r.evaluated, true, r.summary);
+    assert.deepEqual(heads(fx), ['feat/t22-unmerged', 'feat/t25-open', 'main', 'train/devops-20261201', 'train/merged-train']);
+    assert.ok(r.lines.includes(`remote-branch: DELETED feat/t20-landed sha=${tip} (restore: git push origin ${tip}:refs/heads/feat/t20-landed)`), r.lines.join('\n'));
+    assert.match(r.summary, /; 2 delete candidates; 2 deleted$/);
+    assert.equal(r.counts.deleted, 2);
+    // the restore command works
+    fx.g(['push', '-q', 'origin', `${tip}:refs/heads/feat/t20-landed`]);
+    assert.ok(heads(fx).includes('feat/t20-landed'));
+  } finally { fx.cleanup(); }
+});
+
+test('t/718 real git: the push is pinned to the judged SHA (a moved remote tip is not deleted) and the delete call has exactly the lease shape', () => {
+  const fx = twoBranchFixture();
+  try {
+    const seen = [];
+    const spy = (a) => {
+      seen.push(a.join(' '));
+      // between judging and deleting, someone pushes a new commit to t21
+      if (a[0] === 'push' && a.join(' ').includes('feat/t20-landed')) {
+        fx.g(['checkout', '-q', '-B', 'feat/t21-equiv', 'refs/remotes/origin/feat/t21-equiv']);
+        writeFileSync(join(fx.clone, 'late.txt'), 'late\n'); fx.g(['add', 'late.txt']); fx.g(['commit', '-q', '-m', 'late']);
+        fx.g(['push', '-q', 'origin', 'feat/t21-equiv']); fx.g(['checkout', '-q', 'main']);
+      }
+      return fx.g(a);
+    };
+    const r = remoteBranchPass({ gitFn: spy, ghFn: ghOk([['feat/t25-open', SLUG]]), repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    const pushes = seen.filter((c) => c.startsWith('push '));
+    assert.equal(pushes.length, 2);
+    for (const p of pushes) assert.match(p, /^push --quiet --force-with-lease=refs\/heads\/[^:]+:[0-9a-f]{40} origin :refs\/heads\/\S+$/, p);
+    assert.ok(heads(fx).includes('feat/t21-equiv'), 'the moved tip survived');
+    assert.ok(!heads(fx).includes('feat/t20-landed'));
+    assert.ok(r.lines.some((l) => l.startsWith('WARN remote-branch: could not delete feat/t21-equiv')), 'a failed delete is a WARN');
+    assert.match(r.summary, /; 2 delete candidates; 1 deleted$/);
+  } finally { fx.cleanup(); }
+});
+
+test('t/718 fail closed: a failed fresh open-PR read deletes nothing; a PR opened since the first read keeps its branch', () => {
+  const fx = twoBranchFixture();
+  try {
+    const before = heads(fx);
+    let calls = 0;
+    const gh1 = () => { calls++; if (calls === 1) return JSON.stringify(['feat/t25-open', SLUG]); throw new Error('rate limit'); };
+    const r = remoteBranchPass({ gitFn: fx.g, ghFn: gh1, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    assert.deepEqual(heads(fx), before, 'nothing deleted');
+    assert.ok(r.lines.some((l) => l.startsWith('WARN remote-branch: not deleting anything')));
+    let n = 0;
+    const gh2 = () => { n++; return n === 1 ? JSON.stringify(['feat/t25-open', SLUG]) : [JSON.stringify(['feat/t25-open', SLUG]), JSON.stringify(['feat/t21-equiv', SLUG])].join('\n'); };
+    const r2 = remoteBranchPass({ gitFn: fx.g, ghFn: gh2, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    assert.ok(r2.lines.includes('remote-branch: kept feat/t21-equiv: a PR was opened since the first read'));
+    assert.ok(heads(fx).includes('feat/t21-equiv') && !heads(fx).includes('feat/t20-landed'));
+  } finally { fx.cleanup(); }
+});
+
+test('t/718: nothing is deleted unless deleteMerged is passed, and an unevaluated pass deletes nothing', () => {
+  const fx = twoBranchFixture();
+  try {
+    const seen = [];
+    const spy = (a) => { seen.push(a.join(' ')); return fx.g(a); };
+    remoteBranchPass({ gitFn: spy, ghFn: ghOk([]), repoSlug: SLUG, now: FUTURE });
+    assert.ok(!seen.some((c) => /^push\b/.test(c)), 'no push without the flag');
+    const seen2 = [];
+    const r = remoteBranchPass({ gitFn: (a) => { seen2.push(a.join(' ')); return fx.g(a); }, ghFn: () => { throw new Error('boom'); }, repoSlug: SLUG, now: FUTURE, deleteMerged: true });
+    assert.equal(r.evaluated, false);
+    assert.ok(!seen2.some((c) => /^push\b/.test(c)), 'an unreadable PR list deletes nothing even with the flag');
   } finally { fx.cleanup(); }
 });
