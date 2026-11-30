@@ -38,6 +38,7 @@ const COMMUNITY_DEBATE = {
   community_metadata: { submitted_by_display: 'Contributor-017abd68', submitted_at: '2026-11-23', approved_at: '2026-11-23', original_id: 'o-1' },
 };
 const OTHER_DEBATE = { ...COMMUNITY_DEBATE, id: 'cd-other', title: 'Records retention' };
+const MY_DEBATE = { id: 'my-878', title: 'My own debate on audit trails', created_at: '2026-11-23', updated_at: '2026-11-23', phase: 'closed' };
 
 vi.mock('@bridge', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@bridge')>();
@@ -49,6 +50,11 @@ vi.mock('@bridge', async (importOriginal) => {
       getDebateQuotaStatus: vi.fn(),
       openDebateWindow: vi.fn(),
       listDebateSessions: vi.fn().mockResolvedValue([]),
+      loadDebateSession: vi.fn().mockImplementation(async (id: string) => ({
+        id, title: MY_DEBATE.title, created_at: '2026-11-23', updated_at: '2026-11-23', phase: 'closed',
+        topic: { original: 't', refined: null, final: 't' }, source_type: 'topic', source_ref: '', source_content: '',
+        active_povers: ['prometheus', 'sentinel', 'cassandra'], user_is_pover: false, transcript: [], context_summaries: [],
+      })),
       loadCommunityDebateSession: vi.fn().mockImplementation(async (id: string) => ({
         id, title: id === COMMUNITY_DEBATE.id ? COMMUNITY_DEBATE.title : OTHER_DEBATE.title,
         created_at: '2026-11-23', updated_at: '2026-11-23', phase: 'closed', topic: { original: 't', refined: null, final: 't' },
@@ -75,7 +81,7 @@ vi.mock('../shared/TheoryLink', () => ({ TheoryLink: () => null }));
 import { DebateTab } from './DebateTab';
 import { WebHistory } from '../../navigation/navHistory';
 import { installNavSubscriber } from '../../navigation/subscriber';
-import { restorePath } from '../../navigation/restore';
+import { restorePath, goToPath } from '../../navigation/restore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useCommunityStore } from '../../hooks/useCommunityStore';
@@ -175,6 +181,91 @@ describe.each([
     await act(async () => { await new Promise(r => setTimeout(r, 50)); });
     expect(screen.getByText(/Community debate/)).toBeInTheDocument();
     expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
+  });
+
+  // t/878 (Design): rotating back to portrait must land on the open debate, not the list under
+  // the debate's URL (useMobileNav's phone stack restarts at 'list' on entering phone).
+  it.runIf(bp === 'phone')('portrait -> landscape -> portrait keeps the debate open, and Back still returns to the list', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<DebateTab />);
+    await user.click(screen.getByRole('tab', { name: /^Community/ }));
+    await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+    await screen.findByTestId('debate-workspace');
+
+    breakpoint.value = 'tablet';
+    rerender(<DebateTab />);
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    breakpoint.value = 'phone';
+    rerender(<DebateTab />);
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+
+    expect(container.querySelector('.two-column')).toHaveClass('has-selection');
+    expect(screen.getByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
+    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
+
+    await act(async () => { window.history.back(); });
+    await waitFor(() => expect(location.pathname + location.search).toBe('/debate'));
+    await waitFor(() => expect(container.querySelector('.two-column')).not.toHaveClass('has-selection'));
+    expect(screen.queryByTestId('debate-workspace')).not.toBeInTheDocument();
+  });
+
+  // t/878 (Design #5694): the phone stack follows an open item, so every way back to the list must
+  // also close the item, or the reader is pushed straight back in. The header ← is either Back
+  // (navHistory.back → popstate → DEBATE_ROUTE) or, with no history on phone, Up (goToPath('/debate')
+  // → DEBATE_ROUTE.restore). Both are exercised here, for a Community and a My debate.
+  describe.runIf(bp === 'phone')('every way back to the list stays on the list (no push back in)', () => {
+    const openCommunity = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole('tab', { name: /^Community/ }));
+      await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+      expect(await screen.findByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
+    };
+    const openMy = async (user: ReturnType<typeof userEvent.setup>) => {
+      useDebateStore.setState({ sessions: [MY_DEBATE] } as never);
+      await user.click(screen.getByRole('tab', { name: /^My/ }));
+      await user.click(screen.getByText(MY_DEBATE.title));
+      expect(await screen.findByTestId('debate-workspace')).toHaveTextContent(MY_DEBATE.title);
+    };
+    const back = async () => { await act(async () => { window.history.back(); }); };
+    const up = async () => { await act(async () => { goToPath('/debate'); }); };
+
+    it.each([
+      { item: 'Community', open: openCommunity, how: 'Back', go: back },
+      { item: 'Community', open: openCommunity, how: 'Up', go: up },
+      { item: 'My', open: openMy, how: 'Back', go: back },
+      { item: 'My', open: openMy, how: 'Up', go: up },
+    ])('$item debate, header ← as $how', async ({ open, go }) => {
+      const user = userEvent.setup();
+      const { container } = render(<DebateTab />);
+      await open(user);
+      expect(container.querySelector('.two-column')).toHaveClass('has-selection');
+
+      await go();
+      await waitFor(() => expect(location.pathname + location.search).toBe('/debate'));
+      await waitFor(() => expect(container.querySelector('.two-column')).not.toHaveClass('has-selection'));
+      // Give any follow-up effect a chance to push back in, then check it didn't.
+      await act(async () => { await new Promise(r => setTimeout(r, 100)); });
+      expect(container.querySelector('.two-column')).not.toHaveClass('has-selection');
+      expect(screen.queryByTestId('debate-workspace')).not.toBeInTheDocument();
+      expect(location.pathname + location.search).toBe('/debate');
+    });
+  });
+
+  // t/878: the same from a landscape (tablet-width) start: opened there, then rotated to portrait.
+  it.runIf(bp === 'tablet')('opened in landscape, rotating to portrait shows the debate, not the list', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<DebateTab />);
+    await user.click(screen.getByRole('tab', { name: /^Community/ }));
+    await user.click(screen.getByText(COMMUNITY_DEBATE.title));
+    await screen.findByTestId('debate-workspace');
+
+    breakpoint.value = 'phone';
+    rerender(<DebateTab />);
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+
+    expect(container.querySelector('.two-column')).toHaveClass('has-selection');
+    expect(screen.getByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
+    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
   });
 
   // While the reader's own debate runs, a community debate isn't loaded in place; its "open in a new
