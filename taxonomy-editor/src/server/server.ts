@@ -64,7 +64,7 @@ import { getErrorSummaryCached, type ErrorEntry } from './errorAggregation.js';
 import { isCaseStatus } from './support/types.js';
 import * as organizations from './organizations.js';
 import { isPov } from './organizations.js';
-import { json, error, param, query, getClientIp, createRouter, withEndpointTimeout, normalizedRequestPath, type Handler } from './httpKit.js';
+import { json, error, param, query, limiterKeyIp, createRouter, withEndpointTimeout, normalizedRequestPath, type Handler } from './httpKit.js';
 import { computeIsPublicPath } from './publicPaths.js';
 import { resolveAllowedOrigins, corsOriginFor, resolveBindHost, isNonLoopbackDevBind, enforceCrossOriginMutationGuard, isWebSocketOriginAllowed } from './networkSecurity.js';
 import { parseCookies } from './httpCookies.js';
@@ -782,7 +782,7 @@ async function resolveRequestUserContext(req: http.IncomingMessage, res: http.Se
 function enforceWriteRateLimit(req: http.IncomingMessage, res: http.ServerResponse, route: ReturnType<typeof matchRoute>, reqPath: string): boolean {
   // M7: per-IP rate limit on API write methods (100/min) — basic DoS/abuse guard.
   if (route && (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE') && reqPath.startsWith('/api/')) {
-    const wr = rateLimiter.checkRate(`write:${getClientIp(req)}`, 100, 60_000);
+    const wr = rateLimiter.checkRate(`write:${limiterKeyIp(req)}`, 100, 60_000);
     if (!wr.allowed) {
       const retryAfter = Math.max(1, Math.ceil((wr.retryAfterMs ?? 60_000) / 1000));
       // t/925: write-rate 429s were silent — log so abuse/DoS spikes are visible.

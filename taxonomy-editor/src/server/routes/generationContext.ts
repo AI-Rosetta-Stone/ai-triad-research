@@ -16,7 +16,7 @@ import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
 import * as ai from '../ai/aiBackends.js';
 import { type AIBackend } from '../config.js';
-import { getClientIp } from '../httpKit.js';
+import { limiterKeyIp } from '../httpKit.js';
 import { callerTierIdentity } from '../security/accessControl.js';
 import { getCurrentUser } from '../security/userContext.js';
 import { isAnonDebatesEnabled } from '../featureFlags.js';
@@ -54,7 +54,7 @@ export function resolveGenerationContext(req: http.IncomingMessage, model: strin
   // non-spoofable. Anonymous callers (principalName === '') still key per-IP — there's no
   // stable identity to key on. Other tiers key by user and honour the request model.
   const limitKey = isFree
-    ? (principalName ? `free:user:${principalName}` : `free:${getClientIp(req)}`)
+    ? (principalName ? `free:user:${principalName}` : `free:${limiterKeyIp(req)}`)
     : (principalName || '_anonymous');
   const effectiveModel = isFree ? (tier.pinnedModel ?? model) : model;
   // t/4196 Stage 1 (AC3): null, not the real registry — this module is mocked (partial factory,

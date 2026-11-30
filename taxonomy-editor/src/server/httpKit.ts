@@ -8,6 +8,7 @@
 // route registrar (Router) and per-request context (ServerCtx) build on this.
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { isIPv4, isIPv6 } from 'node:net';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { log, getRequestId } from './logger.js';
@@ -399,6 +400,64 @@ export function getClientIp(req: IncomingMessage): string {
   if (last) return last;
   warnClientIpOnce('proxy peer without X-Forwarded-For; keying on the proxy address', { peer });
   return peer;
+}
+
+/** The fixed bucket for a client address that isn't an IP (t/841): one shared key, so a
+ *  garbage value can never mint a fresh bucket per request. */
+export const UNPARSEABLE_IP_KEY = 'ip-unparseable';
+
+/** Expand an IPv6 address (no zone, no brackets) to its eight 16-bit groups, or null. */
+function ipv6Groups(addr: string): number[] | null {
+  let a = addr;
+  const v4Tail = a.match(/^(.*:)(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (v4Tail) {
+    if (!isIPv4(v4Tail[2])) return null;
+    const o = v4Tail[2].split('.').map(Number);
+    a = `${v4Tail[1]}${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
+  }
+  const halves = a.split('::');
+  if (halves.length > 2) return null;
+  const parse = (s: string): number[] => (s === '' ? [] : s.split(':').map(h => parseInt(h, 16)));
+  const head = parse(halves[0]);
+  const tail = halves.length === 2 ? parse(halves[1]) : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...new Array<number>(halves.length === 2 ? missing : 0).fill(0), ...tail];
+  return groups.every(g => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+/** The per-IP limiter key part for a client address (t/841). An IPv4 address is kept as
+ *  is; an IPv6 client usually owns a whole /64, so its address is masked to that /64 and
+ *  rotating within it can't escape a limit. An IPv4-mapped IPv6 address keys as its IPv4
+ *  address. Zone ids, brackets and a trailing port are dropped. Anything that isn't an IP
+ *  maps to the one fixed UNPARSEABLE_IP_KEY bucket (WARN once). The value is a key, never
+ *  for logging. */
+export function limiterKeyForIp(raw: string): string {
+  let a = (raw || '').trim();
+  if (a === 'unknown') return a;
+  const bracketed = a.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (bracketed) a = bracketed[1];
+  else if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d+$/.test(a)) a = a.slice(0, a.lastIndexOf(':'));
+  const zone = a.indexOf('%');
+  if (zone >= 0) a = a.slice(0, zone);
+  a = a.toLowerCase();
+  if (isIPv4(a)) return a;
+  if (isIPv6(a)) {
+    const g = ipv6Groups(a);
+    if (g) {
+      if (g.slice(0, 5).every(x => x === 0) && g[5] === 0xffff) {
+        return `${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`;
+      }
+      return `${g.slice(0, 4).map(x => x.toString(16)).join(':')}::/64`;
+    }
+  }
+  warnClientIpOnce('client address is not an IP; keying on the shared unparseable bucket', {});
+  return UNPARSEABLE_IP_KEY;
+}
+
+/** `limiterKeyForIp(getClientIp(req))`: the client part of every per-IP limiter key. */
+export function limiterKeyIp(req: IncomingMessage): string {
+  return limiterKeyForIp(getClientIp(req));
 }
 
 /** Test seam: reset the once-per-process warnings. */

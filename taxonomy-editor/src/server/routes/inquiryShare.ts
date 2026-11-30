@@ -19,7 +19,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, getClientIp } from '../httpKit.js';
+import { json, error, param, limiterKeyIp } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { checkRate } from '../security/rateLimiter.js';
 import { invalidRouteParam } from '../security/accessControl.js';
@@ -69,7 +69,7 @@ export function registerInquiryShareRoutes(r: Router, _ctx: ServerCtx): void {
   get('/api/public/inquiry/:shareId', async (req: IncomingMessage, res: ServerResponse) => {
     try {
       // 1. Rate-limit FIRST (per-IP) — before any work or file read.
-      const rate = checkRate(`public-inquiry:${getClientIp(req)}`, 30, 60_000);
+      const rate = checkRate(`public-inquiry:${limiterKeyIp(req)}`, 30, 60_000);
       if (!rate.allowed) {
         const retryAfter = Math.ceil((rate.retryAfterMs ?? 60_000) / 1000);
         res.setHeader('Retry-After', String(retryAfter));
