@@ -3,6 +3,7 @@
 
 import { create } from 'zustand';
 import { api } from '@bridge';
+import { skipForAnonymous } from '../utils/anonRouteGate';
 import type { SupportCaseSummary, SupportCaseDetail } from '../bridge/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
@@ -46,6 +47,8 @@ export const useSupportStore = create<SupportState>((set, get) => ({
   fetchCases: async () => {
     set({ loading: true, error: null });
     try {
+      // t/678: denied to anonymous visitors, who have no cases.
+      if (await skipForAnonymous('/api/support/cases', 'support-store')) { set({ cases: [], loading: false, unreadCount: 0 }); return; }
       const raw = await api.listSupportCases();
       const cases: SupportCaseSummary[] = Array.isArray(raw) ? raw : (raw as { items: SupportCaseSummary[] }).items ?? [];
       cases.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
