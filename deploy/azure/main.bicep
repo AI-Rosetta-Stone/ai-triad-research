@@ -909,7 +909,8 @@ var baseEnv = [
   // EPHEMERAL on cold start now — see config.ts's cost arithmetic for why that's acceptable.
   { name: 'TAXONOMY_CACHE_DIR', value: '/home/aitriad/.cache/taxonomy-github-api' }
   // t/4176: the code splits per-replica AI RPM and per-client rate limits by this (t/4177, t/4178).
-  // MUST equal the container app's maxReplicas below, and deploy-azure.yml ExpectedEnvVars.
+  // MUST equal the container app's maxReplicas below, and deploy-azure.yml ExpectedEnvVars. (PROD; staging overrides it in
+  // stagingEnvOverrides, t/510.)
   { name: 'MAX_REPLICAS', value: '1' }
   // PROD's origin. Staging overrides it with its own FQDN in stagingEnvOverrides (t/4406).
   { name: 'ALLOWED_ORIGINS', value: 'https://taxonomy-editor.${containerAppEnvDefaultDomain}' }
@@ -1046,6 +1047,9 @@ var stagingGithubAppPrivateKeySecretName = githubAppPrivateKeySecretNameStaging
 var stagingEnvOverrides = [
   // Force off: staging must not sync to prod's git backend (t/2643 git-worktree hazard)
   { name: 'GIT_SYNC_ENABLED',    value: '0' }
+  // t/510: staging may run 2 replicas (maxReplicas above); the server splits per-replica AI RPM and rate limits by this
+  // (t/4177, t/4178), so it MUST equal staging's maxReplicas in ordinary mode. Prod keeps '1' in baseEnv.
+  { name: 'MAX_REPLICAS',          value: '2' }
   // t/4587: staging's own GitHub App installation -- separate rate-limit quota from prod,
   // so a staging cold-boot storm can no longer drain prod's /api/entities, /api/organizations
   // quota (t/4584). Falls back to prod's App values if the staging App isn't provisioned yet.
@@ -1399,22 +1403,25 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
       ]
       scale: {
         minReplicas: 0
-        // t/4203: max 3 with an HTTP scale rule only while stagingLoadTestSize=true, so the
-        // t/4180 load test can observe real multi-replica behavior (job-poll 404s, limiter
-        // totals, GitHub calls per startup). Reverts to 1/no-rule on the next ordinary deploy —
-        // same parameter, same reasoning as the resources block above.
-        maxReplicas: stagingLoadTestSize ? 3 : 1
+        // t/4203: max 3 only while stagingLoadTestSize=true, so the t/4180 load test can observe real
+        // multi-replica behavior (job-poll 404s, limiter totals, GitHub calls per startup).
+        // t/510 (PI-approved, t/510#10): staging's ordinary maximum is 2, so ServerStorage's t/504 proof can see two
+        // replicas (poll lease, shared overlay state). Prod stays capped at 1 (the 'maxReplicas capped at' block above).
+        // MUST equal MAX_REPLICAS in stagingEnvOverrides (t/4176, t/4177).
+        // @OVERSHOOT_BOUND_REVIEWED: t/510  (reviewed by Second Opinion on t/510: staging bound at 2 replicas is replicas x ANON_PROCESS_RUN_CAP 2 x the largest run cost; not a money bound here: staging has no paid key and the daily counters are shared in blob storage, so only in-flight overshoot doubles. Staging has no paid key; re-review if one is added)
+        maxReplicas: stagingLoadTestSize ? 3 : 2
         // t/4249: match prod's 120s scale-to-zero cooldown (ACA default 300s).
         cooldownPeriod: 120
         pollingInterval: 30
-        rules: stagingLoadTestSize
-          ? [
-              {
-                name: 'http-scaler'
-                http: { metadata: { concurrentRequests: '10' } }
-              }
-            ]
-          : []
+        // t/510: an HTTP scale rule is always present on staging now (it was [] outside load-test mode, so a maximum of 2
+        // could never scale past 1). Ordinary mode scales to the second replica when more than 3 requests are in flight at
+        // once per replica; the load test keeps its 10. Without traffic it stays at 0 to 1 (minReplicas 0, 120 s cooldown).
+        rules: [
+          {
+            name: 'http-scaler'
+            http: { metadata: { concurrentRequests: stagingLoadTestSize ? '10' : '3' } }
+          }
+        ]
       }
       // t/4249 (DevOps Lead review of #3579): explicit, matching prod. Unset, ACA uses 30s,
       // shorter than the 40s SIGTERM overlay flush deadline (shutdownOverlayFlush.ts, t/4258).
