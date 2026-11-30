@@ -41,3 +41,10 @@ Describe 'poll-lease coordination container (t/860, t/510)' {
         $script:Bicep | Should -Not -Match "name: 'poll-coordination'\s*\r?\n\s*properties"
     }
 }
+
+Describe 'the staging poll-coordination parameter is pinned (t/860, Security on #5702)' {
+    It 'allows only staging-poll-coordination, the one container the staging app holds a grant on' {
+        $bicep = Get-Content (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep') -Raw
+        $bicep | Should -Match "(?s)@allowed\(\[\s*'staging-poll-coordination'\s*\]\)\s*\r?\nparam pollCoordinationContainerStaging string = 'staging-poll-coordination'"
+    }
+}
