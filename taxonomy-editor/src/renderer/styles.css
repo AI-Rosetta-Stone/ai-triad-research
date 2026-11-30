@@ -333,7 +333,7 @@
   --danger: #C53B4A;
   --error: var(--danger); /* alias (t/2566) */
   --success: #2D6A4F; --success-text: #2D6A4F; /* reuses forest green; already AA (t/2260) */
-  --btn-primary-bg: #2d6a4f; --btn-primary-hover: #1f4d38; --btn-primary-text: #ffffff; /* t/836: 5.33 / 9.65 */
+  --btn-primary-bg: #2d6a4f; --btn-primary-hover: #1f4d38; --btn-primary-text: #ffffff; /* t/836: 6.39 / 9.65 */
   --warning: #8B6508;
   --focus-ring: #A51C30;
   /* t/123: text on a --focus-ring fill (selected/active states). */
