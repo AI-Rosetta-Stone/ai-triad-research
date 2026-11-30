@@ -12,7 +12,7 @@
 #        Verdict is three-state (PASS / FAIL / GATE-UNREADABLE, t/4496): an unreadable
 #        Dockerfile or registry fails the run rather than passing quietly.
 # Jobs:  check  - the drift verdict; closes the drift issue on PASS.             No secrets.
-#        cves   - Trivy (setup-trivy pin + v0.74.0, as container.yml/ci.yml) on the PINNED and the
+#        cves   - Trivy (the install-trivy composite action, pinned v0.74.0 + sha256) on the PINNED and the
 #                 LATEST base digests; operations/devops/docker/base-pin-cves.mjs routes issue|pr.
 #                 No environment, no secrets, read-only.
 #        issue  - route=issue: open or update the ONE "Base image pin drift" issue.  No secrets.
@@ -175,9 +175,7 @@ jobs:
           node-version: '22'
 
       - name: Install Trivy
-        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567  # v0.3.1
-        with:
-          version: v0.74.0  # same pinned binary as container.yml and ci.yml's dockerfile-trivy (t/3520 C4)
+        uses: ./.github/actions/install-trivy
 
       - name: Scan the pinned and the latest base, and route
         id: scan

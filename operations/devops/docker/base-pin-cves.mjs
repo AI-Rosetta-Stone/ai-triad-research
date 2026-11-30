@@ -11,7 +11,7 @@
 //   - route `pr` with an UNDECIDABLE note on ANY failure: the Trivy DB download, an image pull, a scan
 //     timeout or error, unparseable JSON, or a finding the classifier can't place.
 //
-// SOURCE: Trivy, the same setup-trivy pin as base-image.yml, run on the PINNED base digest and the
+// SOURCE: Trivy, the same pinned-tarball install (.github/actions/install-trivy) as base-image.yml, run on the PINNED base digest and the
 // LATEST base digest (HIGH/CRITICAL, fixable only). The shipped image can't be scanned on the new base
 // until it's built (Lead p/233#154). A CVE is FIXED when it is in the pinned scan and not the latest.
 //

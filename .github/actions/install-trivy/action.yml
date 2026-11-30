@@ -1,0 +1,31 @@
+name: Install Trivy (pinned tarball, pinned sha256)
+description: >
+  Installs the pinned Trivy release from its tarball, verifying a pinned sha256 BEFORE extracting and asserting the installed
+  version. Fails closed. Replaces aquasecurity/setup-trivy, whose install.sh calls the github.com releases WEB route (intermittent
+  504s, no retry; t/834, t/842). THE PIN LIVES HERE, in one place: bump TRIVY_VERSION and TRIVY_SHA256 together (the hash is the
+  trivy_<version>_Linux-64bit.tar.gz line in the release's trivy_<version>_checksums.txt). container.yml keeps an inline copy of the
+  same step (the deploy path); a test fails if the two pins differ. The sigstore bundle is NOT verified (an optional second layer).
+  Needs no inputs and no secrets, and uses no ${{ }} expressions in the script.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Trivy (pinned tarball, pinned sha256)
+      shell: bash
+      env:
+        TRIVY_VERSION: '0.74.0'
+        TRIVY_SHA256: '2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a'
+      run: |
+        set -euo pipefail
+        url="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+        curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/trivy.tgz" "$url"
+        echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/trivy-bin"
+        tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP/trivy-bin" trivy
+        installed="$("$RUNNER_TEMP/trivy-bin/trivy" --version)"
+        printf '%s\n' "$installed"
+        if ! printf '%s\n' "$installed" | grep -Fxq "Version: ${TRIVY_VERSION}"; then
+          echo "::error::installed trivy is not the pinned version ${TRIVY_VERSION}"
+          exit 1
+        fi
+        echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
