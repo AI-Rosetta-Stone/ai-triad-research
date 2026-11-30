@@ -28,6 +28,7 @@ import type { TaxNode, NodeConflict } from '../community/nodeConflicts.js';
 import { getOverlayCommitStatusShared } from '../storage/overlayCommitScheduler.js';
 import { isSessionBranchRef, stripSessionBranchPrefix } from '../storage/sessionBranchManager.js';
 import type { GitHubAPIBackend, CompareResult } from '../storage/githubAPIBackend.js';
+import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 
 type RawBodyReq = IncomingMessage & { __rawBody?: string };
 
@@ -60,11 +61,13 @@ function isValidWebhookSignature(raw: string, sigHeader: string, secret: string)
 export function handleMergedPrBranchCleanup(
   parsed: Record<string, unknown>,
   sessionManager: ReturnType<ServerCtx['getSessionManager']>,
+  // t/708: this deployment's real base branch (staging merges into 'staging'), not the literal 'main'.
+  baseBranch: string = BASE_BRANCH_REF,
 ): void {
   const action = parsed.action;
   const pr = parsed.pull_request as { merged?: boolean; base?: { ref?: string }; head?: { ref?: string } } | undefined;
-  if (action === 'closed' && pr?.merged === true && pr.base?.ref === 'main') {
-    log.github.info('Webhook: PR merged into main');
+  if (action === 'closed' && pr?.merged === true && pr.base?.ref === baseBranch) {
+    log.github.info({ baseBranch }, 'Webhook: PR merged into the base branch');
     // Post-merge cleanup: delete the session branch if it is one of this deployment's
     const headRef = pr.head?.ref ?? '';
     if (isSessionBranchRef(headRef) && sessionManager) {
@@ -196,7 +199,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       let behindBy = 0;
       let hasConflicts = false;
       if (branch) {
-        const cmp = await githubBackend.compareBranches('main', branch);
+        const cmp = await githubBackend.compareBranches(BASE_BRANCH_REF, branch);
         ({ unsyncedCount, behindBy, hasConflicts } = await resolveSyncBranchState(githubBackend, branch, cmp));
       }
 
@@ -262,7 +265,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
         data_root_has_git: false,
         github_repo: null,
         github_credentials_valid: true,
-        current_branch: branch ?? 'main',
+        current_branch: branch ?? githubBackend.getBaseBranch(),
         head_sha: githubBackend.getMainSha(),
         origin_main_sha: githubBackend.getMainSha(),
         ahead_of_main: divergence?.ahead_by ?? 0,
@@ -291,7 +294,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       const branch = sessionManager.getActiveBranch(userId);
       if (!branch) { json(res, []); return; }
 
-      const cmp = await githubBackend.compareBranches('main', branch);
+      const cmp = await githubBackend.compareBranches(BASE_BRANCH_REF, branch);
       const statusMap: Record<string, string> = {
         added: 'A', removed: 'D', modified: 'M', renamed: 'R', changed: 'M',
       };
@@ -316,7 +319,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       const branch = sessionManager.getActiveBranch(userId);
       if (!branch) { json(res, { path: p, diff: '' }); return; }
 
-      const cmp = await githubBackend.compareBranches('main', branch);
+      const cmp = await githubBackend.compareBranches(BASE_BRANCH_REF, branch);
       const file = cmp.files.find(f => f.filename === p);
       json(res, { path: p, diff: file?.patch ?? '' });
     } catch (err) {
@@ -335,7 +338,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       const branch = sessionManager.getActiveBranch(userId);
       if (!branch) { json(res, disabled); return; }
 
-      const cmp = await githubBackend.compareBranches('main', branch);
+      const cmp = await githubBackend.compareBranches(BASE_BRANCH_REF, branch);
       const nodeFiles = cmp.files.filter(f => f.filename.endsWith('.json') && /\/(accelerationist|safetyist|skeptic|situations|cross-cutting)\.json$/.test(f.filename));
 
       const totals = { added: 0, modified: 0, removed: 0 };
@@ -343,7 +346,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
 
       for (const nf of nodeFiles) {
         const [mainRaw, branchRaw] = await Promise.all([
-          githubBackend.readFileAtRef(nf.filename, 'main'),
+          githubBackend.readFileAtRef(nf.filename, BASE_BRANCH_REF),
           githubBackend.readFileAtRef(nf.filename, branch),
         ]);
 
@@ -400,8 +403,8 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       //  - compare('main', branch) → files changed on branch since merge-base (yours)
       //  - compare(branch, 'main') → files changed on main since merge-base (theirs)
       const [yourCmp, theirCmp] = await Promise.all([
-        githubBackend.compareBranches('main', branch),
-        githubBackend.compareBranches(branch, 'main'),
+        githubBackend.compareBranches(BASE_BRANCH_REF, branch),
+        githubBackend.compareBranches(branch, BASE_BRANCH_REF),
       ]);
       const baseSha = yourCmp.merge_base_sha;
       const behindBy = yourCmp.behind_by;
@@ -419,7 +422,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       for (const filename of candidateFiles) {
         const [baseRaw, mainRaw, branchRaw] = await Promise.all([
           baseSha ? githubBackend.readFileAtRef(filename, baseSha) : Promise.resolve(null),
-          githubBackend.readFileAtRef(filename, 'main'),
+          githubBackend.readFileAtRef(filename, BASE_BRANCH_REF),
           githubBackend.readFileAtRef(filename, branch),
         ]);
         conflicts.push(...computeNodeConflicts(
@@ -575,7 +578,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       // 'rebase' and 'fetch-only' both merge main into session branch in API mode
       const mergeResult = await githubBackend.mergeBranch(branch);
       const cmp = mergeResult.ok
-        ? await githubBackend.compareBranches('main', branch)
+        ? await githubBackend.compareBranches(BASE_BRANCH_REF, branch)
         : { ahead_by: 0 };
 
       json(res, {
@@ -656,7 +659,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       return;
     }
 
-    if (event === 'pull_request') handleMergedPrBranchCleanup(parsed, sessionManager);
+    if (event === 'pull_request') handleMergedPrBranchCleanup(parsed, sessionManager, ctx.getGithubBackend()?.getBaseBranch() ?? BASE_BRANCH_REF);
 
     // Acknowledge everything else so GitHub doesn't retry.
     json(res, { ok: true });
