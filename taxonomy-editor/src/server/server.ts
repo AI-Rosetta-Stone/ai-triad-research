@@ -80,6 +80,7 @@ import { initAnonymousSessionStore } from './storage/anonymousSessionStore.js';
 import { ensureFreePoolBudgetBooted } from './storage/freePoolBudget.js';
 import { checkProviderBinding } from './ai/providerBinding.js';
 import * as community from './community/community.js';
+import { frCallerContext } from './frCallerContext.js';
 import * as fileIO from './storage/fileIO.js';
 import { FEEDBACK_CATEGORIES, isFeedbackCategory, paginateFeedback } from './storage/feedbackStore.js';
 import { stampNodeAuthorship, diffNodes, changedFields } from './storage/editMeta.js';
@@ -166,6 +167,9 @@ serverRecorder.setContextProvider(() => {
       revision: process.env.CONTAINER_APP_REVISION ?? null,
     },
   };
+
+  // t/899: the caller behind the dump (identity classes only, no names or ids).
+  ctx.caller = frCallerContext();
 
   // Add GitHub API state when in API mode (githubBackend populated after startup)
   if (githubBackend) {
