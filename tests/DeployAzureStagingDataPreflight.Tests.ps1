@@ -29,7 +29,8 @@ Describe 'deploy-azure.yml t/463 staging data account preflight' {
             $bash = $script:Bash.Source
             $rootU = $script:Root.Replace([string][char]92, '/')
             # MSYS bash needs /c/... form: a 'C:/..' entry on PATH splits at the colon and hangs the lookup.
-            $rootU = '/' + $rootU.Substring(0, 1).ToLower() + $rootU.Substring(2)
+            # Only on Windows (a drive-letter path); on Linux GetTempPath() is already /tmp/ and must stay as is.
+            if ($rootU -match '^[A-Za-z]:') { $rootU = '/' + $rootU.Substring(0, 1).ToLower() + $rootU.Substring(2) }
             $out = & $bash -c "cd '$rootU' && PATH='$rootU/bin':`$PATH bash ./step.sh" 2>&1
             [pscustomobject]@{ Exit = $LASTEXITCODE; Out = ($out -join "`n") }
         }
