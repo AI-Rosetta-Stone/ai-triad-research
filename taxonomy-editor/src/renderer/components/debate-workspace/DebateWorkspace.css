@@ -29,6 +29,12 @@
     width: 32px;
     height: 32px;
   }
+  /* A 44x44 touch target around the 32px button (Design p/14#219). */
+  .debate-workspace-row > .debate-chat-fab::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
 }
 
 /* ── Debate Chat FAB ── */
