@@ -127,8 +127,8 @@
 }
 
 .lib-tab.active .lib-tab-badge {
-  background: var(--lib-active-bg);
-  color: var(--lib-accent);
+  background: var(--accent-bg); /* t/198#8 ruling 3: a count on the active tab is not an error */
+  color: var(--accent-text);
 }
 
 /* ── search ── */
