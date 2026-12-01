@@ -17,6 +17,7 @@ import { createExplorationSlice } from './slices/explorationSlice';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { PHASE_ORDER } from './shared/phaseOrder';
+import { isPublishedCommunityCopy } from './shared/compressionTrigger';
 
 /** t/4905: actions that start AI generation. A read-only community debate is someone else's —
  *  saves are already blocked, so a run would bill the viewer and then be thrown away. */
@@ -103,6 +104,16 @@ useDebateStore.subscribe(
   },
 );
 
+/** t/925: the unload save. It calls api.saveDebateSession directly, so it bypasses every guard in saveDebate:
+ *  reloading or leaving a page with a community debate open wrote that debate into the visitor's own store
+ *  (Diagnostics: first write 7-10 s after a community view, no personal load before it). A read-only community
+ *  view, or a published community copy loaded with the flag off, is never written back; a user's own copy of
+ *  one (copied_from_community) still is. */
+function saveOnUnload(state: DebateStore, session: DebateStore['activeDebate'], caller: string): void {
+  if (!session || state.communityReadOnly || isPublishedCommunityCopy(session)) return;
+  void api.saveDebateSession(session, caller);
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {
     const state = useDebateStore.getState();
@@ -138,9 +149,9 @@ if (typeof window !== 'undefined') {
           timestamp: new Date().toISOString(),
         },
       };
-      void api.saveDebateSession(session, 'beforeunload:interrupted-turn');
+      saveOnUnload(state, session as DebateStore['activeDebate'], 'beforeunload:interrupted-turn');
     } else {
-      void api.saveDebateSession(state.activeDebate, 'beforeunload');
+      saveOnUnload(state, state.activeDebate, 'beforeunload');
     }
   });
 }
