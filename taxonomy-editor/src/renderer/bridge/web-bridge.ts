@@ -23,7 +23,7 @@ import { checkAnonymousSessionForModelSelection } from './anonymousSessionCheck'
 import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStream';
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
 import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
-import { onQuotaMilestone } from '../hooks/useQuotaWarning'; import { shareChatRest, unshareChatRest } from './chatShare'; // t/4922
+import { onQuotaMilestone } from '../hooks/useQuotaWarning'; import { shareChatRest, unshareChatRest } from './chatShare'; import { pacedAi, noteAiRpmHeaders } from './aiPacer'; // t/4922, t/972
 export { getResilienceState, subscribeResilience, resetResilience } from './resilience';
 export type { ResilienceStatus, CircuitState, ThrottleState, EndpointCategory } from './resilience';
 
@@ -382,7 +382,7 @@ async function throwIfSaveInProgress(res: Response, path: string): Promise<void>
 
 async function post<T = unknown>(path: string, body?: unknown, opts?: FetchOptions, extraHeaders?: Record<string, string>): Promise<T> {
   const res = await mutationRequest('POST', path, body, opts, extraHeaders);
-  const budgetWarning = res.headers.get('X-Token-Budget-Warning');
+  const budgetWarning = res.headers.get('X-Token-Budget-Warning'); noteAiRpmHeaders(path, res.headers); // t/972
   if (budgetWarning) {
     const milestone = parseInt(budgetWarning, 10);
     if (!isNaN(milestone) && milestone >= 0 && milestone <= 100) {
@@ -960,7 +960,7 @@ const rawApi: AppAPI = {
     });
     // Thread the abort signal (t/2508) into the fetch so cancel physically tears down
     // the request; the server also aborts the provider call on client disconnect (t/2510).
-    return post('/api/ai/generate', body, { signal: opts?.signal }, { 'x-request-id': requestId });
+    return pacedAi(isAnonymous, () => post('/api/ai/generate', body, { signal: opts?.signal }, { 'x-request-id': requestId }), opts?.signal); // t/972: an anonymous run is paced under the per-user RPM
   },
   generateTextWithSearch: (prompt, model) => {
     const requestId = crypto.randomUUID();
@@ -975,7 +975,7 @@ const rawApi: AppAPI = {
       message: `AI generate+search request: ${model ?? 'default'}`,
       data: { requestId, ..._activeDebateId ? { debateId: _activeDebateId } : {} },
     });
-    return post('/api/ai/generate', body, undefined, { 'x-request-id': requestId });
+    return pacedAi(isAnonymous, () => post('/api/ai/generate', body, undefined, { 'x-request-id': requestId })); // t/972
   },
   // Chat streaming (SSE): transport in ./chatStream (t/2462), shape-identical to the Electron preload.
   startChatStream: (systemInstruction, messages, model, temperature, urlContext, context) =>
@@ -1383,19 +1383,18 @@ const rawApi: AppAPI = {
 
   // File operations
   fetchUrlContent: (url) => post('/api/fetch-url', { url }),
-  // t/276: the File's bytes go to the server's extractor (webDocumentUpload.ts), never file.text().
+  // t/276/t/966: a File's bytes go to the server's extractor (webDocumentUpload.ts), never file.text();
+  // pickDocumentFromFile is the dropped-File entry (web has no path), pickDocumentFile the dialog.
+  pickDocumentFromFile: async (file) => {
+    const content = await extractDocumentText(file, {
+      send: init => fetchWithSessionRecovery('/api/documents/extract', init, { timeoutMs: 120_000, maxRetries: 0, critical: true, category: categorizeEndpoint('/api/documents/extract', 'POST') }),
+    });
+    return { cancelled: false, fileName: file.name, content, wordCount: content.trim() ? content.trim().split(/\s+/).length : 0 };
+  },
   pickDocumentFile: async () => {
     const file = await pickBrowserDocument();
     if (!file) return { cancelled: true };
-    const content = await extractDocumentText(file, {
-      send: init => fetchWithSessionRecovery('/api/documents/extract', init, {
-        timeoutMs: 120_000,
-        maxRetries: 0,
-        critical: true,
-        category: categorizeEndpoint('/api/documents/extract', 'POST'),
-      }),
-    });
-    return { cancelled: false, filePath: file.name, content };
+    return { cancelled: false, filePath: file.name, content: (await rawApi.pickDocumentFromFile(file)).content };
   },
   documentExtractionAvailable: async () => true, // t/634: the server extracts; only desktop is gated
   clipboardWriteText: async (text) => {

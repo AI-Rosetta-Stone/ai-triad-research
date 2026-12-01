@@ -18,6 +18,10 @@ export interface OpEdTagChoice {
   seatTag?: SeatTag;
 }
 
+/** Design (t/961#4): with a single voice (an anonymous visitor's one voice) there are no "others". */
+export const OPED_TAG_HINT_MANY = 'Applies to one voice; the others write for their whole camp.';
+export const OPED_TAG_HINT_SINGLE = 'Applies to this voice.';
+
 /** Selected voices that have at least one registry tag, in voice order. */
 export function taggableVoices(voices: PovKey[], registry: PovTagRegistry | null): PovKey[] {
   return voices.filter(v => (registry?.povs[v as PovName] ?? []).length > 0);
@@ -71,7 +75,7 @@ export function OpEdTagPicker({ voices, registry, choice, onChange, nodesFor }: 
               onChange={seatTag => onChange({ pov: activePov, seatTag })}
             />
           )}
-          <p className="oped-field-hint">Applies to one voice; the others write for their whole camp.</p>
+          <p className="oped-field-hint">{voices.length === 1 ? OPED_TAG_HINT_SINGLE : OPED_TAG_HINT_MANY}</p>
         </>
       )}
     </div>

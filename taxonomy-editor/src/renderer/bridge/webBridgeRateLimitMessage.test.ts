@@ -12,8 +12,11 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => undefine
 import { api } from './web-bridge';
 
 const BYOK_MESSAGE = 'Rate limited by this server (not your provider); retrying shortly.';
+// A signed-in session: t/972 paces (and retries a 429 for) anonymous visitors only, so these wording tests stay unpaced.
 const reply429 = (body: Record<string, unknown>) =>
-  vi.fn(async () => new Response(JSON.stringify(body), { status: 429, headers: { 'Content-Type': 'application/json' } }));
+  vi.fn(async (url: unknown) => String(url).includes('/api/auth/me')
+    ? new Response(JSON.stringify({ anonymous: false }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    : new Response(JSON.stringify(body), { status: 429, headers: { 'Content-Type': 'application/json' } }));
 
 async function generateError(): Promise<Error & { nextSteps?: string[]; httpStatus?: number; retryAfterS?: number }> {
   return api.generateText('hello', 'gemini-3.5-flash-lite', 30_000, 0.8).then(() => { throw new Error('expected a 429'); }, (e: unknown) => e as never);

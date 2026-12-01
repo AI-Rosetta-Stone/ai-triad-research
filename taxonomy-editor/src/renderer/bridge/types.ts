@@ -863,6 +863,11 @@ export interface AppAPI {
   // --- File operations ---
   fetchUrlContent: (url: string) => Promise<{ content: string; error?: string }>;
   pickDocumentFile: () => Promise<{ cancelled: boolean; filePath?: string; content?: string }>;
+  /**
+   * t/966 (t/428): extract a File dropped onto the Document zone. Desktop: the preload resolves the
+   * OS path and main extracts (no path returned). Web: the bytes go to /api/documents/extract.
+   */
+  pickDocumentFromFile: (file: File) => Promise<{ cancelled: boolean; reason?: 'no-path' | 'unsupported-type' | 'not-a-file' | 'too-large' | 'unreadable'; fileName?: string; content?: string; format?: string; wordCount?: number }>;
   /** t/634: whether document extraction can run here. Web: always true. Desktop: main probes the real extractor once. */
   documentExtractionAvailable: () => Promise<boolean>;
   clipboardWriteText: (text: string) => Promise<void>;

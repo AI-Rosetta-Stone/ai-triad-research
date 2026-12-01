@@ -103,7 +103,7 @@ describe('web-bridge pickDocumentFile (t/276)', () => {
     [422, 'EXTRACTION_TIMEOUT', "Couldn't read text from this file. If it's a scanned PDF it has no text layer: try a text-based PDF or another format."],
     [422, 'EMPTY_DOCUMENT', 'This file has no readable text.'],
     [422, 'ENCRYPTED_DOCUMENT', '“brief.pdf” is password-protected. Remove the password, then choose it again.'],
-    [413, 'SIZE_LIMIT_EXCEEDED', '“brief.pdf” is over the 10 MB limit.'],
+    [413, 'SIZE_LIMIT_EXCEEDED', 'This file is over the 10 MB limit. Choose a smaller file.'],
     [415, 'UNSUPPORTED_FORMAT', "“brief.pdf” isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file."],
     [429, 'EXTRACTION_BUSY', 'The server is busy reading other documents. Try again in a minute.'],
     [500, 'EXTRACTION_FAILED', "Couldn't read text from this file. If it's a scanned PDF it has no text layer: try a text-based PDF or another format."],

@@ -3,10 +3,10 @@
 
 // t/276: the source selector and the "Document" source for NewOpEdDialog (Design t/272).
 // Kept apart from the dialog so each file stays inside its complexity budget.
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type DragEvent as ReactDragEvent } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { documentPickErrorLine, isAppFaultLine } from './documentPickError';
+import { documentPickErrorLine, dropRefusalLine, isAppFaultLine } from './documentPickError';
 
 /** One source is active at a time (Design t/272#1). Each mode keeps its value until the dialog closes. */
 export type SourceMode = 'topic' | 'web' | 'document';
@@ -104,14 +104,37 @@ export function SourceSelector({ sourceMode, setSourceMode, modes }: {
   );
 }
 
+/** t/428 (Design p/25#363): the dragged-over state does not rely on colour alone: the border turns solid and the hint changes. */
+export const DROP_ACTIVE_HINT = 'Drop the file to read it.';
+
+function DocHint({ dragOver }: { dragOver: boolean }) {
+  return <p className="oped-doc-hint">{dragOver ? DROP_ACTIVE_HINT : 'PDF, Word (.docx), plain text or Markdown · up to 10 MB'}</p>;
+}
+
 /** The Document field: an empty drop-zone state, or the chosen-file chip (Design t/272#2–6). */
-export function DocumentField({ docFile, docState, docError, isAnonymous, onPick, onRemove }: {
+export function DocumentField({ docFile, docState, docError, isAnonymous, onPick, onRemove, onDropFile }: {
   docFile: DocumentChoice | null; docState: DocumentState; docError: string | null;
   isAnonymous: boolean; onPick: () => void; onRemove: () => void;
+  /** t/428: a file dropped on the zone, with the same pick-time checks as Choose a file. */
+  onDropFile?: (file: File) => void;
 }) {
   const reading = docState === 'reading';
   const chooseRef = useRef<HTMLButtonElement>(null);
   const removingRef = useRef(false);
+  const [dragOver, setDragOver] = useState(false);
+  const canDrop = !!onDropFile && !isAnonymous && !reading;
+  const hasFiles = (e: ReactDragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const zoneDrag = canDrop ? {
+    onDragEnter: (e: ReactDragEvent) => { if (hasFiles(e)) { e.preventDefault(); setDragOver(true); } },
+    onDragOver: (e: ReactDragEvent) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDragOver(true); } },
+    onDragLeave: (e: ReactDragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); },
+    onDrop: (e: ReactDragEvent) => {
+      e.preventDefault();
+      setDragOver(false);
+      const file = e.dataTransfer?.files?.[0]; // the first file only: one document per op-ed
+      if (file) onDropFile?.(file);
+    },
+  } : {};
   // Removing the chip unmounts its × button, so focus would fall to <body>. Hand it to Choose a file (Design t/272#4).
   useEffect(() => {
     if (!docFile && removingRef.current) {
@@ -144,7 +167,7 @@ export function DocumentField({ docFile, docState, docError, isAnonymous, onPick
           <button type="button" className="oped-doc-remove" aria-label={`Remove ${docFile.name}`} onClick={handleRemove} disabled={reading}>×</button>
         </div>
       ) : (
-        <div className={`oped-doc-zone${isAnonymous ? ' is-disabled' : ''}`} aria-disabled={isAnonymous || undefined}>
+        <div className={`oped-doc-zone${isAnonymous ? ' is-disabled' : ''}${dragOver ? ' is-dragover' : ''}`} aria-disabled={isAnonymous || undefined} {...zoneDrag}>
           {reading ? (
             <p className="oped-doc-status" aria-live="polite">Reading document…</p>
           ) : (
@@ -152,7 +175,7 @@ export function DocumentField({ docFile, docState, docError, isAnonymous, onPick
               Choose a file…
             </button>
           )}
-          <p className="oped-doc-hint">PDF, Word (.docx), plain text or Markdown · up to 10 MB</p>
+          <DocHint dragOver={dragOver} />
         </div>
       )}
       {isAnonymous && <p className="oped-signin-note">Sign in to upload a document.</p>}
@@ -196,26 +219,38 @@ export function useDocumentSource() {
   const [docState, setDocState] = useState<DocumentState>('idle');
   const [docError, setDocError] = useState<string | null>(null);
 
-  const pick = async () => {
+  type PickResult = { cancelled: boolean; reason?: string; filePath?: string; fileName?: string; content?: string };
+  /** One place for a pick's outcome: the dialog's Choose a file and a dropped file share every check. */
+  const applyPick = (res: PickResult) => {
+    if (res.reason) {
+      // A refusal from the dropped-file path (no path, wrong type, too large...): a plain line, nothing recorded as a fault.
+      setDocFile(null);
+      setDocState('error');
+      setDocError(dropRefusalLine(res.reason));
+      return;
+    }
+    if (res.cancelled || res.content === undefined) {
+      setDocState(docFile ? 'ready' : 'idle');
+      return;
+    }
+    // The desktop picker returns the full path; only the file's own name is shown and sent as sourceName (the
+    // server takes a bare name only), so no folder or account name ever reaches the chip or the server (t/632).
+    const name = res.fileName ?? fileNameOf(res.filePath) ?? 'document';
+    const words = countWords(res.content);
+    setDocFile({ name, text: res.content, words });
+    if (words === 0) {
+      setDocState('error');
+      setDocError('This file has no readable text.');
+      return;
+    }
+    setDocState('ready');
+  };
+
+  const run = async (read: () => Promise<PickResult>) => {
     setDocState('reading');
     setDocError(null);
     try {
-      const res = await api.pickDocumentFile();
-      if (res.cancelled || res.content === undefined) {
-        setDocState(docFile ? 'ready' : 'idle');
-        return;
-      }
-      // The desktop picker returns the full path; only the file's own name is shown and sent as sourceName (the
-      // server takes a bare name only), so no folder or account name ever reaches the chip or the server (t/632).
-      const name = fileNameOf(res.filePath) ?? 'document';
-      const words = countWords(res.content);
-      setDocFile({ name, text: res.content, words });
-      if (words === 0) {
-        setDocState('error');
-        setDocError('This file has no readable text.');
-        return;
-      }
-      setDocState('ready');
+      applyPick(await read());
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'oped-new-dialog', level: 'warn', message: 'WARN: document pick failed; the field shows a plain line, the raw error is recorded here', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       setDocFile(null);
@@ -225,11 +260,16 @@ export function useDocumentSource() {
     }
   };
 
+  const pick = () => run(() => api.pickDocumentFile());
+  /** t/428: a file dropped on the zone. Desktop: the preload resolves the path and main extracts (no path returns);
+   *  web: the bytes go to /api/documents/extract. */
+  const dropFile = (file: File) => run(() => api.pickDocumentFromFile(file));
+
   const remove = () => {
     setDocFile(null);
     setDocState('idle');
     setDocError(null);
   };
 
-  return { docFile, docState, docError, pick, remove };
+  return { docFile, docState, docError, pick, dropFile, remove };
 }

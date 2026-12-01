@@ -10,6 +10,8 @@
 //    file: it gets the "problem in the app, not the file" line.
 //  - A cause in the file keeps the file-specific line; "no text" or "unreadable" keeps the scanned-PDF line.
 
+import { DOCUMENT_TOO_LARGE_LINE } from '../../bridge/documentLimitCopy';
+
 export const SCANNED_PDF_LINE = "Couldn't read text from this file. If it's a scanned PDF it has no text layer: try a text-based PDF or another format.";
 
 const APP_FAULT_MARK = 'because of a problem in the app, not the file.';
@@ -35,7 +37,7 @@ const APP_FAULT = /ENOENT|Cannot find module|MODULE_NOT_FOUND|EACCES|EPERM|ERR_A
 
 function lineForRaw(text: string, name?: string): string {
   if (/password-protected|encrypted/i.test(text)) return 'This file is password-protected. Remove the password, then choose it again.';
-  if (/exceeds 10 MB|SIZE_LIMIT_EXCEEDED/.test(text)) return 'This file is over the 10 MB limit.';
+  if (/exceeds 10 MB|SIZE_LIMIT_EXCEEDED/.test(text)) return DOCUMENT_TOO_LARGE_LINE;
   if (/not supported|Could not determine file format|UNSUPPORTED_FORMAT/.test(text)) return "This file isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file.";
   if (/no extractable text|EMPTY_DOCUMENT/.test(text)) return 'This file has no readable text.';
   if (APP_FAULT.test(text)) return appFaultLine(name);
@@ -47,4 +49,15 @@ export function documentPickErrorLine(err: unknown, name?: string): string {
   const text = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
   if (!text.trim()) return SCANNED_PDF_LINE;
   return isRawErrorText(text) ? lineForRaw(text, name) : text;
+}
+
+/** t/428: the plain line for a refused dropped file (reasons from api.pickDocumentFromFile, t/966). */
+export function dropRefusalLine(reason: string): string {
+  switch (reason) {
+    case 'unsupported-type': return "This file isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file.";
+    case 'too-large': return DOCUMENT_TOO_LARGE_LINE;
+    case 'not-a-file': return 'Drop a single file, not a folder.';
+    case 'no-path': return "Couldn't read the dropped file. Use Choose a file instead.";
+    default: return SCANNED_PDF_LINE; // 'unreadable' and anything new
+  }
 }
