@@ -14,7 +14,7 @@ Six rules, three ages, two environments. Each has a `version` delete action only
 
 Staging is armed by `versionRetentionStagingEnabled` (true). Prod is armed by `versionRetentionProdEnabled`. The prod rules reach prod only at a prod apply of `main.bicep`, not at merge.
 
-Not covered, because they were not in the approved proposal: `user-content/oped-runs/`, `oped-sets/`, `inquiry-results/`, `oped-shares.json` and `anon-oped-spend/`. Their versions stay unbounded. `anon-oped/` and `anon-debate-counter/` have their own rules (t/671, t/817).
+Not covered, because they were not in the approved proposal: `user-content/support-cases/`, `user-content/preferences/` and `user-content/anon-oped-spend/`. Their versions stay unbounded. `oped-runs`, `oped-sets`, `inquiry-results` and the `oped-shares.json` registry sit under `users/{sid}/`, so the 30-day `users/` rule covers them. `anon-oped/` and `anon-debate-counter/` have their own rules (t/671, t/817).
 
 ## How the age counts
 
