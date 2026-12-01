@@ -16,6 +16,16 @@
   transition: background 0.15s, color 0.15s;
   position: relative;
   padding: 0;
+  /* t/844: never squash below the icon-over-label stack; a squashed button let a two-line label
+     ("Ask a / Question") spill over the next icon when banners left the rail short. */
+  flex-shrink: 0;
+}
+
+/* t/844: when the window is too short for every nav button, the nav scrolls instead of overlapping. */
+.toolbar-top {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
 }
 
 .toolbar-nav:hover {

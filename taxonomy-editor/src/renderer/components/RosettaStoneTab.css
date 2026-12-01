@@ -94,6 +94,25 @@
   color: var(--text-secondary);
 }
 
+/* t/844 (Design p/25#308): at <=767px the camp name sits above its quote, so the quote gets the
+   full width instead of a ~120px column at one or two words per line. */
+@media (max-width: 767px) {
+  .rosetta-tab-voice {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .rosetta-tab-voice-name {
+    width: auto;
+  }
+
+  .rosetta-tab-voice-line {
+    /* 19px = the dot (9) plus the gap (10), so the quote lines up under the name. */
+    flex-basis: calc(100% - 19px);
+    margin-left: 19px;
+  }
+}
+
 /* t/4632: closing line below the Skeptic row. */
 .rosetta-tab-specimen-coda {
   margin: 16px 0 0;

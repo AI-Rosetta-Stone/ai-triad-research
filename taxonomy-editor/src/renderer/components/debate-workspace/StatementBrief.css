@@ -131,3 +131,12 @@
     row-gap: var(--sp-1);
   }
 }
+
+/* t/895 (t/844#2): on a phone a long link label ('Read full statement (≈280 words)') wraps at spaces
+   instead of being cut off at the card's edge. */
+@media (max-width: 767px) {
+  .debate-link-btn {
+    white-space: normal;
+    text-align: left;
+  }
+}

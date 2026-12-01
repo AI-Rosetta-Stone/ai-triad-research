@@ -8,6 +8,16 @@
   position: relative;
 }
 
+/* t/895 (t/844#2): on a phone the outline sits above the transcript as a disclosure, not beside it. */
+@media (max-width: 767px) {
+  .debate-workspace-row {
+    flex-direction: column;
+  }
+  .debate-workspace-row > .debate-workspace {
+    min-height: 0;
+  }
+}
+
 /* ── Debate Chat FAB ── */
 .debate-chat-fab {
   position: absolute;

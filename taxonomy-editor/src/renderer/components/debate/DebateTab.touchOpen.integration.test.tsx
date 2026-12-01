@@ -77,6 +77,8 @@ vi.mock('../debate-workspace', async () => {
 });
 vi.mock('./NewDebateDialog', async (importOriginal) => ({ ...(await importOriginal<typeof import('./NewDebateDialog')>()), NewDebateDialog: () => null }));
 vi.mock('../shared/TheoryLink', () => ({ TheoryLink: () => null }));
+const loadDocument = vi.hoisted(() => vi.fn<(url: string) => void>());
+vi.mock('../../utils/loadDocument', () => ({ loadDocument }));
 
 import { DebateTab } from './DebateTab';
 import { WebHistory } from '../../navigation/navHistory';
@@ -278,12 +280,11 @@ describe.each([
     await user.click(screen.getByRole('tab', { name: /^Community/ }));
     await user.click(screen.getByText(COMMUNITY_DEBATE.title));
     const button = await screen.findByRole('button', { name: 'Open in a new window now' });
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom: "Not implemented: navigation"
-    try {
-      await user.click(button);
-    } finally {
-      errorSpy.mockRestore();
-    }
+    loadDocument.mockClear();
+    await user.click(button);
+    // Quality's #5673 follow-up: pin the positive behaviour, so a no-op button fails.
+    expect(loadDocument).toHaveBeenCalledTimes(1);
+    expect(loadDocument).toHaveBeenCalledWith(`${location.origin}/#debate-window?id=${encodeURIComponent(COMMUNITY_DEBATE.id)}&source=community`);
     expect(location.hash).toBe('');
     expect(popstates).toEqual([]);
     expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);

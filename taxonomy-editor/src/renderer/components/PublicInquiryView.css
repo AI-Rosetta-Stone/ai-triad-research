@@ -26,6 +26,22 @@
   border: 1px solid var(--border-color);
   border-radius: 12px;
   padding: 2rem 2.25rem 1.5rem;
+  /* t/286 (Design t/286#19): a stretched flex item was capped at the root's height, so a long share
+     overflowed the card and the Why box straddled its bottom edge. The card grows with its content. */
+  align-self: flex-start;
+}
+
+/* t/286 (Design t/286#19): the answer group sits under the provenance line, above the camps. */
+.pov-inquiry-headline-group {
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (max-width: 767px) {
+  .pov-inquiry-card {
+    padding: 1.5rem 1.25rem 1.25rem;
+  }
 }
 
 .pov-inquiry-status {
@@ -117,6 +133,8 @@
    the public projection, so there is nothing to select against). */
 .pov-grounding-tabs {
   display: flex;
+  /* t/286 (Design t/286#19): at 390 'Situation' was clipped; the tabs wrap instead. */
+  flex-wrap: wrap;
   gap: 0.5rem;
   border-bottom: 1px solid var(--border-color);
   margin-bottom: 0.75rem;
