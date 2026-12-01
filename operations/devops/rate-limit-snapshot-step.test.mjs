@@ -61,7 +61,7 @@ function bashPath() {
 }
 const BASH = bashPath();
 
-function runWithFakeGh(ghBody, step = CANONICAL) {
+function runWithFakeGh(ghBody, step = CANONICAL, extraEnv = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 't314-'));
   try {
     writeFileSync(path.join(dir, 'gh'), `#!/usr/bin/env bash\n${ghBody}\n`);
@@ -73,7 +73,7 @@ function runWithFakeGh(ghBody, step = CANONICAL) {
     const fwd = (p) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):\//, (_, d) => `/${d.toLowerCase()}/`);
     const r = spawnSync(BASH, ['-c', `export PATH="${fwd(dir)}:$PATH"; bash "${fwd(path.join(dir, 'step.sh'))}"`], {
       encoding: 'utf8',
-      env: { ...process.env, GITHUB_STEP_SUMMARY: fwd(summary), GITHUB_WORKFLOW: 'joint-gv-guard', GITHUB_JOB: 'joint-gv-guard' },
+      env: { ...process.env, GITHUB_STEP_SUMMARY: fwd(summary), GITHUB_WORKFLOW: 'joint-gv-guard', GITHUB_JOB: 'joint-gv-guard', ...extraEnv },
     });
     return { code: r.status, out: (r.stdout ?? '') + (r.stderr ?? ''), summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' };
   } finally {
@@ -132,6 +132,7 @@ function toAppVariant(canonicalStep) {
     .replace('      - name: Rate-limit snapshot (t/314)', '      - name: Rate-limit snapshot, App token (t/318)')
     .replace("        if: ${{ !cancelled() }}", "        if: ${{ !cancelled() && steps.app.outputs.token != '' }}")
     .replace('          GH_TOKEN: ${{ github.token }}', '          GH_TOKEN: ${{ steps.app.outputs.token }}')
+    .replace('          TOKEN_NAME: GITHUB_TOKEN', '          TOKEN_NAME: DEPENDABOT_MERGE_APP')
     .replace('echo "t/314 rate-limit: workflow=', 'echo "t/314 rate-limit: pool=app workflow=')
     .replace('### GITHUB_TOKEN rate limit at end of job (t/314)', '### GitHub App installation token rate limit at end of job (t/318)')
     .replace('::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot', '::warning::t/318: could not read GET /rate_limit with the App token, so no App-pool snapshot');
@@ -197,7 +198,8 @@ test('SO p/136#62: a multi-line gh error stays on ONE ::warning:: line in all th
     const r = runWithFakeGh(body, step);
     assert.equal(r.code, 0, name);
     const lines = r.out.split('\n');
-    assert.ok(lines.some((l) => /^::warning::t\/(563|314|318): could not read GET \/rate_limit/.test(l) && l.includes('HTTP 502') && l.includes('::add-mask::secret')), `${name}: one warning line holding the whole error\n${r.out}`);
+    // t/886: the warning carries the status line (the FIRST line), not the injected lines after it; and it is still ONE line.
+    assert.ok(lines.some((l) => /^::warning::t\/(563|314|318): could not read GET \/rate_limit/.test(l) && l.includes('HTTP 502') && !l.includes('::add-mask::secret') && !l.includes('::set-env')), `${name}: one warning line with the status line only\n${r.out}`);
     assert.ok(!lines.some((l) => /^::(add-mask|set-env)/.test(l)), `${name}: no line may start a workflow command\n${r.out}`);
   }
 });
@@ -205,4 +207,135 @@ test('SO p/136#62: a multi-line gh error stays on ONE ::warning:: line in all th
 test('t/563: firstStepBlock returns the first step only, not the comments of the next', () => {
   const wf = 'jobs:\n  a:\n    steps:\n      # c1\n      - name: one\n        run: x\n\n      # c2\n      - name: two\n';
   assert.equal(firstStepBlock(wf, 'a'), '      # c1\n      - name: one\n        run: x');
+});
+
+// ── t/881: the snapshot lines name the token (never its value) and carry the x-ratelimit-* response headers ──
+const APP_TOKEN_VALUE = 'ghs_SECRETVALUE1234567890abcdefghijklmnopqr';
+/** A fake `gh api -i rate_limit --jq ...`: CRLF headers, a blank line, then the --jq result, as the real gh prints. */
+const withHeaders = (jqLine, { resource = 'core', used = '1155', reset = '1794371400', extra = '' } = {}) =>
+  `printf 'HTTP/2.0 200 OK\\r\\nContent-Type: application/json; charset=utf-8\\r\\nX-Ratelimit-Limit: 5000\\r\\nX-Ratelimit-Remaining: 3845\\r\\nX-Ratelimit-Reset: ${reset}\\r\\nX-Ratelimit-Resource: ${resource}\\r\\nX-Ratelimit-Used: ${used}\\r\\n${extra}\\r\\n%s\\n' '${jqLine}'`;
+const TOKEN_ENV = { GH_TOKEN: APP_TOKEN_VALUE, TOKEN_NAME: 'GITHUB_TOKEN' };
+
+test('t/881 start step: the line ends with token=<NAME>, token_env, and the x-ratelimit resource/used/reset headers; fields before them are unchanged', { skip: !BASH && 'no bash' }, () => {
+  const r = runWithFakeGh(withHeaders('812,1794371400,40,1794372000'), START, TOKEN_ENV);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /t\/563 rate-limit-start: workflow=joint-gv-guard job=joint-gv-guard core used=812 reset=\d\d:\d\d:\d\dZ graphql used=40 graphql_reset=1794372000 token=GITHUB_TOKEN token_env=GH_TOKEN resource=core header_used=1155 header_reset=1794371400 identity=not-exposed/);
+  assert.doesNotMatch(r.out, new RegExp(APP_TOKEN_VALUE), 'the token VALUE is never printed');
+});
+
+test('t/881 end step: the t/314 line and the summary carry the token name and the headers; no token value anywhere', { skip: !BASH && 'no bash' }, () => {
+  const r = runWithFakeGh(withHeaders('812,188,1000,1794371400,40,4960,5000', { resource: 'graphql', used: '5000' }), CANONICAL, TOKEN_ENV);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /t\/314 rate-limit: workflow=joint-gv-guard job=joint-gv-guard core used=812 remaining=188 limit=1000 reset=\d\d:\d\d:\d\dZ graphql used=40 remaining=4960 limit=5000 token=GITHUB_TOKEN token_env=GH_TOKEN resource=graphql header_used=5000 header_reset=1794371400 identity=not-exposed/);
+  assert.match(r.summary, /Token: GITHUB_TOKEN \(read via GH_TOKEN\); response headers: resource=graphql used=5000 reset=1794371400; identity not exposed by rate_limit\./);
+  assert.match(r.summary, /\| REST core \| 812 \| 188 \| 1000 \|/, 'the old table is intact');
+  assert.doesNotMatch(r.out + r.summary, new RegExp(APP_TOKEN_VALUE));
+});
+
+test('t/881 App variant: its line names DEPENDABOT_MERGE_APP, keeps pool=app, never the value', { skip: !BASH && 'no bash' }, () => {
+  const r = runWithFakeGh(withHeaders('120,4880,5000,1794371400,900,4100,5000', { used: '120' }), APP_STEP, { GH_TOKEN: APP_TOKEN_VALUE, TOKEN_NAME: 'DEPENDABOT_MERGE_APP' });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /t\/314 rate-limit: pool=app workflow=joint-gv-guard job=joint-gv-guard core used=120 remaining=4880 limit=5000 reset=\d\d:\d\d:\d\dZ graphql used=900 remaining=4100 limit=5000 token=DEPENDABOT_MERGE_APP token_env=GH_TOKEN resource=core header_used=120/);
+  assert.doesNotMatch(r.out + r.summary, new RegExp(APP_TOKEN_VALUE));
+});
+
+test('t/881: the two counters a job can read are told apart by the line (same job, GITHUB_TOKEN then an App token)', { skip: !BASH && 'no bash' }, () => {
+  const a = runWithFakeGh(withHeaders('812,188,1000,1794371400,40,4960,5000', { used: '4812' }), CANONICAL, { GH_TOKEN: 'x', TOKEN_NAME: 'GITHUB_TOKEN' });
+  const b = runWithFakeGh(withHeaders('812,188,1000,1794371423,40,4960,5000', { used: '5000' }), CANONICAL, { GH_TOKEN: 'y', TOKEN_NAME: 'MERGE_APPROVAL_APP' });
+  assert.match(a.out, /token=GITHUB_TOKEN /);
+  assert.match(b.out, /token=MERGE_APPROVAL_APP /);
+  assert.match(a.out, /header_reset=\d+/);
+});
+
+test('t/881: with only GITHUB_TOKEN set gh resolves that name; with neither, token_env=none; no TOKEN_NAME -> token=unknown', { skip: !BASH && 'no bash' }, () => {
+  const only = runWithFakeGh(withHeaders('812,1794371400,40,1794372000'), START, { GH_TOKEN: '', GITHUB_TOKEN: APP_TOKEN_VALUE, TOKEN_NAME: 'GITHUB_TOKEN' });
+  assert.match(only.out, /token_env=GITHUB_TOKEN /);
+  assert.doesNotMatch(only.out, new RegExp(APP_TOKEN_VALUE));
+  const none = runWithFakeGh(withHeaders('812,1794371400,40,1794372000'), START, { GH_TOKEN: '', GITHUB_TOKEN: '', TOKEN_NAME: '' });
+  assert.match(none.out, /token=unknown token_env=none /);
+});
+
+test('t/881: a response without headers (an older gh, a stub) still logs the numbers, with resource=unknown; a header value with odd characters is cut to unknown', { skip: !BASH && 'no bash' }, () => {
+  const plain = runWithFakeGh(`echo '812,1794371400,40,1794372000'`, START, TOKEN_ENV);
+  assert.match(plain.out, /graphql_reset=1794372000 token=GITHUB_TOKEN token_env=GH_TOKEN resource=unknown header_used=unknown header_reset=unknown identity=not-exposed/);
+  const odd = runWithFakeGh(withHeaders('812,1794371400,40,1794372000', { resource: 'core ::add-mask::x' }), START, TOKEN_ENV);
+  assert.match(odd.out, /resource=unknown /);
+  assert.doesNotMatch(odd.out, /::add-mask::x/);
+});
+
+test('t/881: a failing gh WARNs on one line exactly as before and prints no token fields or value', { skip: !BASH && 'no bash' }, () => {
+  for (const step of [START, CANONICAL, APP_STEP]) {
+    const r = runWithFakeGh(`echo 'HTTP 403: API rate limit exceeded for installation' >&2; exit 1`, step, TOKEN_ENV);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /::warning::t\/(563|314|318): could not read GET \/rate_limit/);
+    assert.doesNotMatch(r.out, /token_env=|rate-limit-start:|t\/314 rate-limit:/);
+    assert.doesNotMatch(r.out, new RegExp(APP_TOKEN_VALUE));
+  }
+});
+
+test('t/881: every workflow copy of the steps carries TOKEN_NAME with the right name, and no step prints a token value', () => {
+  for (const [file, job] of SNAPSHOT_TARGETS) {
+    const text = lf(readFileSync(path.join(root, '.github', 'workflows', file), 'utf8'));
+    const block = jobBlock(text, job);
+    const names = [...block.matchAll(/^ {10}TOKEN_NAME: (\S+)$/gm)].map((m) => m[1]);
+    assert.ok(names.length >= 2, `${file}:${job}: the start and end steps carry TOKEN_NAME`);
+    for (const n of names) assert.match(n, /^[A-Z][A-Z0-9_]+$/, `${file}:${job}: TOKEN_NAME is a NAME`);
+  }
+  assert.match(APP_STEP, /^ {10}TOKEN_NAME: DEPENDABOT_MERGE_APP$/m);
+  // No canonical step echoes the token variables.
+  for (const step of [START, CANONICAL, APP_STEP]) {
+    const body = runScript(step);
+    assert.doesNotMatch(body, /echo[^\n]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/, 'a snapshot step must never echo a token variable');
+    assert.doesNotMatch(body, /printf[^\n]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/);
+    assert.doesNotMatch(body, /\bset -x\b/);
+  }
+});
+
+// ── t/886: a failed `gh api -i rate_limit` call warns with the status line, gh's own error line and the header VALUES, not the whole header block ──
+const FAIL_WITH_HEADERS = `printf 'HTTP/2.0 403 Forbidden\\r\\nAccess-Control-Allow-Origin: *\\r\\nContent-Type: application/json; charset=utf-8\\r\\nX-Github-Request-Id: AAAA:BBBB:1:2:3\\r\\nX-Ratelimit-Limit: 5000\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: 1794371400\\r\\nX-Ratelimit-Resource: core\\r\\nX-Ratelimit-Used: 5000\\r\\n\\r\\n{"message":"API rate limit exceeded"}\\n'; echo 'gh: API rate limit exceeded for installation. (HTTP 403)' >&2; exit 1`;
+
+test('t/886: a failed call (403 with a full header block) warns with the status line, gh\'s error line and resource/used/reset only', { skip: !BASH && 'no bash' }, () => {
+  for (const [name, step, tag] of [['start', START, '563'], ['end', CANONICAL, '314'], ['app', APP_STEP, '318']]) {
+    const r = runWithFakeGh(FAIL_WITH_HEADERS, step, TOKEN_ENV);
+    assert.equal(r.code, 0, name);
+    const warn = r.out.split('\n').filter((l) => l.startsWith(`::warning::t/${tag}: could not read GET /rate_limit`));
+    assert.equal(warn.length, 1, `${name}: exactly one warning line\n${r.out}`);
+    assert.match(warn[0], /HTTP\/2\.0 403 Forbidden/);
+    assert.match(warn[0], /gh: API rate limit exceeded for installation\. \(HTTP 403\)/);
+    assert.match(warn[0], /\(resource=core used=5000 reset=1794371400\)/);
+    // NOT the header block
+    for (const noise of ['Access-Control-Allow-Origin', 'Content-Type', 'X-Github-Request-Id', 'X-Ratelimit-Limit', 'application/json']) assert.ok(!warn[0].includes(noise), `${name}: warning must not carry ${noise}`);
+    assert.equal(r.summary, '', `${name}: no summary on failure`);
+    assert.doesNotMatch(r.out, new RegExp(APP_TOKEN_VALUE), `${name}: no token value`);
+  }
+});
+
+test('t/886: a failed call with no HTTP response (network down, gh missing) still warns on one line with gh\'s text and unknown header values', { skip: !BASH && 'no bash' }, () => {
+  const r = runWithFakeGh(`echo 'gh: could not connect to api.github.com (dial tcp: i/o timeout)' >&2; exit 1`, START, TOKEN_ENV);
+  const warn = r.out.split('\n').filter((l) => l.startsWith('::warning::t/563'));
+  assert.equal(warn.length, 1);
+  assert.match(warn[0], /gh: could not connect to api\.github\.com \(dial tcp: i\/o timeout\) \| gh: could not connect/);
+  assert.match(warn[0], /\(resource=unknown used=unknown reset=unknown\)/);
+});
+
+test('t/886: an over-long status or gh line is cut to 200 characters each, and odd header values are cut to unknown', { skip: !BASH && 'no bash' }, () => {
+  const long = 'x'.repeat(500);
+  const r = runWithFakeGh(`printf 'HTTP/2.0 502 ${long}\\r\\nX-Ratelimit-Resource: core ::add-mask::x\\r\\n\\r\\n'; echo 'gh: ${long}' >&2; exit 1`, START, TOKEN_ENV);
+  const warn = r.out.split('\n').filter((l) => l.startsWith('::warning::t/563'));
+  assert.equal(warn.length, 1);
+  assert.ok(warn[0].length < 520, `bounded: ${warn[0].length}`);
+  assert.match(warn[0], /\(resource=unknown used=unknown reset=unknown\)/);
+  assert.ok(!warn[0].includes('::add-mask::x'));
+});
+
+test('t/886: every workflow copy has the new failure block verbatim (the old whole-block line is gone everywhere)', () => {
+  for (const f of ['rate-limit-snapshot-start-step.yml', 'rate-limit-snapshot-step.yml', 'rate-limit-snapshot-step-app.yml']) {
+    const t = lf(readFileSync(path.join(here, f), 'utf8'));
+    assert.match(t, /# t\/886: a failed call warns with the HTTP status line/);
+    assert.doesNotMatch(t, /\|\| out=\$raw/);
+  }
+  for (const [file] of SNAPSHOT_TARGETS) {
+    const t = lf(readFileSync(path.join(root, '.github', 'workflows', file), 'utf8'));
+    assert.doesNotMatch(t, /\[ "\$rc" -eq 0 \] \|\| out=\$raw/, file);
+  }
 });

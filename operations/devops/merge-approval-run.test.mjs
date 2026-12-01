@@ -419,7 +419,7 @@ test('t/563: the App snapshot lines pair in rate-limit-spend as the merge-approv
   const s = await runSnapshot(rl({ used: 100, remaining: 4900, limit: 5000, reset }, { used: 40, remaining: 4960, limit: 5000, reset: reset + 60 }), 'start');
   const e = await runSnapshot(rl({ used: 130, remaining: 4870, limit: 5000, reset }, { used: 75, remaining: 4925, limit: 5000, reset: reset + 60 }), 'end');
   assert.deepEqual([s.warnings, e.warnings], [[], []]);
-  assert.match(s.lines[0], /^t\/563 rate-limit-start: pool=merge-approval-app workflow=merge-approval job=compute core used=100 reset=\d\d:\d\d:\d\dZ graphql used=40 graphql_reset=\d+$/);
+  assert.match(s.lines[0], /^t\/563 rate-limit-start: pool=merge-approval-app workflow=merge-approval job=compute core used=100 reset=\d\d:\d\d:\d\dZ graphql used=40 graphql_reset=\d+ token=MERGE_APPROVAL_APP token_env=APP_TOKEN resource=unknown header_used=unknown header_reset=unknown identity=not-exposed$/);
   const entries = parseSnapshots([s.lines[0], e.lines[0]].join('\n'));
   assert.equal(entries.length, 1);
   assert.match(entries[0].workflow, /merge-approval \[merge-approval-app quota, not GITHUB_TOKEN\]/);
@@ -449,4 +449,24 @@ test('t/563 wiring: the snapshot reads the App client, before the evaluation and
   assert.ok(iStart > 0 && iRun > iStart && iEnd > iRun, 'start, evaluation, end, in that order');
   assert.match(script.slice(iRun, iEnd), /\} finally \{\s*$/, 'the end snapshot is in a finally');
   assert.doesNotMatch(script, /appSnapshot\(github,/, 'never the GITHUB_TOKEN client');
+});
+
+test('t/881: the App snapshot lines carry the token name and the x-ratelimit response headers, and never a token value', async () => {
+  const reset = 1795612800;
+  const gh = { rest: { rateLimit: { get: async () => ({ headers: { 'x-ratelimit-resource': 'core', 'x-ratelimit-used': '130', 'x-ratelimit-reset': String(reset) }, data: { resources: { core: { used: 130, remaining: 4870, limit: 5000, reset }, graphql: { used: 75, remaining: 4925, limit: 5000, reset: reset + 60 } } } }) } } };
+  const e = await runSnapshot(gh, 'end');
+  assert.deepEqual(e.warnings, []);
+  assert.match(e.lines[0], / token=MERGE_APPROVAL_APP token_env=APP_TOKEN resource=core header_used=130 header_reset=1795612800 identity=not-exposed$/);
+  // the same parse still pairs (the spend report tolerates the appended fields)
+  assert.equal(parseSnapshots(e.lines[0]).length, 1);
+  // an odd header value is cut to 'unknown' (it cannot inject a workflow command)
+  const odd = { rest: { rateLimit: { get: async () => ({ headers: { 'x-ratelimit-resource': 'core ::add-mask::x' }, data: { resources: { core: { used: 1, remaining: 2, limit: 3, reset }, graphql: { used: 1, remaining: 2, limit: 3, reset } } } }) } } };
+  const o = await runSnapshot(odd, 'start');
+  assert.match(o.lines[0], / resource=unknown /);
+  assert.doesNotMatch(o.lines[0], /::add-mask::/);
+  // the workflow source never interpolates the token variable into a log line
+  const { yml } = appSnapshotFromWorkflow();
+  const script = yml.slice(yml.indexOf('const appSnapshot'), yml.indexOf('const appGithub'));
+  assert.ok(script.length > 200, 'the appSnapshot source was sliced');
+  assert.doesNotMatch(script, /process\.env\.APP_TOKEN/);
 });

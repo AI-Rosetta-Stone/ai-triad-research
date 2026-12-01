@@ -76,22 +76,25 @@ describe('POST /api/sync/commit — conflict handling (SO F5, t/4312)', () => {
     expect(broadcastTaxonomyUpdate).toHaveBeenCalled();
   });
 
-  // t/691 (TL t/503#26 item 3): the broadcast is built from getOverlayEntriesForBroadcast (the shared store in shared
-  // mode), captured before the commit; a store failure (null) reaches broadcastTaxonomyUpdate as null, which skips it.
-  it('captures the broadcast entries before the commit and passes them, or null, to the broadcast', async () => {
-    const order: string[] = [];
-    const pending = { writes: [{ path: 'taxonomy/Origin/accelerationist.json', content: '{}' }], deletes: [] };
-    for (const entries of [pending, null]) {
-      order.length = 0;
-      const getOverlayEntriesForBroadcast = vi.fn(async () => { order.push('entries'); return entries; });
-      const commitOverlay = vi.fn(async () => { order.push('commit'); return { commitSha: 'sha1', filesCommitted: 1 }; });
-      const broadcastTaxonomyUpdate = vi.fn().mockResolvedValue(undefined);
-      const backend = { getOverlayEntriesForBroadcast, commitOverlay };
-      const { status } = await invoke({ getGithubBackend: () => backend as any, broadcastTaxonomyUpdate });
-      expect(status).toBe(200);
-      expect(order).toEqual(['entries', 'commit']);
-      expect(getOverlayEntriesForBroadcast).toHaveBeenCalledWith('tester');
-      expect(broadcastTaxonomyUpdate).toHaveBeenCalledWith(backend, entries, 'tester');
-    }
+  // t/757 (t/865, replaces t/691's pre-capture): the broadcast carries what the commit actually committed
+  // (result.committed). No store read before the commit; a result without committed entries skips the broadcast (null).
+  it('broadcasts the committed entries from the commit result, with no pre-commit read', async () => {
+    const committed = { writes: [{ path: 'taxonomy/Origin/accelerationist.json', content: '{}' }], deletes: ['taxonomy/Origin/old.json'] };
+    const getOverlayEntriesForBroadcast = vi.fn();
+    const commitOverlay = vi.fn(async () => ({ commitSha: 'sha1', filesCommitted: 2, committed }));
+    const broadcastTaxonomyUpdate = vi.fn().mockResolvedValue(undefined);
+    const backend = { getOverlayEntriesForBroadcast, commitOverlay };
+    const { status } = await invoke({ getGithubBackend: () => backend as any, broadcastTaxonomyUpdate });
+    expect(status).toBe(200);
+    expect(getOverlayEntriesForBroadcast).not.toHaveBeenCalled();
+    expect(broadcastTaxonomyUpdate).toHaveBeenCalledWith(backend, committed, 'tester');
+  });
+
+  it('a commit result without committed entries passes null (the broadcast is skipped)', async () => {
+    const commitOverlay = vi.fn(async () => ({ commitSha: 'sha1', filesCommitted: 1 }));
+    const broadcastTaxonomyUpdate = vi.fn().mockResolvedValue(undefined);
+    const backend = { commitOverlay };
+    await invoke({ getGithubBackend: () => backend as any, broadcastTaxonomyUpdate });
+    expect(broadcastTaxonomyUpdate).toHaveBeenCalledWith(backend, null, 'tester');
   });
 });

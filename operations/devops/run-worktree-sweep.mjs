@@ -13,8 +13,8 @@
 // 2. Runs sweep-landed-worktrees.sh, with --dry-run when --report-only (the first 3 days, TL p/12#244).
 //    The sweep removes only worktrees whose PR merged (HEAD at or behind the PR head), that are clean, and
 //    that had no file modified in 2 hours; never --force, never the shared checkout, never a remote branch.
-// 2b. t/718 (report only): the remote-branch pass (remote-branch-report.mjs). One log line per origin branch with no open PR, saying
-//    whether all its commits are on origin/main, and one summary line. It never deletes a remote branch and raises no WARN. It
+// 2b. t/718 (report; deletes only with --delete-remote-merged, see remote-branch-report.mjs): the remote-branch pass (remote-branch-report.mjs). One log line per origin branch with no open PR, saying
+//    whether all its commits are on origin/main, and one summary line. It deletes a remote branch only when the CLI gets --delete-remote-merged (off by default; t/718#9 guards) and raises no WARN of the sweep's own kind. It
 //    runs only from the CLI (the injected `remotePass` of a test run is skipped otherwise), and if it cannot be evaluated it says so.
 // 3. Writes every line (removals, WARNs, skips with reasons) to <git common dir>/worktree-sweep/<date>.log
 //    and prints a summary and, last, one JSON line for the scheduled task (counts, WARN lines, log path).
@@ -199,10 +199,25 @@ export async function run({ reportOnly, currency = checkRunningCopy, gitFn = git
   return 0;
 }
 
+/**
+ * PURE. The CLI flags as run options. --report-only WINS over --delete-remote-merged (Security, #5689): report-only means nothing is
+ * deleted, remote branches included; the combination is reported with a WARN line and runs as report-only.
+ */
+export function cliOptions(args) {
+  const reportOnly = args.includes('--report-only');
+  const deleteAsked = args.includes('--delete-remote-merged');
+  const warn = reportOnly && deleteAsked
+    ? 'WARN run-worktree-sweep: --delete-remote-merged ignored because --report-only is set (report-only deletes nothing, remote branches included).'
+    : null;
+  return { reportOnly, deleteMerged: deleteAsked && !reportOnly, warn };
+}
+
 const isCli = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isCli) {
   const args = process.argv.slice(2);
-  const unknown = args.filter((a) => a !== '--report-only');
-  if (unknown.length) { console.error('usage: node operations/devops/run-worktree-sweep.mjs [--report-only]'); process.exit(1); }
-  run({ reportOnly: args.includes('--report-only'), remotePass: () => remoteBranchPass() }).then((code) => process.exit(code), (err) => { console.error(err?.stack ?? err); process.exit(1); });
+  const unknown = args.filter((a) => a !== '--report-only' && a !== '--delete-remote-merged');
+  if (unknown.length) { console.error('usage: node operations/devops/run-worktree-sweep.mjs [--report-only] [--delete-remote-merged]'); process.exit(1); }
+  const opts = cliOptions(args);
+  if (opts.warn) console.error(opts.warn);
+  run({ reportOnly: opts.reportOnly, remotePass: () => remoteBranchPass({ deleteMerged: opts.deleteMerged }) }).then((code) => process.exit(code), (err) => { console.error(err?.stack ?? err); process.exit(1); });
 }

@@ -29,7 +29,9 @@ import fs from 'fs';
 import path from 'path';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
-const BICEP_PATH = path.join(REPO_ROOT, 'deploy/azure/main.bicep');
+// t/75: the alert rules moved, unchanged, from main.bicep into the monitoring module. Both files are read,
+// so an alert is checked wherever it is declared, and neither file can go missing unnoticed.
+const BICEP_PATHS = ['deploy/azure/main.bicep', 'deploy/azure/infra-monitoring.bicep'].map((p) => path.join(REPO_ROOT, p));
 const SERVER_SRC_ROOT = path.join(REPO_ROOT, 'taxonomy-editor/src/server');
 
 interface AlertQuery {
@@ -109,7 +111,7 @@ function hasLogEmitter(literal: string, sourceFiles: { path: string; text: strin
 }
 
 describe('alert-to-emitter contract (t/4258/t/4281, failure-classes.md Class 8)', () => {
-  const bicepText = fs.readFileSync(BICEP_PATH, 'utf-8');
+  const bicepText = BICEP_PATHS.map((p) => fs.readFileSync(p, 'utf-8')).join('\n');
   const alerts = extractAlertQueries(bicepText);
   const sourceFiles = walkServerSourceFiles(SERVER_SRC_ROOT).map((p) => ({ path: p, text: fs.readFileSync(p, 'utf-8') }));
 

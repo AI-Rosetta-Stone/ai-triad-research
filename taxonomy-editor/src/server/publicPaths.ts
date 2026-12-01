@@ -36,6 +36,7 @@ export const PUBLIC_EXACT_PATHS: ReadonlySet<string> = new Set<string>([
   '/api/user/profile',
   '/api/sync/webhook/github', // GitHub POSTs unauthenticated; handler does its own HMAC verify
   '/api/community/submit',
+  '/api/community/submit/draft', // t/184: EXACT. The cookie-less desktop client creates a draft here (a hosted request with no session is otherwise refused 401 no_session); its handler's own limits are the control (per-IP rate limit, 512 KB cap, strict parse, store caps). The item and finalize routes are NOT public.
   '/manifest.webmanifest',
   '/sw.js',                 // EXACT — contrast the '/workbox-' PREFIX below
   '/api/health/oped-files', // t/2689: runtime-asset health check — no secrets, deterministic; cookie-less smoke must get JSON not interstitial

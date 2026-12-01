@@ -98,20 +98,20 @@
 }
 
 .node-detail-title-line[data-cat="Desires"] {
-  background: rgba(46, 170, 170, 0.12);
-  color: var(--cat-desires);
+  background: var(--cat-desires-bg); /* t/198#7 */
+  color: var(--cat-desires-text);
   border: 1px solid rgba(46, 170, 170, 0.25);
 }
 
 .node-detail-title-line[data-cat="Beliefs"] {
-  background: rgba(91, 138, 191, 0.12);
-  color: var(--cat-beliefs);
+  background: var(--cat-beliefs-bg); /* t/198#7 */
+  color: var(--cat-beliefs-text);
   border: 1px solid rgba(91, 138, 191, 0.25);
 }
 
 .node-detail-title-line[data-cat="Intentions"] {
-  background: rgba(176, 124, 198, 0.12);
-  color: var(--cat-intentions);
+  background: var(--cat-intentions-bg); /* t/198#7 */
+  color: var(--cat-intentions-text);
   border: 1px solid rgba(176, 124, 198, 0.25);
 }
 
@@ -214,23 +214,23 @@
   flex-shrink: 0;
 }
 
-.nd-header-cat[data-cat="DESIRES"] {
-  background: rgba(46, 170, 170, 0.12);
-  color: var(--cat-desires);
+.nd-header-cat[data-cat="DESIRES" i] {
+  background: var(--cat-desires-bg); /* t/198#7 */
+  color: var(--cat-desires-text);
   border: 1px solid rgba(46, 170, 170, 0.25);
 }
-.nd-header-cat[data-cat="BELIEFS"] {
-  background: rgba(91, 138, 191, 0.12);
-  color: var(--cat-beliefs);
+.nd-header-cat[data-cat="BELIEFS" i] {
+  background: var(--cat-beliefs-bg); /* t/198#7 */
+  color: var(--cat-beliefs-text);
   border: 1px solid rgba(91, 138, 191, 0.25);
 }
-.nd-header-cat[data-cat="INTENTIONS"] {
-  background: rgba(176, 124, 198, 0.12);
-  color: var(--cat-intentions);
+.nd-header-cat[data-cat="INTENTIONS" i] {
+  background: var(--cat-intentions-bg); /* t/198#7 */
+  color: var(--cat-intentions-text);
   border: 1px solid rgba(176, 124, 198, 0.25);
 }
 
-.nd-header-cat[data-cat="SITUATIONS"] {
+.nd-header-cat[data-cat="SITUATIONS" i] {
   background: rgba(46, 170, 170, 0.08);
   color: var(--color-sit, #2aaaaa);
   border: 1px solid rgba(46, 170, 170, 0.2);
@@ -248,8 +248,8 @@
   padding: 2px 8px;
   border-radius: var(--radius-lg);
   flex-shrink: 0;
-  background: rgba(46, 170, 170, 0.12);
-  color: var(--cat-desires, #2aaaaa);
+  background: var(--cat-desires-bg); /* t/198#7 */
+  color: var(--cat-desires-text);
   border: 1px solid rgba(46, 170, 170, 0.25);
 }
 .nd-priority-badge[data-priority="5"] {
@@ -823,7 +823,7 @@
 
 .nd-aphorism {
   font-style: italic;
-  font-size: 17px;
+  font-size: 1.0625rem;
   color: var(--text-secondary);
   margin: 2px 0 var(--sp-2);
   line-height: 1.4;

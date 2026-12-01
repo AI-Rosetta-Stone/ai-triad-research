@@ -105,7 +105,7 @@ test('FAIL-SAFE: every way the scope cannot be judged means full=true with a WAR
 test('ci.yml: changes runs on merge_group, diffs the batch, and never fails the job on merge_group', () => {
   assert.match(CI, /^  changes:\n(?:    #.*\n)*    if: github\.event_name == 'pull_request' \|\| github\.event_name == 'push' \|\| github\.event_name == 'merge_group'$/m);
   assert.match(CI, /if: github\.event_name == 'push' \|\| github\.event_name == 'merge_group'\n        with:\n          fetch-depth: 0/);
-  assert.match(CI, /id: filter\n(?:        #.*\n)*        continue-on-error: \$\{\{ github\.event_name == 'merge_group' \}\}\n        with:\n(?:          #.*\n)*          base: \$\{\{ github\.event\.merge_group\.base_sha \}\}\n          ref: \$\{\{ github\.event\.merge_group\.head_sha \}\}/);
+  assert.match(CI, /id: filter\n(?:        #.*\n)*        continue-on-error: \$\{\{ github\.event_name == 'merge_group' \}\}\n        with:\n(?:          #.*\n)*          base: \$\{\{ steps\.mgbase\.outputs\.base \}\}\n          ref: \$\{\{ github\.event\.merge_group\.head_sha \}\}/);
   assert.match(CI, /      full: \$\{\{ steps\.scope\.outputs\.full \}\}/);
   assert.match(CI, /id: scope\n        if: always\(\) && github\.event_name == 'merge_group'\n[\s\S]*?run: bash operations\/devops\/ci-merge-group-scope\.sh "\$BASE_SHA" "\$HEAD_SHA" "\$FILTER_OUTCOME"/);
 });
@@ -115,7 +115,9 @@ test("ci.yml: every gated family trims on merge_group only on a positive full=='
   assert.doesNotMatch(CI, /'workflow_dispatch' \|\| github\.event_name == 'merge_group' \|\|/);
   // 21, not 26: verify-config, dependency-audit, debate-eval, schema-validation and schema-drift are not in
   // ci-gate's needs and no longer run on merge_group at all (see "never-gating jobs and the merge queue" in ci-gate).
-  assert.equal(CI.split("(github.event_name == 'merge_group' && needs.changes.outputs.full != 'false')").length - 1, 21);
+  // t/704: 22. The clause moved from seven folded jobs' job-level if: to their STEP-level if: (fast-checks, advisory-checks), and bicep-aca-resources'
+  // two steps each carry it. fold-checks-workflow.test.mjs pins each folded step's condition against operations/devops/fold-checks-verdict.mjs's REGISTRY.
+  assert.equal(CI.split("(github.event_name == 'merge_group' && needs.changes.outputs.full != 'false')").length - 1, 22);
 });
 
 // ── 2b. never-gating jobs skip on merge_group (t/702) ──
@@ -175,7 +177,7 @@ test('t/702: every never-gating job ci-gate lists skips on merge_group by the ex
 test('t/702 arms: a missing term, a missing job, a job in needs, an unlisted excluder and a lost list are each reported', () => {
   const term = "github.event_name != 'merge_group' && ";
   // Arm 1b: the term removed from a single-line if.
-  const oneLine = "    if: always() && !cancelled() && github.event_name != 'merge_group' && needs.changes.result != 'failure' && needs.changes.result != 'cancelled'";
+  const oneLine = "    if: always() && !cancelled() && github.event_name != 'merge_group' && needs.changes.result != 'cancelled' && (needs.changes.result != 'success' || needs.changes.outputs.action-pins == 'true')";
   const apr = CI.indexOf('\n  action-pin-resolution:\n');
   const at = CI.indexOf(oneLine, apr);
   assert.ok(apr >= 0 && at > apr, 'fixture: action-pin-resolution\'s single-line if was not found');

@@ -4,8 +4,9 @@
 
 import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '../../types/debate';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
-import { buildStatementHow, readDebateHow, statementCounts, type StatementHowClaim, type StatementHowModel } from './statementHow';
+import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
 import { ClaimRow } from './StatementHowClaims';
+import { anLabel } from './anLabel';
 import { HowVocabulary } from './StatementHowSections';
 import { speakerLabel } from './utils';
 import './TaxonomyRefs.css';
@@ -19,10 +20,11 @@ export interface StatementHowDebate {
 }
 
 /** Planned moves: one row per move. The chip names the move; its full detail sits beside it (below it
- *  under 767px). The target is shown as its node id. */
-function HowMoves({ moves, claims }: { moves: StatementHowModel['moves']; claims: StatementHowClaim[] }) {
-  // A target is the argument-graph id it names, shown as is (the same id the claim is labelled with).
-  const linked = (target: string | undefined) => (target ? `→ ${target}` : undefined);
+ *  under 767px). The target is shown as its node id, with the camp in front as on the claim cards (t/845). */
+function HowMoves({ moves, nodes }: { moves: StatementHowModel['moves']; nodes: ArgumentNetworkNode[] }) {
+  // The same label the claim cards use: `SKP-AN-19` for a camp speaker's AN id; anything else as is.
+  const speakerOf = (id: string) => nodes.find(n => n.id === id)?.speaker;
+  const linked = (target: string | undefined) => (target ? `→ ${anLabel(target, speakerOf(target))}` : undefined);
   return (
     <div className="sh-moves" aria-label="Planned moves">
       <span className="sh-moves-label">Planned moves</span>
@@ -82,7 +84,7 @@ export function StatementHowLayout({ entry, debate, vocabResolutions, meta }: {
         <div className="claim-map-eyebrow">{speakerLabel(entry.speaker).toUpperCase()} · STATEMENT</div>
         {counts && <div className="claim-map-counts">{counts}</div>}
         {model.focus && <div className="sh-focus"><strong>Focus:</strong> {model.focus}</div>}
-        {model.moves.length > 0 && <HowMoves moves={model.moves} claims={model.claims} />}
+        {model.moves.length > 0 && <HowMoves moves={model.moves} nodes={nodes} />}
       </header>
 
       {model.claims.length === 0 ? (

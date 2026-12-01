@@ -5,9 +5,9 @@
 # except the three sign-in OAuth client secrets, a PI-accepted risk (t/92#73, review 2027-02-25).
 # Static parse of the real main.bicep: an ALLOW-LIST, so any new secret reaching staging fails here.
 #
-# Step 1 of 2: gemini-paid-key is still in staging's secrets (stagingPaidKeyRetained) because ACA rejects an
-# apply that drops a secret an active revision references, and that apply also deploys prod. Its env
-# reference is already gone. Step 2 removes it and deletes it from $script:Step1Retained below.
+# Step 2 of 2 (step 1 retained gemini-paid-key as stagingPaidKeyRetained, because ACA rejects an apply that
+# drops a secret an active revision references, and that apply also deploys prod): the entry is gone. Staging
+# now holds only the allow-list below, and gemini-paid-key is a forbidden name.
 #
 # t/710 (TL review of #5551, t/658#14 and #17): the first version stayed green for five ways a prod secret
 # could return. The checks are now functions over the Bicep TEXT, so the second Describe can mutate a copy of
@@ -185,16 +185,12 @@ BeforeAll {
         easyAuthEncryptionSecretName = @{ Literal = "'easyauth-encryption-key'";      Key = 'keyVaultUrl'; Source = "'`${stagingKeyVaultUrl}secrets/`${easyAuthEncryptionSecretName}'" }
         easyAuthSigningSecretName    = @{ Literal = "'easyauth-signing-key'";         Key = 'keyVaultUrl'; Source = "'`${stagingKeyVaultUrl}secrets/`${easyAuthSigningSecretName}'" }
     }
-    # Step 1 only; step 2 deletes this entry.
-    $script:Step1Retained = [ordered]@{
-        paidTierSecretName = @{ Literal = "'gemini-paid-key'"; Key = 'value'; Source = 'geminiPaidKey' }
-    }
     # Prod secrets that must never reach staging.
-    $script:ForbiddenSecretNameVars = @('githubTokenSecretName', 'githubWebhookSecretName', 'freeTierSecretName')
+    $script:ForbiddenSecretNameVars = @('githubTokenSecretName', 'githubWebhookSecretName', 'freeTierSecretName', 'paidTierSecretName')
     # The exact vars stagingSecrets may be built from (SO p/298#15: no `staging\w+Secrets` pattern), and the
     # only other identifiers allowed outside an entry: concat and the switches that gate each entry.
-    $script:SecretVars = @('stagingOauthSecrets', 'easyAuthKeySecretsStaging', 'stagingPaidKeyRetained')
-    $script:SecretIdentifiers = @('concat', 'googleEnabled', 'githubEnabled', 'aadEnabled', 'easyAuthOwnKeysStaging', 'paidTierEnabled', 'freeTierStagingKeyProvided')
+    $script:SecretVars = @('stagingOauthSecrets', 'easyAuthKeySecretsStaging')
+    $script:SecretIdentifiers = @('concat', 'googleEnabled', 'githubEnabled', 'aadEnabled', 'easyAuthOwnKeysStaging', 'freeTierStagingKeyProvided')
 
     # Staging's env: the vars it is built from, the other identifiers allowed outside an entry (the functions
     # and lambda words of stagingBaseEnv, and the one switch), the only secretRef it may carry, and the env
@@ -208,7 +204,6 @@ BeforeAll {
     function Get-StagingSecretReport([string]$Bicep) {
         $allowed = [ordered]@{}
         foreach ($k in $script:AllowedSecrets.Keys) { $allowed[$k] = $script:AllowedSecrets[$k] }
-        foreach ($k in $script:Step1Retained.Keys) { $allowed[$k] = $script:Step1Retained[$k] }
         $walk = Expand-BicepArrayVar $Bicep 'stagingSecrets' $script:SecretVars $script:SecretIdentifiers
         $findings = $walk.Findings
         foreach ($e in $walk.Entries) {
@@ -286,8 +281,8 @@ Describe 'staging holds no prod secret except the accepted OAuth three (t/654)' 
     It 'resolves staging''s secrets (the parse works)' {
         $script:StagingSecretsBody | Should -Not -BeNullOrEmpty
         $script:Expanded | Should -Match 'googleClientSecretName'
-        # Not vacuous: 3 OAuth + 2 EasyAuth + the step-1 entry + staging's free-tier key.
-        $script:SecretReport.EntryCount | Should -Be 7
+        # Not vacuous: 3 OAuth + 2 EasyAuth + staging's free-tier key.
+        $script:SecretReport.EntryCount | Should -Be 6
     }
 
     It 'staging''s secrets are exactly the allow-listed entries, each from its allow-listed source' {
@@ -337,8 +332,9 @@ Describe 'staging holds no prod secret except the accepted OAuth three (t/654)' 
         $settings | Should -Match 'containerAppAuthSigningSecretName:\s*easyAuthSigningSecretName\b'
     }
 
-    It 'step 1: gemini-paid-key is retained ONLY as the named step-1 entry, with no env reference to it' {
-        Get-BicepVarExpr $script:Bicep 'stagingPaidKeyRetained' | Should -Be 'paidTierEnabled ? [ { name: paidTierSecretName, value: geminiPaidKey } ] : []'
+    It 'step 2: staging has no gemini-paid-key secret entry and no env reference to it' {
+        $script:Bicep | Should -Not -Match 'stagingPaidKeyRetained'
+        (Get-StagingSecretReport $script:Bicep).Findings | Should -BeNullOrEmpty
         $script:EnvReport.Expanded | Should -Not -Match 'Paid'
     }
 }
@@ -359,8 +355,8 @@ Describe 'the allow-list catches a prod secret returning to staging (t/710 faili
     }
 
     It 'case 3: a multi-line array var, read in full' {
-        $bad = Edit-BicepCopy 'var stagingPaidKeyRetained = paidTierEnabled ? [ { name: paidTierSecretName, value: geminiPaidKey } ] : []' (
-            "var stagingPaidKeyRetained = paidTierEnabled ? [`n  { name: paidTierSecretName, value: geminiPaidKey }`n  { name: githubTokenSecretName, value: githubToken }`n] : []")
+        $bad = Edit-BicepCopy 'var stagingOauthSecrets = concat(' (
+            "var stagingOauthSecrets = concat(`n  [ { name: githubTokenSecretName, value: githubToken } ],")
         (Get-StagingSecretReport $bad).Findings -join "`n" | Should -Match 'named <githubTokenSecretName>'
     }
 

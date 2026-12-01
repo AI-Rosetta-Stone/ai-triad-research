@@ -121,7 +121,7 @@ readBinaryFile(path)  → blobClient.download() → streamToBuffer()
 | Write durability | Overlay → commit (deferred) | Immediate (direct HTTP PUT) |
 | Session branches | Required for writes | Not needed |
 | Rate limits | 5,000/hr shared | ~20,000 RPS per account |
-| Versioning | Git commits | None (not needed) |
+| Versioning | Git commits | Blob versioning on; lifecycle rules delete old versions (see [Storage retention](#storage-retention-operator-facts)) |
 | Auth | GitHub App PEM | Managed Identity |
 | Cache | Disk cache + overlay | Optional local cache (low priority) |
 | `opts.ref` | Selects git ref | Ignored (no branches) |
@@ -382,8 +382,28 @@ New npm packages:
 | `deploy/azure/main.bicep` | Storage account, containers, role assignment, env var |
 | `docs/design-debate-sharing.md` | Update storage layout section |
 
+## Storage Retention (Operator Facts)
+
+State of the production storage account as of 2026-12-01, from t/838 (DeployAzure's reads, Security's counts, Second Opinion's review). Settings live in `deploy/azure/main.bicep`; check the live account before relying on a number.
+
+| Setting | Value |
+|---|---|
+| Blob versioning | On |
+| Blob soft delete | 30 days |
+| Container soft delete | 30 days |
+| Change feed / immutability | Off / none |
+
+- **Lifecycle rules delete versions, and a delete goes through soft delete.** A blob or version removed by a lifecycle rule or by the app stays recoverable for 30 more days, so the ceiling for a version is its rule's age plus 30 days.
+- **A version's age counts from when its content was written.** A previous version of a blob that was stable for more than N days is deleted at the next policy run after an overwrite.
+- **Recovery after an overwrite is soft delete plus an undelete, not a version restore** (Second Opinion, t/838#17). Don't promise a version restore to anyone.
+- **Which prefixes have a version rule.** `user-content/anon-oped/` has `delete-anon-oped-prod`: the blob goes 2 days after its last change, and old versions go 2 days after creation (t/838#12, #13). The PI approved rules for the rest on 2026-11-30 (t/838#11): 30 days for `users/`, `community/` and `brief-exports/`; 7 days for `_system/`, `public/`, `mnt/` and `admin/`; 90 days for `analytics/`. They merged in #5721 and **take effect on prod only at the next prod deploy**, because a prod apply is what writes lifecycle policies. Until then versions in those prefixes have no expiry.
+- **Not covered by any rule** (Security's finding, relayed in t/838#16): `support-cases/`, `preferences/` and `anon-oped-spend/`.
+- **What users are told** is in `taxonomy-editor/src/renderer/components/opeds/anonOpEdCopy.ts` and the bulk-delete dialog (t/839). Don't describe a deletion as permanent in new copy.
+
+The operator runbook for the version rules, including the order of work, the reads around the prod apply and rollback, is [`deploy/azure/runbooks/t838-version-retention.md`](../deploy/azure/runbooks/t838-version-retention.md).
+
 ## Open Questions
 
-1. **Blob soft-delete**: Enable 7-day soft-delete for accidental deletion recovery? Costs ~2x storage but provides safety net. Recommended: yes.
-2. **Blob versioning**: Enable for community content (audit trail of approved items)? Costs additional storage. Recommended: no -- the submission envelope provides the audit trail.
+1. **Blob soft-delete**: Resolved. Soft delete is on, at 30 days, not 7 (PI decision, t/671). See Storage Retention above.
+2. **Blob versioning**: Resolved. Versioning is on for the whole account, not only community content. Old versions are bounded by lifecycle rules, which are not all applied yet. See Storage Retention above.
 3. **CDN for community reads**: If community browsing gets heavy traffic, put a CDN in front of the community container. Not needed at current scale.

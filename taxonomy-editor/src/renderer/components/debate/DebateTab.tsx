@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useState, useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { subscribeRunning, runningCountByTool } from '../../navigation/runningSignal';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -26,7 +26,7 @@ import { PROMPT_CATALOG } from '../../data/promptCatalog';
 import { ToolbarPaneRenderer, isFullWidthPanel, PhoneToolClose } from '../shared/ToolbarPaneRenderer';
 import { TheoryLink } from '../shared/TheoryLink';
 import { LineageDetailView } from '../shared/LineageDetailView';
-import type { DebateSession, SpeakerId } from '../../types/debate';
+import type { DebateAudience, DebateSession, SpeakerId } from '../../types/debate';
 import { DebateGettingStarted } from './DebateGettingStarted';
 import { POVER_INFO, normalizeDebateOrigin } from '@lib/debate/types';
 import { ParameterHistoryPanel } from '../analysis/ParameterHistoryPanel';
@@ -44,7 +44,11 @@ import { useDialog } from '../shared/useDialog'; // t/4901
 import { buildDebateLibraryConfig, debateSafeTitle } from './debateLibraryConfig';
 import { DebateInPlaceHint } from './DebateInPlaceHint';
 import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
+import { loadDocument } from '../../utils/loadDocument';
 import './DebateTab.css';
+
+/** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
+type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience };
 
 // Prop-type aliases derived from the hooks/stores so the extracted presentational
 // sub-components stay in lockstep with the source types (no cross-boundary imports).
@@ -67,6 +71,8 @@ interface DebateLibraryPanelProps {
   onOpenMy: (id: string) => void;
   onOpenCommunity: (id: string) => void;
   intro: ReactNode;
+  /** t/843: kept mounted but hidden while table mode shows a debate in the library's slot. */
+  hidden?: boolean;
 }
 
 // Shared prop bag for the right (detail) pane subtree.
@@ -177,7 +183,8 @@ export function DebateTab() {
   const nav = useMobileNav();
   const [showNewDialog, setShowNewDialog] = useState(false);
   // t/4563: starter-chip prefill for NewDebateDialog — null means today's unprefilled open.
-  const [debatePrefill, setDebatePrefill] = useState<{ topic: string; povers?: readonly SpeakerId[] } | null>(null);
+  // t/831: `audience` is the source debate's, when 'Debate this question' opened it.
+  const [debatePrefill, setDebatePrefill] = useState<DebatePrefill | null>(null);
   const [quotaError, setQuotaError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
@@ -216,13 +223,16 @@ export function DebateTab() {
     setShowNewDialog(true);
   }, [checkDebateQuota]);
 
-  const handlePickDebateStarter = useCallback(async (topic: string, povers?: readonly SpeakerId[]) => {
+  const handlePickDebateStarter = useCallback(async (topic: string, povers?: readonly SpeakerId[], audience?: DebateAudience) => {
     if (!(await checkDebateQuota())) return;
-    setDebatePrefill({ topic, povers });
+    setDebatePrefill({ topic, povers, audience });
     setShowNewDialog(true);
   }, [checkDebateQuota]);
 
-  const handleDebateTopic = useCallback((topic: string) => { void handlePickDebateStarter(topic); }, [handlePickDebateStarter]);
+  // t/831: a question from the open debate's synthesis keeps that debate's audience (read at click time).
+  const handleDebateTopic = useCallback((topic: string) => {
+    void handlePickDebateStarter(topic, undefined, useDebateStore.getState().activeDebate?.audience);
+  }, [handlePickDebateStarter]);
 
   const closeNewDebateDialog = useCallback(() => {
     setShowNewDialog(false);
@@ -306,12 +316,20 @@ export function DebateTab() {
   // selectedCommunityDebate meant "up" visibly did nothing (Design, t/4888#6). DEBATE_ROUTE.restore()
   // (appRoutes.ts) now bumps closeCommunityDebateSignal on every arrival at /debate; this effect
   // is the only thing that can reach this component's own local state in response.
+  // t/843: the phone's own view stack goes back to the list too — otherwise Back left the stack on
+  // 'detail'/'debate' with nothing selected, and the phone showed the empty pane over the list.
+  // Read through a ref, never as a dep: nav.reset changes identity when the breakpoint crosses
+  // phone/tablet, and re-running this effect then would clear an open selection (Quality, #5673).
+  const navRef = useRef(nav);
+  navRef.current = nav;
   useEffect(() => {
     if (closeCommunityDebateSignal > 0) {
       setSelectedCommunityDebate(null);
       setLastOpenedVariant('my');
+      navRef.current.reset();
     }
   }, [closeCommunityDebateSignal]);
+  usePhoneStackFollowsOpenItem(nav, isPhone, lastOpenedVariant, selectedCommunityDebate, activeDebate);
 
   // Condition 2 (t/2305): runExport accepts explicit `session` so table rows can pass
   // their own data directly — `activeDebate` from the store is not loaded on row click,
@@ -648,6 +666,28 @@ export function DebateTab() {
   );
 }
 
+/** t/878 (Design): crossing a breakpoint never changes what is open. useMobileNav's phone stack
+ *  restarts at 'list' whenever the breakpoint enters phone (rotating back to portrait, or a phone
+ *  deep link to a My debate), so with a debate open the phone showed the list under the debate's
+ *  URL and header. When the phone stack is on 'list' while an item is open, step into it. Back
+ *  still works: DEBATE_ROUTE clears the selection and resets the stack in the same pass, so
+ *  nothing is open by the time this runs again. */
+function usePhoneStackFollowsOpenItem(
+  nav: ReturnType<typeof useMobileNav>,
+  isPhone: boolean,
+  variant: 'my' | 'community',
+  community: { id: string } | null,
+  my: { id: string } | null,
+): void {
+  const onList = nav.current.view === 'list';
+  const { push } = nav;
+  const view = variant === 'community' ? 'detail' : 'debate';
+  const id = (variant === 'community' ? community : my)?.id;
+  useEffect(() => {
+    if (isPhone && onList && id) push({ view, id });
+  }, [isPhone, onList, view, id, push]);
+}
+
 // ── Toolbar left panel (Search / Prompts / Lineage / etc.) ──
 
 function ToolbarLeftPanel({
@@ -696,11 +736,11 @@ function ToolbarLeftPanel({
 // own function scope, not DebateTab's own complexity count (local/complexity-budget) — mirrors
 // ChatTab's NewChatDialogHost.
 function NewDebateDialogHost({ prefill, onClose, onAtCap }: {
-  prefill: { topic: string; povers?: readonly SpeakerId[] } | null;
+  prefill: DebatePrefill | null;
   onClose: () => void;
   onAtCap: () => void;
 }) {
-  return <NewDebateDialog onClose={onClose} onAtCap={onAtCap} initialTopic={prefill?.topic} initialPovers={prefill?.povers} />;
+  return <NewDebateDialog onClose={onClose} onAtCap={onAtCap} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} />;
 }
 
 // t/4691: the left pane's own branching (toolbar-panel/collapsed handled by the caller; this
@@ -719,17 +759,23 @@ function DebateTableMode({
   handleDebateTopic: (topic: string) => void;
   libraryPanelProps: DebateLibraryPanelProps;
 }) {
-  return isTableMode && (activeDebate || selectedCommunityDebate) ? (
-    <DebateTableDetail
-      activeDebate={activeDebate}
-      selectedCommunityDebate={selectedCommunityDebate}
-      lastOpenedVariant={lastOpenedVariant}
-      handleExport={handleExport}
-      exportStatus={exportStatus}
-      handleDebateTopic={handleDebateTopic}
-    />
-  ) : (
-    <DebateLibraryPanel {...libraryPanelProps} />
+  const showDetail = isTableMode && !!(activeDebate || selectedCommunityDebate);
+  // t/843 (Design, t/843#2): the library stays mounted, only hidden, while a debate is open in its
+  // slot — so Back returns to the same tab, search text and scroll position instead of a fresh list.
+  return (
+    <>
+      {showDetail && (
+        <DebateTableDetail
+          activeDebate={activeDebate}
+          selectedCommunityDebate={selectedCommunityDebate}
+          lastOpenedVariant={lastOpenedVariant}
+          handleExport={handleExport}
+          exportStatus={exportStatus}
+          handleDebateTopic={handleDebateTopic}
+        />
+      )}
+      <DebateLibraryPanel {...libraryPanelProps} hidden={showDetail} />
+    </>
   );
 }
 
@@ -761,11 +807,11 @@ function DebateTableDetail({
 function DebateLibraryPanel(props: DebateLibraryPanelProps) {
   const {
     width, fullWidth, setListCollapsed, config, myRows, myLoading, communityRows, communityLoading,
-    onOpenMy, onOpenCommunity, intro,
+    onOpenMy, onOpenCommunity, intro, hidden,
   } = props;
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic: resizable panel width, omitted in fullWidth/table mode
-    <div className="list-panel debate-session-list" style={fullWidth ? undefined : { width }}>
+    <div className="list-panel debate-session-list" hidden={hidden} style={fullWidth ? undefined : { width }}>
       <div className="debate-lib-accessory-strip">
         <TheoryLink docPath="docs/debate-system-overview.md" />
         {!fullWidth && (
@@ -1204,22 +1250,21 @@ function CommunityDebateDetail({ debate, onExport, exportStatus }: {
   }, [debate.id, ownRunInFlight]);
 
   const handleOpenWindow = useCallback(() => {
-    // iPad/iOS Safari drops auth cookies when window.open'ing a new tab (t/1520),
-    // so on mobile navigate in-place via the hash router instead of a new window.
+    // iPad/iOS Safari drops auth cookies when window.open'ing a new tab (t/1520), so on mobile
+    // load the popout in this tab instead of a new window. t/843: a full-document load, never a
+    // bare `location.hash =` — a fragment navigation fires popstate, WebHistory restores /debate
+    // from it, and DEBATE_ROUTE then closes the very debate the reader asked for.
     const hash = `debate-window?id=${encodeURIComponent(debate.id)}&source=community`;
     if (isMobilePlatform()) {
-      window.location.hash = hash;
+      loadDocument(`${location.origin}/#${hash}`);
     } else {
       window.open(`${location.origin}/#${hash}`, '_blank');
     }
   }, [debate.id]);
 
-  // t/4672 (PI): on mobile, tapping a community debate should land directly in the debate
-  // view, not an interstitial requiring a manual "Open in Window" tap — mirrors the My-debates
-  // path, which already renders DebateWorkspace directly on phone (DebateDetailPane).
-  useEffect(() => {
-    if (isMobilePlatform() && !ownRunInFlight) handleOpenWindow();
-  }, [handleOpenWindow, ownRunInFlight]);
+  // t/4672 (PI) intent — a tapped community debate lands directly in the debate view, with no
+  // interstitial — is met by the in-place render below (t/4899) at every width. t/843: the old
+  // auto-navigation to #debate-window on mobile is gone; it is what cleared the selection.
 
   if (ownRunInFlight && activeDebate?.id !== debate.id) {
     return (

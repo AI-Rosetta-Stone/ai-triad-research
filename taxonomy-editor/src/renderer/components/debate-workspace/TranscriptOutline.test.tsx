@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { TranscriptOutline, type OutlineTranscriptEntry } from './TranscriptOutline';
 
 afterEach(cleanup);
@@ -114,5 +114,90 @@ describe('TranscriptOutline', () => {
     expect(getById).toHaveBeenCalledWith('debate-entry-f2');
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
     getById.mockRestore();
+  });
+});
+
+// t/938: the Synthesis item leads only when the v2 panel leads the page. A debate with no structured synthesis
+// (e.g. a community debate whose projection dropped it) keeps its synthesis at the bottom, so the item follows suit.
+describe('TranscriptOutline Synthesis placement (t/938)', () => {
+  const transcript: OutlineTranscriptEntry[] = [
+    entry('o1', 'opening', 'acc'), entry('d1', 'statement', 'acc'), entry('d2', 'statement', 'saf'),
+    entry('c1', 'concluding', 'system'), entry('f1', 'fact-check', 'system'),
+  ];
+  const labels = (synthesisFirst?: boolean) => {
+    const { container, unmount } = render(<TranscriptOutline transcript={transcript} {...(synthesisFirst === undefined ? {} : { synthesisFirst })} />);
+    const out = [...container.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
+    unmount();
+    return out;
+  };
+
+  it('leads with Synthesis by default and when the panel is on top', () => {
+    expect(labels()).toEqual(['Synthesis', 'Opening Statements', 'Cross-Examination', 'Round 1', 'Fact Check', 'Fact Check 1']);
+    expect(labels(true)[0]).toBe('Synthesis');
+  });
+
+  it('puts Synthesis after the rounds and before Fact Check when there is no panel', () => {
+    expect(labels(false)).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis', 'Fact Check', 'Fact Check 1']);
+  });
+
+  it('still points the item at the concluding entry either way', () => {
+    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView: vi.fn(), querySelector: () => null } as unknown as HTMLElement);
+    render(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Synthesis' }));
+    expect(getById).toHaveBeenCalledWith('debate-entry-c1');
+    getById.mockRestore();
+  });
+});
+
+// t/895 (t/844#2): at 767px and below the outline is a disclosure above the transcript, closed by default.
+describe('TranscriptOutline on a narrow screen', () => {
+  const setNarrow = (matches: boolean) => {
+    const listeners = new Set<(e: MediaQueryListEvent) => void>();
+    const mq = {
+      matches, media: '(max-width: 767px)',
+      addEventListener: (_: string, l: (e: MediaQueryListEvent) => void) => listeners.add(l),
+      removeEventListener: (_: string, l: (e: MediaQueryListEvent) => void) => listeners.delete(l),
+    };
+    vi.stubGlobal('matchMedia', vi.fn(() => mq));
+    return (next: boolean) => { mq.matches = next; listeners.forEach(l => l({ matches: next } as MediaQueryListEvent)); };
+  };
+  const transcript: OutlineTranscriptEntry[] = [entry('o1', 'opening', 'acc'), entry('d1', 'statement', 'acc'), entry('d2', 'statement', 'saf')];
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts closed: one Outline button, no list', () => {
+    setNarrow(true);
+    const { container } = render(<TranscriptOutline transcript={transcript} />);
+    const toggle = screen.getByRole('button', { name: 'Outline' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.transcript-outline-list')).toBeNull();
+    expect(container.querySelector('nav')!.className).toContain('transcript-outline-narrow');
+  });
+
+  it('opens in place, and choosing an item scrolls to it and closes the outline', () => {
+    setNarrow(true);
+    const scrollIntoView = vi.fn();
+    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView, querySelector: () => null } as unknown as HTMLElement);
+    render(<TranscriptOutline transcript={transcript} />);
+    const toggle = screen.getByRole('button', { name: 'Outline' });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const list = document.getElementById(toggle.getAttribute('aria-controls')!);
+    getById.mockRestore();
+    expect(list).not.toBeNull();
+    const again = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView, querySelector: () => null } as unknown as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Opening Statements' }));
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Outline' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Opening Statements' })).toBeNull();
+    again.mockRestore();
+  });
+
+  it('shows the full list beside the transcript again when the screen widens', () => {
+    const widen = setNarrow(true);
+    render(<TranscriptOutline transcript={transcript} />);
+    expect(screen.queryByRole('button', { name: 'Opening Statements' })).toBeNull();
+    act(() => widen(false));
+    expect(screen.queryByRole('button', { name: 'Outline' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Opening Statements' })).toBeTruthy();
   });
 });

@@ -159,6 +159,24 @@ describe('DebateTab hands DebateWorkspace an onDebateTopic that opens the dialog
     expect(props.initialTopic).toBe('What would settle the licensing dispute?');
   });
 
+  // t/831: the dialog opened from a debate's synthesis keeps that debate's audience.
+  it('passes the open debate audience as initialAudience', async () => {
+    debateStoreState.activeDebate = { ...(debateStoreState.activeDebate as object), audience: 'general_public' };
+    render(<DebateTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Debate this question' }));
+    await vi.waitFor(() => expect(mockNewDebateDialog).toHaveBeenCalled());
+    const props = mockNewDebateDialog.mock.calls.at(-1)?.[0] as { initialAudience?: string };
+    expect(props.initialAudience).toBe('general_public');
+  });
+
+  it('a debate without an audience passes none, so the dialog keeps the last-used one', async () => {
+    render(<DebateTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Debate this question' }));
+    await vi.waitFor(() => expect(mockNewDebateDialog).toHaveBeenCalled());
+    const props = mockNewDebateDialog.mock.calls.at(-1)?.[0] as { initialAudience?: string };
+    expect(props.initialAudience).toBeUndefined();
+  });
+
   it('the dialog is not opened until the button is pressed', async () => {
     render(<DebateTab />);
     await screen.findByRole('button', { name: 'Debate this question' });

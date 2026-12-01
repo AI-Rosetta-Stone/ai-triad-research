@@ -156,16 +156,21 @@ jobs:
             // This job reads on the App token, not GITHUB_TOKEN, so it is logged as pool=merge-approval-app and
             // rate-limit-spend.mjs reports it as that App's quota. GET /rate_limit does not count against the
             // limit. Display only: it never fails or changes the evaluation, and its WARN stays on one line.
+            // t/881: each line ends with the token NAME (MERGE_APPROVAL_APP, never a value), the env var it was read from,
+            // and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so this App's counter is told apart from GITHUB_TOKEN's.
             const appSnapshot = async (gh, kind) => {
               try {
-                const { core: c, graphql: g } = (await gh.rest.rateLimit.get()).data.resources;
+                const res = await gh.rest.rateLimit.get();
+                const { core: c, graphql: g } = res.data.resources;
+                const hv = (name) => { const v = String((res.headers && res.headers[name]) ?? ''); return /^[A-Za-z0-9_.-]+$/.test(v) ? v : 'unknown'; };
+                const tail = `token=MERGE_APPROVAL_APP token_env=APP_TOKEN resource=${hv('x-ratelimit-resource')} header_used=${hv('x-ratelimit-used')} header_reset=${hv('x-ratelimit-reset')} identity=not-exposed`;
                 const nums = [c.used, c.remaining, c.limit, c.reset, g.used, g.remaining, g.limit, g.reset];
                 if (!nums.every((n) => Number.isInteger(n) && n >= 0)) throw new Error(`unexpected rate_limit shape ${JSON.stringify(nums)}`);
                 const reset = `${new Date(c.reset * 1000).toISOString().slice(11, 19)}Z`;
                 const tag = `pool=merge-approval-app workflow=${process.env.GITHUB_WORKFLOW} job=${process.env.GITHUB_JOB}`;
                 core.info(kind === 'start'
-                  ? `t/563 rate-limit-start: ${tag} core used=${c.used} reset=${reset} graphql used=${g.used} graphql_reset=${g.reset}`
-                  : `t/314 rate-limit: ${tag} core used=${c.used} remaining=${c.remaining} limit=${c.limit} reset=${reset} graphql used=${g.used} remaining=${g.remaining} limit=${g.limit}`);
+                  ? `t/563 rate-limit-start: ${tag} core used=${c.used} reset=${reset} graphql used=${g.used} graphql_reset=${g.reset} ${tail}`
+                  : `t/314 rate-limit: ${tag} core used=${c.used} remaining=${c.remaining} limit=${c.limit} reset=${reset} graphql used=${g.used} remaining=${g.remaining} limit=${g.limit} ${tail}`);
               } catch (e) {
                 core.warning(`t/563: could not read the merge-approval App's rate_limit (${String((e && e.message) || e).replace(/[\r\n]+/g, ' ')}); no App-pool snapshot.`);
               }

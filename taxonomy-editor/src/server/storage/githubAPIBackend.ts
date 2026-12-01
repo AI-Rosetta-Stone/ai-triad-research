@@ -180,6 +180,7 @@ const POLL_INTERVAL_MS = 60_000;
  *  the listings and the strict reads. */
 export { BASE_BRANCH_REF } from './baseBranchRef.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
+import type { OverlayCommitResult } from './overlayCommitScheduler.js';
 const ERROR_BUFFER_CAPACITY = 100;
 
 // t/4179 (TL R1/R2/R3): single-holder poll coordination constants.
@@ -403,8 +404,8 @@ export class GitHubAPIBackend implements StorageBackend {
   // so it does not hold across replicas. Remove once t/4311's cross-replica commit lock lands.
   private commitChain: Map<string, Promise<void>> = new Map();
   private commitPending: Map<string, {
-    promise: Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null>;
-    resolve: (result: { commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null) => void;
+    promise: Promise<OverlayCommitResult | null>;
+    resolve: (result: OverlayCommitResult | null) => void;
     reject: (err: unknown) => void;
   }> = new Map();
 
@@ -442,6 +443,12 @@ export class GitHubAPIBackend implements StorageBackend {
   private readonly blobLeaseContainerClient: ContainerClient | null = null;
   private readonly pollLeaseDurationSeconds: number = 0;
   private leaseRenewTimer: ReturnType<typeof setInterval> | null = null;
+  /** t/928: set by shutdown(); a renewal that starts after it does nothing, so it cannot re-take a lease we are releasing. */
+  private shuttingDown = false;
+  /** t/928: the renewal in flight, so the release waits for it (a renewal finishing after the release would re-acquire a lease nobody releases). */
+  private pollLeaseRenewal: Promise<void> | null = null;
+  /** t/928: the poll lease release started by shutdown(); resolved at once when there is no lease. */
+  private pollLeaseRelease: Promise<void> = Promise.resolve();
   /** t/547: per tenure, not per process: a new id each time this replica acquires the lease, since its
    *  history restarts then and another holder may have published in between. */
   private holderId = crypto.randomUUID();
@@ -782,9 +789,37 @@ export class GitHubAPIBackend implements StorageBackend {
     try {
       this.logUncommittedOverlay(this.uncommittedOverlaySummary(), 'info');
     } catch { /* telemetry — silent by design; never let logging break shutdown */ }
-    // Best-effort — so a graceful shutdown hands the lease off immediately
-    // rather than making the next holder wait out the full lease duration.
-    if (this.blobLease) void this.blobLease.release();
+    // Best-effort — so a graceful shutdown hands the lease off immediately rather than making the next holder wait
+    // out the full lease duration. t/928: the release is a network round trip, so the caller must WAIT for it
+    // (awaitPollLeaseRelease) before process.exit, or the exit cuts it off and the lease just expires (seen on
+    // staging: a SIGTERM'd holder's lease expired 51 s later instead of being released).
+    this.shuttingDown = true;
+    if (this.blobLease) {
+      const lease = this.blobLease;
+      this.pollLeaseRelease = (async () => {
+        await this.pollLeaseRenewal?.catch(() => undefined); // let an in-flight renewal finish first
+        await lease.release(); // never throws
+      })();
+    }
+  }
+
+  /**
+   * t/928: resolves when shutdown()'s poll lease release has finished, or after `timeoutMs`, whichever is first.
+   * Never throws; a timeout is a WARN (the lease then expires on its own, as before). Call it after shutdown() and
+   * before process.exit, alongside the other shutdown waits. With no poll lease it resolves at once.
+   */
+  async awaitPollLeaseRelease(timeoutMs = 2000): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs); });
+    try {
+      const outcome = await Promise.race([this.pollLeaseRelease.then(() => 'done' as const, () => 'done' as const), timedOut]);
+      if (outcome === 'timeout') {
+        log.storage.warn({ timeoutMs, container: this.pollLeaseContainer },
+          'poll lease release did not finish before the shutdown wait ended; the lease will expire on its own (t/928)');
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   /**
@@ -2593,7 +2628,7 @@ export class GitHubAPIBackend implements StorageBackend {
    */
   async commitOverlay(
     userId: string, message?: string, opts?: { branchName?: string },
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     // t/4258/t/4277 (C2): a commit already queued-but-not-started for this
     // user absorbs this trigger — join its promise instead of racing a
     // second PATCH /git/refs/heads/<branch> against it. A commit already
@@ -2602,9 +2637,9 @@ export class GitHubAPIBackend implements StorageBackend {
     const pending = this.commitPending.get(userId);
     if (pending) return pending.promise;
 
-    let resolve!: (result: { commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null) => void;
+    let resolve!: (result: OverlayCommitResult | null) => void;
     let reject!: (err: unknown) => void;
-    const promise = new Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null>((res, rej) => {
+    const promise = new Promise<OverlayCommitResult | null>((res, rej) => {
       resolve = res;
       reject = rej;
     });
@@ -2627,7 +2662,7 @@ export class GitHubAPIBackend implements StorageBackend {
 
   private async commitOverlayGuarded(
     userId: string, message?: string, branchName?: string,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     try {
       return await this.commitOverlayImpl(userId, message, branchName);
     } catch (err) {
@@ -2659,7 +2694,7 @@ export class GitHubAPIBackend implements StorageBackend {
 
   private async commitOverlayImpl(
     userId: string, message?: string, branchName?: string,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     const entries = this.localCommitBatch(userId);
     if (entries === 'nothing') return null;
 
@@ -2749,7 +2784,7 @@ export class GitHubAPIBackend implements StorageBackend {
     // t/4312: also refreshes/clears sessionOverlayBaseShas (conditions 2/3).
     this.clearCommittedOverlayEntries(userId, entries);
 
-    return { commitSha, filesCommitted };
+    return { commitSha, filesCommitted, committed: { writes: entries.writes, deletes: entries.deletes } };
   }
 
   async createOrUpdatePR(
@@ -3827,6 +3862,13 @@ export class GitHubAPIBackend implements StorageBackend {
    * accurate.
    */
   private async renewPollLease(): Promise<void> {
+    if (!this.blobLease || this.shuttingDown) return;
+    const run = this.renewPollLeaseOnce();
+    this.pollLeaseRenewal = run;
+    await run;
+  }
+
+  private async renewPollLeaseOnce(): Promise<void> {
     if (!this.blobLease) return;
     const wasHolder = this.blobLease.isHolder();
     let isHolder: boolean;
@@ -4647,7 +4689,7 @@ export class GitHubAPIBackend implements StorageBackend {
    *  and released in finally. */
   private async commitSharedOverlay(
     userId: string, branch: string, message?: string,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     const store = this.sharedOverlayStore!;
     const cfg = this.commitLockConfig();
     const lease = new BlobLease({
@@ -4683,7 +4725,7 @@ export class GitHubAPIBackend implements StorageBackend {
   private async commitSharedBatch(
     store: SharedOverlayStore, userId: string, branch: string, message: string | undefined,
     beforeRefUpdate: () => Promise<void>,
-  ): Promise<{ commitSha: string; filesCommitted: number; conflictedPaths?: string[] } | null> {
+  ): Promise<OverlayCommitResult | null> {
     const listed = await store.listEntries(userId);
     // t/503 B1, t/689 (TL t/503#26): local copies of paths the store no longer holds are stale (another replica
     // committed or discarded them). Prune them on every batch, not only an empty one, so they stop counting toward the
@@ -4727,7 +4769,7 @@ export class GitHubAPIBackend implements StorageBackend {
     await this.clearCommittedSharedEntries(store, userId, pending.listed);
     this.clearCommittedOverlayEntries(userId, pending); // the local map is a read cache; drop what was committed
     this.sharedOverlayReadCache.delete(userId); // the next read re-lists
-    return { commitSha, filesCommitted: pending.listed.length };
+    return { commitSha, filesCommitted: pending.listed.length, committed: { writes: pending.writes, deletes: pending.deletes } };
   }
 
   /**
@@ -4952,6 +4994,15 @@ export class GitHubAPIBackend implements StorageBackend {
 
   /** t/552: whether DRAINING is on, and what is left in the shared store: users with staged entries and their count.
    *  The flag may be turned off once `stagedEntries` is 0. Null when shared state is off. Throws on a store failure. */
+  /**
+   * t/865: the resolved shared-overlay gate, for the boot log and /health. `configured`: a store was handed in.
+   * `active`: the backend really runs in shared mode (configured AND OVERLAY_SHARED_STATE_ENABLED AND COMMIT_READY);
+   * reading env alone can say active while this is inert. `draining`: shared state is being drained back (rollback).
+   */
+  getSharedOverlayState(): { configured: boolean; active: boolean; draining: boolean } {
+    return { configured: this.sharedOverlayStore !== null, active: this.sharedOverlayStateActive, draining: this.sharedOverlayDraining };
+  }
+
   async getSharedOverlayDrainStatus(): Promise<{ draining: boolean; usersWithEntries: string[]; stagedEntries: number } | null> {
     if (!this.sharedOverlayStateActive || !this.sharedOverlayStore) return null;
     const counts = await this.sharedOverlayStore.countStagedEntriesByUser();
@@ -5265,7 +5316,7 @@ export class GitHubAPIBackend implements StorageBackend {
    *  resolution for those, never auto-retry this call. */
   async rebaseAndRecommitConflictedOverlayEntries(
     userId: string, branchName: string,
-  ): Promise<{ committed: boolean; commitSha?: string; filesCommitted?: number; stillConflicted: string[] }> {
+  ): Promise<{ committed: boolean; commitSha?: string; filesCommitted?: number; stillConflicted: string[]; committedEntries?: NonNullable<OverlayCommitResult['committed']> }> {
     if (this.sharedSavesActive(userId)) {
       // t/551: the staged entries are the shared store's; re-base those, not the local read cache.
       if (!(await this.rebaseSharedEntriesForRecommit(userId, branchName))) return { committed: false, stillConflicted: [] };
@@ -5285,6 +5336,8 @@ export class GitHubAPIBackend implements StorageBackend {
       commitSha: result.commitSha,
       filesCommitted: result.filesCommitted,
       stillConflicted: result.conflictedPaths ?? [],
+      // t/865: what this commit put on the branch, so the caller broadcasts it without pre-capturing the overlay.
+      ...(result.committed ? { committedEntries: result.committed } : {}),
     };
   }
 

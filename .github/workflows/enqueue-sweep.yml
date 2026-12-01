@@ -93,6 +93,12 @@ concurrency:
 jobs:
   sweep:
     runs-on: ubuntu-latest
+    # t/908 (t/853): secrets resolve from the main-only 'ops-apps' environment. deployment: false because this
+    # job runs every 10 min plus on every CI completion; it uses the environment's secrets without a deployment
+    # record (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, jobs.<job_id>.environment).
+    environment:
+      name: ops-apps
+      deployment: false
     timeout-minutes: 25   # up to 16 min of idle-window waiting in the T0 step, plus the sweeps
     steps:
       # t/563 (spend attribution): CANONICAL COPY of this step lives in
@@ -100,21 +106,38 @@ jobs:
       # a job's copy drifts. It is the FIRST step of every job that ends with the t/314 snapshot, so the
       # pool's change across the job can be computed (t/563's spend report). Logs one
       # line only, no summary. GET /rate_limit does not count against the primary limit. Never fails
-      # the job; timeout-minutes bounds a hung call.
+      # the job; timeout-minutes bounds a hung call. t/881: the line ends with the token NAME this step used (TOKEN_NAME,
+      # never a value), the env var gh resolved it from, and the x-ratelimit-resource/used/reset RESPONSE HEADERS, so two
+      # counters seen at once can be told apart; the identity the token belongs to is not exposed by rate_limit.
       - name: Rate-limit snapshot at job start (t/563)
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) \
+          # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.reset, .resources.graphql.used, .resources.graphql.reset] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu creset gu greset extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$creset" "$gu" "$greset"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset"
+            echo "t/563 rate-limit-start: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu reset=$reset graphql used=$gu graphql_reset=$greset token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line
             # and can never start a workflow-command line of its own.
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/563: could not read GET /rate_limit at job start (${out:-no output})."
@@ -226,14 +249,23 @@ jobs:
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          TOKEN_NAME: DEPENDABOT_MERGE_APP
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: pool=app workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: pool=app workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GitHub App installation token rate limit at end of job (t/318)"
               echo ""
@@ -243,9 +275,17 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/318: could not read GET /rate_limit with the App token, so no App-pool snapshot for this job (${out:-no output})."
@@ -258,21 +298,31 @@ jobs:
       # the end of this job: a snapshot of the shared pool, not this job's own usage, and App tokens
       # are not in it. GET /rate_limit does not count against the PRIMARY limit but can count against
       # the secondary one (GitHub REST rate-limits doc). Never fails the job; timeout-minutes bounds a
-      # hung call, since continue-on-error does not (Second-Opinion, #5029).
+      # hung call, since continue-on-error does not (Second-Opinion, #5029). t/881: the line and the summary also carry the token NAME
+      # (TOKEN_NAME, never a value) and the x-ratelimit-resource/used/reset response headers, appended at the end.
       - name: Rate-limit snapshot (t/314)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          TOKEN_NAME: GITHUB_TOKEN
         run: |
           # Comma-joined, read with IFS=, (not whitespace), so an empty field can't shift the
           # later values; each value must be a number on its own (Quality, #5028 review).
           allnum() { for v in "$@"; do [[ "$v" =~ ^[0-9]+$ ]] || return 1; done; }
-          if out=$(gh api rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) \
+                    # t/881: `gh api -i` prints the response headers, a blank line, then the --jq result, so ONE call yields the numbers
+          # AND the x-ratelimit-* headers. The headers say which resource and counter answered; the token NAME below says which
+          # secret this step used (never its value). The header values are cut to [A-Za-z0-9_.-] so they cannot inject a workflow command.
+          rc=0
+          raw=$(gh api -i rate_limit --jq '[.resources.core.used, .resources.core.remaining, .resources.core.limit, .resources.core.reset, .resources.graphql.used, .resources.graphql.remaining, .resources.graphql.limit] | map(tostring) | join(",")' 2>&1) || rc=$?
+          out=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NF { last = $0 } END { print last }')
+          hdr() { v=$(printf '%s\n' "$raw" | tr -d '\r' | awk -F': *' -v k="$1" 'tolower($1) == k { print $2; exit }'); case "$v" in ''|*[!A-Za-z0-9_.-]*) v=unknown;; esac; echo "$v"; }
+          if [ -n "${GH_TOKEN:-}" ]; then tokenenv=GH_TOKEN; elif [ -n "${GITHUB_TOKEN:-}" ]; then tokenenv=GITHUB_TOKEN; else tokenenv=none; fi
+          if [ "$rc" -eq 0 ] \
             && IFS=, read -r cu cr cl creset gu gr gl extra <<<"$out" && [ -z "$extra" ] && allnum "$cu" "$cr" "$cl" "$creset" "$gu" "$gr" "$gl"; then
             reset=$(date -u -d "@$creset" +%H:%M:%SZ 2>/dev/null || echo "$creset")
-            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl"
+            echo "t/314 rate-limit: workflow=$GITHUB_WORKFLOW job=$GITHUB_JOB core used=$cu remaining=$cr limit=$cl reset=$reset graphql used=$gu remaining=$gr limit=$gl token=${TOKEN_NAME:-unknown} token_env=$tokenenv resource=$(hdr x-ratelimit-resource) header_used=$(hdr x-ratelimit-used) header_reset=$(hdr x-ratelimit-reset) identity=not-exposed"
             {
               echo "### GITHUB_TOKEN rate limit at end of job (t/314)"
               echo ""
@@ -282,10 +332,136 @@ jobs:
               echo "| GraphQL | $gu | $gr | $gl |"
               echo ""
               echo "REST core window resets at $reset."
+              echo ""
+              echo "Token: ${TOKEN_NAME:-unknown} (read via $tokenenv); response headers: resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset); identity not exposed by rate_limit."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             # SO p/136#62 (as t/238): gh's text is echoed inside ::warning::, so it must stay on one line.
+            # t/886: a failed call warns with the HTTP status line, gh's own `gh:` error line and the rate-limit header values, not the whole `-i` header block.
+            if [ "$rc" -ne 0 ]; then
+              first=$(printf '%s\n' "$raw" | tr -d '\r' | awk 'NR == 1 { print substr($0, 1, 200); exit }')
+              ghline=$(printf '%s\n' "$raw" | tr -d '\r' | awk '/^gh: / { l = substr($0, 1, 200) } END { print l }')
+              out="$first${ghline:+ | $ghline} (resource=$(hdr x-ratelimit-resource) used=$(hdr x-ratelimit-used) reset=$(hdr x-ratelimit-reset))"
+            fi
             out=${out//$'\r'/ }
             out=${out//$'\n'/ }
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
           fi
+
+  # t/882 (t/788, TL p/9#919; Security's shape p/131#165, t/882#4): re-run the failed jobs of a PR whose ONLY failures are RATE-LIMITED guard
+  # crashes ('RATE-LIMITED, re-run after 12:42Z'), once per run, after the reset the guard named, only while the Actions pool has headroom
+  # (core remaining >= 500), and only for the guard workflows on ALLOWED_WORKFLOWS in the script. A job of its OWN, apart from `sweep` (which
+  # holds the DEPENDABOT_MERGE App key), because actions: write can also dispatch workflows (deploy-azure.yml on prod), cancel runs and delete
+  # runs, logs and caches: this job has NO App token and NO secrets, one token (github.token) on one step, a sparse checkout of main limited to
+  # the script and its one import, and no install. Its permissions block is pinned exactly by rate-limited-rerun-sweep.test.mjs.
+  # t/891: GitHub fires this cron about every 6 h, so the job also runs on workflow_run (every CI / t1-approval-guard completion), THROTTLED:
+  # a job-level concurrency group (one running, one pending, nothing cancelled mid-sweep) and, t/941, at most ONE sweep per 10-minute clock
+  # bucket (6 an hour) among workflow_run triggers, decided by the first step from one read of this workflow's own runs. That is a bucket cap,
+  # NOT a minimum interval. Nothing is written to decide it (t/891's cache marker was read-only for most triggers: the runner gives a
+  # workflow_run job a read-only cache unless the originating event was a push to main, t/941). The gate step is the only step before the
+  # checkout and its one token use is a read; a trigger that is not first in its bucket ends after that step. schedule and workflow_dispatch
+  # skip the gate and always sweep, and count as their bucket's run. The sweep script itself still skips below 500 remaining (headroom floor, read first).
+  rerun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: enqueue-sweep-rerun
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+      checks: read
+    steps:
+      # t/941: the gate runs BEFORE the checkout, so no repository code is on the runner while github.token is in its environment:
+      # only the runner's own bash and gh run here. The one token use is a read (GET workflow runs), covered by the job's
+      # `actions: write` (write includes read; the job's setup log lists `Actions: write`).
+      - name: Bucket gate (t/941)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BUCKET_SECONDS: '600'
+        run: |
+          # t/941 bucket gate: at most ONE sweep per 10-minute CLOCK bucket (6 an hour) among workflow_run triggers, decided from ONE
+          # read of this workflow's own runs. Nothing is written anywhere: t/891's cache marker could not be, because the runner gives
+          # a workflow_run job a read-only cache unless the originating event was a push to main (t/941#3).
+          #   due=true   no OTHER run of this workflow in this run's bucket (an earlier id that was not cancelled)
+          #   due=false  an earlier run in the same bucket is complete, in progress or queued: it did, or is doing, this bucket's sweep
+          #              (if it then fails, the bucket goes without a sweep for at most 10 minutes: fails closed, bounded)
+          # The bucket is the clock window of THIS run's created_at, not of when this step started, so a run that queued behind
+          # another across a bucket edge is judged in its own bucket. This is NOT a minimum interval: runs at hh:09:59 and hh:10:01
+          # are in different buckets. A schedule or workflow_dispatch run skips the gate and always sweeps; it also counts as its
+          # bucket's run for later workflow_run triggers, so the cap holds for workflow_run triggers only.
+          # Any read or parse problem fails OPEN (due=true plus a WARN), as the old gate did: the cost is one extra sweep.
+          if [ "$EVENT" != workflow_run ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "calls=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "calls=1" >> "$GITHUB_OUTPUT"
+          now=$(date +%s)
+          since=$(date -u -d "@$((now - 2 * BUCKET_SECONDS))" +%Y-%m-%dT%H:%M:%SZ)
+          if ! runs=$(gh api "repos/$REPO/actions/workflows/enqueue-sweep.yml/runs?created=>=${since}&per_page=100" --jq '.workflow_runs[] | [.id, .created_at, .status, (.conclusion // "-")] | @tsv'); then
+            echo "::warning::t/941: could not list this workflow's runs, so the bucket is unknown; sweeping now (fails open)."
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          own=''
+          bad=0
+          while IFS=$'\t' read -r id created status conclusion; do
+            [ -n "$id" ] || continue
+            if ! [[ "$id" =~ ^[0-9]+$ && "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ && -n "$status" && -n "$conclusion" ]]; then
+              bad=1
+            fi
+            if [ "$id" = "$RUN_ID" ]; then
+              own=$created
+            fi
+          done <<< "$runs"
+          if [ "$bad" = 1 ] || [ -z "$own" ]; then
+            echo "::warning::t/941: the runs list was unreadable or did not contain this run ($RUN_ID), so the bucket is unknown; sweeping now (fails open)."
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          own_epoch=$(date -u -d "$own" +%s)
+          bucket_start=$((own_epoch / BUCKET_SECONDS * BUCKET_SECONDS))
+          bucket_end=$((bucket_start + BUCKET_SECONDS))
+          blocker=''
+          while IFS=$'\t' read -r id created status conclusion; do
+            [ -n "$id" ] || continue
+            [ "$id" -lt "$RUN_ID" ] || continue
+            [ "$conclusion" != cancelled ] || continue
+            epoch=$(date -u -d "$created" +%s)
+            if [ "$epoch" -ge "$bucket_start" ] && [ "$epoch" -lt "$bucket_end" ]; then
+              blocker="$id ($status/$conclusion)"
+              break
+            fi
+          done <<< "$runs"
+          label=$(date -u -d "@$bucket_start" +%H:%M)
+          if [ -n "$blocker" ]; then
+            echo "due=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::t/941: run $blocker already holds the ${label}Z bucket (one sweep per 10-minute bucket); skipping this trigger. Gate cost: 1 REST call."
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::t/941: first run of the ${label}Z bucket; sweeping. Gate cost: 1 REST call."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        if: steps.gate.outputs.due == 'true'
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            operations/devops/rate-limited-rerun-sweep.mjs
+            operations/devops/infra-rearm-sweep.mjs
+
+      - name: Re-run guards that crashed RATE-LIMITED (t/882)
+        if: steps.gate.outputs.due == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          GATE_CALLS: ${{ steps.gate.outputs.calls }}
+        run: node operations/devops/rate-limited-rerun-sweep.mjs "${{ github.repository }}" $DRY_RUN

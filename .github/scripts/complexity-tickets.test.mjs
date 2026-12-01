@@ -4,13 +4,13 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   issueTitle, pathFromTitle, offendersFromBaseline, rankOffenders, violationsFromEslint,
   violationsFromPs, groupByPath, readReports, reportBody, newIssueBody, BASELINES, loadOffenders,
-  alreadyRecorded,
+  alreadyRecorded, fileViolations, sameReport,
 } from './complexity-tickets.mjs'
 
 const ROOT = '/repo'
@@ -116,4 +116,84 @@ test('every configured baseline exists in this checkout (catches a moved baselin
   assert.ok(rows.length > 0)
   for (const b of BASELINES) assert.ok(rows.some(r => r.path.startsWith(`${b.root}/`)) || b.root === 'operations',
     `${b.baseline} produced no rows`)
+})
+
+// ── t/892: a PR run touches only the issues of the files the PR changed ──
+function fakeRun({ open = [], prFiles = [], comments = {} } = {}) {
+  const calls = []
+  const run = args => {
+    calls.push(args.join(' '))
+    const path = args.find(a => a.startsWith('repos/')) ?? ''
+    if (/\/pulls\/\d+\/files/.test(path)) return prFiles.map(f => JSON.stringify(f)).join('\n')
+    if (/\/issues\/\d+\/comments/.test(path) && !args.includes('POST')) return (comments[path.match(/issues\/(\d+)/)[1]] ?? []).map(c => JSON.stringify(c)).join('\n')
+    if (/\/issues\/\d+$/.test(path) && args.includes('GET')) return JSON.stringify('')
+    if (/\/issues$/.test(path) && args.includes('GET')) return open.map(i => JSON.stringify(i)).join('\n')
+    return ''
+  }
+  return { calls, run }
+}
+const issueCalls = calls => calls.filter(c => /issues/.test(c))
+function withReports(files, env, body) {
+  const dir = mkdtempSync(join(tmpdir(), 'cxt-'))
+  const saved = { ...process.env }
+  const origLog = console.log
+  console.log = () => {}
+  try {
+    writeFileSync(join(dir, 'ps.json'), JSON.stringify({ root: 'scripts', violations: files.map(File => ({ File, Reason: 'new-offender', Observed: { max: 16, countOver: 1 } })) }))
+    for (const k of ['PR_NUMBER', 'RUN_URL', 'COMMIT_SHA']) delete process.env[k]
+    Object.assign(process.env, env)
+    return body(dir)
+  } finally { console.log = origLog; process.env = saved; rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('t/892: a PR that changes file A reads and writes only the issue of A, even when the reports list 100 other files', () => {
+  const others = Array.from({ length: 100 }, (_, i) => `other${i}.ps1`)
+  const open = [{ number: 11, title: 'Complexity: refactor scripts/a.ps1' }, ...others.map((o, i) => ({ number: 100 + i, title: `Complexity: refactor scripts/${o}` }))]
+  const { calls, run } = fakeRun({ open, prFiles: ['scripts/a.ps1', 'README.md'] })
+  withReports(['a.ps1', ...others], { PR_NUMBER: '5' }, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run }))
+  const reads = calls.filter(c => /issues\/\d+(\/comments)?( |$)/.test(c) && !c.includes('POST') && !c.includes('PATCH'))
+  assert.ok(reads.length > 0 && reads.every(c => /issues\/11(\/|\b)/.test(c)), 'only issue 11 is read: ' + reads.join(' | '))
+  assert.ok(calls.some(c => c.includes('POST') && /issues\/11\/comments/.test(c)), 'the issue of A gets the comment')
+  assert.ok(calls.every(c => !/issues\/1\d\d\b/.test(c)), 'no other issue is touched')
+  assert.ok(calls.length < 12, `a handful of calls, not ~2 per reported file: ${calls.length}`)
+})
+
+test('t/892: a PR that changes no file with a violation makes NO issue call at all (not even the label or the list)', () => {
+  const { calls, run } = fakeRun({ prFiles: ['docs/x.md'] })
+  withReports(['a.ps1', 'b.ps1'], { PR_NUMBER: '5' }, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run }))
+  assert.deepEqual(issueCalls(calls), [], 'zero issue calls')
+  assert.equal(calls.length, 1, 'only the PR file list was read')
+})
+
+test('t/892: push to main (no PR number) still files for every violation: the full sync', () => {
+  const { calls, run } = fakeRun({ open: [{ number: 7, title: 'Complexity: refactor scripts/a.ps1' }] })
+  withReports(['a.ps1', 'b.ps1'], {}, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run }))
+  assert.ok(calls.every(c => !/pulls\//.test(c)), 'no PR file list read')
+  assert.ok(calls.some(c => /issues\/7\/comments/.test(c) && c.includes('POST')), 'a: comment on the open issue')
+  assert.ok(calls.some(c => c.includes('POST') && /\/issues( |$)/.test(c)), 'b: new issue')
+})
+
+test('t/892: an unreadable PR file list falls back to the full set with a WARN, never silently drops violations', () => {
+  const warns = []
+  const orig = console.warn
+  console.warn = m => warns.push(String(m))
+  try {
+    const run = args => { if (args.some(a => /pulls\/\d+\/files/.test(a))) throw new Error('boom'); return '' }
+    withReports(['a.ps1'], { PR_NUMBER: '9' }, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run }))
+  } finally { console.warn = orig }
+  assert.ok(warns.some(w => /could not read the changed files of PR #9; filing for every reported violation/.test(w)), warns.join('\n'))
+})
+
+test('t/892: no-op writes are skipped: a report whose only difference is the date is the same; a changed one is not', () => {
+  const body = d => `Weekly snapshot of every file over the complexity threshold (15), from the baselines on main. Updated ${d}.\n\nrows`
+  assert.equal(sameReport(body('2026-11-01'), body('2026-12-01')), true)
+  assert.equal(sameReport(body('2026-11-01'), body('2026-12-01').replace('rows', 'more rows')), false)
+  assert.equal(sameReport(undefined, body('2026-12-01')), false)
+})
+
+test('t/892: the complexity-tickets job also runs on the nightly schedule (the full sync), and its step passes the PR number', () => {
+  const yml = readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const job = /^ {2}complexity-tickets:\n([\s\S]*?)^ {2}ci-gate:/m.exec(yml)[1]
+  assert.match(job, /github\.event_name == 'push' \|\| github\.event_name == 'schedule' \|\|/)
+  assert.match(job, /PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}/)
 })

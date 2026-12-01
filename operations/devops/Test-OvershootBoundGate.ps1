@@ -30,13 +30,13 @@
 .PARAMETER StagingLoadTestSize
     True when the deploy sets stagingLoadTestSize (staging_load_test_size input). Default false.
 .PARAMETER ExpectedStagingReplicas
-    The staging replica count this gate expects for the deploy. Default 1.
+    The staging replica count this gate expects for the deploy. Default 2 (t/510: staging's ordinary maximum; prod stays 1).
 #>
 [CmdletBinding()]
 param(
     [string] $BicepPath = "$PSScriptRoot/../../deploy/azure/main.bicep",
     [bool]   $StagingLoadTestSize = $false,
-    [int]    $ExpectedStagingReplicas = 1
+    [int]    $ExpectedStagingReplicas = 2
 )
 
 Set-StrictMode -Version Latest

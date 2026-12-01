@@ -15,6 +15,7 @@ const INACTIVE = {
   stack: [LIST_ENTRY] as ViewStackEntry[],
   push: (() => {}) as (entry: ViewStackEntry) => void,
   pop: (() => LIST_ENTRY) as () => ViewStackEntry,
+  reset: (() => {}) as () => void,
   current: LIST_ENTRY,
   isActive: false,
 };
@@ -43,12 +44,16 @@ export function useMobileNav() {
     return result;
   }, []);
 
+  // t/843: back to the list in one step (the route returned to the collection, e.g. Back).
+  const reset = useCallback(() => setStack([LIST_ENTRY]), []);
+
   if (!isPhone) return INACTIVE;
 
   return {
     stack,
     push,
     pop,
+    reset,
     current: stack[stack.length - 1],
     isActive: true,
   };

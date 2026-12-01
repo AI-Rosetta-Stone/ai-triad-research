@@ -50,12 +50,21 @@ void getElectronAPI()?.getEmbeddingInfo?.().then(info => { _embeddingInfo = info
 
 // ── Cached auth state (fetched once, used synchronously in context) ──
 let _authState: { mode: string; user_type: string; session_created_at?: string } | null = null;
+/** t/901: identity class only (never a name or user id), for auth.callback_landing. */
+let _authIdentity: { idp: string | null; is_admin: boolean } | null = null;
+/** t/901: settles when the /api/auth/me probe has answered or failed, so callback landing can wait for it. */
+let _authStateReady: Promise<void> = Promise.resolve();
 if (getElectronAPI()) {
   _authState = { mode: 'local', user_type: 'authenticated' };
 } else {
-  void fetch('/api/auth/me').then(r => r.ok ? r.json() : null).then(data => {
+  _authStateReady = fetch('/api/auth/me').then(r => r.ok ? r.json() : null).then(data => {
     if (!data) return;
     const isAnon = !!(data as { anonymous?: boolean }).anonymous;
+    const idp = (data as { idp?: unknown }).idp;
+    _authIdentity = {
+      idp: typeof idp === 'string' && idp !== '' ? idp : null,
+      is_admin: (data as { admin?: unknown }).admin === true,
+    };
     // session_created_at: server-provided anon-session mint time (first-seen for legacy sessions),
     // exposed on /api/auth/me per t/2493. Absent for authenticated/Electron. Session age explains
     // stale debate references in dumps (t/2490 Gap 1).
@@ -613,18 +622,21 @@ function registerHmrListeners(recorder: FlightRecorder, loadGeneration: number):
   });
 }
 
-/** Records the auth callback landing event for loop detection. */
+/** How long the post-callback identity event waits for the /api/auth/me probe before recording without it (t/901). */
+export const AUTH_IDENTITY_WAIT_MS = 5_000;
+
+/**
+ * Records the auth callback landing event, synchronously (t/901): an auth-loop dump persists right after
+ * it, and in a real loop the page often navigates away within seconds, so it must not wait. It carries
+ * no identity fields. The old `has_session_cookie` read the HttpOnly AppServiceAuthSession cookie, which
+ * JS can never see (always false), and `principal` read a field _authState never had (always null), so a
+ * signed-in user looked anonymous in triage. Who landed comes in recordAuthIdentityResolved.
+ */
 function recordAuthCallbackLanding(
   recorder: FlightRecorder,
   tracking: AuthRedirectTracking,
   elapsed: number,
 ): void {
-  // NOTE (t/2024, CodeQL js/user-controlled-bypass #5314 — dismissed as false
-  // positive, TL-approved p/56#192): this cookie read is DIAGNOSTIC ONLY. It
-  // populates the `has_session_cookie` telemetry field below and gates NO security
-  // decision — the auth-loop branch keys on redirectCount/elapsed, never on this
-  // value. Do not treat `hasSession` as an authorization signal.
-  const hasSession = document.cookie.includes('AppServiceAuthSession');
   recorder.record({
     type: 'auth.callback_landing',
     component: 'auth',
@@ -632,12 +644,44 @@ function recordAuthCallbackLanding(
     message: `OAuth callback: provider=${tracking.provider}, redirects=${tracking.redirectCount}`,
     data: {
       provider: tracking.provider,
-      principal: (_authState as { principalName?: string } | null)?.principalName ?? null,
-      has_session_cookie: hasSession,
       redirect_count: tracking.redirectCount,
       elapsed_ms: elapsed,
     },
   });
+}
+
+/**
+ * After an OAuth callback, records who landed once the /api/auth/me probe settles (t/901): user_type, idp
+ * and is_admin, the identity class only, never a name or user id. A `state.change` event with component
+ * 'auth' and the message 'auth.identity_resolved' (the event-type union lives in lib/flight-recorder). If
+ * the probe fails or hasn't answered in AUTH_IDENTITY_WAIT_MS, it records `auth_resolved: false` and
+ * `user_type: 'unknown'`, never 'anonymous', with a WARN.
+ */
+function recordAuthIdentityResolved(recorder: FlightRecorder, provider: string): void {
+  let recorded = false;
+  const record = (timedOut: boolean): void => {
+    if (recorded) return;
+    recorded = true;
+    const resolved = _authState !== null;
+    if (!resolved) {
+      console.warn(`[FlightRecorder] WARN auth.identity_resolved recorded without auth state (${timedOut ? `/api/auth/me did not answer in ${AUTH_IDENTITY_WAIT_MS}ms` : '/api/auth/me failed'}); user_type=unknown`);
+    }
+    recorder.record({
+      type: 'state.change',
+      component: 'auth',
+      level: resolved ? 'info' : 'warn',
+      message: 'auth.identity_resolved',
+      data: {
+        provider,
+        auth_resolved: resolved,
+        user_type: _authState?.user_type ?? 'unknown',
+        idp: _authIdentity?.idp ?? null,
+        is_admin: _authIdentity?.is_admin ?? null,
+      },
+    });
+  };
+  const timer = setTimeout(() => record(true), AUTH_IDENTITY_WAIT_MS);
+  void _authStateReady.then(() => { clearTimeout(timer); record(false); });
 }
 
 /** Handles an auth redirect loop: records the loop event and triggers a dump. */
@@ -673,6 +717,7 @@ function initAuthInstrumentation(recorder: FlightRecorder): void {
       clearAuthTracking();
     } else {
       recordAuthCallbackLanding(recorder, tracking, elapsed);
+      recordAuthIdentityResolved(recorder, tracking.provider);
       if (tracking.redirectCount >= AUTH_LOOP_THRESHOLD && elapsed < AUTH_LOOP_WINDOW_MS) {
         handleAuthRedirectLoop(recorder, tracking, elapsed);
       } else {

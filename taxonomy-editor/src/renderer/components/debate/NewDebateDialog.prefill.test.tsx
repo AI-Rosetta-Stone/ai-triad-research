@@ -89,6 +89,21 @@ describe('NewDebateDialog — starter-chip prefill (t/4563)', () => {
     expect(call[1]).toEqual(['accelerationist', 'safetyist']);
   });
 
+  // t/831: 'Debate this question' carries the source debate's audience.
+  it('initialAudience selects that audience over the last-used one, and createDebate gets it', async () => {
+    localStorage.setItem('taxonomy-editor-last-debate-audience', 'policymakers');
+    render(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" initialAudience="general_public" />);
+    expect(screen.getByLabelText('Written for')).toHaveValue('general_public');
+    localStorage.removeItem('taxonomy-editor-last-debate-audience');
+  });
+
+  it('without initialAudience the last-used audience still applies', () => {
+    localStorage.setItem('taxonomy-editor-last-debate-audience', 'industry_leaders');
+    render(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
+    expect(screen.getByLabelText('Written for')).toHaveValue('industry_leaders');
+    localStorage.removeItem('taxonomy-editor-last-debate-audience');
+  });
+
   it('control: omitted prefill keeps today\'s unprefilled defaults (empty topic, all three debaters)', async () => {
     render(<NewDebateDialog onClose={() => {}} />);
     expect(screen.getByPlaceholderText('What should the AI debate?')).toHaveValue('');

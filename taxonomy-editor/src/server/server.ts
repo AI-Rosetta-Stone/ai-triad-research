@@ -44,11 +44,11 @@ import { effectivePerReplicaRpm } from './ai/rpmLimiter.js';
 import { configureEmbeddingWorkerPool, computeEmbeddingsOffThread } from '../../../lib/embeddings/offThreadEmbedding.js';
 import { GitHubAPIBackend } from './storage/githubAPIBackend.js';
 import { pollLeaseConfigFromEnv } from './pollLeaseConfig.js';
-import { sharedOverlayStateFromEnv, startSharedOverlayDrainFromEnv, sharedOverlayBootState } from './sharedOverlayWiring.js';
+import { sharedOverlayStateFromEnv, startSharedOverlayDrainFromEnv } from './sharedOverlayWiring.js';
 import { writeLifecycleDump, lifecycleDumpPruneSince, LIFECYCLE_DUMP_MAX_COUNT, LIFECYCLE_DUMP_MAX_AGE_MS } from './lifecycleDumps.js';
-import { SessionBranchManager } from './storage/sessionBranchManager.js';
+import { SessionBranchManager, setSessionBranchNameStore } from './storage/sessionBranchManager.js';
 import { initAzureBlobBackends } from './storage/blobBackendInit.js';
-import { flushOverlaysWithDeadline, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
+import { flushOverlaysWithDeadline, shutdownGates, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
 import { logRequestMetrics, REQUEST_METRICS_LOG_DELAY_MS } from './requestMetricsLog.js';
 import { runWithUser, getCurrentUserId, getSessionBranchName, setSessionBranchName, deriveStorageUserId, type UserContext } from './security/userContext.js';
 import { isAuthDisabledAllowed, isPathWithinDir, isTerminalAccessAllowed, isAnonAllowedRoute, invalidRouteParam, missingApiKeyError, resolveTestPersonaOverride } from './security/accessControl.js';
@@ -56,7 +56,9 @@ import { sanitizeUserText } from './security/contentSanitizer.js';
 import { anonRouteDecision } from './anonAiRoutes.js';
 import { anonRequestIdentity, refuseUnkeyedHostedAnonymous } from './anonRequestIdentity.js';
 import { loadAnonSessionSecret } from './security/anonSessionSecret.js';
+import { loadSessionBranchKey } from './security/sessionBranchKey.js';
 import { startAnonOpedSweep } from './storage/opedStore.js';
+import { startDraftSweeper } from './community/draftStore.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from './authGates.js';
 import { resolveAllowlist, type AuthorizedUsersFile } from './authorizedUsers.js';
 import { getRollbackStatus } from './rollbackStatus.js';
@@ -64,7 +66,7 @@ import { getErrorSummaryCached, type ErrorEntry } from './errorAggregation.js';
 import { isCaseStatus } from './support/types.js';
 import * as organizations from './organizations.js';
 import { isPov } from './organizations.js';
-import { json, error, param, query, getClientIp, createRouter, withEndpointTimeout, normalizedRequestPath, type Handler } from './httpKit.js';
+import { json, error, param, query, limiterKeyIp, createRouter, withEndpointTimeout, normalizedRequestPath, type Handler } from './httpKit.js';
 import { computeIsPublicPath } from './publicPaths.js';
 import { resolveAllowedOrigins, corsOriginFor, resolveBindHost, isNonLoopbackDevBind, enforceCrossOriginMutationGuard, isWebSocketOriginAllowed } from './networkSecurity.js';
 import { parseCookies } from './httpCookies.js';
@@ -80,6 +82,7 @@ import { initAnonymousSessionStore } from './storage/anonymousSessionStore.js';
 import { ensureFreePoolBudgetBooted } from './storage/freePoolBudget.js';
 import { checkProviderBinding } from './ai/providerBinding.js';
 import * as community from './community/community.js';
+import { frCallerContext } from './frCallerContext.js';
 import * as fileIO from './storage/fileIO.js';
 import { FEEDBACK_CATEGORIES, isFeedbackCategory, paginateFeedback } from './storage/feedbackStore.js';
 import { stampNodeAuthorship, diffNodes, changedFields } from './storage/editMeta.js';
@@ -166,6 +169,9 @@ serverRecorder.setContextProvider(() => {
       revision: process.env.CONTAINER_APP_REVISION ?? null,
     },
   };
+
+  // t/899: the caller behind the dump (identity classes only, no names or ids): auth.{idp,has_stable_id,is_admin,...}, quota.tier.
+  Object.assign(ctx, frCallerContext());
 
   // Add GitHub API state when in API mode (githubBackend populated after startup)
   if (githubBackend) {
@@ -270,18 +276,31 @@ if (STORAGE_MODE === 'github-api') {
   const pollLease = pollLeaseConfigFromEnv(process.env, getMaxReplicas());
   // t/613: the shutdown/crash dump cap and its prune floor, so the live retention rule is visible in the boot log.
   { const since = lifecycleDumpPruneSince(); log.server.info({ maxCount: LIFECYCLE_DUMP_MAX_COUNT, maxAgeDays: LIFECYCLE_DUMP_MAX_AGE_MS / 86_400_000, pruneSince: since === null ? 'none' : new Date(since).toISOString() }, 'lifecycle dump retention at boot (t/613)'); }
-  log.server.info({ pollLease: pollLease ? { maxReplicas: pollLease.maxReplicas, armed: pollLease.maxReplicas > 1 } : null }, 'GitHub poll lease config at boot (t/509)');
+  log.server.info({ pollLease: pollLease ? { maxReplicas: pollLease.maxReplicas, armed: pollLease.maxReplicas > 1, container: pollLease.container ?? '(backend default)' } : null }, 'GitHub poll lease config at boot (t/509)');
   // t/553 (t/503 PR 4): shared overlay state + commit lock, only when the account URL and container are both set.
   const sharedOverlayState = sharedOverlayStateFromEnv(process.env);
-  log.server.info({ sharedOverlayState: sharedOverlayBootState(process.env, !!sharedOverlayState) }, 'shared overlay state at boot: configured = store built, active = configured and OVERLAY_SHARED_STATE_ENABLED=1 (t/553, t/688#3)');
   githubBackend = new GitHubAPIBackend({
     cacheDir: CACHE_DIR,
     recorder: serverRecorder,
     ...(pollLease ? { pollLease } : {}),
     ...(sharedOverlayState ? { sharedOverlayState } : {}),
   });
+  // t/757 (t/865): the backend's own resolved gate (configured AND OVERLAY_SHARED_STATE_ENABLED AND COMMIT_READY), so the
+  // log can't say active while the backend is inert. enabledEnv is the raw flag, for comparison.
+  log.server.info({ sharedOverlayState: { ...githubBackend.getSharedOverlayState(), enabledEnv: process.env.OVERLAY_SHARED_STATE_ENABLED === '1' } }, 'shared overlay state at boot, from the backend gate (t/553, t/688#3, t/757)');
   stopSharedOverlayDrain = startSharedOverlayDrainFromEnv(process.env);
   sessionManager = new SessionBranchManager(githubBackend, serverRecorder);
+  // t/911 (ServerStorage p/52#97): with shared overlay state active, the session branch NAME is decided once in a request and
+  // kept in the private store, so every replica and every background commit reads the same one (never recomputed from the
+  // principal). Without it, names are remembered in this process only. Must be wired before the session-branch-key exists.
+  if (sharedOverlayState && githubBackend.getSharedOverlayState().active) {
+    const nameStore = sharedOverlayState.store;
+    setSessionBranchNameStore({
+      read: (u) => nameStore.readSessionBranch(u),
+      writeIfAbsent: (u, n) => nameStore.writeSessionBranchIfAbsent(u, n),
+      overwrite: (u, n) => nameStore.writeSessionBranch(u, n),
+    });
+  }
   fileIO.setBackend(githubBackend);
   serverRecorder.record({
     type: 'storage.mode', component: 'storage', level: 'info',
@@ -400,7 +419,8 @@ type RawBodyReq = http.IncomingMessage & { __rawBody?: string; __rawBodyBuffer?:
 
 const MAX_BODY_BYTES = 50 * 1024 * 1024; // 50 MB — debate sessions can reach 10+ MB at 14 rounds
 // t/274: routes that read their own capped stream. readBody would buffer the whole upload first, so these skip it.
-const STREAMED_BODY_ROUTES = new Set<string>(['/api/documents/extract']);
+// t/184: the anonymous community draft create reads its own 512 KB-capped stream, after a per-IP rate limit (routes/communityDraft.ts).
+const STREAMED_BODY_ROUTES = new Set<string>(['/api/documents/extract', '/api/community/submit/draft']);
 
 async function readBody(req: http.IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -782,7 +802,7 @@ async function resolveRequestUserContext(req: http.IncomingMessage, res: http.Se
 function enforceWriteRateLimit(req: http.IncomingMessage, res: http.ServerResponse, route: ReturnType<typeof matchRoute>, reqPath: string): boolean {
   // M7: per-IP rate limit on API write methods (100/min) — basic DoS/abuse guard.
   if (route && (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE') && reqPath.startsWith('/api/')) {
-    const wr = rateLimiter.checkRate(`write:${getClientIp(req)}`, 100, 60_000);
+    const wr = rateLimiter.checkRate(`write:${limiterKeyIp(req)}`, 100, 60_000);
     if (!wr.allowed) {
       const retryAfter = Math.max(1, Math.ceil((wr.retryAfterMs ?? 60_000) / 1000));
       // t/925: write-rate 429s were silent — log so abuse/DoS spikes are visible.
@@ -1084,12 +1104,15 @@ let isShuttingDown = false;
 
 /** t/665: stops the anonymous op-ed expiry sweep; set at boot, called in shutdown. */
 let stopAnonOpedSweep: (() => void) | null = null;
+/** t/447: stops the community draft expiry sweep; set at boot, called in shutdown. */
+let stopDraftSweeper: (() => void) | null = null;
 
 function shutdown(signal: string) {
   if (isShuttingDown) return; // Prevent double-shutdown
   isShuttingDown = true;
   log.server.info({ signal }, 'Shutting down gracefully');
   try { stopAnonOpedSweep?.(); } catch { /* telemetry — silent by design; best effort on shutdown */ }
+  try { stopDraftSweeper?.(); } catch { /* telemetry — silent by design; best effort on shutdown */ }
 
   // Dump server flight recorder on shutdown
   try {
@@ -1134,7 +1157,7 @@ function shutdown(signal: string) {
     });
   });
 
-  void Promise.all([closeDone, flushDone]).then(() => {
+  void shutdownGates(githubBackend, closeDone, flushDone).then(() => { // t/928: also waits for the poll lease release
     log.server.info('Graceful shutdown complete, exiting');
     process.exit(0);
   });
@@ -1175,8 +1198,13 @@ ensureFreePoolBudgetBooted(log);
 // t/664: load the per-environment anon-session-hmac secret before serving. Hosted with no secret fails closed: anonymous
 // sessions can't be minted (503) and anonymous storage stays off, with a WARN from the loader (TL p/16#413).
 await loadAnonSessionSecret();
+// t/912 (Security p/93#192): load the session-branch key. Never throws; until the vault secret exists, hosted session
+// branches keep their legacy names (with a WARN from the loader).
+await loadSessionBranchKey();
 // t/665: hourly sweep of anonymous op-eds past their retention (anon-oped/ only); stopped in shutdown().
 stopAnonOpedSweep = startAnonOpedSweep();
+// t/447 (t/184): hourly sweep of community drafts past their 24 h TTL (Community's store); stopped in shutdown().
+stopDraftSweeper = startDraftSweeper();
 assertStateRootIsolation(); // t/2643: refuse start if staging's state root wasn't isolated (env drift) — no-op prod/local
 // t/3296 (t/3290 prevention) → t/3309 Path B (step-3): assert taxonomy/ + dictionary/ are present AND
 // non-empty via the ACTIVE backend (validateDataRoot uses listDirectoryStrict — profile-agnostic: fs

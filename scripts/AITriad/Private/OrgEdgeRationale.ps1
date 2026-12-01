@@ -30,7 +30,10 @@ function New-OrgEdgeRationale {
         it. Kind 'Withdrawn': a matched edge whose supporting claim no longer exists. Kind 'Rejected'
         (t/680): a PUBLISHED edge a review has rejected. It says only what is recorded (CL p/70#103, table
         on t/584#20): the site the document is on, with the reviewer's note quoted whole when there is
-        one; or, with -CanonicalTitle, that the document is a marked copy of that document. No pipeline
+        one; or, with -CanonicalTitle, that the document is a marked copy of that document, with the note
+        quoted after it the same way. Pass -ReviewNote only when it is a reviewer's own remark: a
+        mechanical note (for example 'Marked copy of ... (duplicate_of)') is not one and would change
+        the sentence stored for the edge (t/696). No pipeline
         writes it: it is for whatever rejects an edge.
         The text is never cut. The document is named by its title, or by its id when it has none.
     .OUTPUTS
@@ -63,7 +66,10 @@ function New-OrgEdgeRationale {
     }
     if ($Kind -eq 'Withdrawn') { return 'Proposed by automated claim matching; the supporting claim was later withdrawn.' }
     if ($Kind -eq 'Rejected' -and -not [string]::IsNullOrWhiteSpace($CanonicalTitle)) {
-        return "Rejected: the document is a marked copy of $($CanonicalTitle.Trim()). It is not shown as a publisher of its own."
+        $Sentence = "Rejected: the document is a marked copy of $($CanonicalTitle.Trim()). It is not shown as a publisher of its own."
+        # t/696 (CL p/70#199): a recorded reviewer's note is quoted whole after the sentence, as on the site-listed row.
+        if (-not [string]::IsNullOrWhiteSpace($ReviewNote)) { $Sentence += " Reviewer's note: $Open$ReviewNote$Close" }
+        return $Sentence
     }
     if ([string]::IsNullOrWhiteSpace($OrgName)) { & $Fail "No organization name was given for a '$Kind' rationale." }
     if ($Kind -eq 'Rejected') {

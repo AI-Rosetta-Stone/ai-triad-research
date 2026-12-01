@@ -473,6 +473,73 @@ describe('toolbar', () => {
 // that only checks "renders somewhere" would pass even if a future refactor
 // moved them back out.
 
+// ── t/917 (INCIDENT): community debates shared since t/196 have no context_summaries ──
+// The server's allowlist projection drops it. With 16+ entries the auto-compress effect used to call
+// isCompressionDue, which read `undefined.length` and crashed the whole page on open.
+describe('community debate without context_summaries and 16+ entries (t/917)', () => {
+  const entries = (n: number) => Array.from({ length: n }, (_, i) => ({
+    id: `e${i}`, type: 'statement', speaker: ['accelerationist', 'safetyist', 'skeptic'][i % 3], content: `Statement ${i}`, metadata: {},
+  }));
+  // The shape of a projected debate: no context_summaries (nor commitments, diagnostics, ...).
+  const projected = () => {
+    const d = makeDebate({ transcript: entries(18) });
+    delete d.context_summaries;
+    return d;
+  };
+  beforeEach(() => {
+    mockStore.debateLoading = false;
+    mockStore.debateGenerating = null;
+    mockStore.compressOldTranscript.mockClear();
+  });
+  afterEach(() => { mockStore.communityReadOnly = false; });
+
+  it('opens without throwing, and never compresses a read-only debate', () => {
+    mockStore.communityReadOnly = true;
+    mockStore.activeDebate = projected();
+    expect(() => render(<DebateWorkspace />)).not.toThrow();
+    expect(screen.getByTestId('statement-e17')).toBeInTheDocument();
+    expect(mockStore.compressOldTranscript).not.toHaveBeenCalled();
+  });
+
+  it('own debate missing the field (a restored old file) opens too instead of crashing', () => {
+    mockStore.communityReadOnly = false;
+    mockStore.activeDebate = projected();
+    expect(() => render(<DebateWorkspace />)).not.toThrow();
+    expect(screen.getByTestId('statement-e17')).toBeInTheDocument();
+  });
+
+  it('own debate with 16+ entries still auto-compresses (the guard is only for read-only)', () => {
+    mockStore.communityReadOnly = false;
+    mockStore.activeDebate = makeDebate({ transcript: entries(18) });
+    render(<DebateWorkspace />);
+    expect(mockStore.compressOldTranscript).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── t/938: the outline's Synthesis item follows the v2 panel ──
+// A community debate's projection drops metadata.synthesis (t/940), so the concluding entry keeps its old
+// text at the bottom: the outline must not list Synthesis first then, or it points at the wrong end.
+describe('outline Synthesis placement follows the synthesis panel (t/938)', () => {
+  beforeEach(() => { mockFlags.DEBATE_CHAT_REDESIGN = true; mockStore.debateLoading = false; });
+  afterEach(() => { delete mockFlags.DEBATE_CHAT_REDESIGN; mockStore.communityReadOnly = false; });
+  const entry = (id: string, type: string, extra: Record<string, unknown> = {}) => ({ id, type, speaker: type === 'concluding' ? 'system' : 'skeptic', content: 'text', metadata: {}, ...extra });
+  const outlineLabels = () => [...document.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
+  const synthesis = { topic_resolution: { restated_question: 'Q?', where_it_landed: 'It landed.' }, areas_of_agreement: [{ point: 'a' }], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] };
+
+  it('lists Synthesis first when the concluding entry carries a structured synthesis', () => {
+    mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: { synthesis } })] });
+    render(<DebateWorkspace />);
+    expect(outlineLabels()[0]).toBe('Synthesis');
+  });
+
+  it('lists Synthesis after the rounds when the concluding entry has metadata {} (a projected community debate)', () => {
+    mockStore.communityReadOnly = true;
+    mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: {} })] });
+    render(<DebateWorkspace />);
+    expect(outlineLabels()).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis']);
+  });
+});
+
 describe('read-only community debate (t/4905)', () => {
   beforeEach(() => {
     mockStore.debateLoading = false;

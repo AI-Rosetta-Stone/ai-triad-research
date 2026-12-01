@@ -21,7 +21,7 @@ const flagsFile = () => path.join(dataRoot, 'admin', 'feature-flags.json');
 const auditFile = () => path.join(dataRoot, 'admin', 'feature-flags-audit.ndjson');
 
 function ctx(p: Partial<FlagUserContext>): FlagUserContext {
-  return { storageUserId: '_local', principalName: '', isAdmin: false, env: 'web', ...p };
+  return { storageUserId: '_local', principalName: '', isAdmin: false, isAnonymous: false, env: 'web', ...p };
 }
 function asUser<T>(storageUserId: string, fn: () => T): T {
   // t/4328: admin keys on the idp-qualified stableId, so each test user gets one.
@@ -135,6 +135,20 @@ describe('feature flag CRUD + resolution (t/899)', () => {
     setFlag('admin-only', { enabled: true, scope: 'role:admin' });
     expect(asUser('jpsnover', () => getFlag('admin-only'))).toBe(true);  // admin
     expect(asUser('alice', () => getFlag('admin-only'))).toBe(false);    // non-admin
+  });
+
+  // t/677 item 2 (t/574 §3): anonymous visitors are their own audience. Their principal is the shared '_local', so a
+  // flag aimed at the local operator must not resolve true for them; role:anonymous targets them explicitly.
+  it('t/677: a user:_local flag never resolves for an anonymous visitor; role:anonymous does', () => {
+    setFlag('local-op', { enabled: true, scope: 'user:_local' });
+    setFlag('anon-only', { enabled: true, scope: 'role:anonymous' });
+    const anon: UserContext = { principalName: '_local', idp: '', storageUserId: 'anon-0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11', isAnonymous: true, anonymousSessionId: '0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11' };
+    const all = runWithUser(anon, () => getAllFlags());
+    expect(all['local-op']).toBe(false);
+    expect(all['anon-only']).toBe(true);
+    expect(evaluateScope('user:_local', ctx({ principalName: '_local', isAnonymous: true }))).toBe(false);
+    expect(evaluateScope('user:_local', ctx({ principalName: '_local' }))).toBe(true); // the real local operator still matches
+    expect(asUser('alice', () => getAllFlags())['anon-only']).toBe(false);
   });
 
   it('getAllFlags returns resolved booleans (AC#4)', () => {

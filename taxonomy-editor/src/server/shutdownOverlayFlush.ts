@@ -26,10 +26,22 @@
 import { log } from './logger.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { GitHubAPIBackend } from './storage/githubAPIBackend.js';
-import { sessionBranchNameFor } from './storage/sessionBranchManager.js';
+import { resolveBackgroundBranchName } from './storage/sessionBranchManager.js';
 
 export const OVERLAY_FLUSH_DEADLINE_MS = 40_000;
 export const FORCE_EXIT_TIMEOUT_MS = 45_000;
+
+/**
+ * t/928: everything process.exit(0) waits for after a SIGTERM: connections closed, overlays flushed, and the poll
+ * lease released (ServerStorage's awaitPollLeaseRelease, bounded at 2 s, never throws). Without the third, the exit
+ * cut the release off and a graceful shutdown left takeover waiting for the lease to expire. The force-exit timer
+ * (FORCE_EXIT_TIMEOUT_MS) stays far longer than that bound.
+ */
+export function shutdownGates(
+  backend: Pick<GitHubAPIBackend, 'awaitPollLeaseRelease'> | null, closeDone: Promise<void>, flushDone: Promise<void>,
+): Promise<unknown> {
+  return Promise.all([closeDone, flushDone, backend ? backend.awaitPollLeaseRelease() : Promise.resolve()]);
+}
 const OVERLAY_FLUSH_CONCURRENCY = 4;
 
 /** Run `worker` for each item in `items`, at most `concurrency` in flight at once. */
@@ -62,7 +74,11 @@ async function sweepOnce(
     try {
       // C3a (t/4277): an explicit branchName is required outside request scope — the SIGTERM
       // handler has no AsyncLocalStorage context for getEffectiveRef() to resolve.
-      await backend.commitOverlay(userId, undefined, { branchName: sessionBranchNameFor(userId) });
+      // t/911: the name is READ (the branch this process tracks, or the one a request stored), never computed here; a user
+      // with none is skipped as failed, their entries stay staged for their next request.
+      const branchName = await resolveBackgroundBranchName(userId);
+      if (branchName === null) { failedUserIds.add(userId); return; }
+      await backend.commitOverlay(userId, undefined, { branchName });
       committedUserIds.add(userId);
     } catch {
       failedUserIds.add(userId);

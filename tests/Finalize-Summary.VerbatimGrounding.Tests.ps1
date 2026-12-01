@@ -877,6 +877,105 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
             $Forced.Diag | Should -Contain 'space and case not checked (one piece)'
         }
 
+        It 'a modifier letter for an apostrophe or a quote mark matches the mark; the stored text keeps the model''s characters (CL p/70#178)' {
+            $Mod = [string][char]0x02BC; $ModQuote = [string][char]0x02EE
+            $Class = 'modifier letter matched as its mark (U+02BC, U+02EE)'
+            $Plain = "Assess how a company's computing resources are governed across its business units and report the gaps."
+            $WithMod = $Plain.Replace("'", $Mod)
+            # The PDF's text has the modifier letter; the model wrote an apostrophe.
+            $A = & $script:Decide74 "$WithMod`n" $Plain
+            $A.Decision | Should -Not -Be 'dropped'
+            ($A.Texts -join ' ') | Should -BeExactly $Plain
+            $A.Diag | Should -Contain $Class
+            # Both have the modifier letter (a quote restored from the same snapshot): stored as written.
+            $B = & $script:Decide74 "$WithMod`n" $WithMod
+            $B.Decision | Should -Not -Be 'dropped'
+            ($B.Texts -join ' ') | Should -BeExactly $WithMod
+            $B.Diag | Should -Contain $Class
+            # The model wrote the modifier letter and the source has an apostrophe: kept, and not rewritten.
+            $C = & $script:Decide74 "$Plain`n" $WithMod
+            $C.Decision | Should -Not -Be 'dropped'
+            ($C.Texts -join ' ') | Should -BeExactly $WithMod
+            $C.Diag | Should -Contain $Class
+            # The double-quote form, around a quoted phrase.
+            $SrcQ = "The auditors called the result a ${ModQuote}material weakness${ModQuote} in the controls over model release decisions.`n"
+            $D = & $script:Decide74 $SrcQ 'The auditors called the result a "material weakness" in the controls over model release decisions.'
+            $D.Decision | Should -Not -Be 'dropped'
+            $D.Diag | Should -Contain $Class
+            # Neither side has one: the class is not counted.
+            $E = & $script:Decide74 "$Plain`n" $Plain
+            $E.Decision | Should -Be 'exact'
+            $E.Diag | Should -Not -Contain $Class
+            # It is one mark for its equal, not a wildcard: a different word still fails.
+            $F = & $script:Decide74 "$WithMod`n" ($Plain.Replace("company's", "companies"))
+            $F.Decision | Should -Be 'dropped'
+        }
+
+        # t/695: the copy made for storing keeps a modifier letter (a letter), the matching copy has the mark (not a
+        # letter). The stored-letter index used to run one ahead per such character, so a quote stored as pieces was cut
+        # in the wrong place. CL found it by reading (p/70#189); Quality asked for a test that reaches this path (#2).
+        It 'a quote with a modifier letter stored as pieces is cut in the right place (t/695)' {
+            $Mod = [string][char]0x02BC
+            $Src = "A company${Mod}s computing resources are governed across its business units.`n`nSidebar words that intrude here`n`nand the gaps are reported to the board each year.`n"
+            # Interleaved: the sidebar is not in the quote; the quote has the modifier letter as the source does.
+            $Quote = "A company${Mod}s computing resources are governed across its business units and the gaps are reported to the board each year."
+            $A = & $script:Decide74 $Src $Quote
+            $A.Decision | Should -Be 'interleaved'
+            @($A.Texts).Count | Should -Be 2
+            $A.Texts[0] | Should -BeExactly "A company${Mod}s computing resources are governed across its business units"
+            $A.Texts[1] | Should -BeExactly 'and the gaps are reported to the board each year.'
+            # The audit class is counted on the pieces path too (Quality p/43#179): without the
+            # Add-VerbatimModifierLetterDiag call on that path, these assertions fail.
+            $Class = 'modifier letter matched as its mark (U+02BC, U+02EE)'
+            $A.Diag | Should -Contain $Class
+            # A quote with an apostrophe against the same source: the folded copy is the stored copy, as before.
+            $B = & $script:Decide74 $Src $Quote.Replace($Mod, "'")
+            $B.Texts[0] | Should -BeExactly "A company's computing resources are governed across its business units"
+            $B.Texts[1] | Should -BeExactly 'and the gaps are reported to the board each year.'
+            # Snapped across a hyphenated line break: nothing is cut off the end.
+            $H = & $script:Decide74 "A company${Mod}s computing resources are governed across its busi-`nness units and the gaps are reported to the board each year.`n" $Quote
+            $H.Decision | Should -Be 'snapped'
+            ($H.Texts -join ' ') | Should -BeExactly "A company${Mod}s computing resources are governed across its business units and the gaps are reported to the board each year."
+            $H.Diag | Should -Contain $Class
+            # The double-quote letter too, and two letters in one quote.
+            $Q = [string][char]0x02EE
+            $S2 = "The ${Q}material weakness${Q} at the company${Mod}s units was reported.`n`nSidebar words that intrude here`n`nand the board asked for a full review of the controls.`n"
+            $Quote2 = "The ${Q}material weakness${Q} at the company${Mod}s units was reported and the board asked for a full review of the controls."
+            $C = & $script:Decide74 $S2 $Quote2
+            $C.Texts[0] | Should -BeExactly "The ${Q}material weakness${Q} at the company${Mod}s units was reported"
+            $C.Texts[1] | Should -BeExactly 'and the board asked for a full review of the controls.'
+            $C.Diag | Should -Contain $Class
+            # An elided quote takes the per-segment path, which counts the class on its own (Quality p/43#179).
+            $E = & $script:Decide74 "A company${Mod}s computing resources are governed across its business units, and the gaps are reported to the board each year.`n" "A company${Mod}s computing resources are governed [...] the gaps are reported to the board each year."
+            $E.Decision | Should -Not -Be 'dropped'
+            $E.Diag | Should -Contain $Class
+        }
+
+        It 'the matching copy has the length of the snapshot with modifier letters folded, one character for one (t/695)' {
+            $Mod = [string][char]0x02BC; $Q = [string][char]0x02EE
+            $Text = "The company${Mod}s ${Q}plan${Q} is here.`n"
+            $Len = InModuleScope AITriad -Parameters @{ T = $Text } { param($T) $S = Get-VerbatimSource -Text $T; [pscustomobject]@{ Work = $S.Work.Length; Text = $S.Text.Length } }
+            $Len.Work | Should -Be $Len.Text
+        }
+
+        It 'a failure writing the modifier-letter audit note is a WARN and never a throw (t/695)' {
+            # The note is looked up in the source only when the quote has no modifier letter of its own; a lookup that
+            # throws must not escape into the decision that called it (it would drop a good quote).
+            $Out = InModuleScope AITriad {
+                Mock Remove-VerbatimQuoteNoise { 'plain' }
+                Mock Find-VerbatimSnap { [pscustomobject]@{ Start = 0; End = 99 } }
+                $Src = [pscustomobject]@{ HasModifierLetters = $true; Text = 'short' }
+                $script:VerbatimDiag.Clear()
+                $Threw = $false
+                $W = @()
+                try { $W = @(Add-VerbatimModifierLetterDiag -Source $Src -Quote 'plain' -Texts @('plain') 3>&1 | ForEach-Object { "$_" }) } catch { $Threw = $true }
+                [pscustomobject]@{ Threw = $Threw; Warn = ($W -join "`n"); Diag = @($script:VerbatimDiag.ToArray()) }
+            }
+            $Out.Threw | Should -BeFalse
+            $Out.Warn | Should -Match 'modifier-letter audit note could not be written'
+            $Out.Diag.Count | Should -Be 0
+        }
+
         It 'a label on a line of its own splits the piece when the quote has digits of its own after it' {
             $Src = "Foxconn, the largest contract electronics`n`nDemo`n`nmanufacturer, reported July revenue that`n`nexceeded 900 billion New Taiwan dollars for the first`n`ntime, a 54 percent year-over-year increase.`n"
             $R = & $script:Decide74 $Src 'Foxconn, the largest contract electronics manufacturer, reported July revenue that exceeded 900 billion New Taiwan dollars for the first time, a 54 percent year-over-year increase.'

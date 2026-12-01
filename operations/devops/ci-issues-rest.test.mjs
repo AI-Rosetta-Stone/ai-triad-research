@@ -66,6 +66,8 @@ test('file-violations: REST only; comments on an open issue, skips a PR already 
   Object.assign(process.env, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/4242/merge', GITHUB_REF_NAME: '4242/merge', PR_NUMBER: '4242' });
   try {
     const gh = fakeGh((c) => {
+      // t/892: a PR run reads the PR's changed files first and files only for those
+      if (c.method === 'GET' && c.path.endsWith('/pulls/4242/files')) return line('scripts/known.ps1') + line('scripts/recorded.ps1') + line('scripts/fresh.ps1');
       if (c.method === 'GET' && c.path.endsWith('/issues')) {
         return line({ number: 11, title: issueTitle('scripts/known.ps1') }) + line({ number: 12, title: issueTitle('scripts/recorded.ps1') });
       }

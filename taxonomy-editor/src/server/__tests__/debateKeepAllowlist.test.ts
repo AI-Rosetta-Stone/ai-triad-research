@@ -112,7 +112,6 @@ const OWNER_ONLY_FIELDS = {
   protocol_id: 'standard-v1',
   opening_order: ['skeptic', 'accelerationist'],
   commitments: [{ pov: 'skeptic' }],
-  context_summaries: [{ s: 'SOURCE SUMMARY' }],
   source_content: 'PRIVATE SOURCE MATERIAL',
   source_ref: 'PRIVATE SOURCE REF',
   document_analysis: { doc: 'PRIVATE DOC' },

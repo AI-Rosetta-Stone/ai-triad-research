@@ -5,7 +5,7 @@
 // routes/oped.ts so that file stays under its complexity threshold.
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { json, error, getClientIp } from '../httpKit.js';
+import { json, error, limiterKeyIp } from '../httpKit.js';
 import { checkRate } from '../security/rateLimiter.js';
 import { getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { anonOpEdCeilingBreach } from '../storage/anonOpEdSpend.js';
@@ -55,7 +55,7 @@ export function opedModelError(model: string, anonymous: boolean): { message: st
  *  A signed-in caller, or a request with no URL, is never limited here. */
 export function refuseAnonymousUrlFetch(req: IncomingMessage, res: ServerResponse, url: string | undefined): boolean {
   if (!url || !isAnonymousUser()) return false;
-  const rl = checkRate(`oped-url-anon:${getClientIp(req)}`, ANON_URL_FETCH_LIMIT, ANON_URL_FETCH_WINDOW_MS);
+  const rl = checkRate(`oped-url-anon:${limiterKeyIp(req)}`, ANON_URL_FETCH_LIMIT, ANON_URL_FETCH_WINDOW_MS);
   if (rl.allowed) return false;
   json(res, { error: 'rate_limited', message: 'Too many URL sources from this client; try again later.' }, 429);
   return true;

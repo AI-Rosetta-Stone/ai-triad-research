@@ -11,8 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   latestBlocker, resolveOwner, citedTickets, planRun, recordSent, keyOf, run, parseArgs,
-  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, trainArea,
-} from './stuck-pr-ping.mjs';
+  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, trainArea, HOLD_LABELS, holdLabelOf, QUEUE_RESOLVED_CLASSES, queuedStateOf } from './stuck-pr-ping.mjs';
 import { ENQUEUE_REMEDY } from './stuck-pr-classifier.mjs';
 
 const A = '11111111-1111-1111-1111-111111111111';
@@ -399,4 +398,74 @@ test('pin (Lead p/233#201): every landing-vehicle TRAIN_AREAS entry, and docs/we
   }
   assert.ok(TRAIN_OWNERS['docs-weekly'], 'docs/weekly has an owner');
   assert.deepEqual(Object.keys(TRAIN_OWNERS).filter((k) => k !== 'docs-weekly').sort(), [...TRAIN_AREAS].sort(), 'no owner for an area landing-vehicle does not accept');
+});
+
+// ── TL p/143#39: deliberate holds are not pinged ──
+
+test('t/535: a PR labelled no-auto-enqueue or consult-hold is a deliberate hold: not pinged, not escalated, listed; an unlabelled one still pings', () => {
+  assert.deepEqual([...HOLD_LABELS], ['no-auto-enqueue', 'consult-hold']);
+  assert.equal(holdLabelOf(pr(1, { labels: ['x', 'consult-hold'] })), 'consult-hold');
+  assert.equal(holdLabelOf(pr(1, { labels: ['consult-hold-cleared', 'no-auto-enqueue-ish'] })), null, 'lookalike labels are not holds');
+  assert.equal(holdLabelOf(pr(1, {})), null);
+  const items = [item(1, A, 'idle', { labels: ['no-auto-enqueue'] }), item(2, A, 'idle', { labels: ['consult-hold'] }), item(3, A, 'idle', { labels: ['stuck-pr-alert-owner'] })];
+  const r = planRun(items, { keys: {} }, NOW);
+  assert.deepEqual(r.held.map((x) => [x.pr.number, x.hold]), [[1, 'no-auto-enqueue'], [2, 'consult-hold']]);
+  assert.equal(r.messages.length, 1);
+  assert.deepEqual(r.messages[0].keys, [keyOf(items[2].pr, items[2].blocker)], 'only the unlabelled PR is pinged');
+  // escalation: a held PR with an old ledger key is not escalated either
+  const old = { keys: { [keyOf(items[0].pr, items[0].blocker)]: { firstPingedAt: new Date(NOW - 10 * 86400e3).toISOString(), to: A } } };
+  assert.deepEqual(planRun([items[0]], old, NOW).messages, []);
+  // removing the label brings the alert back
+  assert.equal(planRun([item(1, A, 'idle', { labels: [] })], { keys: {} }, NOW).messages.length, 1);
+});
+
+// ── t/904: a PR already queued or armed is not pinged for a blocker arming resolves ──
+
+test('t/904 queuedStateOf: queue position beats auto-merge; neither -> null', () => {
+  assert.equal(queuedStateOf(pr(1, { mergeQueuePosition: 0 })), 'queued (position 0)', 'position 0 is in the queue');
+  assert.equal(queuedStateOf(pr(1, { mergeQueuePosition: 7, autoMerge: true })), 'queued (position 7)');
+  assert.equal(queuedStateOf(pr(1, { mergeQueuePosition: null, autoMerge: true })), 'armed (auto-merge on)');
+  assert.equal(queuedStateOf(pr(1, { mergeQueuePosition: null, autoMerge: false })), null);
+  assert.equal(queuedStateOf(pr(1, {})), null);
+});
+
+test('t/904 planRun: idle / approved-not-armed on a queued or armed PR is listed, not pinged, not escalated, not recorded', () => {
+  assert.deepEqual([...QUEUE_RESOLVED_CLASSES], ['idle', 'approved-not-armed']);
+  const items = [
+    item(5619, DEVOPS_LEAD, 'idle', { mergeQueuePosition: 1 }),
+    item(5670, DEVOPS_LEAD, 'approved-not-armed', { autoMerge: true }),
+    item(5, A, 'idle'), // not queued, not armed: still pinged
+  ];
+  const r = planRun(items, { keys: {} }, NOW);
+  assert.deepEqual(r.queued.map((x) => [x.pr.number, x.queued]), [[5619, 'queued (position 1)'], [5670, 'armed (auto-merge on)']]);
+  assert.equal(r.messages.length, 1);
+  assert.deepEqual(r.messages[0].keys, [keyOf(items[2].pr, items[2].blocker)]);
+  // an old ledger key on a now-queued PR is not escalated
+  const old = { keys: { [keyOf(items[0].pr, items[0].blocker)]: { firstPingedAt: new Date(NOW - 10 * 86400e3).toISOString(), to: DEVOPS_LEAD } } };
+  assert.deepEqual(planRun([items[0]], old, NOW).messages, []);
+  // leaving the queue with the same alert brings the ping back
+  assert.equal(planRun([item(5619, DEVOPS_LEAD, 'idle', { mergeQueuePosition: null })], { keys: {} }, NOW).messages.length, 1);
+});
+
+test('t/904 planRun: required-check-failed and the queue/armed classes still ping on a queued or armed PR', () => {
+  const classes = ['required-check-failed', 'armed-but-blocked', 'armed-not-queued', 'queued-stuck', 'merge-conflict'];
+  const items = classes.map((c, i) => item(100 + i, A, c, i % 2 ? { autoMerge: true } : { mergeQueuePosition: 3 }));
+  const r = planRun(items, { keys: {} }, NOW);
+  assert.deepEqual(r.queued, []);
+  assert.equal(r.messages.length, 1);
+  assert.equal(r.messages[0].keys.length, classes.length);
+});
+
+test('t/904 run: a queued approved-not-armed PR logs "queued/armed, not pinged" and is never vehicle-checked', async () => {
+  const d = deps();
+  const p = pr(20, { branch: 'dependabot/npm/x', author: 'app/dependabot', mergeQueuePosition: 5 });
+  d.d.readAlerts = () => ({ OwnerAlerts: [{ number: 20 }], TLAlerts: [] });
+  d.d.readPrFacts = () => new Map([[20, { pr: p, blocker: { ...blocker('approved-not-armed'), sha: p.head } }]]);
+  let vehicleReads = 0;
+  d.d.checkVehicle = async () => { vehicleReads++; return { allow: true, reason: 'dependabot' }; };
+  const r = await run({ repo: 'o/r', send: true }, d.d);
+  assert.equal(vehicleReads, 0);
+  assert.deepEqual(r.messages, []);
+  assert.deepEqual(d.sent, []);
+  assert.ok(d.logs.some((l) => l.startsWith('queued/armed, not pinged: #20 `approved-not-armed` is queued (position 5)')), d.logs.join('\n'));
 });

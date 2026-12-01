@@ -106,7 +106,7 @@ test('t/119 item 3: block comments (JS /* */ and PowerShell <# #>) and YAML # af
   assert.deepEqual(rules("fetch('https://x/' + pr.reviewDecision)"), ['reviewDecision'])
 })
 
-test("QUIET: an 'APPROVED' verdict string that isn't a review state (gate-performance.yml shape)", () => {
+test("QUIET: an 'APPROVED' verdict string that isn't a review state (a workflow verdict-string shape)", () => {
   assert.deepEqual(rules("console.log('GATE_VERDICT=' + (passed ? 'APPROVED' : 'REVIEW_REQUIRED'))", '.github/workflows/g.yml'), [])
   assert.deepEqual(rules('if [ "$GATE_VERDICT" = "APPROVED" ]; then', '.github/workflows/g.yml'), [])
 })

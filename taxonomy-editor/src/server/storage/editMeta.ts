@@ -45,6 +45,42 @@ interface TextHistoryEntry {
 
 const MAX_HISTORY_ENTRIES = 50;
 
+/**
+ * t/910 (t/677 item 4, Security p/93#189): no editor identity in taxonomy data. `_edit_meta` and `_edit_history`
+ * live in the public data repo, so they are stamped at write time with one of a fixed set of class labels, never the
+ * principal (an email for Google or Entra sign-ins). Not a pseudonym: a stable per-person tag would let readers
+ * link one person's edits. Audit attribution, if ever needed, belongs in private storage.
+ */
+export const EDIT_LABEL_LOCAL = '_local';
+export const EDIT_LABEL_WEB = 'web-editor';
+export const EDIT_LABEL_ADMIN = 'admin';
+const EDIT_LABELS: ReadonlySet<string> = new Set([EDIT_LABEL_LOCAL, EDIT_LABEL_WEB, EDIT_LABEL_ADMIN]);
+
+/** The label a principal is stamped as: the desktop's '_local' stays, every hosted principal is 'web-editor'. */
+export function editLabelFor(user: string): string {
+  return user === '_local' ? EDIT_LABEL_LOCAL : EDIT_LABEL_WEB;
+}
+
+/** A stored or client-supplied author value, made safe: a known label stays, anything else (an email, a name) becomes
+ *  'web-editor'. Applied to everything carried forward, since a client can round-trip a payload with its own history. */
+function safeLabel(value: unknown): string {
+  return typeof value === 'string' && EDIT_LABELS.has(value) ? value : EDIT_LABEL_WEB;
+}
+
+function safeMeta(meta: NodeEditMeta | undefined): NodeEditMeta | undefined {
+  if (!meta || typeof meta !== 'object') return undefined;
+  return {
+    ...meta,
+    last_edited_by: safeLabel(meta.last_edited_by),
+    ...(meta.created_by !== undefined ? { created_by: safeLabel(meta.created_by) } : {}),
+  };
+}
+
+function safeHistory(history: unknown): EditHistoryEntry[] {
+  if (!Array.isArray(history)) return [];
+  return history.map((h: EditHistoryEntry) => ({ ...h, user: safeLabel(h?.user) }));
+}
+
 const HASH_EXCLUDE = new Set(['_edit_meta', '_edit_history', 'confidence_history', 'priority_history', 'concession_history', 'description_history', 'label_history']);
 
 export function nodeContentHash(node: NodeWithMeta): string {
@@ -97,15 +133,13 @@ export function changedFields(oldNode: NodeWithMeta, newNode: NodeWithMeta): str
 }
 
 function restoreUnchangedStamps(node: NodeWithMeta, old: NodeWithMeta | undefined): NodeWithMeta {
-  if (!old) return node;
-  if (node._edit_meta !== undefined && node._edit_history !== undefined) return node;
   const restored: NodeWithMeta = { ...node };
-  if (restored._edit_meta === undefined && old._edit_meta !== undefined) {
-    restored._edit_meta = old._edit_meta;
-  }
-  if (restored._edit_history === undefined && old._edit_history !== undefined) {
-    restored._edit_history = old._edit_history;
-  }
+  if (restored._edit_meta === undefined && old?._edit_meta !== undefined) restored._edit_meta = old._edit_meta;
+  if (restored._edit_history === undefined && old?._edit_history !== undefined) restored._edit_history = old._edit_history;
+  // t/910: an unchanged node still goes through the label filter, so a payload that carries an email in its stamps
+  // (or an old record that has one) is rewritten before it is written.
+  if (restored._edit_meta !== undefined) restored._edit_meta = safeMeta(restored._edit_meta);
+  if (restored._edit_history !== undefined) restored._edit_history = safeHistory(restored._edit_history);
   return restored;
 }
 
@@ -138,7 +172,7 @@ export function stampNodeAuthorship(
   newNodes: NodeWithMeta[],
   userId?: string,
 ): NodeWithMeta[] {
-  const user = userId ?? getCurrentUserId();
+  const user = editLabelFor(userId ?? getCurrentUserId());
   const now = new Date().toISOString();
 
   const oldMap: NodesById = {};
@@ -156,11 +190,11 @@ export function stampNodeAuthorship(
     // node is genuinely unchanged — this only restores stamps, never content.
     if (!changedIds.has(node.id)) return restoreUnchangedStamps(node, oldMap[node.id]);
 
-    const existing = oldMap[node.id]?._edit_meta;
+    const existing = safeMeta(oldMap[node.id]?._edit_meta);
     const isNew = added.includes(node.id);
     const meta = buildEditMeta(isNew, user, existing, now);
     const historyEntry = buildHistoryEntry(isNew, node, oldMap, user, now);
-    const prevHistory = (node._edit_history as EditHistoryEntry[] | undefined) ?? (oldMap[node.id]?._edit_history as EditHistoryEntry[] | undefined) ?? [];
+    const prevHistory = safeHistory((node._edit_history as EditHistoryEntry[] | undefined) ?? (oldMap[node.id]?._edit_history as EditHistoryEntry[] | undefined));
     const newHistory = [...prevHistory, historyEntry].slice(-MAX_HISTORY_ENTRIES);
 
     return { ...node, _edit_meta: meta, _edit_history: newHistory };

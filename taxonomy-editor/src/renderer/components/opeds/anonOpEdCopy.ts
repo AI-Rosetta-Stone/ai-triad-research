@@ -6,7 +6,7 @@ import type { FreePoolCode, FreePoolRefusal } from '../../bridge/opedFreePool';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 /** (1) Shown to anonymous users under the Source selector. */
-export const ANON_RETENTION_LINE = "You're not signed in. Only this browser can open the op-eds you create, and each one is removed 24 hours after you last open it. Sign in to keep them.";
+export const ANON_RETENTION_LINE = "You're not signed in. Only this browser can open the op-eds you create, and each one is removed 24 hours after you last open it. After that we keep a backup copy for up to 30 more days, then it is gone for good. Sign in to keep them.";
 
 /** Under the voice chips for an anonymous visitor (Design t/725#3). */
 export const ANON_ONE_VOICE_LINE = 'Without signing in, you can create one voice at a time. Sign in to create all three side by side.';

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useMemo } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import './TranscriptOutline.css';
 
 /**
@@ -24,13 +24,20 @@ type OutlineItem = {
 const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
 const SYNTHESIS_TYPES = new Set(['synthesis', 'concluding']);
 
+/** t/938: Synthesis leads only when the v2 panel leads the page. A debate without one keeps its synthesis at the
+ *  bottom, so the item follows the rounds (and precedes the grouped Fact Check section), where its entry is. */
+function placeSynthesis(items: OutlineItem[], synthesisItems: OutlineItem[], first: boolean): void {
+  if (first) items.unshift(...synthesisItems);
+  else items.push(...synthesisItems);
+}
+
 /**
  * Derives a phase → round outline from the transcript. Sections mirror the
  * in-transcript phase hairlines (Opening Statements / Cross-Examination /
  * Synthesis). Rounds within the debate section use a speaker-cycle heuristic:
  * a new round begins when a speaker repeats within the current cycle.
  */
-function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineItem[] {
+function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFirst: boolean): OutlineItem[] {
   const items: OutlineItem[] = [];
   let section: 'opening' | 'debate' | 'synthesis' | null = null;
   let roundSpeakers = new Set<string>();
@@ -77,7 +84,7 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineIte
     // anchors; they stay inline in the transcript.
   }
 
-  items.unshift(...synthesisItems);
+  placeSynthesis(items, synthesisItems, synthesisFirst);
 
   // Grouped "Fact Check" section appended last, with a numbered sub-item per
   // fact-check anchoring to its entry. Omitted entirely when there are none.
@@ -105,27 +112,56 @@ function scrollToEntry(entryId: string): void {
  * from the transcript prop — no new store/server state. Rendered only when the
  * DEBATE_CHAT_REDESIGN flag is on; phase hairlines remain the secondary markers.
  */
-export function TranscriptOutline({ transcript }: { transcript: readonly OutlineTranscriptEntry[] }) {
-  const items = useMemo(() => buildOutline(transcript), [transcript]);
+/** t/895 (t/844#2): at this width and below the outline is a disclosure above the transcript, closed by default. */
+export const OUTLINE_NARROW_QUERY = '(max-width: 767px)';
+
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(OUTLINE_NARROW_QUERY).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(OUTLINE_NARROW_QUERY);
+    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
+
+export function TranscriptOutline({ transcript, synthesisFirst = true }: {
+  transcript: readonly OutlineTranscriptEntry[];
+  /** True (default) when the synthesis panel leads the page; false when the debate has none (t/938). */
+  synthesisFirst?: boolean;
+}) {
+  const items = useMemo(() => buildOutline(transcript, synthesisFirst), [transcript, synthesisFirst]);
+  const narrow = useNarrow();
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   if (items.length === 0) return null;
+  const listShown = !narrow || open;
 
   return (
-    <nav className="transcript-outline" aria-label="Transcript outline">
-      <div className="transcript-outline-title">Outline</div>
-      <ul className="transcript-outline-list">
+    <nav className={`transcript-outline${narrow ? ' transcript-outline-narrow' : ''}`} aria-label="Transcript outline">
+      {narrow ? (
+        <button type="button" className="transcript-outline-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(o => !o)}>
+          Outline
+        </button>
+      ) : (
+        <div className="transcript-outline-title">Outline</div>
+      )}
+      {listShown && <ul id={listId} className="transcript-outline-list">
         {items.map(item => (
           <li key={item.key} className={`transcript-outline-item transcript-outline-${item.kind}`}>
             <button
               type="button"
               className="transcript-outline-link"
-              onClick={() => scrollToEntry(item.targetEntryId)}
+              onClick={() => { scrollToEntry(item.targetEntryId); if (narrow) setOpen(false); }}
               title={item.label}
             >
               {item.label}
             </button>
           </li>
         ))}
-      </ul>
+      </ul>}
     </nav>
   );
 }

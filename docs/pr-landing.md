@@ -17,10 +17,13 @@ Batch your work into a vehicle: every change lands in one of three. We measure t
 1. **Incident PR** (`incident/t<N>-<slug>`): only for an open ticket titled INCIDENT, anchored to that ticket. The open INCIDENT ticket is the go; there is no separate TL go. Declaring an incident (Security or the TL, `docs/incident-response.md`) is already the gate, and `enqueue-pr` checks the ticket, not a review. The hotfix path above still applies to prod deploys.
 2. **Feature PR:** branch `feat/t<N>-<slug>` (t/N is the feature's parent ticket). Only for a change spanning **2+ owners or 3+ tickets**. Child tickets commit to that branch, each owner in its own commits. One review pass (Quality; SO and TL for T2).
 3. **Area train:** everything else, including security fixes. Each area has one rolling train, and its owner merges finished tickets onto it continuously. **Trains close at 06:00Z and 18:00Z.** At close the owner opens one PR, or updates the open one, with a per-ticket table. A ticket not ready at close waits for the next train, about 12 hours.
+  - **One open train per area at a time** (TL p/9#951 and p/9#953, from 2026-12-01). The train is named for its close date (`train/<area>-YYYYMMDD`, closing 06:00Z or 18:00Z), and tickets are added to it until it closes. Don't open a new train per ticket. A letter-suffixed train (`train/renderer-20261130b`) counts as a second train in the same area.
+  - **A second train in the same area** is allowed only for a T2 change that must deploy in isolation. Its PR body carries a line `Isolation: <why>`, which names the reason it can't ride the open train. Incident PRs (`incident/*`) are exempt. `pr-budget-report.mjs` flags any area with 2+ open trains and doesn't count a train that carries the `Isolation:` line (t/889). It reports only and doesn't block.
   - Security fixes, whatever area they touch, ride `train/security-YYYYMMDD` (t/658, owner Security). They don't get their own PR.
   - `train/devops-YYYYMMDD`: `operations/devops`, `.github`, CI and gate scripts. Owner: DevOps Lead.
   - `train/server-YYYYMMDD`: `taxonomy-editor/src/server`. Owner: TaxonomyServer.
   - `train/renderer-YYYYMMDD`: `taxonomy-editor/src/renderer` and the web build. Owner: Rosetta Stone.
+    - `taxonomy-editor/src/main` (Electron main) also rides `train/renderer`, owner Rosetta Stone (TL ruling, t/735). It has no train of its own.
   - `train/debate-YYYYMMDD`: `lib/debate` and `lib/ai-client`. Owner: Debate Engine.
   - `docs/weekly-YYYY-WW`: docs, AGENTS.md and guidance (the weekly docs train). Owners: Documentation and AI Rosetta Stone.
   - Other areas use the nearest train. When it's unclear, ask the TL.

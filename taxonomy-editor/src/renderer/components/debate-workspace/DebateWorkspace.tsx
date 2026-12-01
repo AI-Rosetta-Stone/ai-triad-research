@@ -987,6 +987,8 @@ function useDebateWorkspaceEffects({
   // Phase 8: Auto-compress context when transcript grows large
   useEffect(() => {
     if (!activeDebate || debateGenerating) return;
+    // t/917: a community debate is read-only and its projection has no context_summaries; never compress it.
+    if (communityReadOnly) return;
     // t/3917: while an automatic run owns this debate (in this window or another), the run
     // compresses between rounds itself (clarificationSlice compressIfDue). Under Option A
     // the owner may not even mount this workspace. A viewer compressing would waste an AI
@@ -997,7 +999,7 @@ function useDebateWorkspaceEffects({
       compressionCooldownRef.current = Date.now() + 60_000;
       void compressOldTranscript();
     }
-  }, [activeDebate?.transcript.length, debateGenerating]);
+  }, [activeDebate?.transcript.length, debateGenerating, communityReadOnly]);
 
   // Reset trigger flags when debate changes
   useEffect(() => {
@@ -1305,7 +1307,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
 
   return (
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
-    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} />}
+    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} synthesisFirst={!!synthTop} />}
     <div className="debate-workspace">
       {showSetup && <DebateSetupDialog activeDebate={activeDebate} title={setupNaming.title} onClose={() => setShowSetup(false)} />}
 

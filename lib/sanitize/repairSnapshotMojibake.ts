@@ -20,7 +20,8 @@
  * the snapshot as written on disk (source-identity spec 1.1).
  *
  * Reference: scripts/AITriad/Private/Repair-SnapshotMojibake.ps1 (PR #3671, t/4394).
- * Conformance: mirrors the 12 gate cases in tests/Repair-SnapshotMojibake.Tests.ps1.
+ * Conformance: mirrors the gate cases in tests/Repair-SnapshotMojibake.Tests.ps1 and the shared
+ * tests/fixtures/repair-snapshot-mojibake-cases.json (t/864 adds the mixed-body arm).
  */
 
 import { getGlobalRecorder } from '../flight-recorder/index.js';
@@ -170,13 +171,23 @@ export function repairSnapshotMojibake(text: string): SnapshotRepairResult {
   // 1. Split at the first '\n---\n' rule: the wrapper is clean UTF-8, never touched.
   const { head, body } = splitAtFirstRule(text);
 
-  // 2. Only a body with non-ASCII that is wholly CP437-encodable can be this mojibake.
-  if (!/[^\x00-\x7F]/.test(body)) return { text, variant: 'none' };
+  const r = repairBody(body);
+  if (r.variant === 'none') return { text, variant: 'none' };
+  return repaired(head + r.text, r.variant);
+}
+
+/** The repair of a body alone (no wrapper, no recording). `text` is the body when `variant` is 'none'. */
+function repairBody(body: string): SnapshotRepairResult {
+  const none: SnapshotRepairResult = { text: body, variant: 'none' };
+
+  // 2. Only a body with non-ASCII can be this mojibake.
+  if (!/[^\x00-\x7F]/.test(body)) return none;
 
   const bytes = new Uint8Array(body.length);
   for (let i = 0; i < body.length; i++) {
     const b = charCodeToCp437(body.charCodeAt(i));
-    if (b < 0) return { text, variant: 'none' };
+    // t/864: a body that also holds a character cp437 cannot encode is judged and inverted by stretch.
+    if (b < 0) return repairMixedBody(body) ?? none;
     bytes[i] = b;
   }
 
@@ -184,18 +195,14 @@ export function repairSnapshotMojibake(text: string): SnapshotRepairResult {
   //    as CP1252, which would be wrong.
   try {
     const asUtf8 = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    if (asUtf8 !== body) return repaired(head + asUtf8, 'utf8-as-cp437');
+    if (asUtf8 !== body) return { text: asUtf8, variant: 'utf8-as-cp437' };
   } catch { /* not valid strict UTF-8 — fall through */ }
 
   // 3b. Lenient UTF-8: only when there are ≥3 ΓÇ (U+0393 U+00C7) signatures.
   //     Handles corpus docs where one broken byte made the strict arm reject the whole body.
-  let bLeadCount = 0;
-  let scanPos = 0;
-  while ((scanPos = body.indexOf(B_LEAD, scanPos)) !== -1) { bLeadCount++; scanPos += B_LEAD.length; }
-
-  if (bLeadCount >= 3) {
+  if (countOccurrences(body, B_LEAD) >= 3) {
     const lenient = lenientUtf8Decode(bytes, body);
-    if (lenient !== body) return repaired(head + lenient, 'utf8-as-cp437');
+    if (lenient !== body) return { text: lenient, variant: 'utf8-as-cp437' };
   }
 
   // 4. CP1252: decode the CP437 bytes as CP1252. Gate: smart punctuation must increase,
@@ -203,7 +210,7 @@ export function repairSnapshotMojibake(text: string): SnapshotRepairResult {
   const cp1252Parts: string[] = [];
   for (const b of bytes) {
     const cp = cp1252ByteToCodePoint(b);
-    if (cp === null) return { text, variant: 'none' };
+    if (cp === null) return none;
     cp1252Parts.push(String.fromCodePoint(cp));
   }
   const asCp1252 = cp1252Parts.join('');
@@ -211,10 +218,97 @@ export function repairSnapshotMojibake(text: string): SnapshotRepairResult {
   const smartGain = countSmartChars(asCp1252) > countSmartChars(body);
   const hasVariantAChar = [...body].some(c => VARIANT_A_CHARS.has(c.codePointAt(0) ?? -1));
   if (smartGain && hasVariantAChar && isTypographic(asCp1252)) {
-    return repaired(head + asCp1252, 'cp1252-as-cp437');
+    return { text: asCp1252, variant: 'cp1252-as-cp437' };
   }
 
-  return { text, variant: 'none' };
+  return none;
+}
+
+function countOccurrences(s: string, needle: string): number {
+  let n = 0;
+  let pos = 0;
+  while ((pos = s.indexOf(needle, pos)) !== -1) { n++; pos += needle.length; }
+  return n;
+}
+
+// ── t/864: a body that also holds characters cp437 cannot encode ──────────
+
+// cp437 bytes E0 to FB also draw Greek letters and maths signs, which a document can hold for real. In the cp1252 arm
+// (CL's ruling on t/864, p/70#210): the infinity, identical-to and almost-equal signs always stay; the bytes in
+// BESIDE_LETTERS (and the black square, FE) are inverted only with an ASCII letter on both sides in the stretch,
+// since that is the damaged form of an accented letter inside a word, and stay otherwise. Mirrors the PowerShell lists.
+const CP1252_ARM_ALWAYS_KEEP: ReadonlySet<number> = new Set([0xEC, 0xF0, 0xF7]);
+const CP1252_ARM_BESIDE_LETTERS: ReadonlySet<number> = new Set([
+  0xE0, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xEA, 0xEB, 0xEE, 0xEF, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF8, 0xFB, 0xFE,
+]);
+// cp1252 leaves these bytes undefined; cp437 draws them as ü ì Å É ¥. A stretch keeps the character.
+const CP1252_UNDEFINED_BYTES: ReadonlySet<number> = new Set([0x81, 0x8D, 0x8F, 0x90, 0x9D]);
+
+const isAsciiLetter = (ch: string | undefined): boolean => ch !== undefined && /^[A-Za-z]$/.test(ch);
+const isLowerAsciiLetter = (ch: string | undefined): boolean => ch !== undefined && /^[a-z]$/.test(ch);
+
+// Byte 9A, a capital Ü in cp437, is the damaged form of š (Matoušek, Joško, Nebojša). CL p/70#213: inverted only with
+// a LOWERCASE ASCII letter on both sides in the stretch; TUV, TUSIAD (capitals) and a word-initial Ümit are real.
+const CP437_U_UMLAUT = 0x00DC;
+
+/** Inverts one cp437-encodable stretch with a variant that is already decided. */
+function invertCp437Run(run: string, variant: Exclude<MojibakedVariant, 'none'>): string {
+  const bytes = new Uint8Array(run.length);
+  for (let i = 0; i < run.length; i++) bytes[i] = charCodeToCp437(run.charCodeAt(i));
+  if (variant === 'utf8-as-cp437') return lenientUtf8Decode(bytes, run);
+  const out: string[] = [];
+  for (let i = 0; i < run.length; i++) {
+    const b = bytes[i];
+    const ch = run[i];
+    const keep =
+      b < 0x80 ||
+      CP1252_ARM_ALWAYS_KEEP.has(b) ||
+      (run.charCodeAt(i) === CP437_U_UMLAUT && !(isLowerAsciiLetter(run[i - 1]) && isLowerAsciiLetter(run[i + 1]))) ||
+      (CP1252_ARM_BESIDE_LETTERS.has(b) && !(isAsciiLetter(run[i - 1]) && isAsciiLetter(run[i + 1]))) ||
+      CP1252_UNDEFINED_BYTES.has(b);
+    const cp = keep ? null : cp1252ByteToCodePoint(b);
+    out.push(cp === null ? ch : String.fromCodePoint(cp));
+  }
+  return out.join('');
+}
+
+/**
+ * The repair for a body that holds characters cp437 cannot encode as well as the damage. The body is split into
+ * maximal stretches of cp437-encodable code units and the other code units. The variant is decided on the
+ * stretches joined together, by the same gate as a clean body, and only on a clear signature: three or more
+ * in-word damaged apostrophes (letter, U+00C6, letter), three or more U+0393 U+00C7 pairs, or three or more
+ * space U+00F9 space (a damaged em dash; threshold stipulated, CL p/70#210). Each encodable
+ * stretch is then inverted by itself; the other characters are copied unchanged. Returns null when nothing is
+ * to be repaired. Mirrors Repair-SnapshotMojibakeMixed in the PowerShell counterpart (t/864).
+ */
+function repairMixedBody(body: string): SnapshotRepairResult | null {
+  const runs: { enc: boolean; text: string }[] = [];
+  let cur = '';
+  let inEnc = true;
+  for (let i = 0; i < body.length; i++) {
+    const isEnc = charCodeToCp437(body.charCodeAt(i)) >= 0;
+    if (isEnc !== inEnc) {
+      if (cur.length > 0) runs.push({ enc: inEnc, text: cur });
+      cur = '';
+      inEnc = isEnc;
+    }
+    cur += body[i];
+  }
+  if (cur.length > 0) runs.push({ enc: inEnc, text: cur });
+
+  const projection = runs.filter(r => r.enc).map(r => r.text).join('');
+  const apostrophes = (projection.match(/[A-Za-z]\u00C6[A-Za-z]/g) ?? []).length;
+  // A damaged em dash (space, U+00F9, space) is a third signature: a real u-grave is attached to a word.
+  const emDashes = countOccurrences(projection, ' ù ');
+  if (apostrophes < 3 && countOccurrences(projection, B_LEAD) < 3 && emDashes < 3) return null;
+
+  const probe = repairBody(projection);
+  if (probe.variant === 'none') return null;
+  const variant = probe.variant;
+  return {
+    text: runs.map(r => (r.enc ? invertCp437Run(r.text, variant) : r.text)).join(''),
+    variant,
+  };
 }
 
 function countSmartChars(s: string): number {

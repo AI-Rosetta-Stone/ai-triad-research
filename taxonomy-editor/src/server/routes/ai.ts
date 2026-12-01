@@ -16,7 +16,7 @@
 import http from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, getClientIp, withEndpointTimeout } from '../httpKit.js';
+import { json, error, param, limiterKeyIp, withEndpointTimeout } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { callerTierIdentity, missingApiKeyError, expiredAuthCookies } from '../security/accessControl.js';
 import { getCurrentUser, getCurrentUserId, getStorageUserId } from '../security/userContext.js';
@@ -26,7 +26,10 @@ import { log, getRequestContext, getRequestId } from '../logger.js';
 import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 import { hasApiKey, getPaidGeminiFallbackKey, getStoredUserKeysBeforeFreePool, type AIBackend } from '../config.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
+import { getConfig } from '../runtimeConfig.js';
 import * as rateLimiter from '../security/rateLimiter.js';
+import { isAdmin } from '../community/community.js';
+import { freshLoginLocation } from './freshLoginReturn.js';
 import { reserveDailyTokens, refuseDailyReserve, settleDailyTokens, assumedOutputCapTokens, estimateUsage, getDailyTokenBudget, reservePaidFallback, estimateCallTokens } from './dailyTokenGate.js';
 import type { TokenHold } from '../security/dailyTokenBudget.js';
 import * as ai from '../ai/aiBackends.js';
@@ -95,21 +98,47 @@ function enforceGenerateAccess(res: http.ServerResponse, tier: ResolvedTier, bac
   return false;
 }
 
-/** Per-IP (free) / per-user RPM + daily-token limits. 429 + log/record on breach. */
-function enforceAiRateLimits(res: http.ServerResponse, isFree: boolean, limitKey: string, tier: ResolvedTier, backend: AIBackend): boolean {
-  const rpmCheck = isFree
+/** t/915 (TL p/16#551, SO p/252#122): the tier to RATE-LIMIT a generate call with. The 120 per-minute BYOK allowance is
+ *  for a call that runs on the user's own key. A byok caller with no client key and no stored key falls back to the shared
+ *  free pool (byokGeminiFallbackApplies, the same test resolveExplicitAiKey uses later), so that call spends the pool and
+ *  gets `sessions.byokPoolFallbackRpm` (30) instead. Everything but the per-minute figure is unchanged. Exported as a test seam. */
+export async function tierForRateLimit(tier: ResolvedTier, backend: AIBackend, clientKey: string | undefined): Promise<ResolvedTier> {
+  if (clientKey || !proxyTiers.byokGeminiFallbackApplies(tier.level, backend, undefined)) return tier;
+  if ((await getStoredUserKeysBeforeFreePool(backend)).length > 0) return tier;
+  const rpm = Math.min(tier.limits.requestsPerMinute, getConfig().sessions.byokPoolFallbackRpm);
+  return { ...tier, limits: { ...tier.limits, requestsPerMinute: rpm } };
+}
+
+/** t/914: BYOK callers already spend their own key, so their 429 must never suggest 'use your own key'. */
+export const BYOK_RPM_MESSAGE = 'Rate limited by this server (not your provider); retrying shortly.';
+
+/** The RPM 429. The free tier counts per IP (`free:<ip>`); every other tier counts per user (checkRequestRate), so it
+ *  is labelled per_user_rpm (t/914). t/924: logged and recorded so the 429 is diagnosable. */
+function refuseRpm(res: http.ServerResponse, rpm: { limit?: number; current?: number; retryAfterMs?: number }, isFree: boolean, limitKey: string, tier: ResolvedTier, backend: AIBackend): void {
+  const source = isFree ? 'per_ip_rpm' : 'per_user_rpm';
+  log.server.warn({ component: 'rate-limiter', type: 'requests_per_minute', source, limitKey, limit: rpm.limit, current: rpm.current, retryAfterMs: rpm.retryAfterMs, backend }, 'AI request rate-limited (RPM)');
+  getGlobalRecorder()?.record({
+    type: 'ai.error', component: 'rate-limiter', level: 'warn',
+    message: `RPM limit reached (${rpm.current}/${rpm.limit})`,
+    data: { type: 'requests_per_minute', rate_limit_source: source, limitKey, limit: rpm.limit, current: rpm.current, retryAfterMs: rpm.retryAfterMs, backend, tier: tier.level },
+  });
+  res.writeHead(429);
+  res.end(JSON.stringify({
+    error: 'Rate limit exceeded', limitType: 'requests_per_minute', rate_limit_source: source, rate_limit_type: 'api_call',
+    retryAfterMs: rpm.retryAfterMs, limit: rpm.limit, current: rpm.current,
+    ...(tier.level === 'byok' ? { message: BYOK_RPM_MESSAGE } : {}),
+  }));
+}
+
+/** Per-IP (free) / per-user RPM + daily-token limits. 429 + log/record on breach. Admins skip the RPM check. Exported as a test seam (t/914). */
+export function enforceAiRateLimits(res: http.ServerResponse, isFree: boolean, limitKey: string, tier: ResolvedTier, backend: AIBackend): boolean {
+  // t/914 (TL t/914#2): admins are exempt from the RPM limiter (the daily token cap below still applies).
+  const rpmCheck = isAdmin() ? { allowed: true as const } : isFree
     ? rateLimiter.checkRate(limitKey, tier.limits.requestsPerMinute, 60_000)
     : rateLimiter.checkRequestRate(limitKey, tier.limits.requestsPerMinute);
   if (!rpmCheck.allowed) {
-    // t/924: rate-limit rejections were silent server-side — log + record so the
-    // 429 is diagnosable (which limit, pool state, retry timing).
-    log.server.warn({ component: 'rate-limiter', type: 'requests_per_minute', limitKey, limit: rpmCheck.limit, current: rpmCheck.current, retryAfterMs: rpmCheck.retryAfterMs, backend }, 'AI request rate-limited (RPM)');
-    getGlobalRecorder()?.record({
-      type: 'ai.error', component: 'rate-limiter', level: 'warn',
-      message: `RPM limit reached (${rpmCheck.current}/${rpmCheck.limit})`,
-      data: { type: 'requests_per_minute', rate_limit_source: 'per_ip_rpm', limitKey, limit: rpmCheck.limit, current: rpmCheck.current, retryAfterMs: rpmCheck.retryAfterMs, backend, tier: tier.level },
-    });
-    res.writeHead(429); res.end(JSON.stringify({ error: 'Rate limit exceeded', limitType: 'requests_per_minute', rate_limit_source: 'per_ip_rpm', rate_limit_type: 'api_call', retryAfterMs: rpmCheck.retryAfterMs, limit: rpmCheck.limit, current: rpmCheck.current })); return true;
+    refuseRpm(res, rpmCheck, isFree, limitKey, tier, backend);
+    return true;
   }
   const tokenCheck = rateLimiter.checkTokenLimit(limitKey, tier.limits.tokensPerDay);
   if (!tokenCheck.allowed) {
@@ -129,7 +158,7 @@ function enforceAiRateLimits(res: http.ServerResponse, isFree: boolean, limitKey
  *  unconditionally — `getClientIp` has logging side effects (a proxy-without-XFF WARN) that a
  *  platform/BYOK call has no reason to trigger just to compute a value it won't use. */
 function requesterIdFor(req: http.IncomingMessage): string {
-  return callerIdentity().principalName || `ip:${getClientIp(req)}`;
+  return callerIdentity().principalName || `ip:${limiterKeyIp(req)}`;
 }
 
 type AdmitFreePoolCallResult =
@@ -495,7 +524,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/auth/fresh-login/:provider', (req, res) => {
     const provider = param(req, 'provider', '/api/auth/fresh-login/:provider');
     const location = FRESH_LOGIN_PROVIDERS.has(provider)
-      ? `/.auth/login/${provider}?post_login_redirect_uri=/`
+      ? freshLoginLocation(provider, req.url) // t/929: the target is `/` or a rebuilt /community/draft/<id> (Security t/929#2)
       : '/'; // unknown provider → land on the login page rather than an open redirect
     res.writeHead(302, {
       'Set-Cookie': expiredAuthCookies(Object.keys(parseCookies(req))),
@@ -572,7 +601,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
       // Enforce access controls: anon debates, backend allowlist, rate limits.
       // Each guard returns true if access was denied (response already written).
-      if (enforceGenerateAccess(res, tier, backend, debateId, isFree, limitKey)) return;
+      if (enforceGenerateAccess(res, await tierForRateLimit(tier, backend, clientKey), backend, debateId, isFree, limitKey)) return;
       // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
       // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
       if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id))) return;
@@ -785,7 +814,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const { principalName, idp } = callerIdentity();
     const tier = proxyTiers.resolveTier(principalName, idp);
     if (tier.level !== 'free') return { blocked: false };
-    const limitKey = `embed:${getClientIp(req)}`;
+    const limitKey = `embed:${limiterKeyIp(req)}`;
     const rpmCheck = rateLimiter.checkRate(limitKey, proxyTiers.LOCAL_EMBED_RPM_PER_IP, 60_000);
     if (!rpmCheck.allowed) {
       res.writeHead(429); res.end(JSON.stringify({ error: 'Rate limit exceeded', limitType: 'embed_requests_per_minute', rate_limit_source: 'per_ip_rpm', rate_limit_type: 'local_compute', retryAfterMs: rpmCheck.retryAfterMs, limit: rpmCheck.limit, current: rpmCheck.current }));

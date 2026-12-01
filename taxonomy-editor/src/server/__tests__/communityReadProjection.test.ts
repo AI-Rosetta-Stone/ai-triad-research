@@ -1,0 +1,94 @@
+// @vitest-environment node
+
+// t/940 (Security t/940#8): a community item stored before the t/196 allowlist reached prod still holds
+// owner-only fields. loadCommunityItem projects on the way out, so a stored extra is never served.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const files = new Map<string, string>();
+const normalize = (p: string) => p.replace(/\\/g, '/');
+
+vi.mock('../storage/fileIO.js', () => ({
+  getUserContentBackend: () => ({
+    readFile: vi.fn(async (p: string) => files.get(normalize(p)) ?? null),
+    writeFile: vi.fn(async (p: string, content: string) => { files.set(normalize(p), content); }),
+    listDirectory: vi.fn(async (dir: string) => {
+      const prefix = `${normalize(dir)}/`;
+      return [...new Set([...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length)))];
+    }),
+  }),
+  assertSafeId: (id: string, label: string) => {
+    if (!id || id.includes('..') || id.includes('/')) throw new Error(`Unsafe ${label}: ${id}`);
+  },
+}));
+vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
+vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
+
+import { loadCommunityItem, approveSubmission } from '../community/community.js';
+import { log } from '../logger.js';
+
+const OWNER = { diagnostics: { turns: [{ prompt: 'PRIVATE_PROMPT', raw_response: 'PRIVATE_RAW' }] }, debate_model: 'PRIVATE_MODEL', model_api_id: 'PRIVATE_API', origin: { mode: 'cli' }, run_id: 'PRIVATE_RUN', calibration_log: [1] };
+const SYN = { cruxes: [{ question: 'C?' }], taxonomy_proposals: [{ node_id: 'x' }], model: 'PRIVATE_NESTED_MODEL' };
+const put = (kind: string, prefix: string, id: string, body: unknown) => files.set(`/data/community/${kind}/${prefix}${id}.json`, JSON.stringify(body));
+const META = { submitted_by_display: 'Contributor-abcd1234', approved_at: '2026-11-24T00:00:00Z', original_id: 'private-uuid' };
+
+describe('read-time projection of stored community items (t/940)', () => {
+  beforeEach(() => { files.clear(); vi.clearAllMocks(); });
+
+  it('a legacy debate blob with diagnostics and model ids is served without them', async () => {
+    put('debates', 'debate-', 'd1', {
+      id: 'd1', title: 'T', created_at: 'a', updated_at: 'b', topic: { original: 'Q', final: 'Q' }, phase: 'complete', audience: 'x',
+      transcript: [{ id: 'e1', timestamp: 't', type: 'opening', speaker: 'skeptic', content: 'Hi', taxonomy_refs: [], model: 'PRIVATE_ENTRY_MODEL', metadata: { moderator_trace: 'PRIVATE_TRACE', fact_check: { ok: 1 } } }],
+      community_metadata: META, ...OWNER,
+    });
+    const item = await loadCommunityItem('debates', 'd1') as Record<string, unknown>;
+    const text = JSON.stringify(item);
+    expect(text).not.toMatch(/PRIVATE_/);
+    for (const k of ['diagnostics', 'debate_model', 'model_api_id', 'origin', 'run_id', 'calibration_log']) expect(item).not.toHaveProperty(k);
+    expect(item).toMatchObject({ id: 'd1', title: 'T', phase: 'complete' });
+    const entry = (item.transcript as { metadata: Record<string, unknown> }[])[0];
+    expect(entry.metadata).toEqual({ fact_check: { ok: 1 } });
+    expect(item.community_metadata).toMatchObject({ approved_at: '2026-11-24T00:00:00Z' });
+    expect(JSON.stringify(item.community_metadata)).not.toContain('private-uuid'); // t/856 still holds
+    expect(vi.mocked(log.server.info).mock.calls.some(c => String(c[1]).includes('non-allowlisted'))).toBe(true);
+  });
+
+  it('a blob with synthesis keeps the projected synthesis (not the taxonomy keys or nested model)', async () => {
+    put('debates', 'debate-', 'd2', {
+      id: 'd2', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete',
+      transcript: [{ id: 'c1', timestamp: 't', type: 'concluding', speaker: 'system', content: 'x', taxonomy_refs: [], metadata: { synthesis: SYN } }],
+      community_metadata: META,
+    });
+    const item = await loadCommunityItem('debates', 'd2') as { transcript: { metadata: { synthesis: Record<string, unknown> } }[] };
+    expect(item.transcript[0].metadata.synthesis).toEqual({ cruxes: [{ question: 'C?' }] });
+  });
+
+  it('a legacy op-ed loses source_mode, source_url and stray keys; a legacy chat loses its extras', async () => {
+    put('opeds', 'oped-', 'o1', { id: 'o1', topic: 'T', opeds: [{ pov: 'acc', headline: 'h', status: 'complete', body: 'b' }], source_mode: 'PRIVATE_MODE', source_url: 'PRIVATE_URL', source_key_claims_count: 3, title: 'PRIVATE_TITLE', community_metadata: META });
+    put('chats', 'chat-', 'c1', { id: 'c1', title: 'T', mode: 'inform', transcript: [], regenerated_from_version: 'PRIVATE_V', regenerated_at: 'PRIVATE_AT', community_metadata: META });
+    const o = await loadCommunityItem('opeds', 'o1') as Record<string, unknown>;
+    const c = await loadCommunityItem('chats', 'c1') as Record<string, unknown>;
+    expect(JSON.stringify([o, c])).not.toMatch(/PRIVATE_/);
+    expect(o).toMatchObject({ id: 'o1', topic: 'T' });
+    expect(c).toMatchObject({ id: 'c1', title: 'T', mode: 'inform' });
+  });
+
+  it('an item projected at publish is served unchanged (the read projection is idempotent)', async () => {
+    files.set('/data/community/_submissions/sub-s1.json', JSON.stringify({ id: 's1', type: 'debate', status: 'pending', submittedBy: 'alice', data: {
+      id: 'deb-x', title: 'T', created_at: 'a', updated_at: 'b', topic: { original: 'Q', final: 'Q', background: 'PRIVATE_BG' }, phase: 'complete',
+      transcript: [{ id: 'c1', timestamp: 't', type: 'concluding', speaker: 'system', content: 'x', taxonomy_refs: [], metadata: { synthesis: SYN, fact_check: {} } }],
+      argument_network: { nodes: [{ id: 'n1', text: 't', speaker: 's' }], edges: [] }, context_summaries: [{ up_to_entry_id: 'c1', summary: 's', tier: 'medium' }],
+      neutral_evaluations: [{ checkpoint: 'final', cruxes: [{ id: 'k', description: 'd' }] }], ...OWNER } }));
+    const { communityId } = await approveSubmission('s1');
+    const stored = JSON.parse(files.get(`/data/community/debates/debate-${communityId}.json`)!);
+    const served = await loadCommunityItem('debates', communityId) as Record<string, unknown>;
+    const { community_metadata: _a, ...storedRest } = stored; const { community_metadata: _b, ...servedRest } = served;
+    expect(servedRest).toEqual(storedRest);
+  });
+
+  it('a missing item is null; an inquiry is returned as stored', async () => {
+    expect(await loadCommunityItem('debates', 'nope')).toBeNull();
+    files.set('/data/community/inquiries/inquiry-i1.json', JSON.stringify({ id: 'i1', created_at: 'a', request: { question: 'Q' } }));
+    expect(await loadCommunityItem('inquiries', 'i1')).toMatchObject({ id: 'i1', request: { question: 'Q' } });
+  });
+});

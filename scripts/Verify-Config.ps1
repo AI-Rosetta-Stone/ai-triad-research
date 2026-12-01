@@ -89,6 +89,44 @@ $PesterGates = @(
 # gate name -> $true (pass) / $false (fail); preserves declaration order for the summary
 $Results = [ordered]@{}
 
+# t/859 follow-up (Quality p/43#186, #188): when `Import-Module Pester -RequiredVersion <pin>` fails,
+# Verify-Config.ps1 used to say the pin "is not installed" for every cause. The common other cause is a
+# different Pester that is already loaded in this process: Pester ships a .NET assembly, and a second
+# version can't load next to it (assembly conflict). Reinstalling would not help there; a fresh pwsh would.
+# Pure: the caller gathers the facts, so the message is testable without loading any Pester.
+
+function Get-PesterPinImportWarning {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][string]$Pin,
+        # Versions of Pester loaded in this process (Get-Module Pester).
+        [AllowEmptyCollection()][string[]]$LoadedVersions = @(),
+        # Versions of Pester on PSModulePath (Get-Module Pester -ListAvailable).
+        [AllowEmptyCollection()][string[]]$InstalledVersions = @(),
+        [string]$ErrorMessage = ''
+    )
+
+    $detail = if ($ErrorMessage) { " ($ErrorMessage)" } else { '' }
+    $otherLoaded = @($LoadedVersions | Where-Object { $_ -and $_ -ne $Pin })
+    $pinInstalled = @($InstalledVersions | Where-Object { $_ -eq $Pin }).Count -gt 0
+
+    if ($pinInstalled -and $otherLoaded.Count -gt 0) {
+        return ("verify:config: Pester $Pin (the ci.yml pin) is installed but could not load, because Pester " +
+            "$($otherLoaded -join ', ') is already loaded in this process and its assembly conflicts$detail. " +
+            "Running with the loaded Pester, which may report false failures on 6.x (t/859). " +
+            "Fix: run verify:config in a fresh pwsh (npm run verify:config starts one), not in a session that has already imported Pester.")
+    }
+    if ($pinInstalled) {
+        return ("verify:config: Pester $Pin (the ci.yml pin) is installed but failed to import$detail. " +
+            "Running with the Pester that autoloads, which may report false failures on 6.x (t/859). " +
+            "Fix: read the error above; try Import-Module Pester -RequiredVersion $Pin in a fresh pwsh.")
+    }
+    return ("verify:config: Pester $Pin (the ci.yml pin) is not installed$detail. " +
+        "Running with the Pester that autoloads, which may report false failures on 6.x (t/859). " +
+        "Fix: Install-Module Pester -RequiredVersion $Pin -Scope CurrentUser")
+}
+
 function Write-Section {
     param([string]$Text)
     Write-Host ''
@@ -127,6 +165,21 @@ if ($foundPester.Count -gt 0) {
     # with no ambient strict mode, so it is green; matching that is correct behaviour, not
     # a workaround. The `& { ... }` child scope confines `-Off` to this one invocation —
     # the rest of the script keeps strict mode. Config-object invocation also mirrors ci.yml.
+    # t/859: load the Pester that CI pins, not whichever autoloads. Pester 6.2.0 reports every test Failed with
+    # no error, which turns this gate red on any machine that has 6.x installed. The pin is read from ci.yml by
+    # the same function the pre-push lint uses, so there is no second literal.
+    . (Join-Path $RepoRoot 'operations/devops/Invoke-PrePushPsLint.ps1')
+    $pesterPin = Get-CiPesterVersion -RepoRoot $RepoRoot
+    if ($pesterPin) {
+        try { Import-Module Pester -RequiredVersion $pesterPin -Force -ErrorAction Stop }
+        catch {
+            # t/859 follow-up: tell "not installed" apart from "another Pester is already loaded here".
+            Write-Warning (Get-PesterPinImportWarning -Pin $pesterPin -ErrorMessage $_.Exception.Message `
+                -LoadedVersions @(Get-Module Pester | ForEach-Object { $_.Version.ToString() }) `
+                -InstalledVersions @(Get-Module Pester -ListAvailable | ForEach-Object { $_.Version.ToString() }))
+        }
+    }
+    else { Write-Warning "verify:config: could not read PESTER_VERSION from .github/workflows/ci.yml; running with the Pester that autoloads (t/859)" }
     $run = & {
         Set-StrictMode -Off
         $pconf = New-PesterConfiguration

@@ -95,7 +95,27 @@ export function registerCommunityHandlers(): void {
           const body = await res.json().catch(() => ({ error: res.statusText }));
           throw new Error(body.error || `HTTP ${res.status}`);
         }
-        return (await res.json()) as { draftId: string; link: string };
+        const draft = (await res.json()) as { draftId: string; link: string };
+        // t/931 (t/924): the server returns `link` as a relative path (/community/draft/<id>); it
+        // has no configured public origin. Resolve it against the base we posted to. t/934 (t/933):
+        // the link must be present, a string, http(s) and on the same origin as `base`, so a
+        // `//evil.example`, another host or a missing link never reaches a consumer.
+        // t/936 (t/935): trim, so a whitespace-only link is "no link"; reject credentials in the
+        // URL; and confine the resolved path to /community/draft/<id> (URL resolution has already
+        // collapsed `.` and `%2e%2e` segments, so an escape shows up in the pathname).
+        const rawLink = typeof draft?.link === 'string' ? draft.link.trim() : '';
+        if (rawLink === '') {
+          throw new Error('The community server returned no draft link.');
+        }
+        const baseUrl = new URL(`${base}/`);
+        const resolved = new URL(rawLink, baseUrl);
+        if (!/^https?:$/.test(resolved.protocol) || resolved.origin !== baseUrl.origin) {
+          throw new Error('The community server returned a draft link that is not an http(s) URL on its own origin.');
+        }
+        if (resolved.username || resolved.password || !/^\/community\/draft\/[A-Za-z0-9_-]+\/?$/.test(resolved.pathname)) {
+          throw new Error('The community server returned a draft link that is not a /community/draft/<id> page.');
+        }
+        return { ...draft, link: resolved.href };
       } catch (err) {
         // Every failure must surface to the renderer (t/4611) — never swallowed here.
         getGlobalRecorder()?.record({

@@ -41,7 +41,9 @@
 #     break of the source where the next line is an item line (a blank line or a bullet in the break, or
 #     a line that begins with a capital or a digit). One such comma is not a list (t/389#76, #78);
 #   - a URL or a running-header line the model wrote that is not in the passage (t/389#88).
-# A ligature the converter dropped ("e ective") is not restored, so such a quote fails (t/389#63).
+# A ligature the converter dropped ("e ective") is not restored, so such a quote fails (t/389#63). A ligature an
+# old conversion wrote as '?' ("de?ned") is read back by the shape rule, in the source and in the quote, only
+# where exactly one of fi/fl/ff/ffi/ffl makes a word the snapshot spells in full (t/698; VerbatimLigatureShapeRule).
 #
 # A WHOLE SEGMENT THAT IS NOT STORED (t/389#42 (3), #50, #88 (1)). Segments exist only where the model
 # wrote its own elision mark, so a segment is only ever left out at a mark of the model's. A segment may
@@ -74,6 +76,10 @@
 # stepped over and never stored: reference digits and parenthesised reference lists, footnote symbols,
 # page and footnote numbers, a damaged no-break space. Damage in the model's own quote: marks and the
 # no-break space are stored repaired; letters are stored as the model wrote them (t/389#90).
+#
+# Two modifier letters that a PDF holds for an apostrophe and a closing double quote (U+02BC, U+02EE) are read
+# as those marks, in the source and in the quote, for matching only; what is stored keeps the model's
+# characters (p/70#178). It is one mark for its equal, never a wildcard.
 #
 # $script:VerbatimDiag records why each quote was changed or dropped. It is for audit scripts only; the
 # switches below let an audit count one rule at a time. Nothing in the product reads either.
@@ -164,6 +170,18 @@ $script:VerbatimKeepQuoteWords = $true
 # no-break space are stored repaired; both are counted.
 $script:VerbatimStoreLettersAsWritten = $true
 $script:VerbatimUncheckedPieceFails = $true   # a piece whose spaces and case cannot be checked is not stored (CL p/70#193)
+# Two modifier letters that a PDF's text layer holds where the page prints an apostrophe or a closing double
+# quote: U+02BC and U+02EE (CL p/70#176 (2), #178; the t/652 snapshot repair put 45 of them back). Unicode
+# classes them as letters, so "company" + U+02BC + "s" would not match the model's "company's". For matching
+# only, each is read as the mark it stands for, in the source and in the quote. The stored text keeps the
+# model's characters. Counted as a class of its own in VerbatimDiag.
+$script:VerbatimFoldModifierLetters = $true
+$script:VerbatimModifierLetterFold = @(
+    , @([string][char]0x02BC, "'")
+    , @([string][char]0x02EE, '"')
+)
+$script:VerbatimModifierLetterChars = [char[]]@([char]0x02BC, [char]0x02EE)
+$script:VerbatimModifierLetterDiag = 'modifier letter matched as its mark (U+02BC, U+02EE)'
 $script:VerbatimRejectUncutPiece = $true
 $script:VerbatimSpaceMojibakePattern = ([string][char]0x393 + [char]0xC7) + '[' + (-join [char[]](0xC7, 0xFC, 0xE9, 0xE2, 0xE4, 0xE0, 0xE5, 0xE7, 0xEA, 0xEB, 0xE8, 0xEF, 0xBB)) + ']'
 $script:VerbatimSymbolRef = $true            # a footnote symbol read as a letter, glued to a word's end ("Mishra" + the section sign's mojibake)
@@ -190,10 +208,61 @@ $script:VerbatimListMarkerPattern = '^\(?\p{Nd}{1,3}[.)]$'   # "1." or "2)" on a
 $script:VerbatimQuoteMojibake = @(
     @("`u{00C3}`u{00B4}", '"'), @("`u{00C3}`u{00B6}", '"'), @("`u{00C3}`u{0086}", "'"), @("`u{00C3}`u{00A6}", "'")
 )
-$script:VerbatimElisionMaxGap = 1000   # letters between two segments of an elided quote (CL t/389#40, stipulated; to be revisited)
+# t/698 (CL p/70#220, #223; TL p/37#337): the ligature shape rule. An old conversion wrote a ligature it could not
+# encode as '?' ("de?ned"). Between an ASCII letter and a lowercase ASCII letter, a '?' is read as fi, fl, ff, ffi or
+# ffl only when exactly one of the five makes a word that the same snapshot spells in full somewhere else; two or
+# none and it stays a '?'. The fill is the single ligature character (U+FB00..U+FB04), so the matching copy keeps
+# its length and offsets, and the NFKC fold below turns it into its letters, on the source side and in the quote.
+# Pre-registered oracle (t/698#8, CL p/70#223): 0 wrong in 451 fills, no fill on a true '?'.
+$script:VerbatimLigatureShapeRule = $true
+# What a quote whose '?' was filled stores (CL p/70#230): 'letters' stores the fill's letters (a filled '?' is a
+# damaged mark, stored repaired); 'as-written' keeps the model's '?', for audit scripts.
+$script:VerbatimLigatureShapeStore = 'letters'
+$script:VerbatimLigatureFillDiag = "ligature '?' filled by the shape rule"   # one VerbatimDiag entry per fill: "<class>: <side> <word> (<fill>)"
+$script:VerbatimLigatureShapeCandidates = [ordered]@{ 'fi' = [char]0xFB01; 'fl' = [char]0xFB02; 'ff' = [char]0xFB00; 'ffi' = [char]0xFB03; 'ffl' = [char]0xFB04 }
+$script:VerbatimLigatureShapePattern = '(?<=[A-Za-z])\?(?=[a-z])'
+$script:VerbatimElisionMaxGap = 1000  # letters between two segments of an elided quote (CL t/389#40, stipulated; to be revisited)
 $script:VerbatimWordTail = 2           # source letters past a quote word's end that a stored piece may take (a plural)
 $script:VerbatimElisionPattern = '\[\s*(?:\.{3,}|\u2026)\s*\]|\(\s*(?:\.{3,}|\u2026)\s*\)|(?:\.[ \u00A0]){2,}\.|\.{3,}|\u2026'
 $script:VerbatimUrlPattern = '(?i)\b(?:https?://|www\.)[^\s<>"\)\]]+'
+
+function Get-VerbatimLigatureVocabulary {
+    # The words a snapshot spells in full, lowercased: ASCII letter runs, with a kept ligature character, or the
+    # code-page-437 mojibake of one, read as its letters. A word with a '?' in it never counts, so a damaged
+    # "de?ned" cannot vouch for itself.
+    param([AllowNull()][AllowEmptyString()][string]$Text)
+    $Set = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    if ([string]::IsNullOrEmpty($Text)) { return , $Set }
+    $T = $Text
+    foreach ($P in $script:VerbatimLigatureMojibake) { $T = $T.Replace($P[0], $P[1]) }
+    foreach ($K in $script:VerbatimLigatureShapeCandidates.Keys) { $T = $T.Replace([string]$script:VerbatimLigatureShapeCandidates[$K], $K) }
+    foreach ($M in [regex]::Matches($T, '[A-Za-z]+')) { [void]$Set.Add($M.Value.ToLowerInvariant()) }
+    return , $Set
+}
+
+function Get-VerbatimLigatureFill {
+    # The ligature shape rule (t/698; see VerbatimLigatureShapeRule). Returns { Text; Fills; Words }: Text has the
+    # same length as the input, with each '?' the rule decides replaced by its single ligature character.
+    param([AllowNull()][AllowEmptyString()][string]$Text, [System.Collections.Generic.HashSet[string]]$Vocabulary)
+    $None = [pscustomobject]@{ Text = $Text; Fills = 0; Words = @(); FillOf = @() }
+    if ([string]::IsNullOrEmpty($Text) -or $null -eq $Vocabulary -or $Vocabulary.Count -eq 0 -or $Text.IndexOf('?') -lt 0) { return $None }
+    $Chars = $Text.ToCharArray()
+    $Words = [System.Collections.Generic.List[string]]::new()
+    $FillOf = [System.Collections.Generic.List[string]]::new()
+    foreach ($M in [regex]::Matches($Text, $script:VerbatimLigatureShapePattern)) {
+        $I = $M.Index
+        $A = $I; while ($A -gt 0 -and $Text[$A - 1] -match '[A-Za-z]') { $A-- }
+        $Z = $I + 1; while ($Z -lt $Text.Length -and $Text[$Z] -match '[A-Za-z]') { $Z++ }
+        $Left = $Text.Substring($A, $I - $A); $Right = $Text.Substring($I + 1, $Z - $I - 1)
+        $Hits = @($script:VerbatimLigatureShapeCandidates.Keys | Where-Object { $Vocabulary.Contains(($Left + $_ + $Right).ToLowerInvariant()) })
+        if ($Hits.Count -ne 1) { continue }
+        $Chars[$I] = $script:VerbatimLigatureShapeCandidates[$Hits[0]]
+        $Words.Add($Left + $Hits[0] + $Right)
+        $FillOf.Add($Hits[0])
+    }
+    if ($Words.Count -eq 0) { return $None }
+    [pscustomobject]@{ Text = [string]::new($Chars); Fills = $Words.Count; Words = $Words.ToArray(); FillOf = $FillOf.ToArray() }
+}
 
 function Get-VerbatimSource {
     # Everything matching needs from one snapshot, built once per document:
@@ -211,10 +280,26 @@ function Get-VerbatimSource {
         $W = $W.Replace($From, $To + (' ' * ($From.Length - $To.Length)))
     }
     foreach ($P in $script:EvidenceMojibakeSingles) { $W = $W.Replace($P[0], $P[1]) }
+    # A modifier letter that stands for an apostrophe or a quote mark is that mark in the matching copy (one
+    # character for one, so offsets hold).
+    if ($script:VerbatimFoldModifierLetters) { foreach ($P in $script:VerbatimModifierLetterFold) { $W = $W.Replace($P[0], $P[1]) } }
     # Ligatures whose UTF-8 bytes were read as code page 437 ("signi" + U+2229 U+00BC U+00FC + "cant" for
     # "significant"; t/389#45, H06). Without this the word does not match the model's quote, and the stored
     # piece starts after it. Same length, like the repairs above; only the matching copy changes.
     foreach ($P in $script:VerbatimLigatureMojibake) { $W = $W.Replace($P[0], $P[1].PadRight(3)) }
+    # t/698: a ligature the old conversion wrote as '?', read back by the shape rule. Same length (one character
+    # for one), so offsets still map to the snapshot; the NFKC fold of each word below gives its letters.
+    $Vocabulary = $null
+    if ($script:VerbatimLigatureShapeRule) {
+        $Vocabulary = Get-VerbatimLigatureVocabulary -Text $Text
+        $Fill = Get-VerbatimLigatureFill -Text $W -Vocabulary $Vocabulary
+        if ($Fill.Fills -gt 0) {
+            $W = $Fill.Text
+            $Shown = (@($Fill.Words | Select-Object -Unique -First 10) -join ', ')
+            Write-Warning "VerbatimGrounding: read $($Fill.Fills) '?' in the snapshot as a lost ligature (t/698 shape rule): $Shown"
+            Add-VerbatimLigatureFillDiag -Side 'source' -Fill $Fill
+        }
+    }
     if ($script:VerbatimFoldSpaceMojibake) { $W = [regex]::Replace($W, $script:VerbatimSpaceMojibakePattern, '   ') }
     # Same-length blanking of what is not text (t/389#20): HTML tags, and two mojibake forms of a
     # no-break space and an ellipsis that read as letters ("N.<a-acute>Li", "Ma, <a-grave> D. Hendrycks").
@@ -354,9 +439,11 @@ function Get-VerbatimSource {
         WordOffset = $WordOffset
         WordMap    = $WordMap         # word index -> offsets within the word, for the words NFKC changed
         Footers    = $Footers
+        HasModifierLetters = ($Text.IndexOfAny($script:VerbatimModifierLetterChars) -ge 0)
         BlankedAt  = $BlankedAt.ToArray()
         LineCounts = $Counts          # trimmed line (up to VerbatimFooterMaxChars) -> how often it occurs
         Work       = $Work            # Text with mojibake repaired and page furniture blanked, offset for offset
+        Vocabulary = $Vocabulary      # words the snapshot spells in full (t/698 shape rule); $null when the rule is off
     }
 }
 
@@ -593,10 +680,15 @@ function ConvertTo-VerbatimStoreLetterIndex {
     param([string]$Store, [int]$Index, [switch]$End)
     $Shift = 0
     $Pattern = ($script:VerbatimLigatureMojibake | ForEach-Object { [regex]::Escape($_[0]) }) -join '|'
+    # A modifier letter (U+02BC, U+02EE) is a letter in the stored copy and a mark, which has no letter, in the
+    # folded copy: one letter more per such character (t/695). Its alternative comes last, so a ligature
+    # damage that holds one is still read as that damage.
+    if ($script:VerbatimFoldModifierLetters) { $Pattern += '|[' + (-join $script:VerbatimModifierLetterChars) + ']' }
     foreach ($M in [regex]::Matches($Store, $Pattern)) {
         $StorePos = ((ConvertTo-EvidenceKey -Quote $Store.Substring(0, $M.Index)) -replace ' ', '').Length
         $StoreLen = ((ConvertTo-EvidenceKey -Quote $M.Value) -replace ' ', '').Length
-        $CleanLen = @($script:VerbatimLigatureMojibake | Where-Object { $_[0] -ceq $M.Value })[0][1].Length
+        $Damage = @($script:VerbatimLigatureMojibake | Where-Object { $_[0] -ceq $M.Value })
+        $CleanLen = if ($Damage.Count -gt 0) { $Damage[0][1].Length } else { 0 }
         $CleanPos = $StorePos + $Shift
         if ($Index -le $CleanPos) { break }
         if ($Index -ge $CleanPos + $CleanLen) { $Shift += $CleanLen - $StoreLen; continue }
@@ -1050,6 +1142,11 @@ function Remove-VerbatimQuoteNoise {
     # snapshot's "o-diaeresis" for a closing quote arrives as "A-tilde, pilcrow" (t/389#50, i406). They are
     # quote marks, not letters of a word.
     foreach ($P in $script:VerbatimQuoteMojibake) { $Q = $Q.Replace($P[0], $P[1]) }
+    # A modifier letter for an apostrophe or a quote mark is that mark, in the matching copy only. The copy
+    # made for storing (-KeepLigatureDamage) keeps the model's character (CL p/70#178).
+    if ($script:VerbatimFoldModifierLetters -and -not $KeepLigatureDamage) {
+        foreach ($P in $script:VerbatimModifierLetterFold) { $Q = $Q.Replace($P[0], $P[1]) }
+    }
     if ($script:VerbatimFoldMoreMojibake) {
         # The quote is folded like the source (CL t/389#61 (3)): the further forms of the same marks, the
         # ligatures, and the no-break space that reads as a-acute.
@@ -1755,6 +1852,28 @@ function Test-VerbatimElisionGap {
     $true
 }
 
+function Add-VerbatimModifierLetterDiag {
+    # Records, for audits, that a kept quote was matched with a modifier letter read as its mark: the quote
+    # has one, or the source passage a stored text stands in has one (CL p/70#178: a class of its own).
+    # The source passage is looked up only in a snapshot that has such a letter at all.
+    param([object]$Source, [string]$Quote, [string[]]$Texts)
+    if (-not $script:VerbatimFoldModifierLetters) { return }
+    # Audit only: a failure here must never change the decision it records, which would drop a good quote
+    # through the per-quote catch (Quality, t/695#2).
+    try {
+        $Found = $Quote.IndexOfAny($script:VerbatimModifierLetterChars) -ge 0
+        if (-not $Found -and $Source.PSObject.Properties['HasModifierLetters'] -and $Source.HasModifierLetters) {
+            foreach ($T in $Texts) {
+                if ([string]::IsNullOrWhiteSpace($T)) { continue }
+                $At = Find-VerbatimSnap -Source $Source -Quote (Remove-VerbatimQuoteNoise -Source $Source -Quote $T)
+                if ($At -and $Source.Text.Substring($At.Start, $At.End - $At.Start).IndexOfAny($script:VerbatimModifierLetterChars) -ge 0) { $Found = $true; break }
+            }
+        }
+        if ($Found -and -not $script:VerbatimDiag.Contains($script:VerbatimModifierLetterDiag)) { $script:VerbatimDiag.Add($script:VerbatimModifierLetterDiag) }
+    }
+    catch { Write-Warning "Finalize-Summary: the modifier-letter audit note could not be written ($($_.Exception.Message)); the decision is unchanged (t/695)" }
+}
+
 function Test-VerbatimRunInSource {
     # Does the source have a run of VerbatimMinRun letters of the segment, anywhere in the snapshot? This is
     # the header's test for "the source does not have it" (t/389#103, #110). It reads the same letters the
@@ -1772,6 +1891,54 @@ function Test-VerbatimRunInSource {
 }
 
 function Resolve-VerbatimQuote {
+    # Decides one quote: the t/698 ligature shape rule on the quote, then Resolve-VerbatimQuoteCore.
+    # The quote's '?' is read with the snapshot's own words, so "de?ned" matches a snapshot that says "defined"
+    # (or the same '?', read the same way). A filled '?' is damage the model copied, a mark, not a letter it chose,
+    # so it is stored repaired (CL p/70#230, under t/389#90's marks rule): under VerbatimLigatureShapeStore
+    # 'letters' the stored text has the fill's letters (fi, fl, ff, ffi, ffl), as t/652 wrote the snapshots; a '?'
+    # the gate did not fill stays as written. 'as-written' keeps the model's '?' (for audits). Either needs the
+    # quote to have held no ligature character of its own; when it did, a fill and a kept character cannot be told
+    # apart in the stored text, so the fill is stored as the ligature character and a WARN says so. That is the one
+    # known exception to "stored as plain letters" (CL p/70#232). A word-final mark ("plaintiff") is not filled by
+    # design; that recall loss is tracked on t/698.
+    param([object]$Source, [string]$Quote)
+    $Fill = $null
+    if ($script:VerbatimLigatureShapeRule -and $null -ne $Source -and $Source.PSObject.Properties['Vocabulary'] -and $null -ne $Source.Vocabulary) {
+        $Fill = Get-VerbatimLigatureFill -Text $Quote -Vocabulary $Source.Vocabulary
+    }
+    if ($null -eq $Fill -or $Fill.Fills -eq 0) { return Resolve-VerbatimQuoteCore -Source $Source -Quote $Quote }
+    Write-Warning "VerbatimGrounding: read $($Fill.Fills) '?' in a quote as a lost ligature (t/698 shape rule): $(@($Fill.Words) -join ', ')"
+    Add-VerbatimLigatureFillDiag -Side 'quote' -Fill $Fill
+    $R = Resolve-VerbatimQuoteCore -Source $Source -Quote $Fill.Text
+    if (@($R.Texts).Count -gt 0) {
+        $LigChars = [char[]]@($script:VerbatimLigatureShapeCandidates.Values)
+        if ($Quote.IndexOfAny($LigChars) -ge 0) {
+            Write-Warning "VerbatimGrounding: a quote with a '?' read as a ligature also holds a ligature character of its own; the fill is stored as the ligature character (t/698)."
+        } else {
+            $To = @{}
+            foreach ($K in $script:VerbatimLigatureShapeCandidates.Keys) {
+                $To[[string]$script:VerbatimLigatureShapeCandidates[$K]] = if ($script:VerbatimLigatureShapeStore -eq 'as-written') { '?' } else { $K }
+            }
+            $R.Texts = @(foreach ($T in $R.Texts) { $S = $T; foreach ($C in $To.Keys) { $S = $S.Replace($C, $To[$C]) }; $S })
+        }
+        # The stored text now differs from what the model returned, which is a snap, as a repaired mark is.
+        if ($R.Decision -eq 'exact' -and (@($R.Texts) -join "`n") -cne $Quote) {
+            $R.Decision = 'snapped'
+            $R.SegmentDecisions = @($R.SegmentDecisions | ForEach-Object { if ($_ -eq 'exact') { 'snapped' } else { $_ } })
+        }
+    }
+    return $R
+}
+
+function Add-VerbatimLigatureFillDiag {
+    # One VerbatimDiag entry per fill (CL p/70#230), so an audit can count fills per document from the diag alone.
+    param([string]$Side, [object]$Fill)
+    for ($I = 0; $I -lt @($Fill.Words).Count; $I++) {
+        $script:VerbatimDiag.Add("$($script:VerbatimLigatureFillDiag): $Side $($Fill.Words[$I]) ($($Fill.FillOf[$I]))")
+    }
+}
+
+function Resolve-VerbatimQuoteCore {
     # Decides one quote. Returns { Decision; Texts; Coverage; Segments; KeptSegments; SegmentDecisions }.
     #   Texts     what to store, in order: one string per kept segment, or several for a segment kept as
     #             source pieces. No elision mark is stored: a mark the model added is not source text, so
@@ -1789,6 +1956,7 @@ function Resolve-VerbatimQuote {
     if ($Parts.Count -eq 1 -and $Parts[0] -ceq $Quote.Trim()) {
         $R = Resolve-VerbatimSegment -Source $Source -Segment $Quote
         if ($R.Decision -eq 'dropped') { $Dropped.Coverage = $R.Coverage; return $Dropped }
+        Add-VerbatimModifierLetterDiag -Source $Source -Quote $Quote -Texts @($R.Texts)
         return [pscustomobject]@{ Decision = $R.Decision; Texts = @($R.Texts); Coverage = $R.Coverage; Segments = 1; KeptSegments = 1
             SegmentDecisions = @($R.Texts | ForEach-Object { $R.Decision }) }
     }
@@ -1880,6 +2048,7 @@ function Resolve-VerbatimQuote {
     # Any segment found across a layout makes the quote interleaved (t/389#15, S29). Otherwise the stored
     # text changed, which is a snap.
     $Decision = if ($Interleaved -gt 0) { 'interleaved' } else { 'snapped' }
+    Add-VerbatimModifierLetterDiag -Source $Source -Quote $Quote -Texts @($Kept | ForEach-Object { $_.Texts })
     [pscustomobject]@{
         Decision = $Decision; Texts = @($Kept | ForEach-Object { $_.Texts })
         Coverage = $MinCoverage; Segments = $Parts.Count; KeptSegments = $Kept.Count

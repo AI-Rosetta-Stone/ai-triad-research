@@ -22,11 +22,13 @@ import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getStateRoot, getProjectRoot, STORAGE_MODE, isEmbeddingWorkerOffloadEnabled } from '../config.js';
 import { writeDump, isValidDumpId, readMergedDump } from '../flightRecorderDumps.js';
+import { refuseDumpUpload, isForeignDump, currentDumpOwner } from './frDumpAccess.js';
 import { escapeForInlineScript } from '../flightRecorderViewer.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { requireFlightRecorderAccess, resolveDumpFile } from './flightRecorderAccess.js';
 import { clientSafeMessage } from '../security/accessControl.js';
-import { getSessionBranchName } from '../security/userContext.js';
+import { getSessionBranchName, isAnonymousRequest } from '../security/userContext.js';
+import { serverOmissionReasonFor, frCallerContext } from '../frCallerContext.js';
 import { filterSessionEvents } from './sessionScopedDump.js';
 import { getRequestId } from '../logger.js';
 import { log } from '../logger.js';
@@ -120,7 +122,7 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
   });
 
   // ── Flight recorder dump ──
-  post('/api/flight-recorder/dump', async (_req, res, body) => {
+  post('/api/flight-recorder/dump', async (req, res, body) => {
     try {
       const { ndjson, dumpId } = body as { ndjson: string; dumpId?: string };
       if (!ndjson || typeof ndjson !== 'string') { error(res, 'Missing ndjson field', 400); return; }
@@ -129,8 +131,9 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       // the paired-dump dir (joinable to server-{dumpId}.jsonl). Otherwise keep the
       // legacy timestamped behavior.
       if (dumpId !== undefined) {
-        if (!isValidDumpId(dumpId)) { error(res, 'dumpId must be a UUID-safe string', 400); return; }
-        const filePath = await writeDump(getStateRoot(), 'client', dumpId, ndjson); // t/4372 (t/4264): class-A writable state, never getDataRoot()
+        // t/677 item 3: a bad dumpId, an over-cap anonymous upload, or a dumpId another session owns is refused here.
+        if (await refuseDumpUpload(req, res, dumpId, ndjson)) return;
+        const filePath = await writeDump(getStateRoot(), 'client', dumpId, ndjson, currentDumpOwner()); // t/4372 (t/4264): class-A writable state, never getDataRoot()
 
         // t/3049: auto-write paired server FR dump.
         // t/3067: filter ring buffer to requesting session (fail-CLOSED: anon/no-session
@@ -222,9 +225,12 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
     // non-admin authenticated user only ever receives their own events.
     const includeServer = getSessionBranchName() !== undefined || STORAGE_MODE !== 'github-api';
     // t/3081: derive why server is absent so the merged header is never silently missing it.
-    const serverOmissionReason = !includeServer ? 'anonymous-session' : undefined;
+    // t/899: a signed-in caller without a session branch is not 'anonymous-session'.
+    const serverOmissionReason = !includeServer ? serverOmissionReasonFor(isAnonymousRequest()) : undefined;
     try {
-      const merged = await readMergedDump(getStateRoot(), dumpId, { includeServer, serverOmissionReason }); // t/4372: must match the writeDump root above
+      // t/677 item 3: a dump another session uploaded reads exactly like a missing one (no existence oracle).
+      const merged = (await isForeignDump(dumpId)) ? null
+        : await readMergedDump(getStateRoot(), dumpId, { includeServer, serverOmissionReason, requestedBy: frCallerContext() }); // t/899: the downloader, server_source.requested_by // t/4372: must match the writeDump root above
       if (merged === null) {
         // Actionable, copy-pasteable diagnostics (ADR-001 shape) instead of a bare
         // "failed" — relative paths only, no secrets/absolute fs layout.

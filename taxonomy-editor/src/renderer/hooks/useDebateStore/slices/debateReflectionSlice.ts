@@ -102,6 +102,7 @@ import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { seatSouls } from '../shared/seatSouls';
 import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDebaterEdgeContext, getRelevantTaxonomyContext, getAllKnownNodeIds, getAllPolicyIds, findNodeMetaInStore, getTaxonomyContext } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
+import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
@@ -338,7 +339,7 @@ async function runReflectionPostChecks(
     pov: povKey,
     seatTag: activeDebate.seat_tags?.[povKey as SpeakerId]?.pov_tag ?? null,
     nodeTags: (nodeId) => liveNodeTags(povKey, nodeId),
-    generateText: (prompt, m, timeoutMs, temperature) => api.generateText(prompt, m, timeoutMs, temperature),
+    generateText: (prompt, m, timeoutMs, temperature) => debateGenerateText('reflection tag check', prompt, m, timeoutMs, temperature),
     hasCheckKey: () => api.hasApiKey(CUSTODIAN_CHECK_BACKEND),
     debateId: activeDebate.id,
   }, isStillValid);
@@ -580,7 +581,7 @@ async function startReflectionNodeEnrichment(
         pov: povKey,
       });
       const enrichModel = getConfiguredModel();
-      const { text } = await api.generateText(enrichPrompt, enrichModel);
+      const { text } = await debateGenerateText('reflection enrichment', enrichPrompt, enrichModel);
       const enriched = JSON.parse(stripCodeFences(text));
       const currentTaxStore = useTaxonomyStore.getState();
       const currentNode = currentTaxStore[povKey]?.nodes.find(n => n.id === nodeId);
@@ -870,7 +871,7 @@ async function runDolceComplianceRetries(
       set({ debateActivity: `${info.label}: fixing DOLCE compliance (attempt ${attempt}/${MAX_DOLCE_RETRIES})…` });
       try {
         const retryPrompt = dolceComplianceRetryPrompt(edit, violations, attempt);
-        const { text: retryText } = await api.generateText(retryPrompt, model);
+        const { text: retryText } = await debateGenerateText('reflection retry', retryPrompt, model);
         const fixed = parseAIJson<{
           proposed_description?: string;
           proposed_label?: string;
@@ -1320,7 +1321,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
         pov,
       });
       const enrichModel = getConfiguredModel();
-      const { text } = await api.generateText(enrichPrompt, enrichModel);
+      const { text } = await debateGenerateText('reflection enrichment', enrichPrompt, enrichModel);
       const enriched = JSON.parse(stripCodeFences(text));
       const currentNode = useTaxonomyStore.getState()[pov]?.nodes.find(n => n.id === nodeId);
       if (!currentNode) return;

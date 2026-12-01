@@ -532,6 +532,74 @@ export class SharedOverlayStore {
     return this.containerClient.getBlockBlobClient(`${this.blobPrefix}/${userId}/_status`);
   }
 
+  private branchBlobClient(userId: string): BlockBlobClient {
+    // No '.json' suffix, so listEntries and countStagedEntriesByUser never see it as a staged path.
+    return this.containerClient.getBlockBlobClient(`${this.blobPrefix}/${userId}/_branch`);
+  }
+
+  /** t/911: the session branch name decided for this user, or null if none was stored. The value is the branch name
+   *  only. Throws a wrapped error on a store failure (never null for a failure). */
+  async readSessionBranch(userId: string): Promise<string | null> {
+    const client = this.branchBlobClient(userId);
+    try {
+      const resp = await client.download();
+      const chunks: Buffer[] = [];
+      for await (const chunk of resp.readableStreamBody ?? []) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array | string));
+      }
+      const name = Buffer.concat(chunks).toString('utf-8').trim();
+      return name === '' ? null : name;
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'shared-overlay-store', level: 'warn',
+        message: `readSessionBranch failed: ${client.name}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      throw err instanceof ActionableError ? err : wrapOverlayError(err, 'readSessionBranch', client.name);
+    }
+  }
+
+  /** t/911: record the session branch name for this user, once. Create-only (If-None-Match): when another replica
+   *  decided first, nothing is overwritten and the name already stored is returned, so every replica ends up with the
+   *  same name. Returns the name that is now stored. Throws a wrapped error on a store failure. */
+  async writeSessionBranchIfAbsent(userId: string, branchName: string): Promise<string> {
+    const client = this.branchBlobClient(userId);
+    try {
+      await client.upload(branchName, Buffer.byteLength(branchName), { conditions: { ifNoneMatch: '*' } });
+      return branchName;
+    } catch (err) {
+      const lost = err instanceof RestError && (err.statusCode === 409 || err.statusCode === 412);
+      if (lost) {
+        const existing = await this.readSessionBranch(userId);
+        if (existing !== null) return existing;
+      }
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'shared-overlay-store', level: 'warn',
+        message: `writeSessionBranchIfAbsent failed: ${client.name}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      throw err instanceof ActionableError ? err : wrapOverlayError(err, 'writeSessionBranchIfAbsent', client.name);
+    }
+  }
+
+  /** t/911: replace the stored session branch name. Only for a request re-deciding the name because the stored branch is
+   *  gone; unconditional, since replicas re-deciding together write the same deterministic name. Throws a wrapped error
+   *  on a store failure. */
+  async writeSessionBranch(userId: string, branchName: string): Promise<void> {
+    const client = this.branchBlobClient(userId);
+    try {
+      await client.upload(branchName, Buffer.byteLength(branchName));
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'shared-overlay-store', level: 'warn',
+        message: `writeSessionBranch failed: ${client.name}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      throw err instanceof ActionableError ? err : wrapOverlayError(err, 'writeSessionBranch', client.name);
+    }
+  }
+
   /** t/551: write the user's overlay commit status, so any replica can answer the sync-status route. Unconditional
    *  (last writer wins): each write is a whole, current status. Throws a wrapped error on a store failure. */
   async writeCommitStatus(userId: string, status: unknown): Promise<void> {

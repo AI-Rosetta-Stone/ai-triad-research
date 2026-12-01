@@ -70,3 +70,94 @@ export function projectTopic(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => k !== 'background'));
 }
+
+const CONTEXT_SUMMARY_TIERS: ReadonlySet<string> = new Set(['recent', 'medium', 'distant']);
+
+/** Structural projection of context_summaries (t/918, Security ruling t/917#3): exactly
+ *  { up_to_entry_id, summary, tier } per entry. Any other key is dropped, and an entry whose
+ *  up_to_entry_id or summary is not a string is dropped; a tier that is not recent, medium or distant is
+ *  omitted. A summary restates transcript and argument_network text that is already public in the item.
+ *  If the summaries' build ever takes a non-published input (source_content, prompt_config, diagnostics,
+ *  model ids) that ruling lapses and Security re-reviews. */
+export function projectContextSummaries(value: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: Record<string, unknown>[] = [];
+  for (const e of value) {
+    if (!e || typeof e !== 'object') continue;
+    const r = e as Record<string, unknown>;
+    if (typeof r.up_to_entry_id !== 'string' || typeof r.summary !== 'string') continue;
+    const item: Record<string, unknown> = { up_to_entry_id: r.up_to_entry_id, summary: r.summary };
+    if (typeof r.tier === 'string' && CONTEXT_SUMMARY_TIERS.has(r.tier)) item.tier = r.tier;
+    out.push(item);
+  }
+  return out;
+}
+
+/** Entry-level metadata keys that the community renderer reads (StatementCard, ClarificationPanel,
+ *  DebateWorkspace). Anything else in metadata (moderator_trace, injection_manifest, key_assumptions,
+ *  and every engine key with no reader) is owner-only (t/196#25 item 3). `synthesis` is kept through
+ *  projectSynthesis below (t/940, Security ruling t/939#3). */
+const COMMUNITY_TRANSCRIPT_METADATA_KEYS: ReadonlySet<string> = new Set([
+  'policy_refs', 'probing_questions', 'fact_check', 'qbaf_net_delta', 'turn_symbols',
+  'vocabulary_resolutions', 'questions',
+]);
+
+/** Top-level keys of a concluding entry's `metadata.synthesis` that the community reader (buildSynthesisView,
+ *  the brief) reads. Fixed by name. `taxonomy_proposals` and `taxonomy_modifications` have no reader and may
+ *  name nodes not yet public, so they are excluded (Security t/939#3). */
+const COMMUNITY_SYNTHESIS_KEYS: ReadonlySet<string> = new Set([
+  'areas_of_agreement', 'areas_of_disagreement', 'cruxes', 'unresolved_questions', 'unresolved_question_themes',
+  'argument_map', 'preferences', 'policy_implications', 'topic_resolution', 'taxonomy_coverage',
+  'unreadable_lists', 'degraded', 'degraded_phases',
+]);
+/** Keys that are never published at any depth inside the synthesis, whatever the model wrote. */
+const SYNTHESIS_DEEP_DENY: ReadonlySet<string> = new Set([
+  'prompt', 'raw_prompt', 'raw_response', 'model', 'diagnostics', 'source_content', 'source_ref', 'prompt_config', 'moderator_trace', '__proto__', // __proto__ would set the copy's prototype instead of creating a key (SO p/252#134)
+]);
+const SYNTHESIS_MAX_DEPTH = 8;
+export const SYNTHESIS_MAX_BYTES = 256 * 1024;
+
+/** Plain JSON copy: strings, finite numbers, booleans, null, arrays and plain objects only; deny-listed keys
+ *  dropped at every depth; anything deeper than the bound, and any non-JSON value, dropped. */
+function plainJson(v: unknown, depth: number): unknown {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (depth >= SYNTHESIS_MAX_DEPTH) return undefined;
+  if (Array.isArray(v)) return v.map(x => plainJson(x, depth + 1)).filter(x => x !== undefined);
+  if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (SYNTHESIS_DEEP_DENY.has(k)) continue;
+      const c = plainJson(x, depth + 1);
+      if (c !== undefined) out[k] = c;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+/** Structural projection of `metadata.synthesis` (t/940, Security ruling t/939#3): only the fixed key set, as
+ *  plain JSON, deny-listed keys removed at any depth, and the whole object omitted if it exceeds the size cap.
+ *  The synthesis restates material already public in the item (its `content` can be this object as JSON). If its
+ *  build ever takes a non-published input (source_content, prompt_config, diagnostics, model ids), that ruling
+ *  lapses and Security re-reviews. */
+export function projectSynthesis(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (!COMMUNITY_SYNTHESIS_KEYS.has(k)) continue;
+    const c = plainJson(v, 1);
+    if (c !== undefined) out[k] = c;
+  }
+  if (Buffer.byteLength(JSON.stringify(out), 'utf8') > SYNTHESIS_MAX_BYTES) return undefined;
+  return out;
+}
+
+/** An entry's `metadata` narrowed to what a community viewer may see (t/196#25 item 3; t/940). */
+export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!meta) return undefined;
+  const out = Object.fromEntries(Object.entries(meta).filter(([k]) => COMMUNITY_TRANSCRIPT_METADATA_KEYS.has(k)));
+  const synthesis = projectSynthesis(meta.synthesis);
+  if (synthesis !== undefined) out.synthesis = synthesis;
+  return out;
+}

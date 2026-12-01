@@ -12,7 +12,7 @@ vi.mock('./VocabularyPanel', () => ({
 
 import { StatementHowLayout } from './StatementHowLayout';
 import { buildStatementHow, collapseItems } from './statementHow';
-import { pairLabel } from './StatementHowClaims';
+import { pairLabel, PairLabel } from './StatementHowClaims';
 
 const ENTRY = { id: 'e2', type: 'statement', speaker: 'skeptic', content: 'Body text.', metadata: {} } as never;
 
@@ -147,6 +147,17 @@ describe('StatementHowLayout', () => {
     expect(container.querySelector('.claim-map-assumptions')).not.toBeNull();
   });
 
+  it('labels a move target with its camp, as on the claim cards; an id with no camp speaker stays as is (t/845 follow-up)', () => {
+    const e = { ...ENTRY, metadata: { move_types: [
+      { move: 'UNDERCUT', target: 'AN-17' }, { move: 'SPECIFY', target: 'AN-2' }, { move: 'CONCEDE', target: 'D-3' },
+    ] } };
+    const nodes = [...NODES, { ...(node('AN-17', 'e1', 'Opponent claim') as object), speaker: 'safetyist' }];
+    renderHow({ entry: e, nodes });
+    expect(screen.getByText('→ SAF-AN-17')).toBeTruthy();
+    expect(screen.getByText('→ AN-2')).toBeTruthy(); // the fixture node has no speaker
+    expect(screen.getByText('→ D-3')).toBeTruthy();
+  });
+
   it('keeps the empty-state copy when there is no argument network', () => {
     renderHow({ nodes: undefined, edges: undefined });
     expect(screen.getByText('No argument network yet')).toBeTruthy();
@@ -192,8 +203,20 @@ describe('planned moves show their detail (t/469 amendment)', () => {
 
 describe('claim labels and attacker speaker (t/469 amendment)', () => {
   it('labels claims by node id and shows the attacker POV speaker only when it is a POV speaker', () => {
-    expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' })).toBe('AN-34 ATTACKED by Safetyist AN-42');
-    expect(pairLabel('AN-34', { id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('AN-34 SUPPORTED by Skeptic AN-39');
+    expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' })).toBe('AN-34 ATTACKED by Safetyist SAF-AN-42');
+    expect(pairLabel('AN-34', { id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('AN-34 SUPPORTED by Skeptic SKP-AN-39');
     expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks' })).toBe('AN-34 ATTACKED by AN-42');
+  });
+
+  it('renders the attacker camp name in its camp colour; the id and the rest stay neutral (t/845)', () => {
+    const { container } = render(<div><PairLabel claimId="AN-34" item={{ id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' }} /></div>);
+    expect(container.textContent).toBe(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' }));
+    const coloured = container.querySelectorAll('.pov-name');
+    expect(coloured).toHaveLength(1);
+    expect(coloured[0].className).toBe('pov-name pov-saf');
+    expect(coloured[0].textContent).toBe('Safetyist');
+    const plain = render(<div><PairLabel claimId="AN-34" item={{ id: 'AN-42', text: '', kind: 'supports' }} /></div>).container;
+    expect(plain.querySelector('.pov-name')).toBeNull();
+    expect(plain.textContent).toBe('AN-34 SUPPORTED by AN-42');
   });
 });

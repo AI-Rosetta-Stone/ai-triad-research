@@ -38,6 +38,7 @@ env:
 jobs:
   models-drift:
     runs-on: ubuntu-latest
+    environment: ai-batch  # t/908 (t/853): secrets resolve from the main-only 'ai-batch' environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 

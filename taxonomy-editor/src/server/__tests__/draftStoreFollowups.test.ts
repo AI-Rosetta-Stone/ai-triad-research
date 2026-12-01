@@ -5,7 +5,7 @@
 // t/507: follow-ups from TL's review of a0c17e208 (t/185#44): claim-marker sweep, corrupt-record handling,
 // and innerError on the raw rethrows.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
 const files = new Map<string, string>();
@@ -44,7 +44,7 @@ vi.mock('../security/contentSanitizer.js', () => ({
   withSanitizeBudget: (fn: () => any) => fn(),
 }));
 
-import { createDraftStore, DRAFT_TTL_MS } from '../community/draftStore.js';
+import { createDraftStore, startDraftSweeper, DRAFT_TTL_MS } from '../community/draftStore.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import type { InquiryPayload } from '../../../../lib/inquiry/index.js';
@@ -312,6 +312,43 @@ describe('DraftStore follow-ups (t/507)', () => {
       expect(warned('on sight')).toBe(false);
       expect(warned('read as bad_expiry (kept; first sighting')).toBe(true);
     });
+
+  // ── t/930: the sweeper's tick is visible in the logs (Security's gate on t/447#9) ──
+  describe('startDraftSweeper tick logging (t/930)', () => {
+    const infoLines = () => vi.mocked(log.server.info).mock.calls.map(c => String(c[0]));
+    const expired = () => JSON.stringify({ draftId: 'drf_x', expiresAt: new Date(1_000).toISOString() });
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('logs one INFO line with the deleted count on a tick that deletes records', async () => {
+      files.set(normalize('community/_drafts/drf_a.json'), expired());
+      files.set(normalize('community/_drafts/claims/drf_a.json'), expired());
+      const stop = startDraftSweeper(1_000); // the real singleton store over the mock backend
+      await vi.advanceTimersByTimeAsync(1_000);
+      stop();
+      expect(infoLines().filter(l => l.startsWith('Draft sweep tick:'))).toEqual(['Draft sweep tick: deleted=2']);
+      expect(files.size).toBe(0);
+    });
+
+    it('logs deleted=0 on a tick that finds nothing, once per tick, and nothing after stop()', async () => {
+      const stop = startDraftSweeper(1_000);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(infoLines().filter(l => l === 'Draft sweep tick: deleted=0')).toHaveLength(3);
+      stop();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(infoLines().filter(l => l.startsWith('Draft sweep tick:'))).toHaveLength(3);
+    });
+
+    it('logs a WARN, with no full draft id, when the sweep throws, and no INFO tick line', async () => {
+      (mockBackend.listDirectory as any).mockImplementation(async () => { throw new Error("EIO: scandir 'community/_drafts/drf_0123456789abcdef0123456789abcdef.json'"); });
+      const stop = startDraftSweeper(1_000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      stop();
+      expect(warnedWith('Draft sweep tick failed:')).toBe(true);
+      expect(infoLines().some(l => l.startsWith('Draft sweep tick:'))).toBe(false);
+      expect(allLogged()).not.toContain('0123456789abcdef0123456789abcdef');
+    });
+  });
 
   it('item 4: a failed draft read carries the original error as innerError', async () => {
     const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });

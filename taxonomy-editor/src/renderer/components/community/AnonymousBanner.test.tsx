@@ -39,4 +39,16 @@ describe('AnonymousBanner', () => {
     expect(githubLink.getAttribute('href')).toBe('/api/auth/fresh-login/github');
     expect(googleLink.getAttribute('href')).toBe('/api/auth/fresh-login/google');
   });
+
+  // t/844: the two links are one group, a sibling of the message, so at <=767px the CSS can drop the
+  // group to its own row (jsdom applies no media queries; the 390 layout is checked in a browser).
+  it('keeps both sign-in links in one group after the message', () => {
+    mockUseAuthStatus.mockReturnValue({ user: 'anon-123', anonymous: true, idp: 'anonymous' });
+    const { container } = render(<AnonymousBanner />);
+    const group = container.querySelector('.anonymous-banner-actions');
+    expect(group).not.toBeNull();
+    expect(group!.querySelectorAll('a')).toHaveLength(2);
+    const text = container.querySelector('.anonymous-banner-text');
+    expect(text?.nextElementSibling).toBe(group);
+  });
 });

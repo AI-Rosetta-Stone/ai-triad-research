@@ -313,14 +313,14 @@ async function handleRateLimitResponse(res: Response, budgetWarning: string | nu
   if (res.status !== 429) return;
   const data = await res.json().catch(bridgeWarn('Failed to parse rate-limit response body', {})) as Record<string, unknown>;
   if (data.limitType === 'tokens_per_day' && !budgetWarning) onQuotaMilestone(100, (data.resetsAt as string | undefined));
-  const msg = data.limitType === 'tokens_per_day'
+  const msg = typeof data.message === 'string' && data.message ? data.message : data.limitType === 'tokens_per_day' // t/916: the server's own wording first
     ? 'Daily token limit exceeded. Try again tomorrow or use your own API key.'
     : `Rate limit exceeded. Retry in ${Math.ceil((data.retryAfterMs as number || 60000) / 1000)}s.`;
   const err = new ActionableError({
     goal: 'Call AI backend',
     problem: msg,
     location: 'web-bridge.post',
-    nextSteps: ['Wait for the rate limit to reset', 'Use your own API key to avoid shared limits'],
+    nextSteps: data.rate_limit_source === 'per_user_rpm' ? ['Wait for the rate limit to reset'] : ['Wait for the rate limit to reset', 'Use your own API key to avoid shared limits'], // t/916: a per-user 429 is already on its own key
   });
   Object.assign(err, { limitType: String(data.limitType ?? ''), retryAfterS: Math.ceil((data.retryAfterMs as number || 60000) / 1000), rateLimitSource: data.rate_limit_source, limit: data.limit, current: data.current }); // 429 retry_after_s (t/3054) + rate_limit_source/limit/current for anon client-only FR (t/3107)
   throwHttpError(429, err);

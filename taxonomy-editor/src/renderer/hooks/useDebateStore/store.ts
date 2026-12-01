@@ -17,6 +17,7 @@ import { createExplorationSlice } from './slices/explorationSlice';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { PHASE_ORDER } from './shared/phaseOrder';
+import { isPublishedCommunityCopy } from './shared/compressionTrigger';
 
 /** t/4905: actions that start AI generation. A read-only community debate is someone else's —
  *  saves are already blocked, so a run would bill the viewer and then be thrown away. */
@@ -67,7 +68,15 @@ export function initDebateSessions(): void {
   void useDebateStore.getState().loadSessions().then(() => {
     const stored = sessionStorage.getItem(ACTIVE_DEBATE_KEY);
     if (stored && !useDebateStore.getState().activeDebateId) {
-      void useDebateStore.getState().loadDebate(stored);
+      // t/925: resume only a debate that is in the visitor's OWN session list. A remembered id that isn't
+      // (a community debate stored by an older build, or one since deleted) would load as a personal session:
+      // not read-only, with comments, autosave and compression running on someone else's debate.
+      if (useDebateStore.getState().sessions.some(s => s.id === stored)) {
+        void useDebateStore.getState().loadDebate(stored);
+      } else {
+        sessionStorage.removeItem(ACTIVE_DEBATE_KEY);
+        getGlobalRecorder()?.record({ type: 'state.change', component: 'debate-store', level: 'warn', message: 'Not resuming remembered debate: it is not in this session list (WARN: fallback to the library)', debate_id: stored });
+      }
     }
   });
 }
@@ -76,7 +85,10 @@ export function initDebateSessions(): void {
 useDebateStore.subscribe(
   (state, prev) => {
     if (state.activeDebateId === prev.activeDebateId) return;
-    if (state.activeDebateId) {
+    // t/925: a read-only community debate is not resumable. initDebateSessions reloads this id through the
+    // PERSONAL loader on the next boot, so persisting a community id re-opened it as a personal session
+    // (communityReadOnly false: editable, comments loaded, compression and autosave running on it).
+    if (state.activeDebateId && !state.communityReadOnly) {
       sessionStorage.setItem(ACTIVE_DEBATE_KEY, state.activeDebateId);
     } else {
       sessionStorage.removeItem(ACTIVE_DEBATE_KEY);
@@ -99,6 +111,16 @@ useDebateStore.subscribe(
     }, AUTO_SAVE_DEBOUNCE_MS);
   },
 );
+
+/** t/925: the unload save. It calls api.saveDebateSession directly, so it bypasses every guard in saveDebate:
+ *  reloading or leaving a page with a community debate open wrote that debate into the visitor's own store
+ *  (Diagnostics: first write 7-10 s after a community view, no personal load before it). A read-only community
+ *  view, or a published community copy loaded with the flag off, is never written back; a user's own copy of
+ *  one (copied_from_community) still is. */
+function saveOnUnload(state: DebateStore, session: DebateStore['activeDebate'], caller: string): void {
+  if (!session || state.communityReadOnly || isPublishedCommunityCopy(session)) return;
+  void api.saveDebateSession(session, caller);
+}
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {
@@ -135,9 +157,9 @@ if (typeof window !== 'undefined') {
           timestamp: new Date().toISOString(),
         },
       };
-      void api.saveDebateSession(session, 'beforeunload:interrupted-turn');
+      saveOnUnload(state, session as DebateStore['activeDebate'], 'beforeunload:interrupted-turn');
     } else {
-      void api.saveDebateSession(state.activeDebate, 'beforeunload');
+      saveOnUnload(state, state.activeDebate, 'beforeunload');
     }
   });
 }

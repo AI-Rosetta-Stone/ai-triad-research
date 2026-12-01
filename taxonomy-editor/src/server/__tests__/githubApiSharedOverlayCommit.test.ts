@@ -319,6 +319,7 @@ describe.skipIf(SKIP_LOCAL_SKEW)('GitHubAPIBackend — shared overlay commit und
     try {
       const result = await a.rebaseAndRecommitConflictedOverlayEntries(USER, BRANCH);
       expect(result).toMatchObject({ committed: true, stillConflicted: [] });
+      expect(result.committedEntries).toEqual({ writes: [{ path: REPO_PATH, content: 'mine' }], deletes: [] }); // t/865
       expect(gh.committed.get(REPO_PATH)).toBe(blobSha('mine'));
       expect(await makeStore().listEntries(USER)).toEqual([]);
     } finally {
@@ -455,6 +456,46 @@ describe.skipIf(SKIP_LOCAL_SKEW)('GitHubAPIBackend — shared overlay commit und
     expect(a.getUncommittedOverlaySummary()).toEqual([]);
   });
 
+  // t/865 (TaxonomyServer t/757): the result carries the entries actually committed, so the routes broadcast those.
+  it('t/865: the commit result carries the committed entries (writes with content, deletes by path)', async () => {
+    const a = await createReplica();
+    await a.writeFile(FILE, 'to commit');
+    const result = await a.commitOverlay(USER, undefined, { branchName: BRANCH });
+    expect(result?.committed).toEqual({ writes: [{ path: REPO_PATH, content: 'to commit' }], deletes: [] });
+  });
+
+  it('t/865: committed holds the batch taken from the store, not the stale local copy on this replica', async () => {
+    const a = await createReplica();
+    const b = await createReplica();
+    await a.writeFile(FILE, 'X from A');
+    await b.writeFile(FILE, 'Y from B');
+    const result = await a.commitOverlay(USER, undefined, { branchName: BRANCH });
+    expect(result?.committed?.writes).toEqual([{ path: REPO_PATH, content: 'Y from B' }]);
+  });
+
+  it('t/865: an entry already on the branch is cleared, not committed, so it is not in committed', async () => {
+    const a = await createReplica();
+    await a.writeFile(FILE, 'landed');
+    await a.writeFile('/conflicts/bar.json', 'still pending');
+    gh.committed.set(REPO_PATH, blobSha('landed'));
+    const result = await a.commitOverlay(USER, undefined, { branchName: BRANCH });
+    expect(result?.committed?.writes).toEqual([{ path: 'conflicts/bar.json', content: 'still pending' }]);
+  });
+
+  it('t/865: a conflict commits nothing and carries no committed entries', async () => {
+    const a = await createReplica();
+    await a.writeFile(FILE, 'mine');
+    gh.committed.set(REPO_PATH, blobSha('someone else changed it')); // base moved: conflict
+    const result = await a.commitOverlay(USER, undefined, { branchName: BRANCH });
+    expect(result?.conflictedPaths?.length ?? 0).toBeGreaterThan(0);
+    expect(result?.committed).toBeUndefined();
+  });
+
+  it('t/865: getSharedOverlayState reports the resolved gate: configured and active, not draining', async () => {
+    const a = await createReplica();
+    expect(a.getSharedOverlayState()).toEqual({ configured: true, active: true, draining: false });
+  });
+
   // t/690 (TL t/503#26 item 3): the broadcast entries come from the store, not this replica's local map.
   it('t/690: getOverlayEntriesForBroadcast lists the store (another replica\'s newer save), not A\'s local copy', async () => {
     const a = await createReplica();
@@ -507,6 +548,10 @@ describe.skipIf(SKIP_LOCAL_SKEW)('GitHubAPIBackend — shared overlay commit und
     const drainer = await createReplica({ draining: true });
     const fileIO = await import('../storage/fileIO.js');
     const { drainSharedOverlayOnce } = await import('../storage/overlayCommitScheduler.js');
+    const branches = await import('../storage/sessionBranchManager.js');
+    branches._resetSessionBranchNamesForTest(); // t/911: the names a request decided
+    branches._seedSessionBranchNameForTest(USER, BRANCH);
+    branches._seedSessionBranchNameForTest('bob', 'api-session/bob');
     const previous = fileIO.getBackend();
     fileIO.setBackend(drainer);
     try {

@@ -10,6 +10,8 @@
 BeforeAll {
     $root = Join-Path $PSScriptRoot '..'
     $script:Bicep = Get-Content -Raw (Join-Path $root 'deploy' 'azure' 'main.bicep')
+    # t/75: the alert rules moved, unchanged, into the monitoring module.
+    $script:Monitoring = Get-Content -Raw (Join-Path $root 'deploy' 'azure' 'infra-monitoring.bicep')
     $script:Server = Get-Content -Raw (Join-Path $root 'taxonomy-editor' 'src' 'server' 'server.ts')
 
     # The prod container app's probe paths (the `containerApp` resource, i.e. 'taxonomy-editor').
@@ -40,7 +42,7 @@ Describe 'probe paths stay off the request log, so alert-stuck-revision-replica 
     }
 
     It 'the stuck-revision alert still keys on requestId lines (the signal the quiet list protects)' {
-        $script:Bicep | Should -Match "Requests = countif\(Log_s has `"requestId`"\)"
+        $script:Monitoring | Should -Match "Requests = countif\(Log_s has `"requestId`"\)"
     }
 
     It 'FIRE ARM: a probe on a logged path (/readyz) is caught' {

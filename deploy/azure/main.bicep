@@ -72,16 +72,9 @@ param trafficPinRevisionNameStaging string = ''
 // (p/241#90) — confirming class-A writes already route to /mnt/staging-state, not /mnt/shared.
 // The RO flip makes the hard boundary live: missed write sites EROFS instead of silently
 // mutating prod. Lands with the first deploy after the t/4258 hold, with the PI's go.
-// t/617: staging's /mnt/shared is now always read-only (see the shared-data volume below).
-// This parameter stays because deploy-azure.yml still passes it, but only true is allowed:
-// a deploy with stagingSharedReadOnly=false fails validation instead of mounting prod's
-// share read-write on staging.
-@description('Must be true. Staging always mounts /mnt/shared read-only (t/2643, t/617).')
-@allowed([
-  true
-])
-#disable-next-line no-unused-params // kept only so deploy-azure.yml's parameter is accepted; @allowed is the guard
-param stagingSharedReadOnly bool = true
+// t/617, t/749: staging's /mnt/shared is always read-only (see the shared-data volume below). The
+// stagingSharedReadOnly parameter that used to guard this is retired together with deploy-azure.yml's
+// two literal lines; the read-write registration no longer exists in this template, so there is no switch to flip.
 
 // ── Staging load-test sizing (t/4203) ──
 // A PARAMETER, not a hand-applied resize: t/4176's own history (t/4242) shows a manual
@@ -114,10 +107,10 @@ param freePoolDailyCallsCapStaging string = '300'
 // (FREE_POOL_DAILY_TOKENS_CAP, FREE_POOL_DAILY_CALLS_CAP). EMPTY = the env var is not set at all: for tokens that means no token cap, for
 // prod calls the code default 1500, so merging this changes nothing until a value is passed. A value goes here, in Bicep, never by CLI (t/4728).
 // Prod's planned values (PI: $10 a day at the measured $0.47 per million tokens): tokens 21500000 together with calls 3600.
-@description('FREE_POOL_DAILY_TOKENS_CAP for prod (t/813). Empty leaves the variable unset, which means no token cap.')
-param freePoolDailyTokensCap string = ''
-@description('FREE_POOL_DAILY_CALLS_CAP for prod (t/813). Empty leaves the variable unset, which means the code default (1500).')
-param freePoolDailyCallsCap string = ''
+@description('FREE_POOL_DAILY_TOKENS_CAP for prod (t/811, PI: $10 a day for the pool). 21500000 tokens. Empty would leave the variable unset, which means no token cap.')
+param freePoolDailyTokensCap string = '21500000'
+@description('FREE_POOL_DAILY_CALLS_CAP for prod (t/811). 3600 calls, set together with the token cap. Empty would leave the variable unset, which means the code default (1500).')
+param freePoolDailyCallsCap string = '3600'
 @description('FREE_POOL_DAILY_TOKENS_CAP for staging (t/813). Empty leaves the variable unset (no token cap). The staging key bounds this; proportionate to its calls cap of 300.')
 param freePoolDailyTokensCapStaging string = ''
 
@@ -176,10 +169,25 @@ param anonDebateCounterLifecycleProdEnabled bool = false
 @description('Age in days after last modification before a counter record is deleted. Two days: a record is useless after its UTC day, and the policy runs daily.')
 param anonDebateCounterLifecycleAgeDays int = 2
 
+// t/838 (PI decision 2026-11-30, t/838#11; Security's proposal t/838#3): expire NON-CURRENT blob versions.
+// Current blobs are never touched by these rules (no baseBlob action). Staging first with the same rules.
+@description('Apply the non-current version retention rules (30/7/90 days) to the staging containers (t/838).')
+param versionRetentionStagingEnabled bool = true
+@description('Apply the non-current version retention rules (30/7/90 days) to the prod containers (t/838). Deletes prod data: PI-approved, T2.')
+param versionRetentionProdEnabled bool = true
+
 @description('AZURE_COMMUNITY_CONTAINER override for staging only (t/4738). Isolates staging community submissions from prod — without this, a staging test item could be approved and published on the public prod site.')
 param azureCommunityContainerStaging string = 'staging-community'
 @description('AZURE_BRIEF_EXPORTS_CONTAINER override for staging only (t/4738). Isolates staging brief exports from prod.')
 param azureBriefExportsContainerStaging string = 'staging-brief-exports'
+// t/860, t/510: the poll-lease coordination container (the server reads POLL_COORDINATION_CONTAINER; unset it falls back to 'poll-coordination' with a boot WARN).
+// Prod keeps the literal 'poll-coordination' in baseEnv (the server's own default, so prod is unchanged) and NO container or grant is created for prod here.
+// Staging gets its own container, named with the staging- prefix the container-var isolation gate requires, and a container-scoped grant.
+@description('POLL_COORDINATION_CONTAINER override for staging only (t/860, t/510). Must start with staging- (container-var isolation gate). Pinned to the one container the staging app holds a grant on (Security, #5702): any other value would 403 on the lease write.')
+@allowed([
+  'staging-poll-coordination'
+])
+param pollCoordinationContainerStaging string = 'staging-poll-coordination'
 // t/4794: same gap as t/4738, a fourth instance — AZURE_ANALYTICS_CONTAINER was never wired for
 // either app, so staging fell back to server.ts's `|| 'analytics'` default and wrote into prod's
 // analytics container (213 staging-origin events found, 11-02 incident window). `staging-analytics`
@@ -310,7 +318,7 @@ param stagingKeyVaultUrl string = 'https://kv-ait-stg-kvwl3nywge4iw.vault.azure.
 @description('t/669: staging uses its own EasyAuth cookie keys from kv-ait-stg. True only after both secrets exist there.')
 param easyAuthOwnKeysStaging bool = true
 @description('t/669: prod uses its own EasyAuth cookie keys from kv-ait. True only after both secrets exist there, and after staging proved them.')
-param easyAuthOwnKeysProd bool = false
+param easyAuthOwnKeysProd bool = true
 
 @secure()
 @description('Optional GITHUB_TOKEN (PAT) fallback when no App is registered. Prefer the App for production.')
@@ -412,8 +420,8 @@ var oauthSecrets = concat(sharedOauthSecrets, easyAuthKeySecretsProd,
 )
 // t/654 (t/92 B2; PI 2026-11-25, TL p/12#265/#267): staging holds NO prod secret except the three
 // sign-in OAuth client secrets, which the PI accepted as a risk (t/92#73, review 2027-02-25).
-//   - no gemini-paid-key: staging uses the free tier only (env reference gone now; the secret entry
-//     goes in step 2, see stagingPaidKeyRetained);
+//   - no gemini-paid-key: staging uses the free tier only (no env reference and no secret entry; the
+//     entry went in step 2, t/654);
 //   - no github-sync-token or github-webhook-secret, ever;
 //   - no fallback to prod's free-tier-gemini-key: staging's FREE_TIER_GEMINI_KEY comes only from its own
 //     key (t/269). With the staging key empty, staging has no free-tier key and deploy-azure WARNs.
@@ -424,14 +432,8 @@ var stagingOauthSecrets = concat(
   githubEnabled ? [ { name: githubClientSecretName, value: githubClientSecret } ] : [],
   aadEnabled ? [ { name: aadClientSecretName, value: aadClientSecret } ] : []
 )
-// STEP 1 of 2: staging's env stops referencing gemini-paid-key (stagingContainerEnv below), but the secret
-// itself stays for now. ACA rejects an apply that drops a secret an ACTIVE revision still references, and
-// that one apply also deploys prod (deploy-azure.yml, t/4732 SO condition 3). Step 2 removes this entry
-// once no active staging revision references it (t/654).
-var stagingPaidKeyRetained = paidTierEnabled ? [ { name: paidTierSecretName, value: geminiPaidKey } ] : []
 // t/669: staging's OWN EasyAuth cookie keys (its vault, per environment) are allowed; never prod's.
 var stagingSecrets = concat(stagingOauthSecrets, easyAuthKeySecretsStaging,
-  stagingPaidKeyRetained,
   freeTierStagingKeyProvided ? [ { name: freeTierStagingSecretName, value: freeTierGeminiKeyStaging } ] : [])
 
 // ── Log Analytics ──
@@ -680,6 +682,27 @@ resource stagingBriefExportsContainer 'Microsoft.Storage/storageAccounts/blobSer
   }
 }
 
+// t/510, t/860: staging's poll-lease coordination container. Its literal name must equal pollCoordinationContainerStaging's default
+// (tests/BicepPollCoordination.Tests.ps1 pins it). Prod gets no container here: it is 1 replica and the lease is not armed there.
+resource stagingPollCoordinationContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-poll-coordination'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+// t/554, t/503: staging's overlay-state container (PI-approved staging grant, t/554#18). Its literal name must equal
+// staging's AZURE_OVERLAY_STATE_CONTAINER in stagingEnvOverrides (tests/BicepOverlayStateStaging.Tests.ps1 pins it).
+// Prod's 'overlay-state' container and grant are NOT approved: none is declared. OVERLAY_SHARED_STATE_ENABLED stays unset.
+resource stagingOverlayStateContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-overlay-state'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // ── Brief Export artifact lifecycle policy (t/2821) ──
 // 30-day flat delete on brief-exports and staging-brief-exports.
 // Zero runtime cost; runs even when the app is scaled to 0.
@@ -774,6 +797,66 @@ var anonDebateCounterLifecycleRules = concat(
     : []
 )
 
+// t/838: non-current version retention (PI 2026-11-30, t/838#11). Versions only: no baseBlob action, so a current
+// blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
+// versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
+// Appended AFTER the existing rules so their array positions don't move (the what-if shows only these rules).
+// Not covered (not in the approved proposal): user-content/support-cases/, user-content/preferences/ and
+// user-content/anon-oped-spend/. oped-runs, oped-sets, inquiry-results and the oped-shares.json registry live under
+// users/{sid}/, so the 30-day users/ rule covers them. anon-oped/ and anon-debate-counter/ have their own rules.
+func versionRetentionRules(env string, days int, prefixes string[]) object[] => [
+  {
+    name: 'expire-versions-${days}d-${env}'
+    enabled: true
+    type: 'Lifecycle'
+    definition: {
+      actions: {
+        version: { delete: { daysAfterCreationGreaterThan: days } }
+      }
+      filters: {
+        blobTypes: ['blockBlob']
+        prefixMatch: prefixes
+      }
+    }
+  }
+]
+var versionRetentionRulesStaging = versionRetentionStagingEnabled
+  ? concat(
+      versionRetentionRules('staging', 30, [
+        'staging-user-content/users/'
+        'staging-community/'
+        'staging-brief-exports/'
+      ]),
+      versionRetentionRules('staging', 7, [
+        'staging-user-content/_system/'
+        'staging-user-content/public/'
+        'staging-user-content/mnt/'
+        'staging-user-content/admin/'
+      ]),
+      versionRetentionRules('staging', 90, [
+        'staging-analytics/'
+      ])
+    )
+  : []
+var versionRetentionRulesProd = versionRetentionProdEnabled
+  ? concat(
+      versionRetentionRules('prod', 30, [
+        'user-content/users/'
+        'community/'
+        'brief-exports/'
+      ]),
+      versionRetentionRules('prod', 7, [
+        'user-content/_system/'
+        'user-content/public/'
+        'user-content/mnt/'
+        'user-content/admin/'
+      ]),
+      versionRetentionRules('prod', 90, [
+        'analytics/'
+      ])
+    )
+  : []
+
 resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
   parent: storageAccount
   name: 'default'
@@ -801,7 +884,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd)
     }
   }
 }
@@ -811,9 +894,26 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
 // Prod's 'taxonomy-data' share is NOT declared here (managed externally) — it
 // will be flipped to ReadOnly in a follow-up deploy once getStateRoot() is live.
 
-resource stagingStateShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
+// t/463 (PI option a, TL p/9#354): the staging share can live on the SEPARATE staging account
+// staitriadstg19, declared in deploy/azure/staging-data-account.bicep and deployed FIRST as its own
+// staging-only deploy. The repoint is GATED (SO p/59#228, TL p/104#160): stagingStateOnSeparateAccount
+// is false by default, so a prod dispatch after this merges changes nothing about staging's mount and
+// the copy runbook's "mount change NOT deployed before the copy" holds. Flip it to true (one-line
+// default change, T2) only inside the copy window, after the copy is verified. Rollback = set false.
+@description('t/463: mount staging state from the separate account staitriadstg19. Flip to true only after the state copy (runbooks/t463-staging-state-copy.md).')
+param stagingStateOnSeparateAccount bool = false
+
+@description('Separate staging data account (t/463). Must exist before the gate is flipped to true.')
+param stagingDataAccountName string = 'staitriadstg19'
+
+// Declared only while the gate is off (the pre-t/463 behaviour, unchanged).
+resource stagingStateShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = if (!stagingStateOnSeparateAccount) {
   name: '${storageAccount.name}/default/taxonomy-data-staging'
   properties: { shareQuota: 100 }
+}
+
+resource stagingDataAccount 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
+  name: stagingDataAccountName
 }
 
 resource envStorageStagingState 'Microsoft.App/managedEnvironments/storages@2024-03-01' = {
@@ -821,8 +921,8 @@ resource envStorageStagingState 'Microsoft.App/managedEnvironments/storages@2024
   name: 'taxonomy-data-staging'
   properties: {
     azureFile: {
-      accountName: storageAccount.name
-      accountKey: storageAccount.listKeys().keys[0].value
+      accountName: stagingStateOnSeparateAccount ? stagingDataAccount.name : storageAccount.name
+      accountKey: stagingStateOnSeparateAccount ? stagingDataAccount.listKeys().keys[0].value : storageAccount.listKeys().keys[0].value
       shareName: 'taxonomy-data-staging'
       accessMode: 'ReadWrite'
     }
@@ -857,8 +957,7 @@ resource envStorageProdState 'Microsoft.App/managedEnvironments/storages@2024-03
 }
 
 // Read-only registration of the shared taxonomy-data share.
-// Always provisioned so the RO flip (stagingSharedReadOnly=true) is a
-// single-param redeploy — no resource creation race at flip time.
+// Always provisioned (the read-only registration staging mounts; t/749 retired the parameter that used to switch it).
 // Arm A verification: with staging referencing this, a write to /mnt/shared
 // must fail with EACCES/EPERM (Azure Files surfaces RO writes as EACCES).
 resource envStorageSharedRO 'Microsoft.App/managedEnvironments/storages@2024-03-01' = {
@@ -902,7 +1001,8 @@ var baseEnv = [
   // EPHEMERAL on cold start now — see config.ts's cost arithmetic for why that's acceptable.
   { name: 'TAXONOMY_CACHE_DIR', value: '/home/aitriad/.cache/taxonomy-github-api' }
   // t/4176: the code splits per-replica AI RPM and per-client rate limits by this (t/4177, t/4178).
-  // MUST equal the container app's maxReplicas below, and deploy-azure.yml ExpectedEnvVars.
+  // MUST equal the container app's maxReplicas below, and deploy-azure.yml ExpectedEnvVars. (PROD; staging overrides it in
+  // stagingEnvOverrides, t/510.)
   { name: 'MAX_REPLICAS', value: '1' }
   // PROD's origin. Staging overrides it with its own FQDN in stagingEnvOverrides (t/4406).
   { name: 'ALLOWED_ORIGINS', value: 'https://taxonomy-editor.${containerAppEnvDefaultDomain}' }
@@ -960,6 +1060,7 @@ var baseEnv = [
   { name: 'AZURE_USER_CONTENT_CONTAINER', value: 'user-content' }
   { name: 'AZURE_COMMUNITY_CONTAINER', value: 'community' }
   { name: 'AZURE_BRIEF_EXPORTS_CONTAINER', value: 'brief-exports' }
+  { name: 'POLL_COORDINATION_CONTAINER', value: 'poll-coordination' } // t/860: the server default, so prod is unchanged
   // t/4794: same reasoning as the three above — explicit, not relying on server.ts's
   // `|| 'analytics'` default. Staging overrides to its own staging-analytics container below.
   { name: 'AZURE_ANALYTICS_CONTAINER', value: 'analytics' }
@@ -1038,6 +1139,9 @@ var stagingGithubAppPrivateKeySecretName = githubAppPrivateKeySecretNameStaging
 var stagingEnvOverrides = [
   // Force off: staging must not sync to prod's git backend (t/2643 git-worktree hazard)
   { name: 'GIT_SYNC_ENABLED',    value: '0' }
+  // t/510: staging may run 2 replicas (maxReplicas above); the server splits per-replica AI RPM and rate limits by this
+  // (t/4177, t/4178), so it MUST equal staging's maxReplicas in ordinary mode. Prod keeps '1' in baseEnv.
+  { name: 'MAX_REPLICAS',          value: '2' }
   // t/4587: staging's own GitHub App installation -- separate rate-limit quota from prod,
   // so a staging cold-boot storm can no longer drain prod's /api/entities, /api/organizations
   // quota (t/4584). Falls back to prod's App values if the staging App isn't provisioned yet.
@@ -1076,6 +1180,7 @@ var stagingEnvOverrides = [
   { name: 'AZURE_USER_CONTENT_CONTAINER', value: azureUserContentContainerStaging }
   { name: 'AZURE_COMMUNITY_CONTAINER', value: azureCommunityContainerStaging }
   { name: 'AZURE_BRIEF_EXPORTS_CONTAINER', value: azureBriefExportsContainerStaging }
+  { name: 'POLL_COORDINATION_CONTAINER', value: pollCoordinationContainerStaging }
   // t/4794: a fourth container nobody wired — same incident class as the three above.
   // staging-analytics and its RBAC grant (t/2701) already existed; only this line was missing.
   { name: 'AZURE_ANALYTICS_CONTAINER', value: azureAnalyticsContainerStaging }
@@ -1276,6 +1381,8 @@ resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
         // per copy. Raise again only after: liveness on /health (this PR), the refusal type
         // confirmed, startup reading the shared cache (or the t/4179 lease), and a monitored
         // 2-copy test. MUST equal MAX_REPLICAS in baseEnv (t/4177, t/4178).
+        // Above 1 also needs a prod container named as baseEnv's POLL_COORDINATION_CONTAINER and a
+        // Blob Data Contributor grant scoped to it for this app (t/887, tests/BicepProdReplicaLeaseGuard.Tests.ps1).
         maxReplicas: 1
         rules: [
           {
@@ -1364,7 +1471,7 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
         {
           name: 'shared-data'
           storageType: 'AzureFile'
-          // RO flip (step 3): deploy with stagingSharedReadOnly=true AFTER arm-B
+          // RO flip (step 3, long done): staging mounts the read-only registration AFTER arm-B
           // confirms class-A writes route to /mnt/staging-state. The -ro registration
           // (ReadOnly accessMode) makes the hard boundary live: any missed write site
           // fails with EACCES rather than silently mutating prod (t/2643#3 cond 3,
@@ -1377,8 +1484,8 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
           // this also doubles as that verification once a load test actually runs.
           //
           // t/617: always the read-only registration. The read-write branch
-          // ('taxonomy-data' when stagingSharedReadOnly=false) is removed, so staging can
-          // never mount prod's share writable. stagingSharedReadOnly now only accepts true.
+          // is removed (and the parameter that selected it, t/749), so staging can
+          // never mount prod's share writable.
           storageName: 'taxonomy-data-ro'
         }
         {
@@ -1390,22 +1497,25 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
       ]
       scale: {
         minReplicas: 0
-        // t/4203: max 3 with an HTTP scale rule only while stagingLoadTestSize=true, so the
-        // t/4180 load test can observe real multi-replica behavior (job-poll 404s, limiter
-        // totals, GitHub calls per startup). Reverts to 1/no-rule on the next ordinary deploy —
-        // same parameter, same reasoning as the resources block above.
-        maxReplicas: stagingLoadTestSize ? 3 : 1
+        // t/4203: max 3 only while stagingLoadTestSize=true, so the t/4180 load test can observe real
+        // multi-replica behavior (job-poll 404s, limiter totals, GitHub calls per startup).
+        // t/510 (PI-approved, t/510#10): staging's ordinary maximum is 2, so ServerStorage's t/504 proof can see two
+        // replicas (poll lease, shared overlay state). Prod stays capped at 1 (the 'maxReplicas capped at' block above).
+        // MUST equal MAX_REPLICAS in stagingEnvOverrides (t/4176, t/4177).
+        // @OVERSHOOT_BOUND_REVIEWED: t/510  (reviewed by Second Opinion on t/510: staging bound at 2 replicas is replicas x ANON_PROCESS_RUN_CAP 2 x the largest run cost; not a money bound here: staging has no paid key and the daily counters are shared in blob storage, so only in-flight overshoot doubles. Staging has no paid key; re-review if one is added)
+        maxReplicas: stagingLoadTestSize ? 3 : 2
         // t/4249: match prod's 120s scale-to-zero cooldown (ACA default 300s).
         cooldownPeriod: 120
         pollingInterval: 30
-        rules: stagingLoadTestSize
-          ? [
-              {
-                name: 'http-scaler'
-                http: { metadata: { concurrentRequests: '10' } }
-              }
-            ]
-          : []
+        // t/510: an HTTP scale rule is always present on staging now (it was [] outside load-test mode, so a maximum of 2
+        // could never scale past 1). Ordinary mode scales to the second replica when more than 3 requests are in flight at
+        // once per replica; the load test keeps its 10. Without traffic it stays at 0 to 1 (minReplicas 0, 120 s cooldown).
+        rules: [
+          {
+            name: 'http-scaler'
+            http: { metadata: { concurrentRequests: stagingLoadTestSize ? '10' : '3' } }
+          }
+        ]
       }
       // t/4249 (DevOps Lead review of #3579): explicit, matching prod. Unset, ACA uses 30s,
       // shorter than the 40s SIGTERM overlay flush deadline (shutdownOverlayFlush.ts, t/4258).
@@ -1493,6 +1603,28 @@ resource blobRoleAssignmentStagingAnalytics 'Microsoft.Authorization/roleAssignm
 resource blobRoleAssignmentStagingBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: stagingBriefExportsContainer
   name: '237665b7-8bde-42b5-b8d7-7eaa9959f88d'
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// t/510: staging's app writes the poll-lease blob in staging-poll-coordination: Storage Blob Data Contributor scoped to that one container.
+resource blobRoleAssignmentStagingPollCoordination 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingPollCoordinationContainer
+  name: guid(stagingPollCoordinationContainer.id, containerAppStaging.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// t/554: staging's app reads and writes overlay state in staging-overlay-state: Storage Blob Data Contributor scoped to that one container.
+resource blobRoleAssignmentStagingOverlayState 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingOverlayStateContainer
+  name: guid(stagingOverlayStateContainer.id, containerAppStaging.id, blobDataContributorRoleId)
   properties: {
     principalId: containerAppStaging.identity.principalId
     principalType: 'ServicePrincipal'
@@ -1697,1059 +1829,21 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (budgetAlertConf
   }
 }
 
-// ── Container Restart Loop Alert ──
-// Fires when a revision has 5+ restart events in 10 minutes.
-// Uses the Log Analytics workspace connected to the Container Apps Environment.
-
-resource restartAlertActionGroup 'Microsoft.Insights/actionGroups@2023-09-01-preview' = if (budgetAlertConfigured) {
-  name: 'ag-aitriad-restart-alert'
-  location: 'global'
-  tags: tags
-  properties: {
-    groupShortName: 'RestartLoop'
-    enabled: true
-    emailReceivers: budgetAlertConfigured ? [
-      { name: 'owner', emailAddress: budgetAlertEmail, useCommonAlertSchema: true }
-    ] : []
-  }
-}
-
-// t/4426 SO C1: the 10-13 incident (t/4176, OOM-kill) produced Reason_s=="Error" x16 — it never
-// produced a ContainerBackOff/ImagePullBackOff burst. Backtested over 30d prod logs:
-// BackOff/ImagePullBackOff alone never exceeds 3 events total (never fires); adding "Error" fires
-// EXACTLY once, 17 events at 2026-10-13T10:10Z (the real incident), and nowhere else. Dropping
-// StoppingContainer (t/4426's original fix, still correct — it's deploy churn, not a crash signal)
-// without adding Error would have made this alert blind to the one incident it exists to catch.
-//
-// t/4426 SO C2: ContainerAppName_s is injected via replace() from containerApp.name, the single
-// source of truth, instead of a second hardcoded "taxonomy-editor" literal — a future rename of
-// the prod app can't silently blind this alert the way two independent literals could.
-var restartLoopQuery = replace('''
-  ContainerAppSystemLogs_CL
-  | where ContainerAppName_s == "__APP_NAME__"
-  | where Reason_s in ("ContainerBackOff", "ImagePullBackOff", "Error")
-  | summarize RestartCount = count() by RevisionName_s
-  | where RestartCount > 5
-''', '__APP_NAME__', containerApp.name)
-
-resource restartLoopAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-restart-loop'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'taxonomy-editor PROD — Restart Loop Detected'
-    // t/4426: was unscoped (any app) and counted StoppingContainer, which every deploy emits —
-    // 38h of data showed 12 prod StoppingContainer events (all deploy churn, 0 real backoffs)
-    // plus staging canary/test-revision crash loops, both firing this as if they were prod.
-    // Scoped to the prod app (see restartLoopQuery above) + Error added back (SO C1) + dropping
-    // StoppingContainer leaves the real crash-loop signals: ContainerBackOff, ImagePullBackOff, Error.
-    description: 'Fires when the PRODUCTION container revision crash-loops (ContainerBackOff/ImagePullBackOff/Error, e.g. OOM-kill) 5+ times in 10 minutes. Scoped to prod only — staging crash loops do not page this (t/4426).'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT10M'
-    criteria: {
-      allOf: [
-        {
-          query: restartLoopQuery
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── Image Pull Failure Alert ──
-// Fires on any ImagePullBackOff event — severity 0 (critical) because this is
-// a hard-down scenario (no app container starts). Added after the 2026-07-05
-// outage where an expired GHCR PAT caused ImagePullBackOff on replica recycle.
-
-resource imagePullFailureAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-image-pull-failure'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Image Pull Failure (Critical)'
-    description: 'Container image cannot be pulled. App is hard-down. Check GHCR package visibility and registry config.'
-    severity: 0
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT10M'
-    criteria: {
-      allOf: [
-        {
-          // ACA's own diagnostic logs never emit the raw Kubernetes reason
-          // string "ImagePullBackOff" — verified against the 2026-07-05 GHCR
-          // PAT outage, which produced Reason_s "ContainerBackOff" /
-          // "ContainerCrashing" with Log_s describing the pull failure.
-          query: '''
-            ContainerAppSystemLogs_CL
-            | where Reason_s in ("ContainerBackOff", "ContainerCrashing")
-            | where Log_s has "pull"
-            | summarize Count = count() by RevisionName_s
-            | where Count > 0
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── Stuck-replica cost alerts (t/266 option a, TL ruling t/264#3 / t/266#5) ──
-// After a deploy, revisions were found holding a replica for hours with ZERO requests and no KEDA
-// events (t/264#2, t/266#4: c21fd5d, 60570a8, bd493e9 ...), putting billed vCPU-h over the 48/day
-// budget on 4 consecutive days (t/260#6). #4995 now retires the previous revision after a green soak;
-// these alerts catch the stall itself, whatever its cause, for any revision (serving or not).
-//
-// Not metric alerts: traffic weight is not a metric dimension, and unsplit `Replicas` AVERAGES across
-// revisions instead of summing (it read 24 replica-h on 11-07 against a true 48). Both rules use the
-// server's own `event-loop` heartbeat, which every running replica logs every ~5-25s and an idle,
-// scaled-to-zero replica does not.
-//
-// Replay against real logs (t/266, 2026-11-11), before #4995 went live:
-//   - stuckRevisionQuery fired on 11 episodes in 8 days, each one a real stuck revision (0 requests);
-//     0 firings since #4995 (~04Z 11-11); quiet in a normal deploy hour.
-//   - replicaHoursQuery: 48.1 / 40.2 / 38.4 on 11-07 / 11-09 / 11-10 (fire), 19.9 on 11-04, 4.3 in 8h
-//     after #4995 (quiet). One revision awake all day is 24, so > 30 means more than one.
-var stuckRevisionQuery = replace('''
-  ContainerAppConsoleLogs_CL
-  | where ContainerAppName_s == "__APP_NAME__"
-  | summarize AwakeMinutes = dcountif(bin(TimeGenerated, 1m), Log_s has "event-loop"), Requests = countif(Log_s has "requestId") by RevisionName_s
-  | where AwakeMinutes >= 50 and Requests == 0
-''', '__APP_NAME__', containerApp.name)
-
-var replicaHoursQuery = replace('''
-  ContainerAppConsoleLogs_CL
-  | where ContainerAppName_s == "__APP_NAME__" and Log_s has "event-loop"
-  | extend Replica = extract('"hostname":"([^"]+)"', 1, Log_s)
-  | where isnotempty(Replica)
-  | summarize Replicas = dcount(Replica) by bin(TimeGenerated, 5m)
-  | summarize ReplicaHours = sum(Replicas) * 5.0 / 60.0
-  | where ReplicaHours > 30
-''', '__APP_NAME__', containerApp.name)
-
-resource stuckRevisionAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-stuck-revision-replica'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'taxonomy-editor PROD — revision awake 1h with zero requests (stuck replica)'
-    description: 'A prod revision logged its heartbeat in >= 50 of the last 60 minutes but served ZERO requests: an idle replica that never scaled to zero (t/264, t/266). Usually the 0%-traffic previous revision after a deploy. Check `az containerapp revision list -n taxonomy-editor -g ai-triad`; deactivate a stuck 0%-traffic revision, or roll back with operations/devops/Invoke-GatedRollback.ps1 if it is the serving one.'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT1H'
-    // One page per episode, not one every 15 min while it lasts.
-    autoMitigate: false
-    muteActionsDuration: 'PT6H'
-    criteria: {
-      allOf: [
-        {
-          query: stuckRevisionQuery
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource replicaHoursAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-replica-hours-24h'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'taxonomy-editor PROD — over 30 replica-hours in 24h'
-    description: 'Prod ran more than 30 replica-hours (about 45 billed vCPU-h at 1.5 vCPU) in the last 24h, summed across revisions from the heartbeat. One revision awake all day is 24, so this means more than one replica was up for a long time. Budget is 48 vCPU-h/day (t/260). Catches a stalled serving revision the stuck-revision alert can miss (t/264#3).'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT1H'
-    windowSize: 'P1D'
-    autoMitigate: false
-    muteActionsDuration: 'PT12H'
-    criteria: {
-      allOf: [
-        {
-          query: replicaHoursQuery
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── GitHub API Alerts ──
-// Alert rules for the GitHub API-first data layer.
-// All use the same action group and Log Analytics workspace as the restart alert.
-
-resource rateLimitWarning 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-rate-limit-warning'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Rate Limit Warning'
-    description: 'Rate limit remaining below 1,000 within a 15-minute window. At 145 calls/hr typical, this indicates unusual consumption.'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github.api.rate_limit"
-            | where Log_s contains "remaining"
-            | extend remaining = toint(extract("remaining.:(\\d+)", 1, Log_s))
-            | where remaining < 1000
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource rateLimitCritical 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-rate-limit-critical'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Rate Limit Critical'
-    description: 'Rate limit below 500 or 429 response received. Polling disabled, serving from cache only.'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github.api.error" and Log_s contains "429"
-              or (Log_s contains "github.api.rate_limit" and Log_s contains "degraded")
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource aadstsConfigErrorAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-aadsts-config-error'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'AADSTS Config Error (sev-1)'
-    description: 'A config-class AADSTS error (bad/expired client secret, app not found, app disabled, reply-URL mismatch) in the Easy Auth sidecar logs within 10 minutes — e.g. the 2026-10-19 invalid-client-secret incident (t/4288). These codes are ops-caused, never user-caused, so this is sev-1. Split by ContainerAppName_s (t/4288 SO review, e/318 A1) so prod and staging page independently — a staging-only config error should not look like a prod sev-1, or vice versa.'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT10M'
-    windowSize: 'PT10M'
-    criteria: {
-      allOf: [
-        {
-          // Config-class error_codes only (SO e/318 A1): 7000215 (invalid client secret),
-          // 7000222 (expired secret), 700016 (app not found in tenant), 7000112 (app disabled),
-          // 50011/500113 (reply URL mismatch). Deliberately narrower than the broad \d+ regex
-          // below — these are the codes an operator caused and must act on immediately.
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where ContainerName_s == "http-auth"
-            | where Log_s matches regex @"AADSTS(7000215|7000222|700016|7000112|50011|500113)\b"
-            | summarize Count = count() by ContainerAppName_s
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-          dimensions: [
-            {
-              name: 'ContainerAppName_s'
-              operator: 'Include'
-              values: [ '*' ]
-            }
-          ]
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource aadstsAnyErrorAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-aadsts-any-error'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'AADSTS Any Error (sev-3)'
-    description: 'Any AADSTS error at all in the Easy Auth sidecar logs within 10 minutes, including user-caused codes (e.g. 50020 account issue, 65001 consent required, 50126 bad credentials). Sev-3 (not sev-1): these are routine and often user-side, not an operator page — kept as a broader backstop/trend signal. Split by ContainerAppName_s, same rationale as alert-aadsts-config-error.'
-    severity: 3
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT10M'
-    windowSize: 'PT10M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where ContainerName_s == "http-auth"
-            | where Log_s matches regex @"AADSTS\d+"
-            | summarize Count = count() by ContainerAppName_s
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-          dimensions: [
-            {
-              name: 'ContainerAppName_s'
-              operator: 'Include'
-              values: [ '*' ]
-            }
-          ]
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource apiErrorSpike 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-api-error-spike'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Error Spike'
-    description: 'More than 15 GitHub API errors in 15 minutes (same rate as the former 5 in 5 min). May indicate GitHub outage or auth failure.'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github.api.error"
-            | summarize ErrorCount = count()
-            | where ErrorCount > 15
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource cacheDegraded 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-cache-degraded'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Cache Hit Rate Degraded'
-    description: 'Cache hit rate below 85% over 15 minutes. Indicates excessive cache misses — possible invalidation storm or cache corruption.'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "cache.miss"
-            | summarize Misses = count()
-            | where Misses > 150
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource fallbackActive 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-fallback-active'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Fallback Data Active'
-    description: 'App served from baked fallback data within the last 15 minutes. GitHub API is likely unreachable.'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "storage.fallback"
-            | summarize FallbackCount = count()
-            | where FallbackCount > 0
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── Arm-2 Worker-Queue Saturation Alert (t/3372; trigger for the K=2/Dedicated migration, t/3211) ──
-// Fires on SUSTAINED novel-embed load-shed: the K-slot embedding pool rejected enqueues past its
-// dynamic MAX_QUEUE_DEPTH×liveSlotCount cap (16 at K=1). Sustained sheds = organic demand crossed the
-// ~20 texts/s bar the single worker can serve → the "add a worker / do the Dedicated-profile migration
-// → K=2" trigger (t/3211; ServerAPI then verifies ≈2× throughput + flat main-loop delay). Consumption-
-// compatible — a monitoring resource, no SKU/cost change.
-//
-// MATCH-TOKEN IS A CONTRACT: "embeddings worker-pool shed" is the clean STDOUT token (component:'api',
-// subsystem:'ai-backends'; t/3373) emitted on a genuine worker-pool queue-shed (the 503; carries
-// queueDepth/cap/liveSlots). Do NOT match the pool's flight-recorder-only "queue full" WARN — it never
-// reaches stdout/Log_s, so a KQL match silently NEVER fires (the t/3110/t/3308 sink trap). This is the
-// "already shedding" signal; the PRE-shed early-warning (the ticket's REAL trigger — fire before users
-// feel the shed) is the sibling alert-worker-queue-nearcap below. >5 sheds / 15 min = sustained, not a burst.
-resource workerQueueSaturation 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-worker-queue-saturation'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Embedding Worker Queue Saturation (K=2 migration trigger)'
-    description: 'The K-slot embedding worker pool load-shed (503) past its queue cap repeatedly over 15 minutes — sustained novel-embed demand exceeding single-worker capacity. Trigger to evaluate the Dedicated-profile migration to K=2 (t/3211/t/3372). Paired with alert-worker-queue-nearcap (the pre-shed early-warning).'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "embeddings worker-pool shed"
-            | summarize Sheds = count()
-            | where Sheds > 5
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── Arm-2 Worker-Queue NEAR-CAP early-warning (t/3372/t/3373; the REAL t/3211 K=2 trigger) ──
-// Fires BEFORE users feel the 503 (the ticket's real intent). ServerAPI's pool emits the stdout token
-// when queue depth is SUSTAINED ≥75% of the dynamic MAX_QUEUE_DEPTH×liveSlotCount cap (t/3373); a paired
-// "…recovered" INFO clears. Consumption-compatible (a monitoring resource, no SKU/cost change).
-//
-// MATCH-TOKEN IS A CONTRACT: "embeddings worker-pool queue depth high" (component:'api',
-// subsystem:'embed-queue'; t/3373) — the near-cap gauge. Lower/sooner than the shed alert; on fire,
-// evaluate the Dedicated-profile migration → K=2 while there's still headroom. >2 hits / 15 min.
-resource workerQueueNearCap 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-worker-queue-nearcap'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Embedding Worker Queue Near Cap (pre-shed K=2 early-warning)'
-    description: 'The K-slot embedding worker pool queue was sustained near its dynamic cap (>=75%) repeatedly over 15 minutes — pre-shed early warning that novel-embed demand is approaching single-worker capacity. Fires BEFORE the 503 load-shed; the real trigger to evaluate the Dedicated-profile migration to K=2 (t/3211/t/3372/t/3373).'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "embeddings worker-pool queue depth high"
-            | summarize NearCap = count()
-            | where NearCap > 2
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── G8b Grounding-Sweep Stall Alert (t/3279) ──
-// Detects the failed-inline-then-cold edge: a G8a inline reconcile FAILED (emitting the stdout
-// `log.server.warn 'inline grounding reconcile failed'` from groundingReconcileHook.ts → Log_s;
-// condition 1 pre-verified) AND no `Grounding sweep complete` drained the backlog within N hours.
-// Scoped to the REAL edge, NOT bare sweep-absence — under minReplicas=0, no-sweep-while-cold is
-// benign (cold ⇒ no writes ⇒ no failures ⇒ correctly silent). Grace period: only failures OLDER
-// than N are considered (a fresh failure's sweep may still come — TL GV t/3279#2, cond. 2).
-// Correlation logic mirrors operations/devops/Get-SweepStallVerdict.ps1 (both arms unit-proven);
-// the KQL is validated against real prod Log_s for ≥1 cycle before it's trusted (real-env-first).
-//
-// N = 2h (cond. 4): MUST exceed the 15-min sweep cadence with margin so one benign cold gap +
-// container-warmth jitter can't trip it. windowSize 6h covers a failure + its 2h window + slack.
-resource sweepStallAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-grounding-sweep-stall'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'G8b Grounding Sweep Stalled (failed inline reconcile un-swept > N)'
-    description: 'A G8a inline grounding reconcile FAILED and no G8b sweep drained the backlog within N hours — grounding may be silently stale (the failed-inline-then-cold edge, t/3279).'
-    severity: 2
-    // DISABLED (t/4298). CORRECTED rationale (SO review, e/326#2 — my first version was wrong):
-    // this query reads ContainerAppConsoleLogs_CL exclusively (Azure-only), so it only ever
-    // covered the hosted (github-api profile) sweep. That sweep is unconditionally refused on
-    // hosted (t/3333 guard), so the query's "no sweep complete within N hours of the failure"
-    // condition can NEVER be satisfied there — meaning this does NOT "never fire": it fires on
-    // EVERY inline-reconcile-failure log line on hosted, unconditionally. That's not a "sweep
-    // stalled" signal (there's never a backstop to have stalled); it's a relabeled, always-firing
-    // copy of "an inline failure happened," which is misleading under this alert's name/severity.
-    // Disabling it is still correct, but for THIS reason, not the originally-stated one.
-    // Re-enable only if hosted grounding via a CI-committed sweep (t/3333 Option A) lands.
-    enabled: false
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT30M'
-    windowSize: 'PT6H'
-    criteria: {
-      allOf: [
-        {
-          // Rows = inline-reconcile failures older than N with NO sweep-complete in [failTime, failTime+N].
-          // k=1 cross-join is cheap: both markers are rare. Fire iff any such stale failure exists.
-          query: '''
-            let N = 2h;
-            let sweeps = ContainerAppConsoleLogs_CL
-              | where TimeGenerated > ago(6h)
-              | where Log_s has "Grounding sweep complete"
-              | project sweepTime = TimeGenerated, k = 1;
-            ContainerAppConsoleLogs_CL
-            | where TimeGenerated > ago(6h)
-            | where Log_s has "inline grounding reconcile failed"
-            | where TimeGenerated < ago(N)
-            | project failTime = TimeGenerated, k = 1
-            | join kind=leftouter (sweeps) on k
-            | summarize sweptInWindow = countif(sweepTime >= failTime and sweepTime <= failTime + N) by failTime
-            | where sweptInWindow == 0
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// Paid Gemini fallback overflow (t/3110). The anon key pool is free-primary +
-// single paid key as overflow-only fallback (t/3111); the default path is free,
-// so paid-fallback usage should be ~0. Any sustained nonzero is a real operational
-// signal that the free pool is under-provisioned or throttling — NOT steady-state
-// cost. 60-min window distinguishes sustained overflow from a lone transient.
-//
-// MATCH-TOKEN IS A CONTRACT: the substring "Paid fallback succeeded" below is a
-// shared marker that EVERY paid-fallback success emitter must include verbatim, or
-// its overflow goes unmonitored. Emitters today: routes/ai.ts:187 (generate) ✓ and
-// routes/ai.ts:232 (generate+search) — the search path must carry the same marker
-// (t/3110 GV coverage-gap fix, ServerAPI). A mirror of this comment lives at each
-// emitter. Change the token in one place → change it in all, or this alert silently
-// misses the overflow it exists to catch (the t/3165 debate-search second front).
-resource paidFallbackOverflow 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-paid-fallback-overflow'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Paid Gemini Fallback Overflow'
-    description: 'The paid Gemini fallback key served a request (expected ~0 on the free-primary path). Sustained hits mean the free key pool is under-provisioned or throttling into billable overflow — consider adding a free key.'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT1H'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "Paid fallback succeeded"
-            | summarize PaidFallbacks = count()
-            | where PaidFallbacks > 0
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// Free-pool headroom early-warning (t/4485 item 4 / t/4677 AC5). The free-pool budget gate
-// (freePoolBudgetGate.ts) WARNs once per UTC day, per process, the first time either the calls
-// or token usage crosses 80% of its daily cap — before admission is actually refused. This alert
-// is what makes that WARN visible instead of a log line nobody watches.
-//
-// MATCH-TOKEN IS A CONTRACT: the literal "FREE-POOL-HEADROOM pct=80" (freePoolBudgetGate.ts:183)
-// — change that message, change it here too, or the headroom crossing goes unmonitored.
-//
-// Split by ContainerAppName_s (t/4288 precedent, same pattern as alert-aadsts-config-error) so
-// prod and staging page independently — the free-pool pool is shared across both apps, so a
-// staging-only low-cap test crossing (t/4677 AC4) must not look like a prod sev-2.
-resource freePoolHeadroom 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-free-pool-headroom'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Free Pool Budget Headroom (80% of daily cap)'
-    description: 'The free-tier Gemini pool crossed 80% of its daily calls or token cap (t/4485). Early warning before admission is refused at 100% — consider the paid fallback or raising the pool. Split by ContainerAppName_s (t/4288) so prod and staging page independently.'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "FREE-POOL-HEADROOM pct=80"
-            | summarize Warnings = count() by ContainerAppName_s
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-          dimensions: [
-            {
-              name: 'ContainerAppName_s'
-              operator: 'Include'
-              values: [ '*' ]
-            }
-          ]
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// Data-root boot validation WARN (t/3308 — observability backstop for the t/3296 warn-only default).
-// server.ts validates taxonomy/ + dictionary/ are present & non-empty at boot via the ACTIVE backend.
-// When DATA_ROOT_VALIDATION_ENFORCE is unset (default) a failed validation is WARN-only and the
-// container KEEPS SERVING — empty panels with just a log line nobody watches. This alert is what makes
-// warn-only safe: it fires on that WARN so a misprovisioned data root is never silent (the t/3110 trap,
-// one layer up). Especially load-bearing until DATA_ROOT_VALIDATION_ENFORCE=1 lands in prod (t/3305) —
-// until then this is the ONLY signal a prod revision is serving empty. Still useful for staging + any
-// un-flagged env after ENFORCE lands (ENFORCE crash-loops visibly; this keeps catching the WARN).
-//
-// MATCH-TOKEN IS A CONTRACT: the substring "Data root validation failed at boot" is emitted by
-// server.ts:1314 (ENFORCE → refuse-to-start error) and :1317 (WARN-only) — matching the shared prefix
-// catches BOTH paths (a superset: any misprovisioned boot). Change that message prefix in server.ts →
-// change it here, or a misprovisioned boot goes unmonitored (the paid-fallback-overflow lesson, t/3110).
-resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-data-root-boot-warn'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Data Root Boot Validation Failed (warn-only serving empty)'
-    description: 'The server failed to validate the data root at boot (taxonomy/ or dictionary/ missing or empty) and — in warn-only mode — kept serving. Panels may be empty. Re-check data-root provisioning for the affected revision. Load-bearing until DATA_ROOT_VALIDATION_ENFORCE=1 lands in prod (t/3305).'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT1H'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "Data root validation failed at boot"
-            | summarize BootValidationFailures = count()
-            | where BootValidationFailures > 0
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource branchDivergence 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-branch-divergence'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Session Branch Divergence'
-    description: 'A session branch is more than 10 commits behind main. User may encounter merge conflicts.'
-    severity: 3
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "branch.divergence"
-            | where Log_s contains "behind_by"
-            | extend behind = toint(extract("behind_by.:(\\d+)", 1, Log_s))
-            | where behind > 10
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── Staging ContainerBackOff Alert (t/2659) ──
-// Fires within ~5 min (PT5M eval since t/4248) on any ContainerBackOff or ContainerCrashing event on
-// taxonomy-editor-staging. Staging-specific so it can be distinguished from
-// the generic restartLoopAlert (all apps, 5+ threshold, 5-min eval).
-// Historical proof: staging-151d3e7 incident produced ContainerBackOff rows
-// in LA at 2026-08-15T00:13-00:23; query returned matching rows on a P7D
-// look-back (verified 2026-08-15). ContainerBackOff is the correct Reason_s —
-// ACA never emits the raw Kubernetes string "ImagePullBackOff" (see imagePullFailureAlert).
-
-resource stagingBackoffAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-staging-container-backoff'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'taxonomy-editor-staging — ContainerBackOff'
-    description: 'Staging container entered a restart loop. No direct user impact; investigate before next isolation deploy. (t/2659)'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppSystemLogs_CL
-            | where ContainerAppName_s == "taxonomy-editor-staging"
-            | where Reason_s in ("ContainerBackOff", "ContainerCrashing")
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── Prod ContainerBackOff Alert (t/2659 — severity 0, direct user impact) ──
-// Same query as staging alert but scoped to taxonomy-editor (prod).
-// Severity 0 (Critical) because a prod restart loop means users cannot load the app.
-// Complements the generic restartLoopAlert (all apps, 5-restart threshold)
-// with no restart-count threshold (PT5M eval since t/4248; was per-minute).
-
-resource prodBackoffAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-prod-container-backoff'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'taxonomy-editor PROD — ContainerBackOff (Critical)'
-    description: 'Production container entered a restart loop — direct user impact. Investigate immediately. (t/2659)'
-    severity: 0
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppSystemLogs_CL
-            | where ContainerAppName_s == "taxonomy-editor"
-            | where Reason_s in ("ContainerBackOff", "ContainerCrashing")
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// ── Ingress 5xx Observability Alerts (t/3167) ──
-// Root cause: ACA ingress fabricates empty-body 5xx when Node event loop is starved
-// (no server-side record — only the client sees it). ACA exposes no per-request Envoy
-// access log, so we can't grep upstream_response_time directly (platform limitation).
-//
-// Two-arm detection:
-//   PRIMARY  — event-loop-lag WARN (server-side, fires BEFORE ingress fabricates the 5xx)
-//   BACKSTOP — ACA Requests/5xx metric rate (advisory; whether it counts envoy-fabricated
-//              5xx unverified — deferred to natural repro or controlled synthetic)
-//
-// Diagnosis: AppInsights `requests` absent + client log present → envoy-fabricated.
-// See operational-commands.md for the KQL cross-reference runbook.
-
-// t/4426 SO C2: injected via replace() from containerApp.name — see restartLoopQuery's comment.
-var eventLoopBlockedQuery = replace('''
-  ContainerAppConsoleLogs_CL
-  | where ContainerAppName_s == "__APP_NAME__"
-  | where Log_s has "event loop blocked"
-''', '__APP_NAME__', containerApp.name)
-
-resource eventLoopLagAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-event-loop-blocked'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'taxonomy-editor PROD — Event Loop Blocked (>1s starvation) — t/3167'
-    description: '''Node.js event loop blocked >1s on the PRODUCTION app — leading indicator of ingress-fabricated 5xx under load (t/3165 pattern).
-Signal: Pino WARN "event loop blocked" fires ONLY on blocks >EVENT_LOOP_LAG_WARN_MS (1000ms); routine 5s gauges say "event-loop max…" without "blocked" and do not trip this.
-Structured fields: component="event-loop", level=warn(40). Primary detector for t/3167.
-t/4426: scoped to the prod app (see eventLoopBlockedQuery above) — unscoped, 200/202 matching lines
-in a 38h window came from staging (load-test/canary traffic), so this paged on staging noise. (t/3167, t/4426)'''
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
-    criteria: {
-      allOf: [
-        {
-          query: eventLoopBlockedQuery
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-resource ingressFiveXxBackstopAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
-  // Metric alerts must use 'global' location regardless of resource region.
-  name: 'alert-ingress-5xx-backstop'
-  location: 'global'
-  tags: tags
-  properties: {
-    description: '''Advisory backstop: ACA Requests metric >2 5xx in 5 min → possible ingress-fabricated 500 or app error burst.
-Threshold 2/5min: incident window (t/3165, 07:14–07:15 UTC) showed 3–4 5xx; normal baseline outside incident is 0–1/5min.
-NOT load-bearing: whether this metric counts envoy-fabricated 5xx (Node-never-ran) is unverified — deferred to natural repro.
-Primary detector is eventLoopLagAlert. (t/3167)'''
-    severity: 2
-    enabled: true
-    scopes: [ containerApp.id ]
-    evaluationFrequency: 'PT1M'
-    windowSize: 'PT5M'
-    criteria: {
-      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
-      allOf: [
-        {
-          name: '5xx-rate'
-          criterionType: 'StaticThresholdCriterion'
-          metricName: 'Requests'
-          metricNamespace: 'Microsoft.App/containerApps'
-          dimensions: [
-            {
-              name: 'statusCodeCategory'
-              operator: 'Include'
-              values: [ '5xx' ]
-            }
-          ]
-          operator: 'GreaterThan'
-          threshold: 2
-          timeAggregation: 'Total'
-        }
-      ]
-    }
-    actions: budgetAlertConfigured ? [
-      { actionGroupId: restartAlertActionGroup.id }
-    ] : []
-  }
-}
-
-// ── GitHub API Refusal + Circuit-Open Alerts (t/4202) ──
-// t/4198 investigation: GitHub's 403 ("secondary rate limit" / abuse detection) is a
-// distinct refusal class from the 429 above, and until githubRestClient.ts's t/4202
-// change, its headers (Retry-After, x-ratelimit-*) were never captured at all — the
-// request just fell through to the generic failure path. Logged as 'github.api.refused'
-// so this alert can target that specific refusal class without conflating it with
-// ordinary 429s (already covered by rateLimitWarning/rateLimitCritical above).
-
-resource githubRefusalAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-api-refused'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Refused (403 secondary rate limit / abuse detection)'
-    description: 'GitHub returned 403 (not 429) — secondary rate limit or abuse detection, a distinct refusal class from the primary rate limit. (t/4202)'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // SO C4 (optional cost margin, applied): PT5M -> PT15M. windowSize matches so the
-    // 15-min eval gap has no blind spot between checks.
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          // Matches logGithubRefusal()'s Pino message (githubRestClient.ts, t/4202) —
-          // NOT the FlightRecorder event type string, which never reaches console
-          // output (FlightRecorder.record() only writes an in-memory ring buffer).
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github-api-refused-403"
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
-  }
-}
-
-// Circuit breaker opening means every GitHub call is being short-circuited (serving
-// from cache only, t/4179). Matches "circuit-breaker-open" — the cause string
-// githubAPIBackend.ts's listDirectory already emits via log.server.warn whenever it's
-// blocked by the open circuit (NOT githubRestClient.ts's FlightRecorder event, which
-// never reaches console output — confirmed 0 hits during the 10-13 outage, vs this
-// string's 31,747 hits in the same window). Red-armed (t/4202, Lead review):
-//   10-13 09:55-10:30Z (outage window): 31,747 hits
-//   10-14 09:55-10:30Z (clean window):       0 hits
-
-resource circuitOpenAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-circuit-open'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Circuit Breaker Open'
-    description: 'The GitHub API circuit breaker opened — all calls are being short-circuited, serving from cache only. (t/4202)'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalytics.id ]
-    // Kept at PT5M by t/4248 SO C1 (e/306#3): since #3266 an open circuit fails hosted saves
-    // closed (503), so this is a user-facing outage signal. Do not slow it for cost (~$1/mo).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "circuit-breaker-open"
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: budgetAlertConfigured ? [ restartAlertActionGroup.id ] : []
-    }
+// ── Monitoring: alert rules and their action group (t/75) ──
+// Moved UNCHANGED into infra-monitoring.bicep so deploy-infra.yml can apply them without touching an app.
+// Resource names and the resource group are the same, so ARM sees the same resources.
+// Only when an alert email is configured: the module refuses an empty one (t/75#3 condition 1), and
+// skipping it leaves the live alerts exactly as they are (incremental mode), where the old inline
+// rules would have emptied their action groups.
+module monitoring 'infra-monitoring.bicep' = if (budgetAlertConfigured) {
+  name: 'infra-monitoring'
+  params: {
+    location: location
+    tags: tags
+    logAnalyticsWorkspaceId: logAnalytics.id
+    prodContainerAppName: containerApp.name
+    prodContainerAppId: containerApp.id
+    alertEmail: budgetAlertEmail
   }
 }
 

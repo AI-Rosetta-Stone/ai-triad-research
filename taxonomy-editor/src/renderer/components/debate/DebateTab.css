@@ -654,3 +654,9 @@
   min-width: 0;
   overflow: auto;
 }
+
+/* t/843: table mode keeps the library mounted while a debate is open in its slot (so Back keeps
+   tab, search and scroll); `.list-panel`'s own display rule would otherwise beat [hidden]. */
+.two-column .list-panel.debate-session-list[hidden] {
+  display: none;
+}

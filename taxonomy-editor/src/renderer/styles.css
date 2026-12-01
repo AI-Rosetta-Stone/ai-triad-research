@@ -18,6 +18,11 @@
 
   /* Category accent colors */
   --cat-desires: #0d9488;
+  /* t/198 (Design t/198#7): category text on its own bg, >= 4.6:1; --cat-* stay for dots and borders */
+  --cat-desires-text: #0b7970; --cat-desires-bg: #ebf4f4;
+  --cat-beliefs-text: #2563eb; --cat-beliefs-bg: #eef3fd;
+  --cat-intentions-text: #9333ea; --cat-intentions-bg: #f6effd;
+  --color-sit-bg: #eef5f5; /* t/198#8 ruling 5 */
   --cat-beliefs: #2563eb;
   --cat-intentions: #9333ea;
 
@@ -47,6 +52,7 @@
   --danger: #ef4444;
   --error: var(--danger); /* alias — single source of truth for "the red" (t/2566) */
   --success: #22c55e; --success-text: #15803d; /* AA green TEXT on --bg-primary; --success stays fill (t/2260) */
+  --btn-primary-bg: #15803d; --btn-primary-hover: #166534; --btn-primary-text: #ffffff; /* t/836: 5.02 / 7.13 */
   --warning: #a16207;
   --focus-ring: #2563eb;  /* t/123: was #3b82f6, white text on it 3.68 */
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -112,6 +118,11 @@
 
   /* Category accent colors */
   --cat-desires: #2eaaaa;
+  /* t/198 (Design t/198#7): category text on its own bg, >= 4.6:1; --cat-* stay for dots and borders */
+  --cat-desires-text: #2eaaaa; --cat-desires-bg: #162f3c;
+  --cat-beliefs-text: #6d97c6; --cat-beliefs-bg: #202c40;
+  --cat-intentions-text: #b381c8; --cat-intentions-bg: #2b2941;
+  --color-sit-bg: #15363f; /* t/198#8 ruling 5 */
   --cat-beliefs: #5b8abf;
   --cat-intentions: #b07cc6;
 
@@ -142,6 +153,7 @@
   --danger: #ef4444;
   --error: var(--danger); /* alias (t/2566) */
   --success: #22c55e; --success-text: #22c55e; /* reuses fill; AA on dark bg (t/2260) */
+  --btn-primary-bg: #22c55e; --btn-primary-hover: #4ade80; --btn-primary-text: #052e16; /* t/836: 6.54 / 8.55 */
   --warning: #f59e0b;
   --focus-ring: #60a5fa;
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -199,7 +211,7 @@
   --color-saf: #6d94c2;
   --color-skp: #b18fc5;  /* t/48: was #a882be (4.13 on hover); same hue, lifted (Design p/25#47) */
   --color-sit: #2bb8a4;
-  --color-conflicts: #7a6a82;
+  --color-conflicts: #a196a7; /* t/198#8 ruling 6: was #7a6a82 (3.19 on secondary) */
   --tint-acc: rgba(204, 126, 69, 0.12);
   --tint-saf: rgba(109, 148, 194, 0.12);
   --tint-skp: rgba(168, 130, 190, 0.12);
@@ -207,6 +219,11 @@
 
   /* Category accent colors */
   --cat-desires: #2e4953;
+  /* t/198 (Design t/198#7): category text on its own bg, >= 4.6:1; --cat-* stay for dots and borders */
+  --cat-desires-text: #909fa4; --cat-desires-bg: #313334;
+  --cat-beliefs-text: #82a2ae; --cat-beliefs-bg: #2f3436;
+  --cat-intentions-text: #b196b1; --cat-intentions-bg: #363236;
+  --color-sit-bg: #202b2a; /* t/198#8 ruling 5 */
   --cat-beliefs: #4d7a8b;
   --cat-intentions: #622c62;
 
@@ -237,6 +254,7 @@
   --danger: #fb2c36;
   --error: var(--danger); /* alias (t/2566) */
   --success: #00ff4c; --success-text: #00ff4c; /* reuses fill; AA on dark bg (t/2260) */
+  --btn-primary-bg: #00ff4c; --btn-primary-hover: #66ff8c; --btn-primary-text: #000000; /* t/836: 15.41 / 16.25 */
   --warning: #d9a441;
   --focus-ring: #4d7a8b;
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -300,6 +318,11 @@
 
   /* Category accent colors */
   --cat-desires: #1B7A6D;
+  /* t/198 (Design t/198#7): category text on its own bg, >= 4.6:1; --cat-* stay for dots and borders */
+  --cat-desires-text: #1a7468; --cat-desires-bg: #e4ebe7;
+  --cat-beliefs-text: #2b5797; --cat-beliefs-bg: #e5e8ec;
+  --cat-intentions-text: #7b3f9e; --cat-intentions-bg: #ede6ec;
+  --color-sit-bg: #e3ebe8; /* t/198#8 ruling 5 */
   --cat-beliefs: #2B5797;
   --cat-intentions: #7B3F9E;
 
@@ -330,6 +353,7 @@
   --danger: #C53B4A;
   --error: var(--danger); /* alias (t/2566) */
   --success: #2D6A4F; --success-text: #2D6A4F; /* reuses forest green; already AA (t/2260) */
+  --btn-primary-bg: #2d6a4f; --btn-primary-hover: #1f4d38; --btn-primary-text: #ffffff; /* t/836: 6.39 / 9.65 */
   --warning: #8B6508;
   --focus-ring: #A51C30;
   /* t/123: text on a --focus-ring fill (selected/active states). */
@@ -1438,14 +1462,16 @@ body {
   filter: grayscale(40%);
 }
 
+/* t/836: primary-button tokens per theme (Design spec t/836#4); --success stays the fill for badges. */
 .btn-primary {
-  background: var(--success);
-  border-color: var(--success);
-  color: #fff;
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #16a34a;
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
 }
 
 .btn-refine {

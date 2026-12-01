@@ -12,6 +12,7 @@ import { PublicPovView } from './components/PublicPovView';
 import { PublicOpEdView } from './components/PublicOpEdView';
 import { PublicOpEdIndexView } from './components/PublicOpEdIndexView';
 import { PublicInquiryView } from './components/PublicInquiryView';
+import { CommunityDraftView } from './components/communityDraft/CommunityDraftView';
 import { installVitePreloadRecovery } from './lib/vitePreloadRecovery';
 import './BaseReset.css'; // t/4647: global [hidden] reset, loaded before styles.css
 import './LibraryTheme.css'; // loaded before styles.css, as its @import was (keeps styles.css under its LOC ceiling)
@@ -44,7 +45,9 @@ const publicView = path.startsWith('/share/pov/')
       ? <PublicOpEdView />
       : path.startsWith('/inquiries/')
         ? <PublicInquiryView />
-        : null;
+        : path.startsWith('/community/draft/') // t/924: signed-in review page for a community draft
+          ? <CommunityDraftView />
+          : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
