@@ -22,7 +22,7 @@ const freshLogin = handlers['GET /api/auth/fresh-login/:provider'];
 
 const ID = `drf_${'a1b2c3d4'.repeat(4)}`;
 const VALID = `/community/draft/${ID}`;
-const HOME = '/.auth/login/github?post_login_redirect_uri=%2F';
+const HOME = '/.auth/login/github?post_login_redirect_uri=/'; // byte-for-byte what the route sent before t/929 (SO p/252#130)
 const DRAFT = `/.auth/login/github?post_login_redirect_uri=${encodeURIComponent(VALID)}`;
 
 function call(url: string): { status: number; location: string | undefined; headers: Record<string, unknown> } {

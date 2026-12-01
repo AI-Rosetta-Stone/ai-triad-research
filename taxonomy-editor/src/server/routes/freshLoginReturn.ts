@@ -32,7 +32,15 @@ export function freshLoginReturnTarget(rawUrl: string | undefined): string {
   return DRAFT_PREFIX + id;
 }
 
-/** The Easy Auth login URL for an allowlisted provider; the post-login target is encoded. */
+/**
+ * The Easy Auth login URL for an allowlisted provider. The default arm keeps the EXACT string this route has always
+ * sent (`post_login_redirect_uri=/`, unencoded), so every ordinary fresh login is unchanged whatever Easy Auth does with
+ * an encoded value (SO p/252#130, condition 1); only the draft arm is encoded, and that one is proved on a real staging
+ * login (Security t/929#2, point 6).
+ */
 export function freshLoginLocation(provider: string, rawUrl: string | undefined): string {
-  return `/.auth/login/${provider}?post_login_redirect_uri=${encodeURIComponent(freshLoginReturnTarget(rawUrl))}`;
+  const target = freshLoginReturnTarget(rawUrl);
+  return target === '/'
+    ? `/.auth/login/${provider}?post_login_redirect_uri=/`
+    : `/.auth/login/${provider}?post_login_redirect_uri=${encodeURIComponent(target)}`;
 }
