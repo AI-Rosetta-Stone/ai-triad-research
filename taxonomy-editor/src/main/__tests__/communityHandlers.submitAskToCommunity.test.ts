@@ -157,10 +157,23 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
     ['/x'],
     ['/community/draft/'],
     ['/community/draft/d5/extra'],
+    ['/x/community/draft/abc'], // pins the ^ anchor: a prefixed path must not pass
+    ['/evil/community/draft/abc'],
+    ['https://:pw@community.example.com/community/draft/abc'], // password only, no username
   ])('refuses a draft link outside /community/draft/<id> or with credentials: %s', async (link) => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd5', link }) });
     const h = handlers();
     await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow(/draft link/);
+  });
+
+  it.each([
+    ['/community/draft/abc/', 'https://community.example.com/community/draft/abc/'],
+    ['/community/draft/abc?ref=app#top', 'https://community.example.com/community/draft/abc?ref=app#top'],
+  ])('accepts and keeps an optional trailing slash or query/fragment on a valid path: %s', async (link, expected) => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'abc', link }) });
+    const h = handlers();
+    const out = await h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n');
+    expect(out).toEqual({ draftId: 'abc', link: expected });
   });
 
   it('trims surrounding whitespace on a valid draft link', async () => {
