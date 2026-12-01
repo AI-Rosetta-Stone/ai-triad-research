@@ -1234,3 +1234,15 @@ test('t/944: releaseHold is best effort on its own: it never throws, whatever gh
     assert.equal(out.commented, false);
   } finally { warn.mock.restore(); }
 });
+
+// ── t/944 (TL, #5775): the hold refusal text is true for both meanings of the label ──
+test('t/944 wording: the no_auto_enqueue refusal says the label is a HOLD: the author will push more, or (a Dependabot PR) a person has to read the commits', async () => {
+  const fakeGh = gateFake(labelledView([{ name: 'no-auto-enqueue' }]), ['taxonomy-editor/src/a.ts']);
+  let message = '';
+  await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh }), (err) => { message = err.message; return true; });
+  assert.match(message, /refusing to arm\/enqueue #42 on o\/r \(no_auto_enqueue\)/);
+  assert.match(message, /Problem:    the PR carries `no-auto-enqueue`: it is a hold\. Its author intends to push more, or \(a Dependabot PR\) it is held until a person has read the commits\./);
+  assert.match(message, /Next steps: ask the author whether the head is final \(for a Dependabot PR, read its commits\); whoever has done so removes the label\. Only if they confirm and cannot, rerun with --override-hold\./);
+  assert.doesNotMatch(message, /which means its author intends to push more/, 'the old, one-sided wording is gone');
+  assert.equal(merges(fakeGh), 0);
+});

@@ -91,9 +91,10 @@ export { approvalAtHeadVerdict, approvalFromApiVerdict, classifyT1GuardForEnqueu
 export const NO_AUTO_ENQUEUE_LABEL = 'no-auto-enqueue';
 
 /**
- * PURE (t/132). Decides whether the `no-auto-enqueue` label stops this enqueue. The label means
- * "the author will push more": docs/pr-landing.md tells authors to add it before dequeuing to push
- * a fix, and the sweeps skip a labelled PR. Arming one by hand would land the old head.
+ * PURE (t/132). Decides whether the `no-auto-enqueue` label stops this enqueue. The label is a HOLD:
+ * the author intends to push more (docs/pr-landing.md tells authors to add it before dequeuing to push
+ * a fix), or, for a Dependabot PR, which opens with it, the PR is held until a person has read the
+ * commits (dependabot-auto-merge.yml, t/797, t/753). The sweeps skip a labelled PR. Arming one by hand would land the old head.
  *  - labels not an array (unreadable)       -> refuse ('labels_unreadable'); fail closed.
  *  - label present, no --override-hold      -> refuse ('no_auto_enqueue').
  *  - label present, --override-hold         -> allow, with a WARN naming the label and the caller.
@@ -344,7 +345,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
     );
   }
 
-  // t/132: `no-auto-enqueue` means the author will push more. Refuse unless --override-hold; an
+  // t/132: `no-auto-enqueue` is a hold (the author will push more, or a Dependabot PR is held until a person has read the commits). Refuse unless --override-hold; an
   // override is WARNed. Before any other read, so a held PR costs no further API calls.
   const hold = holdLabelVerdict({ labels: prMeta.labels, overrideHold });
   if (hold.reason === 'labels_unreadable') {
@@ -356,9 +357,9 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
       `  Goal:       land #${prNumber} via the merge queue.\n` +
       `  Problem:    ${hold.reason === 'labels_unreadable'
         ? 'the PR\'s labels could not be read, so a `no-auto-enqueue` hold cannot be ruled out.'
-        : `the PR carries \`${NO_AUTO_ENQUEUE_LABEL}\`, which means its author intends to push more.`}\n` +
+        : `the PR carries \`${NO_AUTO_ENQUEUE_LABEL}\`: it is a hold. Its author intends to push more, or (a Dependabot PR) it is held until a person has read the commits.`}\n` +
       '  Location:   operations/devops/enqueue-pr.mjs (holdLabelVerdict, t/132).\n' +
-      `  Next steps: ask the author whether the head is final; they remove the label. Only if they confirm and cannot, rerun with --override-hold.`,
+      `  Next steps: ask the author whether the head is final (for a Dependabot PR, read its commits); whoever has done so removes the label. Only if they confirm and cannot, rerun with --override-hold.`,
     );
   }
   if (hold.warn) console.warn(`WARN: ${hold.warn} (#${prNumber} on ${repo}, head ${headSha})`);
