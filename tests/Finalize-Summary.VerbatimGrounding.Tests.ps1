@@ -1368,3 +1368,65 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
         $Out.R.Dropped | Should -Be 0
     }
 }
+
+Describe 'the drop WARN carries the full quote and the first mismatch position (t/991)' -Tag 'summarization' {
+    BeforeAll {
+        $script:Snap991 = "The court held that individual citizens may have a hard time finding out who they should turn to in such cases. Later text follows here for the second part.`n"
+        function script:Invoke-Drop991([string]$Quote) {
+            $Sum = New-VerbatimSummary @([pscustomobject]@{ point = 'p'; verbatim = $Quote })
+            InModuleScope AITriad -Parameters @{ S = $script:Snap991; Sum = $Sum } {
+                param($S, $Sum)
+                $all = @(Repair-SummaryKeyPointVerbatim -SummaryObject $Sum -SnapshotText $S -ThisDocId 'doc-991' 3>&1)
+                [pscustomobject]@{
+                    R        = @($all | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[-1]
+                    Warnings = @($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" })
+                }
+            }
+        }
+    }
+
+    It 'a quote that breaks after a matching start: the WARN has the FULL text (longer than the old 100-character preview) and the exact index' {
+        $Good = 'individual citizens may have a hard time'
+        $Quote = "$Good totally invented words follow now and they go on for a long while so that this quote is well over one hundred characters long indeed"
+        $Quote.Length | Should -BeGreaterThan 120
+        $Out = Invoke-Drop991 $Quote
+        $Out.R.Dropped | Should -Be 1
+        $W = ($Out.Warnings -join "`n")
+        $W | Should -Match 'dropped, not in the snapshot as written'
+        $W.Contains($Quote) | Should -BeTrue -Because 'the whole quote is in the warning'
+        $Letters = ($Good -replace '[^a-z0-9]', '').Length
+        $Total = ($Quote.ToLowerInvariant() -replace '[^a-z0-9]', '').Length
+        $W | Should -Match "first mismatch at character $($Good.Length + 1) of $($Quote.Length): $Letters of $Total letters match"
+        $W | Should -Match "near '.*time totally"
+    }
+
+    It 'a quote joined from two passages: the warning shows the good start, the break and the good ending found elsewhere' {
+        $Quote = 'individual citizens may have a hard time and then something else entirely who they should turn to in such cases'
+        $Out = Invoke-Drop991 $Quote
+        $W = ($Out.Warnings -join "`n")
+        $W | Should -Match 'first mismatch at character 41 of'
+        $W | Should -Match 'the last \d+ letters are in the snapshot elsewhere'
+    }
+
+    It 'a quote that is nowhere in the snapshot reports only a trivial few letters matched from the start and still carries the full text' {
+        $Quote = 'Zebras are known to gallop across the savannah at remarkable speed during the dry season every year'
+        $Out = Invoke-Drop991 $Quote
+        $Out.R.Dropped | Should -Be 1
+        $W = ($Out.Warnings -join "`n")
+        $W.Contains($Quote) | Should -BeTrue
+        $W | Should -Match 'first mismatch at character [0-4] of \d+: [0-4] of \d+ letters match'
+    }
+
+    It 'a kept quote warns nothing about a mismatch (clean arm)' {
+        $Out = Invoke-Drop991 'individual citizens may have a hard time finding out who they should turn to'
+        $Out.R.Dropped | Should -Be 0
+        ($Out.Warnings -join "`n") | Should -Not -Match 'first mismatch'
+    }
+
+    It 'the preview is still used for snapped quotes (only the drop WARN changed)' {
+        $Source = InModuleScope AITriad -Parameters @{ S = $script:Snap991 } { param($S) Get-VerbatimSource -Text $S }
+        $M = InModuleScope AITriad -Parameters @{ Src = $Source } { param($Src) Get-VerbatimMismatchInfo -Source $Src -Quote 'individual citizens may have a hard time finding out who they should turn to' }
+        $M.PrefixLetters | Should -Be $M.QuoteLetters
+        $M.SuffixLetters | Should -Be $M.QuoteLetters
+    }
+}
