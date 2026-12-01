@@ -92,6 +92,8 @@ describe('feature flag CRUD + resolution (t/899)', () => {
   it('useSyntheticStatementGrounding is seeded OFF, global, for every user (t/413)', () => {
     expect(getFlag('useSyntheticStatementGrounding')).toBe(false);
     expect(asUser('jpsnover', () => getFlag('useSyntheticStatementGrounding'))).toBe(false);
+    // t/956: pin the seed definition itself, not only what it evaluates to (a flipped seed or a changed scope fails here).
+    expect(getFlagMetadata('useSyntheticStatementGrounding')).toMatchObject({ enabled: false, scope: 'global' });
   });
 
   it('env-web-opeds is seeded OFF with env:web scope; reveal = admin flip (t/2632)', () => {
