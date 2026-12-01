@@ -53,5 +53,8 @@ export async function submitAskToCommunityRest(
     const body = await res.json().catch(() => ({ error: res.statusText })) as { error?: string };
     throw new Error(body.error || `HTTP ${res.status}`);
   }
-  return res.json();
+  // t/924: the server returns the review link as a relative path (it has no configured public origin);
+  // callers get a URL they can open, built on this page's own origin.
+  const draft = await res.json() as { draftId: string; link: string };
+  return { ...draft, link: new URL(draft.link, window.location.origin).href };
 }

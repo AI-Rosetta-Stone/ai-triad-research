@@ -115,6 +115,27 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
     await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'note')).rejects.toThrow('ECONNREFUSED');
   });
 
+  // t/931 (t/924): the server now returns a relative link; the handler makes it absolute.
+  it('turns a relative draft link into base + path', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd1', link: '/community/draft/d1' }) });
+    const h = handlers();
+    const out = await h['submit-ask-to-community'](null, `${BASE_URL}/`, fakeResult(), 'n');
+    expect(out).toEqual({ draftId: 'd1', link: 'https://community.example.com/community/draft/d1' });
+  });
+
+  it('passes an already-absolute draft link through unchanged', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd2', link: 'https://other.example.com/community/draft/d2' }) });
+    const h = handlers();
+    const out = await h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n');
+    expect(out).toEqual({ draftId: 'd2', link: 'https://other.example.com/community/draft/d2' });
+  });
+
+  it('refuses a draft link that is not http(s)', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd3', link: 'javascript:alert(1)' }) });
+    const h = handlers();
+    await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow('not an http(s) URL');
+  });
+
   // t/735 (t/285 gated keys): the stored result carries questionDrift.warning and per-camp
   // answeredLiteralQuestion/answerNote; the posted body must carry none of them.
   it('posts none of the t/285 gated keys even when the stored result has them', async () => {

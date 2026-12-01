@@ -44,6 +44,14 @@ describe('submitAskToCommunityRest (t/4746)', () => {
     expect(opts.maxRetries).toBe(0); // non-idempotent POST — never auto-retried
   });
 
+  // t/924: the server returns the review link relative (no configured public origin); callers get an openable URL.
+  it('turns a relative review link into an absolute URL on this origin, and leaves an absolute one alone', async () => {
+    resilientFetch.mockResolvedValue(jsonResponse({ draftId: 'drf_1', link: '/community/draft/drf_1' }));
+    expect((await submitAskToCommunityRest(RESULT, '')).link).toBe(`${window.location.origin}/community/draft/drf_1`);
+    resilientFetch.mockResolvedValue(jsonResponse({ draftId: 'drf_2', link: 'https://elsewhere.example/community/draft/drf_2' }));
+    expect((await submitAskToCommunityRest(RESULT, '')).link).toBe('https://elsewhere.example/community/draft/drf_2');
+  });
+
   // t/733 (t/285#53): the strict upload schema refuses the gated fields, so they never leave.
   it('sends the projected result: no drift warning, no per-camp flag or note, directAnswer and debatedTopic kept', async () => {
     resilientFetch.mockResolvedValue(jsonResponse({ draftId: 'd1', link: 'l' }));

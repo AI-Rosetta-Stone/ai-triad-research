@@ -6,7 +6,7 @@
 // auto-save timer, ClarificationPanel) bypasses the store.ts subscriber guard. The harness
 // (all vi.mock/vi.hoisted setup) is imported FIRST so its hoisted mocks register before the
 // store import resolves.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mockApi, makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 
@@ -73,6 +73,36 @@ describe('a community view is never written to the personal store (t/925)', () =
     useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: false });
     leavePage();
     expect(mockApi.saveDebateSession).toHaveBeenCalledWith(expect.anything(), 'beforeunload');
+  });
+
+  // Quality's #5726 survivor: the interrupted-turn unload path (saveOnUnload with 'beforeunload:interrupted-turn')
+  // was untested; replacing it with a direct api.saveDebateSession stayed green.
+  describe('leaving mid-turn (interrupted-turn path)', () => {
+    afterEach(() => { useDebateStore.setState({ debateGenerating: null } as never); });
+
+    it('does not save a community view even while a turn is generating', () => {
+      useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: true });
+      useDebateStore.setState({ debateGenerating: 'accelerationist' } as never);
+      leavePage();
+      expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+    });
+
+    it('does not save a published community copy mid-turn, even with the flag off', () => {
+      useDebateStore.getState().loadDebateFromData(makeSession({ community_metadata: { submitted_by_display: 'Contributor' } }), { readOnly: false });
+      useDebateStore.setState({ debateGenerating: 'accelerationist' } as never);
+      leavePage();
+      expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+    });
+
+    it('still saves the user\'s own debate mid-turn, marked as interrupted', () => {
+      useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: false });
+      useDebateStore.setState({ debateGenerating: 'accelerationist' } as never);
+      leavePage();
+      expect(mockApi.saveDebateSession).toHaveBeenCalledWith(
+        expect.objectContaining({ interrupted_turn: expect.objectContaining({ speaker: 'accelerationist' }) }),
+        'beforeunload:interrupted-turn',
+      );
+    });
   });
 
   it('a community view left open for 15 s (the autosave timers) writes nothing', async () => {

@@ -95,7 +95,15 @@ export function registerCommunityHandlers(): void {
           const body = await res.json().catch(() => ({ error: res.statusText }));
           throw new Error(body.error || `HTTP ${res.status}`);
         }
-        return (await res.json()) as { draftId: string; link: string };
+        const draft = (await res.json()) as { draftId: string; link: string };
+        // t/931 (t/924): the server returns `link` as a relative path (/community/draft/<id>); it
+        // has no configured public origin. Resolve it against the base we posted to. An absolute
+        // link passes through unchanged; anything that is not http(s) is refused.
+        const link = new URL(draft.link, `${base}/`).href;
+        if (!/^https?:\/\//i.test(link)) {
+          throw new Error('The community server returned a draft link that is not an http(s) URL.');
+        }
+        return { ...draft, link };
       } catch (err) {
         // Every failure must surface to the renderer (t/4611) — never swallowed here.
         getGlobalRecorder()?.record({
