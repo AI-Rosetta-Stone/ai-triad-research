@@ -15,7 +15,7 @@ const SIGNED = 'add your own API key for this model in Settings > API Keys';
 
 describe('anonymous op-ed copy (t/467)', () => {
   it('(1) the retention line is verbatim', () => {
-    expect(ANON_RETENTION_LINE).toBe("You're not signed in. Only this browser can open the op-eds you create, and each one is removed 24 hours after you last open it. Sign in to keep them.");
+    expect(ANON_RETENTION_LINE).toBe("You're not signed in. Only this browser can open the op-eds you create, and each one is removed 24 hours after you last open it. After that we keep a backup copy for up to 30 more days, then it is gone for good. Sign in to keep them.");
   });
 
   it('(2) to (6) map to their lines, with the remedy for each audience', () => {
