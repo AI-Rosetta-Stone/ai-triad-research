@@ -21,7 +21,7 @@ import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getStateRoot, getProjectRoot, STORAGE_MODE, isEmbeddingWorkerOffloadEnabled } from '../config.js';
-import { writeDump, isValidDumpId, readMergedDump } from '../flightRecorderDumps.js';
+import { writeDump, isValidDumpId, readMergedDump, stampUploadedBy } from '../flightRecorderDumps.js';
 import { refuseDumpUpload, isForeignDump, currentDumpOwner } from './frDumpAccess.js';
 import { escapeForInlineScript } from '../flightRecorderViewer.js';
 import { requireAdminOrOperator } from './adminGate.js';
@@ -133,7 +133,8 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       if (dumpId !== undefined) {
         // t/677 item 3: a bad dumpId, an over-cap anonymous upload, or a dumpId another session owns is refused here.
         if (await refuseDumpUpload(req, res, dumpId, ndjson)) return;
-        const filePath = await writeDump(getStateRoot(), 'client', dumpId, ndjson, currentDumpOwner()); // t/4372 (t/4264): class-A writable state, never getDataRoot()
+        // t/903: stamp the uploader's identity classes into the stored header (after the size and ownership checks above).
+        const filePath = await writeDump(getStateRoot(), 'client', dumpId, stampUploadedBy(ndjson, frCallerContext()), currentDumpOwner()); // t/4372 (t/4264): class-A writable state, never getDataRoot()
 
         // t/3049: auto-write paired server FR dump.
         // t/3067: filter ring buffer to requesting session (fail-CLOSED: anon/no-session

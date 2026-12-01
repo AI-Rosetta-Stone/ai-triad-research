@@ -241,6 +241,76 @@ function parseDumpNdjson(ndjson: string): ParsedDump {
  * Events are sorted by `_wall` timestamp and tagged with `_source` and `_merged_seq`.
  * Mirrors the `Merge-FlightRecorderDumps` PowerShell cmdlet.
  */
+// t/903 (SO p/252#114 on #5712): `server_source.requested_by` says who DOWNLOADED a merged dump, not whose dump it is. The upload
+// stamps the uploader's identity CLASSES (frCallerContext: idp, has_stable_id, is_admin, has_session_branch, quota tier; never a
+// name, email or id) into the client dump's header line as `uploaded_by`, and the merged header repeats it as
+// `client_source.uploaded_by`, so a dump keeps its subject wherever the server half is omitted.
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** A line as a header object, or null when it is blank, not JSON or not a header. This is exactly parseDumpNdjson's test
+ *  (a trimmed-nonblank line that JSON.parses to a `_type: 'header'` record), so the stamp and the merge cannot disagree
+ *  about which lines are headers (SO p/252#147). */
+function parseHeaderLine(line: string): Record<string, unknown> | null {
+  if (!line.trim()) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(line); } catch { /* telemetry — silent by design: not JSON, the line is left exactly as uploaded */ return null; }
+  return isRecord(parsed) && parsed._type === 'header' ? parsed : null;
+}
+
+/** Stamp `uploaded_by` into EVERY header line of a client dump, overwriting anything the client put there. The merge keeps the
+ *  LAST header line wherever it sits (parseDumpNdjson), so stamping only the first would let a later, forged header line
+ *  carry the uploader's own claimed classes (SO p/252#147). Every other line is byte-for-byte unchanged, and a dump with no
+ *  header line is returned as it is (never invented). */
+export function stampUploadedBy(ndjson: string, uploadedBy: object): string {
+  const lines = ndjson.split('\n');
+  let stamped = false;
+  for (let i = 0; i < lines.length; i++) {
+    const header = parseHeaderLine(lines[i]);
+    if (!header) continue;
+    lines[i] = JSON.stringify({ ...header, uploaded_by: uploadedBy });
+    stamped = true;
+  }
+  return stamped ? lines.join('\n') : ndjson;
+}
+
+const QUOTA_TIERS = new Set(['admin', 'elevated', 'default']);
+const isBoolOrNull = (v: unknown): v is boolean | null => v === null || typeof v === 'boolean';
+
+/** The identity providers the merged header may name (SO p/252#147); frCallerContext also says 'anonymous' and 'unknown'. Any other
+ *  provider string becomes 'other' rather than passing through, so a stored header cannot put free text in the merged dump. */
+const KNOWN_IDPS = new Set(['github', 'google', 'aad', 'anonymous', 'unknown']);
+function projectIdp(idp: unknown): string | undefined {
+  if (typeof idp !== 'string') return undefined;
+  return KNOWN_IDPS.has(idp) ? idp : 'other';
+}
+
+/** The class fields of `auth`, type-checked and copied, or undefined when any is wrong. */
+function projectAuthClasses(auth: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(auth) || typeof auth.in_request !== 'boolean') return undefined;
+  const idp = auth.idp === null ? null : projectIdp(auth.idp);
+  if (idp === undefined) return undefined;
+  if (!isBoolOrNull(auth.has_stable_id) || !isBoolOrNull(auth.is_admin) || !isBoolOrNull(auth.has_session_branch)) return undefined;
+  return { in_request: auth.in_request, idp, has_stable_id: auth.has_stable_id, is_admin: auth.is_admin, has_session_branch: auth.has_session_branch };
+}
+
+/** The `uploaded_by` value as the merged header may show it: only the fixed class fields, with their types checked, copied
+ *  into a fresh object. A stored header is untrusted (an older client, a tampered file), so nothing else passes through. */
+export function projectUploadedBy(raw: unknown): { auth: Record<string, unknown>; quota: { tier: string | null } } | undefined {
+  if (!isRecord(raw) || !isRecord(raw.quota)) return undefined;
+  const auth = projectAuthClasses(raw.auth);
+  const tier = raw.quota.tier;
+  if (!auth) return undefined;
+  if (tier !== null && !(typeof tier === 'string' && QUOTA_TIERS.has(tier))) return undefined;
+  return { auth, quota: { tier } };
+}
+
+/** t/903: whose dump the client half is (the uploader's classes), whether or not the server half is present. */
+function addClientSource(mergedHeader: Record<string, unknown>, client: ParsedDump | null): void {
+  const uploadedBy = projectUploadedBy(client?.header?.uploaded_by);
+  if (uploadedBy) mergedHeader.client_source = { uploaded_by: uploadedBy };
+}
+
 /** Merged header line: overall metadata + per-source timestamps/capacity.
  * t/3081: stamps `server_source` so a missing server half is never silently absent —
  * callers see whether the server was omitted intentionally (reason) or included. */
@@ -265,6 +335,7 @@ function buildMergedHeaderLine(
   // It describes the requester, not the dump's subject: an admin triaging someone else's dump sees their own
   // classes here (SO p/252#114), hence `requested_by`, never `caller` or `user`.
   if (requestedBy) (mergedHeader.server_source as Record<string, unknown>).requested_by = requestedBy;
+  addClientSource(mergedHeader, client);
   for (const [src, dump] of [['client', client], ['server', server]] as const) {
     if (!dump?.header) continue;
     const h = dump.header;
