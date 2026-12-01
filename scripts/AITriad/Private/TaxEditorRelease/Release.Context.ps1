@@ -442,6 +442,7 @@ function New-ReleaseContext {
         OnMain = $true; AlreadyServing = $false; StagingShaBefore = $null; ProdShaBefore = $null
         StagingEvidence = $null; StagingTemplateBefore = $null; RollbackTarget = $null; DeployedRevision = $null
         ProdRunStarted = $null; Go = $null; Diagnostics = $null
+        ToolingSha = $null; InfraGate = $null
     }
 }
 

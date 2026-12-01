@@ -103,6 +103,37 @@ function Add-ReleaseStepRecord {
 
 # ── Step 0 ─────────────────────────────────────────────────────────────────────────────────────────
 
+function Test-ReleaseToolingTree {
+    <#
+    .SYNOPSIS
+        The cmdlet, the scripts it runs and the deployment facts it reads must be exactly origin/main's tip
+        (t/946 TL decision 3): a stale module is the cmdlet itself, so comparing one script is not enough.
+        Refuses unless the tooling tree is clean and its HEAD equals the freshly fetched origin/main tip.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx)
+    $fix = @('Use the clean tooling worktree: cd .worktrees/main-tools; git fetch origin main; git checkout --detach origin/main', 'Then import the module from that tree and re-run')
+    $root = $Ctx.RepoRoot
+    $f = Invoke-ReleaseCommand -Ctx $Ctx -Name git -Arguments @('-C', $root, 'fetch', 'origin', 'main', '--quiet') -Idempotent -Timeout ([timespan]::FromSeconds(120))
+    if ($f.NotFound -or $f.ExitCode -ne 0) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Preflight: tooling tree' -Problem "git fetch origin main failed in $root (exit $($f.ExitCode)): $(($f.StdErr).Trim())." -NextSteps $fix)
+    }
+    $head = (Invoke-ReleaseCommand -Ctx $Ctx -Name git -Arguments @('-C', $root, 'rev-parse', 'HEAD') -Idempotent -Timeout ([timespan]::FromSeconds(30))).StdOut.Trim()
+    $tip = (Invoke-ReleaseCommand -Ctx $Ctx -Name git -Arguments @('-C', $root, 'rev-parse', 'origin/main') -Idempotent -Timeout ([timespan]::FromSeconds(30))).StdOut.Trim()
+    $dirty = (Invoke-ReleaseCommand -Ctx $Ctx -Name git -Arguments @('-C', $root, 'status', '--porcelain') -Idempotent -Timeout ([timespan]::FromSeconds(60))).StdOut.Trim()
+    if ($head -notmatch '^[0-9a-f]{40}$' -or $tip -notmatch '^[0-9a-f]{40}$') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Preflight: tooling tree' -Problem "Could not read HEAD ('$head') and origin/main ('$tip') of $root." -NextSteps $fix)
+    }
+    if ($head -ne $tip) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Preflight: tooling tree' -Problem "The tooling tree $root is at $head, not at origin/main's tip $tip, so this module and its scripts may be stale." -NextSteps $fix)
+    }
+    if ($dirty) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Preflight: tooling tree' -Problem "The tooling tree $root has uncommitted changes, so it is not what origin/main holds: $((($dirty -split "`n") | Select-Object -First 3) -join '; ')." -NextSteps $fix)
+    }
+    $Ctx.ToolingSha = $tip
+    Write-ReleaseLog -Ctx $Ctx -Event 'preflight' -Detail "tooling tree is clean and at origin/main $tip"
+}
+
 function Invoke-ReleasePreflightStep {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [switch]$NeedAzure)
@@ -181,6 +212,8 @@ function Invoke-ReleasePreflightStep {
             Write-ReleaseLog -Ctx $Ctx -Event 'preflight' -Detail "GraphQL pool is low ($($rl.GraphQL.Remaining)); PR waits will read REST only (G2)" -Warn
         }
     }
+
+    Test-ReleaseToolingTree -Ctx $Ctx
 
     Enter-ReleaseLock -Ctx $Ctx
 

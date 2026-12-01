@@ -47,9 +47,13 @@ function Deploy-TaxEditorRelease {
         Who gave the production go on this SHA. Required with -Confirm:$false; recorded in the run log.
     .PARAMETER Ticket
         A ticket key (t/N). The final report is written as a ticket-comment file to post there.
-    .PARAMETER WhatIfJsonPath
-        A saved `az deployment group what-if --no-pretty-print` JSON of main's template against prod, for
-        the production route check (Test-DeployRoute.ps1). Without it the route check fails closed.
+    .PARAMETER VerdictPath
+        Overrides where the what-if verdict is read from. Default:
+        <LocalApplicationData>/AITriad/deploy-verdicts/whatif-<sha>.json (DeployAzure's contract v1, t/947).
+        It is refused when it sits inside a git working tree. The verdict is required only when something
+        under deploy/ or .github/ changed since prod's buildSha, and the gate fails closed when it is missing,
+        stale (older than 24 h, or made against a prod SHA that is no longer serving), for another SHA, or not
+        a clean PASS.
     .PARAMETER EnvBaselineTaken
         Confirms the guide §5.1 container env baseline was taken (needed when the release touches
         deploy/env wiring and the host is non-interactive).
@@ -77,7 +81,8 @@ function Deploy-TaxEditorRelease {
     .PARAMETER RevisionName
         The revision to roll back to (the deploy run's "Rollback target").
     .PARAMETER BudgetScale
-        Multiplies every stall budget (for drills: 0.1 forces an early stall). Default 1.
+        Drills only, hidden from tab completion: multiplies every stall budget (0.1 forces an early stall).
+        Refused with -Target Production, so a drill can never shorten a production deploy's patience.
     .EXAMPLE
         Deploy-TaxEditorRelease -WhatIf
         Prints the plan for main's tip: SHA, CI, image, staging and prod SHAs, in-flight runs, budgets.
@@ -85,7 +90,7 @@ function Deploy-TaxEditorRelease {
         Deploy-TaxEditorRelease -WaitForPullRequest 5727 -Progress -Verbose
         Waits for PR 5727 to merge, then takes main's tip to verified staging.
     .EXAMPLE
-        Deploy-TaxEditorRelease -Target Production -Sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83 -WhatIfJsonPath ./wi.json -ApprovedBy 'Jeffrey' -Confirm:$false -PassThru
+        Deploy-TaxEditorRelease -Target Production -Sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83 -ApprovedBy 'Jeffrey' -Confirm:$false -PassThru
     .EXAMPLE
         Deploy-TaxEditorRelease -Resume
         Re-attaches to the runs of the most recent interrupted release.
@@ -133,7 +138,7 @@ function Deploy-TaxEditorRelease {
         [string]$Ticket,
 
         [Parameter(ParameterSetName = 'Release')]
-        [string]$WhatIfJsonPath,
+        [string]$VerdictPath,
 
         [Parameter(ParameterSetName = 'Release')]
         [switch]$EnvBaselineTaken,
@@ -168,7 +173,7 @@ function Deploy-TaxEditorRelease {
         [Parameter(ParameterSetName = 'Rollback', Mandatory)]
         [string]$RevisionName,
 
-        [Parameter(ParameterSetName = 'Release')]
+        [Parameter(ParameterSetName = 'Release', DontShow)]
         [ValidateRange(0.01, 10)]
         [double]$BudgetScale = 1.0,
 
@@ -179,6 +184,11 @@ function Deploy-TaxEditorRelease {
     $ErrorActionPreference = 'Stop'
     if (-not $PSBoundParameters.ContainsKey('InformationAction')) { $InformationPreference = 'Continue' }
 
+    if ($PSCmdlet.ParameterSetName -eq 'Release' -and $Target -eq 'Production' -and $PSBoundParameters.ContainsKey('BudgetScale')) {
+        $e = New-ActionableError -Goal 'Release to production' -Problem '-BudgetScale is for staging drills and is refused with -Target Production: a drill must never shorten a production deploy''s patience.' `
+            -Location 'Deploy-TaxEditorRelease' -NextSteps @('Remove -BudgetScale') -AsErrorRecord
+        $PSCmdlet.ThrowTerminatingError($e)
+    }
     $codeRoot = Get-CodeRoot
     $dataDir = Join-Path $script:ModuleRoot 'Data'
     if (-not (Test-Path -LiteralPath $dataDir)) { $dataDir = Join-Path $codeRoot 'scripts' 'AITriad' 'Data' }
@@ -313,7 +323,7 @@ function Deploy-TaxEditorRelease {
                             $st['result'] = 're-attaching to the dispatched prod run'
                             return @{ AlreadyServing = $false; Adopt = $prodState['runId'] }
                         }
-                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -WhatIfJsonPath $WhatIfJsonPath -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force
+                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -VerdictPath $VerdictPath -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force
                     }
                 }
                 if ($pp -and $pp['AlreadyServing']) {

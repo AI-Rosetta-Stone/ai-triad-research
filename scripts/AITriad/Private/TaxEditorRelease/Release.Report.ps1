@@ -24,6 +24,7 @@ function New-ReleaseResult {
         StagingSmoke       = if ($Ctx.StagingEvidence) { $Ctx.StagingEvidence.Smoke } else { $null }
         StagingRunId       = if ($Ctx.StagingEvidence) { $Ctx.StagingEvidence.RunId } else { $null }
         ApprovedBy         = if ($Ctx.Go) { $Ctx.Go.ApprovedBy } else { $null }
+        InfraGate          = $Ctx.InfraGate
         RetryAfter         = $RetryAfter
         Warnings           = @($Ctx.Warnings)
         ResumeCommand      = $resume
@@ -46,6 +47,7 @@ function Write-ReleaseReport {
     if ($Result.DeployedRevision) { $lines += "  Serving revision: $($Result.DeployedRevision)" }
     if ($Result.RollbackTarget) { $lines += "  Rollback target : $($Result.RollbackTarget)  (Deploy-TaxEditorRelease -Rollback -RevisionName $($Result.RollbackTarget))" }
     if ($Result.StagingSmoke) { $lines += "  Staging smoke   : $($Result.StagingSmoke) (run $($Result.StagingRunId))" }
+    if ($Result.InfraGate) { $lines += "  Infra gate      : $($Result.InfraGate.Result)$(if ($Result.InfraGate.GeneratedAt) { " (what-if verdict generated $($Result.InfraGate.GeneratedAt), author $($Result.InfraGate.Author))" })" }
     foreach ($w in $Result.Warnings) { $lines += "  WARN: $w" }
     if ($Result.Outcome -ne 'Succeeded') {
         $live = @()

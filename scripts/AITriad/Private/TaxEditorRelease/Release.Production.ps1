@@ -41,20 +41,26 @@ function Wait-ReleaseOtherDeploys {
 function Invoke-ReleaseRouteCheck {
     <#
     .SYNOPSIS
-        Runs deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha <sha> [-WhatIfJsonPath] as a child pwsh with a
-        timeout. Exit 0 only when branch policy, CI and the what-if all PASS; it fails closed on UNKNOWN.
+        Runs deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha <sha> -SkipWhatIf as a child pwsh with a timeout.
+        The checks it does beyond the what-if are branch policy (the ref may deploy to production) and trusted
+        CI on the SHA. The what-if is NOT run here: the infrastructure gate reads DeployAzure's verdict file
+        (Invoke-ReleaseInfraGate), the one source of truth for it. The script exits 1 under -SkipWhatIf because
+        its what-if row is UNKNOWN, so Passed is judged from the branch-policy and ci rows alone, and both rows
+        must be present and PASS (fail closed on anything unparsed).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$WhatIfJsonPath)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha)
     $script = Join-Path $Ctx.RepoRoot 'deploy' 'azure' 'Test-DeployRoute.ps1'
-    $a = @('-NoProfile', '-NonInteractive', '-File', $script, '-Ref', 'main', '-Sha', $Sha, '-Repo', $Ctx.Repo)
-    if ($WhatIfJsonPath) { $a += @('-WhatIfJsonPath', $WhatIfJsonPath) }
+    $a = @('-NoProfile', '-NonInteractive', '-File', $script, '-Ref', 'main', '-Sha', $Sha, '-Repo', $Ctx.Repo, '-SkipWhatIf')
     $x = Invoke-ReleaseCommand -Ctx $Ctx -Name pwsh -Arguments $a -Idempotent -Timeout ([timespan]::FromSeconds([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'routeCheckTimeoutSec' -Default 300)))
     $report = ($x.StdOut + "`n" + $x.StdErr).Trim()
     $rows = @([regex]::Matches($report, '\| (branch-policy|ci|what-if) \| \*\*(PASS|FAIL|UNKNOWN)\*\* \| ([^\n]*) \|') | ForEach-Object {
             [pscustomobject]@{ Check = $_.Groups[1].Value; Status = $_.Groups[2].Value; Detail = $_.Groups[3].Value } })
     $flags = @([regex]::Matches($report, '- \*\*FLAG\*\* [^\n]+') | ForEach-Object { $_.Value })
-    [pscustomobject]@{ Passed = ($x.ExitCode -eq 0 -and -not $x.TimedOut); ExitCode = $x.ExitCode; Rows = $rows; Flags = $flags; Report = $report }
+    $judged = @($rows | Where-Object { $_.Check -in @('branch-policy', 'ci') })
+    $both = (@($judged | Where-Object Check -eq 'branch-policy').Count -eq 1) -and (@($judged | Where-Object Check -eq 'ci').Count -eq 1)
+    $allPass = $both -and (@($judged | Where-Object Status -ne 'PASS').Count -eq 0)
+    [pscustomobject]@{ Passed = ($allPass -and -not $x.TimedOut); ExitCode = $x.ExitCode; Rows = $rows; Flags = $flags; Report = $report }
 }
 
 function Confirm-ReleaseProductionGo {
@@ -105,7 +111,7 @@ function Confirm-ReleaseProductionGo {
 
 function Invoke-ReleaseProdPreflightStep {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$WhatIfJsonPath, [string]$ApprovedBy, [switch]$EnvBaselineTaken, [switch]$SerializeCanaryPassed, [switch]$Force)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$VerdictPath, [string]$ApprovedBy, [switch]$EnvBaselineTaken, [switch]$SerializeCanaryPassed, [switch]$Force)
     # D1: other prod runs in flight -> wait, then re-check. A run for THIS SHA is adopted later (no dispatch).
     $o = Wait-ReleaseOtherDeploys -Ctx $Ctx -Sha $Sha
     $prd = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
@@ -135,21 +141,24 @@ function Invoke-ReleaseProdPreflightStep {
     $Ctx.RollbackTarget = $serving.Name
     Write-ReleaseLog -Ctx $Ctx -Event 'rollback-target' -Detail "rollback target before dispatch: $($serving.Name) (known-good $kg)"
 
-    # The route check (branch policy, trusted CI, what-if of main's template).
-    $route = Invoke-ReleaseRouteCheck -Ctx $Ctx -Sha $Sha -WhatIfJsonPath $WhatIfJsonPath
+    # The route check: branch policy and trusted CI (Test-DeployRoute.ps1 -SkipWhatIf). The what-if is the
+    # infrastructure gate below, read from DeployAzure's verdict file, never computed here.
+    $route = Invoke-ReleaseRouteCheck -Ctx $Ctx -Sha $Sha
     foreach ($r in $route.Rows) { Write-ReleaseLog -Ctx $Ctx -Event 'route-check' -Detail "$($r.Check): $($r.Status) - $($r.Detail)" }
     if (-not $route.Passed) {
-        $wi = $route.Rows | Where-Object Check -eq 'what-if' | Select-Object -First 1
-        if ($wi -and $wi.Status -eq 'FAIL') {
-            throw (New-ReleaseStop -Ctx $Ctx -Class GateRefused -Goal 'Production preflight' -Problem "The what-if of main's template against prod shows changes beyond the image: $($route.Flags -join '; ')" `
-                    -NextSteps @('Escalate to the Azure owner; this is a change the PI has not approved') -Evidence $route.Flags -RowId 'P6' -OwningAgent 'DeployAzure')
-        }
-        $why = @($route.Rows | Where-Object Status -ne 'PASS' | ForEach-Object { "$($_.Check) $($_.Status): $($_.Detail)" }) -join '; '
-        if (-not $why) { $why = "Test-DeployRoute.ps1 exited $($route.ExitCode): $($route.Report.Substring(0, [math]::Min(400, $route.Report.Length)))" }
+        $why = @($route.Rows | Where-Object { $_.Check -in @('branch-policy', 'ci') -and $_.Status -ne 'PASS' } | ForEach-Object { "$($_.Check) $($_.Status): $($_.Detail)" }) -join '; '
+        if (-not $why) { $why = "Test-DeployRoute.ps1 exited $($route.ExitCode) without both a branch-policy and a ci row: $($route.Report.Substring(0, [math]::Min(400, $route.Report.Length)))" }
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem "The deploy route check did not pass: $why" `
-                -NextSteps @('Have the Azure owner run the what-if of main''s template against prod (deploy-azure.yml''s parameters, --no-pretty-print) and pass it with -WhatIfJsonPath',
-                    "Re-check by hand: ./deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha $Sha -WhatIfJsonPath <file>") -RowId 'P6')
+                -NextSteps @("Re-check by hand: ./deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha $Sha -SkipWhatIf") -RowId 'P6')
     }
+
+    # Infrastructure gate (t/946 step 3): prod's buildSha is re-read HERE so the verdict's controlSha is
+    # compared with what prod serves now.
+    $prdNow = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
+    if (-not $prdNow.BuildSha) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Incident -Goal 'Infrastructure gate' -Problem "Prod /health returned no buildSha at the infrastructure gate (HTTP $($prdNow.StatusCode))." -NextSteps @('Prod may be down: docs/incident-response.md'))
+    }
+    $null = Invoke-ReleaseInfraGate -Ctx $Ctx -Sha $Sha -ProdSha $prdNow.BuildSha -VerdictPath $VerdictPath
 
     # The guide §5.1 checklists for bicep/env and serialize-path releases.
     $cmp = Get-ReleaseCompare -Ctx $Ctx -Base $prd.BuildSha -Head $Sha

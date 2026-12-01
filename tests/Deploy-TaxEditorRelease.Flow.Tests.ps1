@@ -72,6 +72,11 @@ BeforeAll {
         switch -Regex ("$Name $a") {
             '^gh --version' { return (New-RelOut -Out 'gh version 2.92.0 (2026-04-28)') }
             '^git --version' { return (New-RelOut -Out 'git version 2.50.0') }
+            '^git -C \S+ fetch origin main' { return (New-RelOut -Exit $W.ToolingFetchExit -Err $(if ($W.ToolingFetchExit) { 'fatal: unable to access' } else { '' })) }
+            '^git -C \S+ rev-parse HEAD$' { return (New-RelOut -Out $W.ToolingHead) }
+            '^git -C \S+ rev-parse origin/main$' { return (New-RelOut -Out $W.ToolingTip) }
+            '^git -C \S+ status --porcelain$' { return (New-RelOut -Out $W.ToolingDirty) }
+            '^git -C \S+ rev-parse --show-toplevel$' { if ($W.VerdictInRepo) { return (New-RelOut -Out 'C:/repo') } return (New-RelOut -Exit 128 -Err 'fatal: not a git repository') }
             '^az version' { return (New-RelOut -Out '{"azure-cli":"2.87.0"}') }
             '^az account get-access-token' { return (New-RelOut -Out $W.AzExpiry.ToString('yyyy-MM-dd HH:mm:ss.ffffff')) }
             '^az account show' { return (New-RelOut -Out '{"name":"sub"}') }
@@ -160,6 +165,7 @@ BeforeAll {
             Revisions = @(@{ name = 'taxonomy-editor--deploy-76cbe5f-1'; properties = @{ trafficWeight = 100; active = $true; runningState = 'Running'; provisioningState = 'Provisioned'; createdTime = '2026-11-30T00:00:00Z' } })
             AzExpiry = [datetime]::new(2026, 12, 1, 15, 0, 0)
             ShouldProcess = $true; ShouldContinue = $true; Sleeps = 0
+            ToolingHead = ('c' * 40); ToolingTip = ('c' * 40); ToolingDirty = ''; ToolingFetchExit = 0; VerdictInRepo = $false
         }
     }
     function global:New-RelCmdlet {
@@ -596,6 +602,124 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             Mock Write-Host -ModuleName AITriad { }
             $global:RelFake.ShouldContinue = $false
             InModuleScope AITriad { { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -Force } | Should -Throw '*declined*' }
+        }
+    }
+
+    Context 'Gates (PI: slimmed t/948)' {
+        BeforeEach {
+            $global:RelTip = ('a1' * 20)
+            $global:RelProd = $global:RelOld
+        }
+        It 'tooling tree: at the fetched origin/main tip and clean passes; behind, dirty or an unfetchable remote each refuse' {
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Not -Throw; $script:TestCtx.ToolingSha | Should -Be ('c' * 40) }
+            $global:RelFake.ToolingHead = ('d' * 40)
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*not at origin/main*' }
+            $global:RelFake.ToolingHead = ('c' * 40); $global:RelFake.ToolingDirty = ' M scripts/AITriad/Public/X.ps1'
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*uncommitted changes*' }
+            $global:RelFake.ToolingDirty = ''; $global:RelFake.ToolingFetchExit = 1
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*fetch origin main failed*' }
+        }
+        It 'verdict: a clean PASS clears; every contract violation refuses (two-armed)' {
+            InModuleScope AITriad {
+                $now = [datetime]::new(2026, 12, 1, 12, 0, 0, [DateTimeKind]::Utc)
+                $good = { [pscustomobject]@{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = '2026-12-01T11:00:00Z'; verdict = 'PASS'; deletes = @(); unintended = @(); keyVaultTouched = $false } }
+                Get-ReleaseVerdictProblem -Verdict (& $good) -Sha $global:RelSha -ProdSha $global:RelOld -Now $now | Should -BeNullOrEmpty
+                $cases = @(
+                    @{ N = 'other sha'; M = { $v = & $good; $v.sha = ('b' * 40); $v }; P = 'not for' }
+                    @{ N = 'prod moved'; M = { $v = & $good; $v.controlSha = ('b' * 40); $v }; P = 'stale' }
+                    @{ N = 'STOP'; M = { $v = & $good; $v.verdict = 'STOP'; $v }; P = 'not PASS' }
+                    @{ N = 'delete under PASS'; M = { $v = & $good; $v.deletes = @('x'); $v }; P = 'delete' }
+                    @{ N = 'unintended under PASS'; M = { $v = & $good; $v.unintended = @('x'); $v }; P = 'unintended' }
+                    @{ N = 'key vault'; M = { $v = & $good; $v.keyVaultTouched = $true; $v }; P = 'Key Vault' }
+                    @{ N = 'older than 24h'; M = { $v = & $good; $v.generatedAt = '2026-11-30T11:00:00Z'; $v }; P = 'hours old' }
+                    @{ N = 'future-dated'; M = { $v = & $good; $v.generatedAt = '2026-12-01T12:10:00Z'; $v }; P = 'future' }
+                    @{ N = 'schema 2'; M = { $v = & $good; $v.schemaVersion = 2; $v }; P = 'schemaVersion' }
+                    @{ N = 'wrong kind'; M = { $v = & $good; $v.kind = 'other'; $v }; P = 'kind' }
+                    @{ N = 'missing field'; M = { $v = & $good; $v.PSObject.Properties.Remove('unintended'); $v }; P = 'no ''unintended''' }
+                )
+                foreach ($c in $cases) {
+                    $p = Get-ReleaseVerdictProblem -Verdict (& $c.M) -Sha $global:RelSha -ProdSha $global:RelOld -Now $now
+                    $p | Should -Match $c.P -Because $c.N
+                }
+                # boundary clean arms: 23 h old and 4 min in the future are accepted
+                $v = & $good; $v.generatedAt = '2026-11-30T13:00:00Z'
+                Get-ReleaseVerdictProblem -Verdict $v -Sha $global:RelSha -ProdSha $global:RelOld -Now $now | Should -BeNullOrEmpty
+                $v.generatedAt = '2026-12-01T12:04:00Z'
+                Get-ReleaseVerdictProblem -Verdict $v -Sha $global:RelSha -ProdSha $global:RelOld -Now $now | Should -BeNullOrEmpty
+            }
+        }
+        Context 'infrastructure gate' {
+            BeforeEach {
+                $script:vp = Join-Path $global:RelTmp 'whatif.json'
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(@{ filename = $global:RelInfraFile }); commits = @() } } })
+                $global:RelInfraFile = 'deploy/azure/main.bicep'
+                $verdict = @{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = $global:RelFake.Now.AddHours(-1).ToString('o'); author = 'agent'; verdict = 'PASS'; deletes = @(); unintended = @(); keyVaultTouched = $false }
+                $verdict | ConvertTo-Json | Set-Content -LiteralPath $script:vp
+            }
+            It 'no change under deploy/ or .github/: no verdict is needed and none is read' {
+                $global:RelInfraFile = 'src/app.ts'
+                Remove-Item $script:vp
+                InModuleScope AITriad {
+                    $g = Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json')
+                    $g.Required | Should -BeFalse
+                    $g.Result | Should -Be 'no infra change'
+                }
+            }
+            It 'infra changed and a clean verdict exists: PASS is recorded with its generatedAt' {
+                InModuleScope AITriad {
+                    $g = Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json')
+                    $g.Required | Should -BeTrue
+                    $g.Result | Should -Be 'PASS'
+                    $g.Author | Should -Be 'agent'
+                }
+            }
+            It 'infra changed and no verdict: refused (fails closed), naming DeployAzure' {
+                Remove-Item $script:vp
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*none exists*' }
+            }
+            It 'a verdict made against a prod that has since moved is stale and refused' {
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha ('e' * 40) -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*stale*' }
+            }
+            It 'an unreadable verdict is refused' {
+                Set-Content -LiteralPath $script:vp -Value '{not json'
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*cannot be read*' }
+            }
+            It 'a verdict path inside any git working tree is refused even when the verdict is clean' {
+                $global:RelFake.VerdictInRepo = $true
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*inside a git working tree*' }
+            }
+            It 'the default path is outside every repo: LocalApplicationData/AITriad/deploy-verdicts/whatif-SHA.json' {
+                InModuleScope AITriad {
+                    $p = Get-ReleaseVerdictPath -Sha $global:RelSha
+                    $p | Should -BeLike "*AITriad*deploy-verdicts*whatif-$($global:RelSha).json"
+                    $p | Should -Not -BeLike "$((Get-CodeRoot))*"
+                }
+            }
+        }
+        It '-BudgetScale is refused with -Target Production (and still works for staging)' {
+            { Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -BudgetScale 0.1 -WhatIf } | Should -Throw '*BudgetScale*'
+            (Get-Command Deploy-TaxEditorRelease).Parameters['BudgetScale'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | ForEach-Object { $_.DontShow } | Should -Contain $true
+        }
+        It '-WhatIfJsonPath is gone: the verdict file is the one source' {
+            (Get-Command Deploy-TaxEditorRelease).Parameters.ContainsKey('WhatIfJsonPath') | Should -BeFalse
+            (Get-Command Deploy-TaxEditorRelease).Parameters.ContainsKey('VerdictPath') | Should -BeTrue
+        }
+        It 'the route check passes on branch-policy and ci rows alone (it runs with -SkipWhatIf) and fails closed on a missing row' {
+            InModuleScope AITriad {
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "| branch-policy | **PASS** | ok |`n| ci | **PASS** | green |`n| what-if | **UNKNOWN** | skipped (-SkipWhatIf) |"; StdErr = ''; TimedOut = $false }
+                }
+                (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeTrue
+                Should -Invoke Invoke-ReleaseCommand -ParameterFilter { $Arguments -contains '-SkipWhatIf' -and $Arguments -notcontains '-WhatIfJsonPath' }
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "| branch-policy | **PASS** | ok |`n| what-if | **UNKNOWN** | skipped |"; StdErr = ''; TimedOut = $false }
+                }
+                (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeFalse
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "| branch-policy | **PASS** | ok |`n| ci | **FAIL** | red |`n| what-if | **UNKNOWN** | skipped |"; StdErr = ''; TimedOut = $false }
+                }
+                (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeFalse
+            }
         }
     }
 
