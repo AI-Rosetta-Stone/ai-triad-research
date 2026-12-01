@@ -254,3 +254,39 @@ describe('t/910 (Quality #5720): decode path, reload throttle, and a boot load s
     expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
   });
 });
+
+// Quality on #5724: the in-flight guard must clear, the timer must be cleared, and the boot stamp throttles the reload.
+describe('t/910 (Quality #5724): a failed reload does not wedge the replica', () => {
+  const noSleep = async () => {};
+  const down = () => Object.assign(new Error('down'), { statusCode: 503 });
+
+  it('boot fails, a reload at +interval fails, then the vault recovers: a reload at +2*interval loads the key', async () => {
+    let ok = false;
+    const reader = vi.fn(async () => { if (!ok) throw down(); return KEY.toString('base64'); });
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
+    const t0 = Date.now();
+    expect(await reloadSessionBranchKeyIfMissing(t0 + SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS)).toBe(false); // a failed reload
+    ok = true;
+    // if the in-flight promise were left in place, this would return the stale false and never retry
+    expect(await reloadSessionBranchKeyIfMissing(t0 + 2 * SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS + 1)).toBe(true);
+    expect(sessionBranchSegment(EMAIL_ID)).toMatch(/^s[0-9a-f]{20}$/);
+  });
+
+  it('a read that finishes in time leaves no pending timer behind', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      expect(await loadSessionBranchKey(HOSTED, async () => KEY.toString('base64'), noSleep)).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a boot that finds the secret missing still stamps the attempt: a reload straight after makes no new read', async () => {
+    const reader = vi.fn(async () => null);
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
+    expect(reader).toHaveBeenCalledTimes(1);
+    expect(await reloadSessionBranchKeyIfMissing(Date.now())).toBe(false);
+    expect(reader).toHaveBeenCalledTimes(1);
+  });
+});
