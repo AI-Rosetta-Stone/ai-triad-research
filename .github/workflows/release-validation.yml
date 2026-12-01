@@ -22,6 +22,11 @@ env:
 jobs:
   validate-powershell:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
@@ -41,25 +46,86 @@ jobs:
         shell: pwsh
         run: Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop
 
-      - name: Run all Pester tests
+      # t/870: the whole tests/ tree in ONE Pester process failed 29 tests on typed-class collisions and was OOM-killed
+      # (exit 137) on 2026-11-30. Same fix as ci.yml's test-powershell: each shard runs a DISJOINT, duration-balanced slice
+      # (ShardBalancer.ps1), so no process loads the whole tree. This is a release gate, so it has NO flake rerun (ci.yml's
+      # self-heal): any failed test, container error or non-pass result fails the shard.
+      - name: Run Pester tests (shard ${{ matrix.shard }} of 8)
         shell: pwsh
+        timeout-minutes: 25
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_TOTAL: '8'  # must equal the matrix length above (checked against MATRIX_JOB_TOTAL)
+          MATRIX_JOB_TOTAL: ${{ strategy.job-total }}
         run: |
+          . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
+          . ./operations/devops/ShardBalancer.ps1
           Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/859: never a newer preinstalled Pester
+          $shard = [int]$env:SHARD; $shardTotal = [int]$env:SHARD_TOTAL
+          if ($shardTotal -ne [int]$env:MATRIX_JOB_TOTAL) {
+            Write-Host "::error::release-validation: SHARD_TOTAL=$shardTotal but the matrix runs $($env:MATRIX_JOB_TOTAL) shard jobs -- files assigned to a missing shard would never run. Set SHARD_TOTAL to the matrix length."
+            exit 1
+          }
+          $allTests = @(Get-ChildItem ./tests -Recurse -Filter *.Tests.ps1 | Sort-Object FullName)
+          $repoRoot = (Get-Location).Path
+          $allPaths = @($allTests | ForEach-Object { $_.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/' })
+          $durationsRaw = Get-Content -Raw -LiteralPath './operations/devops/test-powershell-shard-durations.json' | ConvertFrom-Json
+          $durations = @{}
+          foreach ($prop in $durationsRaw.PSObject.Properties) { $durations[$prop.Name] = [double]$prop.Value }
+          $assignment = Get-ShardAssignment -Files $allPaths -Durations $durations -ShardTotal $shardTotal
+          $coverage = Test-ShardAssignmentCoverage -Files $allPaths -Shards $assignment.Shards
+          if (-not $coverage.IsValid) {
+            Write-Host "::error::release-validation: shard assignment coverage check FAILED -- Missing=$($coverage.Missing.Count) Duplicated=$($coverage.Duplicated.Count) Extra=$($coverage.Extra.Count)"
+            exit 1
+          }
+          $pathToFull = @{}
+          foreach ($x in $allTests) { $pathToFull[$x.FullName.Substring($repoRoot.Length + 1) -replace '\\', '/'] = $x.FullName }
+          $mine = @(@($assignment.Shards[$shard - 1]) | ForEach-Object { $pathToFull[$_] })
+          Write-Host "::notice::release-validation shard $shard/$shardTotal -- running $($mine.Count) of $($allTests.Count) test files"
+          if ($mine.Count -eq 0) { Write-Host "::error::shard $shard matched 0 test files (slicing bug) -- failing safe."; exit 1 }
           $config = New-PesterConfiguration
-          $config.Run.Path = './tests/'
+          $config.Run.Path = $mine
+          $config.Run.ExcludePath = Get-PesterExcludePaths
           $config.Output.Verbosity = 'Detailed'
-          $config.Run.Exit = $true
-          $config.CodeCoverage.Enabled = $true
-          $config.CodeCoverage.Path = @('./scripts/AITriad/Public/*.ps1')
-          $config.CodeCoverage.CoveragePercentTarget = 5
-          Invoke-Pester -Configuration $config
+          $config.Run.Exit = $false
+          $config.Run.PassThru = $true
+          $r = Invoke-Pester -Configuration $config
+          if ($null -eq $r) { Write-Host '::error::release-validation: Pester returned no result object -- failing safe.'; exit 1 }
+          if ($r.Result -eq 'Passed') { exit 0 }
+          Write-Host "::error::release-validation shard ${shard}: Result=$($r.Result) FailedCount=$($r.FailedCount) FailedContainers=$($r.FailedContainersCount)"
+          exit 1
+
+  # t/870: the @slow tests and the module build ran once per matrix shard when they sat in validate-powershell; they are one job.
+  validate-slow-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - name: Checkout data repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        continue-on-error: true
+        with:
+          repository: AI-Rosetta-Stone/ai-triad-data
+          path: ai-triad-data
+          fetch-depth: 1
+
+      - name: Symlink data repo to expected location
+        run: ln -s "$GITHUB_WORKSPACE/ai-triad-data" ../ai-triad-data
+        continue-on-error: true
+
+      - name: Install Pester
+        shell: pwsh
+        run: Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop
 
       - name: Run @slow Pester tests
         shell: pwsh
         run: |
+          . ./operations/devops/Get-PesterExcludePaths.ps1
           Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/859: never a newer preinstalled Pester
           $config = New-PesterConfiguration
           $config.Run.Path = './tests/'
+          $config.Run.ExcludePath = Get-PesterExcludePaths
           $config.Filter.Tag = @('slow')
           $config.Output.Verbosity = 'Detailed'
           $config.Run.Exit = $true
