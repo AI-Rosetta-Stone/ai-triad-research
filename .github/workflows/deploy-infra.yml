@@ -19,6 +19,12 @@
 #   6. after the apply: the apps' revisions and images are re-read and must not have moved, and a second
 #      what-if must show nothing left to change.
 # The budget and Key Vault diagnostics stay OUT of this path (SO conditions 3 and 4; TL p/12#285).
+#
+# KNOWN LIMIT (SO on t/957): a deploy that STARTS during an infra apply is not stopped. deploy-azure.yml
+# never looks for deploy-infra, and main.bicep includes this same module (same ALERT_EMAIL, same resource
+# names), so both write the same alert rules. The two guards here narrow the window (one early, one as the
+# last step before the apply) and the post-apply check names any deploy run that was live during it; they
+# cannot close it. A shared concurrency group would, but it drops a queued run (t/4194), so it is not used.
 
 name: Deploy infra (monitoring module only)
 run-name: Deploy infra (apply=${{ inputs.apply }})
@@ -120,6 +126,7 @@ jobs:
               return ($out -join "`n")
           }
           $rg = $env:RESOURCE_GROUP
+          "startedAt=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
           $location = (Invoke-Az @('group', 'show', '-n', $rg, '--query', 'location', '-o', 'tsv')).Trim()
           $workspaces = @((Invoke-Az @('monitor', 'log-analytics', 'workspace', 'list', '-g', $rg, '--query', "[?starts_with(name,'log-aitriad-')].id", '-o', 'json')) | ConvertFrom-Json)
           if ($workspaces.Count -ne 1) { Fail "expected exactly one log-aitriad-* workspace in $rg, found $($workspaces.Count)." 'name the intended workspace; this path will not guess between several.' }
@@ -199,6 +206,28 @@ jobs:
         if: ${{ inputs.apply != 'true' }}
         run: echo "apply=false: the what-if and the verdict passed and nothing was applied. Dispatch again with apply=true, with the PI's go on t/957."
 
+      - name: Refuse a deploy that started since the early check (last guard before the apply)
+        if: ${{ inputs.apply == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The same fail-closed read as the early guard, repeated right before the write: a deploy that
+          # started during the what-if would otherwise be missed. It narrows the window, it cannot close it.
+          for wf in deploy-azure.yml deploy-staging.yml; do
+            for st in in_progress queued; do
+              if ! n=$(gh run list --workflow "$wf" --status "$st" --json databaseId --jq 'length'); then
+                echo "::error::could not read $wf runs ($st) right before the apply; refusing to apply (fail-closed)."
+                exit 1
+              fi
+              if [ "$n" != "0" ]; then
+                echo "::error::$wf has $n run(s) $st that started since the early check. Nothing was applied. Re-run deploy-infra when no deploy is running."
+                exit 1
+              fi
+            done
+          done
+          echo "Still no deploy-azure or deploy-staging run in progress or queued."
+
       - name: Apply the monitoring module
         if: ${{ inputs.apply == 'true' }}
         env:
@@ -218,9 +247,22 @@ jobs:
         env:
           SNAP_FILE: ${{ steps.prepare.outputs.snapFile }}
           PARAMS_FILE: ${{ steps.prepare.outputs.paramsFile }}
+          STARTED_AT: ${{ steps.prepare.outputs.startedAt }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           $ErrorActionPreference = 'Stop'
           $failed = $false
+          # Deploy runs that were live at any point since this run started: named in the 'moved' error,
+          # because a deploy during an infra apply is the likely cause (and is not stopped by this path).
+          $windowRuns = @()
+          foreach ($wf in @('deploy-azure.yml', 'deploy-staging.yml')) {
+              $j = & gh run list --workflow $wf --created ">=$($env:STARTED_AT)" --json databaseId,status,conclusion,url,createdAt 2>&1
+              if ($LASTEXITCODE -ne 0) { Write-Host "::warning::WARN could not list $wf runs since $($env:STARTED_AT); the report below cannot name a concurrent deploy."; continue }
+              $windowRuns += @(($j -join "`n") | ConvertFrom-Json | ForEach-Object { "$wf run $($_.databaseId) ($($_.status)) $($_.url)" })
+          }
+          $windowNote = if ($windowRuns.Count) { " Deploy run(s) started during this window: $($windowRuns -join '; ')." } else { ' No deploy-azure or deploy-staging run started during this window.' }
+          if ($windowRuns.Count) { Write-Host "::warning::WARN deploy run(s) started during an infra apply (not stopped by this path):$windowNote" }
           $before = Get-Content -LiteralPath $env:SNAP_FILE -Raw | ConvertFrom-Json
           foreach ($app in @($env:PROD_APP, $env:STAGING_APP)) {
               $json = & az containerapp show -n $app -g $env:RESOURCE_GROUP --query '{rev:properties.latestRevisionName,image:properties.template.containers[0].image}' -o json 2>&1
@@ -228,7 +270,7 @@ jobs:
               $now = ($json -join "`n") | ConvertFrom-Json
               $was = $before.$app
               if ($now.rev -ne $was.rev -or $now.image -ne $was.image) {
-                  Write-Host "::error::$app MOVED during an infra-only apply: revision $($was.rev) -> $($now.rev), image $($was.image) -> $($now.image). Investigate before anything else deploys."
+                  Write-Host "::error::$app MOVED during an infra-only apply: revision $($was.rev) -> $($now.rev), image $($was.image) -> $($now.image). Investigate before anything else deploys.$windowNote"
                   $failed = $true
               } else { Write-Host "after: $app unchanged (revision $($now.rev))" }
           }

@@ -28,9 +28,10 @@ BeforeAll {
         if ($stripped -notmatch "(?s)apply:.*?default: 'false'") { $f.Add("apply does not default to 'false'") }
         if ($stripped -notmatch '(?m)^    environment: production\s*$') { $f.Add('not on the production environment') }
         if ($stripped -notmatch 'refs/heads/main') { $f.Add('no main-only guard') }
+        if ($Text -notmatch 'KNOWN LIMIT[^\n]*not stopped') { $f.Add('the header does not state that a deploy started during an apply is not stopped') }
 
         # Order: guards first, then login, then read, what-if, verdict, apply, post-check.
-        $order = 'Refuse any ref but main', 'Refuse while a deploy', 'Refuse an empty alert email', 'Log in to Azure', 'Read the module', 'What-if of the monitoring module', 'Verdict on the what-if', 'Apply the monitoring module', 'After the apply'
+        $order = 'Refuse any ref but main', 'Refuse while a deploy', 'Refuse an empty alert email', 'Log in to Azure', 'Read the module', 'What-if of the monitoring module', 'Verdict on the what-if', 'Refuse a deploy that started since the early check', 'Apply the monitoring module', 'After the apply'
         $pos = foreach ($n in $order) { $i = $Text.IndexOf("name: $n"); if ($i -lt 0) { $f.Add("missing step '$n'") }; $i }
         $known = @($pos | Where-Object { $_ -ge 0 })
         if ($known.Count -eq $order.Count -and (($known | Sort-Object) -join ',') -ne ($known -join ',')) { $f.Add('steps are out of order') }
@@ -51,12 +52,18 @@ BeforeAll {
         if ($verdict -and $verdict -notmatch 'Get-InfraWhatIfVerdict -Result') { $f.Add('the verdict step does not call Get-InfraWhatIfVerdict') }
         if ($verdict -and $verdict -notmatch '(?s)-not \$v\.Pass.*exit 1') { $f.Add('a non-Pass verdict does not fail the run') }
 
+        $late = Get-Step $stripped 'Refuse a deploy that started since the early check'
+        if ($late -and ($late -notmatch 'deploy-azure\.yml' -or $late -notmatch 'deploy-staging\.yml')) { $f.Add('the last guard misses a deploy workflow') }
+        if ($late -and $late -notmatch 'could not read') { $f.Add('the last guard treats an unreadable run list as clear') }
+        if ($late -and $late -notmatch "if: \`$\{\{ inputs\.apply == 'true' \}\}") { $f.Add('the last guard is not gated with the apply') }
+
         $apply = Get-Step $stripped 'Apply the monitoring module'
         if ($apply -and $apply -notmatch "if: \`$\{\{ inputs\.apply == 'true' \}\}") { $f.Add("the apply is not gated on inputs.apply == 'true'") }
         if ($apply -and $apply -notmatch '--mode Incremental') { $f.Add('the apply is not Incremental') }
 
         $after = Get-Step $stripped 'After the apply'
         if ($after -and $after -notmatch "if: \`$\{\{ inputs\.apply == 'true' \}\}") { $f.Add('the post-apply check is not gated with the apply') }
+        if ($after -and $after -notmatch 'Deploy run\(s\) started during this window') { $f.Add('the moved error does not name deploy runs in the window') }
         if ($after -and $after -notmatch 'MOVED') { $f.Add('the post-apply check does not fail on a moved app') }
         if ($after -and $after -notmatch 'Changed\.Count -gt 0') { $f.Add('the post-apply check does not require nothing left to change') }
 
@@ -107,6 +114,10 @@ Describe 'the checks catch a weakened workflow (t/957 failing arms)' {
         @{ Case = 'main.bicep becomes a template'; From = '--template-file deploy/azure/infra-monitoring.bicep'; To = '--template-file deploy/azure/main.bicep'; Match = 'template files are not the module alone' }
         @{ Case = 'the empty-email step stops failing'; From = 'if [ "${#ALERT_EMAIL}" -lt 3 ]; then'; To = 'if [ "${#ALERT_EMAIL}" -lt 0 ]; then'; Match = 'does not test the length' }
         @{ Case = 'a non-Pass verdict no longer fails'; From = 'if (-not $v.Pass) {'; To = 'if ($false) {'; Match = 'non-Pass verdict does not fail' }
+        @{ Case = 'the last guard before the apply is removed'; From = '- name: Refuse a deploy that started since the early check (last guard before the apply)'; To = '- name: Something else'; Match = "missing step 'Refuse a deploy that started since the early check'" }
+        @{ Case = 'the last guard stops failing closed'; From = 'could not read $wf runs ($st) right before'; To = 'unable to list $wf runs ($st) right before'; Match = 'unreadable run list as clear' }
+        @{ Case = 'the moved error stops naming deploy runs'; From = 'Deploy run(s) started during this window'; To = 'Runs'; Match = 'does not name deploy runs' }
+        @{ Case = 'the header drops the known limit'; From = 'KNOWN LIMIT (SO on t/957)'; To = 'NOTE (SO on t/957)'; Match = 'header does not state' }
         @{ Case = 'the budget joins the path'; From = '# The budget and Key Vault diagnostics stay OUT'; To = 'run: az consumption budget create # budget'; Match = 'budget or Key Vault diagnostics' }
     ) {
         $text = $script:Wf -replace "`r`n", "`n"
