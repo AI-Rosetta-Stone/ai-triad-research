@@ -5,7 +5,7 @@
 # type, the state file, the lock, the JSONL run log and progress. Dot-sourced by AITriad.psm1.
 
 $script:ReleaseExitCodes = @{
-    Succeeded = 0; GateRefused = 2; Stalled = 3; RateLimited = 4; PreconditionFailed = 5; Incident = 6
+    Succeeded = 0; GateRefused = 2; Stalled = 3; RateLimited = 4; PreconditionFailed = 5; Incident = 6; Transient = 7
     RolledBack = 2; Cancelled = 1; Unknown = 1
 }
 
@@ -13,7 +13,7 @@ $script:ReleaseExitCodes = @{
 $script:ReleaseClassOutcome = @{
     GateRefused = 'GateRefused'; Stalled = 'Stalled'; RateLimited = 'RateLimited'; Precondition = 'PreconditionFailed'
     Conflict = 'PreconditionFailed'; WorkflowBug = 'PreconditionFailed'; Incident = 'Incident'; RolledBack = 'RolledBack'
-    Transient = 'PreconditionFailed'; Unknown = 'PreconditionFailed'; Cancelled = 'Cancelled'
+    Transient = 'Transient'; Unknown = 'Unknown'; Cancelled = 'Cancelled'
 }
 
 function New-ReleaseStop {

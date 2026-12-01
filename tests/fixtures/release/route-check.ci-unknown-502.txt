@@ -1,0 +1,16 @@
+<!-- CONSTRUCTED fixture (t/984): the shape of the route-check report from Deploy G's prod attempts on 2026-12-01 (t/946#24, #25: tl-release-prod-g.out, tl-release-prod-g2.jsonl). Those logs cut the row at 400 characters, inside the Goal line, so the real 502 text is not available; the Error line is reconstructed. -->
+## Deploy route check (t/612): NOT SAFE TO PROPOSE
+
+Environment `production`, dispatch ref `main`, image SHA `d33830eeecbdd692b5023a58ce27e3ae510479b0`.
+
+| Check | Result | Detail |
+|---|---|---|
+| branch-policy | **PASS** | ref 'main' matches allowed pattern 'main' |
+| ci | **UNKNOWN** | cannot verify CI (this is not a CI failure): 
+  Goal:     Read GitHub state for the deploy route check (gh api)
+  Error:    gh exited 1: gh: Bad Gateway (HTTP 502)
+  Location: deploy/azure/Test-DeployRoute.ps1 Invoke-RouteGh
+  Resolve:
+   1. Check gh auth status and the GitHub API rate limit (gh api rate_limit)
+   2. Re-run the route check; the affected check reports UNKNOWN until then |
+| what-if | **UNKNOWN** | skipped (-SkipWhatIf) |
