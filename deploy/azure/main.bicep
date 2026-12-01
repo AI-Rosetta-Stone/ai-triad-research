@@ -1171,6 +1171,10 @@ var stagingEnvOverrides = [
   // live exposure the SO found (t/4446#5), broader than the already-closed direct-write-to-main
   // path above. Staging gets its own prefix; prod stays on the code default ('api-session/').
   { name: 'SESSION_BRANCH_PREFIX', value: 'staging-api-session/' }
+  // t/910: key-required mode for the opaque session-branch names. Set only because `session-branch-key` exists in
+  // the staging vault (Azure, 2026-12-01 12:59Z): with this on and no key loaded, a branch create is refused (503)
+  // instead of falling back to a principal-derived name. Prod does NOT get this until the TL says so.
+  { name: 'SESSION_BRANCH_KEY_REQUIRED', value: '1' }
   // t/4728: staging's free-pool calls cap, declared so it survives a prod Bicep apply instead
   // of drifting via CLI. t/4732: staging has its own free-tier key now; the cap bounds that key's
   // daily calls -- see the param above.
