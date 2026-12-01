@@ -171,3 +171,50 @@ describe('rateLimitOf', () => {
     expect(rateLimitOf('nope')).toBeNull();
   });
 });
+
+// Quality (#5792): the wiring, not just the pacer. pacedAi, noteAiRpmHeaders and the web-bridge call sites are pinned here
+// and in webBridgeAiPacing*.test.ts.
+import { pacedAi, noteAiRpmHeaders, aiPacer } from './aiPacer';
+
+describe('pacedAi (t/972)', () => {
+  beforeEach(() => aiPacer.reset());
+
+  it('paces an anonymous visitor: the 11th call in a minute waits for the window', async () => {
+    const fn = vi.fn(async () => 'ok');
+    const calls = Array.from({ length: START_PER_MIN + 1 }, () => pacedAi(async () => true, fn));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fn).toHaveBeenCalledTimes(START_PER_MIN); // the 11th is held
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+    await Promise.all(calls);
+    expect(fn).toHaveBeenCalledTimes(START_PER_MIN + 1);
+  });
+
+  it('does not pace a signed-in session: all calls go straight through', async () => {
+    const fn = vi.fn(async () => 'ok');
+    const calls = Array.from({ length: START_PER_MIN + 5 }, () => pacedAi(async () => false, fn));
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.all(calls);
+    expect(fn).toHaveBeenCalledTimes(START_PER_MIN + 5);
+  });
+
+  it('returns the call\'s result and rethrows its failure', async () => {
+    await expect(pacedAi(async () => true, async () => 7)).resolves.toBe(7);
+    await expect(pacedAi(async () => true, async () => { throw new Error('boom'); })).rejects.toThrow('boom');
+  });
+});
+
+describe('noteAiRpmHeaders (t/972)', () => {
+  beforeEach(() => aiPacer.reset());
+  const h = { get: (n: string) => (n === 'X-AI-Rpm-Limit' ? '30' : n === 'X-AI-Rpm-Replicas' ? '2' : null) };
+
+  it('sets the per-process share from a generate response: 30 / 2 = 15, so 12 a minute', () => {
+    noteAiRpmHeaders('/api/ai/generate', h);
+    expect(aiPacer.allowedPerWindow).toBe(12);
+  });
+
+  it('ignores every other path', () => {
+    noteAiRpmHeaders('/api/debates', h);
+    noteAiRpmHeaders('/api/ai/generate/other', h);
+    expect(aiPacer.allowedPerWindow).toBe(START_PER_MIN);
+  });
+});
