@@ -187,6 +187,11 @@ export class SynthesisPipeline {
       speaker: 'system',
       content,
       taxonomy_refs: [],
+      // Security rulings t/917#3 (condition 4) and t/939#3 (condition 5): community debates publish this `synthesis`
+      // (a fixed key list, projected by `projectSynthesis`) and the `context_summaries` built in the compression step, because both
+      // restate only material already public in the item. If either ever takes a non-published input (source_content,
+      // source_ref, prompt_config, diagnostics, model ids), the ruling lapses and Security must re-review.
+      // Projectors: taxonomy-editor/src/server/community/argumentNetworkProjection.ts.
       metadata: { synthesis: concludingData },
     });
 
