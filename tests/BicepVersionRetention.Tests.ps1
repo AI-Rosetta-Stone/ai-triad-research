@@ -82,9 +82,17 @@ Describe 'non-current version retention rules (t/838)' {
         foreach ($c in Get-RetentionCalls) { Get-CallProblems $c | Should -BeNullOrEmpty }
     }
 
+    It 'the per-user oped and inquiry data under users/{sid}/ is covered by the 30-day rule' {
+        $users = @((Get-RetentionCalls | Where-Object { $_.Days -eq 30 }).Prefixes | Where-Object { $_ -eq 'user-content/users/' })
+        $users | Should -HaveCount 1
+        foreach ($covered in 'users/sid-1/oped-runs/r.json', 'users/sid-1/oped-sets/s.json', 'users/sid-1/inquiry-results/i.json', 'users/sid-1/oped-shares.json') {
+            "user-content/$covered".StartsWith('user-content/users/', [StringComparison]::Ordinal) | Should -BeTrue
+        }
+    }
+
     It 'no rule reaches the anonymous prefixes or the uncovered user-content prefixes' {
         $all = (Get-RetentionCalls).Prefixes
-        foreach ($kept in 'anon-oped/x/_index.json', 'anon-oped-spend/day.json', 'anon-debate-counter/2026-11-30/a.json', 'oped-runs/r.json', 'oped-sets/s.json', 'inquiry-results/i.json', 'oped-shares.json') {
+        foreach ($kept in 'anon-oped/x/_index.json', 'anon-oped-spend/day.json', 'anon-debate-counter/2026-11-30/a.json', 'support-cases/u/c/case.json', 'preferences/u.json') {
             foreach ($container in 'user-content', 'staging-user-content') {
                 foreach ($p in $all) {
                     "$container/$kept".StartsWith($p, [StringComparison]::Ordinal) | Should -BeFalse -Because "$p must not match $container/$kept"
