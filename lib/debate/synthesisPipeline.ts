@@ -466,6 +466,10 @@ export class SynthesisPipeline {
     const mediumEntries = toCompress.slice(-keepMedium);
     const distantEntries = toCompress.slice(0, -keepMedium);
 
+    // Security ruling t/917#3 (condition 4): the medium and distant summaries pushed to context_summaries below are
+    // published on community debates because they restate only material already public in the item. If either ever
+    // takes a non-published input (source_content, source_ref, prompt_config, diagnostics, model ids), that ruling
+    // lapses and Security must re-review. Projection: `projectContextSummaries`, server/community/argumentNetworkProjection.ts.
     if (mediumEntries.length > 0 && an) {
       const mediumSummary = buildMediumTierSummary(
         mediumEntries, an.nodes, an.edges, this.ctx.session.commitments ?? {},
