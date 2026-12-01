@@ -30,17 +30,18 @@ vi.mock('../fileIO.js', () => ({
 }));
 
 import { registerSystemHandlers } from '../ipc/systemHandlers.js';
+import { trustTestPages, trustedEvent } from './trustedTestUtil.js';
 import { MAX_DOCUMENT_BYTES } from '../documentFileReader.js';
 
 let dir = '';
 beforeAll(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 't966-handler-')); });
 afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });
-beforeEach(() => { h.handlers.clear(); registerSystemHandlers(); });
+beforeEach(() => { h.handlers.clear(); trustTestPages(); registerSystemHandlers(); });
 
 const invoke = (ch: string, ...args: unknown[]) => {
   const fn = h.handlers.get(ch);
   if (!fn) throw new Error(`${ch} not registered`);
-  return fn({}, ...args) as Promise<Record<string, unknown>>;
+  return fn(trustedEvent(), ...args) as Promise<Record<string, unknown>>;
 };
 
 describe('pick-document-by-path (t/966)', () => {

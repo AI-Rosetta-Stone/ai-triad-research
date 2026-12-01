@@ -1,0 +1,46 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/969: `trustedHandle(channel, fn)` is `ipcMain.handle` plus a sender check. A message that does
+ * not come from the top frame of one of the app's own pages is refused before the handler runs.
+ * main.ts calls configureTrustedPages() once at startup; until then every call is refused, so a
+ * missing configure fails closed rather than open.
+ */
+
+import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { isTrustedSenderFrame, senderOriginForLog, type SenderFrameLike, type TrustedPages } from '../trustedSender.js';
+
+let pages: TrustedPages | null = null;
+
+export function configureTrustedPages(p: TrustedPages): void {
+  pages = p;
+}
+
+export function assertTrustedSender(event: Pick<IpcMainInvokeEvent, 'senderFrame'> | { senderFrame?: unknown }, channel: string): void {
+  const frame = (event as { senderFrame?: SenderFrameLike | null }).senderFrame;
+  if (pages !== null && isTrustedSenderFrame(frame, pages)) return;
+  const origin = senderOriginForLog(frame);
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'ipc-trust', level: 'error',
+    message: `Refused IPC '${channel}' from an untrusted sender (${origin})`,
+    error: { name: 'UntrustedSender', message: `${channel} from ${origin}` },
+  });
+  throw new ActionableError({
+    goal: `Run ${channel}`,
+    problem: 'The request did not come from this app\'s own window',
+    location: 'ipc/trustedHandle',
+    nextSteps: ['Use the app window; if this is the app window, report it with the flight recorder dump'],
+  });
+}
+
+type Listener = (event: IpcMainInvokeEvent, ...args: any[]) => unknown;
+
+export function trustedHandle(channel: string, listener: Listener): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    assertTrustedSender(event, channel);
+    return listener(event, ...args);
+  });
+}
