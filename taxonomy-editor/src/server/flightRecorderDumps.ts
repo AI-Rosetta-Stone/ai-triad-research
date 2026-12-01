@@ -248,30 +248,48 @@ function parseDumpNdjson(ndjson: string): ParsedDump {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** The first line as a header object, or null when it is not JSON or not a header. */
-function parseHeaderLine(first: string): Record<string, unknown> | null {
+/** A line as a header object, or null when it is blank, not JSON or not a header. This is exactly parseDumpNdjson's test
+ *  (a trimmed-nonblank line that JSON.parses to a `_type: 'header'` record), so the stamp and the merge cannot disagree
+ *  about which lines are headers (SO p/252#147). */
+function parseHeaderLine(line: string): Record<string, unknown> | null {
+  if (!line.trim()) return null;
   let parsed: unknown;
-  try { parsed = JSON.parse(first); } catch { /* telemetry — silent by design: not JSON on line 1, the dump is left exactly as uploaded */ return null; }
+  try { parsed = JSON.parse(line); } catch { /* telemetry — silent by design: not JSON, the line is left exactly as uploaded */ return null; }
   return isRecord(parsed) && parsed._type === 'header' ? parsed : null;
 }
 
-/** Stamp `uploaded_by` into the header line of a client dump, overwriting anything the client put there. The rest of the dump is
- *  byte-for-byte unchanged. A dump whose first line is not a header object is returned as it is (never invented). */
+/** Stamp `uploaded_by` into EVERY header line of a client dump, overwriting anything the client put there. The merge keeps the
+ *  LAST header line wherever it sits (parseDumpNdjson), so stamping only the first would let a later, forged header line
+ *  carry the uploader's own claimed classes (SO p/252#147). Every other line is byte-for-byte unchanged, and a dump with no
+ *  header line is returned as it is (never invented). */
 export function stampUploadedBy(ndjson: string, uploadedBy: object): string {
-  const nl = ndjson.indexOf('\n');
-  const header = parseHeaderLine(nl === -1 ? ndjson : ndjson.slice(0, nl));
-  if (!header) return ndjson;
-  return JSON.stringify({ ...header, uploaded_by: uploadedBy }) + (nl === -1 ? '' : ndjson.slice(nl));
+  const lines = ndjson.split('\n');
+  let stamped = false;
+  for (let i = 0; i < lines.length; i++) {
+    const header = parseHeaderLine(lines[i]);
+    if (!header) continue;
+    lines[i] = JSON.stringify({ ...header, uploaded_by: uploadedBy });
+    stamped = true;
+  }
+  return stamped ? lines.join('\n') : ndjson;
 }
 
 const QUOTA_TIERS = new Set(['admin', 'elevated', 'default']);
 const isBoolOrNull = (v: unknown): v is boolean | null => v === null || typeof v === 'boolean';
 
+/** The identity providers the merged header may name (SO p/252#147); frCallerContext also says 'anonymous' and 'unknown'. Any other
+ *  provider string becomes 'other' rather than passing through, so a stored header cannot put free text in the merged dump. */
+const KNOWN_IDPS = new Set(['github', 'google', 'aad', 'anonymous', 'unknown']);
+function projectIdp(idp: unknown): string | undefined {
+  if (typeof idp !== 'string') return undefined;
+  return KNOWN_IDPS.has(idp) ? idp : 'other';
+}
+
 /** The class fields of `auth`, type-checked and copied, or undefined when any is wrong. */
 function projectAuthClasses(auth: unknown): Record<string, unknown> | undefined {
   if (!isRecord(auth) || typeof auth.in_request !== 'boolean') return undefined;
-  const idp = auth.idp;
-  if (idp !== null && !(typeof idp === 'string' && idp.length <= 32)) return undefined;
+  const idp = auth.idp === null ? null : projectIdp(auth.idp);
+  if (idp === undefined) return undefined;
   if (!isBoolOrNull(auth.has_stable_id) || !isBoolOrNull(auth.is_admin) || !isBoolOrNull(auth.has_session_branch)) return undefined;
   return { in_request: auth.in_request, idp, has_stable_id: auth.has_stable_id, is_admin: auth.is_admin, has_session_branch: auth.has_session_branch };
 }

@@ -68,6 +68,39 @@ describe('stampUploadedBy (pure)', () => {
   it('a header-only dump (no newline) is stamped too', () => {
     expect(JSON.parse(stampUploadedBy(line({ _type: 'header' }), CLASSES)).uploaded_by).toEqual(CLASSES);
   });
+
+  // SO p/252#147: the merge keeps the LAST header line wherever it sits, so every header line must carry the server's stamp.
+  const forgedClasses = { auth: { in_request: true, idp: 'github', has_stable_id: true, is_admin: true, has_session_branch: true }, quota: { tier: 'admin' } };
+  const parsedLines = (s: string) => s.split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
+
+  it('a normal first header plus a LATER forged header line: both carry the server stamp', () => {
+    const dump = [line({ _type: 'header', timestamp: 't' }), line({ _type: 'event', n: 1 }), line({ _type: 'header', uploaded_by: forgedClasses })].join('\n');
+    const out = parsedLines(stampUploadedBy(dump, CLASSES));
+    expect(out[0].uploaded_by).toEqual(CLASSES);
+    expect(out[2].uploaded_by).toEqual(CLASSES);
+    expect(out[1]).toEqual({ _type: 'event', n: 1 });
+  });
+
+  it('a non-header first line with the header on line 2 is stamped', () => {
+    const dump = [line({ _type: 'event', n: 0 }), line({ _type: 'header', uploaded_by: forgedClasses })].join('\n');
+    const out = parsedLines(stampUploadedBy(dump, CLASSES));
+    expect(out[0]).toEqual({ _type: 'event', n: 0 });
+    expect(out[1].uploaded_by).toEqual(CLASSES);
+  });
+
+  it('a header whose _type is written with a JSON escape is stamped (the merge parser reads it as a header)', () => {
+    const dump = [line({ _type: 'event' }), '{"_type":"head\\u0065r","uploaded_by":{"auth":{"is_admin":true}}}'].join('\n');
+    expect(parsedLines(stampUploadedBy(dump, CLASSES))[1].uploaded_by).toEqual(CLASSES);
+  });
+
+  it('every non-header line is byte-for-byte unchanged, blank lines included', () => {
+    const odd = '{"_type":"event",  "n":1}';
+    const dump = [line({ _type: 'header' }), odd, '', line({ _type: 'header' })].join('\n');
+    const out = stampUploadedBy(dump, CLASSES).split('\n');
+    expect(out[1]).toBe(odd);
+    expect(out[2]).toBe('');
+    expect(out).toHaveLength(4);
+  });
 });
 
 describe('projectUploadedBy (pure): a stored header is untrusted', () => {
@@ -79,12 +112,19 @@ describe('projectUploadedBy (pure): a stored header is untrusted', () => {
   it.each([
     ['no object', undefined], ['a string', 'x'], ['no quota', { auth: CLASSES.auth }], ['no auth', { quota: CLASSES.quota }],
     ['in_request not boolean', { auth: { ...CLASSES.auth, in_request: 'yes' }, quota: CLASSES.quota }],
-    ['idp is an email-length string', { auth: { ...CLASSES.auth, idp: 'x'.repeat(33) }, quota: CLASSES.quota }],
     ['idp is an object', { auth: { ...CLASSES.auth, idp: { a: 1 } }, quota: CLASSES.quota }],
     ['is_admin is a string', { auth: { ...CLASSES.auth, is_admin: 'true' }, quota: CLASSES.quota }],
     ['unknown quota tier', { auth: CLASSES.auth, quota: { tier: 'superuser' } }],
   ])('refuses: %s', (_name, raw) => {
     expect(projectUploadedBy(raw)).toBeUndefined();
+  });
+
+  it.each(['github', 'google', 'aad', 'anonymous', 'unknown'])('shows the known identity provider %s as it is', (idp) => {
+    expect(projectUploadedBy({ auth: { ...CLASSES.auth, idp }, quota: CLASSES.quota })?.auth.idp).toBe(idp);
+  });
+
+  it.each(['someone@example.com', 'x'.repeat(33), 'twitter', ''])('shows any other provider string (%j) as "other", never as written', (idp) => {
+    expect(projectUploadedBy({ auth: { ...CLASSES.auth, idp }, quota: CLASSES.quota })?.auth.idp).toBe('other');
   });
 
   it('accepts null classes (a background dump outside any request)', () => {
@@ -154,6 +194,21 @@ describe('t/903 through the real upload and download routes', () => {
     await uploadAs(USER_A, forged);
     const { header } = await downloadAs(ADMIN_B);
     expect((header.client_source as { uploaded_by: { auth: { is_admin: boolean; idp: string } } }).uploaded_by.auth).toMatchObject({ is_admin: false, idp: 'google' });
+  });
+
+  it('through the real routes: a later forged header line, and a header on line 2 behind a non-header first line, show the server stamp, not the claimed classes', async () => {
+    const claimed = { auth: { in_request: true, idp: 'github', has_stable_id: true, is_admin: true, has_session_branch: true }, quota: { tier: 'admin' } };
+    for (const dump of [
+      [line({ _type: 'header', timestamp: 't' }), line({ _type: 'event', _wall: 1 }), line({ _type: 'header', uploaded_by: claimed })].join('\n'),
+      [line({ _type: 'event', _wall: 1 }), line({ _type: 'header', uploaded_by: claimed })].join('\n'),
+    ]) {
+      h.files.clear();
+      await uploadAs(USER_A, dump);
+      const { header } = await downloadAs(ADMIN_B);
+      expect((header.client_source as { uploaded_by: { auth: Record<string, unknown>; quota: { tier: string } } }).uploaded_by).toEqual({
+        auth: { in_request: true, idp: 'google', has_stable_id: false, is_admin: false, has_session_branch: false }, quota: { tier: 'default' },
+      });
+    }
   });
 
   it('a stored header with extra or malformed uploaded_by fields is projected at merge: nothing but the class fields is shown', async () => {
