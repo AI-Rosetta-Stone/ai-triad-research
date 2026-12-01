@@ -191,3 +191,168 @@ Describe 'the script as run (offline inputs)' {
         { & $script:Script -Sha 'abc123' -Author a -Ticket t/1 } | Should -Throw
     }
 }
+
+# ---- TL review of #5782 (t/946#14), V1 to V3 and the path addendum: each rule has a refusing arm and a passing arm ----
+
+Describe 'V1: key vault and deletes come from the candidate what-if, not from the diff' {
+    BeforeAll {
+        $script:VaultMod = script:Change 'Microsoft.KeyVault/vaults/kv-ait-kvwl3nywge4iw' 'Modify' @((script:Delta 'properties.networkAcls.defaultAction' 'Modify' 'Allow' 'Deny'))
+        $script:Artifact = script:Change 'Microsoft.KeyVault/vaults/kv-ait-kvwl3nywge4iw/providers/Microsoft.Authorization/roleAssignments/40e8d966' 'Modify' @((script:Delta 'properties.principalId' 'Modify' 'a' 'b'), (script:Delta 'properties.principalType' 'NoEffect' 'ServicePrincipal' 'ServicePrincipal'))
+    }
+
+    It 'refuses: a vault Modify that shows in BOTH runs (drift) is still a vault change, so STOP' {
+        $both = script:WhatIf @($script:Noise, $script:VaultMod)
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v.changedResources.Count | Should -Be 0   # the diff alone would have said nothing
+        $v.keyVaultTouched | Should -BeTrue
+        $v.keyVaultChanges.Count | Should -Be 1
+        $v.verdict | Should -Be 'STOP'
+    }
+
+    It 'passes: the principalId/principalType role-assignment artifact on both runs is reported but not counted' {
+        $both = script:WhatIf @($script:Noise, $script:Artifact)
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v.keyVaultTouched | Should -BeFalse
+        $v.keyVaultBaselineArtifacts.Count | Should -Be 1
+        $v.verdict | Should -Be 'PASS'
+    }
+
+    It 'refuses: a role assignment on the vault with any OTHER leaf is a vault change, even on both runs' {
+        $odd = script:Change 'Microsoft.KeyVault/vaults/kv/providers/Microsoft.Authorization/roleAssignments/g' 'Modify' @((script:Delta 'properties.roleDefinitionId' 'Modify' 'r1' 'r2'))
+        $both = script:WhatIf @($odd)
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v.keyVaultTouched | Should -BeTrue
+        $v.verdict | Should -Be 'STOP'
+    }
+
+    It 'refuses: a resource Delete present in both runs is still a delete, so STOP' {
+        $del = script:Change 'Microsoft.Storage/storageAccounts/stg/blobServices/default/containers/gone' 'Delete'
+        $both = script:WhatIf @($script:Noise, $del)
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v.deletes.Count | Should -Be 1
+        $v.verdict | Should -Be 'STOP'
+    }
+
+    It 'passes: no resource-level Delete and no vault change gives empty lists' {
+        $v = script:Verdict $script:Same
+        $v.deletes.Count | Should -Be 0
+        $v.keyVaultChanges.Count | Should -Be 0
+        $v.verdict | Should -Be 'PASS'
+    }
+}
+
+Describe 'V2: mode, input hashes and a bare wildcard in -Intended' {
+    It 'records mode live by default and offline when told, with the input hashes' {
+        (script:Verdict $script:Same).mode | Should -Be 'live'
+        $v = New-WhatIfVerdict -ControlWhatIf $script:Same -CandidateWhatIf $script:Same -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now -Mode offline
+        $v.mode | Should -Be 'offline'
+        $v.inputs.controlWhatIfSha256 | Should -Match '^[0-9a-f]{64}$'
+        $v.inputs.candidateWhatIfSha256 | Should -Match '^[0-9a-f]{64}$'
+    }
+
+    It 'the input hash follows the input: same what-if same hash, a different what-if a different hash' {
+        $other = script:WhatIf @($script:Noise, (script:Change 'Microsoft.X/y/z' 'Create'))
+        (Get-WhatIfInputHash $script:Same) | Should -Be (Get-WhatIfInputHash $script:Same)
+        (Get-WhatIfInputHash $script:Same) | Should -Not -Be (Get-WhatIfInputHash $other)
+    }
+
+    It 'refuses a bare * (and ?*, and an empty Resource) in -Intended' {
+        foreach ($bad in '*', '**', '?*', '') {
+            { script:Verdict $script:Same @(@{ Resource = $bad; Ticket = 't/1' }) } | Should -Throw '*matches every resource*'
+        }
+    }
+
+    It 'refuses an -Intended entry without a Ticket' {
+        { script:Verdict $script:Same @(@{ Resource = '*managementPolicies/default' }) } | Should -Throw '*no Ticket*'
+    }
+
+    It 'accepts a wildcard around a literal part' {
+        { script:Verdict $script:Same @(@{ Resource = '*managementPolicies/default'; Ticket = 't/1' }) } | Should -Not -Throw
+    }
+}
+
+Describe 'V3: exit codes are checked and stderr is surfaced' {
+    It 'Resolve-WiControlSha: a 40-hex buildSha is used as it is, with no git call' {
+        Mock Invoke-WiNative { throw 'git must not be called' }
+        Resolve-WiControlSha -BuildSha ('a' * 40) -Root . | Should -Be ('a' * 40)
+    }
+
+    It 'Resolve-WiControlSha: an abbreviation is resolved through git, and a failing git is refused with its stderr' {
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 0; StdOut = ('b' * 40); StdErr = '' } }
+        Resolve-WiControlSha -BuildSha 'bbbbbbb' -Root . | Should -Be ('b' * 40)
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 128; StdOut = ''; StdErr = 'fatal: Needed a single revision' } }
+        { Resolve-WiControlSha -BuildSha 'bbbbbbb' -Root . } | Should -Throw '*exited 128*Needed a single revision*'
+    }
+
+    It 'Resolve-WiControlSha: a buildSha that is not a commit id (empty, text, too long) is refused before git' {
+        Mock Invoke-WiNative { throw 'git must not be called' }
+        foreach ($bad in '', 'unknown', 'not-a-sha', ('a' * 41)) {
+            { Resolve-WiControlSha -BuildSha $bad -Root . } | Should -Throw '*not a commit id*'
+        }
+    }
+
+    It 'Get-WiProdRevision: returns the revision on success; a failing az (or an empty answer) is refused with its stderr' {
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 0; StdOut = "taxonomy-editor--deploy-x-1`n"; StdErr = '' } }
+        Get-WiProdRevision -ResourceGroup rg | Should -Be 'taxonomy-editor--deploy-x-1'
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 1; StdOut = ''; StdErr = 'ERROR: Please run az login' } }
+        { Get-WiProdRevision -ResourceGroup rg } | Should -Throw '*exited 1*az login*'
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 0; StdOut = ''; StdErr = '' } }
+        { Get-WiProdRevision -ResourceGroup rg } | Should -Throw '*az containerapp show*'
+    }
+
+    It 'New-WiWorktree: succeeds on exit 0; a failing git worktree add stops with its stderr' {
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 0; StdOut = ''; StdErr = '' } }
+        { New-WiWorktree -Root . -Path x -Commit ('a' * 40) } | Should -Not -Throw
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 128; StdOut = ''; StdErr = "fatal: 'x' already exists" } }
+        { New-WiWorktree -Root . -Path x -Commit ('a' * 40) } | Should -Throw "*exited 128*already exists*"
+    }
+
+    It 'Test-InsideGitTree: 0 is inside, 128 not-a-repository is outside, and any other failure is an error, not outside' {
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 0; StdOut = 'C:/r'; StdErr = '' } }
+        Test-InsideGitTree -Path (Join-Path $TestDrive 'a.json') | Should -BeTrue
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 128; StdOut = ''; StdErr = 'fatal: not a git repository' } }
+        Test-InsideGitTree -Path (Join-Path $TestDrive 'a.json') | Should -BeFalse
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 128; StdOut = ''; StdErr = 'fatal: detected dubious ownership' } }
+        { Test-InsideGitTree -Path (Join-Path $TestDrive 'a.json') } | Should -Throw '*dubious ownership*'
+        Mock Invoke-WiNative { [pscustomobject]@{ Code = 127; StdOut = ''; StdErr = 'git: command not found' } }
+        { Test-InsideGitTree -Path (Join-Path $TestDrive 'a.json') } | Should -Throw '*exited 127*'
+    }
+
+    It 'Invoke-WiNative returns the real exit code and keeps stderr apart from stdout' {
+        $r = Invoke-WiNative -Exe pwsh -Arguments @('-NoProfile', '-Command', "[Console]::Error.WriteLine('e1'); Write-Output 'o1'; exit 3")
+        $r.Code | Should -Be 3
+        $r.StdOut | Should -Be 'o1'
+        $r.StdErr | Should -Be 'e1'
+    }
+}
+
+Describe 'relative paths are resolved against the PowerShell location (TL addendum, #5782)' {
+    BeforeAll {
+        $script:T2 = Join-Path ([IO.Path]::GetTempPath()) "wiv-rel-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        $null = New-Item -ItemType Directory $script:T2
+        $script:C2 = Join-Path $script:T2 'c.json'; $script:N2 = Join-Path $script:T2 'n.json'
+        ($script:Same | ConvertTo-Json -Depth 20) | Set-Content $script:C2; ($script:Same | ConvertTo-Json -Depth 20) | Set-Content $script:N2
+        $script:SavedCwd = [Environment]::CurrentDirectory
+    }
+    AfterAll { [Environment]::CurrentDirectory = $script:SavedCwd; Remove-Item -Recurse -Force $script:T2 -ErrorAction SilentlyContinue }
+
+    It 'refuses a relative -OutPath that lands inside the repo when the PowerShell location is the repo, even if the process directory is elsewhere' {
+        [Environment]::CurrentDirectory = $script:T2          # the process directory is OUTSIDE the repo
+        Push-Location $script:Root                            # the PowerShell location is INSIDE it
+        try {
+            { & $script:Script -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ControlWhatIfPath $script:C2 -CandidateWhatIfPath $script:N2 -OutPath 'tmp-rel-verdict/whatif.json' } | Should -Throw '*git working tree*'
+        } finally { Pop-Location; [Environment]::CurrentDirectory = $script:SavedCwd }
+        Test-Path (Join-Path $script:Root 'tmp-rel-verdict') | Should -BeFalse
+    }
+
+    It 'writes a relative -OutPath under the PowerShell location when that is outside every repo, even if the process directory is the repo' {
+        [Environment]::CurrentDirectory = $script:Root        # the process directory is INSIDE the repo
+        Push-Location $script:T2                              # the PowerShell location is OUTSIDE it
+        try {
+            $r = & $script:Script -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ControlWhatIfPath $script:C2 -CandidateWhatIfPath $script:N2 -OutPath 'rel-out/whatif.json'
+        } finally { Pop-Location; [Environment]::CurrentDirectory = $script:SavedCwd }
+        $r.Verdict | Should -Be 'PASS'
+        Test-Path (Join-Path $script:T2 'rel-out' 'whatif.json') | Should -BeTrue
+        (Get-Content (Join-Path $script:T2 'rel-out' 'whatif.json') -Raw | ConvertFrom-Json).mode | Should -Be 'offline'
+    }
+}

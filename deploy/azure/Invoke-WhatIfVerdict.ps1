@@ -133,6 +133,56 @@ function Compare-WhatIfLeafMaps {
     return $out
 }
 
+function Get-WhatIfInputHash {
+    # sha256 of the what-if result as compact JSON: the same input gives the same hash whether it was read from a
+    # file or came straight from az. Only the hash is recorded (the what-if itself holds resource ids and values).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$WhatIf)
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($WhatIf | ConvertTo-Json -Depth 50 -Compress))
+    return ([BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash($bytes)) -replace '-', '').ToLowerInvariant()
+}
+
+function Assert-IntendedEntries {
+    # An -Intended entry that matches everything would turn every change into 'intended', so a bare wildcard is refused
+    # (TL review of #5782, V2). A pattern must keep at least one literal character, and every entry names a ticket.
+    [CmdletBinding()]
+    param([hashtable[]]$Intended = @())
+    foreach ($i in @($Intended)) {
+        $r = if ($i.ContainsKey('Resource')) { [string]$i.Resource } else { '' }
+        if (-not $r -or -not ($r -replace '[\*\?\[\]]', '').Trim()) {
+            New-ActionableError -Goal 'Mark a changed resource as intended' -Problem "An -Intended entry has Resource '$r', which matches every resource" `
+                -Location 'Invoke-WhatIfVerdict.ps1 Assert-IntendedEntries' -NextSteps @('Name the resource, with a wildcard only around a literal part (e.g. *managementPolicies/default)') -Throw
+        }
+        if (-not $i.ContainsKey('Ticket') -or -not [string]$i.Ticket) {
+            New-ActionableError -Goal 'Mark a changed resource as intended' -Problem "The -Intended entry for '$r' has no Ticket" `
+                -Location 'Invoke-WhatIfVerdict.ps1 Assert-IntendedEntries' -NextSteps @('Add Ticket = ''t/N'' naming why the change is expected') -Throw
+        }
+    }
+}
+
+function Get-CandidateKeyVaultAndDeletes {
+    # TL review of #5782, V1: keyVaultTouched and deletes come from the CANDIDATE what-if itself, not from the
+    # candidate-vs-control diff. A vault change that shows in both runs (live drift) would cancel out of a diff and
+    # the verdict would say PASS. The one exception is the what-if artifact that shows on every prod run (t/861): a
+    # role assignment scoped to the vault whose only leaves are principalId (Modify) and principalType (NoEffect).
+    # It is reported in `baseline` so a human can see it, and is not counted as a change.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$CandidateMap)
+    $kv = @(); $baseline = @(); $deletes = @()
+    foreach ($id in ($CandidateMap.Keys | Sort-Object)) {
+        $e = $CandidateMap[$id]
+        $paths = @($e.Leaves.Values | Sort-Object -Unique)
+        if ($e.Change -eq 'Delete') { $deletes += $id }
+        if ($id -match 'Microsoft\.KeyVault/') {
+            $isArtifact = ($e.Change -eq 'Modify' -and $id -match 'roleAssignments/' -and $paths.Count -gt 0 -and
+                @($paths | Where-Object { $_ -notin 'properties.principalId', 'properties.principalType' }).Count -eq 0)
+            if ($isArtifact) { $baseline += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
+            else { $kv += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
+        }
+    }
+    return [pscustomobject]@{ KeyVault = $kv; Baseline = $baseline; Deletes = $deletes }
+}
+
 function New-WhatIfVerdict {
     # Pure: builds the contract-v1 object from the two what-if results and the human's -Intended list.
     [CmdletBinding()]
@@ -140,21 +190,31 @@ function New-WhatIfVerdict {
         [Parameter(Mandatory)]$ControlWhatIf, [Parameter(Mandatory)]$CandidateWhatIf,
         [Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)][string]$ControlSha, [string]$ProdRevision,
         [Parameter(Mandatory)][string]$Author, [Parameter(Mandatory)][string]$Ticket, [Parameter(Mandatory)][string]$ResourceGroup,
-        [hashtable[]]$Intended = @(), [object[]]$BlindSpots = @(), [Parameter(Mandatory)][datetime]$Now
+        [hashtable[]]$Intended = @(), [object[]]$BlindSpots = @(), [Parameter(Mandatory)][datetime]$Now,
+        [ValidateSet('live', 'offline')][string]$Mode = 'live', [string]$ParamsFileSha256
     )
-    $diff = Compare-WhatIfLeafMaps -Control (ConvertTo-WhatIfLeafMap $ControlWhatIf) -Candidate (ConvertTo-WhatIfLeafMap $CandidateWhatIf)
+    Assert-IntendedEntries -Intended $Intended
+    $ctlMap = ConvertTo-WhatIfLeafMap $ControlWhatIf
+    $candMap = ConvertTo-WhatIfLeafMap $CandidateWhatIf
+    $diff = Compare-WhatIfLeafMaps -Control $ctlMap -Candidate $candMap
     $changed = @()
     foreach ($d in $diff) {
         $hit = $Intended | Where-Object { $d.Resource -like $_.Resource -and (-not $_.ContainsKey('Change') -or $d.Change -eq $_.Change) } | Select-Object -First 1
         $changed += [ordered]@{ resource = $d.Resource; change = $d.Change; paths = @($d.Paths); intended = [bool]$hit; ticket = if ($hit) { [string]$hit.Ticket } else { $null } }
     }
-    $kv = @($changed | Where-Object { $_.resource -match 'Microsoft\.KeyVault/' } | ForEach-Object { [ordered]@{ resource = $_.resource; change = $_.change; paths = $_.paths } })
-    $deletes = @($changed | Where-Object { $_.change -eq 'Delete' } | ForEach-Object { $_.resource })
+    $fromCandidate = Get-CandidateKeyVaultAndDeletes -CandidateMap $candMap
+    $kv = @($fromCandidate.KeyVault)
+    # a vault change the diff found but the candidate-only pass did not (it appears only in the control) is still a vault change
+    foreach ($c in @($changed | Where-Object { $_.resource -match 'Microsoft\.KeyVault/' })) {
+        if (@($kv | Where-Object { $_.resource -eq $c.resource }).Count -eq 0) { $kv += [ordered]@{ resource = $c.resource; change = $c.change; paths = $c.paths } }
+    }
+    $deletes = @(@($fromCandidate.Deletes) + @($changed | Where-Object { $_.change -eq 'Delete' } | ForEach-Object { $_.resource }) | Sort-Object -Unique)
     $unintended = @($changed | Where-Object { -not $_.intended } | ForEach-Object { $_.resource })
     $pass = ($deletes.Count -eq 0 -and $kv.Count -eq 0 -and $unintended.Count -eq 0)
     return [ordered]@{
         schemaVersion = 1
         kind = 'bicep-whatif-verdict'
+        mode = $Mode
         sha = $Sha
         controlSha = $ControlSha
         prodRevision = $ProdRevision
@@ -162,10 +222,16 @@ function New-WhatIfVerdict {
         author = $Author
         ticket = $Ticket
         resourceGroup = $ResourceGroup
+        inputs = [ordered]@{
+            controlWhatIfSha256 = (Get-WhatIfInputHash $ControlWhatIf)
+            candidateWhatIfSha256 = (Get-WhatIfInputHash $CandidateWhatIf)
+            paramsFileSha256 = if ($ParamsFileSha256) { $ParamsFileSha256 } else { $null }
+        }
         counts = [ordered]@{ control = (Get-WhatIfCounts $ControlWhatIf); candidate = (Get-WhatIfCounts $CandidateWhatIf) }
         changedResources = $changed
         keyVaultTouched = ($kv.Count -gt 0)
         keyVaultChanges = $kv
+        keyVaultBaselineArtifacts = @($fromCandidate.Baseline)
         deletes = $deletes
         unintended = $unintended
         blindSpots = @($BlindSpots)
@@ -173,13 +239,76 @@ function New-WhatIfVerdict {
     }
 }
 
+function Invoke-WiNative {
+    # Runs a native command and returns its exit code, stdout and stderr separately. Every caller checks Code.
+    # A function (not inline `&`) so the Pester suite can mock it.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Exe, [string[]]$Arguments = @())
+    # A redirect (2>file) honours $WhatIfPreference, so under -WhatIf stderr would silently not be captured. The callers
+    # that reach this under -WhatIf are read-only; the writing steps all come after the ShouldProcess check.
+    $WhatIfPreference = $false
+    $errFile = [IO.Path]::GetTempFileName()
+    try {
+        $out = & $Exe @Arguments 2>$errFile
+        $code = $LASTEXITCODE
+        $err = (Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue)
+        return [pscustomobject]@{ Code = $code; StdOut = (@($out) -join "`n"); StdErr = "$err".Trim() }
+    } finally { Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue }
+}
+
+function Format-WiStderr { param([string]$Text) $t = "$Text".Trim(); if ($t.Length -gt 600) { $t.Substring(0, 600) + ' ...' } elseif ($t) { $t } else { '(no stderr)' } }
+
+function Resolve-WiControlSha {
+    # prod's /health buildSha must be 40-hex, or an abbreviation that git resolves to a commit (TL review, V3).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$BuildSha, [Parameter(Mandatory)][string]$Root)
+    if ($BuildSha -match '^[0-9a-f]{40}$') { return $BuildSha }
+    if ($BuildSha -notmatch '^[0-9a-f]{7,39}$') {
+        New-ActionableError -Goal "Read prod's buildSha" -Problem "/health returned a buildSha that is not a commit id: '$BuildSha'" `
+            -Location 'Invoke-WhatIfVerdict.ps1 Resolve-WiControlSha' -NextSteps @('Check https://<prod>/health by hand', 'Pass -ControlSha with the full 40-hex SHA') -Throw
+    }
+    $r = Invoke-WiNative -Exe git -Arguments @('-C', $Root, 'rev-parse', '--verify', "$BuildSha^{commit}")
+    $full = "$($r.StdOut)".Trim()
+    if ($r.Code -ne 0 -or $full -notmatch '^[0-9a-f]{40}$') {
+        New-ActionableError -Goal "Resolve prod's buildSha '$BuildSha' to a full commit" -Problem "git rev-parse exited $($r.Code): $(Format-WiStderr $r.StdErr)" `
+            -Location 'Invoke-WhatIfVerdict.ps1 Resolve-WiControlSha' -NextSteps @('git fetch origin and retry', 'Pass -ControlSha with the full 40-hex SHA') -Throw
+    }
+    return $full
+}
+
+function Get-WiProdRevision {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ResourceGroup)
+    $r = Invoke-WiNative -Exe az -Arguments @('containerapp', 'show', '-n', 'taxonomy-editor', '-g', $ResourceGroup, '--query', 'properties.latestRevisionName', '-o', 'tsv')
+    $rev = "$($r.StdOut)".Trim()
+    if ($r.Code -ne 0 -or -not $rev) {
+        New-ActionableError -Goal "Read prod's latest revision" -Problem "az containerapp show exited $($r.Code): $(Format-WiStderr $r.StdErr)" `
+            -Location 'Invoke-WhatIfVerdict.ps1 Get-WiProdRevision' -NextSteps @('Run az login and retry', 'Check the resource group name') -Throw
+    }
+    return $rev
+}
+
+function New-WiWorktree {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Commit)
+    $r = Invoke-WiNative -Exe git -Arguments @('-C', $Root, 'worktree', 'add', '--detach', $Path, $Commit)
+    if ($r.Code -ne 0) {
+        New-ActionableError -Goal "Check out $Commit for the what-if" -Problem "git worktree add exited $($r.Code): $(Format-WiStderr $r.StdErr)" `
+            -Location 'Invoke-WhatIfVerdict.ps1 New-WiWorktree' -NextSteps @('git fetch origin so the commit exists locally', "Remove a stale folder at $Path if one is left over") -Throw
+    }
+}
+
 function Test-InsideGitTree {
+    # 0 = inside a work tree, 128 = not a repository. Any other exit code (git missing or broken) is an error, not 'outside'.
     param([Parameter(Mandatory)][string]$Path)
     $dir = Split-Path -Parent ([IO.Path]::GetFullPath($Path))
     while ($dir -and -not (Test-Path -LiteralPath $dir)) { $dir = Split-Path -Parent $dir }
     if (-not $dir) { return $false }
-    $null = & git -C $dir rev-parse --show-toplevel 2>$null
-    return ($LASTEXITCODE -eq 0)
+    $r = Invoke-WiNative -Exe git -Arguments @('-C', $dir, 'rev-parse', '--show-toplevel')
+    if ($r.Code -eq 0) { return $true }
+    if ($r.Code -eq 128 -and "$($r.StdErr)" -match 'not a git repository') { return $false }
+    New-ActionableError -Goal 'Check that the verdict folder is outside every git tree' -Problem "git rev-parse exited $($r.Code): $(Format-WiStderr $r.StdErr)" `
+        -Location 'Invoke-WhatIfVerdict.ps1 Test-InsideGitTree' -NextSteps @('Check that git is installed and on PATH') -Throw
 }
 
 function Resolve-VerdictOutPath {
@@ -195,7 +324,21 @@ if ($env:AITRIAD_WHATIF_VERDICT_LIB -eq '1') { return }
 
 # ---- run --------------------------------------------------------------------------------------------------------
 
-$root = if ($RepoRoot) { $RepoRoot } else { (& git rev-parse --show-toplevel).Trim() }
+Assert-IntendedEntries -Intended $Intended
+if ($RepoRoot) { $root = $RepoRoot } else {
+    $rr = Invoke-WiNative -Exe git -Arguments @('-C', $PSScriptRoot, 'rev-parse', '--show-toplevel')   # the repo this script lives in, not the process directory
+    if ($rr.Code -ne 0 -or -not "$($rr.StdOut)".Trim()) {
+        New-ActionableError -Goal 'Find the repository to build the what-if from' -Problem "git rev-parse --show-toplevel exited $($rr.Code): $(Format-WiStderr $rr.StdErr)" `
+            -Location 'Invoke-WhatIfVerdict.ps1' -NextSteps @('Run the copy of this script that lives in the ai-triad-research checkout, or pass -RepoRoot') -Throw
+    }
+    $root = "$($rr.StdOut)".Trim()
+}
+# Relative paths mean relative to the PowerShell location, not the process directory (TL review of #5782), so the
+# git-tree refusal below checks the folder the file would really land in.
+if ($OutPath) { $OutPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutPath) }
+if ($ParamsFile) { $ParamsFile = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($ParamsFile) }
+if ($ControlWhatIfPath) { $ControlWhatIfPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($ControlWhatIfPath) }
+if ($CandidateWhatIfPath) { $CandidateWhatIfPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($CandidateWhatIfPath) }
 $out = Resolve-VerdictOutPath -Sha $Sha -OutPath $OutPath
 if (Test-InsideGitTree -Path $out) {
     New-ActionableError -Goal 'Write the what-if verdict' -Problem "The output folder is inside a git working tree, and a verdict names resource ids and principals" `
@@ -211,12 +354,10 @@ if (-not $offline -and -not $ParamsFile) {
 $prodRevision = $null
 if (-not $ControlSha) {
     $h = Invoke-RestMethod -Uri "https://$ProdHost/health" -TimeoutSec 30
-    $ControlSha = [string]$h.buildSha
-    if ($ControlSha -notmatch '^[0-9a-f]{40}$') { $ControlSha = (& git -C $root rev-parse $ControlSha).Trim() }
+    $bs = if ($h -and $h.PSObject.Properties['buildSha']) { [string]$h.buildSha } else { '' }
+    $ControlSha = Resolve-WiControlSha -BuildSha $bs -Root $root
 }
-if (-not $offline) {
-    $prodRevision = (& az containerapp show -n taxonomy-editor -g $ResourceGroup --query 'properties.latestRevisionName' -o tsv 2>$null)
-}
+if (-not $offline) { $prodRevision = Get-WiProdRevision -ResourceGroup $ResourceGroup }
 
 if (-not $PSCmdlet.ShouldProcess("what-if of $Sha against prod (control $ControlSha)", "write $out")) { return }
 
@@ -224,17 +365,25 @@ function Invoke-OneWhatIf {
     param([string]$Commit, [string]$Tag)
     $wt = Join-Path $root '.worktrees' "whatif-$($Commit.Substring(0, 8))-$Tag"
     $json = Join-Path ([IO.Path]::GetTempPath()) "whatif-$($Commit.Substring(0, 8))-$Tag.json"
-    & git -C $root worktree add --detach $wt $Commit | Out-Null
+    $priorEncoding = $env:PYTHONIOENCODING
+    New-WiWorktree -Root $root -Path $wt -Commit $Commit
     try {
-        $env:PYTHONIOENCODING = 'utf-8'
-        & az deployment group what-if -g $ResourceGroup -f (Join-Path $wt 'deploy' 'azure' 'main.bicep') -p "@$ParamsFile" --no-pretty-print -o json 2>$null | Set-Content -LiteralPath $json -Encoding utf8
-        if ($LASTEXITCODE -ne 0) {
-            New-ActionableError -Goal "Run the Bicep what-if for $Commit" -Problem "az exited $LASTEXITCODE" -Location 'Invoke-WhatIfVerdict.ps1' `
+        $env:PYTHONIOENCODING = 'utf-8'   # restored in finally
+        $r = Invoke-WiNative -Exe az -Arguments @('deployment', 'group', 'what-if', '-g', $ResourceGroup, '-f', (Join-Path $wt 'deploy' 'azure' 'main.bicep'), '-p', "@$ParamsFile", '--no-pretty-print', '-o', 'json')
+        if ($r.Code -ne 0) {
+            New-ActionableError -Goal "Run the Bicep what-if for $Commit" -Problem "az exited $($r.Code): $(Format-WiStderr $r.StdErr)" -Location 'Invoke-WhatIfVerdict.ps1' `
                 -NextSteps @('Run az login and retry', 'Check the params file against the template parameters') -Throw
         }
-        return (Get-Content -LiteralPath $json -Raw | ConvertFrom-Json -Depth 50)
+        $parsed = $null
+        try { $parsed = $r.StdOut | ConvertFrom-Json -Depth 50 } catch { $parsed = $null }
+        if (-not $parsed -or -not $parsed.PSObject.Properties['changes']) {
+            New-ActionableError -Goal "Run the Bicep what-if for $Commit" -Problem "az exited 0 but its output is not a what-if result: $(Format-WiStderr $r.StdErr)" -Location 'Invoke-WhatIfVerdict.ps1' `
+                -NextSteps @('Re-run; check the az version and that the output was not cut off') -Throw
+        }
+        return $parsed
     } finally {
-        & git -C $root worktree remove --force $wt 2>$null | Out-Null
+        if ($null -eq $priorEncoding) { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue } else { $env:PYTHONIOENCODING = $priorEncoding }
+        $null = Invoke-WiNative -Exe git -Arguments @('-C', $root, 'worktree', 'remove', '--force', $wt)
         Remove-Item -LiteralPath $json -Force -ErrorAction SilentlyContinue
     }
 }
@@ -242,20 +391,26 @@ function Invoke-OneWhatIf {
 if ($offline) {
     $ctl = Get-Content -LiteralPath $ControlWhatIfPath -Raw | ConvertFrom-Json -Depth 50
     $new = Get-Content -LiteralPath $CandidateWhatIfPath -Raw | ConvertFrom-Json -Depth 50
+    $mode = 'offline'; $paramsSha = $null
 } else {
     $ctl = Invoke-OneWhatIf -Commit $ControlSha -Tag 'ctl'
     $new = Invoke-OneWhatIf -Commit $Sha -Tag 'new'
+    $mode = 'live'
+    $paramsSha = (Get-FileHash -LiteralPath $ParamsFile -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
 $blind = @()
-$stat = & git -C $root diff --numstat $ControlSha $Sha -- deploy/azure 2>$null
-if ($LASTEXITCODE -eq 0 -and $stat) {
-    $files = @($stat | ForEach-Object { ($_ -split "`t")[2] })
+$st = Invoke-WiNative -Exe git -Arguments @('-C', $root, 'diff', '--numstat', $ControlSha, $Sha, '--', 'deploy/azure')
+if ($st.Code -ne 0) {
+    # not fatal for the verdict, but never silent: a human reads blindSpots
+    $blind += [ordered]@{ area = 'containerApp env/template'; coveredBy = 'NONE'; note = "the source diff could not be read (git exited $($st.Code): $(Format-WiStderr $st.StdErr)); read it by hand before trusting this verdict" }
+} elseif ("$($st.StdOut)".Trim()) {
+    $files = @("$($st.StdOut)" -split "`n" | Where-Object { $_ } | ForEach-Object { ($_ -split "`t")[2] })
     $blind += [ordered]@{ area = 'containerApp env/template'; coveredBy = 'source diff'; note = "what-if shows a container-app env change only as an 'env' leaf, with no variable names; read the source diff of: $($files -join ', ')" }
 }
 
 $verdict = New-WhatIfVerdict -ControlWhatIf $ctl -CandidateWhatIf $new -Sha $Sha -ControlSha $ControlSha -ProdRevision $prodRevision `
-    -Author $Author -Ticket $Ticket -ResourceGroup $ResourceGroup -Intended $Intended -BlindSpots $blind -Now $Now
+    -Author $Author -Ticket $Ticket -ResourceGroup $ResourceGroup -Intended $Intended -BlindSpots $blind -Now $Now -Mode $mode -ParamsFileSha256 $paramsSha
 $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out)
 ($verdict | ConvertTo-Json -Depth 20) | Set-Content -LiteralPath $out -Encoding utf8
 Write-Host "verdict $($verdict.verdict): $($verdict.changedResources.Count) changed resource(s), $($verdict.unintended.Count) unintended, $($verdict.deletes.Count) delete(s), key vault touched: $($verdict.keyVaultTouched). Written to $out"
