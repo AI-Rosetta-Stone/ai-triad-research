@@ -1,0 +1,105 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/940 item 20: runner for communityCleanup.ts against the hosted `community` container. See that file for the
+ * four modes. Auth is DefaultAzureCredential. Only `plan` and `verify` are read-only; `apply` and `prune` write
+ * only with `--apply`, and only after `--go <record hash>` matches the frozen record.
+ *
+ *   cd taxonomy-editor
+ *   npx tsx src/server/community/communityCleanupCli.ts plan   --account-url URL --out record.json
+ *   npx tsx src/server/community/communityCleanupCli.ts apply  --account-url URL --record record.json --go <hash> [--apply]
+ *   npx tsx src/server/community/communityCleanupCli.ts verify --account-url URL --record record.json
+ *   npx tsx src/server/community/communityCleanupCli.ts prune  --account-url URL --record record.json --go <hash> [--apply]
+ *
+ * Output is counts, the record hash, and (plan) key NAMES and counts. No blob content is printed. The record holds
+ * blob names, which are public community item ids, and hashes.
+ */
+
+import fs from 'fs';
+import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
+import { DefaultAzureCredential } from '@azure/identity';
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { planCleanup, applyCleanup, verifyCleanup, pruneVersions, type CleanupStore, type CleanupRecord } from './communityCleanup.js';
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+const flag = (name: string): boolean => process.argv.includes(`--${name}`);
+
+function need(name: string): string {
+  const v = arg(name);
+  if (v) return v;
+  throw new ActionableError({
+    goal: 'Run the t/940 community cleanup',
+    problem: `Missing --${name}`,
+    location: 'communityCleanupCli',
+    nextSteps: [`Pass --${name}`],
+  });
+}
+
+function azureStore(container: ContainerClient): CleanupStore {
+  return {
+    async list(dir) {
+      const prefix = `${dir.replace(/\/$/, '')}/`;
+      const names: string[] = [];
+      for await (const item of container.listBlobsByHierarchy('/', { prefix })) if (item.kind === 'blob') names.push(item.name.slice(prefix.length));
+      return names;
+    },
+    async read(path) {
+      const blob = container.getBlobClient(path);
+      if (!(await blob.exists())) return null;
+      const res = await blob.download();
+      const chunks: Buffer[] = [];
+      for await (const c of res.readableStreamBody as AsyncIterable<Buffer>) chunks.push(Buffer.from(c));
+      return { text: Buffer.concat(chunks).toString('utf8'), etag: res.etag };
+    },
+    async write(path, text, etag) {
+      const data = Buffer.from(text, 'utf8');
+      await container.getBlockBlobClient(path).upload(data, data.byteLength, {
+        blobHTTPHeaders: { blobContentType: 'application/json; charset=utf-8' },
+        ...(etag ? { conditions: { ifMatch: etag } } : {}),
+      });
+    },
+    async remove(path) { await container.getBlobClient(path).deleteIfExists({ deleteSnapshots: 'include' }); },
+    async listVersions(path) {
+      const out: { versionId: string; isCurrent: boolean }[] = [];
+      for await (const b of container.listBlobsFlat({ prefix: path, includeVersions: true })) {
+        if (b.name === path && b.versionId) out.push({ versionId: b.versionId, isCurrent: b.isCurrentVersion === true });
+      }
+      return out;
+    },
+    async deleteVersion(path, versionId) { await container.getBlobClient(path).withVersion(versionId).delete(); },
+  };
+}
+
+function loadRecord(): CleanupRecord {
+  return JSON.parse(fs.readFileSync(need('record'), 'utf8')) as CleanupRecord;
+}
+
+async function main(): Promise<void> {
+  const mode = process.argv[2];
+  const accountUrl = need('account-url');
+  const container = new BlobServiceClient(accountUrl, new DefaultAzureCredential()).getContainerClient(arg('container') ?? 'community');
+  const store = azureStore(container);
+  if (mode === 'plan') {
+    const record = await planCleanup(store);
+    fs.writeFileSync(need('out'), JSON.stringify(record, null, 2), 'utf8');
+    console.log(JSON.stringify({ recordSha256: record.sha256, counts: record.counts, removedKeyCounts: record.removedKeyCounts }, null, 2));
+  } else if (mode === 'apply') {
+    console.log(JSON.stringify(await applyCleanup(store, loadRecord(), { go: need('go'), apply: flag('apply') }), null, 2));
+  } else if (mode === 'verify') {
+    console.log(JSON.stringify(await verifyCleanup(store, loadRecord()), null, 2));
+  } else if (mode === 'prune') {
+    console.log(JSON.stringify(await pruneVersions(store, loadRecord(), { go: need('go'), apply: flag('apply') }), null, 2));
+  } else {
+    throw new ActionableError({ goal: 'Run the t/940 community cleanup', problem: 'Unknown mode', location: 'communityCleanupCli', nextSteps: ['Use plan, apply, verify or prune'] });
+  }
+}
+
+main().catch((err) => {
+  // Class only: a storage error message can carry a blob name.
+  console.error(`communityCleanup failed: ${(err as Error)?.name ?? 'Error'}`);
+  process.exit(1);
+});
