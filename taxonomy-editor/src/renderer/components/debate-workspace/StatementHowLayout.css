@@ -176,3 +176,14 @@
 
 /* t/988: the attacker id never splits at its hyphen (Design p/14#230); the label wraps before it instead. */
 .sh-pair-id { white-space: nowrap; }
+
+/* t/989: a claim with no BDI anchor of its own says so, and why; not a button, dashed so it does not read as a link. */
+.sh-no-anchor-chip {
+  display: inline-block;
+  align-self: flex-start;
+  border: 1px dashed var(--border-color, currentColor);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+}
