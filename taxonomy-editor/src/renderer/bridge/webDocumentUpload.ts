@@ -32,7 +32,7 @@ export function checkDocumentFile(file: File): void {
     throw new Error(`“${file.name}” isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file.`);
   }
   if (file.size > DOCUMENT_MAX_BYTES) {
-    throw new Error(`“${file.name}” is ${(file.size / (1024 * 1024)).toFixed(1)} MB. The limit is 10 MB.`);
+    throw new Error(`“${file.name}” is ${(file.size / (1024 * 1024)).toFixed(1)} MB. The limit is 10 MB. Choose a smaller file.`);
   }
 }
 

@@ -310,7 +310,7 @@ describe('NewOpEdDialog — Document source (t/276)', () => {
   });
 
   it('shows a picker or extraction error and keeps the zone for another pick', async () => {
-    pickDocumentFile.mockRejectedValue(new Error('“big.pdf” is 14.8 MB. The limit is 10 MB.'));
+    pickDocumentFile.mockRejectedValue(new Error('“big.pdf” is 14.8 MB. The limit is 10 MB. Choose a smaller file.'));
     open();
     await selectDocument();
     chooseFile();

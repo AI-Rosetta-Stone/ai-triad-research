@@ -129,3 +129,18 @@ describe('web-bridge pickDocumentFile (t/276)', () => {
     await expect(api.pickDocumentFile()).rejects.toThrow(/^Couldn't read text from this file\./);
   });
 });
+
+// t/983 (Design p/25#371): the pre-check names the real size and says what to do, with the same ending as the shared line.
+describe('checkDocumentFile messages (t/983)', () => {
+  it('an oversize file: names the size, the limit, and what to do', async () => {
+    const { checkDocumentFile } = await import('./webDocumentUpload');
+    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' });
+    Object.defineProperty(big, 'size', { value: 14.8 * 1024 * 1024 });
+    expect(() => checkDocumentFile(big)).toThrow('“big.pdf” is 14.8 MB. The limit is 10 MB. Choose a smaller file.');
+  });
+
+  it('an unsupported type says what to choose instead', async () => {
+    const { checkDocumentFile } = await import('./webDocumentUpload');
+    expect(() => checkDocumentFile(new File(['x'], 'sheet.xlsx'))).toThrow("“sheet.xlsx” isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file.");
+  });
+});
