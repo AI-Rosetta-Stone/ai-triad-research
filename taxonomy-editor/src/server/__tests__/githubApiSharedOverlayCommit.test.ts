@@ -548,6 +548,10 @@ describe.skipIf(SKIP_LOCAL_SKEW)('GitHubAPIBackend — shared overlay commit und
     const drainer = await createReplica({ draining: true });
     const fileIO = await import('../storage/fileIO.js');
     const { drainSharedOverlayOnce } = await import('../storage/overlayCommitScheduler.js');
+    const branches = await import('../storage/sessionBranchManager.js');
+    branches._resetSessionBranchNamesForTest(); // t/911: the names a request decided
+    branches._seedSessionBranchNameForTest(USER, BRANCH);
+    branches._seedSessionBranchNameForTest('bob', 'api-session/bob');
     const previous = fileIO.getBackend();
     fileIO.setBackend(drainer);
     try {

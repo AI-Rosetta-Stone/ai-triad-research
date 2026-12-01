@@ -90,6 +90,34 @@ describe('SharedOverlayStore (Azurite, t/4311 store-module PR)', () => {
     expect(got).toEqual(entry);
   });
 
+  it('t/911: the session branch name reads null until written; the first write wins and later writes return it', async () => {
+    const store = makeStore(container, `_test-${++counter}`);
+    expect(await store.readSessionBranch('alice')).toBeNull();
+    expect(await store.writeSessionBranchIfAbsent('alice', 'api-session/sfirst')).toBe('api-session/sfirst');
+    expect(await store.writeSessionBranchIfAbsent('alice', 'api-session/ssecond')).toBe('api-session/sfirst'); // not overwritten
+    expect(await store.readSessionBranch('alice')).toBe('api-session/sfirst');
+    expect(await store.readSessionBranch('bob')).toBeNull(); // per user
+  });
+
+  it('t/911: two writers racing to decide the branch name end up with the same one', async () => {
+    const prefix = `_test-${++counter}`;
+    const a = makeStore(container, prefix);
+    const b = makeStore(container, prefix);
+    const [ra, rb] = await Promise.all([
+      a.writeSessionBranchIfAbsent('alice', 'api-session/sA'),
+      b.writeSessionBranchIfAbsent('alice', 'api-session/sB'),
+    ]);
+    expect(ra).toBe(rb);
+    expect(await a.readSessionBranch('alice')).toBe(ra);
+  });
+
+  it('t/911: the stored branch name is not a staged entry (listEntries and the per-user count ignore it)', async () => {
+    const store = makeStore(container, `_test-${++counter}`);
+    await store.writeSessionBranchIfAbsent('alice', 'api-session/sfirst');
+    expect(await store.listEntries('alice')).toEqual([]);
+    expect((await store.countStagedEntriesByUser()).size).toBe(0);
+  });
+
   it('getEntry returns null for a path never staged', async () => {
     const prefix = `_test-${++counter}`;
     const store = makeStore(container, prefix);

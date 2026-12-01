@@ -24,6 +24,8 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { FlightRecorder, RecordInput } from '../../../../lib/flight-recorder/index.js';
 import { getConfig } from '../runtimeConfig.js';
 import { log } from '../logger.js';
+import { getStorageUserId } from '../security/userContext.js';
+import { sessionBranchNameCandidates } from '../security/sessionBranchKey.js';
 
 // ── Constants ────────────────────────────────────────────────────────────
 
@@ -112,6 +114,72 @@ export function sanitizeBranchName(userId: string): string {
  */
 export function sessionBranchNameFor(userId: string): string {
   return BRANCH_PREFIX + sanitizeBranchName(userId);
+}
+
+// ── Resolved branch names (t/911, Security t/911#3 option C) ─────────────────────
+
+/**
+ * Where a user's session branch name is decided and remembered. The name is decided ONCE, inside a request
+ * (ensureBranch / checkBranchExists, where the storage id exists), and persisted here; every other path, background
+ * or on another replica, reads it and never computes one. Recomputing elsewhere would depend on whether that replica
+ * loaded session-branch-key, so one replica with a failed vault read would pick a different branch.
+ * The value is the branch name only. In shared overlay mode the store is the private Blob container, never the data repo.
+ */
+export interface SessionBranchNameStore {
+  read(principal: string): Promise<string | null>;
+  /** Create-only: returns the name now stored, which is an earlier writer's when one got there first. */
+  writeIfAbsent(principal: string, branchName: string): Promise<string>;
+}
+
+const memoryNames = new Map<string, string>();
+const inMemoryNameStore: SessionBranchNameStore = {
+  async read(principal) { return memoryNames.get(principal) ?? null; },
+  async writeIfAbsent(principal, branchName) {
+    const existing = memoryNames.get(principal);
+    if (existing !== undefined) return existing;
+    memoryNames.set(principal, branchName);
+    return branchName;
+  },
+};
+let nameStore: SessionBranchNameStore | null = null;
+
+/** Boot wiring: with shared overlay state, pass an adapter over SharedOverlayStore (readSessionBranch and
+ *  writeSessionBranchIfAbsent) so all replicas share one decision. Without it, names are remembered in this process
+ *  only. Pass null to clear. */
+export function setSessionBranchNameStore(store: SessionBranchNameStore | null): void { nameStore = store; }
+function names(): SessionBranchNameStore { return nameStore ?? inMemoryNameStore; }
+/** Test seam: record a decided branch name, as a request's ensureBranch would. */
+export function _seedSessionBranchNameForTest(principal: string, branchName: string): void { memoryNames.set(principal, branchName); }
+export function _resetSessionBranchNamesForTest(): void { memoryNames.clear(); nameStore = null; activeManager = null; }
+
+/** The manager the background resolver asks whether a branch exists (set by the constructor). */
+let activeManager: SessionBranchManager | null = null;
+
+/**
+ * The branch a background path (a debounced commit, the shutdown flush, a drain round) should commit to, or null.
+ * It NEVER computes a new name and NEVER creates a branch. Order: the branch this process already tracks, then the name
+ * stored by the request that decided it, then the legacy name only if that branch already exists (sessions that
+ * predate the stored name keep committing). With none of those it WARNs and returns null: the caller leaves the
+ * entries staged for the next request to resolve, so a background flush cannot recreate a principal-named branch.
+ */
+export async function resolveBackgroundBranchName(userId: string): Promise<string | null> {
+  const active = activeManager?.getActiveBranch(userId);
+  if (active) return active;
+  try {
+    const stored = await names().read(userId);
+    if (stored) return stored;
+  } catch (err) {
+    log.storage.warn({ err: String(err) }, 'session branch name store unreadable; leaving staged entries for the next request (t/911)');
+    return null;
+  }
+  try {
+    const legacy = BRANCH_PREFIX + sanitizeBranchName(userId);
+    if (activeManager && await activeManager.branchExists(legacy)) return legacy;
+  } catch (err) {
+    log.storage.warn({ err: String(err) }, 'legacy session branch lookup failed (t/911)');
+  }
+  log.storage.warn({}, 'no stored session branch name and no legacy branch; background commit skipped, entries stay staged for the next request (t/911)');
+  return null;
 }
 
 // ── Mutex ────────────────────────────────────────────────────────────────
@@ -263,6 +331,7 @@ export class SessionBranchManager {
     this.backend = backend;
     this.recorder = recorder ?? null;
     this.mutex = new CommitMutex(this.recorder);
+    activeManager = this;
   }
 
   // ── Branch lifecycle ─────────────────────────────────────────────────
@@ -304,11 +373,7 @@ export class SessionBranchManager {
     const existing = this.sessions.get(userId);
     if (existing) return existing.branchName;
 
-    const sanitized = sanitizeBranchName(userId);
-    const branchName = BRANCH_PREFIX + sanitized;
-
-    // Check if the branch already exists on GitHub (session resume)
-    const exists = await this.branchExistsOnGitHub(branchName);
+    const { branchName, exists } = await this.decideBranch(userId);
 
     if (!exists) {
       await this.backend.createBranch(branchName);
@@ -336,6 +401,32 @@ export class SessionBranchManager {
     });
 
     return branchName;
+  }
+
+  /**
+   * Decide this user's session branch name, once (t/911): the name stored by an earlier request wins; otherwise the
+   * first candidate that already exists on GitHub (new opaque name first, legacy second); otherwise a new branch under
+   * the first candidate. The decision is written create-only to the name store, and the name that ends up stored is
+   * the one used, so two replicas deciding together agree. Runs inside a request (the storage id comes from it).
+   */
+  private async decideBranch(userId: string): Promise<{ branchName: string; exists: boolean }> {
+    const stored = await names().read(userId);
+    if (stored) return { branchName: stored, exists: await this.branchExistsOnGitHub(stored) };
+
+    const candidates = sessionBranchNameCandidates(BRANCH_PREFIX, getStorageUserId(), sanitizeBranchName(userId));
+    let chosen = candidates[0];
+    let exists = false;
+    for (const candidate of candidates) {
+      if (await this.branchExistsOnGitHub(candidate)) { chosen = candidate; exists = true; break; }
+    }
+    const decided = await names().writeIfAbsent(userId, chosen);
+    if (decided !== chosen) exists = await this.branchExistsOnGitHub(decided); // another replica decided first
+    return { branchName: decided, exists };
+  }
+
+  /** Whether a branch exists on GitHub; for the background resolver, which must never create one. */
+  async branchExists(branchName: string): Promise<boolean> {
+    return this.branchExistsOnGitHub(branchName);
   }
 
   /**
@@ -509,10 +600,22 @@ export class SessionBranchManager {
    * If found, registers it in the local session map.
    */
   async checkBranchExists(userId: string): Promise<boolean> {
-    const sanitized = sanitizeBranchName(userId);
-    const branchName = BRANCH_PREFIX + sanitized;
-
-    const exists = await this.branchExistsOnGitHub(branchName);
+    const stored = await names().read(userId);
+    let branchName: string;
+    let exists: boolean;
+    if (stored) {
+      branchName = stored;
+      exists = await this.branchExistsOnGitHub(stored);
+    } else {
+      const candidates = sessionBranchNameCandidates(BRANCH_PREFIX, getStorageUserId(), sanitizeBranchName(userId));
+      branchName = candidates[0];
+      exists = false;
+      for (const candidate of candidates) {
+        if (await this.branchExistsOnGitHub(candidate)) { branchName = candidate; exists = true; break; }
+      }
+      // Only an existing branch's name is recorded; a user with no branch yet is decided at their first save.
+      if (exists) branchName = await names().writeIfAbsent(userId, branchName);
+    }
     if (exists && !this.sessions.has(userId)) {
       this.sessions.set(userId, {
         branchName,
