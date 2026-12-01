@@ -28,7 +28,8 @@
 //      per sweep.
 //   5. Every re-run is a ::warning:: WARN line naming the PR, the run, the workflow and the reset time. --dry-run only logs what it would do.
 // COST per sweep, all on the GITHUB_TOKEN pool: 1 GET /rate_limit (free); if there is headroom, 1 GraphQL + 1 REST annotations call per failed check
-// of a PR still in play (capped); then per CANDIDATE run 1 GET run + 1 POST re-run.
+// of a PR still in play (capped); then per CANDIDATE run 1 GET run + 1 POST re-run. t/941: plus the bucket gate's one workflow-runs list call on a
+// workflow_run trigger (GATE_CALLS), added to the cost line.
 //
 // Usage: node rate-limited-rerun-sweep.mjs <owner/repo> [--dry-run] [--floor=N]
 
@@ -62,6 +63,15 @@ export const ALLOWED_WORKFLOWS = Object.freeze([
 export const ALLOWED_WORKFLOW_NAMES = Object.freeze(['tier-check', 't1-approval-guard', 'consult-hold-guard', 'joint-gv-guard', 'foreign-commit-check', 'cl-path-check', 'Stray File Guard', 'CodeQL SAST']);
 /** The path of a run's workflow file from the REST run object ('.github/workflows/x.yml@refs/heads/main' -> '.github/workflows/x.yml'). */
 export const workflowPathOf = (run) => String(run?.path ?? '').split('@')[0];
+
+/**
+ * PURE. t/941: the calls the interval gate step already made (it passes GATE_CALLS: 1 on a workflow_run trigger, 0 on a
+ * schedule or dispatch run), so the cost line counts them. Anything that is not a small non-negative integer is 0.
+ */
+export function gateCalls(env = process.env) {
+  const v = String(env.GATE_CALLS ?? '').trim();
+  return /^[0-9]{1,3}$/.test(v) ? Number(v) : 0;
+}
 const RERUNNABLE_EVENTS = new Set(['pull_request', 'pull_request_target']);
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED', 'STALE']);   // CANCELLED, SKIPPED, NEUTRAL are not failures
 const BAD_STATUS = new Set(['FAILURE', 'ERROR']);
@@ -219,7 +229,7 @@ function main() {
     rerun: (id) => gh(['api', '-X', 'POST', `repos/${repo}/actions/runs/${id}/rerun-failed-jobs`]),
   };
   return sweep({ io, dryRun: argv.includes('--dry-run'), floor }).then((r) => {
-    console.log(`rate-limited-rerun: cost this sweep (GITHUB_TOKEN pool): ${r.calls.rateLimit} rate_limit (free), ${r.calls.graphql} GraphQL + ${r.calls.annotations} annotations, ${r.calls.getRun} GET run + ${r.calls.rerun} POST re-run; ${r.actions.length} action(s).`);
+    console.log(`rate-limited-rerun: cost this sweep (GITHUB_TOKEN pool): ${r.calls.rateLimit} rate_limit (free), ${r.calls.graphql} GraphQL + ${r.calls.annotations} annotations, ${r.calls.getRun} GET run + ${r.calls.rerun} POST re-run + ${gateCalls()} workflow-runs list (bucket gate, t/941); ${r.actions.length} action(s).`);
   });
 }
 
