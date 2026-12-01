@@ -17,6 +17,12 @@ describe('isCompressionDue', () => {
     expect(isCompressionDue({ transcript: transcript(16), context_summaries: [] })).toBe(true);
   });
 
+  // t/917: a community debate is allowlist-projected, so it arrives with no context_summaries at all.
+  it('treats a missing context_summaries as no summary instead of throwing', () => {
+    expect(isCompressionDue({ transcript: transcript(18) })).toBe(true);
+    expect(isCompressionDue({ transcript: transcript(15) })).toBe(false);
+  });
+
   it('counts only entries after the last summary', () => {
     // summary up to e9 → 30 - 10 - 8 = 12 uncompressed → due
     expect(isCompressionDue({ transcript: transcript(30), context_summaries: [{ up_to_entry_id: 'e9' }] })).toBe(true);
