@@ -1,0 +1,80 @@
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5057274Z └──────────────────────────────────────────────────────────────────────────────────┴──────────┴─────────────────┴─────────┘
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5057680Z Legend:
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5057894Z - '-': Not scanned
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5058152Z - '0': Clean (no security findings detected)
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5058368Z 
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5058376Z 
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5058488Z For OSS Maintainers: VEX Notice
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5058775Z --------------------------------
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5059560Z If you're an OSS maintainer and Trivy has detected vulnerabilities in your project that you believe are not actually exploitable, consider issuing a VEX (Vulnerability Exploitability eXchange) statement.
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5060760Z VEX allows you to communicate the actual status of vulnerabilities in your project, improving security transparency and reducing false positives for your users.
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5061690Z Learn more and start using VEX: https://trivy.dev/docs/v0.74/guide/supply-chain/vex/repo#publishing-vex-documents
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5062121Z 
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5062340Z To disable this notice, set the TRIVY_DISABLE_VEX_NOTICE environment variable.
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5062643Z 
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5062648Z 
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5062833Z ghcr.io/ai-rosetta-stone/taxonomy-editor:latest (debian 13.8)
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5063210Z =============================================================
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5063756Z Total: 1 (HIGH: 1, CRITICAL: 0)
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5063922Z 
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5064393Z ┌──────────┬─────────────────┬──────────┬────────┬───────────────────┬──────────────────────┬──────────────────────────────────────────────────────────┐
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5065265Z │ Library  │  Vulnerability  │ Severity │ Status │ Installed Version │    Fixed Version     │                          Title                           │
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5066160Z ├──────────┼─────────────────┼──────────┼────────┼───────────────────┼──────────────────────┼──────────────────────────────────────────────────────────┤
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5067028Z │ libzstd1 │ CVE-2026-124851 │ HIGH     │ fixed  │ 1.5.7+dfsg-1      │ 1.5.7+dfsg-1+deb13u1 │ zstd: Zstandard Information Disclosure via Uninitialized │
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5067854Z │          │                 │          │        │                   │                      │ Buffer                                                   │
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5068578Z │          │                 │          │        │                   │                      │ https://avd.aquasec.com/nvd/cve-2026-124851              │
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5069342Z └──────────┴─────────────────┴──────────┴────────┴───────────────────┴──────────────────────┴──────────────────────────────────────────────────────────┘
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5074736Z ##[error]Process completed with exit code 1.
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5083096Z ##[end-action id=__aquasecurity_trivy-action_2.__run_4;outcome=failure;conclusion=failure;duration_ms=984]
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5087369Z ##[start-action display=Remove Trivy Envs file;id=__aquasecurity_trivy-action_2.__run_5]
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5106918Z ##[group]Run rm -f trivy_envs.txt
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5107250Z ^[[36;1mrm -f trivy_envs.txt^[[0m
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5144652Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5145041Z env:
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5145289Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5145605Z   REGISTRY: ghcr.io
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5145920Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5147973Z   HADOLINT_RESULTS: taxonomy-editor/Dockerfile:85 SC2016 info: Expressions don't expand in single quotes, use double quotes for that.
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	taxonomy-editor/Dockerfile:303 DL3015 info: Avoid additional packages by specifying `--no-install-recommends`
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	taxonomy-editor/Dockerfile:326 SC2016 info: Expressions don't expand in single quotes, use double quotes for that.
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	taxonomy-editor/Dockerfile:350 DL3066 info: Non-numeric user-id may not be resolvable by host system
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	taxonomy-editor/Dockerfile:354 DL3025 warning: Use arguments JSON notation for CMD and ENTRYPOINT arguments
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5150008Z   DOCKER_METADATA_OUTPUT_VERSION: latest
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5150731Z   DOCKER_METADATA_OUTPUT_TAGS: ghcr.io/ai-rosetta-stone/taxonomy-editor:latest
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	ghcr.io/ai-rosetta-stone/taxonomy-editor:sha-81bec44bc15af650e747f7413dbefebc3b8d881e
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5151575Z   DOCKER_METADATA_OUTPUT_TAG_NAMES: latest
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	sha-81bec44bc15af650e747f7413dbefebc3b8d881e
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5153953Z   DOCKER_METADATA_OUTPUT_LABELS: org.opencontainers.image.created=2026-11-25T13:05:44.987Z
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	org.opencontainers.image.description=
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	org.opencontainers.image.licenses=MIT
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	org.opencontainers.image.revision=81bec44bc15af650e747f7413dbefebc3b8d881e
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	org.opencontainers.image.source=https://github.com/AI-Rosetta-Stone/ai-triad-research
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	org.opencontainers.image.title=ai-triad-research
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	org.opencontainers.image.url=https://github.com/AI-Rosetta-Stone/ai-triad-research
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	org.opencontainers.image.version=latest
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5157636Z   DOCKER_METADATA_OUTPUT_ANNOTATIONS: manifest:org.opencontainers.image.created=2026-11-25T13:05:44.987Z
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	manifest:org.opencontainers.image.description=
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	manifest:org.opencontainers.image.licenses=MIT
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	manifest:org.opencontainers.image.revision=81bec44bc15af650e747f7413dbefebc3b8d881e
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	manifest:org.opencontainers.image.source=https://github.com/AI-Rosetta-Stone/ai-triad-research
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	manifest:org.opencontainers.image.title=ai-triad-research
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	manifest:org.opencontainers.image.url=https://github.com/AI-Rosetta-Stone/ai-triad-research
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	manifest:org.opencontainers.image.version=latest
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5164112Z   DOCKER_METADATA_OUTPUT_JSON: {"tags":["ghcr.io/ai-rosetta-stone/taxonomy-editor:latest","ghcr.io/ai-rosetta-stone/taxonomy-editor:sha-81bec44bc15af650e747f7413dbefebc3b8d881e"],"tag-names":["latest","sha-81bec44bc15af650e747f7413dbefebc3b8d881e"],"labels":{"org.opencontainers.image.created":"2026-11-25T13:05:44.987Z","org.opencontainers.image.description":"","org.opencontainers.image.licenses":"MIT","org.opencontainers.image.revision":"81bec44bc15af650e747f7413dbefebc3b8d881e","org.opencontainers.image.source":"https://github.com/AI-Rosetta-Stone/ai-triad-research","org.opencontainers.image.title":"ai-triad-research","org.opencontainers.image.url":"https://github.com/AI-Rosetta-Stone/ai-triad-research","org.opencontainers.image.version":"latest"},"annotations":["manifest:org.opencontainers.image.created=2026-11-25T13:05:44.987Z","manifest:org.opencontainers.image.description=","manifest:org.opencontainers.image.licenses=MIT","manifest:org.opencontainers.image.revision=81bec44bc15af650e747f7413dbefebc3b8d881e","manifest:org.opencontainers.image.source=https://github.com/AI-Rosetta-Stone/ai-triad-research","manifest:org.opencontainers.image.title=ai-triad-research","manifest:org.opencontainers.image.url=https://github.com/AI-Rosetta-Stone/ai-triad-research","manifest:org.opencontainers.image.version=latest"]}
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5169377Z   DOCKER_METADATA_OUTPUT_BAKE_FILE_TAGS: /home/runner/work/_temp/docker-actions-toolkit-1Bhosh/docker-metadata-action-bake-tags.json
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5170312Z   DOCKER_METADATA_OUTPUT_BAKE_FILE_LABELS: /home/runner/work/_temp/docker-actions-toolkit-1Bhosh/docker-metadata-action-bake-labels.json
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5171277Z   DOCKER_METADATA_OUTPUT_BAKE_FILE_ANNOTATIONS: /home/runner/work/_temp/docker-actions-toolkit-1Bhosh/docker-metadata-action-bake-annotations.json
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5172193Z   DOCKER_METADATA_OUTPUT_BAKE_FILE: /home/runner/work/_temp/docker-actions-toolkit-1Bhosh/docker-metadata-action-bake.json
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5172851Z   CODEQL_ACTION_JOB_RUN_UUID: 4a29f130-00e5-4ebe-b4d9-a2d61a971f27
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5173245Z   CODEQL_ACTION_FEATURE_MULTI_LANGUAGE: false
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5173574Z   CODEQL_ACTION_FEATURE_SANDWICH: false
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5173987Z   CODEQL_ACTION_FEATURE_SARIF_COMBINE: true
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5174306Z   CODEQL_ACTION_FEATURE_WILL_UPLOAD: true
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5174601Z   CODEQL_ACTION_VERSION: 4.39.4
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5174989Z   CODEQL_ACTION_ANALYSIS_KEY: .github/workflows/container.yml:build-and-push
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5175451Z   CODEQL_WORKFLOW_STARTED_AT: 2026-11-25T13:12:45.291Z
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5176145Z   CODEQL_UPLOAD_SARIF__GITHUB_WORKFLOWS_CONTAINER_YML_BUILD_AND_PUSH__TRIVY: CODEQL_UPLOAD_SARIF__GITHUB_WORKFLOWS_CONTAINER_YML_BUILD_AND_PUSH__TRIVY
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5176783Z   TRIVY_SKIP_DB_UPDATE: true
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5177259Z   TRIVY_CACHE_DIR: /home/runner/work/_temp/trivy-cache
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5177593Z ##[endgroup]
+build-and-push	Trivy blocking gate (fixable high/critical) — BLOCKING	2026-11-25T13:12:55.5264135Z ##[end-action id=__aquasecurity_trivy-action_2.__run_5;outcome=success;conclusion=success;duration_ms=17]

@@ -1,0 +1,628 @@
+{
+  "source": "gh run view 45704733353 --json jobs (recorded 2026-12-01), converted to the REST jobs shape",
+  "run": {
+    "id": 45704733353,
+    "display_title": "Deploy to Azure (production, sha-63c11e797ce7b9c3b91d699936bac2174f757e92)",
+    "event": "workflow_dispatch",
+    "conclusion": null,
+    "status": "completed"
+  },
+  "jobs": [
+    {
+      "id": 139523693920,
+      "name": "preflight",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-25T21:28:58Z",
+      "completed_at": "2026-11-25T21:29:18Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:28:58Z",
+          "completed_at": "2026-11-25T21:28:59Z"
+        },
+        {
+          "name": "Reject staging dispatches",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:28:59Z",
+          "completed_at": "2026-11-25T21:28:59Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:28:59Z",
+          "completed_at": "2026-11-25T21:29:04Z"
+        },
+        {
+          "name": "Refuse to deploy without a complete IDENTITY_MAP (t/4326)",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:04Z",
+          "completed_at": "2026-11-25T21:29:05Z"
+        },
+        {
+          "name": "Resolve image digest from per-SHA tag (t/3679 — never :latest)",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:05Z",
+          "completed_at": "2026-11-25T21:29:12Z"
+        },
+        {
+          "name": "Verify container-relevant CI passed for this commit",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:12Z",
+          "completed_at": "2026-11-25T21:29:16Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:16Z",
+          "completed_at": "2026-11-25T21:29:16Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 13,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:16Z",
+          "completed_at": "2026-11-25T21:29:16Z"
+        }
+      ]
+    },
+    {
+      "id": 139523882378,
+      "name": "pin-digest",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-25T21:29:20Z",
+      "completed_at": "2026-11-25T21:29:46Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:21Z",
+          "completed_at": "2026-11-25T21:29:21Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:21Z",
+          "completed_at": "2026-11-25T21:29:27Z"
+        },
+        {
+          "name": "Tag the digest this deploy will pin with a non-moving pinned tag (t/121)",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:27Z",
+          "completed_at": "2026-11-25T21:29:43Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:43Z",
+          "completed_at": "2026-11-25T21:29:44Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:44Z",
+          "completed_at": "2026-11-25T21:29:44Z"
+        }
+      ]
+    },
+    {
+      "id": 139524123733,
+      "name": "deploy",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-11-25T21:29:50Z",
+      "completed_at": "2026-11-25T21:31:19Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:50Z",
+          "completed_at": "2026-11-25T21:29:53Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:29:53Z",
+          "completed_at": "2026-11-25T21:30:02Z"
+        },
+        {
+          "name": "Wait for a concurrent staging deploy to finish (t/4194 SO C1)",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:30:02Z",
+          "completed_at": "2026-11-25T21:30:13Z"
+        },
+        {
+          "name": "Show resolved image (digest-pinned, from preflight)",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:30:13Z",
+          "completed_at": "2026-11-25T21:30:13Z"
+        },
+        {
+          "name": "Log in to Azure",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:30:13Z",
+          "completed_at": "2026-11-25T21:30:22Z"
+        },
+        {
+          "name": "Check sign-in secret drift (warn-only — t/4288)",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:30:22Z",
+          "completed_at": "2026-11-25T21:30:32Z"
+        },
+        {
+          "name": "Validate auth config — tokenStore safety (warn-only — t/4133)",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:30:32Z",
+          "completed_at": "2026-11-25T21:30:34Z"
+        },
+        {
+          "name": "Capture current active revisions (traffic-pin + rollback targets)",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:30:34Z",
+          "completed_at": "2026-11-25T21:30:40Z"
+        },
+        {
+          "name": "Refuse to deploy a commit older than the one running in prod (t/4194 prevention)",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-25T21:30:40Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Check staging GitHub App vars are set (t/4587 SO C4)",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Overshoot bound gate (t/467) - prod and staging maxReplicas above 1 need a reviewed anonymous-spend bound",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Preview Bicep changes (what-if)",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Snapshot serving revision env before the Bicep apply (warn-only, t/4935)",
+          "number": 13,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Deploy Bicep template",
+          "number": 14,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Validate auth config — tokenStore safety post-apply (warn-only — t/4133)",
+          "number": 15,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Verify blob containers exist post-deploy",
+          "number": 16,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Cleanup stale revisions",
+          "number": 17,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Deploy new revision (0% traffic)",
+          "number": 18,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Assert revision is digest-pinned to the intended image (t/3679 condition 3)",
+          "number": 19,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Diff container env, serving vs new revision (warn-only, t/4935)",
+          "number": 20,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Health check new revision",
+          "number": 21,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Mount readiness probe (t/4513)",
+          "number": 22,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Acceptance tests — full smoke (pre-traffic shift)",
+          "number": 23,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Persona matrix (pre-traffic shift)",
+          "number": 24,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Warm-gate (/readyz) — PEER-BLOCKING (t/3148, promoted from observe-only)",
+          "number": 25,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Verify embeddings cache resolution (warn-only — t/3091)",
+          "number": 26,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Check GitHub App installation quota before traffic shift (t/4587 part b)",
+          "number": 27,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Shift traffic to new revision",
+          "number": 28,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Verify Bicep config (env vars + traffic pin)",
+          "number": 29,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Assert in-process offload flag (BLOCKING, t/3247)",
+          "number": 30,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Collect failure diagnostics",
+          "number": 31,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Gate failed — health check",
+          "number": 32,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Gate failed — mount readiness",
+          "number": 33,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Gate failed — full smoke",
+          "number": 34,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Gate failed — persona matrix",
+          "number": 35,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:42Z"
+        },
+        {
+          "name": "Re-authenticate before rollback",
+          "number": 36,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:30:42Z",
+          "completed_at": "2026-11-25T21:30:44Z"
+        },
+        {
+          "name": "Rollback on failure",
+          "number": 37,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-25T21:30:44Z",
+          "completed_at": "2026-11-25T21:31:02Z"
+        },
+        {
+          "name": "Fail if unhealthy (no previous revision to rollback to)",
+          "number": 38,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:02Z",
+          "completed_at": "2026-11-25T21:31:02Z"
+        },
+        {
+          "name": "Earlier-rollback signal (t/4309 C1)",
+          "number": 39,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:02Z",
+          "completed_at": "2026-11-25T21:31:02Z"
+        },
+        {
+          "name": "Verify the restored revision after a gate rollback (t/353)",
+          "number": 40,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:02Z",
+          "completed_at": "2026-11-25T21:31:04Z"
+        },
+        {
+          "name": "Sev-1 alert — restored revision not serving after a gate rollback (t/353)",
+          "number": 41,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-25T21:31:04Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "Post-deploy verification — serving revision active + /health 200 (t/4242 AC2)",
+          "number": 42,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "AC2 rollback verdict (t/4309 C1)",
+          "number": 43,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "Re-authenticate before AC2 rollback (t/4309)",
+          "number": 44,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "Rollback for AC2 failure (t/4309 C2, C3a)",
+          "number": 45,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "AC2 recheck verdict (t/4309 C1)",
+          "number": 46,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "Ops-alert — AC2 rollback succeeded (t/4309, informational)",
+          "number": 47,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "Sev-1 alert — AC2 failure could not be resolved by rollback (t/4309)",
+          "number": 48,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "Post-deploy verification (traffic shifted)",
+          "number": 49,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:06Z"
+        },
+        {
+          "name": "Prod/staging digest parity (warn-only, t/4194 prevention item 3)",
+          "number": 50,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:06Z",
+          "completed_at": "2026-11-25T21:31:09Z"
+        },
+        {
+          "name": "ALLOWED_ORIGINS matches each app's own ingress FQDN (warn-only, t/4407 — SO follow-up to",
+          "number": 51,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:09Z",
+          "completed_at": "2026-11-25T21:31:12Z"
+        },
+        {
+          "name": "Staging CLI-only env var drift (warn-only, t/4728 — a prod Bicep apply can silently wipe a CLI override)",
+          "number": 52,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:12Z",
+          "completed_at": "2026-11-25T21:31:17Z"
+        },
+        {
+          "name": "Record the rollback target in the job summary (t/266 b)",
+          "number": 53,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:17Z",
+          "completed_at": "2026-11-25T21:31:17Z"
+        },
+        {
+          "name": "Gate failed — warm-gate",
+          "number": 54,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T21:31:17Z",
+          "completed_at": "2026-11-25T21:31:17Z"
+        },
+        {
+          "name": "Post Re-authenticate before rollback",
+          "number": 106,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:17Z",
+          "completed_at": "2026-11-25T21:31:17Z"
+        },
+        {
+          "name": "Post Log in to Azure",
+          "number": 107,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:17Z",
+          "completed_at": "2026-11-25T21:31:18Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 108,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:18Z",
+          "completed_at": "2026-11-25T21:31:18Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 109,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T21:31:18Z",
+          "completed_at": "2026-11-25T21:31:18Z"
+        }
+      ]
+    },
+    {
+      "id": 139524949489,
+      "name": "retire-previous-revision",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-25T21:31:20Z",
+      "completed_at": "2026-11-25T21:31:19Z",
+      "steps": []
+    },
+    {
+      "id": 139524951968,
+      "name": "tag-known-good",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-25T21:31:20Z",
+      "completed_at": "2026-11-25T21:31:19Z",
+      "steps": []
+    }
+  ]
+}

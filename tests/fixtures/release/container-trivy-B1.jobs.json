@@ -1,0 +1,353 @@
+{
+  "source": "gh run view 45619996376 --json jobs (recorded 2026-12-01), converted to the REST jobs shape",
+  "run": {
+    "id": 45619996376,
+    "display_title": "Container Image (sha-81bec44bc15af650e747f7413dbefebc3b8d881e) (push=true)",
+    "event": "workflow_dispatch",
+    "conclusion": null,
+    "status": "completed"
+  },
+  "jobs": [
+    {
+      "id": 139225294553,
+      "name": "ci-gate",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-25T13:05:11Z",
+      "completed_at": "2026-11-25T13:05:16Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:11Z",
+          "completed_at": "2026-11-25T13:05:11Z"
+        },
+        {
+          "name": "Verify container-relevant CI passed for this commit",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:11Z",
+          "completed_at": "2026-11-25T13:05:14Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:14Z",
+          "completed_at": "2026-11-25T13:05:14Z"
+        }
+      ]
+    },
+    {
+      "id": 139225364951,
+      "name": "build-and-push",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-11-25T13:05:19Z",
+      "completed_at": "2026-11-25T13:13:17Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:20Z",
+          "completed_at": "2026-11-25T13:05:27Z"
+        },
+        {
+          "name": "Build hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:27Z",
+          "completed_at": "2026-11-25T13:05:30Z"
+        },
+        {
+          "name": "Check disk headroom (no cleanup — t/4840)",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:30Z",
+          "completed_at": "2026-11-25T13:05:30Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:30Z",
+          "completed_at": "2026-11-25T13:05:35Z"
+        },
+        {
+          "name": "Lint Dockerfile",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:35Z",
+          "completed_at": "2026-11-25T13:05:36Z"
+        },
+        {
+          "name": "Verify digest-pinned FROM lines",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:36Z",
+          "completed_at": "2026-11-25T13:05:36Z"
+        },
+        {
+          "name": "Verify base image exists",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:36Z",
+          "completed_at": "2026-11-25T13:05:37Z"
+        },
+        {
+          "name": "Pre-pull buildkit image with retry (t/2065)",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:37Z",
+          "completed_at": "2026-11-25T13:05:39Z"
+        },
+        {
+          "name": "Set up Docker Buildx",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:39Z",
+          "completed_at": "2026-11-25T13:05:42Z"
+        },
+        {
+          "name": "Log in to GitHub Container Registry",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:42Z",
+          "completed_at": "2026-11-25T13:05:43Z"
+        },
+        {
+          "name": "Wait for API quota recovery if rate-limited (t/236, t/238)",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:43Z",
+          "completed_at": "2026-11-25T13:05:43Z"
+        },
+        {
+          "name": "Extract version from tag",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:43Z",
+          "completed_at": "2026-11-25T13:05:45Z"
+        },
+        {
+          "name": "Get data repo HEAD (for snapshot cache key)",
+          "number": 13,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:45Z",
+          "completed_at": "2026-11-25T13:05:45Z"
+        },
+        {
+          "name": "Restore taxonomy snapshot from cache",
+          "number": 14,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:45Z",
+          "completed_at": "2026-11-25T13:05:45Z"
+        },
+        {
+          "name": "Fetch taxonomy snapshot for fallback",
+          "number": 15,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:05:45Z",
+          "completed_at": "2026-11-25T13:06:06Z"
+        },
+        {
+          "name": "Save taxonomy snapshot to cache",
+          "number": 16,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:06:06Z",
+          "completed_at": "2026-11-25T13:06:08Z"
+        },
+        {
+          "name": "Ensure snapshot directory exists",
+          "number": 17,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:06:08Z",
+          "completed_at": "2026-11-25T13:06:08Z"
+        },
+        {
+          "name": "Determine push mode",
+          "number": 18,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:06:08Z",
+          "completed_at": "2026-11-25T13:06:08Z"
+        },
+        {
+          "name": "Build and push",
+          "number": 19,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:06:08Z",
+          "completed_at": "2026-11-25T13:12:02Z"
+        },
+        {
+          "name": "Verify per-SHA tag exists in GHCR after push (t/4129)",
+          "number": 20,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:02Z",
+          "completed_at": "2026-11-25T13:12:03Z"
+        },
+        {
+          "name": "Install Trivy",
+          "number": 21,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:03Z",
+          "completed_at": "2026-11-25T13:12:06Z"
+        },
+        {
+          "name": "Warm Trivy vuln DB (infra step — a failure here is DB/registry, NOT a CVE finding)",
+          "number": 22,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:06Z",
+          "completed_at": "2026-11-25T13:12:14Z"
+        },
+        {
+          "name": "Scan image with Trivy",
+          "number": 23,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:14Z",
+          "completed_at": "2026-11-25T13:12:44Z"
+        },
+        {
+          "name": "Upload Trivy scan results",
+          "number": 24,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:44Z",
+          "completed_at": "2026-11-25T13:12:54Z"
+        },
+        {
+          "name": "Trivy blocking gate (fixable high/critical) — BLOCKING",
+          "number": 25,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-25T13:12:54Z",
+          "completed_at": "2026-11-25T13:12:55Z"
+        },
+        {
+          "name": "Attest build provenance",
+          "number": 26,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T13:12:55Z",
+          "completed_at": "2026-11-25T13:12:55Z"
+        },
+        {
+          "name": "Image size report",
+          "number": 27,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T13:12:55Z",
+          "completed_at": "2026-11-25T13:12:55Z"
+        },
+        {
+          "name": "Post Trivy blocking gate (fixable high/critical) — BLOCKING",
+          "number": 47,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:55Z",
+          "completed_at": "2026-11-25T13:12:55Z"
+        },
+        {
+          "name": "Post Upload Trivy scan results",
+          "number": 48,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:55Z",
+          "completed_at": "2026-11-25T13:12:55Z"
+        },
+        {
+          "name": "Post Scan image with Trivy",
+          "number": 49,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:55Z",
+          "completed_at": "2026-11-25T13:12:56Z"
+        },
+        {
+          "name": "Post Install Trivy",
+          "number": 50,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:56Z",
+          "completed_at": "2026-11-25T13:12:57Z"
+        },
+        {
+          "name": "Post Build and push",
+          "number": 51,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:57Z",
+          "completed_at": "2026-11-25T13:12:59Z"
+        },
+        {
+          "name": "Post Log in to GitHub Container Registry",
+          "number": 52,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:12:59Z",
+          "completed_at": "2026-11-25T13:13:00Z"
+        },
+        {
+          "name": "Post Set up Docker Buildx",
+          "number": 53,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:13:00Z",
+          "completed_at": "2026-11-25T13:13:14Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 54,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:13:14Z",
+          "completed_at": "2026-11-25T13:13:15Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 55,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T13:13:15Z",
+          "completed_at": "2026-11-25T13:13:15Z"
+        }
+      ]
+    },
+    {
+      "id": 139230057671,
+      "name": "smoke-published",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-25T13:13:18Z",
+      "completed_at": "2026-11-25T13:13:17Z",
+      "steps": []
+    }
+  ]
+}

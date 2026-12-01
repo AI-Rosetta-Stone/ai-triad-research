@@ -1,0 +1,39 @@
+deploy	Rollback on failure	﻿2026-10-26T10:37:01.2316714Z ##[group]Run Import-Module ./scripts/AITriad/AITriad.psm1 -Force
+deploy	Rollback on failure	2026-10-26T10:37:01.2317302Z ^[[36;1mImport-Module ./scripts/AITriad/AITriad.psm1 -Force^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2317943Z ^[[36;1mWrite-Host "::error::New revision unhealthy — rolling back to taxonomy-editor--deploy-a564db3-08919"^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2318755Z ^[[36;1m# TL note 4: traffic-shift BEFORE deactivate — shift failure is recoverable; deactivate-then-shift is not^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2319347Z ^[[36;1mSet-ContainerAppTraffic `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2319760Z ^[[36;1m  -RevisionName 'taxonomy-editor--deploy-a564db3-08919' `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2320196Z ^[[36;1m  -AppName 'taxonomy-editor' `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2320526Z ^[[36;1m  -ResourceGroup 'ai-triad' `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2320835Z ^[[36;1m  -MaxAttempts 3 `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2321124Z ^[[36;1m  -RetryIntervalSec 10^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2321552Z ^[[36;1m# Belt-and-suspenders: new_revision.outputs.revision is empty when the^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2322463Z ^[[36;1m# deploy step itself failed (e.g. bad image rejected at provision time).^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2323332Z ^[[36;1m# Disable is a best-effort cleanup; skip silently if no revision to clean.^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2323846Z ^[[36;1mif ('taxonomy-editor--deploy-a564db3-10951') {^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2324230Z ^[[36;1m  Disable-ContainerAppRevision `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2324647Z ^[[36;1m    -RevisionName 'taxonomy-editor--deploy-a564db3-10951' `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2325073Z ^[[36;1m    -AppName 'taxonomy-editor' `^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2325399Z ^[[36;1m    -ResourceGroup 'ai-triad'^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2325700Z ^[[36;1m}^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2326026Z ^[[36;1mWrite-Host "Rollback complete. Previous revision restored."^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2326412Z ^[[36;1mexit 1^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:01.2349792Z shell: /usr/bin/pwsh -command ". '{0}'"
+deploy	Rollback on failure	2026-10-26T10:37:01.2350118Z env:
+deploy	Rollback on failure	2026-10-26T10:37:01.2350361Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+deploy	Rollback on failure	2026-10-26T10:37:01.2350672Z   REGISTRY: ghcr.io
+deploy	Rollback on failure	2026-10-26T10:37:01.2350964Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+deploy	Rollback on failure	2026-10-26T10:37:01.2351307Z   RESOURCE_GROUP: ai-triad
+deploy	Rollback on failure	2026-10-26T10:37:01.2351592Z   CONTAINER_APP_NAME: taxonomy-editor
+deploy	Rollback on failure	2026-10-26T10:37:01.2351892Z ##[endgroup]
+deploy	Rollback on failure	2026-10-26T10:37:03.2729415Z ^[[33;1mWARNING: Taxonomy: no valid JSON files loaded from /home/runner/work/ai-triad-research/ai-triad-data/taxonomy/Origin — most commands will not work.^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:03.3305430Z ##[error]New revision unhealthy — rolling back to taxonomy-editor--deploy-a564db3-08919
+deploy	Rollback on failure	2026-10-26T10:37:17.1480058Z 
+deploy	Rollback on failure	2026-10-26T10:37:18.3415650Z ^[[32;1mSuccess^[[0m^[[32;1m AttemptCount^[[0m^[[32;1m RevisionName                         ^[[0m^[[32;1m Weight^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:18.3417081Z ^[[32;1m-------^[[0m ^[[32;1m------------^[[0m ^[[32;1m------------                         ^[[0m ^[[32;1m------^[[0m
+deploy	Rollback on failure	2026-10-26T10:37:18.3418029Z    True            1 taxonomy-editor--deploy-a564db3-08919    100
+deploy	Rollback on failure	2026-10-26T10:37:18.3418778Z                      taxonomy-editor--deploy-a564db3-10951       
+deploy	Rollback on failure	2026-10-26T10:37:18.3419518Z Rollback complete. Previous revision restored.
+deploy	Rollback on failure	2026-10-26T10:37:18.3436191Z 
+deploy	Rollback on failure	2026-10-26T10:37:18.4236278Z ##[error]Process completed with exit code 1.

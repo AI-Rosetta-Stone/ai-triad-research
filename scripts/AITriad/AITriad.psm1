@@ -1017,6 +1017,7 @@ Export-ModuleMember -Function @(
     'Reset-TaxEditorSession'
     'Get-TaxEditorImage'
     'Deploy-TaxEditorImage'
+    'Deploy-TaxEditorRelease'
     'Set-TaxEditorKnownGood'
     'Set-TaxEditorPinnedTag'
     'Restore-TaxEditorKnownGood'
