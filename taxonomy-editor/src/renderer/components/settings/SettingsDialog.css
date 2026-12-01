@@ -129,7 +129,10 @@
   align-items: baseline;
 }
 .settings-key-summary-row:last-child { border-bottom: none; }
-.settings-key-summary-row.no-key { opacity: 0.5; }
+.settings-key-summary-row.no-key { color: var(--text-muted); } /* t/992: muted text token, not opacity (opacity 0.5 measured 2.3-3.2:1) */
+.settings-key-summary-row.no-key .settings-key-summary-models { color: var(--text-muted); grid-column: 2; grid-row: 1; }
+/* t/992: the no-key dash sits in the third (fixed, auto-width) column with its own 8px gap, so it never lands in the models column and touches the text. */
+.settings-key-summary-row.no-key .settings-key-summary-masked { grid-column: 3; grid-row: 1; min-width: 4.5rem; text-align: center; }
 .settings-key-summary-backend { font-weight: 600; }
 .settings-key-summary-masked {
   font-family: var(--font-mono, monospace);

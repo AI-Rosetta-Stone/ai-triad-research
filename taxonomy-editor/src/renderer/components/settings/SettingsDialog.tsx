@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { RefreshResult, BackendResult, RefreshRefusal } from '@lib/electron-shared/modelDiscovery';
@@ -131,12 +131,22 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
     }
   };
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
+  // t/992 (Design): Esc cancels an open confirmation WITHOUT closing the dialog. useDialog listens for Esc
+  // natively on the dialog element, so this listener (on a descendant, native) must run first and stop it.
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const isConfirming = confirmingRemove !== null || confirmingDeleteAll;
+  useEffect(() => {
+    const el = summaryRef.current;
+    if (!el || !isConfirming) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
       setConfirmingRemove(null);
       setConfirmingDeleteAll(false);
-    }
-  }, []);
+    };
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
+  }, [isConfirming, expanded]);
 
   const handleVerifyKeys = useCallback(async (backend: string) => {
     setVerifying(backend);
@@ -169,7 +179,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
         {loading ? '...' : expanded ? 'Hide Keys' : 'Show Keys'}
       </button>
       {expanded && (
-        <div className="settings-key-summary" onKeyDown={handleKeyDown}>
+        <div className="settings-key-summary" ref={summaryRef}>
           {AI_BACKENDS.filter(b => b.value !== 'ollama').map(b => {
             const keys = keysByBackend[b.value] ?? [];
             return (
@@ -224,7 +234,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
                       </span>
                       {keyResult && (
                         <span
-                          className="settings-dialog-verify-status"
+                          className="settings-dialog-verify-status" role="status" aria-live="polite"
                           title={keyResult.valid ? 'Key is valid' : keyResult.error ?? 'Invalid key'}
                           // eslint-disable-next-line local/no-inline-style -- color reflects key valid/invalid state
                           style={{ color: keyResult.valid ? 'var(--success-text, #16a34a)' : 'var(--error-text, #dc2626)' }}
@@ -336,7 +346,7 @@ function TestKeysButton({ hasKey }: { hasKey: Record<string, boolean> }) {
         {testing ? 'Testing...' : 'Test Keys'}
       </button>
       {tested && (
-        <div className="settings-dialog-test-results">
+        <div className="settings-dialog-test-results" role="status" aria-live="polite">
           {backendsWithKeys.map(b => {
             const r = results[b.value];
             if (!r) return null;

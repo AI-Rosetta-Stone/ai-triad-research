@@ -447,12 +447,46 @@ describe('SettingsDialog', () => {
       expect(await screen.findByText('Rate limited, retry in 60 s')).toBeInTheDocument();
       expect(screen.queryByText(/check network/)).toBeNull();
     });
+
+    it('the remove confirmation focuses Cancel, and Escape cancels it without closing the dialog', async () => {
+      const user = await openKeys();
+      await user.click(await screen.findByRole('button', { name: 'Remove key ••••tu1g' }));
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByText(/Remove key ••••tu1g\?/)).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('the verify result is announced politely (role=status)', async () => {
+      mockApi.verifyStoredKeys.mockRejectedValue(Object.assign(new Error('x'), { httpStatus: 429, retryAfterS: 60 }));
+      const user = await openKeys();
+      await user.click((await screen.findAllByRole('button', { name: 'Verify' }))[0]);
+      const line = await screen.findByText('Rate limited, retry in 60 s');
+      expect(line.closest('[role="status"]')).toHaveAttribute('aria-live', 'polite');
+    });
+  });
+
+  describe('Test Keys 429 (t/992)', () => {
+    it('says Rate limited with the retry time, not "Verification failed"', async () => {
+      mockApi.hasApiKey.mockImplementation(async (b: string) => b === 'gemini');
+      mockApi.verifyStoredKeys.mockRejectedValue(Object.assign(new Error('x'), { httpStatus: 429, retryAfterS: 12 }));
+      const user = userEvent.setup();
+      render(<SettingsDialog onClose={onClose} />);
+      await user.click(screen.getByRole('tab', { name: 'API Keys' }));
+      await user.click(await screen.findByRole('button', { name: 'Test Keys' }));
+      expect(await screen.findByText('Rate limited, retry in 12 s')).toBeInTheDocument();
+      expect(screen.queryByText('Verification failed')).toBeNull();
+    });
   });
 
   describe('verifyFailureLine (t/992)', () => {
     it('429: rate limited with the server retry-after, rounded up, default 60', () => {
       expect(verifyFailureLine({ httpStatus: 429, retryAfterS: 33.2 })).toBe('Rate limited, retry in 34 s');
       expect(verifyFailureLine({ httpStatus: 429 })).toBe('Rate limited, retry in 60 s');
+    });
+    it('retryAfterS 0 or negative falls back to the 60 s default', () => {
+      expect(verifyFailureLine({ httpStatus: 429, retryAfterS: 0 })).toBe('Rate limited, retry in 60 s');
+      expect(verifyFailureLine({ httpStatus: 429, retryAfterS: -5 })).toBe('Rate limited, retry in 60 s');
     });
     it('anything else keeps the network line', () => {
       expect(verifyFailureLine(new Error('Failed to fetch'))).toBe('Verification failed — check network');
