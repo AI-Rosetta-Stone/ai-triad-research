@@ -185,6 +185,7 @@ export const VERDICT_SCRIPTS = [
   // Modules those scripts load (found by the import walk).
   'taxonomy-editor/scripts/check-contrast.mjs', // the contrast checker check-contrast.sh runs
   'taxonomy-editor/scripts/contrast-gate.mjs', // the contrast verdict predicate check-contrast.sh runs
+  'taxonomy-editor/scripts/check-px-font-size.mjs', // the px font-size checker ci.yml's contrast-check job runs with --max 0 (t/932)
   'lib/schema/checkSchemaDrift.ts', // schema-drift predicate, loaded only by operations/devops/run-schema-drift.ts
   'lib/schema/extractors.ts', // schema-drift field extractors, loaded only by the drift check
   'lib/schema/promptWriterGuard.ts', // schema-drift prompt-writer guard, loaded only by the drift check
@@ -287,6 +288,7 @@ export const CODE_UNDER_TEST = [
   // Tests of product code (named in the verify-config filter or run directly).
   'scripts/build-lessons-index.test.mjs', // test of the lessons-index generator
   'taxonomy-editor/scripts/check-contrast.test.mjs', // self-test of check-contrast.mjs (the checker is protected)
+  'taxonomy-editor/scripts/check-px-font-size.test.mjs', // self-test of check-px-font-size.mjs (the checker is protected; t/932)
   'tests/FlakeVerdict.Tests.ps1', // test of operations/devops/FlakeVerdict.ps1
   'tests/OutletKeySetVerdict.Tests.ps1', // test of operations/devops/OutletKeySetVerdict.ps1 on synthetic fixtures
   'tests/Test-AIModelsConfig.Tests.ps1', // Lead decision (t/543#7): unprotected; Pester test of ai-models.json, also a Verify-Config gate over committed config
