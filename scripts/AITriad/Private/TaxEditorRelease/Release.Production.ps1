@@ -187,9 +187,17 @@ function Invoke-ReleaseProdPreflightStep {
 
     # The guide §5.1 checklists for bicep/env and serialize-path releases.
     $cmp = Get-ReleaseCompare -Ctx $Ctx -Base $prd.BuildSha -Head $Sha
-    $bicepHits = Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'envWiringGlobs' -Default @('deploy/azure/**'))
-    $serialHits = Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'serializePathGlobs' -Default @())
-    if ($cmp.FilesCapped) { $Ctx.Warnings.Add('The prod...target compare hit GitHub''s 300-file cap; the bicep/serialize path checks may be incomplete.') }
+    # @() on both: a function that returns nothing or one string yields $null or a scalar, and .Count on that throws under StrictMode (P6)
+    $bicepHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'envWiringGlobs' -Default @('deploy/azure/**')))
+    $serialHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'serializePathGlobs' -Default @()))
+    if ($cmp.FilesIncomplete) {
+        # Fail closed: an incomplete file list cannot show that deploy wiring or the serialize path were untouched, so
+        # BOTH attestations are required, as if they had been touched.
+        $why = '(the compare''s file list is incomplete: 300-file cap, or empty although the head is ahead)'
+        $bicepHits = @($bicepHits) + @($why); $serialHits = @($serialHits) + @($why)
+        $Ctx.Warnings.Add('The prod...target compare listed an incomplete set of files, so the env-baseline and serialize-canary attestations are required (fail closed).')
+        Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail 'the prod...target compare file list is incomplete (300-file cap or empty although ahead); requiring both attestations' -Warn
+    }
     if ($bicepHits.Count -gt 0) {
         Write-Host ("This release touches deploy/env wiring ({0}). Guide §5.1: the Azure owner takes a container env baseline first (operations/devops/azure/Invoke-ContainerEnvSnapshot.ps1) and compares after the deploy (ContainerEnvSnapshotVerdict.ps1 against container-env-expected-changes.json). The workflow's own env diff is warn-only." -f (($bicepHits | Select-Object -First 5) -join ', '))
         if (-not $EnvBaselineTaken -and -not ((Test-ReleaseInteractiveHost) -and $Ctx.Cmdlet.ShouldContinue('Was the container env baseline taken for both apps?', 'Env baseline'))) {
@@ -270,8 +278,8 @@ function Invoke-ReleaseProdStep {
     if (-not $deployOk) {
         # Mined: the root cause sits in a green gate step before the failed rollback step, so read the whole
         # deploy job log (and the failed-step log, which covers a failed preflight).
-        $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId "$($run.id)"
-        if ($deploy -and $deploy.conclusion -notin @('skipped', $null)) { $log = (Get-ReleaseJobLog -Ctx $Ctx -JobId "$($deploy.id)") + "`n" + $log }
+        $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId "$($run.id)" -Required
+        if ($deploy -and $deploy.conclusion -notin @('skipped', $null)) { $log = (Get-ReleaseJobLog -Ctx $Ctx -JobId "$($deploy.id)" -Required) + "`n" + $log }
     }
     $v = Get-ReleaseProdRunVerdict -Jobs $w.Jobs -Log $log -RunConclusion $runConclusion
     Write-ReleaseLog -Ctx $Ctx -Event 'prod-verdict' -Detail "prod run $($run.id): $($v.Class) $($v.RowId) - $($v.Reason)" -RunId "$($run.id)" -Class $v.Class

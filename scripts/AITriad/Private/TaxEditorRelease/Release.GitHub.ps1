@@ -154,6 +154,10 @@ function Get-ReleaseCompare {
         FileCount    = if ($r.Body.PSObject.Properties['files'] -and $r.Body.files) { @($r.Body.files).Count } else { 0 }
         Commits      = $commits
         FilesCapped  = (($r.Body.PSObject.Properties['files'] -and $r.Body.files) -and @($r.Body.files).Count -ge 300)
+        # The file list is incomplete when GitHub capped it at 300, or when it is empty although the head is ahead
+        # (a compare too large to list, or a field the API dropped). Safety checks that read the list must then
+        # fail closed instead of reading "no files" as "no infra, env or serialize change".
+        FilesIncomplete = ((($r.Body.PSObject.Properties['files'] -and $r.Body.files) -and @($r.Body.files).Count -ge 300) -or ([int]$r.Body.ahead_by -gt 0 -and $files.Count -eq 0))
     }
 }
 
@@ -324,24 +328,39 @@ function Invoke-ReleaseDispatch {
     return $run
 }
 
+function Resolve-ReleaseLogFailure {
+    <#
+    .SYNOPSIS
+        A log that could not be read is never evidence of anything. It always WARNs. A caller that is about to
+        CLASSIFY from the log passes -Required, and then the run stops as Transient (a read failed, retry), not as
+        a stall, C7, GateRefused or any verdict that an empty log would have produced. Diagnostics-only callers get
+        an empty string.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$What, [int]$Exit, [switch]$Required)
+    Write-ReleaseLog -Ctx $Ctx -Event 'log-unavailable' -Detail "$What could not be read (exit $Exit)$(if ($Required) { '; it is needed to classify, so the run stops as Transient' } else { '; diagnostics will be thinner' })" -Warn
+    if ($Required) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read a workflow log' -Problem "$What could not be read (exit $Exit), so the failure cannot be classified. This is a read failure, not a verdict on the run." `
+                -NextSteps @('Re-run with -Resume: the same run is re-attached and its log is read again', 'If it keeps failing: gh auth status; gh run view <run id> --log-failed') -RowId 'G4')
+    }
+    return ''
+}
+
 function Get-ReleaseJobLog {
     # The plain-text log of one job (only available once the job completes). Bounded by policy.
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$JobId)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$JobId, [switch]$Required)
     $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('api', "repos/$($Ctx.Repo)/actions/jobs/$JobId/logs") -Idempotent -Timeout ([timespan]::FromSeconds(90))
-    if ($x.ExitCode -ne 0) {
-        Write-ReleaseLog -Ctx $Ctx -Event 'log-unavailable' -Detail "job $JobId log could not be read (exit $($x.ExitCode)); classifying from step names only" -Warn
-        return ''
-    }
+    if ($x.ExitCode -ne 0) { return (Resolve-ReleaseLogFailure -Ctx $Ctx -What "job $JobId log" -Exit $x.ExitCode -Required:$Required) }
     return $x.StdOut
 }
 
 function Get-ReleaseFailedLog {
     # `gh run view --log-failed`, tail-limited: lines are "job<TAB>step<TAB>text".
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [int]$TailLines = 400)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [int]$TailLines = 400, [switch]$Required)
     $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('run', 'view', $RunId, '--repo', $Ctx.Repo, '--log-failed') -Idempotent -Timeout ([timespan]::FromSeconds(120))
-    if ($x.ExitCode -ne 0) { return '' }
+    if ($x.ExitCode -ne 0) { return (Resolve-ReleaseLogFailure -Ctx $Ctx -What "run $RunId failed-step log" -Exit $x.ExitCode -Required:$Required) }
     $lines = @($x.StdOut -split "`n")
     return (($lines | Select-Object -Last $TailLines) -join "`n")
 }
@@ -349,9 +368,9 @@ function Get-ReleaseFailedLog {
 function Get-ReleaseStepLog {
     # The lines of one step from `gh run view --log --job`, whose lines are "job<TAB>step<TAB>text".
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][string]$JobId, [Parameter(Mandatory)][string]$StepPrefix, [int]$TailLines = 200)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][string]$JobId, [Parameter(Mandatory)][string]$StepPrefix, [int]$TailLines = 200, [switch]$Required)
     $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('run', 'view', $RunId, '--repo', $Ctx.Repo, '--log', '--job', $JobId) -Idempotent -Timeout ([timespan]::FromSeconds(120))
-    if ($x.ExitCode -ne 0) { return '' }
+    if ($x.ExitCode -ne 0) { return (Resolve-ReleaseLogFailure -Ctx $Ctx -What "run $RunId job $JobId step '$StepPrefix' log" -Exit $x.ExitCode -Required:$Required) }
     $sel = @(foreach ($l in ($x.StdOut -split "`n")) { $parts = $l -split "`t", 3; if ($parts.Count -eq 3 -and $parts[1].StartsWith($StepPrefix)) { $parts[2] } })
     return (($sel | Select-Object -Last $TailLines) -join "`n")
 }

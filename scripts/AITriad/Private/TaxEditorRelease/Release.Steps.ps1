@@ -462,7 +462,7 @@ function Invoke-ReleaseCiStep {
             }
             'Fail' {
                 if ($ci.FailedJobs.Count -gt 0 -and -not $flakyRerun) {
-                    $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId $ci.RunId
+                    $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId $ci.RunId -Required
                     $jobs = Get-ReleaseRunJobs -Ctx $Ctx -RunId $ci.RunId
                     $f = Get-ReleaseFailedStep -Jobs $jobs
                     $flaky = Test-ReleaseKnownFlaky -Entries $Ctx.KnownFlaky -Job $f.Job -Step $f.Step -Log $log
@@ -494,7 +494,13 @@ function Invoke-ReleaseCiStep {
                 }
                 Write-ReleaseLog -Ctx $Ctx -Event 'ci' -Detail "no trusted CI run; dispatching ci.yml on main (-Force)" -Warn
                 $StepState['ciDispatched'] = (Get-ReleaseUtcNow).ToString('o'); Save-ReleaseState -Ctx $Ctx
-                $null = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('workflow', 'run', 'ci.yml', '--repo', $Ctx.Repo, '--ref', 'main') -Mutating -Timeout ([timespan]::FromSeconds(60))
+                $disp = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('workflow', 'run', 'ci.yml', '--repo', $Ctx.Repo, '--ref', 'main') -Mutating -Timeout ([timespan]::FromSeconds(60))
+                if ($disp.TimedOut -or $disp.ExitCode -ne 0) {
+                    # P2: a failed dispatch used to loop here for ever, waiting for a run that was never created.
+                    $StepState.Remove('ciDispatched'); Save-ReleaseState -Ctx $Ctx
+                    throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Wait for trusted, green CI' -Problem "Dispatching ci.yml on main failed (exit $($disp.ExitCode)$(if ($disp.TimedOut) { ', timed out' })): $(($disp.StdErr + $disp.StdOut).Trim())" `
+                            -NextSteps @("Check the token's workflow scope and the workflow: gh workflow run ci.yml -R $($Ctx.Repo) --ref main", 'Then re-run (nothing was dispatched, so there is no run to adopt)') -RowId 'C3')
+                }
                 Start-ReleaseSleep -Seconds 30
                 continue
             }
@@ -569,7 +575,7 @@ function Invoke-ReleaseImageStep {
             $StepState['result'] = "built in run $($run.id), digest $($digest.Substring(0, [math]::Min(19, $digest.Length)))..."
             return @{ Digest = $digest; BuildRunId = "$($run.id)"; BuildCompletedAt = $bp.completed_at; Skipped = $false }
         }
-        $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId "$($run.id)"
+        $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId "$($run.id)" -Required
         $v = Get-ReleaseContainerFailureVerdict -Jobs $w.Jobs -Log $log
         Write-ReleaseLog -Ctx $Ctx -Event 'build-failed' -Detail "build run $($run.id) failed: $($v.Reason) -> $($v.Class)" -RunId "$($run.id)" -Class $v.Class
         if ($v.Rerun -and -not $retried) {
@@ -623,7 +629,14 @@ function Find-ReleaseStagingRun {
                 continue
             }
             if ($gate.status -ne 'completed') { continue }   # its log is readable only once it completes
-            $log = Get-ReleaseJobLog -Ctx $Ctx -JobId $gate.id
+            # P3: an unreadable gate log must not mark the run checked (it would never be looked at again, and the
+            # staging run would look like it never started). WARN, leave it unchecked, and read it on the next poll.
+            try { $log = Get-ReleaseJobLog -Ctx $Ctx -JobId $gate.id -Required }
+            catch {
+                $info = Get-ReleaseStopInfo -ErrorRecord $_
+                if ($info -and $info.ReleaseClass -eq 'Transient') { continue }
+                throw
+            }
             $v = Get-ReleaseStagingGateVerdict -Log $log
             $checked["$($r.id)"] = $true
             if ($v.BuiltSha -and $Sha.StartsWith($v.BuiltSha)) {
@@ -647,7 +660,7 @@ function Invoke-ReleaseStagingStep {
         $r = Get-ReleaseRun -Ctx $Ctx -RunId $StepState['runId']
         $jobs = Get-ReleaseRunJobs -Ctx $Ctx -RunId $r.id
         $gate = $jobs | Where-Object { $_.name -eq 'gate' } | Select-Object -First 1
-        $log = if ($gate -and $gate.status -eq 'completed') { Get-ReleaseJobLog -Ctx $Ctx -JobId $gate.id } else { '' }
+        $log = if ($gate -and $gate.status -eq 'completed') { Get-ReleaseJobLog -Ctx $Ctx -JobId $gate.id -Required } else { '' }
         $found = [pscustomobject]@{ Run = $r; Gate = $gate; Verdict = (Get-ReleaseStagingGateVerdict -Log $log); Log = $log; Jobs = $jobs }
     }
     else {
@@ -704,7 +717,7 @@ function Invoke-ReleaseStagingStep {
         $StepState['result'] = "deployed (run $($found.Run.id))"
         return @{ RunId = "$($found.Run.id)"; Decision = $v.Decision }
     }
-    $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId "$($found.Run.id)"
+    $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId "$($found.Run.id)" -Required
     $sv = Get-ReleaseStagingFailureVerdict -Jobs $w.Jobs -Log $log
     $ev = @()
     if ($sv.RowId -eq 'T4') {

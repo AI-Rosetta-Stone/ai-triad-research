@@ -52,13 +52,17 @@ function Deploy-TaxEditorRelease {
         't/946#9') followed by the exact 40-character SHA being deployed. A go that names another SHA, an
         abbreviated SHA or no SHA is refused, so the go that is recorded ties the deploy to the PI's go on that
         SHA. A go is per deploy: it is recorded in the result and the report and never persisted.
+        -Go is a RECORD, not an authorisation: the cmdlet checks that the text names this SHA, and cannot check
+        that the PI really gave the go or who is calling it. Nothing in the workflow verifies it yet (t/949 adds a
+        go_ref input that should).
     .PARAMETER VerdictPath
         Overrides where the what-if verdict is read from. Default:
         <LocalApplicationData>/AITriad/deploy-verdicts/whatif-<sha>.json (DeployAzure's contract v1, t/947).
         It is refused when it sits inside a git working tree. The verdict is required only when something
         under deploy/ or .github/ changed since prod's buildSha, and the gate fails closed when it is missing,
-        stale (older than 24 h, or made against a prod SHA that is no longer serving), for another SHA, or not
-        a clean PASS.
+        stale (older than 24 h, or made against a prod SHA that is no longer serving), for another SHA, not a clean
+        PASS, or not mode 'live'. The verdict file is UNSIGNED: anyone who can write that folder can write a PASS,
+        so it guards against mistakes (a stale or wrong what-if), not against a hostile caller.
     .PARAMETER EnvBaselineTaken
         Confirms the guide §5.1 container env baseline was taken (needed when the release touches
         deploy/env wiring and the host is non-interactive).
@@ -197,6 +201,12 @@ function Deploy-TaxEditorRelease {
             -Location 'Deploy-TaxEditorRelease' -NextSteps @('Remove -BudgetScale') -AsErrorRecord
         $PSCmdlet.ThrowTerminatingError($e)
     }
+    # P7: a relative -StatePath, -VerdictPath or -LogPath resolves against the caller's PowerShell location, not the
+    # process directory ([System.IO.Path]::GetFullPath uses the latter, which differs after Set-Location).
+    # (Plain assignments: Set-Variable honours -WhatIf and would silently skip them, handoff trap 1.)
+    if ($StatePath) { $StatePath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($StatePath) }
+    if ($VerdictPath) { $VerdictPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($VerdictPath) }
+    if ($LogPath) { $LogPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($LogPath) }
     $codeRoot = Get-CodeRoot
     $dataDir = Join-Path $script:ModuleRoot 'Data'
     if (-not (Test-Path -LiteralPath $dataDir)) { $dataDir = Join-Path $codeRoot 'scripts' 'AITriad' 'Data' }

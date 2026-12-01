@@ -59,6 +59,10 @@ function Get-ReleaseVerdictProblem {
     $age = ($Now - $gen)
     if ($age.TotalMinutes -lt - $script:ReleaseVerdictSkewMinutes) { return "generatedAt $($gen.ToString('o')) is in the future (more than $script:ReleaseVerdictSkewMinutes minutes)" }
     if ($age.TotalHours -gt $script:ReleaseVerdictMaxAgeHours) { return "the verdict is $([int]$age.TotalHours) hours old (limit $script:ReleaseVerdictMaxAgeHours), so it is stale" }
+    # P1: only a live what-if (against prod as it is now) clears a production deploy. A verdict made from saved
+    # or offline inputs, or one that does not say, is refused: fail closed on an unknown mode.
+    $mode = if ('mode' -in $props) { [string]$Verdict.mode } else { '' }
+    if ($mode -ne 'live') { return "the verdict's mode is '$mode', and only mode 'live' (a what-if run against prod now) clears a production deploy" }
     if ($Verdict.verdict -ne 'PASS') { return "verdict is '$($Verdict.verdict)', not PASS" }
     if (@($Verdict.deletes).Count -gt 0) { return "the verdict lists $(@($Verdict.deletes).Count) delete(s) but says PASS" }
     if (@($Verdict.unintended).Count -gt 0) { return "the verdict lists $(@($Verdict.unintended).Count) unintended change(s) but says PASS" }
@@ -78,8 +82,8 @@ function Invoke-ReleaseInfraGate {
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)][string]$ProdSha, [string]$VerdictPath)
     $cmp = Get-ReleaseCompare -Ctx $Ctx -Base $ProdSha -Head $Sha
     $infra = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @('deploy/**', '.github/**'))
-    if ($cmp.FilesCapped) {
-        $infra = @($infra) + @('(the compare hit GitHub''s 300-file cap, so infra changes cannot be ruled out)')
+    if ($cmp.FilesIncomplete) {
+        $infra = @($infra) + @('(the compare''s file list is incomplete (300-file cap, or empty although the head is ahead), so infra changes cannot be ruled out)')
     }
     if ($infra.Count -eq 0) {
         Write-ReleaseLog -Ctx $Ctx -Event 'infra-gate' -Detail "no change under deploy/ or .github/ between prod $ProdSha and ${Sha}: no what-if verdict needed"

@@ -635,7 +635,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
         It 'verdict: a clean PASS clears; every contract violation refuses (two-armed)' {
             InModuleScope AITriad {
                 $now = [datetime]::new(2026, 12, 1, 12, 0, 0, [DateTimeKind]::Utc)
-                $good = { [pscustomobject]@{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = '2026-12-01T11:00:00Z'; verdict = 'PASS'; deletes = @(); unintended = @(); keyVaultTouched = $false } }
+                $good = { [pscustomobject]@{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = '2026-12-01T11:00:00Z'; verdict = 'PASS'; mode = 'live'; deletes = @(); unintended = @(); keyVaultTouched = $false } }
                 Get-ReleaseVerdictProblem -Verdict (& $good) -Sha $global:RelSha -ProdSha $global:RelOld -Now $now | Should -BeNullOrEmpty
                 $cases = @(
                     @{ N = 'other sha'; M = { $v = & $good; $v.sha = ('b' * 40); $v }; P = 'not for' }
@@ -648,6 +648,8 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                     @{ N = 'future-dated'; M = { $v = & $good; $v.generatedAt = '2026-12-01T12:10:00Z'; $v }; P = 'future' }
                     @{ N = 'schema 2'; M = { $v = & $good; $v.schemaVersion = 2; $v }; P = 'schemaVersion' }
                     @{ N = 'wrong kind'; M = { $v = & $good; $v.kind = 'other'; $v }; P = 'kind' }
+                    @{ N = 'offline mode (P1)'; M = { $v = & $good; $v.mode = 'offline'; $v }; P = 'only mode ''live''' }
+                    @{ N = 'no mode (P1)'; M = { $v = & $good; $v.PSObject.Properties.Remove('mode'); $v }; P = 'only mode ''live''' }
                     @{ N = 'missing field'; M = { $v = & $good; $v.PSObject.Properties.Remove('unintended'); $v }; P = 'no ''unintended''' }
                 )
                 foreach ($c in $cases) {
@@ -666,7 +668,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 $script:vp = Join-Path $global:RelTmp 'whatif.json'
                 $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(@{ filename = $global:RelInfraFile }); commits = @() } } })
                 $global:RelInfraFile = 'deploy/azure/main.bicep'
-                $verdict = @{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = $global:RelFake.Now.AddHours(-1).ToString('o'); author = 'agent'; verdict = 'PASS'; deletes = @(); unintended = @(); keyVaultTouched = $false }
+                $verdict = @{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = $global:RelFake.Now.AddHours(-1).ToString('o'); author = 'agent'; verdict = 'PASS'; mode = 'live'; deletes = @(); unintended = @(); keyVaultTouched = $false }
                 $verdict | ConvertTo-Json | Set-Content -LiteralPath $script:vp
             }
             It 'no change under deploy/ or .github/: no verdict is needed and none is read' {
@@ -744,6 +746,116 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 }
                 (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeFalse
             }
+        }
+    }
+
+    Context 'Production preflight at the cmdlet level (TL P5, P6)' {
+        BeforeEach {
+            $global:RelHost = [System.Collections.Generic.List[string]]::new()
+            Mock Write-Host -ModuleName AITriad { $global:RelHost.Add(($Object -join ' ')) }
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
+            Mock Invoke-ReleasePreflightStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseResolveStep -ModuleName AITriad { @{ Sha = $global:RelSha; AlreadyServing = $false; StagingSha = $global:RelOld; ProdSha = $global:RelOld } }
+            Mock Invoke-ReleaseCiStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseImageStep -ModuleName AITriad { @{ BuildCompletedAt = $null } }
+            Mock Invoke-ReleaseStagingStep -ModuleName AITriad { @{ RunId = '1' } }
+            Mock Invoke-ReleaseVerifyStagingStep -ModuleName AITriad { $Ctx.StagingEvidence = [pscustomobject]@{ RunId = '1'; Smoke = '31/31'; BuildSha = $global:RelSha; ReadyZ = '200 ready' }; @{} }
+            Mock Invoke-ReleaseProdStep -ModuleName AITriad { @{ RunId = '77'; Revision = 'taxonomy-editor--deploy-x-1'; RollbackTarget = 'taxonomy-editor--deploy-76cbe5f-1'; RunCreated = $global:RelFake.Now.ToString('o') } }
+            Mock Invoke-ReleaseSoakStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseAfterStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseRollback -ModuleName AITriad { throw 'rollback must never run on its own' }
+            $global:RelFake.Tags['known-good'] = 'sha256:kg'
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = { New-RelOut -Exit 1 -Out "| branch-policy | **PASS** | ok |`n| ci | **PASS** | green |`n| what-if | **UNKNOWN** | skipped (-SkipWhatIf) |" } })
+            $global:RelCompare = @{ files = @(); ahead = 3 }
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = $global:RelCompare.ahead; behind_by = 0; files = @($global:RelCompare.files | ForEach-Object { @{ filename = $_ } }); commits = @() } } })
+            $script:vp = Join-Path $global:RelTmp 'verdict.json'
+            @{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = $global:RelFake.Now.AddHours(-1).ToString('o'); author = 'a'; verdict = 'PASS'; mode = 'live'; deletes = @(); unintended = @(); keyVaultTouched = $false } | ConvertTo-Json | Set-Content -LiteralPath $script:vp
+            $script:run = {
+                param([hashtable]$Extra = @{})
+                $a = @{ Target = 'Production'; Sha = $global:RelSha; Go = "t/946#9 sha $global:RelSha"; ApprovedBy = 'PI'; Confirm = $false; PassThru = $true; VerdictPath = $script:vp
+                    StatePath = (Join-Path $global:RelTmp "$([guid]::NewGuid()).json"); LogPath = (Join-Path $global:RelTmp "$([guid]::NewGuid()).jsonl"); InformationAction = 'SilentlyContinue' }
+                foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+                Deploy-TaxEditorRelease @a 3>$null
+            }
+        }
+        It 'P6: zero hits (no deploy wiring, no serialize path) runs through the preflight to the dispatch, with no verdict needed' {
+            $global:RelCompare.files = @('src/app.ts')
+            $r = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json') }
+            $r.Outcome | Should -Be 'Succeeded'
+            $r.InfraGate.Result | Should -Be 'no infra change'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 'P6: one deploy-wiring hit needs the baseline attestation and a clean verdict (both arms)' {
+            $global:RelCompare.files = @('deploy/azure/main.bicep')
+            $no = & $script:run
+            $no.Outcome | Should -Be 'PreconditionFailed'
+            $no.Problem | Should -Match 'env baseline was not confirmed'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 0 -Exactly
+            $yes = & $script:run @{ EnvBaselineTaken = $true }
+            $yes.Outcome | Should -Be 'Succeeded'
+            $yes.InfraGate.Result | Should -Be 'PASS'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 'P6: one serialize-path hit needs the canary attestation (both arms)' {
+            $global:RelCompare.files = @('taxonomy-editor/src/server/httpKit.ts')
+            $no = & $script:run
+            $no.Problem | Should -Match 'serialize canary was not confirmed'
+            $yes = & $script:run @{ SerializeCanaryPassed = $true }
+            $yes.Outcome | Should -Be 'Succeeded'
+        }
+        It 'a production run with infra changes and no verdict dispatches nothing; with a valid verdict it does' {
+            $global:RelCompare.files = @('deploy/azure/main.bicep')
+            $none = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json'); EnvBaselineTaken = $true }
+            $none.Outcome | Should -Be 'GateRefused'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 0 -Exactly
+            $ok = & $script:run @{ EnvBaselineTaken = $true }
+            $ok.Outcome | Should -Be 'Succeeded'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 'P4: an incomplete compare (empty file list though the head is ahead) requires both attestations and a verdict' {
+            $global:RelCompare.files = @()
+            $none = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json') }
+            $none.Outcome | Should -Be 'GateRefused'
+            $noAtt = & $script:run
+            $noAtt.Problem | Should -Match 'env baseline was not confirmed'
+            $yes = & $script:run @{ EnvBaselineTaken = $true; SerializeCanaryPassed = $true }
+            $yes.Outcome | Should -Be 'Succeeded'
+        }
+        It 'a production failure never rolls back by itself, and the report prints the rollback command' {
+            $global:RelCompare.files = @('src/app.ts')
+            Mock Invoke-ReleaseProdStep -ModuleName AITriad { throw (& (Get-Module AITriad) { param($c) New-ReleaseStop -Ctx $c -Class Incident -Goal 'Production deploy' -Problem 'the deploy failed' -NextSteps @('look') } $Ctx) }
+            $r = & $script:run
+            $r.Outcome | Should -Be 'Incident'
+            Should -Invoke Invoke-ReleaseRollback -ModuleName AITriad -Times 0 -Exactly
+            (@($global:RelFake.Calls | Where-Object { $_.Args -match 'Invoke-GatedRollback' }).Count) | Should -Be 0
+            ($global:RelHost -join "`n") | Should -Match '-Rollback -RevisionName taxonomy-editor--deploy-76cbe5f-1'
+        }
+        It 'P7: a relative -StatePath and -VerdictPath resolve against the PowerShell location, not the process directory (also under -WhatIf)' {
+            $global:RelCompare.files = @('src/app.ts')
+            Push-Location $global:RelTmp
+            try {
+                [System.IO.Directory]::SetCurrentDirectory([System.IO.Path]::GetTempPath())   # the process dir differs from the PS location
+                $r = & $script:run @{ StatePath = 'rel-state.json'; LogPath = 'rel-log.jsonl'; VerdictPath = 'absent.json' }
+                $r.Outcome | Should -Be 'Succeeded'
+                Test-Path -LiteralPath (Join-Path $global:RelTmp 'rel-state.json') | Should -BeTrue
+                Test-Path -LiteralPath (Join-Path ([System.IO.Path]::GetTempPath()) 'rel-state.json') | Should -BeFalse
+                Test-Path -LiteralPath (Join-Path $global:RelTmp 'rel-log.jsonl') | Should -BeTrue
+            }
+            finally { Pop-Location; [System.IO.Directory]::SetCurrentDirectory((Get-Location).Path) }
+        }
+        It 'resume go arms: a run whose prod dispatch is already recorded re-attaches without a go; one without a dispatch still needs the go' {
+            $global:RelCompare.files = @('src/app.ts')
+            $sp = Join-Path $global:RelTmp 'resume.json'
+            @{ version = 1; sha = $global:RelSha; target = 'Production'; steps = @{ prod = @{ runId = '77'; status = 'Running' } } } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $sp
+            $re = & $script:run @{ Resume = $true; StatePath = $sp; Go = $null; ApprovedBy = $null }
+            $re.Outcome | Should -Be 'Succeeded'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+            $sp2 = Join-Path $global:RelTmp 'resume2.json'
+            @{ version = 1; sha = $global:RelSha; target = 'Production'; steps = @{ prod = @{ status = 'Pending' } } } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $sp2
+            $no = & $script:run @{ Resume = $true; StatePath = $sp2; Go = $null; ApprovedBy = $null }
+            $no.Outcome | Should -Be 'PreconditionFailed'
+            $no.Problem | Should -Match '-Go <ref>'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
         }
     }
 
