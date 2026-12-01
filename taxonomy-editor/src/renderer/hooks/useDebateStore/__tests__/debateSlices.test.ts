@@ -171,6 +171,43 @@ describe('compressOldTranscript guards', () => {
     // Should not call AI since < 12 entries
     expect(mockApi.generateText).not.toHaveBeenCalled();
   });
+
+  // t/925: a phone open path loaded a community debate as a personal session (communityReadOnly false), and
+  // compressOldTranscript read `context_summaries.length` from the projection that drops it, then crashed.
+  // Once the projection carries context_summaries it would instead have billed an AI call per anonymous view.
+  const manyEntries = (n: number) => Array.from({ length: n }, (_, i) => ({
+    id: `e${i}`, timestamp: 't', type: 'statement', speaker: 'accelerationist', content: `Entry ${i}`, taxonomy_refs: [],
+  }));
+
+  it('refuses a published community copy even when communityReadOnly is false: no AI call, no throw (t/925)', async () => {
+    const community = makeSession({ transcript: manyEntries(18), community_metadata: { submitted_by_display: 'Contributor' } }) as any;
+    delete community.context_summaries;
+    useDebateStore.setState({ activeDebate: community, communityReadOnly: false });
+
+    await expect(useDebateStore.getState().compressOldTranscript()).resolves.toBeUndefined();
+
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(useDebateStore.getState().debateGenerating).toBeNull();
+  });
+
+  it('a personal copy of a community debate (copied_from_community) stays compressible: it is the user own copy (t/925)', async () => {
+    mockApi.generateText.mockResolvedValue({ text: 'summary', servedModel: 'm' });
+    const copy = makeSession({ transcript: manyEntries(18), community_metadata: { submitted_by_display: 'Contributor' }, copied_from_community: 'cid' }) as any;
+    useDebateStore.setState({ activeDebate: copy, communityReadOnly: false });
+
+    await useDebateStore.getState().compressOldTranscript();
+
+    expect(mockApi.generateText).toHaveBeenCalled();
+  });
+
+  it('a debate with no context_summaries field does not throw (t/925)', async () => {
+    mockApi.generateText.mockResolvedValue({ text: 'summary', servedModel: 'm' });
+    const d = makeSession({ transcript: manyEntries(18) }) as any;
+    delete d.context_summaries;
+    useDebateStore.setState({ activeDebate: d, communityReadOnly: false });
+
+    await expect(useDebateStore.getState().compressOldTranscript()).resolves.toBeUndefined();
+  });
 });
 
 // ── 22. createSituationDebate ───────────────────────────────

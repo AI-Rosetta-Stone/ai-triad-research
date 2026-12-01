@@ -6,7 +6,7 @@
 // auto-save timer, ClarificationPanel) bypasses the store.ts subscriber guard. The harness
 // (all vi.mock/vi.hoisted setup) is imported FIRST so its hoisted mocks register before the
 // store import resolves.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mockApi, makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 
@@ -20,6 +20,27 @@ describe('saveDebate — communityReadOnly guard (t/2401)', () => {
     expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
   });
 
+  // t/925: a phone open path loaded a community blob as a personal session (flag false). The copy was
+  // then autosaved into the visitor's own store and showed up in their list from then on.
+  it('does NOT persist a published community copy even when the flag is false (t/925)', async () => {
+    const community = makeSession({ community_metadata: { submitted_by_display: 'Contributor' } });
+    useDebateStore.getState().loadDebateFromData(community, { readOnly: false });
+    expect(useDebateStore.getState().communityReadOnly).toBe(false);
+
+    await useDebateStore.getState().saveDebate('test-mutation');
+
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+  });
+
+  it('persists a personal copy made from a community debate (copied_from_community) (t/925)', async () => {
+    const copy = makeSession({ community_metadata: { submitted_by_display: 'Contributor' }, copied_from_community: 'cid' });
+    useDebateStore.getState().loadDebateFromData(copy, { readOnly: false });
+
+    await useDebateStore.getState().saveDebate('test-mutation');
+
+    expect(mockApi.saveDebateSession).toHaveBeenCalledTimes(1);
+  });
+
   it('persists normally for an editable (personal) debate', async () => {
     useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: false });
     expect(useDebateStore.getState().communityReadOnly).toBe(false);
@@ -27,5 +48,42 @@ describe('saveDebate — communityReadOnly guard (t/2401)', () => {
     await useDebateStore.getState().saveDebate('test-mutation');
 
     expect(mockApi.saveDebateSession).toHaveBeenCalledTimes(1);
+  });
+});
+
+// t/925 (Diagnostics, client-325e7483): the writer of the visitor's personal copy was not saveDebate. The
+// store's `beforeunload` handler calls api.saveDebateSession directly, so reloading or leaving a page with a
+// community debate open wrote it into the visitor's own store, 7-10 s after the community view.
+describe('a community view is never written to the personal store (t/925)', () => {
+  const leavePage = () => window.dispatchEvent(new Event('beforeunload'));
+
+  it('beforeunload does not save a read-only community debate', () => {
+    useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: true });
+    leavePage();
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+  });
+
+  it('beforeunload does not save a published community copy even when the flag is false', () => {
+    useDebateStore.getState().loadDebateFromData(makeSession({ community_metadata: { submitted_by_display: 'Contributor' } }), { readOnly: false });
+    leavePage();
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+  });
+
+  it('beforeunload still saves the user\'s own debate', () => {
+    useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: false });
+    leavePage();
+    expect(mockApi.saveDebateSession).toHaveBeenCalledWith(expect.anything(), 'beforeunload');
+  });
+
+  it('a community view left open for 15 s (the autosave timers) writes nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: true });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await useDebateStore.getState().saveDebate('DebateWorkspace:autoSave');
+      expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

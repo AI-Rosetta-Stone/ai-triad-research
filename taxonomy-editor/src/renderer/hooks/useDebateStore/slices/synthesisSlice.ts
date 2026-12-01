@@ -47,6 +47,7 @@ import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
 import { debateGenerateText, debateGenerateTextWithSearch } from '../shared/rateLimitRetry'; // t/916: short-429 retry
+import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
 
 export interface SynthesisSlice {
   requestSynthesis: () => Promise<void>;
@@ -1227,6 +1228,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
   compressOldTranscript: async () => {
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
+    // t/925: belt and braces beside the communityReadOnly guard in store.ts. A phone open path loaded a
+    // community blob as a personal session (flag false), so refuse a published community copy here too.
+    if (isPublishedCommunityCopy(activeDebate)) return;
 
     const transcript = activeDebate.transcript;
     // Only compress if there are enough entries (keep last 8, compress the rest)
@@ -1236,8 +1240,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     if (transcript.length < MIN_TO_COMPRESS) return;
 
     // Find entries that haven't been summarized yet
-    const lastSummaryIdx = activeDebate.context_summaries.length > 0
-      ? transcript.findIndex((e) => e.id === activeDebate.context_summaries[activeDebate.context_summaries.length - 1].up_to_entry_id)
+    const summaries = activeDebate.context_summaries ?? [];
+    const lastSummaryIdx = summaries.length > 0
+      ? transcript.findIndex((e) => e.id === summaries[summaries.length - 1].up_to_entry_id)
       : -1;
 
     const startIdx = lastSummaryIdx + 1;
@@ -1271,7 +1276,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
 
       const lastCompressedEntry = toCompress[toCompress.length - 1];
       const updatedSummaries = [
-        ...activeDebate.context_summaries,
+        ...(activeDebate.context_summaries ?? []),
         { up_to_entry_id: lastCompressedEntry.id, summary },
       ];
 
@@ -1313,7 +1318,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
           activeDebate: {
             ...get().activeDebate!,
             context_summaries: [
-              ...activeDebate.context_summaries,
+              ...(activeDebate.context_summaries ?? []),
               { up_to_entry_id: lastCompressedEntry.id, summary: fallbackSummary },
             ],
             updated_at: nowISO(),
