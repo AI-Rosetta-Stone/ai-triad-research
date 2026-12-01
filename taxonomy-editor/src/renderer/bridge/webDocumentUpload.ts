@@ -7,6 +7,7 @@
 // The transport is passed in so this module does not import web-bridge (no cycle).
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { DOCUMENT_TOO_LARGE_LINE } from './documentLimitCopy';
 
 export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 // html/htm stay accepted: the server still extracts them, and the old picker offered them.
@@ -40,7 +41,7 @@ export function checkDocumentFile(file: File): void {
  *  the copy instead. */
 export function documentExtractErrorMessage(status: number, code: string | undefined, fileName: string): string {
   if (status === 401) return 'Sign in to upload a document.';
-  if (status === 413 || code === 'SIZE_LIMIT_EXCEEDED') return `“${fileName}” is over the 10 MB limit.`;
+  if (status === 413 || code === 'SIZE_LIMIT_EXCEEDED') return DOCUMENT_TOO_LARGE_LINE;
   if (status === 415 || code === 'UNSUPPORTED_FORMAT') return `“${fileName}” isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file.`;
   if (code === 'ENCRYPTED_DOCUMENT') return `“${fileName}” is password-protected. Remove the password, then choose it again.`;
   if (code === 'EMPTY_DOCUMENT') return 'This file has no readable text.';

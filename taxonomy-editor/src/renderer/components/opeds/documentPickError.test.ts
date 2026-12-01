@@ -35,7 +35,7 @@ describe('t/632: documentPickErrorLine', () => {
   it.each([
     ['Document contains no extractable text', '', 'This file has no readable text.'],
     ['PDF is password-protected or encrypted', '', 'This file is password-protected. Remove the password, then choose it again.'],
-    ['Document exceeds 10 MB size limit (12.40 MB)', '', 'This file is over the 10 MB limit.'],
+    ['Document exceeds 10 MB size limit (12.40 MB)', '', 'This file is over the 10 MB limit. Choose a smaller file.'],
     ['File format is not supported (not a valid DOCX, or an unknown archive or binary type)', '', "This file isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file."],
     ['Failed to extract text from document', 'Invalid PDF structure', SCANNED_PDF_LINE],
     ['Failed to extract text from document', "Cannot find module 'mammoth'", appFaultLine()],
