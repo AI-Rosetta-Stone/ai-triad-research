@@ -1,0 +1,109 @@
+/* t/924: the community draft review page (Design t/924#2): the app's themed tokens, one centred column at the Ask
+ * panel's width, no cards (the page is one task). The notice is a neutral bordered block: this isn't an error, and
+ * colour never carries it. Camp names are text in their camp colour, never inside a chip (§13.8). No new tokens. */
+
+.cdv-root {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 2.5rem 1rem 4rem;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  display: flex;
+  justify-content: center;
+}
+
+.cdv-column {
+  width: 100%;
+  max-width: 900px;
+}
+
+.cdv-h1 {
+  margin: 0 0 1.25rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.cdv-section { margin: 0 0 1.25rem; }
+
+.cdv-label {
+  margin: 0 0 0.25rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.cdv-question {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.cdv-camp { margin: 0 0 0.9rem; }
+.cdv-camp-name { margin: 0 0 0.15rem; font-weight: 600; color: var(--text-secondary); }
+.cdv-camp-acc { color: var(--color-acc); }
+.cdv-camp-saf { color: var(--color-saf); }
+.cdv-camp-skp { color: var(--color-skp); }
+.cdv-camp-verdict, .cdv-note { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+
+.cdv-notice {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.cdv-dropped {
+  margin: 0 0 1rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.cdv-failure {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--error-border, var(--border-color));
+  border-radius: 8px;
+  background: var(--error-bg, transparent);
+  color: var(--error-text, var(--text-primary));
+  line-height: 1.5;
+}
+
+.cdv-state-text { margin: 0 0 1rem; line-height: 1.5; }
+.cdv-state { margin: 0; }
+.cdv-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0; }
+.cdv-link { color: var(--link-color); font-weight: 500; text-decoration: none; }
+.cdv-link:hover { text-decoration: underline; }
+
+.cdv-submit {
+  padding: 0.6rem 1.4rem;
+  border: none;
+  border-radius: var(--radius-md, 6px);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cdv-submit:hover { background: var(--btn-primary-hover, var(--btn-primary-bg)); }
+.cdv-submit[aria-disabled="true"] { opacity: 0.75; cursor: default; }
+.cdv-submit:focus-visible, .cdv-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.cdv-success {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.cdv-success:focus { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+@media (max-width: 767px) {
+  .cdv-root { padding: 1.5rem 1rem 3rem; }
+  .cdv-submit { width: 100%; }
+}
