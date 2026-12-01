@@ -12,8 +12,8 @@ import { describe, it, expect } from 'vitest';
 import { computeIsPublicPath, PUBLIC_EXACT_PATHS, PUBLIC_PATH_PREFIXES } from '../publicPaths.js';
 
 describe('computeIsPublicPath — auth-exempt allowlist (t/1910)', () => {
-  it('has exactly 18 exact + 9 prefix terms (guards accidental add/drop)', () => {
-    expect(PUBLIC_EXACT_PATHS.size).toBe(18); // +/readyz (t/3112)
+  it('has exactly 19 exact + 9 prefix terms (guards accidental add/drop)', () => {
+    expect(PUBLIC_EXACT_PATHS.size).toBe(19); // +/api/community/submit/draft (t/184); +/readyz (t/3112)
     expect(PUBLIC_PATH_PREFIXES.length).toBe(9); // +/opeds/ (t/3507), +/inquiries/ (t/3626/t/3653)
   });
 
@@ -35,7 +35,7 @@ describe('computeIsPublicPath — auth-exempt allowlist (t/1910)', () => {
   it('the full allowlist resolves public', () => {
     const samples = [...PUBLIC_EXACT_PATHS, ...PUBLIC_PATH_PREFIXES.map(p => `${p}anything`)];
     expect(samples.every(computeIsPublicPath)).toBe(true);
-    expect(samples.length).toBe(27); // 18 exact + 9 prefix (t/3507: +/opeds/, t/3626/t/3653: +/inquiries/)
+    expect(samples.length).toBe(28); // 19 exact + 9 prefix (t/3507: +/opeds/, t/3626/t/3653: +/inquiries/)
   });
 
   // Near-miss NEGATIVES (Server Auth p/135#9): each proves an EXACT term did not become
@@ -49,6 +49,9 @@ describe('computeIsPublicPath — auth-exempt allowlist (t/1910)', () => {
     '/shareX',            // NOT under /share/
     '/opedsX',            // NOT under /opeds/ (prefix needs the trailing slash)
     '/workbox',           // NOT /workbox- (prefix needs the hyphen)
+    '/api/community/submit/draft/drf_0123456789abcdef0123456789abcdef',          // t/184: the draft READ route is signed-in only, not public
+    '/api/community/submit/draft/drf_0123456789abcdef0123456789abcdef/finalize', // t/184: finalize is signed-in only, not public
+    '/api/community/submit/draftX',                                              // NOT /api/community/submit/draft (an exact term, not a prefix)
     '/api/private/thing', // not auth-exempt at all
     '/',                  // root is NOT public (goes through the auth gate)
     '',                   // empty path

@@ -97,6 +97,7 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/sync/status': { class: 'status', why: 'fixed anonymous body (t/548)' },
 
   // ── deny: admin ──
+  '/api/community/submit/draft/:draftId': { class: 'deny', why: 'sign-in only: read by the signed-in submitter (t/184)' },
   '/api/admin/allowlist': { class: 'deny', why: 'admin' },
   '/api/admin/calibration/pending': { class: 'deny', why: 'admin' },
   '/api/admin/config': { class: 'deny', why: 'admin' },
