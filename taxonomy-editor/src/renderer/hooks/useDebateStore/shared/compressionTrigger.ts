@@ -10,7 +10,8 @@
 
 interface CompressibleDebate {
   transcript: ReadonlyArray<{ id: string }>;
-  context_summaries: ReadonlyArray<{ up_to_entry_id: string }>;
+  /** Optional: a community debate is projected through an allowlist that drops it (t/196, t/917). */
+  context_summaries?: ReadonlyArray<{ up_to_entry_id: string }>;
 }
 
 const MIN_TRANSCRIPT = 16;
@@ -19,7 +20,8 @@ const KEEP_RECENT = 8;
 
 export function isCompressionDue(debate: CompressibleDebate): boolean {
   if (debate.transcript.length < MIN_TRANSCRIPT) return false;
-  const last = debate.context_summaries[debate.context_summaries.length - 1];
+  const summaries = debate.context_summaries ?? [];
+  const last = summaries[summaries.length - 1];
   const lastSummaryIdx = last ? debate.transcript.findIndex(e => e.id === last.up_to_entry_id) : -1;
   return debate.transcript.length - (lastSummaryIdx + 1) - KEEP_RECENT >= MIN_UNCOMPRESSED;
 }
