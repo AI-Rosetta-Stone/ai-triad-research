@@ -9,11 +9,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ admin: false }));
+const h = vi.hoisted(() => ({ admin: false, stored: [] as string[] }));
 vi.mock('../community/community.js', async (orig) => ({ ...(await orig<typeof import('../community/community.js')>()), isAdmin: () => h.admin }));
+vi.mock('../config.js', async (orig) => ({ ...(await orig<typeof import('../config.js')>()), getStoredUserKeysBeforeFreePool: async () => h.stored }));
 
-import { enforceAiRateLimits, BYOK_RPM_MESSAGE } from '../routes/ai.js';
-import { getDefaults } from '../runtimeConfig.js';
+import { enforceAiRateLimits, tierForRateLimit, BYOK_RPM_MESSAGE } from '../routes/ai.js';
+import { getDefaults, getConfig } from '../runtimeConfig.js';
 
 type Tier = Parameters<typeof enforceAiRateLimits>[3];
 const byokRpm = getDefaults().tiers.byok.requestsPerMinute;
@@ -26,7 +27,7 @@ function res(): { r: ServerResponse; out: { status?: number; body?: Record<strin
   return { r, out };
 }
 let n = 0;
-beforeEach(() => { h.admin = false; n++; });
+beforeEach(() => { h.admin = false; h.stored = []; n++; });
 
 describe('t/914: BYOK and admin RPM', () => {
   it('the BYOK default is 120 requests a minute', () => {
@@ -56,5 +57,68 @@ describe('t/914: BYOK and admin RPM', () => {
     expect(enforceAiRateLimits(r, true, key, free, 'gemini')).toBe(true);
     expect(out.body).toMatchObject({ rate_limit_source: 'per_ip_rpm' });
     expect(out.body).not.toHaveProperty('message');
+  });
+});
+
+// t/915 (TL p/16#551, SO p/252#122): the 120 RPM is for a call on the user's OWN key (a client key or a stored Settings
+// key). A byok caller with neither falls back to the shared free pool, so that call gets sessions.byokPoolFallbackRpm.
+describe("t/915: 120 RPM only on the user's own key; the pool fallback stays at 30", () => {
+  const poolRpm = getDefaults().sessions.byokPoolFallbackRpm;
+  /** Calls admitted before the first refusal (capped at 400). */
+  const admitted = (t: Tier, key: string): number => {
+    let ok = 0;
+    for (let i = 0; i < 400; i++) { if (enforceAiRateLimits(res().r, false, key, t, 'gemini')) break; ok++; }
+    return ok;
+  };
+
+  it('the pool-fallback default is 30', () => {
+    expect(poolRpm).toBe(30);
+  });
+
+  it('a stored Settings key: the caller keeps 120 a minute', async () => {
+    h.stored = ['AIza-stored'];
+    const t = await tierForRateLimit(byok, 'gemini', undefined);
+    expect(t.limits.requestsPerMinute).toBe(byokRpm);
+    expect(admitted(t, `user:own-stored-${n}`)).toBe(byokRpm);
+  });
+
+  it('a key sent with the request: the caller keeps 120 a minute', async () => {
+    const t = await tierForRateLimit(byok, 'gemini', 'AIza-client');
+    expect(t.limits.requestsPerMinute).toBe(byokRpm);
+  });
+
+  it('no client key and no stored key (the call falls back to the shared pool): 30 a minute, then a 429', async () => {
+    const t = await tierForRateLimit(byok, 'gemini', undefined);
+    expect(t.limits.requestsPerMinute).toBe(poolRpm);
+    const key = `user:pool-${n}`;
+    expect(admitted(t, key)).toBe(poolRpm);
+    const { r, out } = res();
+    expect(enforceAiRateLimits(r, false, key, t, 'gemini')).toBe(true);
+    expect(out.status).toBe(429);
+    expect(out.body).toMatchObject({ rate_limit_source: 'per_user_rpm', limit: poolRpm });
+  });
+
+  it('the fallback figure is live config, and never raises the tier above its own limit', async () => {
+    const sess = getConfig().sessions;
+    const saved = sess.byokPoolFallbackRpm;
+    try {
+      sess.byokPoolFallbackRpm = 10;
+      expect((await tierForRateLimit(byok, 'gemini', undefined)).limits.requestsPerMinute).toBe(10);
+      sess.byokPoolFallbackRpm = 5_000;
+      expect((await tierForRateLimit(byok, 'gemini', undefined)).limits.requestsPerMinute).toBe(byokRpm);
+    } finally { sess.byokPoolFallbackRpm = saved; }
+  });
+
+  it('only the gemini fallback is affected: another backend, the free tier and the platform tier are untouched', async () => {
+    expect(await tierForRateLimit(byok, 'claude' as never, undefined)).toBe(byok);
+    expect(await tierForRateLimit(free, 'gemini', undefined)).toBe(free);
+    const platform = { ...byok, level: 'platform' } as unknown as Tier;
+    expect(await tierForRateLimit(platform, 'gemini', undefined)).toBe(platform);
+  });
+
+  it('an admin is still not RPM-limited on the pool fallback', async () => {
+    h.admin = true;
+    const t = await tierForRateLimit(byok, 'gemini', undefined);
+    expect(admitted(t, `user:admin-pool-${n}`)).toBe(400); // never refused
   });
 });

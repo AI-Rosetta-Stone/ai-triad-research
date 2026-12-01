@@ -26,6 +26,7 @@ import { log, getRequestContext, getRequestId } from '../logger.js';
 import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 import { hasApiKey, getPaidGeminiFallbackKey, getStoredUserKeysBeforeFreePool, type AIBackend } from '../config.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
+import { getConfig } from '../runtimeConfig.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { isAdmin } from '../community/community.js';
 import { reserveDailyTokens, refuseDailyReserve, settleDailyTokens, assumedOutputCapTokens, estimateUsage, getDailyTokenBudget, reservePaidFallback, estimateCallTokens } from './dailyTokenGate.js';
@@ -93,6 +94,17 @@ function enforceGenerateAccess(res: http.ServerResponse, tier: ResolvedTier, bac
   if (enforceBackendAllowed(res, tier, backend)) return true;
   if (enforceAiRateLimits(res, isFree, limitKey, tier, backend)) return true;
   return false;
+}
+
+/** t/915 (TL p/16#551, SO p/252#122): the tier to RATE-LIMIT a generate call with. The 120 per-minute BYOK allowance is
+ *  for a call that runs on the user's own key. A byok caller with no client key and no stored key falls back to the shared
+ *  free pool (byokGeminiFallbackApplies, the same test resolveExplicitAiKey uses later), so that call spends the pool and
+ *  gets `sessions.byokPoolFallbackRpm` (30) instead. Everything but the per-minute figure is unchanged. Exported as a test seam. */
+export async function tierForRateLimit(tier: ResolvedTier, backend: AIBackend, clientKey: string | undefined): Promise<ResolvedTier> {
+  if (clientKey || !proxyTiers.byokGeminiFallbackApplies(tier.level, backend, undefined)) return tier;
+  if ((await getStoredUserKeysBeforeFreePool(backend)).length > 0) return tier;
+  const rpm = Math.min(tier.limits.requestsPerMinute, getConfig().sessions.byokPoolFallbackRpm);
+  return { ...tier, limits: { ...tier.limits, requestsPerMinute: rpm } };
 }
 
 /** t/914: BYOK callers already spend their own key, so their 429 must never suggest 'use your own key'. */
@@ -587,7 +599,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
       // Enforce access controls: anon debates, backend allowlist, rate limits.
       // Each guard returns true if access was denied (response already written).
-      if (enforceGenerateAccess(res, tier, backend, debateId, isFree, limitKey)) return;
+      if (enforceGenerateAccess(res, await tierForRateLimit(tier, backend, clientKey), backend, debateId, isFree, limitKey)) return;
 
       // Key injection: free tier → server FREE_TIER_GEMINI_KEY, geo-gated (t/4486, 403 if no
       // keys or restricted region); platform → server-side keys; BYOK → client key, with a

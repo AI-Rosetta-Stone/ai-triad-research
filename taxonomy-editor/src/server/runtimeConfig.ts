@@ -83,6 +83,8 @@ export interface RuntimeConfig {
     anonOpEdMaxWords: number;
     /** t/818: how many anonymous sessions ONE IP address may mint per hour (a request with a valid cookie is not a mint). */
     anonMintPerIpPerHour: number;
+    /** t/915 (TL p/16#551): the per-minute AI limit for a signed-in BYOK caller whose call falls back to the shared free pool (no stored or client key), because that call spends the pool, not their key. A call on their own key gets tiers.byok.requestsPerMinute. */
+    byokPoolFallbackRpm: number;
     /** t/746: the per-call ceiling (prompt bytes + output cap) of the durable daily token allowance; provisional until measured. */
     dailyTokenPerCallCeilingTokens: number;
     /** t/746: the output cap held for a call that sends none (the assumed provider maximum). */
@@ -221,6 +223,7 @@ const DEFAULTS: RuntimeConfig = {
     anonOpEdMaxVoices: 3,
     anonOpEdMaxWords: 1_500,
     anonMintPerIpPerHour: 60,
+    byokPoolFallbackRpm: 30,
     dailyTokenPerCallCeilingTokens: 128_000,
     dailyTokenDefaultOutputCapTokens: 65_536,
     dailyTokenBytesPerToken: 3.5,
@@ -475,6 +478,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
       anonOpEdMaxVoices: vNum(sess.anonOpEdMaxVoices, defaults.sessions.anonOpEdMaxVoices, { min: 1, max: 3, integer: true }, 'sessions.anonOpEdMaxVoices', errors),
       anonOpEdMaxWords: vNum(sess.anonOpEdMaxWords, defaults.sessions.anonOpEdMaxWords, { min: 100, max: 1_500, integer: true }, 'sessions.anonOpEdMaxWords', errors),
       anonMintPerIpPerHour: vNum(sess.anonMintPerIpPerHour, defaults.sessions.anonMintPerIpPerHour, { min: 1, max: 100_000, integer: true }, 'sessions.anonMintPerIpPerHour', errors),
+      byokPoolFallbackRpm: vNum(sess.byokPoolFallbackRpm, defaults.sessions.byokPoolFallbackRpm, { min: 1, max: RPM_MAX, integer: true }, 'sessions.byokPoolFallbackRpm', errors),
       dailyTokenPerCallCeilingTokens: vNum(sess.dailyTokenPerCallCeilingTokens, defaults.sessions.dailyTokenPerCallCeilingTokens, { min: 1_000, max: 2_000_000, integer: true }, 'sessions.dailyTokenPerCallCeilingTokens', errors),
       dailyTokenDefaultOutputCapTokens: vNum(sess.dailyTokenDefaultOutputCapTokens, defaults.sessions.dailyTokenDefaultOutputCapTokens, { min: 256, max: 1_000_000, integer: true }, 'sessions.dailyTokenDefaultOutputCapTokens', errors),
       dailyTokenBytesPerToken: vNum(sess.dailyTokenBytesPerToken, defaults.sessions.dailyTokenBytesPerToken, { min: 1, max: 4 }, 'sessions.dailyTokenBytesPerToken', errors),
