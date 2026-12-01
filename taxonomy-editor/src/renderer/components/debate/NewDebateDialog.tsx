@@ -833,6 +833,8 @@ function resolvePovers(selected: Set<SpeakerId>, userIsPover: boolean): SpeakerI
 // ── DebateBodyContent — body of Screen A (local/complexity-budget t/3821) ────
 
 interface DebateBodyContentProps {
+  /** t/961: anonymous debates are switched off; the preset note that promises Quick take is hidden. */
+  anonDebatesOff: boolean;
   topic: string; setTopic: (v: string) => void;
   activeAdder: 'none' | 'background' | 'source'; setActiveAdder: (v: 'none' | 'background' | 'source') => void;
   sourceType: DebateSourceType; setSourceType: (v: DebateSourceType) => void;
@@ -847,7 +849,7 @@ interface DebateBodyContentProps {
   openSettings: (section: SettingsSection) => void;
   handlePickFile: () => void; handleRevertToTopic: () => void;
 }
-function DebateBodyContent({ topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic }: DebateBodyContentProps) {
+function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic }: DebateBodyContentProps) {
   return (
     <div className="ndd-dialog-body">
       {activeAdder !== 'source' ? (
@@ -899,7 +901,8 @@ function DebateBodyContent({ topic, setTopic, activeAdder, setActiveAdder, sourc
       )}
 
       <PresetCards basePreset={basePreset} isCustom={isCustom} isAnonymous={isAnonymous} onSelect={handlePresetSelect} />
-      {isAnonymous && <AnonPresetNote />}
+      {/* t/961 (Design p/25#353): with anonymous debates off the off-line is the only message; this note would promise Quick take. */}
+      {isAnonymous && !anonDebatesOff && <AnonPresetNote />}
 
       <div className="ndd-field-row">
         <label className="ndd-field-label ndd-audience-label" htmlFor="ndd-audience">Written for</label>
@@ -1240,6 +1243,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
 
         {/* Body — t/2199, t/2200 */}
         <DebateBodyContent
+          anonDebatesOff={anonDebatesOff}
           topic={topic} setTopic={setTopic}
           activeAdder={activeAdder} setActiveAdder={setActiveAdder}
           sourceType={sourceType} setSourceType={setSourceType}

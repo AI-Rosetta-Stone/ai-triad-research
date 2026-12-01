@@ -268,6 +268,8 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
     render(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     expect(screen.getByText(LINE)).toBeTruthy();
+    // Design p/25#353: the 'you can run Quick take debates' note would contradict the off-line, so it is hidden.
+    expect(screen.queryByText(PRESET_LINE)).toBeNull();
     expect(screen.getAllByRole('link').length).toBeGreaterThanOrEqual(2);
     const startBtn = screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement;
     expect(startBtn.disabled).toBe(true);
@@ -281,6 +283,7 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
     render(<NewDebateDialog onClose={() => {}} />);
     typeTopic();
     expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByText(PRESET_LINE)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     await waitFor(() => expect(h.createDebate).toHaveBeenCalled());
   });
