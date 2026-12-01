@@ -42,6 +42,14 @@ export interface ArgumentNetworkNode {
   canonical_proposition?: string;
   speaker: SpeakerId | 'system' | 'document';
   source_entry_id: string;
+  /**
+   * The PARENT STATEMENT's taxonomy refs, not this claim's own: statement-level and inherited, so every node a
+   * statement yields carries the same list (processClaims.ts), plus any `sit-` ids added by claim-text overlap.
+   * Code depends on it as a statement-level set: edge weights (`lookupTaxonomyEdgeWeight`), the convergence boost,
+   * crux refs and the gap-check/harvest unions. Do NOT read `taxonomy_refs[0]` as a claim's anchor: use
+   * `claim_taxonomy_attribution.primary_ref` (below), which is per claim and nullable (`novel_argument`,
+   * `direction_mismatch`, `no_embedding` leave it empty). Narrowing this field would change those consumers (t/989).
+   */
   taxonomy_refs: string[];
   turn_number: number;
   /** FIRE: How reliably this claim was extracted from the source (0-1). Distinct from argument quality. */
