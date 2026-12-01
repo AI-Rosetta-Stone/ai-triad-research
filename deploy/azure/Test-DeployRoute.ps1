@@ -65,7 +65,7 @@ function Test-RouteGhTransient {
     # A 4xx (auth, not found, rate limit 403/429) is NOT transient: retrying a rate limit makes it worse, and a
     # refusal must stay a refusal. t/946#25: one 502 turned the ci row UNKNOWN.
     param([AllowEmptyString()][string]$Text)
-    return ("$Text" -match '(?i)\bHTTP 5\d\d\b|\b5\d\d (Bad Gateway|Service Unavailable|Gateway Time-?out|Internal Server Error)\b|connection (reset|refused|timed out)|timeout awaiting|unexpected EOF|TLS handshake')
+    return ("$Text" -match '(?i)\bHTTP 5\d\d\b|\b5\d\d (Bad Gateway|Service Unavailable|Gateway Time-?out|Internal Server Error)\b|connection (reset|refused|timed out)|timeout awaiting|unexpected EOF|TLS handshake|context deadline exceeded|i/o timeout')
 }
 
 function Invoke-RouteGh {
