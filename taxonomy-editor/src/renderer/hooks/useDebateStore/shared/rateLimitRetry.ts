@@ -7,6 +7,8 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { makeCancellationError } from '../../../bridge/cancellation';
+import { api } from '@bridge';
+import { getDebateAbortSignal } from './debateAbortSignal'; // not guards.ts: that would close an import cycle via the store
 
 /** Longest server-requested wait we sit through (seconds). */
 export const SHORT_429_MAX_WAIT_S = 10;
@@ -63,4 +65,21 @@ export async function withShort429Retry<T>(call: () => Promise<T>, opts: Short42
       await sleep(waitS * 1000, opts.signal);
     }
   }
+}
+
+// ── Direct debate AI calls outside the turn pipeline (TL t/916, p/10#384) ──
+// Claim extraction, fact checks, summaries, reflections, synthesis passes and the like call the bridge
+// directly. They get the same limits and the same WARN; they don't take over the turn's activity line,
+// since most run in the background beside it. The wait still ends on a debate cancel.
+
+const noop = (): void => { /* no visible state for background calls */ };
+
+/** `api.generateText` with the short-429 retry. `label` names the call in the WARN. */
+export function debateGenerateText(label: string, ...args: Parameters<typeof api.generateText>): ReturnType<typeof api.generateText> {
+  return withShort429Retry(() => api.generateText(...args), { label, onRetrying: noop, signal: getDebateAbortSignal() });
+}
+
+/** `api.generateTextWithSearch` with the short-429 retry. */
+export function debateGenerateTextWithSearch(label: string, ...args: Parameters<typeof api.generateTextWithSearch>): ReturnType<typeof api.generateTextWithSearch> {
+  return withShort429Retry(() => api.generateTextWithSearch(...args), { label, onRetrying: noop, signal: getDebateAbortSignal() });
 }

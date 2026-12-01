@@ -46,6 +46,7 @@ import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
+import { debateGenerateText, debateGenerateTextWithSearch } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 
 export interface SynthesisSlice {
   requestSynthesis: () => Promise<void>;
@@ -252,7 +253,7 @@ async function runMissingArgumentsPass(get: () => DebateStore, set: (partial: an
           synthText,
           activeDebate.audience,
         );
-        const { text: maText } = await api.generateText(maPrompt, model);
+        const { text: maText } = await debateGenerateText('synthesis (multi-agent)', maPrompt, model);
         const maParsed = parseAIJson<{ missing_arguments?: unknown[] }>(maText);
         if (maParsed?.missing_arguments && Array.isArray(maParsed.missing_arguments)) {
           const currentDebate = get().activeDebate;
@@ -344,7 +345,7 @@ async function runTaxonomyRefinementPass(get: () => DebateStore, set: (partial: 
                 anSummary,
                 activeDebate.audience,
               );
-              const { text: trText } = await api.generateText(trPrompt, model);
+              const { text: trText } = await debateGenerateText('synthesis (turn review)', trPrompt, model);
               const trParsed = parseAIJson<{ taxonomy_suggestions?: unknown[] }>(trText);
               if (trParsed?.taxonomy_suggestions && Array.isArray(trParsed.taxonomy_suggestions)) {
                 const latestD = get().activeDebate;
@@ -386,7 +387,7 @@ async function runCrossCuttingPromotion(get: () => DebateStore, set: (partial: a
             sitLabels,
             ccDebate.topic.final,
           );
-          const { text: ccText } = await api.generateText(ccPrompt, model);
+          const { text: ccText } = await debateGenerateText('synthesis (cross-cutting)', ccPrompt, model);
           const ccParsed = parseAIJson<{ proposals: CrossCuttingProposal[] }>(ccText);
 
           if (ccParsed?.proposals?.length) {
@@ -683,7 +684,7 @@ async function runFactCheckWebSearch(
   let searchQueries: string[] = [];
   let webCitations: import('../../../bridge/types').GroundingCitation[] = [];
   try {
-    const searchResult = await api.generateTextWithSearch(
+    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
       `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.\n\nClaim: "${selectedText}"\n\nContext: ${statementContext.slice(0, 500)}`,
       model,
     );

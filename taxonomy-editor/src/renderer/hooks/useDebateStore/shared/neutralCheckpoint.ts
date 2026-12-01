@@ -11,6 +11,7 @@ import type { ModelRegistry } from '@lib/ai-client/registry';
 import aiModelsRegistry from '../../../../../../ai-models.json';
 import { getConfiguredModel } from './modelConfig';
 import { phaseGuardedSet } from './generation';
+import { debateGenerateText } from './rateLimitRetry'; // t/916: short-429 retry
 
 // ── Neutral evaluation speaker mapping ──────────────────────────────
 let _neutralMapping: SpeakerMapping | null = null;
@@ -37,7 +38,7 @@ export async function runNeutralCheckpoint(
         // t/3545: forward the cap runNeutralEvaluation already sets (EVALUATOR_MAX_TOKENS,
         // 16384) — omitting it let this call site fall through to the provider default,
         // which truncated the JSON response mid-string and silently dropped the evaluation.
-        const result = await api.generateText(prompt, m, opts?.timeoutMs, opts?.temperature, { maxTokens: opts?.maxTokens });
+        const result = await debateGenerateText('neutral checkpoint', prompt, m, opts?.timeoutMs, opts?.temperature, { maxTokens: opts?.maxTokens });
         return result.text;
       },
       // t/3614: required AIAdapter member. neutral evaluation runs a real model via runNeutralEvaluation,
