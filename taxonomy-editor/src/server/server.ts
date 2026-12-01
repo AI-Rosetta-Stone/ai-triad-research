@@ -59,6 +59,7 @@ import { loadAnonSessionSecret } from './security/anonSessionSecret.js';
 import { loadSessionBranchKey } from './security/sessionBranchKey.js';
 import { startAnonOpedSweep } from './storage/opedStore.js';
 import { startDraftSweeper } from './community/draftStore.js';
+import { anonCookieClearHeaders } from './anonCookieClear.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from './authGates.js';
 import { resolveAllowlist, type AuthorizedUsersFile } from './authorizedUsers.js';
 import { getRollbackStatus } from './rollbackStatus.js';
@@ -748,10 +749,7 @@ function resolvePrincipalIdentity(req: http.IncomingMessage, res: http.ServerRes
 function clearAnonCookiesOnSignin(req: http.IncomingMessage, res: http.ServerResponse, principalName: string): void {
   // Clear anonymous cookies when user signs in via EasyAuth
   if (principalName && parseCookies(req).get('auth_anonymous') === '1') {
-    res.setHeader('Set-Cookie', [
-      'auth_anonymous=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
-      'anon_session_id=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
-    ]);
+    res.setHeader('Set-Cookie', anonCookieClearHeaders()); // t/959: carries Secure on a hosted server
   }
 }
 
