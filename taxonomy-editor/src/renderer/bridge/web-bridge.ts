@@ -1383,19 +1383,18 @@ const rawApi: AppAPI = {
 
   // File operations
   fetchUrlContent: (url) => post('/api/fetch-url', { url }),
-  // t/276: the File's bytes go to the server's extractor (webDocumentUpload.ts), never file.text().
+  // t/276/t/966: a File's bytes go to the server's extractor (webDocumentUpload.ts), never file.text();
+  // pickDocumentFromFile is the dropped-File entry (web has no path), pickDocumentFile the dialog.
+  pickDocumentFromFile: async (file) => {
+    const content = await extractDocumentText(file, {
+      send: init => fetchWithSessionRecovery('/api/documents/extract', init, { timeoutMs: 120_000, maxRetries: 0, critical: true, category: categorizeEndpoint('/api/documents/extract', 'POST') }),
+    });
+    return { cancelled: false, fileName: file.name, content, wordCount: content.trim() ? content.trim().split(/\s+/).length : 0 };
+  },
   pickDocumentFile: async () => {
     const file = await pickBrowserDocument();
     if (!file) return { cancelled: true };
-    const content = await extractDocumentText(file, {
-      send: init => fetchWithSessionRecovery('/api/documents/extract', init, {
-        timeoutMs: 120_000,
-        maxRetries: 0,
-        critical: true,
-        category: categorizeEndpoint('/api/documents/extract', 'POST'),
-      }),
-    });
-    return { cancelled: false, filePath: file.name, content };
+    return { cancelled: false, filePath: file.name, content: (await rawApi.pickDocumentFromFile(file)).content };
   },
   documentExtractionAvailable: async () => true, // t/634: the server extracts; only desktop is gated
   clipboardWriteText: async (text) => {

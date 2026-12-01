@@ -340,6 +340,8 @@ export interface ElectronAPI {
   // File operations
   fetchUrlContent: (url: string) => Promise<{ content: string; error?: string }>;
   pickDocumentFile: () => Promise<{ cancelled: boolean; filePath?: string; content?: string }>;
+  /** t/966 (t/428): extract a dropped File on desktop; the path never reaches the renderer. */
+  pickDocumentFromFile?: (file: File) => Promise<{ cancelled: boolean; reason?: 'no-path' | 'unsupported-type' | 'not-a-file' | 'too-large' | 'unreadable'; fileName?: string; content?: string; format?: string; wordCount?: number }>;
   /** t/634: main probes the real extractor once and caches the answer (ElectronMain). */
   documentExtractionAvailable?: () => Promise<boolean>;
   clipboardWriteText: (text: string) => Promise<void>;

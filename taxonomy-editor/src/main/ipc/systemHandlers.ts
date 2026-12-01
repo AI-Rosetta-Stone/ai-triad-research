@@ -13,6 +13,7 @@ import { PROJECT_ROOT, getDataRootPath, writeJsonFileAtomic } from '../fileIO.js
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { documentExtractionAvailable } from './documentExtractionProbe.js';
+import { readDocumentBytes, countWords, MAX_DOCUMENT_BYTES, type DocumentRead } from '../documentFileReader.js';
 
 // Extensions that execute on open — blocked regardless of directory (M13, t/2531).
 const BLOCKED_OPEN_EXTS = new Set([
@@ -102,33 +103,61 @@ export function registerSystemHandlers(): void {
     });
     if (result.canceled || result.filePaths.length === 0) return { cancelled: true };
     
+    const filePath = result.filePaths[0];
+    // Return filePath for debate mode (used by NewDebateDialog.tsx:1076), plus extracted content.
+    const out = await extractPickedDocument(filePath, 'pick-document-file', false);
+    return { cancelled: false, filePath, fileName: out.fileName, content: out.content, format: out.format };
+  });
+
+  // t/966 (t/428): a File dropped onto the Document zone. The preload resolves the OS path with
+  // webUtils.getPathForFile and passes it here; the renderer never sees the path, and this
+  // handler never returns it. Same extraction, same size cap and errors as pick-document-file.
+  // Refusals are results, not throws: { cancelled: true, reason }.
+  ipcMain.handle('pick-document-by-path', async (_event, filePath: unknown) => {
+    const read = readDocumentBytes(filePath, { restrictExtensions: true });
+    if (!read.ok) return { cancelled: true, reason: read.reason };
+    const out = await extractPickedDocument(filePath as string, 'pick-document-by-path', true, read);
+    return { cancelled: false, fileName: out.fileName, content: out.content, format: out.format, wordCount: countWords(out.content) };
+  });
+
+  /** Read + extract one document; records and throws an ActionableError on failure (t/275). */
+  async function extractPickedDocument(
+    filePath: string,
+    handler: string,
+    restrict: boolean,
+    already?: Extract<DocumentRead, { ok: true }>,
+  ): Promise<{ fileName: string; content: string; format: string }> {
     try {
-      const filePath = result.filePaths[0];
-      const fileName = path.basename(filePath);
-      
-      // t/275: read as bytes, not UTF-8 — PDF/DOCX need binary extraction.
-      // Pass to lib's extractDocumentText (t/273) for format-aware text extraction.
-      const bytes = fs.readFileSync(filePath);
+      // t/275: read as bytes, not UTF-8; PDF/DOCX need binary extraction (lib extractDocumentText, t/273).
+      const read = already ?? readDocumentBytes(filePath, { restrictExtensions: restrict });
+      if (!read.ok) {
+        throw new ActionableError({
+          goal: 'Read the selected document',
+          problem: read.reason === 'too-large'
+            ? `The document is larger than ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MB`
+            : `The document could not be read (${read.reason})`,
+          location: `systemHandlers ${handler}`,
+          nextSteps: ['Choose a document of up to 10 MB that you can open'],
+        });
+      }
       const { extractDocumentText } = await import('../../../../lib/extraction/extractDocumentText.js');
-      const extracted = await extractDocumentText(new Uint8Array(bytes), fileName);
-      
-      // Return filePath for debate mode (used by NewDebateDialog.tsx:1076), plus extracted content.
-      return { cancelled: false, filePath, fileName, content: extracted.text, format: extracted.format };
+      const extracted = await extractDocumentText(read.bytes, read.fileName);
+      return { fileName: read.fileName, content: extracted.text, format: extracted.format };
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'systemHandlers', level: 'error',
-        message: `Document extraction failed in pick-document-file: ${(err as Error).message}`,
+        message: `Document extraction failed in ${handler}: ${(err as Error).message}`,
         error: { name: (err as Error).name ?? 'Error', message: String((err as Error).message ?? err), stack: (err as Error).stack },
       });
       if (err instanceof ActionableError) throw err;
       throw new ActionableError({
         goal: 'Extract text from document',
         problem: errorMessage(err),
-        location: 'systemHandlers pick-document-file',
+        location: `systemHandlers ${handler}`,
         nextSteps: ['Check that the file is a valid PDF, DOCX, TXT, MD or HTML document'],
       });
     }
-  });
+  }
 
   // t/634: can a pick be extracted at all? Probed once per process, cached; never throws.
   ipcMain.handle('document-extraction-available', () => documentExtractionAvailable());

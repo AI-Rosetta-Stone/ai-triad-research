@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 import type { OpEdSet, OpEdSetSummary } from '../../../lib/oped/types.js';
 import type { StopReason, ProviderCallDiagnostics } from '../../../lib/ai-client/index.js';
 import type { ExportJobState, ExportErrorCode, BriefPreset, BriefArtifactName } from '../../../lib/brief/types.js';
@@ -737,6 +737,11 @@ function buildElectronApi() {
   // File picker
   pickDocumentFile: (): Promise<{ cancelled: boolean; filePath?: string; fileName?: string; content?: string; format?: string }> =>
     ipcRenderer.invoke('pick-document-file'),
+  // t/966 (t/428): a dropped File. The OS path is resolved HERE (webUtils.getPathForFile) and sent
+  // straight to main; it is never returned to the renderer, and getPathForFile is not exposed.
+  // A File without an OS path (not from disk) resolves to '' and main answers reason 'no-path'.
+  pickDocumentFromFile: (file: File): Promise<{ cancelled: boolean; reason?: 'no-path' | 'unsupported-type' | 'not-a-file' | 'too-large' | 'unreadable'; fileName?: string; content?: string; format?: string; wordCount?: number }> =>
+    ipcRenderer.invoke('pick-document-by-path', webUtils.getPathForFile(file)),
   // t/634: false while extraction can't run (t/631); the renderer hides the Document source.
   documentExtractionAvailable: (): Promise<boolean> =>
     ipcRenderer.invoke('document-extraction-available'),

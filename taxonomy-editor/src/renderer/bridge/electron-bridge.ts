@@ -620,6 +620,10 @@ export const api: AppAPI = {
   // File operations
   fetchUrlContent: (url) => window.electronAPI.fetchUrlContent(url),
   pickDocumentFile: () => window.electronAPI.pickDocumentFile(),
+  pickDocumentFromFile: (file) => {
+    const fn = window.electronAPI.pickDocumentFromFile;
+    return fn ? fn(file) : Promise.resolve({ cancelled: true, reason: 'unreadable' as const });
+  },
   documentExtractionAvailable: async () => {
     const probe = window.electronAPI.documentExtractionAvailable;
     if (!probe) {
