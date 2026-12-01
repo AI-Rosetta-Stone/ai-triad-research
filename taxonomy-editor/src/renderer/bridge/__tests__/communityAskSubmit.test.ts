@@ -60,7 +60,7 @@ describe('submitAskToCommunityRest (t/4746)', () => {
 
   // t/733 (t/285#53): the strict upload schema refuses the gated fields, so they never leave.
   it('sends the projected result: no drift warning, no per-camp flag or note, directAnswer and debatedTopic kept', async () => {
-    resilientFetch.mockResolvedValue(jsonResponse({ draftId: 'd1', link: 'l' }));
+    resilientFetch.mockResolvedValue(jsonResponse({ draftId: 'd1', link: '/community/draft/d1' }));
     const full = {
       ...(makeValidResult() as Record<string, unknown>),
       directAnswer: { text: 'Yes, with limits.', agreement: 'split' },
@@ -121,5 +121,29 @@ describe('absoluteDraftLink (t/933, Quality p/57#160)', () => {
 
   it.each([[undefined], [null], [''], ['   '], [42], [{}]])('refuses a missing or non-string link (%j)', (link) => {
     expect(() => absoluteDraftLink(link, ORIGIN)).toThrow(/no review link/);
+  });
+
+  // t/935 (Quality p/57#162): credentials never belong in the link, and it stays on the review page.
+  it.each([
+    ['https://user:pass@app.example/community/draft/drf_1'],
+    ['https://user@app.example/community/draft/drf_1'],
+    ['https://:pw@app.example/community/draft/drf_1'], // password only: Quality's #5731 survivor
+    ['/x/community/draft/drf_1'],         // the ^ anchor: a prefix before the review path (Quality's #5731 survivor)
+    ['/evil/community/draft/drf_1'],
+    ['/community/draft/%2e%2e/x'],        // resolves out of the review page
+    ['/community/draft/../x'],
+    ['/x'],
+    ['/'],
+    ['/community/draft/'],                // no id
+    ['/community/draft/drf_1/extra'],
+    ['/community/other/drf_1'],
+    ['/community/draft/drf_1/../../x'],
+  ])('refuses %s', (link) => {
+    expect(() => absoluteDraftLink(link, ORIGIN)).toThrow(/not a draft review link/);
+  });
+
+  it('accepts the review page with a trailing slash, a query or a fragment', () => {
+    expect(absoluteDraftLink('/community/draft/drf_1/', ORIGIN)).toBe('https://app.example/community/draft/drf_1/');
+    expect(absoluteDraftLink('/community/draft/drf_1?src=app#top', ORIGIN)).toBe('https://app.example/community/draft/drf_1?src=app#top');
   });
 });

@@ -59,6 +59,9 @@ export async function submitAskToCommunityRest(
   return { ...draft, link: absoluteDraftLink(draft.link, window.location.origin) };
 }
 
+/** The review page: `/community/draft/<id>`; the server's id is `drf_` plus 32 hex, kept loose here (the page asks the server). */
+const DRAFT_REVIEW_PATH = /^\/community\/draft\/[A-Za-z0-9_-]+\/?$/;
+
 /**
  * t/933 (Quality, p/57#160): the review link comes from the server, so resolve it against this page's origin and
  * accept only an http(s) URL on that same origin. A missing or non-string link, `javascript:`, `//evil.example`,
@@ -79,6 +82,11 @@ export function absoluteDraftLink(link: unknown, origin: string): string {
   }
   if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin !== new URL(origin).origin) {
     throw new Error('The server returned a review link that is not on this site.');
+  }
+  // t/935 (Quality p/57#162): credentials in the URL are never part of a draft link, and the path is confined to
+  // the review page (a %2e%2e segment resolves out of it, so it fails the pattern after URL normalization).
+  if (url.username !== '' || url.password !== '' || !DRAFT_REVIEW_PATH.test(url.pathname)) {
+    throw new Error('The server returned a link that is not a draft review link.');
   }
   return url.href;
 }
