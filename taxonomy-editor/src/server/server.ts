@@ -46,7 +46,7 @@ import { GitHubAPIBackend } from './storage/githubAPIBackend.js';
 import { pollLeaseConfigFromEnv } from './pollLeaseConfig.js';
 import { sharedOverlayStateFromEnv, startSharedOverlayDrainFromEnv } from './sharedOverlayWiring.js';
 import { writeLifecycleDump, lifecycleDumpPruneSince, LIFECYCLE_DUMP_MAX_COUNT, LIFECYCLE_DUMP_MAX_AGE_MS } from './lifecycleDumps.js';
-import { SessionBranchManager } from './storage/sessionBranchManager.js';
+import { SessionBranchManager, setSessionBranchNameStore } from './storage/sessionBranchManager.js';
 import { initAzureBlobBackends } from './storage/blobBackendInit.js';
 import { flushOverlaysWithDeadline, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
 import { logRequestMetrics, REQUEST_METRICS_LOG_DELAY_MS } from './requestMetricsLog.js';
@@ -289,6 +289,17 @@ if (STORAGE_MODE === 'github-api') {
   log.server.info({ sharedOverlayState: { ...githubBackend.getSharedOverlayState(), enabledEnv: process.env.OVERLAY_SHARED_STATE_ENABLED === '1' } }, 'shared overlay state at boot, from the backend gate (t/553, t/688#3, t/757)');
   stopSharedOverlayDrain = startSharedOverlayDrainFromEnv(process.env);
   sessionManager = new SessionBranchManager(githubBackend, serverRecorder);
+  // t/911 (ServerStorage p/52#97): with shared overlay state active, the session branch NAME is decided once in a request and
+  // kept in the private store, so every replica and every background commit reads the same one (never recomputed from the
+  // principal). Without it, names are remembered in this process only. Must be wired before the session-branch-key exists.
+  if (sharedOverlayState && githubBackend.getSharedOverlayState().active) {
+    const nameStore = sharedOverlayState.store;
+    setSessionBranchNameStore({
+      read: (u) => nameStore.readSessionBranch(u),
+      writeIfAbsent: (u, n) => nameStore.writeSessionBranchIfAbsent(u, n),
+      overwrite: (u, n) => nameStore.writeSessionBranch(u, n),
+    });
+  }
   fileIO.setBackend(githubBackend);
   serverRecorder.record({
     type: 'storage.mode', component: 'storage', level: 'info',
