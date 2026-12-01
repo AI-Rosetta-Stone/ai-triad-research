@@ -54,6 +54,17 @@ export function PairLabel({ item }: { item: StatementHowItem }) {
   );
 }
 
+const NO_ANCHOR_REASON: Record<string, string> = {
+  novel_argument: 'novel argument',
+  direction_mismatch: 'direction mismatch',
+  no_embedding: 'no embedding',
+};
+
+/** The chip for a claim with no BDI anchor of its own, with the reason. */
+export function noAnchorText(reason: string | undefined): string {
+  return `No BDI anchor: ${reason ? (NO_ANCHOR_REASON[reason] ?? reason) : 'not attributed'}`;
+}
+
 /** One claim and its attacks and supports. The first three are shown; the rest sit behind "Show N more".
  *  The anchor chip (the claim's first taxonomy reference, as on Openings) toggles the node detail inline. */
 export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
@@ -63,13 +74,17 @@ export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
   const { shown, hidden } = collapseItems(items, COLLAPSE_AT);
   const visible = expanded ? items : shown;
   const claimId = anLabel(claim.node.id, claim.node.speaker);
-  const anchor = (claim.node.taxonomy_refs ?? [])[0] as string | undefined;
+  // t/989: the anchor is this claim's own attribution. taxonomy_refs[0] is the statement's ref, shared by every claim
+  // in the turn, so it is never a fallback: an unattributed claim says so, with the reason.
+  const attr = claim.node.claim_taxonomy_attribution;
+  const anchor = attr && !attr.unattributed_reason && attr.primary_ref ? attr.primary_ref : undefined;
   return (
     <li className="claim-map-row">
       <div className="claim-map-claim-col">
         <div className="claim-map-claim-card">
           <div className="claim-map-claim-badge">{claimId}</div>
           <p className="claim-map-claim-point">{claim.node.text ?? ''}</p>
+          {!anchor && <span className="sh-no-anchor-chip">{noAnchorText(attr?.unattributed_reason)}</span>}
           {anchor && (
             <button
               type="button"

@@ -179,7 +179,7 @@ describe('StatementHowLayout', () => {
 
 describe('anchor chip (t/469)', () => {
   it('toggles the node detail from the claim anchor chip, and keeps it a keyboard button', async () => {
-    const anchored = [{ id: 'AN-1', text: 'Claim one', source_entry_id: 'e2', taxonomy_refs: ['skp-beliefs-001'] }] as never;
+    const anchored = [{ id: 'AN-1', text: 'Claim one', source_entry_id: 'e2', taxonomy_refs: ['skp-beliefs-001'], claim_taxonomy_attribution: { primary_ref: 'skp-beliefs-001', attribution_confidence: 0.8 } }] as never;
     render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: anchored, edges: [] } }} vocabResolutions={undefined} meta={undefined} />);
     const chip = screen.getByRole('button', { name: 'skp-beliefs-001' });
     expect(chip.getAttribute('aria-expanded')).toBe('false');
@@ -189,6 +189,40 @@ describe('anchor chip (t/469)', () => {
     expect(await screen.findByTestId('node-detail')).toBeTruthy();
   });
 
+});
+
+describe('BDI anchor is the claim attribution, never the statement ref (t/989)', () => {
+  const STATEMENT_REFS = ['skp-beliefs-001', 'skp-beliefs-002'];
+  const an = (id: string, text: string, attribution?: object) =>
+    ({ id, text, source_entry_id: 'e2', taxonomy_refs: STATEMENT_REFS, ...(attribution ? { claim_taxonomy_attribution: attribution } : {}) });
+  const renderNodes = (nodes: object[]) =>
+    render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: nodes as never, edges: [] } }} vocabResolutions={undefined} meta={undefined} />);
+
+  it('shows each claim its own primary_ref when the claims in one turn differ', () => {
+    renderNodes([
+      an('AN-1', 'Claim one', { primary_ref: 'skp-beliefs-007', attribution_confidence: 0.9 }),
+      an('AN-2', 'Claim two', { primary_ref: 'skp-desires-003', attribution_confidence: 0.6 }),
+    ]);
+    expect(screen.getByRole('button', { name: 'skp-beliefs-007' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'skp-desires-003' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'skp-beliefs-001' })).toBeNull(); // the shared statement ref is not shown
+  });
+
+  it.each([
+    ['novel_argument', 'No BDI anchor: novel argument'],
+    ['direction_mismatch', 'No BDI anchor: direction mismatch'],
+    ['no_embedding', 'No BDI anchor: no embedding'],
+  ])('shows a "no BDI anchor" chip with the reason for %s, not the statement ref', (reason, text) => {
+    renderNodes([an('AN-1', 'Claim one', { primary_ref: null, attribution_confidence: 0, unattributed_reason: reason })]);
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a claim with no attribution at all gets the chip too, with no fallback to taxonomy_refs[0]', () => {
+    renderNodes([an('AN-1', 'Claim one')]);
+    expect(screen.getByText('No BDI anchor: not attributed')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'skp-beliefs-001' })).toBeNull();
+  });
 });
 
 describe('planned moves show their detail (t/469 amendment)', () => {
