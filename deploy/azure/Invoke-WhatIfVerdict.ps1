@@ -171,7 +171,7 @@ function Test-KeyVaultBaselineArtifact {
     #    (what-if cannot resolve it), or equals its 'before'. A principalId that changes to a different concrete id is a
     #    principal swap, and a reference to any other app (staging's) is not the artifact either.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)]$Entry, [string]$ProdVaultName = 'kv-ait-kvwl3nywge4iw')
+    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)]$Entry, [string]$ProdVaultName = 'kv-ait-kvwl3nywge4iw', [string]$ResourceGroup = 'ai-triad')
     if ($Entry.Change -ne 'Modify') { return $false }
     $idPattern = '^Microsoft\.KeyVault/vaults/' + [regex]::Escape($ProdVaultName) + '/providers/Microsoft\.Authorization/roleAssignments/[0-9a-f-]{36}$'
     if ($Id -notmatch $idPattern) { return $false }
@@ -181,7 +181,9 @@ function Test-KeyVaultBaselineArtifact {
     $typeLeaf = @($raw | Where-Object { $_.Path -eq 'properties.principalType' -and $_.Kind -eq 'NoEffect' })
     if ($pidLeaf.Count -ne 1 -or $typeLeaf.Count -ne 1) { return $false }
     $after = $pidLeaf[0].After; $before = $pidLeaf[0].Before
-    $unresolvedRef = '^\[reference\(.*/containerApps/taxonomy-editor'', .*\)\.identity\.principalId\]$'
+    # Anchored (t/974, SO): the reference must name THIS subscription-shaped path, the prod resource group and exactly the app
+    # 'taxonomy-editor' (the closing quote ends the name, so 'taxonomy-editor-staging' fails), not a same-named app elsewhere.
+    $unresolvedRef = '^\[reference\(''/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/' + [regex]::Escape($ResourceGroup) + '/providers/Microsoft\.App/containerApps/taxonomy-editor'', [^()]*\)\.identity\.principalId\]$'
     if ($after -is [string] -and $after -cmatch $unresolvedRef) { return $true }
     return ($after -is [string] -and $before -is [string] -and $after -ceq $before)
 }
@@ -192,14 +194,14 @@ function Get-CandidateKeyVaultAndDeletes {
     # the verdict would say PASS. The only exemption is Test-KeyVaultBaselineArtifact; it is reported in `baseline`
     # so a human can see it, and is not counted as a change.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][hashtable]$CandidateMap)
+    param([Parameter(Mandatory)][hashtable]$CandidateMap, [string]$ResourceGroup = 'ai-triad')
     $kv = @(); $baseline = @(); $deletes = @()
     foreach ($id in ($CandidateMap.Keys | Sort-Object)) {
         $e = $CandidateMap[$id]
         $paths = @($e.Leaves.Values | Sort-Object -Unique)
         if ($e.Change -eq 'Delete') { $deletes += $id }
         if ($id -match 'Microsoft\.KeyVault/') {
-            if (Test-KeyVaultBaselineArtifact -Id $id -Entry $e) { $baseline += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
+            if (Test-KeyVaultBaselineArtifact -Id $id -Entry $e -ResourceGroup $ResourceGroup) { $baseline += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
             else { $kv += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
         }
     }
@@ -225,7 +227,7 @@ function New-WhatIfVerdict {
         $hit = $Intended | Where-Object { $d.Resource -like $_.Resource -and (-not $_.ContainsKey('Change') -or $d.Change -eq $_.Change) } | Select-Object -First 1
         $changed += [ordered]@{ resource = $d.Resource; change = $d.Change; paths = @($d.Paths); intended = [bool]$hit; ticket = if ($hit) { [string]$hit.Ticket } else { $null } }
     }
-    $fromCandidate = Get-CandidateKeyVaultAndDeletes -CandidateMap $candMap
+    $fromCandidate = Get-CandidateKeyVaultAndDeletes -CandidateMap $candMap -ResourceGroup $ResourceGroup
     $kv = @($fromCandidate.KeyVault)
     # a vault change the diff found but the candidate-only pass did not (it appears only in the control) is still a vault change
     foreach ($c in @($changed | Where-Object { $_.resource -match 'Microsoft\.KeyVault/' })) {
