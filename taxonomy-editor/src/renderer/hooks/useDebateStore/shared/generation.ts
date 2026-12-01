@@ -11,6 +11,7 @@ import { entrySummarizationPrompt } from '../../../prompts/debate';
 import { findNodeMetaInStore } from './taxonomyContext';
 import { _abortController, isCancellationError } from './guards';
 import { ActionableError } from '@lib/debate/errors';
+import { withShort429Retry } from './rateLimitRetry';
 // getDocTitles lives in a store-free module to avoid a load-order cycle (t/1779);
 // re-exported here so existing importers (debate*Slice) stay unchanged.
 export { getDocTitles } from './docTitles';
@@ -67,7 +68,12 @@ export async function generateTextWithProgress(
     // Thread the live debate abort signal (t/2508) so cancelAndResetAbort() physically
     // kills the in-flight request instead of merely gating late results. Read inline:
     // the currently-active controller is the one owning this call at await time.
-    const result = await api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity });
+    // t/916: a short 429 from our server's per-minute limiter is waited out and retried (max 2), with the
+    // activity line saying so; each attempt reads the live abort signal, as before.
+    const result = await withShort429Retry(() => {
+      set({ debateActivity: activity });
+      return api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity });
+    }, { label: activity, onRetrying: (message) => set({ debateActivity: message }), signal: _abortController?.signal });
     return result;
   } catch (err) {
     if (isCancellationError(err)) {
@@ -242,7 +248,11 @@ export function makeStageGenerate(
     });
     try {
       // Thread the live debate abort signal (t/2508) — see generateTextWithProgress.
-      const result = await api.generateText(prompt, callModel || model, options.timeoutMs, options.temperature, { signal: _abortController?.signal, purpose: label, maxTokens: options.maxTokens });
+      // t/916: short 429s are waited out and retried (max 2) with a visible retrying state; see rateLimitRetry.ts.
+      const result = await withShort429Retry(() => {
+        set({ debateActivity: label });
+        return api.generateText(prompt, callModel || model, options.timeoutMs, options.temperature, { signal: _abortController?.signal, purpose: label, maxTokens: options.maxTokens });
+      }, { label, onRetrying: (message) => set({ debateActivity: message }), signal: _abortController?.signal });
       // t/3525: the live app's stage pipeline (this function) never routes through
       // lib/debate/aiAdapter.ts's equivalent check — mirror it here so a truncated/blocked
       // response fails loudly instead of reaching parseAIJson as corrupt partial JSON.
