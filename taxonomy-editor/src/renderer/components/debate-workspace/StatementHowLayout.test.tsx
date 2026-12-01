@@ -221,11 +221,12 @@ describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
     expect(visible.textContent).toBe(pairLabel(atk));
     const coloured = container.querySelectorAll('.pov-name');
     expect(coloured).toHaveLength(1);
-    expect(coloured[0].className).toBe('pov-name pov-saf');
+    expect(coloured[0].className).toBe('pov-name sh-pair-id pov-saf'); // sh-pair-id is white-space: nowrap, so the id never breaks at its hyphen
     expect(coloured[0].textContent).toBe('SAF-AN-42');
     expect(container.querySelector('.sh-sr-only')?.textContent).toBe('Attacked by Safetyist, SAF-AN-42');
     const plain = render(<div><PairLabel item={{ id: 'AN-42', text: '', kind: 'supports' }} /></div>).container;
     expect(plain.querySelector('.pov-name')).toBeNull();
+    expect(plain.querySelector('.sh-pair-id')?.textContent).toBe('AN-42');
     expect(plain.querySelector('[aria-hidden="true"]')?.textContent).toBe('SUPPORTED BY AN-42');
   });
 });
