@@ -26,7 +26,7 @@
 import { log } from './logger.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { GitHubAPIBackend } from './storage/githubAPIBackend.js';
-import { sessionBranchNameFor } from './storage/sessionBranchManager.js';
+import { resolveBackgroundBranchName } from './storage/sessionBranchManager.js';
 
 export const OVERLAY_FLUSH_DEADLINE_MS = 40_000;
 export const FORCE_EXIT_TIMEOUT_MS = 45_000;
@@ -62,7 +62,11 @@ async function sweepOnce(
     try {
       // C3a (t/4277): an explicit branchName is required outside request scope — the SIGTERM
       // handler has no AsyncLocalStorage context for getEffectiveRef() to resolve.
-      await backend.commitOverlay(userId, undefined, { branchName: sessionBranchNameFor(userId) });
+      // t/911: the name is READ (the branch this process tracks, or the one a request stored), never computed here; a user
+      // with none is skipped as failed, their entries stay staged for their next request.
+      const branchName = await resolveBackgroundBranchName(userId);
+      if (branchName === null) { failedUserIds.add(userId); return; }
+      await backend.commitOverlay(userId, undefined, { branchName });
       committedUserIds.add(userId);
     } catch {
       failedUserIds.add(userId);

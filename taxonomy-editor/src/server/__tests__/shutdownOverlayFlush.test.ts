@@ -20,11 +20,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { GitHubAPIBackend } from '../storage/githubAPIBackend.js';
 
 const { warnMock, recordMock, infoMock } = vi.hoisted(() => ({ warnMock: vi.fn(), recordMock: vi.fn(), infoMock: vi.fn() }));
-vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), error: warnMock, info: infoMock } } }));
+const { storageWarnMock } = vi.hoisted(() => ({ storageWarnMock: vi.fn() }));
+vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), error: warnMock, info: infoMock }, storage: { warn: storageWarnMock, info: vi.fn(), error: vi.fn() } } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 vi.mock('../config.js', () => ({ getMaxReplicas: () => 1 }));
 
 import { flushOverlaysWithDeadline, OVERLAY_FLUSH_DEADLINE_MS } from '../shutdownOverlayFlush.js';
+import { sessionBranchNameFor, _seedSessionBranchNameForTest, _resetSessionBranchNamesForTest } from '../storage/sessionBranchManager.js';
+
+/** t/911: the flush READS a branch name a request stored (it never computes one). Seed one, as the request that created
+ *  the user's branch would have. */
+const seedStoredBranch = (userId: string): void => _seedSessionBranchNameForTest(userId, sessionBranchNameFor(userId));
 
 type OverlaySummaryEntry = { userId: string; entryCount: number; paths: string[] };
 
@@ -38,6 +44,7 @@ function fakeBackend(opts: {
   commitOverlayImpl?: (userId: string) => Promise<void>;
 }) {
   const overlays = new Map(Object.entries(opts.overlays));
+  for (const userId of overlays.keys()) seedStoredBranch(userId);
   const commitOverlay = vi.fn(async (userId: string) => {
     if (opts.commitOverlayImpl) await opts.commitOverlayImpl(userId); // may throw
     overlays.delete(userId);
@@ -47,11 +54,11 @@ function fakeBackend(opts: {
     [...overlays.entries()].map(([userId, entryCount]) => ({ userId, entryCount, paths: [`${userId}/path.json`] })));
   return {
     commitOverlay, getUncommittedOverlaySummary,
-    writeOverlay: (userId: string, entryCount = 1) => overlays.set(userId, entryCount),
+    writeOverlay: (userId: string, entryCount = 1) => { seedStoredBranch(userId); overlays.set(userId, entryCount); },
   } as unknown as GitHubAPIBackend & { writeOverlay: (userId: string, entryCount?: number) => void };
 }
 
-beforeEach(() => { warnMock.mockReset(); recordMock.mockReset(); infoMock.mockReset(); });
+beforeEach(() => { warnMock.mockReset(); recordMock.mockReset(); infoMock.mockReset(); storageWarnMock.mockReset(); _resetSessionBranchNamesForTest(); });
 
 describe('flushOverlaysWithDeadline (t/4276 C4)', () => {
   it('no-ops when backend is null (filesystem/Electron mode)', async () => {
@@ -65,6 +72,27 @@ describe('flushOverlaysWithDeadline (t/4276 C4)', () => {
     await flushOverlaysWithDeadline(backend, Promise.resolve());
     expect(backend.commitOverlay).not.toHaveBeenCalled();
     expect(warnMock).not.toHaveBeenCalled();
+  });
+
+  // t/911: the flush READS the branch name a request stored; it never computes one. A user with no stored name (and no
+  // legacy branch) is skipped as failed: their entries stay staged for their next request, and the others still commit.
+  it('t/911: a user with no stored branch name is skipped, never given a computed branch; the others still commit', async () => {
+    const backend = fakeBackend({ overlays: { alice: 1, bob: 1 } });
+    _resetSessionBranchNamesForTest();
+    seedStoredBranch('alice'); // bob's request never stored a name
+    await flushOverlaysWithDeadline(backend, Promise.resolve());
+    expect(backend.commitOverlay).toHaveBeenCalledTimes(1);
+    expect(backend.commitOverlay).toHaveBeenCalledWith('alice', undefined, { branchName: sessionBranchNameFor('alice') });
+    expect(backend.commitOverlay).not.toHaveBeenCalledWith('bob', expect.anything(), expect.anything());
+    expect(storageWarnMock).toHaveBeenCalled(); // the resolver said why
+    expect(JSON.stringify(warnMock.mock.calls)).toContain('bob'); // and the flush still names who is left dirty
+  });
+
+  it('t/911: the branch committed to is the STORED name, not the principal-derived one', async () => {
+    const backend = fakeBackend({ overlays: { alice: 1 } });
+    _seedSessionBranchNameForTest('alice', 'api-session/9f2c4e1ab7d3c8f05e6a');
+    await flushOverlaysWithDeadline(backend, Promise.resolve());
+    expect(backend.commitOverlay).toHaveBeenCalledWith('alice', undefined, { branchName: 'api-session/9f2c4e1ab7d3c8f05e6a' });
   });
 
   it('commits every dirty user and does not WARN once the sweep empties all overlays', async () => {
@@ -157,13 +185,15 @@ describe('flushOverlaysWithDeadline (t/4276 C4)', () => {
     });
 
     const done = flushOverlaysWithDeadline(backend, Promise.resolve());
-    // Let the first lane batch start (microtask flush), then release in pairs to let more in.
-    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    // Let the first lane batch start, then release in batches to let more in. t/911: each lane now awaits the stored
+    // branch name before it commits, so wait a full macrotask (drains every pending microtask) instead of counting ticks.
+    const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+    await settle();
     expect(peak).toBeLessThanOrEqual(4);
     while (releases.length > 0) {
       const batch = releases.splice(0, releases.length);
       batch.forEach((r) => r());
-      await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      await settle();
     }
     await done;
     expect(peak).toBeLessThanOrEqual(4);

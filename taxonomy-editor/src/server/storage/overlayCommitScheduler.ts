@@ -19,7 +19,7 @@ import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import type { StorageBackend } from './storageBackend.js';
-import { sessionBranchNameFor } from './sessionBranchManager.js';
+import { resolveBackgroundBranchName } from './sessionBranchManager.js';
 import { getBackend } from './fileIO.js';
 
 /** What `commitOverlay` returns today: the commit, or null when there was nothing to commit. */
@@ -186,7 +186,10 @@ async function commitEachDrainUser(backend: OverlayCommittable, userIds: string[
   let committed = 0, busy = 0, failed = 0;
   for (const userId of userIds) {
     try {
-      const result = await backend.commitOverlay(userId, undefined, { branchName: sessionBranchNameFor(userId) });
+      // t/911: the stored branch name, never a computed one; none means leave the entries for the next request.
+      const branchName = await resolveBackgroundBranchName(userId);
+      if (!branchName) { failed++; continue; }
+      const result = await backend.commitOverlay(userId, undefined, { branchName });
       if (result && !(result.conflictedPaths?.length)) committed++;
     } catch (err) {
       log.storage.warn({ userId, busy: isCommitBusy(err), err: String(err) }, 'drain: a user\'s commit did not complete; next round retries (t/552)');
@@ -306,7 +309,11 @@ async function runScheduledOverlayCommit(userId: string, attempt = 0): Promise<v
     // setTimeout, outside any request's AsyncLocalStorage scope, so
     // GitHubAPIBackend.getEffectiveRef() would otherwise fall back to
     // baseBranch and commitOverlayImpl would throw on every scheduled commit.
-    const result = await backend.commitOverlay(userId, undefined, { branchName: sessionBranchNameFor(userId) });
+    // t/911: the stored branch name, never a computed one. None (no stored name, no legacy branch): the entries stay
+    // staged and the next request resolves the branch; a background commit never creates one.
+    const branchName = await resolveBackgroundBranchName(userId);
+    if (!branchName) return;
+    const result = await backend.commitOverlay(userId, undefined, { branchName });
     consecutiveBusyRounds.delete(userId);
     if (stopOnConflict(userId, result)) return;
     setStatus(userId, { state: 'committed', at: Date.now() });
