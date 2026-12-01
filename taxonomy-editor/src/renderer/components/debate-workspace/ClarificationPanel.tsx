@@ -4,6 +4,9 @@
 import { useState, useRef, useEffect, useMemo, useCallback, type RefObject } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/968
+import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit'; // t/968
+import { AnonStartRefusal } from '../debate/NewDebateAnon'; // t/968
+import { getGlobalRecorder } from '@lib/flight-recorder/index'; // t/968
 import { useShallow } from 'zustand/react/shallow';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, DocumentINode } from '../../types/debate';
@@ -450,8 +453,7 @@ function DebateSetupFooter() {
     }
   };
 
-  const handleExploreFirst = async () => {
-    if (!activeDebate || anonDebatesOff) return; // t/968: anonymous debates are OFF: no second debate (no empty shell)
+  const exploreFirst = async (activeDebate: ActiveDebate) => {
     const model = explorationModel || cheapModels[0]?.value || '';
     const store = useDebateStore.getState();
     const topic = activeDebate.topic.final || activeDebate.topic.original;
@@ -480,6 +482,24 @@ function DebateSetupFooter() {
     await store.saveDebate('explore-first-setup');
     await beginDebate();
     await runOpeningStatements('ClarificationPanel.exploreFirst');
+  };
+
+  // t/968 (Design p/25#383): with anonymous debates OFF, pressing Explore first says so (the t/961 line, with the sign-in
+  // links) and makes no second debate; a server 403 anon_debates_disabled maps to the same line.
+  const [exploreRefusal, setExploreRefusal] = useState<AnonRefusal | null>(null);
+
+  const handleExploreFirst = async () => {
+    if (!activeDebate) return;
+    setExploreRefusal(null);
+    if (anonDebatesOff) { setExploreRefusal({ kind: 'debates_disabled' }); return; }
+    try {
+      await exploreFirst(activeDebate);
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'clarification-panel', level: 'error', message: 'Explore first failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      const refusal = anonRefusalOf(err);
+      if (!refusal) throw err;
+      setExploreRefusal(refusal);
+    }
   };
 
   const [showOptions, setShowOptions] = useState(false);
@@ -623,6 +643,7 @@ function DebateSetupFooter() {
               Evaluating topic quality…
             </span>
           )}
+          {exploreRefusal && <AnonStartRefusal refusal={exploreRefusal} />}
         </div>
         <SetupActionButtons
           collapsedCount={collapsedCount}
