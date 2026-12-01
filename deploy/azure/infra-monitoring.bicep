@@ -793,8 +793,10 @@ resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
 // Source: the `sensitive_route` line sensitiveRouteLog.ts writes when a request on /api/admin,
 // /api/flight-recorder, /api/analytics or /api/calibration ends (route PATTERN, method, caller_class, status).
 // Fires on any prod request from an anonymous caller that got a 2xx, except the routes anonymous callers are meant to reach
-// (SO, p/252#147): POST analytics/event, admin/errors, admin/feedback, admin/telemetry, flight-recorder/dump (upload), and the
-// per-visitor GET of download-merged/:dumpId (a user's own dump). Prod only: staging is a test target.
+// (SO, p/252#147): POST analytics/event, admin/errors, admin/telemetry, flight-recorder/dump (upload), and the
+// per-visitor GET of download-merged/:dumpId (a user's own dump). POST admin/feedback is NOT excepted: it is not in
+// ANON_SAFE_POST_PATHS (accessControl.ts), so an anonymous 2xx there would be a mistaken opening (SO and Security on #5801).
+// Prod only: staging is a test target.
 // MATCH-TOKENS ARE A CONTRACT: the field names event/route/method/caller_class/status and the value `sensitive_route` come from
 // sensitiveRouteLog.ts; the exceptions mirror ANON_SAFE_POST_PATHS in accessControl.ts and the download-merged entry in
 // anonGetAllowlist.ts. Change either side -> change the other, or the alert goes silent or noisy.
@@ -822,7 +824,7 @@ resource anonSensitiveRoute 'Microsoft.Insights/scheduledQueryRules@2023-03-15-p
             | where tostring(j.caller_class) == "anonymous"
             | where toint(j.status) between (200 .. 299)
             | extend route = tostring(j.route), method = tostring(j.method)
-            | where not (method == "POST" and route in ("/api/analytics/event", "/api/admin/errors", "/api/admin/feedback", "/api/admin/telemetry", "/api/flight-recorder/dump"))
+            | where not (method == "POST" and route in ("/api/analytics/event", "/api/admin/errors", "/api/admin/telemetry", "/api/flight-recorder/dump"))
             | where not (method == "GET" and route == "/api/flight-recorder/download-merged/:dumpId")
           '''
           timeAggregation: 'Count'
