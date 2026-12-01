@@ -39,10 +39,10 @@ const reg = (m: string) => (p: string, fn: Handler) => { handlers[`${m} ${p}`] =
 registerAiRoutes({ get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never, {} as never);
 const generate = handlers['POST /api/ai/generate'];
 
-async function post(body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> | undefined }> {
-  const out: { status: number; body?: Record<string, unknown> } = { status: 200 };
+async function post(body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> | undefined; headers: Record<string, string> }> {
+  const out: { status: number; body?: Record<string, unknown>; headers: Record<string, string> } = { status: 200, headers: {} };
   const res = {
-    writableEnded: false, headersSent: false, setHeader: vi.fn(), on: vi.fn(), write: vi.fn(() => true),
+    writableEnded: false, headersSent: false, setHeader: (k: string, v: string) => { out.headers[k] = v; }, on: vi.fn(), write: vi.fn(() => true),
     writeHead: (s: number) => { out.status = s; },
     end: (b?: string) => { out.body = b ? JSON.parse(b) : undefined; },
   } as unknown as ServerResponse;
@@ -67,6 +67,20 @@ describe('t/915: POST /api/ai/generate picks the per-minute limit by whose key t
 
   it("a key sent with the request: the limiter is asked for 120", async () => {
     expect((await post({ apiKey: 'AIza-client' })).body).toMatchObject({ limit: 120 });
+  });
+
+  // t/972 (TL p/16#602): the client paces from its first call, so the limit it is held to rides on the response.
+  it('the response announces the limit the handler chose, in X-AI-Rpm-Limit', async () => {
+    const first = await post({});
+    expect(first.headers['X-AI-Rpm-Limit']).toBe('30');
+    expect(first.headers['X-AI-Rpm-Replicas']).toBe('1');
+    h.stored = ['AIza-stored'];
+    expect((await post({})).headers['X-AI-Rpm-Limit']).toBe('120');
+  });
+
+  it('an admin gets no limit header (exempt from the limiter)', async () => {
+    h.admin = true;
+    expect((await post({})).headers['X-AI-Rpm-Limit']).toBeUndefined();
   });
 
   it('an admin is never asked for a limit at all (the per-minute check is skipped)', async () => {

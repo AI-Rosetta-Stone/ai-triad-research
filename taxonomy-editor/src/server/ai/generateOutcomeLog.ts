@@ -9,6 +9,7 @@
 
 import { log } from '../logger.js';
 import { is429Error } from './providerErrors.js';
+import { currentKeySource } from './keySourceTrace.js';
 
 export type QuotaCause = 'rpm' | 'tpm' | 'rpd' | 'unclassified';
 
@@ -34,7 +35,7 @@ export interface GenerateOutcome {
 }
 
 export function logGenerateOutcome(o: GenerateOutcome): void {
-  const base = { component: 'api', subsystem: 'ai-generate', model: o.model, backend: o.backend, retryCount: o.retryCount };
+  const base = { component: 'api', subsystem: 'ai-generate', model: o.model, backend: o.backend, retryCount: o.retryCount, keySource: currentKeySource() ?? null }; // t/914: client|stored|pool|platform, from the request's key choice
   if (o.err === undefined) {
     log.api.info({
       ...base, outcome: 'ok',
