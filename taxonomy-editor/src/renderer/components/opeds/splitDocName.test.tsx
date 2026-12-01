@@ -21,6 +21,12 @@ describe('splitDocName', () => {
     expect(splitDocName('a.pdf')).toEqual({ head: 'a.pdf', tail: '' });
     expect(splitDocName('notes')).toEqual({ head: 'notes', tail: '' });
   });
+  it('the extension boundary: up to 8 characters including the dot is an extension, 9 is not', () => {
+    const ext8 = splitDocName('quarterly-report.' + 'x'.repeat(7)); // '.xxxxxxx' is 8
+    expect(ext8.tail.endsWith('.xxxxxxx')).toBe(true);
+    const ext9 = splitDocName('quarterly-report.' + 'x'.repeat(8)); // 9: no extension, the tail is just the last 4
+    expect(ext9.tail).toBe('xxxx');
+  });
   it('an overlong extension is not treated as one', () => {
     const n = 'weird.' + 'e'.repeat(20);
     expect(splitDocName(n).tail).not.toContain('weird.');

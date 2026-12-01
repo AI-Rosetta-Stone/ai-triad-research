@@ -312,6 +312,16 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
     expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('a failed flags fetch (loaded, no flags) is unknown, not OFF: Start stays live and no off-line shows', () => {
+    h.anonymous = true;
+    useFeatureFlagStore.setState({ flags: {}, loaded: true });
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'More options' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('a signed-in user is not affected by the flag', () => {
     h.anonymous = false;
     useFeatureFlagStore.setState({ flags: { 'anon-debates': false }, loaded: true });

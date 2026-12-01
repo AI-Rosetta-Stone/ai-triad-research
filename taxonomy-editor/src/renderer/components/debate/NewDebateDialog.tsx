@@ -28,7 +28,7 @@ import { buildDebateOptions } from './newDebateOptions';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, ANON_PRESET_LOCKED_TIME } from './NewDebateAnon';
 import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
-import { useFeatureFlagStore, useFlag } from '../../hooks/useFeatureFlags'; // t/961
+import { useFeatureFlagStore } from '../../hooks/useFeatureFlags'; // t/961
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
 import { debateGenerateText } from '../../hooks/useDebateStore/shared/rateLimitRetry'; // t/916: short-429 retry
 
@@ -1017,8 +1017,9 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
   const isAnonymous = auth?.anonymous === true;
   // t/961: the `anon-debates` flag, which the client already loads at boot (/api/flags). Unknown until loaded: never block on a guess.
   const flagsLoaded = useFeatureFlagStore(s => s.loaded);
-  const anonDebatesFlag = useFlag('anon-debates');
-  const anonDebatesOff = isAnonymous && flagsLoaded && !anonDebatesFlag;
+  // Strictly `false`: a failed /api/flags fetch sets loaded with no flags, which is unknown, not OFF (Quality t/961).
+  const anonDebatesFlag = useFeatureFlagStore(s => s.flags['anon-debates']);
+  const anonDebatesOff = isAnonymous && flagsLoaded && anonDebatesFlag === false;
   const userProfile = useUserProfile();
   const { modalProps: geminiModalProps, checkAndShow: checkGeminiOnboarding } = useGeminiOnboarding();
 
