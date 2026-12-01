@@ -68,9 +68,13 @@
 }
 
 .ppv-badge-pov {
-  color: #fff;
-  background: var(--ppv-accent);
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
 }
+/* t/198: camp chip (camp text on its tint, as Design ruled for .rp-tag-chip, t/198#8), not white on solid */
+.ppv-pov-acc .ppv-badge-pov { color: var(--color-acc); background: var(--color-acc-bg); }
+.ppv-pov-saf .ppv-badge-pov { color: var(--color-saf); background: var(--color-saf-bg); }
+.ppv-pov-skp .ppv-badge-pov { color: var(--color-skp); background: var(--color-skp-bg); }
 
 .ppv-badge-category {
   color: var(--text-secondary);
