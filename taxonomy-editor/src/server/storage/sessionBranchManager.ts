@@ -39,6 +39,9 @@ import { log } from '../logger.js';
  */
 const rawPrefix = process.env.SESSION_BRANCH_PREFIX ?? 'api-session/';
 export const BRANCH_PREFIX = rawPrefix.endsWith('/') ? rawPrefix : `${rawPrefix}/`;
+
+/** t/910: the PR title when the caller gives none. Fixed text: PR titles are public in the data repo, so no principal in it. */
+export const DEFAULT_PR_TITLE = 'Taxonomy edits from the web editor';
 const MAX_BRANCH_NAME_LENGTH = 100;
 // t/929: token-freshness threshold + lock timeouts are runtime-configurable via
 // getConfig().sessions.* (BRANCH_PREFIX / MAX_BRANCH_NAME_LENGTH stay constant —
@@ -408,7 +411,8 @@ export class SessionBranchManager {
       });
     }
 
-    const prTitle = title ?? `Taxonomy edits by ${userId}`;
+    // t/910: a fixed title, never the principal (an email for Google or Entra sign-ins): PR titles are public in the data repo.
+    const prTitle = title ?? DEFAULT_PR_TITLE;
     const prBody = body ?? `Session branch: \`${state.branchName}\`\n\nAutomated PR from the Taxonomy Editor.`;
 
     const pr = await this.backend.createOrUpdatePR(state.branchName, prTitle, prBody);
