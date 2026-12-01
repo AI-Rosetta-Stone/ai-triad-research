@@ -951,7 +951,7 @@ function projectToCommunityAllowlist(
 
 /** t/940 (Security t/940#8): blobs stored before the t/196 allowlist reached prod hold owner-only fields (diagnostics,
  *  model ids, source_url). A read serves only allowlisted keys; the stored file is unchanged (cleanup is PI-gated). */
-function projectStoredForRead(type: CommunityType, stored: Record<string, unknown>): Record<string, unknown> {
+export function projectStoredForRead(type: CommunityType, stored: Record<string, unknown>): Record<string, unknown> {
   const t = ({ chats: 'chat', debates: 'debate', opeds: 'oped' } as const)[type as 'chats' | 'debates' | 'opeds'];
   if (!t) return stored;
   const extra = Object.keys(stored).filter(k => k !== 'community_metadata' && !COMMUNITY_PROJECTION_ALLOWLIST[t].has(k)).length;
