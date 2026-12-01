@@ -170,7 +170,7 @@ export async function verifyCleanup(store: CleanupStore, record: CleanupRecord):
   return out;
 }
 
-export interface PruneCounts { targets: number; versionsBefore: number; nonCurrentBefore: number; deleted: number; nonCurrentAfter: number; applied: boolean }
+export interface PruneCounts { targets: number; versionsBefore: number; nonCurrentBefore: number; deleted: number; nonCurrentAfter: number; skippedBadListing: number; applied: boolean }
 
 export async function pruneVersions(store: CleanupStore, record: CleanupRecord, opts: { go: string; apply: boolean }): Promise<PruneCounts> {
   requireGo(record, opts.go, 'communityCleanup.pruneVersions');
@@ -183,15 +183,33 @@ export async function pruneVersions(store: CleanupStore, record: CleanupRecord, 
       nextSteps: ['Run verify and fix the mismatching blobs first', 'Old versions are deleted only after a clean read-back'],
     });
   }
-  const out: PruneCounts = { targets: record.targets.length, versionsBefore: 0, nonCurrentBefore: 0, deleted: 0, nonCurrentAfter: 0, applied: opts.apply };
+  const out: PruneCounts = { targets: record.targets.length, versionsBefore: 0, nonCurrentBefore: 0, deleted: 0, nonCurrentAfter: 0, skippedBadListing: 0, applied: opts.apply };
   for (const t of record.targets) {
     const versions = await store.listVersions(t.blob);
-    const old = versions.filter(x => !x.isCurrent);
+    const current = versions.filter(x => x.isCurrent);
+    // SO and TL, t/940: delete only when the listing shows exactly one current version, and never that one.
+    // Anything else is skipped with a WARN and counted, so the run is visibly incomplete, never destructive.
+    if (current.length !== 1) {
+      log.server.warn('communityCleanup.prune: a version listing does not have exactly one current version (that blob was skipped; nothing deleted for it)');
+      out.skippedBadListing++;
+      continue;
+    }
+    const currentId = current[0].versionId;
+    const old = versions.filter(x => !x.isCurrent && x.versionId !== currentId);
     out.versionsBefore += versions.length;
     out.nonCurrentBefore += old.length;
     if (!opts.apply) continue;
     for (const o of old) { await store.deleteVersion(t.blob, o.versionId); out.deleted++; }
-    out.nonCurrentAfter += (await store.listVersions(t.blob)).filter(x => !x.isCurrent).length;
+    const after = await store.listVersions(t.blob);
+    out.nonCurrentAfter += after.filter(x => !x.isCurrent).length;
+    if (after.filter(x => x.isCurrent).length !== 1 || after.find(x => x.isCurrent)?.versionId !== currentId) {
+      throw new ActionableError({
+        goal: 'Delete the old versions of the cleaned community blobs',
+        problem: 'The current version changed or went missing during the prune',
+        location: 'communityCleanup.pruneVersions',
+        nextSteps: ['Stop and report: do not continue the prune', 'Read the blob back and compare it with the record'],
+      });
+    }
   }
   if (!opts.apply) out.nonCurrentAfter = out.nonCurrentBefore;
   return out;

@@ -8,6 +8,7 @@ vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` })
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
 import crypto from 'crypto';
+import { log } from '../logger.js';
 import { planCleanup, applyCleanup, verifyCleanup, pruneVersions, cleanedBytes, type CleanupStore } from '../community/communityCleanup.js';
 
 interface Blob { text: string; etag: number; versions: { id: string; text: string }[] }
@@ -141,5 +142,45 @@ describe('applyCleanup / verifyCleanup / pruneVersions (t/940 item 20)', () => {
     expect(res).toMatchObject({ targets: 3, nonCurrentBefore: 6, deleted: 6, applied: true });
     expect(deletedVersions.every(d => r.targets.some(t => d.startsWith(`${t.blob}@`)))).toBe(true);
     expect(deletedVersions.some(d => d.includes('debate-c'))).toBe(false); // the clean, untouched item keeps its history
+  });
+
+  it('prune skips (WARN, counted) a blob whose listing has no current version or two, and deletes nothing for it (SO guard)', async () => {
+    const r = await planCleanup(store);
+    await applyCleanup(store, r, { go: r.sha256, apply: true });
+    const real = store.listVersions;
+    const bad = r.targets[1].blob;
+    for (const current of [[], [true, true]] as boolean[][]) {
+      deletedVersions.length = 0;
+      vi.mocked(log.server.warn).mockClear();
+      store.listVersions = async (p) => p === bad
+        ? [{ versionId: 'x0', isCurrent: false }, ...current.map((c, i) => ({ versionId: `c${i}`, isCurrent: c }))]
+        : real(p);
+      const dry = await pruneVersions(store, r, { go: r.sha256, apply: false });
+      expect(dry).toMatchObject({ skippedBadListing: 1, nonCurrentBefore: 4, deleted: 0 });
+      const res = await pruneVersions(store, r, { go: r.sha256, apply: true });
+      expect(res).toMatchObject({ skippedBadListing: 1, deleted: 4 });
+      expect(deletedVersions.some(d => d.startsWith(`${bad}@`))).toBe(false);
+      expect(vi.mocked(log.server.warn).mock.calls.some(c => String(c[0]).includes('exactly one current'))).toBe(true);
+      // restore the other targets' old versions for the next round
+      for (const t of r.targets.filter(x => x.blob !== bad)) blobs.get(t.blob)!.versions.push({ id: 'v0', text: 'older' }, { id: 'v1', text: 'older' });
+    }
+    store.listVersions = real;
+  });
+
+  it('prune never deletes the current version id, and stops if the current version changes during the prune', async () => {
+    const r = await planCleanup(store);
+    await applyCleanup(store, r, { go: r.sha256, apply: true });
+    const real = store.listVersions;
+    let calls = 0;
+    const first = r.targets[0].blob;
+    store.listVersions = async (p) => {
+      const v = await real(p);
+      if (p !== first) return v;
+      calls++;
+      return calls === 1 ? v : v.map(x => ({ ...x, versionId: x.isCurrent ? 'swapped' : x.versionId })); // the listing after deletes shows a different current id
+    };
+    await expect(pruneVersions(store, r, { go: r.sha256, apply: true })).rejects.toThrow();
+    expect(deletedVersions.some(d => d.endsWith('@cur'))).toBe(false);
+    store.listVersions = real;
   });
 });
