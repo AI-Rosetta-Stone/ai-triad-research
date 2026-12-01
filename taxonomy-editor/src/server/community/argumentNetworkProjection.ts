@@ -112,7 +112,7 @@ const COMMUNITY_SYNTHESIS_KEYS: ReadonlySet<string> = new Set([
 ]);
 /** Keys that are never published at any depth inside the synthesis, whatever the model wrote. */
 const SYNTHESIS_DEEP_DENY: ReadonlySet<string> = new Set([
-  'prompt', 'raw_prompt', 'raw_response', 'model', 'diagnostics', 'source_content', 'source_ref', 'prompt_config', 'moderator_trace',
+  'prompt', 'raw_prompt', 'raw_response', 'model', 'diagnostics', 'source_content', 'source_ref', 'prompt_config', 'moderator_trace', '__proto__', // __proto__ would set the copy's prototype instead of creating a key (SO p/252#134)
 ]);
 const SYNTHESIS_MAX_DEPTH = 8;
 export const SYNTHESIS_MAX_BYTES = 256 * 1024;

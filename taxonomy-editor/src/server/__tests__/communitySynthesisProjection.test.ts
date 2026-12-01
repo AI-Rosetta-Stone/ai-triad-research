@@ -102,6 +102,15 @@ describe('metadata.synthesis community projection (t/940)', () => {
     expect(text).not.toContain('DEEP_LEAF');
   });
 
+  it('a nested __proto__ key is dropped and does not change the copy prototype (SO p/252#134)', () => {
+    const out = projectSynthesis({ cruxes: [JSON.parse('{"__proto__":{"polluted":"YES"},"question":"q"}')] })!;
+    const item = (out.cruxes as Record<string, unknown>[])[0];
+    expect(Object.getPrototypeOf(item)).toBe(Object.prototype);
+    expect(Object.prototype.hasOwnProperty.call(item, '__proto__')).toBe(false);
+    expect((item as { polluted?: string }).polluted).toBeUndefined();
+    expect(item.question).toBe('q');
+  });
+
   it('an object over the size cap is omitted whole', () => {
     expect(projectSynthesis({ cruxes: [{ question: 'x'.repeat(SYNTHESIS_MAX_BYTES + 10) }] })).toBeUndefined();
     expect(projectSynthesis({ cruxes: [{ question: 'x'.repeat(1000) }] })).toBeDefined();
