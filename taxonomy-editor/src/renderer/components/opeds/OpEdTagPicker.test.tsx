@@ -55,6 +55,15 @@ describe('OpEdTagPicker (t/3992)', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
+  it('the hint says "this voice" for a single voice (no others exist) and keeps the camp wording for several (Design t/961#4)', () => {
+    const { unmount } = render(<OpEdTagPicker voices={['skeptic']} registry={REGISTRY} choice={undefined} onChange={vi.fn()} nodesFor={() => tagged(6)} />);
+    expect(screen.getByText('Applies to this voice.')).toBeTruthy();
+    expect(screen.queryByText(/the others write/)).toBeNull();
+    unmount();
+    picker(ALL);
+    expect(screen.getByText('Applies to one voice; the others write for their whole camp.')).toBeTruthy();
+  });
+
   it('offers only taggable selected voices, defaulting to the whole camp', () => {
     picker(ALL);
     const select = screen.getByLabelText('POV wing (optional)') as HTMLSelectElement;
