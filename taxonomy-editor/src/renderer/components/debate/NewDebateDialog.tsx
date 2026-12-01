@@ -1299,7 +1299,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
                   aria-label="More options"
                   aria-expanded={showOverflow}
                   onClick={() => setShowOverflow(v => !v)}
-                  disabled={creating}
+                  disabled={creating || anonDebatesOff}
                 >
                   ▾
                 </button>

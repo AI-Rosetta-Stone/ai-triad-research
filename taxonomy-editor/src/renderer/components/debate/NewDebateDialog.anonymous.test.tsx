@@ -275,6 +275,22 @@ describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
     expect(startBtn.disabled).toBe(true);
     fireEvent.click(startBtn);
     expect(h.createDebate).not.toHaveBeenCalled();
+    // Design p/25#355: the overflow arrow beside Start is dead too, and no menu opens.
+    const more = screen.getByRole('button', { name: 'More options' }) as HTMLButtonElement;
+    expect(more.disabled).toBe(true);
+    fireEvent.click(more);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('with the flag ON the overflow arrow is live and opens its menu', () => {
+    h.anonymous = true;
+    useFeatureFlagStore.setState({ flags: { 'anon-debates': true }, loaded: true });
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    const more = screen.getByRole('button', { name: 'More options' }) as HTMLButtonElement;
+    expect(more.disabled).toBe(false);
+    fireEvent.click(more);
+    expect(screen.getByRole('menu')).toBeTruthy();
   });
 
   it('with the flag ON an anonymous visitor starts as before', async () => {
