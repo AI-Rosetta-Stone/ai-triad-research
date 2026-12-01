@@ -61,6 +61,7 @@ import { startAnonOpedSweep } from './storage/opedStore.js';
 import { startDraftSweeper } from './community/draftStore.js';
 import { anonCookieClearHeaders } from './anonCookieClear.js';
 import { readBody, isClientAborted, logClientAborted } from './requestBody.js';
+import { logSensitiveRoute } from './sensitiveRouteLog.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from './authGates.js';
 import { resolveAllowlist, type AuthorizedUsersFile } from './authorizedUsers.js';
 import { getRollbackStatus } from './rollbackStatus.js';
@@ -783,6 +784,7 @@ function enforceWriteRateLimit(req: http.IncomingMessage, res: http.ServerRespon
 /** Dispatch a matched route: param validation, body read, handler, error mapping. */
 async function dispatchMatchedRoute(req: http.IncomingMessage, res: http.ServerResponse, route: NonNullable<ReturnType<typeof matchRoute>>, reqPath: string): Promise<void> {
   (res as any).__routePath = route.routePath;
+  logSensitiveRoute(res, req.method, route.routePath); // t/589: the caller class on admin, flight-recorder, analytics and calibration routes
   // t/810: validate user-provided path params at the routing layer (primary
   // gate) before the handler runs. Handlers keep assertSafe* as defense-in-depth.
   const badParam = invalidRouteParam(route.routePath, reqPath);
