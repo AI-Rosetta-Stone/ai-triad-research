@@ -10,7 +10,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   selectT1Candidates, declaresT1, headBoundApprover, sweep, postGuardNudge, parseCliArgs, GUARD_APPROVED_SUMMARY, GUARD_NUDGE_MARKER,
-  HUMAN_REFUSAL_REASONS, NEEDS_HUMAN_MARKER, latestReviewId, needsHumanMarker, priorNeedsHuman,
+  HUMAN_REFUSAL_REASONS, NEEDS_HUMAN_MARKER, SWEEP_APP_LOGIN, latestReviewId, needsHumanMarker, priorNeedsHuman,
 } from './t1-enqueue-sweep.mjs';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -693,6 +693,12 @@ test('t/907 pure: HUMAN_REFUSAL_REASONS, latestReviewId, and the marker round-tr
   assert.equal(priorNeedsHuman([botComment(m)], HEAD, 10), null, 'a newer review re-evaluates');
   assert.equal(priorNeedsHuman([botComment(m)], 'otherhead', 9), null, 'a new head re-evaluates');
   assert.equal(priorNeedsHuman([{ body: m, user: { login: 'someone', type: 'User' } }], HEAD, 9), null, 'a person pasting the marker parks nothing');
+  // Lead t/907#3: only the sweep's own App login counts; another bot or Action's marker is ignored.
+  assert.equal(SWEEP_APP_LOGIN, 'ai-triad-dependabot-merge[bot]');
+  for (const login of ['github-actions[bot]', 'ai-triad-author-jpsnover[bot]', 'dependabot[bot]', 'ai-triad-dependabot-merge']) {
+    assert.equal(priorNeedsHuman([{ body: m, user: { login, type: 'Bot' } }], HEAD, 9), null, `a marker by ${login} parks nothing`);
+  }
+  assert.equal(priorNeedsHuman([{ body: m, user: { login: SWEEP_APP_LOGIN } }], HEAD, 9), 'gate_files_no_override', 'the login alone decides (REST type not needed)');
   assert.equal(priorNeedsHuman(undefined, HEAD, 9), null);
 });
 
@@ -783,4 +789,13 @@ test('t/907: the T0 path (no humanReasons) keeps failing on gate_files_no_overri
       { deps: { readLive: () => liveOpen, enqueue: async () => { throw gateRefusal(); }, ghFn: () => '' } });
     assert.equal(r, 'failed');
   } finally { restore(); }
+});
+
+test('t/907 pin: the T1 sweep step posts with the dependabot-merge App token, so SWEEP_APP_LOGIN is its author', () => {
+  const wf = readFileSync(new URL('../../.github/workflows/enqueue-sweep.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const app = /\n      - name: [^\n]*\n        id: app\n[\s\S]*?(?=\n      - )/.exec(wf)?.[0] ?? '';
+  assert.match(app, /client-id: \$\{\{ vars\.DEPENDABOT_MERGE_APP_CLIENT_ID \}\}/, 'the app step mints from the dependabot-merge App (Iv23liCqnYRS3jBFhKuQ = ai-triad-dependabot-merge)');
+  const step = /\n      - name: T1 sweep[\s\S]*?(?=\n      - |\n  [a-z])/.exec(wf)?.[0] ?? '';
+  assert.match(step, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/, 'if this token changes, change SWEEP_APP_LOGIN with it');
+  assert.match(step, /t1-enqueue-sweep\.mjs/);
 });
