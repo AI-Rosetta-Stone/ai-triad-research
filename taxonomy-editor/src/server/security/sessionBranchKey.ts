@@ -82,13 +82,28 @@ let lastAttemptAt = 0;
 
 type Attempt = 'loaded' | 'absent' | 'read-failed' | 'skipped';
 
+/** SO p/298#36: the vault read runs inside a create request when it is a reload, so it is bounded. A timeout counts as a
+ *  failed read (retried at boot, re-attempted later by the reload), never as a missing secret. */
+export const SESSION_BRANCH_KEY_READ_TIMEOUT_MS = 5_000;
+let readTimeoutMs = SESSION_BRANCH_KEY_READ_TIMEOUT_MS;
+
+class SessionBranchKeyReadTimeout extends Error {
+  constructor() { super('Key Vault read of session-branch-key timed out'); this.name = 'SessionBranchKeyReadTimeout'; }
+}
+
+function readWithTimeout(readVault: BranchKeyVaultReader, vaultUrl: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SessionBranchKeyReadTimeout()), readTimeoutMs); });
+  return Promise.race([readVault(vaultUrl, SESSION_BRANCH_KEY_NAME), timeout]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
 async function attemptLoad(env: NodeJS.ProcessEnv, readVault: BranchKeyVaultReader): Promise<Attempt> {
   if (!(env.CONTAINER_APP_NAME ?? '').trim()) return 'skipped';
   const vaultUrl = (env.AZURE_KEYVAULT_URL ?? '').trim();
   if (!vaultUrl) { noKey('AZURE_KEYVAULT_URL is not set'); return 'absent'; }
   let value: string | null;
   try {
-    value = await readVault(vaultUrl, SESSION_BRANCH_KEY_NAME);
+    value = await readWithTimeout(readVault, vaultUrl);
   } catch (err) {
     log.security.warn({ secretName: SESSION_BRANCH_KEY_NAME, err: (err as Error).name }, 'WARN: Key Vault read of session-branch-key failed (t/910)');
     noKey('Key Vault read failed', err);
@@ -134,11 +149,19 @@ export async function loadSessionBranchKey(
  * The session-branch manager calls this before it would CREATE a branch. Resolves true when a key is loaded. Never
  * throws. Before any boot load, or when not hosted, it does nothing.
  */
+let inflightReload: Promise<boolean> | null = null;
+
 export async function reloadSessionBranchKeyIfMissing(now: number = Date.now()): Promise<boolean> {
   if (key) return true;
+  // SO p/298#36: callers arriving while a reload is reading share that attempt, so none sees 'not due' and gets a
+  // spurious refusal in the middle of one.
+  if (inflightReload) return inflightReload;
   if (!lastEnv || now - lastAttemptAt < SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS) return false;
   lastAttemptAt = now;
-  return (await attemptLoad(lastEnv, lastReader)) === 'loaded';
+  const env = lastEnv;
+  const reader = lastReader;
+  inflightReload = attemptLoad(env, reader).then((r) => r === 'loaded').finally(() => { inflightReload = null; });
+  return inflightReload;
 }
 
 /** SO p/298#32: once the opaque naming is meant to be on (Bicep sets SESSION_BRANCH_KEY_REQUIRED=1 after Azure creates
@@ -153,7 +176,12 @@ export function _setSessionBranchKeyForTest(k: Buffer | null): void {
   warnedNoKey = false;
   lastEnv = null;
   lastAttemptAt = 0;
+  inflightReload = null;
+  readTimeoutMs = SESSION_BRANCH_KEY_READ_TIMEOUT_MS;
 }
+
+/** Test seam: a short read timeout. */
+export function _setSessionBranchKeyReadTimeoutForTest(ms: number): void { readTimeoutMs = ms; }
 
 /**
  * The opaque branch segment for a storage user id, or null when no key is loaded (the caller then keeps the legacy
