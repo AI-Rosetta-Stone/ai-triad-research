@@ -60,6 +60,7 @@ import { loadSessionBranchKey } from './security/sessionBranchKey.js';
 import { startAnonOpedSweep } from './storage/opedStore.js';
 import { startDraftSweeper } from './community/draftStore.js';
 import { anonCookieClearHeaders } from './anonCookieClear.js';
+import { readBody, isClientAborted, logClientAborted } from './requestBody.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from './authGates.js';
 import { resolveAllowlist, type AuthorizedUsersFile } from './authorizedUsers.js';
 import { getRollbackStatus } from './rollbackStatus.js';
@@ -416,43 +417,9 @@ function matchRoute(method: string, pathname: string): { handler: Handler; route
   return null;
 }
 
-type RawBodyReq = http.IncomingMessage & { __rawBody?: string; __rawBodyBuffer?: Buffer };
-
-const MAX_BODY_BYTES = 50 * 1024 * 1024; // 50 MB — debate sessions can reach 10+ MB at 14 rounds
 // t/274: routes that read their own capped stream. readBody would buffer the whole upload first, so these skip it.
 // t/184: the anonymous community draft create reads its own 512 KB-capped stream, after a per-IP rate limit (routes/communityDraft.ts).
 const STREAMED_BODY_ROUTES = new Set<string>(['/api/documents/extract', '/api/community/submit/draft']);
-
-async function readBody(req: http.IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let totalBytes = 0;
-  for await (const chunk of req) {
-    totalBytes += (chunk as Buffer).length;
-    // L10: cap request/upload body size, surfaced as HTTP 413 (covers
-    // /api/upload-document and every other POST/PUT, which all read via readBody).
-    if (totalBytes > MAX_BODY_BYTES) throw Object.assign(new Error('Request body too large'), { statusCode: 413 });
-    chunks.push(chunk as Buffer);
-  }
-  const rawBuffer = Buffer.concat(chunks);
-  const raw = rawBuffer.toString('utf-8');
-  // Stash raw bytes so HMAC-verified endpoints (webhook) can recompute the
-  // signature. Parse-then-stringify would change whitespace and break it.
-  (req as RawBodyReq).__rawBody = raw;
-  // Binary-safe buffer for handlers that need unmodified bytes (e.g. template upload).
-  (req as RawBodyReq).__rawBodyBuffer = rawBuffer;
-  if (!raw) return {};
-  try { return JSON.parse(raw); }
-  catch (err) {
-    // Non-JSON bodies (raw text uploads) legitimately land here, so warn-only —
-    // but record so malformed-JSON API calls aren't invisible.
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'http-body', level: 'warn',
-      message: 'Request body is not valid JSON — passing raw string through',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    return raw;
-  }
-}
 
 // ── HTTP server ──
 
@@ -832,6 +799,8 @@ async function dispatchMatchedRoute(req: http.IncomingMessage, res: http.ServerR
       : ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method!) ? await readBody(req) : {};
     await route.handler(req, res, body);
   } catch (err) {
+    // t/926: a body that stopped arriving because the client went away is a warn with the numbers, not an error; the socket is gone.
+    if (isClientAborted(err)) { logClientAborted(err, req.method, route.routePath, res.headersSent); return; }
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: route.routePath,
