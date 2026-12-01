@@ -34,6 +34,8 @@
 .sit-debate-audience-select { font-size: var(--text-sm); padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); }
 
 .sit-debate-launch { margin-top: 16px; width: 100%; }
+/* t/968: the flag-off notice under Start clears the button by 8px (the same gap as the New debate dialog). */
+.sit-debate-launch + .source-signin-prompt { margin-top: var(--sp-2); }
 
 .sit-debate-launch-error { align-items: center; color: var(--error, #ef4444); display: flex; font-size: var(--text-sm); gap: var(--sp-2, 8px); margin-top: 8px; }
 .sit-debate-launch-retry { background: none; border: none; color: var(--focus-ring, #3b82f6); cursor: pointer; font-size: var(--text-sm); padding: 0; text-decoration: underline; }

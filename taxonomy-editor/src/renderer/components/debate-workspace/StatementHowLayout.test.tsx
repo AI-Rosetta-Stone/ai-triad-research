@@ -12,7 +12,7 @@ vi.mock('./VocabularyPanel', () => ({
 
 import { StatementHowLayout } from './StatementHowLayout';
 import { buildStatementHow, collapseItems } from './statementHow';
-import { pairLabel, PairLabel } from './StatementHowClaims';
+import { pairLabel, pairAriaLabel, PairLabel } from './StatementHowClaims';
 
 const ENTRY = { id: 'e2', type: 'statement', speaker: 'skeptic', content: 'Body text.', metadata: {} } as never;
 
@@ -106,14 +106,14 @@ describe('StatementHowLayout', () => {
     renderHow();
     const c2 = screen.getByRole('group', { name: 'Attacks and supports on AN-2' });
     // 4 attacks + 1 support = 5 items; three shown, two behind the control.
-    expect(within(c2).getAllByText(/ATTACKED by/)).toHaveLength(3);
-    expect(within(c2).queryByText(/SUPPORTED by/)).toBeNull();
+    expect(within(c2).getAllByText(/ATTACKED BY/)).toHaveLength(3);
+    expect(within(c2).queryByText(/SUPPORTED BY/)).toBeNull();
     const more = within(c2).getByRole('button', { name: 'Show 2 more' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
     expect(within(c2).queryByRole('button', { name: /Show/ })).toBeNull();
-    expect(within(c2).getAllByText(/ATTACKED by/)).toHaveLength(4);
-    expect(within(c2).getByText(/^AN-2 SUPPORTED by/)).toBeTruthy();
+    expect(within(c2).getAllByText(/ATTACKED BY/)).toHaveLength(4);
+    expect(within(c2).getByText(/^SUPPORTED BY/)).toBeTruthy();
   });
 
   it('shows the no-attack slot for a claim with no attacks or supports', () => {
@@ -179,7 +179,7 @@ describe('StatementHowLayout', () => {
 
 describe('anchor chip (t/469)', () => {
   it('toggles the node detail from the claim anchor chip, and keeps it a keyboard button', async () => {
-    const anchored = [{ id: 'AN-1', text: 'Claim one', source_entry_id: 'e2', taxonomy_refs: ['skp-beliefs-001'] }] as never;
+    const anchored = [{ id: 'AN-1', text: 'Claim one', source_entry_id: 'e2', taxonomy_refs: ['skp-beliefs-001'], claim_taxonomy_attribution: { primary_ref: 'skp-beliefs-001', attribution_confidence: 0.8 } }] as never;
     render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: anchored, edges: [] } }} vocabResolutions={undefined} meta={undefined} />);
     const chip = screen.getByRole('button', { name: 'skp-beliefs-001' });
     expect(chip.getAttribute('aria-expanded')).toBe('false');
@@ -189,6 +189,40 @@ describe('anchor chip (t/469)', () => {
     expect(await screen.findByTestId('node-detail')).toBeTruthy();
   });
 
+});
+
+describe('BDI anchor is the claim attribution, never the statement ref (t/989)', () => {
+  const STATEMENT_REFS = ['skp-beliefs-001', 'skp-beliefs-002'];
+  const an = (id: string, text: string, attribution?: object) =>
+    ({ id, text, source_entry_id: 'e2', taxonomy_refs: STATEMENT_REFS, ...(attribution ? { claim_taxonomy_attribution: attribution } : {}) });
+  const renderNodes = (nodes: object[]) =>
+    render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: nodes as never, edges: [] } }} vocabResolutions={undefined} meta={undefined} />);
+
+  it('shows each claim its own primary_ref when the claims in one turn differ', () => {
+    renderNodes([
+      an('AN-1', 'Claim one', { primary_ref: 'skp-beliefs-007', attribution_confidence: 0.9 }),
+      an('AN-2', 'Claim two', { primary_ref: 'skp-desires-003', attribution_confidence: 0.6 }),
+    ]);
+    expect(screen.getByRole('button', { name: 'skp-beliefs-007' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'skp-desires-003' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'skp-beliefs-001' })).toBeNull(); // the shared statement ref is not shown
+  });
+
+  it.each([
+    ['novel_argument', 'No BDI anchor: novel argument'],
+    ['direction_mismatch', 'No BDI anchor: direction mismatch'],
+    ['no_embedding', 'No BDI anchor: no embedding'],
+  ])('shows a "no BDI anchor" chip with the reason for %s, not the statement ref', (reason, text) => {
+    renderNodes([an('AN-1', 'Claim one', { primary_ref: null, attribution_confidence: 0, unattributed_reason: reason })]);
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a claim with no attribution at all gets the chip too, with no fallback to taxonomy_refs[0]', () => {
+    renderNodes([an('AN-1', 'Claim one')]);
+    expect(screen.getByText('No BDI anchor: not attributed')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'skp-beliefs-001' })).toBeNull();
+  });
 });
 
 describe('planned moves show their detail (t/469 amendment)', () => {
@@ -201,22 +235,32 @@ describe('planned moves show their detail (t/469 amendment)', () => {
   });
 });
 
-describe('claim labels and attacker speaker (t/469 amendment)', () => {
-  it('labels claims by node id and shows the attacker POV speaker only when it is a POV speaker', () => {
-    expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' })).toBe('AN-34 ATTACKED by Safetyist SAF-AN-42');
-    expect(pairLabel('AN-34', { id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('AN-34 SUPPORTED by Skeptic SKP-AN-39');
-    expect(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks' })).toBe('AN-34 ATTACKED by AN-42');
+describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
+  const atk = { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' } as const;
+  it('labels a card "ATTACKED BY <camp-prefixed id>": no claim id, no camp name (t/988)', () => {
+    expect(pairLabel(atk)).toBe('ATTACKED BY SAF-AN-42');
+    expect(pairLabel({ id: 'AN-39', text: '', kind: 'supports', speaker: 'skeptic' })).toBe('SUPPORTED BY SKP-AN-39');
+    expect(pairLabel({ id: 'AN-42', text: '', kind: 'attacks' })).toBe('ATTACKED BY AN-42');
   });
 
-  it('renders the attacker camp name in its camp colour; the id and the rest stay neutral (t/845)', () => {
-    const { container } = render(<div><PairLabel claimId="AN-34" item={{ id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' }} /></div>);
-    expect(container.textContent).toBe(pairLabel('AN-34', { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' }));
+  it('keeps the camp name in the accessible name', () => {
+    expect(pairAriaLabel(atk)).toBe('Attacked by Safetyist, SAF-AN-42');
+    expect(pairAriaLabel({ id: 'AN-1', text: '', kind: 'supports', speaker: 'accelerationist' })).toBe('Supported by Accelerationist, ACC-AN-1');
+    expect(pairAriaLabel({ id: 'AN-42', text: '', kind: 'supports' })).toBe('Supported by AN-42');
+  });
+
+  it('colours the attacker id by camp; the visible text is aria-hidden and the full form is read instead (t/845, t/988)', () => {
+    const { container } = render(<div><PairLabel item={atk} /></div>);
+    const visible = container.querySelector('[aria-hidden="true"]') as HTMLElement;
+    expect(visible.textContent).toBe(pairLabel(atk));
     const coloured = container.querySelectorAll('.pov-name');
     expect(coloured).toHaveLength(1);
-    expect(coloured[0].className).toBe('pov-name pov-saf');
-    expect(coloured[0].textContent).toBe('Safetyist');
-    const plain = render(<div><PairLabel claimId="AN-34" item={{ id: 'AN-42', text: '', kind: 'supports' }} /></div>).container;
+    expect(coloured[0].className).toBe('pov-name sh-pair-id pov-saf'); // sh-pair-id is white-space: nowrap, so the id never breaks at its hyphen
+    expect(coloured[0].textContent).toBe('SAF-AN-42');
+    expect(container.querySelector('.sh-sr-only')?.textContent).toBe('Attacked by Safetyist, SAF-AN-42');
+    const plain = render(<div><PairLabel item={{ id: 'AN-42', text: '', kind: 'supports' }} /></div>).container;
     expect(plain.querySelector('.pov-name')).toBeNull();
-    expect(plain.textContent).toBe('AN-34 SUPPORTED by AN-42');
+    expect(plain.querySelector('.sh-pair-id')?.textContent).toBe('AN-42');
+    expect(plain.querySelector('[aria-hidden="true"]')?.textContent).toBe('SUPPORTED BY AN-42');
   });
 });

@@ -116,6 +116,9 @@
 
 /* Debate setup footer — single bar with options trigger + actions */
 
+/* t/968 (Design p/25#385): the Explore First notice sits full width above the button row, 8px clear of it. */
+.debate-setup-refusal { margin-bottom: var(--sp-2); }
+
 .debate-setup-footer {
   display: flex;
   align-items: center;
