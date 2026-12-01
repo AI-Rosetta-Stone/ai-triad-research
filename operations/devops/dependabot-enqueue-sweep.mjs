@@ -138,6 +138,77 @@ export function classifyEnqueueFailure(err) {
   return m ? { kind: 'policy', reason: m[1] } : { kind: 'transient', reason: null };
 }
 
+/**
+ * t/944 (TL p/9#1026, the same idea as t/907 for the T1 sweep): the enqueue-pr refusals that only a PERSON can clear. A refusal of one of
+ * these is the sweep working as designed, not a failure, so it is a ::notice:: and the run stays green. EVERY other refusal and every
+ * other failure (an API error, unreadable labels or state, a vehicle read failure, a budget or approval refusal) still fails the run.
+ * Keep this equal to t1-enqueue-sweep.mjs's HUMAN_REFUSAL_REASONS (a test pins that).
+ */
+export const HUMAN_CLEARABLE_REFUSALS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue']);
+
+/** PURE (t/944). The PR comment for a refusal a person must clear. The PR was disarmed and stays unarmed (t/600). */
+export function needsPersonComment({ reason, headSha }) {
+  const head = `dependabot-enqueue-sweep: enqueue-pr refused this PR at ${String(headSha)} (${reason}), so the sweep left it UNARMED for a person.`;
+  if (reason === 'no_auto_enqueue') {
+    // Dependabot PRs OPEN with this label so nothing arms them until a person has read the commits (dependabot-auto-merge.yml header, t/797, t/753).
+    return `${head} It carries \`no-auto-enqueue\`: a hold (Dependabot PRs open with it until a person has read the commits). ` +
+      'A person releases it by removing the label, or arms deliberately with `enqueue-pr.mjs --override-hold`, which removes it once the arm succeeds (t/944). ' +
+      'This sweep still disarms a PR that carries the label.';
+  }
+  return `${head} It changes a workflow or a gate script, so it needs a Tech Lead or Security reviewer-App approval at this head: ` +
+    '`node operations/devops/enqueue-pr.mjs <owner>/<repo> <pr> --gate-change-review=<review id> --by=<your collaborator id>`.';
+}
+
+/**
+ * The login this sweep comments as: enqueue-sweep.yml mints the token from vars.DEPENDABOT_MERGE_APP_CLIENT_ID (the `ai-triad-dependabot-merge` App)
+ * for this step and the T1 step alike. Equal to t1-enqueue-sweep.mjs's SWEEP_APP_LOGIN (a test pins that); not imported, because t1 imports t0, which imports this file.
+ */
+export const SWEEP_APP_LOGIN = 'ai-triad-dependabot-merge[bot]';
+export const NEEDS_PERSON_MARKER = '<!-- dependabot-sweep-needs-person:';
+
+/** PURE (t/944). The hidden marker for one head and one refusal reason: the comment is posted once per (head SHA, reason). */
+export function needsPersonMarker(headSha, reason) {
+  return `${NEEDS_PERSON_MARKER}${headSha}:${reason} -->`;
+}
+
+/**
+ * PURE (t/944). True when `comments` ([{ login, body }]) already hold this head's and this reason's marker, posted by the sweep App.
+ * Only the App's own comment counts, so a person (or another bot) pasting the marker cannot silence the comment.
+ */
+export function alreadyAnnounced(comments, headSha, reason) {
+  const marker = needsPersonMarker(headSha, reason);
+  return (Array.isArray(comments) ? comments : []).some((c) => c?.login === SWEEP_APP_LOGIN && String(c?.body ?? '').includes(marker));
+}
+
+/**
+ * Best effort (t/944): say why the PR was left unarmed, ONCE per (head SHA, reason). The sweep runs on every CI and t1-approval-guard
+ * completion plus the cron, so a PR refused again at the same head (a re-arm, or a disarm that did not take) must not collect a comment per run.
+ * ONE comments read (--paginate --slurp: one request per 100 comments), made ONLY on this refusal path; the sweep fetches no comments otherwise.
+ * If that read fails or is unreadable it WARNs and posts NOTHING: not knowing whether the marker is there, a repeat comment on every run during a
+ * persistent read failure is worse than a missing one, and the notice (every run) names the PR. The next run reads again. A post failure only WARNs.
+ */
+function commentNeedsPerson(repo, number, { reason, headSha }, ghFn) {
+  let existing;
+  try {
+    const pages = JSON.parse(ghFn(['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments?per_page=100`]));
+    existing = pages.flat().map((c) => ({ login: c?.user?.login, body: c?.body }));
+  } catch (err) {
+    console.warn(`WARN: #${number}: could not read the PR's comments (${String(err?.message ?? err).split('\n')[0]}), so I cannot tell whether the 'left unarmed' comment for ${reason} at ${String(headSha).slice(0, 9)} is already there; not posting it this run (the notice names the PR; the next run reads again).`);
+    return false;
+  }
+  if (alreadyAnnounced(existing, headSha, reason)) {
+    console.log(`#${number}: the 'left unarmed for a person' comment for ${reason} at ${String(headSha).slice(0, 9)} is already on the PR; not posting it again.`);
+    return false;
+  }
+  try {
+    ghFn(['pr', 'comment', String(number), '-R', repo, '--body', `${needsPersonComment({ reason, headSha })}\n\n${needsPersonMarker(headSha, reason)}`]);
+    return true;
+  } catch (err) {
+    console.warn(`WARN: #${number}: could not post the 'left unarmed for a person' comment (${String(err?.message ?? err).split('\n')[0]}); the notice above names it.`);
+    return false;
+  }
+}
+
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Disarms with the GraphQL mutation (t/600: no `gh pr merge` in this file; arming is enqueue-pr.mjs's alone). */
@@ -159,6 +230,7 @@ export async function sweep(repo, { dryRun = false, deps = {} } = {}) {
   let enqueued = 0;
   const failures = [];
   const refused = [];
+  const needsPerson = []; // t/944: refusals only a person can clear; not failures
   for (const pr of enqueue) {
     if (dryRun) { console.log(`[dry-run] would enqueue #${pr.number} at ${pr.headRefOid}`); continue; }
     // Search results lag: re-read the PR directly before touching it (see live-pr-state.mjs).
@@ -195,6 +267,15 @@ export async function sweep(repo, { dryRun = false, deps = {} } = {}) {
         continue;
       }
       const c = classifyEnqueueFailure(err);
+      // t/944: a refusal only a person can clear (the hold label, a gate-file change without a review) is the sweep
+      // working as designed: a notice, one PR comment, and the run stays green. It is still left UNARMED (t/600).
+      // The sweep still DISARMS anything that carries the label (t/944#2: unchanged). Everything else fails the run below.
+      if (c.kind === 'policy' && HUMAN_CLEARABLE_REFUSALS.includes(c.reason)) {
+        needsPerson.push({ number: pr.number, reason: c.reason });
+        console.log(`::notice::#${pr.number}: enqueue-pr refused (${c.reason}), which only a person can clear; left UNARMED for a person (t/600, t/944).`);
+        commentNeedsPerson(repo, pr.number, { reason: c.reason, headSha: pr.headRefOid }, ghFn);
+        continue;
+      }
       console.error(`::error::#${pr.number}: ${err.message ?? err}`);
       // t/600: NEVER re-arm. The old 'restore the policy marker' re-arm used this App's token, which
       // enters the merge queue, so every refusal (gate files, budget, approval) landed the PR anyway
@@ -220,7 +301,7 @@ export async function sweep(repo, { dryRun = false, deps = {} } = {}) {
       'pull requests and, for workflow-file bumps, workflows: write).',
     );
   }
-  return { enqueued, failed: 0, refused };
+  return { enqueued, failed: 0, refused, needsPerson };
 }
 
 const isCliEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];

@@ -25,6 +25,11 @@
 //
 // t/132: a PR carrying `no-auto-enqueue` is refused unless --override-hold is given; an override is
 // WARNed. Unreadable labels refuse.
+// t/944 (TL policy call): an override is a triage decision and stands. When --override-hold armed the
+// PR (it is queued, or armed and waiting), the label is REMOVED in the same run, AFTER the arm
+// succeeded, and a PR comment names the --by id and the head SHA ('hold overridden by <id> at <sha>').
+// If the arm fails, the label stays. Removing the label or posting the comment is best effort: a
+// failure WARNs and never undoes the arm. The sweeps are unchanged: they still disarm a PR that carries the label.
 //
 // t/556: before anything else, the wrapper refuses unless its running copy (this file,
 // gate-file-change.mjs and every local module they import) is origin/main's
@@ -86,9 +91,10 @@ export { approvalAtHeadVerdict, approvalFromApiVerdict, classifyT1GuardForEnqueu
 export const NO_AUTO_ENQUEUE_LABEL = 'no-auto-enqueue';
 
 /**
- * PURE (t/132). Decides whether the `no-auto-enqueue` label stops this enqueue. The label means
- * "the author will push more": docs/pr-landing.md tells authors to add it before dequeuing to push
- * a fix, and the sweeps skip a labelled PR. Arming one by hand would land the old head.
+ * PURE (t/132). Decides whether the `no-auto-enqueue` label stops this enqueue. The label is a HOLD:
+ * the author intends to push more (docs/pr-landing.md tells authors to add it before dequeuing to push
+ * a fix), or, for a Dependabot PR, which opens with it, the PR is held until a person has read the
+ * commits (dependabot-auto-merge.yml, t/797, t/753). The sweeps skip a labelled PR. Arming one by hand would land the old head.
  *  - labels not an array (unreadable)       -> refuse ('labels_unreadable'); fail closed.
  *  - label present, no --override-hold      -> refuse ('no_auto_enqueue').
  *  - label present, --override-hold         -> allow, with a WARN naming the label and the caller.
@@ -231,6 +237,51 @@ export function postAttributionComment(repo, prNumber, { by, headSha, state }, g
   }
 }
 
+/**
+ * PURE (t/944). The PR comment that records a hold override. `by` is a collaborator id, printed as written;
+ * without one it says so. `labelOutcome`: 'removed' | 'already_gone' | { failed: <short reason> }.
+ */
+export function holdOverrideComment({ by, headSha, state, labelOutcome }) {
+  const who = typeof by === 'string' && by.trim() ? by.trim() : 'unknown (--by was not given)';
+  const head = `enqueue-pr: hold overridden by ${who} at ${String(headSha)}.`;
+  if (labelOutcome === 'removed') return `${head} The arm succeeded (${state}), so \`${NO_AUTO_ENQUEUE_LABEL}\` was removed in the same run.`;
+  if (labelOutcome === 'already_gone') return `${head} The arm succeeded (${state}); \`${NO_AUTO_ENQUEUE_LABEL}\` was already gone.`;
+  const why = String(labelOutcome?.failed ?? 'unknown error').split('\n')[0].slice(0, 160);
+  return `${head} The arm succeeded (${state}), but \`${NO_AUTO_ENQUEUE_LABEL}\` could NOT be removed (${why}). Remove it by hand: a sweep disarms a PR that still carries it.`;
+}
+
+/**
+ * t/944: after --override-hold armed a PR (state 'queued' or 'armed_waiting'), remove the label and say so on the PR.
+ * Called ONLY after the arm was read back as successful, so a failed arm leaves the label. Best effort throughout: the arm already
+ * happened, so a failed label removal or comment WARNs and never throws or undoes it. A 404 on the removal means the
+ * label was already gone (the author removed it meanwhile), which is fine. Returns { labelOutcome, commented }.
+ */
+export function releaseHold(repo, prNumber, { by, headSha, state }, ghFn = gh) {
+  let labelOutcome = 'removed';
+  try {
+    ghFn(['api', '-X', 'DELETE', `repos/${repo}/issues/${prNumber}/labels/${NO_AUTO_ENQUEUE_LABEL}`]);
+  } catch (err) {
+    const msg = String(err?.stderr || err?.message || err);
+    if (/HTTP 404|Label does not exist|Not Found/i.test(msg)) {
+      labelOutcome = 'already_gone';
+    } else {
+      labelOutcome = { failed: msg };
+      console.warn(`WARN: enqueue-pr armed #${prNumber} on ${repo} under --override-hold but could not remove \`${NO_AUTO_ENQUEUE_LABEL}\` (${msg.split('\n')[0]}); the arm stands. Remove the label by hand, or a sweep will disarm the PR.`);
+    }
+  }
+  if (!(typeof by === 'string' && by.trim())) {
+    console.warn(`WARN: enqueue-pr: --override-hold was used on #${prNumber} on ${repo} without --by, so the override is not attributed to a collaborator id on the PR.`);
+  }
+  let commented = false;
+  try {
+    ghFn(['pr', 'comment', String(prNumber), '-R', repo, '--body', holdOverrideComment({ by, headSha, state, labelOutcome })]);
+    commented = true;
+  } catch (err) {
+    console.warn(`WARN: enqueue-pr could not post the hold-override comment on #${prNumber} on ${repo} (${err?.message ?? err}); the arm stands. Say who overrode the hold on the ticket.`);
+  }
+  return { labelOutcome, commented };
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -294,7 +345,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
     );
   }
 
-  // t/132: `no-auto-enqueue` means the author will push more. Refuse unless --override-hold; an
+  // t/132: `no-auto-enqueue` is a hold (the author will push more, or a Dependabot PR is held until a person has read the commits). Refuse unless --override-hold; an
   // override is WARNed. Before any other read, so a held PR costs no further API calls.
   const hold = holdLabelVerdict({ labels: prMeta.labels, overrideHold });
   if (hold.reason === 'labels_unreadable') {
@@ -306,9 +357,9 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
       `  Goal:       land #${prNumber} via the merge queue.\n` +
       `  Problem:    ${hold.reason === 'labels_unreadable'
         ? 'the PR\'s labels could not be read, so a `no-auto-enqueue` hold cannot be ruled out.'
-        : `the PR carries \`${NO_AUTO_ENQUEUE_LABEL}\`, which means its author intends to push more.`}\n` +
+        : `the PR carries \`${NO_AUTO_ENQUEUE_LABEL}\`: it is a hold. Its author intends to push more, or (a Dependabot PR) it is held until a person has read the commits.`}\n` +
       '  Location:   operations/devops/enqueue-pr.mjs (holdLabelVerdict, t/132).\n' +
-      `  Next steps: ask the author whether the head is final; they remove the label. Only if they confirm and cannot, rerun with --override-hold.`,
+      `  Next steps: ask the author whether the head is final (for a Dependabot PR, read its commits); whoever has done so removes the label. Only if they confirm and cannot, rerun with --override-hold.`,
     );
   }
   if (hold.warn) console.warn(`WARN: ${hold.warn} (#${prNumber} on ${repo}, head ${headSha})`);
@@ -407,7 +458,14 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
 
   // t/739 (t/739#8 gap, #5599): the one shared login arms every PR, so a hand enqueue cannot be told
   // from a raw arm on GitHub. With --by, say who ran this on the PR itself, after the arm is read back.
-  const attribute = (state) => postAttributionComment(repo, prNumber, { by, headSha, state }, ghFn);
+  const attribute = (state) => {
+    // t/944: the label comes off only AFTER the arm is read back as successful, and first, so the window in which a
+    // sweep could still disarm a PR that carries it is as short as possible. A merged PR has nothing left to release.
+    if (hold.reason === 'hold_overridden' && (state === 'queued' || state === 'armed_waiting')) {
+      releaseHold(repo, prNumber, { by, headSha, state }, ghFn);
+    }
+    return postAttributionComment(repo, prNumber, { by, headSha, state }, ghFn);
+  };
 
   const before = queryQueueState(repo, prNumber, ghFn);
 

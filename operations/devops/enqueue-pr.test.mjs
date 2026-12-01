@@ -12,7 +12,7 @@ import { GATE_SCRIPTS, PR_FILES_API_CAP, gateFileChangeVerdict, isGateFile } fro
 import {
   classifyEnqueueOutcome, formatSilentMissWarning, classifyT1GuardForEnqueue, enqueuePR,
   fetchGuardRun, classifyGhApiError, pickAuthoritativeGuardRun, tierCheckDisagreesAt, approvalFromApiVerdict,
-  holdLabelVerdict,
+  holdLabelVerdict, holdOverrideComment, releaseHold,
 } from './enqueue-pr.mjs';
 import { COMMENT_APPROVER_ALLOWLIST } from './t1-approval-at-head.mjs';
 
@@ -1061,4 +1061,188 @@ test('t/132 shim: an unrelated label proceeds as before', async () => {
   const result = await enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh });
   assert.equal(result.ok, true);
   assert.equal(merges(fakeGh), 1);
+});
+
+// ── t/944: --override-hold arms, THEN removes the label and says so on the PR ──
+// TL policy call (t/944#2): a deliberate override is a triage decision and stands, so the label the sweeps disarm on comes off in
+// the same run, only AFTER the arm is read back as successful. Removing the label or commenting is best effort: it WARNs and never undoes the arm.
+const LABEL_PATH = 'repos/o/r/issues/42/labels/no-auto-enqueue';
+const isLabelDelete = (a) => a[0] === 'api' && a.includes('DELETE');
+const isHoldComment = (a) => a[0] === 'pr' && a[1] === 'comment' && /hold overridden by/.test(a[a.length - 1]);
+const isMerge = (a) => a[0] === 'pr' && a[1] === 'merge';
+const isGraphql = (a) => a[0] === 'api' && a.includes('graphql');
+
+/**
+ * A `no-auto-enqueue` PR whose CLI arm ends as `arm`: 'queued' (default), 'armed_waiting', 'none' (the arm and the GraphQL fallback
+ * both miss, so enqueuePR throws) or 'merged'. `labelDelete` and `comment` are 'ok' | 'fail' | '404' (label only).
+ */
+function overrideFake({ arm = 'queued', labelDelete = 'ok', comment = 'ok', view = labelledView([{ name: 'no-auto-enqueue' }]) } = {}) {
+  const fakeGh = gateFake(view, ['taxonomy-editor/src/a.ts']);
+  const base = fakeGh.next;
+  let reads = 0;
+  const pr = (over) => JSON.stringify({ data: { repository: { pullRequest: { state: 'OPEN', mergedAt: null, mergeCommit: null, isInMergeQueue: false, mergeQueueEntry: null, headRefOid: 'cafebabe', mergeStateStatus: 'BLOCKED', autoMergeRequest: null, ...over } } } });
+  fakeGh.next = (args) => {
+    const joined = args.join(' ');
+    if (isLabelDelete(args)) {
+      if (labelDelete === 'fail') throw new Error('gh: HTTP 403: Resource not accessible by integration');
+      if (labelDelete === '404') throw new Error('gh: Label does not exist (HTTP 404)');
+      return '[]';
+    }
+    if (args[0] === 'pr' && args[1] === 'comment') {
+      if (comment === 'fail' && /hold overridden by/.test(args[args.length - 1])) throw new Error('gh: HTTP 502 Bad Gateway');
+      return 'https://github.com/o/r/pull/42#issuecomment-1';
+    }
+    if (arm !== 'queued') {
+      if (args[0] === 'pr' && args[1] === 'view' && args.includes('id')) return 'PR_nodeid\n';
+      if (isGraphql(args) && joined.includes('enablePullRequestAutoMerge')) return '{}';
+      if (isGraphql(args)) {
+        reads += 1;
+        const second = reads > 1;
+        if (arm === 'armed_waiting') return pr(second ? { autoMergeRequest: { mergeMethod: 'SQUASH' } } : {});
+        if (arm === 'merged') return pr(second ? { state: 'MERGED', mergedAt: '2026-12-01T00:00:00Z', mergeCommit: { oid: 'abc123' } } : {});
+        return pr({}); // 'none': never armed, never queued
+      }
+    }
+    return base(args);
+  };
+  return fakeGh;
+}
+const runOverride = async (fakeGh, opts = {}) => {
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    const result = await enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh, overrideHold: true, by: 'ad4e628f-1111', ...opts });
+    return { result, warns: warn.mock.calls.map((c) => String(c.arguments[0])) };
+  } finally { warn.mock.restore(); }
+};
+
+test('t/944 pure: holdOverrideComment names the --by id and the full head SHA, and says what happened to the label', () => {
+  const sha = 'a'.repeat(40);
+  assert.equal(holdOverrideComment({ by: ' ad4e628f ', headSha: sha, state: 'queued', labelOutcome: 'removed' }),
+    `enqueue-pr: hold overridden by ad4e628f at ${sha}. The arm succeeded (queued), so \`no-auto-enqueue\` was removed in the same run.`);
+  assert.match(holdOverrideComment({ by: 'x', headSha: sha, state: 'armed_waiting', labelOutcome: 'already_gone' }), /armed_waiting\); `no-auto-enqueue` was already gone\.$/);
+  const failed = holdOverrideComment({ by: 'x', headSha: sha, state: 'queued', labelOutcome: { failed: 'gh: HTTP 403: nope\nsecond line' } });
+  assert.match(failed, /could NOT be removed \(gh: HTTP 403: nope\)\. Remove it by hand: a sweep disarms a PR that still carries it\.$/);
+  assert.doesNotMatch(failed, /second line/);
+  for (const by of [undefined, null, '', '   ']) assert.match(holdOverrideComment({ by, headSha: sha, state: 'queued', labelOutcome: 'removed' }), /hold overridden by unknown \(--by was not given\) at /, JSON.stringify(by));
+});
+
+test('t/944: --override-hold + a successful arm (queued) removes the label AFTER the arm, and comments with the --by id and the head SHA; the WARN stays', async () => {
+  const fakeGh = overrideFake();
+  const { result, warns } = await runOverride(fakeGh);
+  assert.equal(result.ok, true);
+  assert.equal(result.state, 'queued');
+  assert.ok(warns.some((w) => /WARN: .*no-auto-enqueue.*--override-hold.*#42 on o\/r, head cafebabe/.test(w)), 'the t/132 WARN is still printed');
+  assert.deepEqual(fakeGh.calls.filter(isLabelDelete), [['api', '-X', 'DELETE', LABEL_PATH]], 'exactly one label removal, by REST DELETE');
+  const deleteAt = fakeGh.calls.findIndex(isLabelDelete);
+  assert.ok(deleteAt > fakeGh.calls.findIndex(isMerge), 'after the arm');
+  assert.ok(deleteAt > fakeGh.calls.map((a, i) => (isGraphql(a) ? i : -1)).filter((i) => i >= 0).at(-1), 'after the arm was read back');
+  const holds = fakeGh.calls.filter(isHoldComment);
+  assert.equal(holds.length, 1);
+  assert.deepEqual(holds[0].slice(0, 6), ['pr', 'comment', '42', '-R', 'o/r', '--body']);
+  assert.equal(holds[0].at(-1), 'enqueue-pr: hold overridden by ad4e628f-1111 at cafebabe. The arm succeeded (queued), so `no-auto-enqueue` was removed in the same run.');
+  assert.ok(fakeGh.calls.findIndex(isHoldComment) > deleteAt, 'the comment follows the removal, so it reports the real outcome');
+});
+
+test('t/944: the same for an arm that is waiting for checks (armed_waiting)', async () => {
+  const fakeGh = overrideFake({ arm: 'armed_waiting' });
+  const { result } = await runOverride(fakeGh);
+  assert.equal(result.state, 'armed_waiting');
+  assert.equal(fakeGh.calls.filter(isLabelDelete).length, 1);
+  assert.match(fakeGh.calls.filter(isHoldComment)[0].at(-1), /The arm succeeded \(armed_waiting\), so `no-auto-enqueue` was removed/);
+});
+
+test('t/944: --override-hold + a FAILED arm leaves the label: no removal and no hold comment', async () => {
+  const fakeGh = overrideFake({ arm: 'none' });
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh, overrideHold: true, by: 'ad4e628f-1111' }), /still not enqueued or armed after the GraphQL fallback/);
+  } finally { warn.mock.restore(); }
+  assert.deepEqual(fakeGh.calls.filter(isLabelDelete), [], 'the label stays when the arm fails');
+  assert.deepEqual(fakeGh.calls.filter(isHoldComment), []);
+});
+
+test('t/944: a refusal AFTER the hold check (the approval) also leaves the label, and no override refuses as today with no removal and no comment', async () => {
+  const noApproval = overrideFake();
+  noApproval.approval = approvalState({ reviews: [] });
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: noApproval, overrideHold: true, by: 'x' }), /\(no_approval\)/);
+  } finally { warn.mock.restore(); }
+  assert.deepEqual(noApproval.calls.filter(isLabelDelete), []);
+  const plain = overrideFake();
+  await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: plain, by: 'x' }), /refusing to arm\/enqueue #42 on o\/r \(no_auto_enqueue\)[\s\S]*--override-hold/);
+  assert.equal(plain.calls.filter(isMerge).length, 0);
+  assert.deepEqual(plain.calls.filter(isLabelDelete), []);
+  assert.deepEqual(plain.calls.filter(isHoldComment), []);
+});
+
+test('t/944: --override-hold on a PR that has no hold label does nothing extra (no removal, no hold comment)', async () => {
+  const fakeGh = overrideFake({ view: labelledView([{ name: 'stuck-pr-alert-owner' }]) });
+  const { result } = await runOverride(fakeGh);
+  assert.equal(result.ok, true);
+  assert.deepEqual(fakeGh.calls.filter(isLabelDelete), []);
+  assert.deepEqual(fakeGh.calls.filter(isHoldComment), []);
+});
+
+test('t/944: if the label removal fails, the arm STANDS: WARN, no throw, and the comment says the label could NOT be removed', async () => {
+  const fakeGh = overrideFake({ labelDelete: 'fail' });
+  const { result, warns } = await runOverride(fakeGh);
+  assert.equal(result.ok, true);
+  assert.equal(result.state, 'queued');
+  assert.ok(warns.some((w) => /could not remove `no-auto-enqueue` \(gh: HTTP 403: Resource not accessible by integration\); the arm stands/.test(w)), warns.join('\n'));
+  assert.match(fakeGh.calls.filter(isHoldComment)[0].at(-1), /could NOT be removed \(gh: HTTP 403: Resource not accessible by integration\)\. Remove it by hand/);
+});
+
+test('t/944: a label that is already gone (HTTP 404) is not a failure: no WARN about it, the comment says so', async () => {
+  const fakeGh = overrideFake({ labelDelete: '404' });
+  const { result, warns } = await runOverride(fakeGh);
+  assert.equal(result.ok, true);
+  assert.ok(!warns.some((w) => /could not remove/.test(w)));
+  assert.match(fakeGh.calls.filter(isHoldComment)[0].at(-1), /`no-auto-enqueue` was already gone\.$/);
+});
+
+test('t/944: if the hold comment fails, the arm STANDS and the label is already removed: WARN only', async () => {
+  const fakeGh = overrideFake({ comment: 'fail' });
+  const { result, warns } = await runOverride(fakeGh);
+  assert.equal(result.ok, true);
+  assert.equal(fakeGh.calls.filter(isLabelDelete).length, 1);
+  assert.ok(warns.some((w) => /could not post the hold-override comment on #42 on o\/r \(gh: HTTP 502 Bad Gateway\); the arm stands/.test(w)), warns.join('\n'));
+});
+
+test('t/944: without --by the override still releases the hold, says so on the PR and WARNs that it is unattributed', async () => {
+  const fakeGh = overrideFake();
+  const { result, warns } = await runOverride(fakeGh, { by: null });
+  assert.equal(result.ok, true);
+  assert.equal(fakeGh.calls.filter(isLabelDelete).length, 1);
+  assert.match(fakeGh.calls.filter(isHoldComment)[0].at(-1), /hold overridden by unknown \(--by was not given\) at cafebabe\./);
+  assert.ok(warns.some((w) => /--override-hold was used on #42 on o\/r without --by/.test(w)), warns.join('\n'));
+});
+
+test('t/944: a PR the CLI merged directly has nothing left to release: the label is not touched', async () => {
+  const fakeGh = overrideFake({ arm: 'merged' });
+  const { result } = await runOverride(fakeGh);
+  assert.equal(result.state, 'merged');
+  assert.deepEqual(fakeGh.calls.filter(isLabelDelete), []);
+  assert.deepEqual(fakeGh.calls.filter(isHoldComment), []);
+});
+
+test('t/944: releaseHold is best effort on its own: it never throws, whatever gh does', () => {
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    const out = releaseHold('o/r', 42, { by: 'x', headSha: 'cafebabe', state: 'queued' }, () => { throw new Error('gh: boom'); });
+    assert.deepEqual(out.labelOutcome, { failed: 'gh: boom' });
+    assert.equal(out.commented, false);
+  } finally { warn.mock.restore(); }
+});
+
+// ── t/944 (TL, #5775): the hold refusal text is true for both meanings of the label ──
+test('t/944 wording: the no_auto_enqueue refusal says the label is a HOLD: the author will push more, or (a Dependabot PR) a person has to read the commits', async () => {
+  const fakeGh = gateFake(labelledView([{ name: 'no-auto-enqueue' }]), ['taxonomy-editor/src/a.ts']);
+  let message = '';
+  await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh }), (err) => { message = err.message; return true; });
+  assert.match(message, /refusing to arm\/enqueue #42 on o\/r \(no_auto_enqueue\)/);
+  assert.match(message, /Problem:    the PR carries `no-auto-enqueue`: it is a hold\. Its author intends to push more, or \(a Dependabot PR\) it is held until a person has read the commits\./);
+  assert.match(message, /Next steps: ask the author whether the head is final \(for a Dependabot PR, read its commits\); whoever has done so removes the label\. Only if they confirm and cannot, rerun with --override-hold\./);
+  assert.doesNotMatch(message, /which means its author intends to push more/, 'the old, one-sided wording is gone');
+  assert.equal(merges(fakeGh), 0);
 });
