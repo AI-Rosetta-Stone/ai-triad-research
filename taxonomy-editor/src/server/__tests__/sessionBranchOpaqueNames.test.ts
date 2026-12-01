@@ -153,6 +153,51 @@ describe('session branch names (t/911)', () => {
     expect(await resolveBackgroundBranchName(PRINCIPAL)).toBeNull();
   });
 
+  describe('key required (Security step 1b)', () => {
+    const OLD = process.env.SESSION_BRANCH_KEY_REQUIRED;
+    beforeEach(() => { process.env.SESSION_BRANCH_KEY_REQUIRED = '1'; });
+    afterEach(() => { if (OLD === undefined) delete process.env.SESSION_BRANCH_KEY_REQUIRED; else process.env.SESSION_BRANCH_KEY_REQUIRED = OLD; });
+
+    it('a null creatable name refuses to create: 503, code SESSION_BRANCH_KEY_REQUIRED, no branch, nothing stored', async () => {
+      const store = sharedNameStore();
+      setSessionBranchNameStore(store);
+      const manager = makeManager();
+      await expect(manager.ensureBranch(PRINCIPAL)).rejects.toMatchObject({ httpStatus: 503, code: 'SESSION_BRANCH_KEY_REQUIRED' });
+      expect(created).toEqual([]);
+      expect(store.map.size).toBe(0);
+      expect(manager.getActiveBranch(PRINCIPAL)).toBeUndefined();
+    });
+
+    it('an existing legacy branch is still found and used (lookup is unchanged)', async () => {
+      setSessionBranchNameStore(sharedNameStore());
+      existing.add(LEGACY);
+      expect(await makeManager().ensureBranch(PRINCIPAL)).toBe(LEGACY);
+      expect(created).toEqual([]);
+    });
+
+    it('with the key loaded it creates the opaque branch as usual', async () => {
+      _setSessionBranchKeyForTest(Buffer.alloc(32, 7));
+      const branch = await makeManager().ensureBranch(PRINCIPAL);
+      expect(branch).toMatch(new RegExp(`^${BRANCH_PREFIX}s[0-9a-f]{20}$`));
+      expect(created).toEqual([branch]);
+    });
+
+    it('a stored name whose branch is gone is not recreated when the key is missing', async () => {
+      _seedSessionBranchNameForTest(PRINCIPAL, LEGACY); // decided earlier; the branch was merged and deleted
+      await expect(makeManager().ensureBranch(PRINCIPAL)).rejects.toMatchObject({ code: 'SESSION_BRANCH_KEY_REQUIRED' });
+      expect(created).toEqual([]);
+    });
+
+    it('the storage id passed to the key is the canonical one from the request context', async () => {
+      _setSessionBranchKeyForTest(Buffer.alloc(32, 7));
+      const a = await makeManager().ensureBranch('Someone@Example.com');
+      _resetSessionBranchNamesForTest();
+      existing.clear();
+      const b = await makeManager().ensureBranch('someone@example.com');
+      expect(a).toBe(b); // two spellings of the principal, one storage id, one branch
+    });
+  });
+
   it('a seeded name (test seam) is what a background path returns', async () => {
     makeManager();
     _seedSessionBranchNameForTest('alice', 'api-session/alice');

@@ -25,7 +25,7 @@ import type { FlightRecorder, RecordInput } from '../../../../lib/flight-recorde
 import { getConfig } from '../runtimeConfig.js';
 import { log } from '../logger.js';
 import { getStorageUserId } from '../security/userContext.js';
-import { sessionBranchNameCandidates } from '../security/sessionBranchKey.js';
+import { sessionBranchNameCandidates, sessionBranchCreatableName, reloadSessionBranchKeyIfMissing } from '../security/sessionBranchKey.js';
 
 // ── Constants ────────────────────────────────────────────────────────────
 
@@ -410,18 +410,49 @@ export class SessionBranchManager {
    * the one used, so two replicas deciding together agree. Runs inside a request (the storage id comes from it).
    */
   private async decideBranch(userId: string): Promise<{ branchName: string; exists: boolean }> {
+    const storageUserId = getStorageUserId(); // already canonical (lower-cased); the segment is case-sensitive
+    const legacySegment = sanitizeBranchName(userId);
     const stored = await names().read(userId);
-    if (stored) return { branchName: stored, exists: await this.branchExistsOnGitHub(stored) };
+    if (stored) {
+      const storedExists = await this.branchExistsOnGitHub(stored);
+      if (!storedExists) await this.assertMayCreate(storageUserId, legacySegment);
+      return { branchName: stored, exists: storedExists };
+    }
 
-    const candidates = sessionBranchNameCandidates(BRANCH_PREFIX, getStorageUserId(), sanitizeBranchName(userId));
-    let chosen = candidates[0];
+    // LOOK UP: the opaque name first (when a key is loaded), then the legacy name; an existing legacy branch is still used.
+    const candidates = sessionBranchNameCandidates(BRANCH_PREFIX, storageUserId, legacySegment);
+    let chosen: string | null = null;
     let exists = false;
     for (const candidate of candidates) {
       if (await this.branchExistsOnGitHub(candidate)) { chosen = candidate; exists = true; break; }
     }
+    // CREATE: the name to create under comes from sessionBranchCreatableName, which is null when the opaque naming is
+    // required and the key is missing. Then refuse (retryable 503) rather than publish a principal-derived branch.
+    if (chosen === null) {
+      await reloadSessionBranchKeyIfMissing();
+      chosen = sessionBranchCreatableName(BRANCH_PREFIX, storageUserId, legacySegment);
+      if (chosen === null) throw this.keyRequiredRefusal();
+    }
     const decided = await names().writeIfAbsent(userId, chosen);
     if (decided !== chosen) exists = await this.branchExistsOnGitHub(decided); // another replica decided first
     return { branchName: decided, exists };
+  }
+
+  /** t/911 (Security step 1b): refuse, before creating a branch, when the opaque naming is required and no key is loaded. */
+  private async assertMayCreate(storageUserId: string, legacySegment: string): Promise<void> {
+    await reloadSessionBranchKeyIfMissing();
+    if (sessionBranchCreatableName(BRANCH_PREFIX, storageUserId, legacySegment) === null) throw this.keyRequiredRefusal();
+  }
+
+  private keyRequiredRefusal(): ActionableError {
+    return new ActionableError({
+      goal: 'Create a session branch for an edit',
+      problem: 'Session branch names must be opaque on this deployment and the session-branch key is not loaded on this replica; refusing to create a principal-named branch.',
+      location: 'SessionBranchManager.ensureBranch',
+      nextSteps: ['Retry shortly: the replica re-reads the key at most once a minute', 'If it persists, check that the session-branch-key secret exists and the app identity can read it'],
+      httpStatus: 503,
+      code: 'SESSION_BRANCH_KEY_REQUIRED',
+    });
   }
 
   /** Whether a branch exists on GitHub; for the background resolver, which must never create one. */
