@@ -47,6 +47,11 @@ function Deploy-TaxEditorRelease {
         Who gave the production go on this SHA. Required with -Confirm:$false; recorded in the run log.
     .PARAMETER Ticket
         A ticket key (t/N). The final report is written as a ticket-comment file to post there.
+    .PARAMETER Go
+        Production only. The PI's go, as a reference that records it (a ticket comment or ping, for example
+        't/946#9') followed by the exact 40-character SHA being deployed. A go that names another SHA, an
+        abbreviated SHA or no SHA is refused, so the go that is recorded ties the deploy to the PI's go on that
+        SHA. A go is per deploy: it is recorded in the result and the report and never persisted.
     .PARAMETER VerdictPath
         Overrides where the what-if verdict is read from. Default:
         <LocalApplicationData>/AITriad/deploy-verdicts/whatif-<sha>.json (DeployAzure's contract v1, t/947).
@@ -90,7 +95,7 @@ function Deploy-TaxEditorRelease {
         Deploy-TaxEditorRelease -WaitForPullRequest 5727 -Progress -Verbose
         Waits for PR 5727 to merge, then takes main's tip to verified staging.
     .EXAMPLE
-        Deploy-TaxEditorRelease -Target Production -Sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83 -ApprovedBy 'Jeffrey' -Confirm:$false -PassThru
+        Deploy-TaxEditorRelease -Target Production -Sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83 -Go 't/946#9 go sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83' -ApprovedBy 'Jeffrey' -Confirm:$false -PassThru
     .EXAMPLE
         Deploy-TaxEditorRelease -Resume
         Re-attaches to the runs of the most recent interrupted release.
@@ -136,6 +141,9 @@ function Deploy-TaxEditorRelease {
         [Parameter(ParameterSetName = 'Rollback')]
         [ValidatePattern('^t/\d+$')]
         [string]$Ticket,
+
+        [Parameter(ParameterSetName = 'Release')]
+        [string]$Go,
 
         [Parameter(ParameterSetName = 'Release')]
         [string]$VerdictPath,
@@ -303,6 +311,12 @@ function Deploy-TaxEditorRelease {
             $outcome = 'Succeeded'
         }
         else {
+            # A production release needs the go that names this exact SHA. Checked here, before the build and the
+            # staging deploy, so a missing or wrong go costs nothing; Confirm-ReleaseProductionGo checks it again.
+            if ($Target -eq 'Production') {
+                $priorProd = Get-ReleaseStepState -Ctx $ctx -Key 'prod'
+                if (-not ($priorProd['runId'] -or $priorProd['dispatchedAt'])) { Test-ReleaseGoRef -Ctx $ctx -Sha $sha -GoRef $Go }
+            }
             # ── 3. CI ──
             $null = Invoke-ReleaseStep -Ctx $ctx -Key 'ci' -Body { param($st) Invoke-ReleaseCiStep -Ctx $ctx -Sha $sha -StepState $st -Force:$Force }
             # ── 4. Image ──
@@ -323,7 +337,7 @@ function Deploy-TaxEditorRelease {
                             $st['result'] = 're-attaching to the dispatched prod run'
                             return @{ AlreadyServing = $false; Adopt = $prodState['runId'] }
                         }
-                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -VerdictPath $VerdictPath -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force
+                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -VerdictPath $VerdictPath -GoRef $Go -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force
                     }
                 }
                 if ($pp -and $pp['AlreadyServing']) {

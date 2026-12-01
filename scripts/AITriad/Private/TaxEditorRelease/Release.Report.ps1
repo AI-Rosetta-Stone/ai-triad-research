@@ -8,7 +8,7 @@ function New-ReleaseResult {
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Outcome, $StopInfo, $RetryAfter, [datetime]$Started)
     $resume = $null
     if ($Outcome -ne 'Succeeded' -and $Ctx.Sha) {
-        $resume = "Deploy-TaxEditorRelease -Sha $($Ctx.Sha) -Target $($Ctx.Target) -Resume$(if ($Ctx.Target -eq 'Production') { ' -ApprovedBy <name>' })"
+        $resume = "Deploy-TaxEditorRelease -Sha $($Ctx.Sha) -Target $($Ctx.Target) -Resume$(if ($Ctx.Target -eq 'Production') { ' -Go <ref> sha <sha> -ApprovedBy <name>' })"
     }
     [pscustomobject]@{
         PSTypeName         = 'TaxEditorReleaseResult'
@@ -24,6 +24,7 @@ function New-ReleaseResult {
         StagingSmoke       = if ($Ctx.StagingEvidence) { $Ctx.StagingEvidence.Smoke } else { $null }
         StagingRunId       = if ($Ctx.StagingEvidence) { $Ctx.StagingEvidence.RunId } else { $null }
         ApprovedBy         = if ($Ctx.Go) { $Ctx.Go.ApprovedBy } else { $null }
+        GoRef              = if ($Ctx.Go) { $Ctx.Go.Ref } else { $null }
         InfraGate          = $Ctx.InfraGate
         RetryAfter         = $RetryAfter
         Warnings           = @($Ctx.Warnings)
@@ -48,6 +49,7 @@ function Write-ReleaseReport {
     if ($Result.RollbackTarget) { $lines += "  Rollback target : $($Result.RollbackTarget)  (Deploy-TaxEditorRelease -Rollback -RevisionName $($Result.RollbackTarget))" }
     if ($Result.StagingSmoke) { $lines += "  Staging smoke   : $($Result.StagingSmoke) (run $($Result.StagingRunId))" }
     if ($Result.InfraGate) { $lines += "  Infra gate      : $($Result.InfraGate.Result)$(if ($Result.InfraGate.GeneratedAt) { " (what-if verdict generated $($Result.InfraGate.GeneratedAt), author $($Result.InfraGate.Author))" })" }
+    if ($Result.GoRef) { $lines += "  Production go   : '$($Result.GoRef)', approved by $($Result.ApprovedBy)" }
     foreach ($w in $Result.Warnings) { $lines += "  WARN: $w" }
     if ($Result.Outcome -ne 'Succeeded') {
         $live = @()
@@ -81,7 +83,7 @@ function Write-ReleaseReport {
         # There is no ticket CLI a cmdlet can call (the Orca tools are MCP-only), so the comment is written
         # to a file for the operator to post. Said loudly, never silently skipped.
         $body = @("Deploy-TaxEditorRelease $($Result.Outcome): sha $($Result.Sha) -> $($Result.Target).")
-        if ($Ctx.Go) { $body += "Production go: approved by $($Ctx.Go.ApprovedBy) at $($Ctx.Go.At) on sha $($Ctx.Go.Sha)." }
+        if ($Ctx.Go) { $body += "Production go: '$($Ctx.Go.Ref)', approved by $($Ctx.Go.ApprovedBy) at $($Ctx.Go.At) on sha $($Ctx.Go.Sha)." }
         $body += @($Result.Steps | ForEach-Object { "- $($_.Name): $($_.Result)$(if ($_.RunUrl) { " ($($_.RunUrl))" })" })
         if ($Result.DeployedRevision) { $body += "Revision: $($Result.DeployedRevision); rollback target: $($Result.RollbackTarget)." }
         $tp = [System.IO.Path]::ChangeExtension($Ctx.LogPath, '.ticket-comment.md')

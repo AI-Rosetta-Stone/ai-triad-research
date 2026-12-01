@@ -63,6 +63,30 @@ function Invoke-ReleaseRouteCheck {
     [pscustomobject]@{ Passed = ($allPass -and -not $x.TimedOut); ExitCode = $x.ExitCode; Rows = $rows; Flags = $flags; Report = $report }
 }
 
+function Test-ReleaseGoRef {
+    <#
+    .SYNOPSIS
+        A production dispatch needs a go that NAMES the exact 40-hex SHA (t/946 decision 2): `-Go <ref>`, where the
+        ref is a ticket comment or ping reference that records the PI's go, and must contain the full SHA being
+        deployed, e.g. 't/946#9 go sha 8545f57e...'. A go for another SHA, an abbreviated SHA or no SHA is refused.
+        The go is per deploy: it is recorded in the result and the report (v1; t/949 adds a workflow input) and
+        never persisted for a later run.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$GoRef)
+    $fix = @("Get the PI's go on this exact SHA, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go '<ticket comment or ping that records the go> sha $Sha'")
+    if (-not $GoRef) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "Production needs -Go <ref> naming the exact 40-character SHA ($Sha); none was given." -NextSteps $fix)
+    }
+    $named = @([regex]::Matches($GoRef, '(?i)(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])') | ForEach-Object { $_.Value.ToLowerInvariant() })
+    if ($named.Count -eq 0) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' does not name a full 40-character SHA, so it does not say which commit the PI approved." -NextSteps $fix)
+    }
+    if ($named | Where-Object { $_ -ne $Sha.ToLowerInvariant() }) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' names $($named -join ', '), but this release deploys $Sha. A go is per deploy and never carries over." -NextSteps $fix)
+    }
+}
+
 function Confirm-ReleaseProductionGo {
     <#
     .SYNOPSIS
@@ -71,7 +95,8 @@ function Confirm-ReleaseProductionGo {
         unless -Confirm:$false AND -ApprovedBy. Returns the recorded go, or throws.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$ProdSha, [object[]]$Commits = @(), [string]$ApprovedBy, [switch]$Force)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$ProdSha, [object[]]$Commits = @(), [string]$ApprovedBy, [string]$GoRef, [switch]$Force)
+    Test-ReleaseGoRef -Ctx $Ctx -Sha $Sha -GoRef $GoRef
     $ev = $Ctx.StagingEvidence
     $lines = @(
         "Deploy taxonomy-editor sha-$Sha to PRODUCTION.",
@@ -102,16 +127,16 @@ function Confirm-ReleaseProductionGo {
         }
         if (-not $who) { $who = "$([Environment]::UserName) (interactive confirmation)" }
     }
-    $go = [pscustomobject]@{ ApprovedBy = $who; At = (Get-ReleaseUtcNow).ToString('o'); Sha = $Sha; ProdShaBefore = $ProdSha; Ticket = $Ctx.Ticket }
-    $Ctx.State['go'] = @{ approvedBy = $go.ApprovedBy; at = $go.At; sha = $Sha }
+    $go = [pscustomobject]@{ ApprovedBy = $who; At = (Get-ReleaseUtcNow).ToString('o'); Sha = $Sha; Ref = $GoRef; ProdShaBefore = $ProdSha; Ticket = $Ctx.Ticket }
+    $Ctx.State['go'] = @{ approvedBy = $go.ApprovedBy; at = $go.At; sha = $Sha; ref = $GoRef }
     Save-ReleaseState -Ctx $Ctx
-    Write-ReleaseLog -Ctx $Ctx -Event 'prod-go' -Detail "production go for sha-$Sha recorded: approved by $who at $($go.At)"
+    Write-ReleaseLog -Ctx $Ctx -Event 'prod-go' -Detail "production go for sha-$Sha recorded: approved by $who at $($go.At), go ref '$GoRef'"
     return $go
 }
 
 function Invoke-ReleaseProdPreflightStep {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$VerdictPath, [string]$ApprovedBy, [switch]$EnvBaselineTaken, [switch]$SerializeCanaryPassed, [switch]$Force)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$VerdictPath, [string]$GoRef, [string]$ApprovedBy, [switch]$EnvBaselineTaken, [switch]$SerializeCanaryPassed, [switch]$Force)
     # D1: other prod runs in flight -> wait, then re-check. A run for THIS SHA is adopted later (no dispatch).
     $o = Wait-ReleaseOtherDeploys -Ctx $Ctx -Sha $Sha
     $prd = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
@@ -189,7 +214,7 @@ function Invoke-ReleaseProdPreflightStep {
         $Ctx.Warnings.Add("Adopted prod run $($adopt.id) that someone else dispatched for this SHA.")
         return @{ AlreadyServing = $false; Adopt = "$($adopt.id)"; ProdSha = $prd.BuildSha; Commits = @($cmp.Commits) }
     }
-    $go = Confirm-ReleaseProductionGo -Ctx $Ctx -Sha $Sha -ProdSha $prd.BuildSha -Commits $cmp.Commits -ApprovedBy $ApprovedBy -Force:$Force
+    $go = Confirm-ReleaseProductionGo -Ctx $Ctx -Sha $Sha -ProdSha $prd.BuildSha -Commits $cmp.Commits -ApprovedBy $ApprovedBy -GoRef $GoRef -Force:$Force
     $Ctx.Go = $go
     return @{ AlreadyServing = $false; Adopt = $null; ProdSha = $prd.BuildSha; ApprovedBy = $go.ApprovedBy }
 }

@@ -585,15 +585,16 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
             InModuleScope AITriad {
                 $script:TestCtx.BoundConfirm = $false
-                { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld } | Should -Throw '*-ApprovedBy*'
+                { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef "t/946#9 sha $global:RelSha" } | Should -Throw '*-ApprovedBy*'
             }
         }
         It 'non-interactive with -Confirm:$false and -ApprovedBy records the go' {
             Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
             InModuleScope AITriad {
                 $script:TestCtx.BoundConfirm = $false
-                $g = Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -ApprovedBy 'PI'
+                $g = Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -ApprovedBy 'PI' -GoRef "t/946#9 sha $global:RelSha"
                 $g.ApprovedBy | Should -Be 'PI'
+                $g.Ref | Should -Match $global:RelSha
                 $script:TestCtx.State['go']['sha'] | Should -Be $global:RelSha
             }
         }
@@ -601,7 +602,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $true }
             Mock Write-Host -ModuleName AITriad { }
             $global:RelFake.ShouldContinue = $false
-            InModuleScope AITriad { { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -Force } | Should -Throw '*declined*' }
+            InModuleScope AITriad { { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef "t/946#9 sha $global:RelSha" -Force } | Should -Throw '*declined*' }
         }
     }
 
@@ -694,6 +695,17 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                     $p | Should -BeLike "*AITriad*deploy-verdicts*whatif-$($global:RelSha).json"
                     $p | Should -Not -BeLike "$((Get-CodeRoot))*"
                 }
+            }
+        }
+        It 'go: a ref that names the exact 40-hex SHA is accepted; none, abbreviated, another SHA or an extra SHA is refused' {
+            InModuleScope AITriad {
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha)" } | Should -Not -Throw
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha.ToUpper())" } | Should -Not -Throw
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha } | Should -Throw '*none was given*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef 't/946#9' } | Should -Throw '*does not name a full 40-character SHA*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 sha $($global:RelSha.Substring(0, 12))" } | Should -Throw '*does not name a full 40-character SHA*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelOld)" } | Should -Throw '*never carries over*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go $($global:RelOld) and $($global:RelSha)" } | Should -Throw '*never carries over*'
             }
         }
         It '-BudgetScale is refused with -Target Production (and still works for staging)' {
@@ -789,6 +801,15 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $null = Deploy-TaxEditorRelease -Progress -PassThru -StatePath (Join-Path $global:RelTmp "$global:RelSha.json") -LogPath (Join-Path $global:RelTmp 'c.jsonl') -InformationAction SilentlyContinue
             Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 1 -and $Splat.Completed } -Times 1
             Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 2 -and $Splat.Completed } -Times 1
+        }
+        It 'production without -Go is refused before the build, and a go for another SHA too (nothing dispatched)' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = "commits/$($global:RelSha)$"; Do = { New-RelApi -Body @{ sha = $global:RelSha } } })
+            $r = Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -ApprovedBy 'PI' -Confirm:$false -PassThru -StatePath (Join-Path $global:RelTmp 'g1.json') -LogPath (Join-Path $global:RelTmp 'g1.jsonl') -InformationAction SilentlyContinue 3>$null
+            $r.Outcome | Should -Be 'PreconditionFailed'
+            $r.Problem | Should -Match '-Go <ref>'
+            $r2 = Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -Go "t/946#9 sha $global:RelOld" -ApprovedBy 'PI' -Confirm:$false -PassThru -StatePath (Join-Path $global:RelTmp 'g2.json') -LogPath (Join-Path $global:RelTmp 'g2.jsonl') -InformationAction SilentlyContinue 3>$null
+            $r2.Problem | Should -Match 'never carries over'
+            $global:RelFake.Dispatches.Count | Should -Be 0
         }
         It 'production without -Sha is refused before anything else' {
             $r = Deploy-TaxEditorRelease -Target Production -PassThru -LogPath (Join-Path $global:RelTmp 'd.jsonl') -InformationAction SilentlyContinue
