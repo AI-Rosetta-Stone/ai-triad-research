@@ -48,13 +48,18 @@ function readProjection(p: Record<string, unknown>) {
   return { question, directAnswer, debatedTopic, camps };
 }
 
-function SignIn() {
+/** t/929: the server sends a signed-in visitor back to this exact page (it rebuilds the target from the validated id). */
+function signInHref(provider: string, draftId: string): string {
+  return `/api/auth/fresh-login/${provider}?return=${encodeURIComponent(`/community/draft/${draftId}`)}`;
+}
+
+function SignIn({ draftId }: { draftId: string }) {
   return (
     <section className="cdv-state" aria-labelledby="cdv-signin">
       <p id="cdv-signin" className="cdv-state-text">{SIGN_IN_TEXT}</p>
       <p className="cdv-links">
-        <a className="cdv-link" href="/api/auth/fresh-login/github">Sign in with GitHub</a>
-        <a className="cdv-link" href="/api/auth/fresh-login/google">Sign in with Google</a>
+        <a className="cdv-link" href={signInHref('github', draftId)}>Sign in with GitHub</a>
+        <a className="cdv-link" href={signInHref('google', draftId)}>Sign in with Google</a>
       </p>
     </section>
   );
@@ -101,7 +106,7 @@ export function CommunityDraftView() {
       <div className="cdv-column">
         <h1 className="cdv-h1">Review before you submit</h1>
         {page.kind === 'loading' && <p className="cdv-state-text" role="status">Loading the draft…</p>}
-        {page.kind === 'anonymous' && <SignIn />}
+        {page.kind === 'anonymous' && draftId && <SignIn draftId={draftId} />}
         {page.kind === 'unavailable' && <p className="cdv-state-text" role="alert">{UNAVAILABLE_TEXT}</p>}
         {page.kind === 'already_claimed' && <p className="cdv-state-text" role="status">{ALREADY_SUBMITTED_TEXT}</p>}
         {page.kind === 'failed' && <p className="cdv-state-text" role="alert">Couldn&rsquo;t load this draft. Check your connection and reload the page.</p>}
