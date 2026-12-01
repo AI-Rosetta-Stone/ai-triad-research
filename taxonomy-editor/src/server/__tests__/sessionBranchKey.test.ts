@@ -175,3 +175,12 @@ describe('t/910 step 1b: retry and reload', () => {
     expect(await reloadSessionBranchKeyIfMissing()).toBe(true);
   });
 });
+
+describe('t/910 (Quality #5715): not hosted means no vault read even when a vault URL is set', () => {
+  it('with AZURE_KEYVAULT_URL but no CONTAINER_APP_NAME, the reader is never called and naming stays legacy', async () => {
+    const reader = vi.fn(async () => KEY.toString('base64'));
+    expect(await loadSessionBranchKey({ AZURE_KEYVAULT_URL: 'https://kv.example/' }, reader, async () => {})).toBe(false);
+    expect(reader).not.toHaveBeenCalled();
+    expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
+  });
+});
