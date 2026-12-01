@@ -140,7 +140,7 @@ function withReports(files, env, body) {
   console.log = () => {}
   try {
     writeFileSync(join(dir, 'ps.json'), JSON.stringify({ root: 'scripts', violations: files.map(File => ({ File, Reason: 'new-offender', Observed: { max: 16, countOver: 1 } })) }))
-    for (const k of ['PR_NUMBER', 'RUN_URL', 'COMMIT_SHA']) delete process.env[k]
+    for (const k of ['PR_NUMBER', 'RUN_URL', 'COMMIT_SHA', 'GITHUB_EVENT_NAME']) delete process.env[k]
     Object.assign(process.env, env)
     return body(dir)
   } finally { console.log = origLog; process.env = saved; rmSync(dir, { recursive: true, force: true }) }
@@ -165,9 +165,9 @@ test('t/892: a PR that changes no file with a violation makes NO issue call at a
   assert.equal(calls.length, 1, 'only the PR file list was read')
 })
 
-test('t/892: push to main (no PR number) still files for every violation: the full sync', () => {
+test('t/892: a run with no PR number and no push event (the nightly schedule) still files for every violation: the full sync', () => {
   const { calls, run } = fakeRun({ open: [{ number: 7, title: 'Complexity: refactor scripts/a.ps1' }] })
-  withReports(['a.ps1', 'b.ps1'], {}, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run }))
+  withReports(['a.ps1', 'b.ps1'], { GITHUB_EVENT_NAME: 'schedule' }, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run }))
   assert.ok(calls.every(c => !/pulls\//.test(c)), 'no PR file list read')
   assert.ok(calls.some(c => /issues\/7\/comments/.test(c) && c.includes('POST')), 'a: comment on the open issue')
   assert.ok(calls.some(c => c.includes('POST') && /\/issues( |$)/.test(c)), 'b: new issue')
@@ -196,4 +196,56 @@ test('t/892: the complexity-tickets job also runs on the nightly schedule (the f
   const job = /^ {2}complexity-tickets:\n([\s\S]*?)^ {2}ci-gate:/m.exec(yml)[1]
   assert.match(job, /github\.event_name == 'push' \|\| github\.event_name == 'schedule' \|\|/)
   assert.match(job, /PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}/)
+})
+
+// ── t/965: push to main creates missing issues only; the nightly keeps its comment without the wasted read ──
+const openA = [{ number: 7, title: 'Complexity: refactor scripts/a.ps1' }]
+const isRead = c => /issues\/\d+(\/comments)?( |$)/.test(c) && !c.includes('POST') && !c.includes('PATCH')
+const runFile = (env, fake) => withReports(['a.ps1', 'b.ps1'], env, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run: fake.run }))
+
+test('t/965 B: push to main on a file with an open issue makes NO issue GET, NO comments GET and NO comment', () => {
+  const fake = fakeRun({ open: openA })
+  runFile({ GITHUB_EVENT_NAME: 'push' }, fake)
+  assert.deepEqual(fake.calls.filter(isRead).filter(c => /issues\/7/.test(c)), [], 'no read of issue 7')
+  assert.ok(fake.calls.every(c => !/issues\/7\/comments/.test(c)), 'no comment call on issue 7: ' + fake.calls.join(' | '))
+})
+
+test('t/965 B: push to main on a file with no issue opens exactly one issue (the repair is kept)', () => {
+  const fake = fakeRun({ open: openA })
+  runFile({ GITHUB_EVENT_NAME: 'push' }, fake)
+  const creates = fake.calls.filter(c => c.includes('POST') && /\/issues( |$)/.test(c))
+  assert.equal(creates.length, 1, creates.join(' | '))
+})
+
+test('t/965 B: push to main with every issue already open makes only the label call and one list read', () => {
+  const open = [{ number: 7, title: 'Complexity: refactor scripts/a.ps1' }, { number: 8, title: 'Complexity: refactor scripts/b.ps1' }]
+  const fake = fakeRun({ open })
+  runFile({ GITHUB_EVENT_NAME: 'push' }, fake)
+  assert.ok(fake.calls.length <= 2, 'label + list only: ' + fake.calls.join(' | '))
+})
+
+test('t/965 A: the nightly schedule comments once per open issue and makes NO texts read (no issue GET, no comments GET)', () => {
+  const fake = fakeRun({ open: openA })
+  runFile({ GITHUB_EVENT_NAME: 'schedule' }, fake)
+  assert.deepEqual(fake.calls.filter(isRead).filter(c => /issues\/7/.test(c)), [], 'no read of issue 7')
+  assert.equal(fake.calls.filter(c => c.includes('POST') && /issues\/7\/comments/.test(c)).length, 1, 'one comment on #7')
+})
+
+test('t/965: a PR run is unchanged: it reads the texts and a PR already recorded on the issue is not commented again', () => {
+  const fake = fakeRun({ open: openA, prFiles: ['scripts/a.ps1'], comments: { 7: ['Hit the budget again in PR #5:'] } })
+  withReports(['a.ps1'], { PR_NUMBER: '5', GITHUB_EVENT_NAME: 'pull_request' }, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run: fake.run }))
+  assert.ok(fake.calls.some(c => /issues\/7\/comments/.test(c) && !c.includes('POST')), 'comments were read')
+  assert.ok(fake.calls.every(c => !(c.includes('POST') && /issues\/7\/comments/.test(c))), 'no repeat comment')
+})
+
+test('t/965: a PR run on a different PR still reads and comments; a PR number beats a push event name', () => {
+  const fake = fakeRun({ open: openA, prFiles: ['scripts/a.ps1'] })
+  withReports(['a.ps1'], { PR_NUMBER: '6', GITHUB_EVENT_NAME: 'push' }, dir => fileViolations({ dir, repoRoot: '/repo', dryRun: false, run: fake.run }))
+  assert.ok(fake.calls.some(c => /issues\/7\/comments/.test(c) && !c.includes('POST')), 'texts read')
+  assert.ok(fake.calls.some(c => c.includes('POST') && /issues\/7\/comments/.test(c)), 'comment posted')
+})
+
+test('t/965: the job step passes no event override: the script reads the runner-provided GITHUB_EVENT_NAME (no ci.yml change needed)', () => {
+  const script = readFileSync(new URL('./complexity-tickets.mjs', import.meta.url), 'utf8')
+  assert.match(script, /env.GITHUB_EVENT_NAME === 'push'/)
 })
