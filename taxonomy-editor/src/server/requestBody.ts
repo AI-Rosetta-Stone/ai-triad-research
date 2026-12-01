@@ -65,7 +65,7 @@ export async function readBody(req: http.IncomingMessage): Promise<unknown> {
       if (totalBytes > MAX_BODY_BYTES) throw Object.assign(new Error('Request body too large'), { statusCode: 413 });
       chunks.push(chunk as Buffer);
     }
-  } catch (err) {
+  } catch (err) { /* telemetry — silent by design: classified and rethrown, never swallowed; server.ts's request handler logs the abort (logClientAborted) or the error */
     if (isClientAbortError(err)) {
       throw new ClientAbortedError((err as { code?: string }).code, declaredLength(req), totalBytes, Date.now() - startedAt);
     }
