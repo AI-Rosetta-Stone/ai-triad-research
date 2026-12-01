@@ -13,7 +13,7 @@ vi.mock('../logger.js', () => ({ log: { security: { warn: (...a: unknown[]) => w
 import {
   loadSessionBranchKey, sessionBranchSegment, sessionBranchNameCandidates, _setSessionBranchKeyForTest,
   SESSION_BRANCH_KEY_NAME, sessionBranchCreatableName, reloadSessionBranchKeyIfMissing, sessionBranchKeyRequired,
-  SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS,
+  SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS, _setSessionBranchKeyReadTimeoutForTest,
 } from '../security/sessionBranchKey.js';
 
 const KEY = crypto.randomBytes(32);
@@ -181,6 +181,76 @@ describe('t/910 (Quality #5715): not hosted means no vault read even when a vaul
     const reader = vi.fn(async () => KEY.toString('base64'));
     expect(await loadSessionBranchKey({ AZURE_KEYVAULT_URL: 'https://kv.example/' }, reader, async () => {})).toBe(false);
     expect(reader).not.toHaveBeenCalled();
+    expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
+  });
+});
+
+// SO p/298#36: one shared in-flight reload, and a bounded vault read.
+describe('t/910 (SO p/298#36): shared reload and read timeout', () => {
+  const noSleep = async () => {};
+  const down = () => Object.assign(new Error('down'), { statusCode: 503 });
+
+  it('concurrent reloads share one vault read, and every caller sees the result (no spurious not-due)', async () => {
+    let calls = 0;
+    let release!: (v: string | null) => void;
+    const gate = new Promise<string | null>((r) => { release = r; });
+    // boot makes 3 attempts (1 + 2 retries) and all fail; the 4th call is the reload, which waits on the gate
+    const reader = vi.fn(async () => { calls++; if (calls <= 3) throw down(); return gate; });
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
+    expect(calls).toBe(3);
+    const at = Date.now() + SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS;
+    const a = reloadSessionBranchKeyIfMissing(at);
+    const b = reloadSessionBranchKeyIfMissing(at + 1);       // arrives mid-read, inside the interval of the first
+    const c = reloadSessionBranchKeyIfMissing(at + 2);
+    release(KEY.toString('base64'));
+    expect(await Promise.all([a, b, c])).toEqual([true, true, true]);
+    expect(calls).toBe(4);                                    // exactly one reload read, shared
+  });
+
+  it('a vault read that never answers times out as a FAILED read (retried), not as a missing secret', async () => {
+    _setSessionBranchKeyReadTimeoutForTest(20);
+    let calls = 0;
+    const reader = vi.fn(() => { calls++; return calls < 3 ? new Promise<string | null>(() => {}) : Promise.resolve(KEY.toString('base64')); });
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(true);   // two hung reads time out and are retried
+    expect(calls).toBe(3);
+    expect(warn.mock.calls.some((c) => (c[0] as { err?: string })?.err === 'SessionBranchKeyReadTimeout')).toBe(true);
+  });
+
+  it('a read that keeps hanging gives up (boot false) without throwing, and the key stays unset', async () => {
+    _setSessionBranchKeyReadTimeoutForTest(10);
+    const reader = vi.fn(() => new Promise<string | null>(() => {}));
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
+    expect(reader).toHaveBeenCalledTimes(3);
+    expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
+  });
+});
+
+// Quality on #5720: three survivors, now pinned.
+describe('t/910 (Quality #5720): decode path, reload throttle, and a boot load starts clean', () => {
+  const noSleep = async () => {};
+
+  it('the base64 decode path is pinned: a base64-stored key gives the known-answer segment (a broken decode would rename every branch)', async () => {
+    const stored = Buffer.alloc(32, 7).toString('base64');
+    expect(await loadSessionBranchKey(HOSTED, async () => stored, noSleep)).toBe(true);
+    expect(sessionBranchSegment('user-1')).toBe('s891277c5885455c68aa8');
+  });
+
+  it('a failed reload still counts as an attempt: a second reload inside the interval makes no new vault read', async () => {
+    const reader = vi.fn(async () => { throw Object.assign(new Error('down'), { statusCode: 503 }); });
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
+    const base = reader.mock.calls.length;
+    const at = Date.now() + SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS;
+    expect(await reloadSessionBranchKeyIfMissing(at)).toBe(false);           // due: one attempt, which fails
+    expect(reader.mock.calls.length).toBe(base + 1);
+    expect(await reloadSessionBranchKeyIfMissing(at + 1_000)).toBe(false);   // inside the interval: no new read
+    expect(reader.mock.calls.length).toBe(base + 1);
+  });
+
+  it('a boot load starts with no key: a previously loaded key does not survive a boot whose read fails', async () => {
+    _setSessionBranchKeyForTest(KEY);
+    expect(sessionBranchSegment(EMAIL_ID)).not.toBeNull();
+    const reader = vi.fn(async () => { throw Object.assign(new Error('down'), { statusCode: 503 }); });
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
     expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
   });
 });
