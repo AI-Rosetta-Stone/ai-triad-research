@@ -67,7 +67,15 @@ export function initDebateSessions(): void {
   void useDebateStore.getState().loadSessions().then(() => {
     const stored = sessionStorage.getItem(ACTIVE_DEBATE_KEY);
     if (stored && !useDebateStore.getState().activeDebateId) {
-      void useDebateStore.getState().loadDebate(stored);
+      // t/925: resume only a debate that is in the visitor's OWN session list. A remembered id that isn't
+      // (a community debate stored by an older build, or one since deleted) would load as a personal session:
+      // not read-only, with comments, autosave and compression running on someone else's debate.
+      if (useDebateStore.getState().sessions.some(s => s.id === stored)) {
+        void useDebateStore.getState().loadDebate(stored);
+      } else {
+        sessionStorage.removeItem(ACTIVE_DEBATE_KEY);
+        getGlobalRecorder()?.record({ type: 'state.change', component: 'debate-store', level: 'warn', message: 'Not resuming remembered debate: it is not in this session list (WARN: fallback to the library)', debate_id: stored });
+      }
     }
   });
 }
