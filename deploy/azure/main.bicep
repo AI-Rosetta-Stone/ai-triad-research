@@ -107,10 +107,10 @@ param freePoolDailyCallsCapStaging string = '300'
 // (FREE_POOL_DAILY_TOKENS_CAP, FREE_POOL_DAILY_CALLS_CAP). EMPTY = the env var is not set at all: for tokens that means no token cap, for
 // prod calls the code default 1500, so merging this changes nothing until a value is passed. A value goes here, in Bicep, never by CLI (t/4728).
 // Prod's planned values (PI: $10 a day at the measured $0.47 per million tokens): tokens 21500000 together with calls 3600.
-@description('FREE_POOL_DAILY_TOKENS_CAP for prod (t/813). Empty leaves the variable unset, which means no token cap.')
-param freePoolDailyTokensCap string = ''
-@description('FREE_POOL_DAILY_CALLS_CAP for prod (t/813). Empty leaves the variable unset, which means the code default (1500).')
-param freePoolDailyCallsCap string = ''
+@description('FREE_POOL_DAILY_TOKENS_CAP for prod (t/811, PI: $10 a day for the pool). 21500000 tokens. Empty would leave the variable unset, which means no token cap.')
+param freePoolDailyTokensCap string = '21500000'
+@description('FREE_POOL_DAILY_CALLS_CAP for prod (t/811). 3600 calls, set together with the token cap. Empty would leave the variable unset, which means the code default (1500).')
+param freePoolDailyCallsCap string = '3600'
 @description('FREE_POOL_DAILY_TOKENS_CAP for staging (t/813). Empty leaves the variable unset (no token cap). The staging key bounds this; proportionate to its calls cap of 300.')
 param freePoolDailyTokensCapStaging string = ''
 
@@ -168,6 +168,13 @@ param anonDebateCounterLifecycleStagingEnabled bool = true
 param anonDebateCounterLifecycleProdEnabled bool = false
 @description('Age in days after last modification before a counter record is deleted. Two days: a record is useless after its UTC day, and the policy runs daily.')
 param anonDebateCounterLifecycleAgeDays int = 2
+
+// t/838 (PI decision 2026-11-30, t/838#11; Security's proposal t/838#3): expire NON-CURRENT blob versions.
+// Current blobs are never touched by these rules (no baseBlob action). Staging first with the same rules.
+@description('Apply the non-current version retention rules (30/7/90 days) to the staging containers (t/838).')
+param versionRetentionStagingEnabled bool = true
+@description('Apply the non-current version retention rules (30/7/90 days) to the prod containers (t/838). Deletes prod data: PI-approved, T2.')
+param versionRetentionProdEnabled bool = true
 
 @description('AZURE_COMMUNITY_CONTAINER override for staging only (t/4738). Isolates staging community submissions from prod — without this, a staging test item could be approved and published on the public prod site.')
 param azureCommunityContainerStaging string = 'staging-community'
@@ -685,6 +692,17 @@ resource stagingPollCoordinationContainer 'Microsoft.Storage/storageAccounts/blo
   }
 }
 
+// t/554, t/503: staging's overlay-state container (PI-approved staging grant, t/554#18). Its literal name must equal
+// staging's AZURE_OVERLAY_STATE_CONTAINER in stagingEnvOverrides (tests/BicepOverlayStateStaging.Tests.ps1 pins it).
+// Prod's 'overlay-state' container and grant are NOT approved: none is declared. OVERLAY_SHARED_STATE_ENABLED stays unset.
+resource stagingOverlayStateContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-overlay-state'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // ── Brief Export artifact lifecycle policy (t/2821) ──
 // 30-day flat delete on brief-exports and staging-brief-exports.
 // Zero runtime cost; runs even when the app is scaled to 0.
@@ -779,6 +797,65 @@ var anonDebateCounterLifecycleRules = concat(
     : []
 )
 
+// t/838: non-current version retention (PI 2026-11-30, t/838#11). Versions only: no baseBlob action, so a current
+// blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
+// versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
+// Appended AFTER the existing rules so their array positions don't move (the what-if shows only these rules).
+// Not covered on purpose (not in the approved proposal): other user-content top-level prefixes (oped-runs/, oped-sets/,
+// inquiry-results/, oped-shares.json, anon-oped-spend/); anon-oped/ and anon-debate-counter/ have their own rules.
+func versionRetentionRules(env string, days int, prefixes string[]) object[] => [
+  {
+    name: 'expire-versions-${days}d-${env}'
+    enabled: true
+    type: 'Lifecycle'
+    definition: {
+      actions: {
+        version: { delete: { daysAfterCreationGreaterThan: days } }
+      }
+      filters: {
+        blobTypes: ['blockBlob']
+        prefixMatch: prefixes
+      }
+    }
+  }
+]
+var versionRetentionRulesStaging = versionRetentionStagingEnabled
+  ? concat(
+      versionRetentionRules('staging', 30, [
+        'staging-user-content/users/'
+        'staging-community/'
+        'staging-brief-exports/'
+      ]),
+      versionRetentionRules('staging', 7, [
+        'staging-user-content/_system/'
+        'staging-user-content/public/'
+        'staging-user-content/mnt/'
+        'staging-user-content/admin/'
+      ]),
+      versionRetentionRules('staging', 90, [
+        'staging-analytics/'
+      ])
+    )
+  : []
+var versionRetentionRulesProd = versionRetentionProdEnabled
+  ? concat(
+      versionRetentionRules('prod', 30, [
+        'user-content/users/'
+        'community/'
+        'brief-exports/'
+      ]),
+      versionRetentionRules('prod', 7, [
+        'user-content/_system/'
+        'user-content/public/'
+        'user-content/mnt/'
+        'user-content/admin/'
+      ]),
+      versionRetentionRules('prod', 90, [
+        'analytics/'
+      ])
+    )
+  : []
+
 resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
   parent: storageAccount
   name: 'default'
@@ -806,7 +883,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd)
     }
   }
 }
@@ -1536,6 +1613,17 @@ resource blobRoleAssignmentStagingBriefExports 'Microsoft.Authorization/roleAssi
 resource blobRoleAssignmentStagingPollCoordination 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: stagingPollCoordinationContainer
   name: guid(stagingPollCoordinationContainer.id, containerAppStaging.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// t/554: staging's app reads and writes overlay state in staging-overlay-state: Storage Blob Data Contributor scoped to that one container.
+resource blobRoleAssignmentStagingOverlayState 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingOverlayStateContainer
+  name: guid(stagingOverlayStateContainer.id, containerAppStaging.id, blobDataContributorRoleId)
   properties: {
     principalId: containerAppStaging.identity.principalId
     principalType: 'ServicePrincipal'
