@@ -31,10 +31,21 @@ BeforeAll {
         if ($Text -notmatch 'KNOWN LIMIT[^\n]*not stopped') { $f.Add('the header does not state that a deploy started during an apply is not stopped') }
 
         # Order: guards first, then login, then read, what-if, verdict, apply, post-check.
-        $order = 'Refuse any ref but main', 'Refuse while a deploy', 'Refuse an empty alert email', 'Log in to Azure', 'Read the module', 'What-if of the monitoring module', 'Verdict on the what-if', 'Refuse a deploy that started since the early check', 'Apply the monitoring module', 'After the apply'
+        $order = 'Refuse any ref but main', 'Require a recorded go', 'Refuse while a deploy', 'Refuse an empty alert email', 'Log in to Azure', 'Read the module', 'What-if of the monitoring module', 'Verdict on the what-if', 'Refuse a deploy that started since the early check', 'Apply the monitoring module', 'After the apply'
         $pos = foreach ($n in $order) { $i = $Text.IndexOf("name: $n"); if ($i -lt 0) { $f.Add("missing step '$n'") }; $i }
         $known = @($pos | Where-Object { $_ -ge 0 })
         if ($known.Count -eq $order.Count -and (($known | Sort-Object) -join ',') -ne ($known -join ',')) { $f.Add('steps are out of order') }
+
+        # TL on PR #5801: the PI's go for apply=true is RECORDED, not procedural. The step refuses before the Azure login.
+        if ($stripped -notmatch "(?s)go_ref:.*?default: ''") { $f.Add('no go_ref input') }
+        $go = Get-Step $stripped 'Require a recorded go'
+        if ($go -and $go -notmatch [regex]::Escape('^t/[0-9]+#[0-9]+')) { $f.Add('the go step does not require a t/N#M reference') }
+        if ($go -and $go -notmatch [regex]::Escape('grep -Fq -- "$RUN_SHA"')) { $f.Add('the go step does not require the commit SHA') }
+        if ($go -and $go -notmatch 'GITHUB_STEP_SUMMARY') { $f.Add('the go step does not write go_ref to the run summary') }
+        if ($go) {
+            $goScript = ($go -split 'run: |', 2)[1]
+            if ($goScript -match '${{') { $f.Add('the go step puts an expression in the script (injection), not in env') }
+        }
 
         $email = Get-Step $stripped 'Refuse an empty alert email'
         if ($email -and $email -notmatch 'exit 1') { $f.Add('the empty-email step does not fail') }
@@ -118,11 +129,53 @@ Describe 'the checks catch a weakened workflow (t/957 failing arms)' {
         @{ Case = 'the last guard stops failing closed'; From = 'could not read $wf runs ($st) right before'; To = 'unable to list $wf runs ($st) right before'; Match = 'unreadable run list as clear' }
         @{ Case = 'the moved error stops naming deploy runs'; From = 'Deploy run(s) started during this window'; To = 'Runs'; Match = 'does not name deploy runs' }
         @{ Case = 'the header drops the known limit'; From = 'KNOWN LIMIT (SO on t/957)'; To = 'NOTE (SO on t/957)'; Match = 'header does not state' }
+        @{ Case = 'the go step is removed'; From = '- name: Require a recorded go for apply=true'; To = '- name: Something else'; Match = "missing step 'Require a recorded go'" }
+        @{ Case = 'the go step stops requiring the SHA'; From = 'if ! printf ''%s'' "$GO_REF" | grep -Fq -- "$RUN_SHA"; then'; To = 'if false; then'; Match = 'does not require the commit SHA|steps are out of order' }
+        @{ Case = 'the go_ref input is dropped'; From = "      go_ref:"; To = "      go_refx:"; Match = 'no go_ref input' }
         @{ Case = 'the budget joins the path'; From = '# The budget and Key Vault diagnostics stay OUT'; To = 'run: az consumption budget create # budget'; Match = 'budget or Key Vault diagnostics' }
     ) {
         $text = $script:Wf -replace "`r`n", "`n"
         $text.Contains($From) | Should -BeTrue -Because "the fixture anchor for '$Case' must exist in the workflow"
         $bad = $text.Replace($From, $To)
         (@(Get-DeployInfraFindings $bad) -join "`n") | Should -Match $Match
+    }
+}
+
+# The go step run for real (bash), both arms: apply=true with no or a bad go_ref refuses; a good one passes.
+Describe 'the recorded-go step refuses or passes (TL, PR #5801)' {
+    BeforeAll {
+        $script:Bash = (Get-Command bash -ErrorAction SilentlyContinue)
+        $step = Get-Step ($script:Wf -replace "`r`n", "`n") 'Require a recorded go'
+        $body = ($step -split '(?m)^\s+run: \|[ \t]*\n', 2)[1]
+        $script:GoScript = (($body -split "`n") | ForEach-Object { if ($_.Length -ge 10) { $_.Substring(10) } else { $_ } }) -join "`n"
+        $script:Sha = '0123456789abcdef0123456789abcdef01234567'
+        function Invoke-GoStep([string]$Apply, [string]$GoRef, [string]$Sha) {
+            $f = Join-Path ([IO.Path]::GetTempPath()) "go-step-$([guid]::NewGuid()).sh"
+            $sum = Join-Path ([IO.Path]::GetTempPath()) "go-sum-$([guid]::NewGuid()).md"
+            Set-Content -LiteralPath $f -Value $script:GoScript -NoNewline
+            $env:APPLY = $Apply; $env:GO_REF = $GoRef; $env:RUN_SHA = $Sha; $env:GITHUB_STEP_SUMMARY = $sum
+            try { $out = & $script:Bash.Source $f 2>&1; [pscustomobject]@{ Exit = $LASTEXITCODE; Out = ($out -join "`n"); Summary = if (Test-Path $sum) { Get-Content -Raw $sum } else { '' } } }
+            finally { Remove-Item $f, $sum -ErrorAction SilentlyContinue; $env:APPLY = $null; $env:GO_REF = $null; $env:RUN_SHA = $null; $env:GITHUB_STEP_SUMMARY = $null }
+        }
+    }
+    It 'extracts the step script' { $script:GoScript | Should -Match 'GO_REF' }
+    It 'apply=false ignores go_ref' -Skip:(-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+        (Invoke-GoStep 'false' '' $script:Sha).Exit | Should -Be 0
+    }
+    It 'apply=true with no go_ref refuses' -Skip:(-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+        $r = Invoke-GoStep 'true' '' $script:Sha
+        $r.Exit | Should -Be 1; $r.Out | Should -Match 'needs go_ref'
+    }
+    It 'apply=true with a bad go_ref refuses (no t/N#M, or no SHA, or another commit''s SHA)' -Skip:(-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+        (Invoke-GoStep 'true' "go $($script:Sha)" $script:Sha).Exit | Should -Be 1
+        (Invoke-GoStep 'true' 't/957#9 go' $script:Sha).Exit | Should -Be 1
+        (Invoke-GoStep 'true' ('t/957#9 go ' + ('f' * 40)) $script:Sha).Exit | Should -Be 1
+        (Invoke-GoStep 'true' 't/957#9 go abc1234' $script:Sha).Exit | Should -Be 1
+    }
+    It 'apply=true with a good go_ref passes and records it' -Skip:(-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+        $r = Invoke-GoStep 'true' "t/957#9 the PI's go for $($script:Sha)" $script:Sha
+        $r.Exit | Should -Be 0
+        $r.Summary | Should -Match 't/957#9'
+        $r.Summary | Should -Match $script:Sha
     }
 }

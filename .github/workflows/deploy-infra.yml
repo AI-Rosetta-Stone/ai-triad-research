@@ -7,7 +7,10 @@
 #
 # SAFE BY DEFAULT: `apply` defaults to 'false', so a dispatch only runs the what-if and the verdict and
 # stops. Every run with apply=true needs the PI's go (t/75#2): the `production` environment has no
-# required reviewers, so that go is PROCEDURAL, not enforced here. Say the go on t/957 before dispatching.
+# required reviewers, so the go cannot be enforced here, but it is RECORDED: apply=true refuses (before the
+# Azure login) unless `go_ref` is a ticket-comment reference (t/N#M) that also names the full commit SHA being
+# run, and go_ref is written to the run summary (TL, PR #5801; same idea as the cmdlet's -Go and t/949's go_ref).
+# Say the go on t/957, naming the SHA, before dispatching.
 #
 # What stops a bad apply, in order (each is fail-closed: a step that cannot read its input fails):
 #   1. dispatch from main only (the environment's branch rule is the second lock);
@@ -40,6 +43,11 @@ on:
         options:
           - 'false'
           - 'true'
+      go_ref:
+        description: "Required with apply=true, ignored with apply=false: the ticket comment recording the PI's go, as t/N#M, plus the full 40-hex commit SHA being run (for example 't/957#9 go for 0123...abcd')."
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -68,6 +76,40 @@ jobs:
             echo "::error::deploy-infra runs from main only (got ${{ github.ref }}). Dispatch it on main."
             exit 1
           fi
+
+      - name: Require a recorded go for apply=true
+        env:
+          APPLY: ${{ inputs.apply }}
+          GO_REF: ${{ inputs.go_ref }}
+          RUN_SHA: ${{ github.sha }}
+        run: |
+          # The go is recorded, not enforced: the production environment has no required reviewers. With
+          # apply=false this step does nothing. With apply=true the run stops here, before any Azure login,
+          # unless go_ref starts with a ticket-comment reference (t/N#M) and names the full SHA being run.
+          # The input reaches the shell only through the environment, never through ${{ }} in the script.
+          if [ "$APPLY" != "true" ]; then
+            echo "apply=$APPLY: go_ref is not needed."
+            exit 0
+          fi
+          if ! printf '%s' "$GO_REF" | grep -Eq '^t/[0-9]+#[0-9]+'; then
+            echo "::error::apply=true needs go_ref: the ticket comment that records the PI's go, as t/N#M, plus this run's commit SHA. Dispatch again with go_ref set."
+            exit 1
+          fi
+          if ! printf '%s' "$RUN_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::github.sha is not a full 40-hex SHA ($RUN_SHA); refusing to apply (fail-closed)."
+            exit 1
+          fi
+          if ! printf '%s' "$GO_REF" | grep -Fq -- "$RUN_SHA"; then
+            echo "::error::go_ref must name the full commit SHA being run ($RUN_SHA), so a go for another commit cannot apply this one. Put the SHA in go_ref."
+            exit 1
+          fi
+          {
+            echo "### Go recorded for this apply"
+            echo
+            echo "- commit: \`$RUN_SHA\`"
+            echo "- go_ref: \`$(printf '%s' "$GO_REF" | tr -d '\r\n`' | cut -c1-300)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "go_ref accepted and written to the run summary."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
