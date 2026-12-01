@@ -607,6 +607,8 @@ function DebateSetupFooter() {
           Topic scored <strong>{(activeDebate.topic.critique as TopicCritique).composite_score}/20</strong> — refining can sharpen the debate.
         </div>
       )}
+      {/* t/968: full width, above the button row: in the narrow status zone the notice clipped and overlapped the buttons at 390. */}
+      {exploreRefusal && <div className="debate-setup-refusal"><AnonStartRefusal refusal={exploreRefusal} /></div>}
       <div className="debate-setup-footer" ref={footerRef}>
         <div className="debate-options-anchor" ref={optionsRef}>
           <button
@@ -643,7 +645,6 @@ function DebateSetupFooter() {
               Evaluating topic quality…
             </span>
           )}
-          {exploreRefusal && <AnonStartRefusal refusal={exploreRefusal} />}
         </div>
         <SetupActionButtons
           collapsedCount={collapsedCount}
