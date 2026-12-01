@@ -209,3 +209,50 @@ Describe 'Format-RouteReport' {
         Format-RouteReport -Results $res -Environment production -Ref main -Sha abc | Should -Match 'NOT SAFE TO PROPOSE'
     }
 }
+
+# t/946#25: a single 5xx on a gh read made a row UNKNOWN. Invoke-RouteGh retries a transient server error a bounded
+# number of times (each retry a WARN) and still fails at once on anything else. Two arms each.
+Describe 'Invoke-RouteGh bounded retry on transient 5xx (t/946#25)' {
+    BeforeAll {
+        # `gh` is shadowed by a function; $global: state lets the stub answer per call and set $LASTEXITCODE.
+        function global:gh { $global:GhCalls++; $r = $global:GhScript[[Math]::Min($global:GhCalls, $global:GhScript.Count) - 1]; $global:LASTEXITCODE = $r.Code; $r.Out }
+        Mock Start-Sleep { }
+    }
+    AfterAll { Remove-Item Function:\gh -ErrorAction SilentlyContinue; Remove-Variable GhCalls, GhScript -Scope Global -ErrorAction SilentlyContinue }
+    BeforeEach { $global:GhCalls = 0 }
+
+    It 'Test-RouteGhTransient: 5xx and dropped connections are transient; 4xx, rate limit and auth are not' {
+        foreach ($t in 'gh: HTTP 502: Bad Gateway', 'HTTP 503 Service Unavailable', 'HTTP 504', 'Post: connection reset by peer', 'unexpected EOF', 'Get "https://api.github.com/x": context deadline exceeded', 'dial tcp 1.2.3.4:443: i/o timeout', 'net/http: TLS handshake timeout') { Test-RouteGhTransient -Text $t | Should -BeTrue }
+        foreach ($t in 'HTTP 403: API rate limit exceeded', 'HTTP 404: Not Found', 'HTTP 401: Bad credentials', 'HTTP 429', '') { Test-RouteGhTransient -Text $t | Should -BeFalse }
+    }
+
+    It 'retries a 502 and returns the next good answer (3 calls, 2 WARNs, no sleep wasted in the test)' {
+        $global:GhScript = @(@{ Code = 1; Out = 'gh: HTTP 502: Bad Gateway' }, @{ Code = 1; Out = 'gh: HTTP 502: Bad Gateway' }, @{ Code = 0; Out = '{"ok":true}' })
+        $r = Invoke-RouteGh -Arguments @('api', 'repos/x/y/actions/workflows/ci.yml/runs') -WarningVariable w -WarningAction SilentlyContinue
+        $r | Should -Be '{"ok":true}'
+        $global:GhCalls | Should -Be 3
+        @($w).Count | Should -Be 2
+    }
+
+    It 'gives up after the bound: three 502s in a row is one refusal that says how many attempts' {
+        $global:GhScript = @(@{ Code = 1; Out = 'gh: HTTP 502: Bad Gateway' })
+        { Invoke-RouteGh -Arguments @('api', 'repos/x/y') -WarningAction SilentlyContinue } | Should -Throw '*after 3 attempt(s)*502*'
+        $global:GhCalls | Should -Be 3
+    }
+
+    It 'does NOT retry a rate limit or a 404: exactly one call, fails at once' {
+        foreach ($msg in 'gh: HTTP 403: API rate limit exceeded', 'gh: HTTP 404: Not Found') {
+            $global:GhCalls = 0
+            $global:GhScript = @(@{ Code = 1; Out = $msg })
+            { Invoke-RouteGh -Arguments @('api', 'repos/x/y') } | Should -Throw '*after 1 attempt(s)*'
+            $global:GhCalls | Should -Be 1
+        }
+    }
+
+    It 'a first-try success makes one call and no WARN' {
+        $global:GhScript = @(@{ Code = 0; Out = 'fine' })
+        Invoke-RouteGh -Arguments @('api', 'repos/x/y') -WarningVariable w -WarningAction SilentlyContinue | Should -Be 'fine'
+        $global:GhCalls | Should -Be 1
+        @($w).Count | Should -Be 0
+    }
+}

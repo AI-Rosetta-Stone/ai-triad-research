@@ -17,7 +17,7 @@ BeforeAll {
     $script:Now = [datetime]::new(2026, 12, 1, 12, 0, 0, [DateTimeKind]::Utc)
 
     function script:Change([string]$Id, [string]$Type, $Delta = @()) {
-        [pscustomobject]@{ resourceId = "/subscriptions/s/resourceGroups/ai-triad/providers/$Id"; changeType = $Type; delta = @($Delta) }
+        [pscustomobject]@{ resourceId = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/ai-triad/providers/$Id"; changeType = $Type; delta = @($Delta) }
     }
     function script:Delta([string]$Path, [string]$Kind, $Before = $null, $After = $null) {
         [pscustomobject]@{ path = $Path; propertyChangeType = $Kind; before = $Before; after = $After; children = @() }
@@ -67,8 +67,8 @@ Describe 'the diff is candidate against control, not against live' {
     }
 
     It 'real what-if shapes: a null delta, and delta entries with no path or before/after, do not throw' {
-        $odd = [pscustomobject]@{ resourceId = '/subscriptions/s/resourceGroups/ai-triad/providers/Microsoft.X/y/z'; changeType = 'Modify'; delta = @($null, [pscustomobject]@{ propertyChangeType = 'Array' }) }
-        $nul = [pscustomobject]@{ resourceId = '/subscriptions/s/resourceGroups/ai-triad/providers/Microsoft.X/y/n'; changeType = 'Create'; delta = $null }
+        $odd = [pscustomobject]@{ resourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/ai-triad/providers/Microsoft.X/y/z'; changeType = 'Modify'; delta = @($null, [pscustomobject]@{ propertyChangeType = 'Array' }) }
+        $nul = [pscustomobject]@{ resourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/ai-triad/providers/Microsoft.X/y/n'; changeType = 'Create'; delta = $null }
         { ConvertTo-WhatIfLeafMap (script:WhatIf @($odd, $nul)) } | Should -Not -Throw
         (ConvertTo-WhatIfLeafMap (script:WhatIf @($nul)))['Microsoft.X/y/n'].Leaves.Keys | Should -Contain '(resource)|Create|'
     }
@@ -199,8 +199,8 @@ Describe 'V1: key vault and deletes come from the candidate what-if, not from th
         $script:VaultMod = script:Change 'Microsoft.KeyVault/vaults/kv-ait-kvwl3nywge4iw' 'Modify' @((script:Delta 'properties.networkAcls.defaultAction' 'Modify' 'Allow' 'Deny'))
         $script:ProdRaId = 'Microsoft.KeyVault/vaults/kv-ait-kvwl3nywge4iw/providers/Microsoft.Authorization/roleAssignments/40e8d966-967e-5d09-9cc6-2ab393950845'
         $script:G1 = '11111111-1111-1111-1111-111111111111'; $script:G2 = '22222222-2222-2222-2222-222222222222'
-        $script:RefProd = "[reference('/subscriptions/s/resourceGroups/ai-triad/providers/Microsoft.App/containerApps/taxonomy-editor', '2025-01-01', 'full').identity.principalId]"
-        $script:RefStaging = "[reference('/subscriptions/s/resourceGroups/ai-triad/providers/Microsoft.App/containerApps/taxonomy-editor-staging', '2025-01-01', 'full').identity.principalId]"
+        $script:RefProd = "[reference('/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/ai-triad/providers/Microsoft.App/containerApps/taxonomy-editor', '2025-01-01', 'full').identity.principalId]"
+        $script:RefStaging = "[reference('/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/ai-triad/providers/Microsoft.App/containerApps/taxonomy-editor-staging', '2025-01-01', 'full').identity.principalId]"
         function script:RaChange($Id, $Before, $After, $Type = 'Modify') { script:Change $Id $Type @((script:Delta 'properties.principalId' 'Modify' $Before $After), (script:Delta 'properties.principalType' 'NoEffect' $null 'ServicePrincipal')) }
         $script:Artifact = script:RaChange $script:ProdRaId $script:G1 $script:RefProd
     }
@@ -216,7 +216,7 @@ Describe 'V1: key vault and deletes come from the candidate what-if, not from th
 
     It 'passes: the principalId/principalType role-assignment artifact on both runs is reported but not counted' {
         $both = script:WhatIf @($script:Noise, $script:Artifact)
-        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup ai-triad -Now $script:Now
         $v.keyVaultTouched | Should -BeFalse
         $v.keyVaultBaselineArtifacts.Count | Should -Be 1
         $v.verdict | Should -Be 'PASS'
@@ -249,6 +249,15 @@ Describe 'V1: key vault and deletes come from the candidate what-if, not from th
         $v.verdict | Should -Be 'STOP'
     }
 
+    It 'exemption arm 4b (REFUSES, t/974): a same-named app in ANOTHER resource group is not the artifact' {
+        $other = $script:RefProd -replace 'resourceGroups/ai-triad/', 'resourceGroups/someone-else/'
+        $other | Should -Not -Be $script:RefProd
+        $c = script:RaChange $script:ProdRaId $script:G1 $other
+        $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($c))
+        Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] | Should -BeFalse
+        Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] -ResourceGroup 'someone-else' | Should -BeTrue
+    }
+
     It 'exemption arm 4 (REFUSES): an unresolved reference to the STAGING app (or any other app) is not the artifact' {
         $c = script:RaChange $script:ProdRaId $script:G1 $script:RefStaging
         $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($c))
@@ -268,7 +277,7 @@ Describe 'V1: key vault and deletes come from the candidate what-if, not from th
 
     It 'the real shape from the Deploy F what-if (before GUID, after the reference expression) is exempt, and nothing from it reaches the verdict file as a value' {
         $both = script:WhatIf @($script:Noise, $script:Artifact)
-        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup ai-triad -Now $script:Now
         $v.verdict | Should -Be 'PASS'
         $json = $v | ConvertTo-Json -Depth 20
         $json | Should -Not -Match '11111111-1111-1111-1111-111111111111'
