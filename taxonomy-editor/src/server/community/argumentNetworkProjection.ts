@@ -70,3 +70,25 @@ export function projectTopic(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => k !== 'background'));
 }
+
+const CONTEXT_SUMMARY_TIERS: ReadonlySet<string> = new Set(['recent', 'medium', 'distant']);
+
+/** Structural projection of context_summaries (t/918, Security ruling t/917#3): exactly
+ *  { up_to_entry_id, summary, tier } per entry. Any other key is dropped, and an entry whose
+ *  up_to_entry_id or summary is not a string is dropped; a tier that is not recent, medium or distant is
+ *  omitted. A summary restates transcript and argument_network text that is already public in the item.
+ *  If the summaries' build ever takes a non-published input (source_content, prompt_config, diagnostics,
+ *  model ids) that ruling lapses and Security re-reviews. */
+export function projectContextSummaries(value: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: Record<string, unknown>[] = [];
+  for (const e of value) {
+    if (!e || typeof e !== 'object') continue;
+    const r = e as Record<string, unknown>;
+    if (typeof r.up_to_entry_id !== 'string' || typeof r.summary !== 'string') continue;
+    const item: Record<string, unknown> = { up_to_entry_id: r.up_to_entry_id, summary: r.summary };
+    if (typeof r.tier === 'string' && CONTEXT_SUMMARY_TIERS.has(r.tier)) item.tier = r.tier;
+    out.push(item);
+  }
+  return out;
+}

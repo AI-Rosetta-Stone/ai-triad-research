@@ -28,17 +28,17 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { approveSubmission } from '../community/community.js';
 
-/** The 13 keys ruled in t/196#25 (Security re-review), as committed in 48730f380. */
+/** The 13 keys ruled in t/196#25 (Security re-review), plus context_summaries (t/918, Security ruling t/917#3). */
 const KEEP_SET = [
   'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
-  'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging',
+  'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries',
 ].sort();
 
 /** Keys the ruling removes or keeps out: owner-only, or model ids not covered by t/345 (t/196#23, #25). */
 const OWNER_ONLY = [
   'stages', 'prompt_config', 'origin', 'metadata', 'diagnostics', 'position_drift', 'convergence_signals',
   'debate_model', 'speaker_models', 'model_tier', 'protocol_id', 'opening_order', 'commitments',
-  'context_summaries', 'source_content', 'source_ref', 'document_analysis', 'config', 'user_is_pover',
+  'source_content', 'source_ref', 'document_analysis', 'config', 'user_is_pover',
   'debate_temperature', 'model_pool', 'run_id', 'unknown_future_field',
 ];
 
@@ -68,6 +68,7 @@ function debateWithAllKeys(): Record<string, unknown> {
     active_povers: ['skeptic', 'accelerationist'],
     source_type: 'topic',
     argument_network: { nodes: [], edges: [] },
+    context_summaries: [{ up_to_entry_id: 't1', summary: 'Earlier turns.', tier: 'medium' }],
     neutral_evaluations: [{ checkpoint: 'final', timestamp: '2026-01-02T00:00:00Z', cruxes: [], claims: [], overall_assessment: {} }],
     adaptive_staging: { enabled: true, pacing: 'moderate', step_mode: false, phase_state: { current_phase: 'debate', rounds: 'OWNER_ONLY_rounds' } },
     transcript: [{ id: 't1', timestamp: '2026-01-01T00:00:00Z', type: 'opening', speaker: 'skeptic', content: 'Opening.', taxonomy_refs: [] }],
@@ -77,7 +78,7 @@ function debateWithAllKeys(): Record<string, unknown> {
 describe('Debate community allowlist: what the committed code allows (t/196#25, 48730f380)', () => {
   beforeEach(() => files.clear());
 
-  it('the published debate carries exactly the 13 KEEP keys plus the server-added community_metadata', async () => {
+  it('the published debate carries exactly the KEEP keys (13 plus context_summaries) plus the server-added community_metadata', async () => {
     seed('deb-keep', debateWithAllKeys());
     const copy = published((await approveSubmission('deb-keep')).communityId);
     const keys = Object.keys(copy).sort();
