@@ -25,7 +25,7 @@
 }
 
 .lib-title {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 600;
   margin: 0;
 }
@@ -42,7 +42,7 @@
 .lib-btn-primary, .lib-btn-secondary {
   white-space: nowrap;
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   border-radius: 5px;
   padding: 7px 14px;
   cursor: pointer;
@@ -103,7 +103,7 @@
   border-bottom: 2px solid transparent;
   color: var(--lib-text-faded);
   font-weight: 400;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .lib-tab.active {
@@ -120,7 +120,7 @@
   height: 18px;
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   background: var(--bg-tertiary); /* t/198 S1: was 2.97 in harvard */
   color: var(--text-secondary);
@@ -136,7 +136,7 @@
 .lib-search {
   width: 300px;
   max-width: 100%;
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 7px 10px;
   border-radius: 5px;
   border: 1px solid var(--lib-border-control);
@@ -165,7 +165,7 @@
 }
 
 .lib-header-cell {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -218,7 +218,7 @@
   appearance: none;
   border: none;
   background: transparent;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   font-family: inherit;
   text-transform: uppercase;
@@ -236,7 +236,7 @@
 /* Tri-state caret (Design ruling, t/3702#4): no glyph at rest; a faint single caret on
    hover/focus signals sortability; a persistent accent caret marks the active sort direction. */
 .lib-sort-caret {
-  font-size: 9px;
+  font-size: 0.5625rem;
   line-height: 1;
   color: var(--lib-dash);
   opacity: 0;
@@ -262,7 +262,7 @@
 .lib-cell {
   padding: 12px 0;
   border-top: 1px solid var(--lib-border-row);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--lib-text-secondary);
   display: flex;
   align-items: flex-start;
@@ -309,7 +309,7 @@
 }
 
 .lib-title-text {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.4;
   color: var(--lib-text);
@@ -321,7 +321,7 @@
 }
 
 .lib-title-webaddr {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -333,13 +333,13 @@
 .lib-title-webaddr .lib-title-rest { color: var(--lib-text-faded); }
 
 .lib-title-secondary {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--lib-text-faded);
   margin-top: 2px;
 }
 
 .lib-rename-input {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   width: 100%;
   border: 1px solid var(--lib-accent);
@@ -389,7 +389,7 @@
 
 .lib-action-btn {
   appearance: none;
-  font-size: 12px;
+  font-size: 0.75rem;
   padding: 3px 9px;
   border: 1px solid var(--lib-border-control);
   background: var(--bg-secondary);
@@ -412,7 +412,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--lib-text);
 }
 .lib-row-icon-btn:hover { background: var(--lib-row-hover); border-color: var(--lib-text-faded); }
@@ -440,7 +440,7 @@
   appearance: none;
   border: none;
   background: transparent;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--lib-text);
   padding: 6px 8px;
   border-radius: 4px;
@@ -460,7 +460,7 @@
   transform: translateX(-50%);
   background: #2b2622;
   color: #fbf9f6;
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 9px 16px;
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(43, 38, 34, 0.2);
@@ -627,7 +627,7 @@
     background: var(--lib-bg);
     color: var(--lib-text);
     cursor: pointer;
-    font-size: 18px;
+    font-size: 1.125rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -653,7 +653,7 @@
     appearance: none;
     border: none;
     background: transparent;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--lib-text);
     padding: 8px 10px;
     border-radius: var(--radius-sm);

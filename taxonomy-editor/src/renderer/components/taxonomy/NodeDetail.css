@@ -823,7 +823,7 @@
 
 .nd-aphorism {
   font-style: italic;
-  font-size: 17px;
+  font-size: 1.0625rem;
   color: var(--text-secondary);
   margin: 2px 0 var(--sp-2);
   line-height: 1.4;

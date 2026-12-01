@@ -75,7 +75,7 @@
 }
 
 .lib-getting-started-title {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--lgs-text);
 }
@@ -84,7 +84,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400; /* t/4639#4 item 2: undo the inherited h2 bold weight from `font: inherit` above */
   color: var(--lgs-text-secondary);
   text-decoration: none;
@@ -134,11 +134,11 @@
 
 /* t/719 (Design p/25#205): a sign-in notice in place of the chips reads at the card's size. */
 .lib-getting-started-body .source-signin-prompt {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .lib-getting-started-why {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--lgs-text-secondary);
   margin: 0;
 }
@@ -156,7 +156,7 @@
   border-radius: 5px;
   background: var(--lgs-chip-bg);
   color: var(--lgs-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
   text-align: left;
 }
@@ -172,7 +172,7 @@
 }
 
 .lib-getting-started-hint {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--lgs-text-secondary);
   margin: 0;
 }
