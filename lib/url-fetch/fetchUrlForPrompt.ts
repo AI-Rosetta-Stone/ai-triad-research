@@ -184,6 +184,8 @@ function readBody(res: http.IncomingMessage, maxBytes: number): Promise<Buffer |
 // same tag and entity handling as document extraction). The regex chain it replaces went quadratic on unclosed tags
 // (an attacker-controlled page can send them): 40k "<" took about 0.75 s, and the cost quadrupled as the input doubled.
 
+// t/462: if URL mode ever adopts an HTML or DOM parser library (jsdom, parse5, readability), or runs scripts, it moves
+// into the isolated child (lib/extraction/isolatedParse.ts) in that same PR. The linear stripper below is our own code.
 /** HTML to { text, title } for URL mode. Exported for the regression test. */
 export async function htmlToText(html: string): Promise<{ text: string; title: string | undefined }> {
   // Lazy import, like the sanitizer: keeps the binary CLI plain-node-importable (see the top-of-file note).
