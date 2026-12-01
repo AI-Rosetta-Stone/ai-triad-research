@@ -60,12 +60,12 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
   it('POSTs the validated { result, note } payload to /api/community/submit/draft and returns { draftId, link }', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
-      json: async () => ({ draftId: 'abc123', link: 'https://community.example.com/share/ask-draft/abc123' }),
+      json: async () => ({ draftId: 'abc123', link: 'https://community.example.com/community/draft/abc123' }),
     });
     const h = handlers();
     const result = await h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'my note');
 
-    expect(result).toEqual({ draftId: 'abc123', link: 'https://community.example.com/share/ask-draft/abc123' });
+    expect(result).toEqual({ draftId: 'abc123', link: 'https://community.example.com/community/draft/abc123' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://community.example.com/api/community/submit/draft');
@@ -142,10 +142,32 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
     await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow('on its own origin');
   });
 
-  it.each([[undefined], [null], [''], [42]])('refuses a missing or non-string draft link: %s', async (link) => {
+  it.each([[undefined], [null], [''], ['   '], [42]])('refuses a missing or non-string draft link: %s', async (link) => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd4', link }) });
     const h = handlers();
     await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow('no draft link');
+  });
+
+  // t/936 (t/935): credentials and paths outside /community/draft/<id> are refused.
+  it.each([
+    ['https://user:pass@community.example.com/community/draft/d5'],
+    ['https://user@community.example.com/community/draft/d5'],
+    ['/community/draft/%2e%2e/x'],
+    ['/community/draft/../x'],
+    ['/x'],
+    ['/community/draft/'],
+    ['/community/draft/d5/extra'],
+  ])('refuses a draft link outside /community/draft/<id> or with credentials: %s', async (link) => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd5', link }) });
+    const h = handlers();
+    await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow(/draft link/);
+  });
+
+  it('trims surrounding whitespace on a valid draft link', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd6', link: '  /community/draft/drf_0a1b2c  ' }) });
+    const h = handlers();
+    const out = await h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n');
+    expect(out).toEqual({ draftId: 'd6', link: 'https://community.example.com/community/draft/drf_0a1b2c' });
   });
 
   // t/735 (t/285 gated keys): the stored result carries questionDrift.warning and per-camp
