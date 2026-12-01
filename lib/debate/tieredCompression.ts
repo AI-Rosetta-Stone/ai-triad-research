@@ -29,6 +29,10 @@ const AGGRESSIVE_RECENT_WINDOW = 5;
 const AGGRESSIVE_AFTER_ENTRIES = 30;
 const MEDIUM_WINDOW = 16;
 
+// Security ruling t/917#3 (condition 4): community debates publish `context_summaries` because they restate only
+// material already public in the item. If this summary ever takes a non-published input (source_content,
+// source_ref, prompt_config, diagnostics, model ids), that ruling lapses and Security must re-review. The
+// projection is `projectContextSummaries` in server/community/argumentNetworkProjection.ts.
 export function buildMediumTierSummary(
   entries: TranscriptEntry[],
   nodes: ReadonlyArray<ArgumentNetworkNode>,
