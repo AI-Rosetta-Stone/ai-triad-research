@@ -117,6 +117,38 @@ describe('TranscriptOutline', () => {
   });
 });
 
+// t/938: the Synthesis item leads only when the v2 panel leads the page. A debate with no structured synthesis
+// (e.g. a community debate whose projection dropped it) keeps its synthesis at the bottom, so the item follows suit.
+describe('TranscriptOutline Synthesis placement (t/938)', () => {
+  const transcript: OutlineTranscriptEntry[] = [
+    entry('o1', 'opening', 'acc'), entry('d1', 'statement', 'acc'), entry('d2', 'statement', 'saf'),
+    entry('c1', 'concluding', 'system'), entry('f1', 'fact-check', 'system'),
+  ];
+  const labels = (synthesisFirst?: boolean) => {
+    const { container, unmount } = render(<TranscriptOutline transcript={transcript} {...(synthesisFirst === undefined ? {} : { synthesisFirst })} />);
+    const out = [...container.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
+    unmount();
+    return out;
+  };
+
+  it('leads with Synthesis by default and when the panel is on top', () => {
+    expect(labels()).toEqual(['Synthesis', 'Opening Statements', 'Cross-Examination', 'Round 1', 'Fact Check', 'Fact Check 1']);
+    expect(labels(true)[0]).toBe('Synthesis');
+  });
+
+  it('puts Synthesis after the rounds and before Fact Check when there is no panel', () => {
+    expect(labels(false)).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis', 'Fact Check', 'Fact Check 1']);
+  });
+
+  it('still points the item at the concluding entry either way', () => {
+    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView: vi.fn(), querySelector: () => null } as unknown as HTMLElement);
+    render(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Synthesis' }));
+    expect(getById).toHaveBeenCalledWith('debate-entry-c1');
+    getById.mockRestore();
+  });
+});
+
 // t/895 (t/844#2): at 767px and below the outline is a disclosure above the transcript, closed by default.
 describe('TranscriptOutline on a narrow screen', () => {
   const setNarrow = (matches: boolean) => {

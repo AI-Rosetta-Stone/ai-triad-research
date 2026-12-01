@@ -1307,7 +1307,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
 
   return (
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
-    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} />}
+    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} synthesisFirst={!!synthTop} />}
     <div className="debate-workspace">
       {showSetup && <DebateSetupDialog activeDebate={activeDebate} title={setupNaming.title} onClose={() => setShowSetup(false)} />}
 
