@@ -23,6 +23,12 @@
 
 ---
 
+## Using Deploy-TaxEditorRelease
+
+`Deploy-TaxEditorRelease` (AITriad module) runs §§3–6 of this guide as code, with no model in the loop: it waits for PRs, checks trusted CI, builds the image once, follows the staging auto-deploy, verifies staging, and with `-Target Production` dispatches the prod deploy after the PI's go and watches it through the soak. It follows the ground rules above (one dispatch per SHA, run adoption, never cancels a prod run, a refused gate is final). Start with `Deploy-TaxEditorRelease -WhatIf`; everything else is in `Get-Help Deploy-TaxEditorRelease -Full`. Its stall budgets live in `scripts/AITriad/Data/release-step-durations.json` (refresh with `-RefreshDurations`).
+
+---
+
 ## 1. The pipeline at a glance
 
 ```
