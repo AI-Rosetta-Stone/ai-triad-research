@@ -789,6 +789,54 @@ resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
   }
 }
 
+// ── Anonymous caller reached a sensitive route (t/985, from t/589 / t/579) ──
+// Source: the `sensitive_route` line sensitiveRouteLog.ts writes when a request on /api/admin,
+// /api/flight-recorder, /api/analytics or /api/calibration ends (route PATTERN, method, caller_class, status).
+// Fires on any prod request from an anonymous caller that got a 2xx, except the routes anonymous callers are meant to reach
+// (SO, p/252#147): POST analytics/event, admin/errors, admin/feedback, admin/telemetry, flight-recorder/dump (upload), and the
+// per-visitor GET of download-merged/:dumpId (a user's own dump). Prod only: staging is a test target.
+// MATCH-TOKENS ARE A CONTRACT: the field names event/route/method/caller_class/status and the value `sensitive_route` come from
+// sensitiveRouteLog.ts; the exceptions mirror ANON_SAFE_POST_PATHS in accessControl.ts and the download-merged entry in
+// anonGetAllowlist.ts. Change either side -> change the other, or the alert goes silent or noisy.
+// Security (p/93) owns what counts as an alarm; severity and the exceptions are theirs to change.
+resource anonSensitiveRoute 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-anon-sensitive-route'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Anonymous Caller Reached a Sensitive Route (2xx)'
+    description: 'An anonymous caller got a 2xx from a route under /api/admin, /api/flight-recorder, /api/analytics or /api/calibration on prod, outside the routes anonymous callers may use. The t/579 exposure ran for months unseen. Read the sensitive_route lines (route, method, status) in Log Analytics; no caller identity is logged beyond the class.'
+    severity: 2
+    enabled: true
+    scopes: [ logAnalyticsWorkspaceId ]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    criteria: {
+      allOf: [
+        {
+          query: '''
+            ContainerAppConsoleLogs_CL
+            | where ContainerAppName_s == "taxonomy-editor"
+            | where Log_s contains "\"event\":\"sensitive_route\""
+            | extend j = parse_json(Log_s)
+            | where tostring(j.caller_class) == "anonymous"
+            | where toint(j.status) between (200 .. 299)
+            | extend route = tostring(j.route), method = tostring(j.method)
+            | where not (method == "POST" and route in ("/api/analytics/event", "/api/admin/errors", "/api/admin/feedback", "/api/admin/telemetry", "/api/flight-recorder/dump"))
+            | where not (method == "GET" and route == "/api/flight-recorder/download-merged/:dumpId")
+          '''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [ restartAlertActionGroup.id ]
+    }
+  }
+}
+
 resource branchDivergence 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
   name: 'alert-branch-divergence'
   location: location
