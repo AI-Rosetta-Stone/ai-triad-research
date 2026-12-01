@@ -525,12 +525,15 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   // t/897: Easy Auth's /.auth/logout left AppServiceAuthSession valid, so "Sign
   // Out" didn't terminate the session (next browser user inherited it). This GET
   // (browser navigates here) expires every Easy Auth session cookie present, then
-  // hands off to /.auth/logout with a post-logout redirect home. Provider-agnostic
-  // (same session cookie for GitHub/Google). The client links here, not /.auth/logout.
+  // redirects home. Provider-agnostic (same session cookie for GitHub/Google). The client links here, not /.auth/logout.
+  // t/997 (Security, TL p/16#615): it no longer hands off to /.auth/logout. On ACA that endpoint returns an empty 200 and
+  // ignores post_logout_redirect_uri (a blank page), and the Easy Auth token store is disabled on prod and staging, so there
+  // is nothing server-side for it to clear: the cookie expiry ends the session. no-store so no cache replays the redirect.
   get('/api/auth/logout', (req, res) => {
     res.writeHead(302, {
       'Set-Cookie': expiredAuthCookies(Object.keys(parseCookies(req))),
-      'Location': '/.auth/logout?post_logout_redirect_uri=/',
+      'Location': '/',
+      'Cache-Control': 'no-store',
     });
     res.end();
   });
