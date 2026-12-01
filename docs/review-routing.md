@@ -81,6 +81,21 @@ An approval binds to a head, so any push after approval needs a new stamp. When 
 2. **The reviewer** reads only `git diff <approved-head>..<new-head>`. If it is delta-only and correct, they post `Approved (<role>):` at the new head, saying in the body that it's a delta re-stamp from `<approved-head>`.
 3. **Not delta-only** (new behaviour, new files, or a rebase that changed the code under review): the reviewer says so and does a full review. A rebase with no content change counts as delta-only when `git range-diff` shows no change in the PR's own commits; the author pastes that output.
 
+## Second Opinion clearance is a reviewer-App review (t/439, TL t/439#4)
+
+A T2 PR needs a Second Opinion (SO) round, and `consult-hold` stays on until SO clears the exact head. Until the cut-over below, SO records that clearance as a PR comment. After it, SO records it as a reviewer-App review, which carries the commit it was made on, so any push voids it.
+
+- **Wording.** The review body starts `Approved (Second Opinion): <full 40-hex head sha>`. The sha must equal the PR head. A review at an older head doesn't count.
+- **Verdict mapping.** `APPROVED` means Proceed or Proceed with conditions; the conditions are named in the body and stay on `consult-hold`. `CHANGES_REQUESTED` means Do not proceed. A plain comment, including "Need more information", is not a clearance.
+- **Delta re-stamp.** A push after the clearance needs a new review at the new head, in the form of "Delta re-stamp" above. Expect more than one SO review on a PR.
+- **What it is used for.** Only `consult-hold-guard` reads it, from its own roles list. It is never the T1 or T2 approval and is not in `T1_REVIEWER_ROLES`. The Tech Lead still approves every T2.
+- **Scope.** The research repo only. `ai-triad-sources` and `ai-triad-data` have no reviewer App (`docs/pr-landing.md`), so SO clearances there stay comments.
+- **Known gap.** Every role shares one App identity, so the guard checks that a review labelled `Second Opinion` exists at the head, not who wrote it. That is the same strength as every other role. A dedicated Second Opinion App, trusted by login alone, is a later PI credential decision.
+- **If SO can't submit.** When the App token can't be minted, SO says so and does not fall back to a comment (`docs/agent-pr-approval.md`).
+- **Cut-over (TL t/962#4).** The guard enforces the Second Opinion review only on T2 PRs created on or after 2026-12-03T00:00:00Z (the constant `SO_REVIEW_FROM`). A T2 PR created before that keeps its comment-only clearance until it merges, and the guard never turns it red. No re-stamp as a review is required for it.
+- **SO did not review in 2 hours (TL t/439#6).** The PI approves on the ticket, where Interweave records a human author. The TL then posts a reviewer-App review `Approved (PI via ticket): <full 40-hex head sha> t/N#M`, citing that ticket comment. `consult-hold-guard` accepts either this form or an `Approved (Second Opinion): <sha>` review at the current head, and checks only the format and the head sha. The ticket comment is the evidence, and the TL is accountable for citing a real one. Neither form is ever a T1 or T2 approval.
+- **Which verdict wins (TL t/962#4).** The latest verdict at the PR's current head decides. A PI-via-ticket review posted after a Second Opinion `CHANGES_REQUESTED` is the PI's ruling on that dissent and clears it; Second Opinion dissent already goes to the PI under `docs/change-tiers.md`. A Second Opinion block posted after a PI-via-ticket review reopens it.
+
 ## Reading a PR's review state (no assumptions)
 
 PI request (2026-11-27, t/819). A report said "an older Changes requested review ... I did not confirm who posted it, and I assumed Debate Engine's fixes address it." That is an assumption presented as a status. A review state is read from the PR; it is never inferred.
