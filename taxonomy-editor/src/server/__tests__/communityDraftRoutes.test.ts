@@ -124,7 +124,7 @@ const parse = (text: string): Record<string, unknown> => JSON.parse(text || '{}'
 
 async function create(body: Buffer | string, ip = nextIp(), headers?: Record<string, string>) {
   const { res, out } = mkRes();
-  await createH(mkReq({ method: 'POST', url: '/api/community/submit/draft', ip, body, headers }), res, null);
+  await createH(mkReq({ method: 'POST', url: '/api/community/submit/draft', ip, body, headers: { 'content-type': 'application/json', ...headers } }), res, null);
   return { status: out.status, headers: out.headers, text: out.text, body: parse(out.text), ip };
 }
 async function asUser<T>(user: User, fn: () => Promise<T>): Promise<T> { return runWithUser(user, fn); }
@@ -165,9 +165,27 @@ describe('t/184: POST /api/community/submit/draft (anonymous create)', () => {
     expect(over.headers['connection']).toBe('close');
   });
 
+  // SO p/252#126 (condition 1): a simple cross-origin POST (text/plain, no preflight) from a visitor's browser must not be
+  // able to borrow that visitor's IP. Anything but application/json is 415 BEFORE the rate limit and the body.
+  it("a non-JSON Content-Type is 415 without reading the body or spending the IP's rate-limit budget", async () => {
+    const ip = nextIp();
+    for (const type of ['text/plain', 'text/plain;charset=UTF-8', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', '']) {
+      const { res, out } = mkRes();
+      await createH(mkUnreadable({ url: '/api/community/submit/draft', ip, headers: type ? { 'content-type': type } : {} }), res, null); // reading would throw
+      expect(out.status).toBe(415);
+    }
+    // 5 refusals above, then a full budget of real creates from the same IP is still available (nothing was spent).
+    for (let i = 0; i < DRAFT_POSTS_PER_IP_PER_MINUTE; i++) expect((await create('not json', ip)).status).toBe(400);
+    expect((await create('not json', ip)).status).toBe(429);
+  });
+
+  it('application/json with a charset parameter, in any case, is accepted', async () => {
+    expect((await create(payloadJson(), nextIp(), { 'content-type': 'Application/JSON; charset=utf-8' })).status).toBe(200);
+  });
+
   it('a declared Content-Length over the cap is refused without reading the body at all', async () => {
     const { res, out } = mkRes();
-    await createH(mkUnreadable({ url: '/api/community/submit/draft', ip: nextIp(), headers: { 'content-length': String(DRAFT_BODY_MAX_BYTES + 1) } }), res, null);
+    await createH(mkUnreadable({ url: '/api/community/submit/draft', ip: nextIp(), headers: { 'content-type': 'application/json', 'content-length': String(DRAFT_BODY_MAX_BYTES + 1) } }), res, null);
     expect(out.status).toBe(413);
   });
 
@@ -175,7 +193,7 @@ describe('t/184: POST /api/community/submit/draft (anonymous create)', () => {
     const ip = nextIp();
     for (let i = 0; i < DRAFT_POSTS_PER_IP_PER_MINUTE; i++) expect((await create('not json', ip)).status).toBe(400);
     const { res, out } = mkRes();
-    await createH(mkUnreadable({ url: '/api/community/submit/draft', ip }), res, null); // reading it would throw
+    await createH(mkUnreadable({ url: '/api/community/submit/draft', ip, headers: { 'content-type': 'application/json' } }), res, null); // reading it would throw
     expect(out.status).toBe(429);
     expect(Number(out.headers['retry-after'])).toBeGreaterThan(0);
   });
@@ -236,7 +254,7 @@ describe('t/184: POST /api/community/submit/draft (anonymous create)', () => {
     const { res, out } = mkRes();
     await asUser(ALICE, async () => createH(mkReq({
       method: 'POST', url: '/api/community/submit/draft', ip, body: payloadJson(),
-      headers: { cookie: 'anon_session_id=0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11.deadbeef; session=SECRET-COOKIE-VALUE' },
+      headers: { 'content-type': 'application/json', cookie: 'anon_session_id=0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11.deadbeef; session=SECRET-COOKIE-VALUE' },
     }), res, null));
     expect(out.status).toBe(200);
     const draftId = parse(out.text).draftId as string;

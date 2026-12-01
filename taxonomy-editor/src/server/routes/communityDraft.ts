@@ -114,7 +114,17 @@ async function parseCreateBody(req: http.IncomingMessage, res: http.ServerRespon
 
 // ── Handlers ──
 
+/** SO p/252#126 (condition 1): the create is public and outside the cross-origin guard, and it parses the body whatever its
+ *  type, so a hostile page could send a simple cross-origin `text/plain` POST (no preflight) from a visitor's browser and
+ *  borrow that visitor's IP against the per-client cap. Requiring `application/json` forces a preflight, which the CORS
+ *  allowlist refuses. Checked BEFORE the rate limit and the body, so such a request spends nobody's budget. */
+function isJsonContentType(req: http.IncomingMessage): boolean {
+  const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  return type === 'application/json';
+}
+
 async function createDraft(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  if (!isJsonContentType(req)) { error(res, 'Content-Type must be application/json', 415); return; }
   const ip = limiterKeyIp(req);
   const rate = checkRate(`community-draft:${ip}`, DRAFT_POSTS_PER_IP_PER_MINUTE, 60_000); // BEFORE the body is read
   if (!rate.allowed) { rateLimited(res, rate.retryAfterMs); return; }
