@@ -46,8 +46,8 @@ export function PairLabel({ item }: { item: StatementHowItem }) {
       <span aria-hidden="true">
         {`${verb} BY `}
         {item.speaker
-          ? <span className={`pov-name ${POV_CLASS[item.speaker]}`}>{anLabel(item.id, item.speaker)}</span>
-          : item.id}
+          ? <span className={`pov-name sh-pair-id ${POV_CLASS[item.speaker]}`}>{anLabel(item.id, item.speaker)}</span>
+          : <span className="sh-pair-id">{item.id}</span>}
       </span>
       <span className="sh-sr-only">{pairAriaLabel(item)}</span>
     </>
