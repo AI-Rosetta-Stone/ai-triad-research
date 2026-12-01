@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { RefreshResult, BackendResult, RefreshRefusal } from '@lib/electron-shared/modelDiscovery';
@@ -22,6 +22,17 @@ type SettingsTab = 'ai' | 'apiKeys' | 'appearance';
 
 interface SettingsDialogProps {
   onClose: () => void;
+}
+
+/** t/992: a verify that hit our server's rate limit (429) says so and when to retry; only a real network failure says
+ *  "check network". The web bridge's 429 error carries `httpStatus` and `retryAfterS`. */
+export function verifyFailureLine(err: unknown): string {
+  const e = err as { httpStatus?: number; retryAfterS?: unknown } | null;
+  if (e && e.httpStatus === 429) {
+    const s = typeof e.retryAfterS === 'number' && e.retryAfterS > 0 ? Math.ceil(e.retryAfterS) : 60;
+    return `Rate limited, retry in ${s} s`;
+  }
+  return 'Verification failed — check network';
 }
 
 function TrashIcon() {
@@ -120,12 +131,22 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
     }
   };
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
+  // t/992 (Design): Esc cancels an open confirmation WITHOUT closing the dialog. useDialog listens for Esc
+  // natively on the dialog element, so this listener (on a descendant, native) must run first and stop it.
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const isConfirming = confirmingRemove !== null || confirmingDeleteAll;
+  useEffect(() => {
+    const el = summaryRef.current;
+    if (!el || !isConfirming) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
       setConfirmingRemove(null);
       setConfirmingDeleteAll(false);
-    }
-  }, []);
+    };
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
+  }, [isConfirming, expanded]);
 
   const handleVerifyKeys = useCallback(async (backend: string) => {
     setVerifying(backend);
@@ -138,7 +159,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
         message: `Failed to verify API keys for ${backend}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      setVerifyStatus(prev => ({ ...prev, [backend]: [{ index: 0, valid: false, error: 'Verification failed — check network' }] }));
+      setVerifyStatus(prev => ({ ...prev, [backend]: [{ index: 0, valid: false, error: verifyFailureLine(err) }] }));
     } finally {
       setVerifying(null);
     }
@@ -158,7 +179,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
         {loading ? '...' : expanded ? 'Hide Keys' : 'Show Keys'}
       </button>
       {expanded && (
-        <div className="settings-key-summary" onKeyDown={handleKeyDown}>
+        <div className="settings-key-summary" ref={summaryRef}>
           {AI_BACKENDS.filter(b => b.value !== 'ollama').map(b => {
             const keys = keysByBackend[b.value] ?? [];
             return (
@@ -189,7 +210,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
                   if (isConfirming) {
                     return (
                       <div key={k.index} className="settings-key-summary-row settings-dialog-confirm-row">
-                        <span className="settings-dialog-confirm-text">Remove this key?</span>
+                        <span className="settings-dialog-confirm-text">Remove key <span className="settings-dialog-masked-mono">{k.masked}</span>?</span>
                         <span className="settings-dialog-confirm-actions">
                           <button className="btn btn-sm" onClick={() => setConfirmingRemove(null)} disabled={deleting} autoFocus>
                             Cancel
@@ -213,7 +234,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
                       </span>
                       {keyResult && (
                         <span
-                          className="settings-dialog-verify-status"
+                          className="settings-dialog-verify-status" role="status" aria-live="polite"
                           title={keyResult.valid ? 'Key is valid' : keyResult.error ?? 'Invalid key'}
                           // eslint-disable-next-line local/no-inline-style -- color reflects key valid/invalid state
                           style={{ color: keyResult.valid ? 'var(--success-text, #16a34a)' : 'var(--error-text, #dc2626)' }}
@@ -304,7 +325,7 @@ function TestKeysButton({ hasKey }: { hasKey: Record<string, boolean> }) {
           message: `Failed to verify keys for ${b.value}`,
           error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
         });
-        setResults(prev => ({ ...prev, [b.value]: { valid: false, error: 'Verification failed' } }));
+        setResults(prev => ({ ...prev, [b.value]: { valid: false, error: (err as { httpStatus?: number })?.httpStatus === 429 ? verifyFailureLine(err) : 'Verification failed' } }));
       }
     }
     setTesting(false);
@@ -325,7 +346,7 @@ function TestKeysButton({ hasKey }: { hasKey: Record<string, boolean> }) {
         {testing ? 'Testing...' : 'Test Keys'}
       </button>
       {tested && (
-        <div className="settings-dialog-test-results">
+        <div className="settings-dialog-test-results" role="status" aria-live="polite">
           {backendsWithKeys.map(b => {
             const r = results[b.value];
             if (!r) return null;
