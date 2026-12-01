@@ -26,6 +26,15 @@ export type DocumentRead =
   | { ok: true; fileName: string; bytes: Uint8Array }
   | { ok: false; reason: DocumentRefusalReason };
 
+function statRefusal(st: fs.Stats): DocumentRefusalReason | null {
+  if (!st.isFile()) return 'not-a-file';
+  return st.size > MAX_DOCUMENT_BYTES ? 'too-large' : null;
+}
+
+function extensionAllowed(p: string): boolean {
+  return (DOCUMENT_EXTENSIONS as readonly string[]).includes(path.extname(p).slice(1).toLowerCase());
+}
+
 /** Read up to `size` bytes from an open descriptor (the size came from fstat on the same fd). */
 function readExactly(fd: number, size: number): Uint8Array {
   const buf = Buffer.alloc(size);
@@ -47,17 +56,19 @@ export function readDocumentBytes(
   opts: { restrictExtensions?: boolean } = {},
 ): DocumentRead {
   if (typeof filePath !== 'string' || filePath.trim() === '') return { ok: false, reason: 'no-path' };
+  // fileName stays as dropped; everything that decides what we read uses the RESOLVED path.
   const fileName = path.basename(filePath);
-  if (opts.restrictExtensions) {
-    const ext = path.extname(fileName).slice(1).toLowerCase();
-    if (!(DOCUMENT_EXTENSIONS as readonly string[]).includes(ext)) return { ok: false, reason: 'unsupported-type' };
-  }
   let fd: number | undefined;
   try {
-    fd = fs.openSync(filePath, 'r');
+    // Security (t/966#3): resolve links first, check the extension on the resolved name, and open
+    // the resolved path, so a hostile `x.txt` -> `secret.exe` link cannot be read through its
+    // allowed name. O_NONBLOCK keeps a FIFO from hanging main on open (absent on Windows: 0).
+    const resolved = fs.realpathSync(filePath);
+    if (opts.restrictExtensions && !extensionAllowed(resolved)) return { ok: false, reason: 'unsupported-type' };
+    fd = fs.openSync(resolved, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     const st = fs.fstatSync(fd);
-    if (!st.isFile()) return { ok: false, reason: 'not-a-file' };
-    if (st.size > MAX_DOCUMENT_BYTES) return { ok: false, reason: 'too-large' };
+    const refusal = statRefusal(st);
+    if (refusal) return { ok: false, reason: refusal };
     return { ok: true, fileName, bytes: readExactly(fd, st.size) };
   } catch (err) {
     // A directory or a file we cannot open. Say so with a WARN; the caller surfaces the reason.

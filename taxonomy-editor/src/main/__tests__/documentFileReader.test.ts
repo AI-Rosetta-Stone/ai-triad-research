@@ -63,6 +63,53 @@ describe('readDocumentBytes (t/966)', () => {
     if (r.ok) expect(r.bytes.length).toBe(MAX_DOCUMENT_BYTES);
   });
 
+  // Security (t/966#3): the extension is checked on the RESOLVED path. Creating a symlink can need
+  // a privilege on Windows; if the OS refuses, the symlink cases are skipped, not failed.
+  const symlinkOrNull = (target: string, link: string): boolean => {
+    try { fs.symlinkSync(target, link); return true; } catch { /* telemetry — silent by design; test helper, falls back to skip */ return false; }
+  };
+
+  it('refuses a link named x.txt that points at y.exe (the allowed name must not launder the target)', (ctx) => {
+    const target = path.join(dir, 'secret.exe');
+    fs.writeFileSync(target, 'TOPSECRET');
+    const link = path.join(dir, 'x.txt');
+    if (!symlinkOrNull(target, link)) return ctx.skip();
+    expect(readDocumentBytes(link, { restrictExtensions: true })).toEqual({ ok: false, reason: 'unsupported-type' });
+  });
+
+  it('reads through a link whose target is an allowed type, and keeps the dropped file name', (ctx) => {
+    const target = path.join(dir, 'real-notes.txt');
+    fs.writeFileSync(target, 'visible');
+    const link = path.join(dir, 'alias.md');
+    if (!symlinkOrNull(target, link)) return ctx.skip();
+    const r = readDocumentBytes(link, { restrictExtensions: true });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.fileName).toBe('alias.md'); // as dropped
+      expect(Buffer.from(r.bytes).toString('utf8')).toBe('visible'); // the target's bytes
+    }
+  });
+
+  // The OS may not let a test create symlinks (Windows without the privilege), which skips the two
+  // cases above. This one always runs: realpath is stubbed to resolve x.txt to a .exe, and the
+  // reader must refuse on the RESOLVED name and must open the resolved path, never the link.
+  it('checks the extension on the resolved path and opens the resolved path (stubbed realpath, always runs)', () => {
+    const link = path.join(dir, 'looks-fine.txt');
+    const target = path.join(dir, 'resolved-secret.exe');
+    fs.writeFileSync(link, 'LINK-CONTENT');
+    fs.writeFileSync(target, 'TOPSECRET');
+    const real = vi.spyOn(fs, 'realpathSync').mockReturnValue(target);
+    try {
+      expect(readDocumentBytes(link, { restrictExtensions: true })).toEqual({ ok: false, reason: 'unsupported-type' });
+      const open = vi.spyOn(fs, 'openSync');
+      readDocumentBytes(link, { restrictExtensions: false });
+      expect(open.mock.calls[0][0]).toBe(target); // the resolved path, not the dropped one
+      open.mockRestore();
+    } finally {
+      real.mockRestore();
+    }
+  });
+
   it('a missing file is unreadable and logs a WARN naming the code only, never the path', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const missing = path.join(dir, 'gone-secret-name.txt');
