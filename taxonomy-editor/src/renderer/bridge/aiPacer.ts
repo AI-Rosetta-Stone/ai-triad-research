@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+
 // t/972 (t/723#18, TL p/10#429, #430): client pacing for an anonymous Quick Take. A Quick Take makes about 100 AI
 // calls and peaks at 35-45 a minute against a per-user limit (30/min on prod, 12 on staging); rejected calls count
 // against that limit, so bursting into 429s keeps the run stalled. The pacer keeps the run under the limit instead:
@@ -26,8 +28,9 @@ const realClock: PacerClock = {
   now: () => Date.now(),
   sleep: (ms, signal) => new Promise<void>((resolve, reject) => {
     if (signal?.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
-    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
-    const onAbort = () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); };
+    let t: ReturnType<typeof setTimeout> | undefined;
+    function onAbort() { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }
+    t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
     signal?.addEventListener('abort', onAbort, { once: true });
   }),
 };
@@ -121,6 +124,7 @@ export class AiPacer {
         const waitMs = (rl.retryAfterS ?? 0) * 1000;
         if (attempt >= MAX_RETRIES || waitMs > MAX_RETRY_AFTER_MS) throw err;
         this.noteRetryAfter(waitMs);
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'ai-pacer', level: 'warn', message: `WARN: AI call rate-limited (429); pausing ${Math.round(waitMs / 1000)}s and retrying (${attempt + 1}/${MAX_RETRIES})`, error: { name: (err as Error).name ?? 'Error', message: String((err as Error).message ?? err) } });
       } finally {
         release();
       }
@@ -131,13 +135,14 @@ export class AiPacer {
   reset(): void { this.limit = null; this.inFlight = 0; this.starts = []; this.pausedUntil = 0; this.tail = Promise.resolve(); }
 }
 
+/** The shared pacer for the web bridge's AI generate calls. */
+export const aiPacer = new AiPacer();
+
 /** Feed a generate response's headers to the shared pacer (web-bridge's post). */
 export function noteAiRpmHeaders(path: string, headers: Pick<Headers, 'get'>): void {
   if (path === '/api/ai/generate') aiPacer.noteHeaders(headers);
 }
 
-/** The shared pacer for the web bridge's AI generate calls. */
-export const aiPacer = new AiPacer();
 
 /** t/972: pace a generate call for an anonymous visitor; signed-in sessions (their own key and limit) run unpaced. */
 export async function pacedAi<T>(isAnonymous: () => Promise<boolean>, fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
