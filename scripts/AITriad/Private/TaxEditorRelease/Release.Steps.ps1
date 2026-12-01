@@ -114,6 +114,15 @@ function Test-ReleaseToolingTree {
     param([Parameter(Mandatory)]$Ctx)
     $fix = @('Use the clean tooling worktree: cd .worktrees/main-tools; git fetch origin main; git checkout --detach origin/main', 'Then import the module from that tree and re-run')
     $root = $Ctx.RepoRoot
+    # The tree that matters is the one THIS module was loaded from. Get-CodeRoot (AI_TRIAD_CODE_ROOT, then a walk up
+    # from the current directory) can name a different, clean tree, so a stale or dirty module run from a clean
+    # working directory would pass the checks below. Compare the module's own tree with RepoRoot first (SO t/948#8).
+    $moduleTree = [System.IO.Path]::GetFullPath((Join-Path $script:ModuleRoot '..' '..')).TrimEnd([char]92, '/')
+    $repoTree = [System.IO.Path]::GetFullPath($root).TrimEnd([char]92, '/')
+    $cmp = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    if (-not $moduleTree.Equals($repoTree, $cmp)) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Preflight: tooling tree' -Problem "This module was loaded from $moduleTree, but the tooling tree being checked is $repoTree. A stale or dirty module run from a clean directory would pass the checks, so the module's own tree must be the tree that is verified." -NextSteps @($fix + @('Import the module from the clean tooling worktree itself, and run from it')))
+    }
     $f = Invoke-ReleaseCommand -Ctx $Ctx -Name git -Arguments @('-C', $root, 'fetch', 'origin', 'main', '--quiet') -Idempotent -Timeout ([timespan]::FromSeconds(120))
     if ($f.NotFound -or $f.ExitCode -ne 0) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Preflight: tooling tree' -Problem "git fetch origin main failed in $root (exit $($f.ExitCode)): $(($f.StdErr).Trim())." -NextSteps $fix)

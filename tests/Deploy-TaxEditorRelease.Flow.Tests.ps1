@@ -620,6 +620,18 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $global:RelFake.ToolingDirty = ''; $global:RelFake.ToolingFetchExit = 1
             InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*fetch origin main failed*' }
         }
+        It 'tooling tree: the module must come from the tree being checked (a stale module run from a clean directory is refused)' {
+            InModuleScope AITriad {
+                # pass arm: the module's own tree is RepoRoot (the default test context)
+                { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Not -Throw
+                # refuse arm: the checked tree (RepoRoot, e.g. via AI_TRIAD_CODE_ROOT or the cwd) is a different, clean tree
+                $script:TestCtx.RepoRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'some-other-clean-tree'
+                { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*was loaded from*'
+                # and it is the module's tree that is named, so the operator knows which one to fix
+                $err = try { Test-ReleaseToolingTree -Ctx $script:TestCtx } catch { "$_" }
+                $err | Should -Match ([regex]::Escape([System.IO.Path]::GetFullPath((Join-Path $script:ModuleRoot '..' '..')).TrimEnd([char]92, '/')))
+            }
+        }
         It 'verdict: a clean PASS clears; every contract violation refuses (two-armed)' {
             InModuleScope AITriad {
                 $now = [datetime]::new(2026, 12, 1, 12, 0, 0, [DateTimeKind]::Utc)
