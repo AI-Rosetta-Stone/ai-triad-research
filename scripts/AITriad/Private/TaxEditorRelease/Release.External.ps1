@@ -135,6 +135,7 @@ function Invoke-ReleaseHttp {
     )
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     try {
+        # fetch-allowlist: GET/HEAD on our own prod and staging apps (/health, /readyz) and the anonymous GHCR token and manifest endpoints; callers pass only Facts URLs and ghcr.io, never external content (WafFetchGuard, t/3314)
         $resp = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $Headers -TimeoutSec $TimeoutSec `
             -SkipHttpErrorCheck -MaximumRedirection 0 -ErrorAction Stop
         $hdr = @{}
