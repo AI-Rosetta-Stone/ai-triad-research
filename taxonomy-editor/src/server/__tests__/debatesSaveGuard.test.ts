@@ -14,6 +14,13 @@ import type { IncomingMessage, ServerResponse } from 'http';
 const saveDebateSession = vi.fn(async () => undefined);
 vi.mock('../storage/fileIO.js', () => ({ saveDebateSession: (...a: unknown[]) => (saveDebateSession as (...x: unknown[]) => unknown)(...a) }));
 vi.mock('../ai/aiBackends.js', () => ({}));
+// t/723: the anonymous Quick Take shape gate runs BEFORE the community guard and the save. Tests about those two bypass it
+// (it has its own tests); one test keeps the real gate to pin the order: an anonymous community body is refused, nothing written.
+const gate = vi.hoisted(() => ({ real: false }));
+vi.mock('../routes/anonDebateLimits.js', async (orig) => {
+  const actual = await orig<typeof import('../routes/anonDebateLimits.js')>();
+  return { ...actual, refuseAnonDebateSave: (res: never, body: unknown) => (gate.real ? actual.refuseAnonDebateSave(res, body as never) : false) };
+});
 
 import { log } from '../logger.js';
 import { runWithUser } from '../security/userContext.js';
@@ -46,6 +53,7 @@ describe('PUT /api/debates community guard and anonymous save log (t/927)', () =
 
   beforeEach(() => {
     saveDebateSession.mockClear();
+    gate.real = false;
     warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined as never);
     info = vi.spyOn(log.server, 'info').mockImplementation(() => undefined as never);
     const { router, handlers } = makeRouter();
@@ -71,11 +79,18 @@ describe('PUT /api/debates community guard and anonymous save log (t/927)', () =
     expect(guardWarns()[0][0]).toMatchObject({ debateId: 'deb-1', userClass: 'signed-in' });
   });
 
-  it('refuses the same body from an anonymous caller', async () => {
+  it('refuses the same body from an anonymous caller (guard reached with the Quick Take gate bypassed)', async () => {
     const res = await call(anon, { id: 'deb-2', community_metadata: {} });
     expect(res._status).toBe(409);
     expect(saveDebateSession).not.toHaveBeenCalled();
     expect(guardWarns()[0][0]).toMatchObject({ debateId: 'deb-2', userClass: 'anonymous' });
+  });
+
+  it('with the real anonymous gate on, an anonymous community body is refused before the guard and nothing is written', async () => {
+    gate.real = true;
+    const res = await call(anon, { id: 'deb-2b', community_metadata: {} });
+    expect(res._status).toBe(403);
+    expect(saveDebateSession).not.toHaveBeenCalled();
   });
 
   it('saves an intentional copy (community_metadata with copied_from_community)', async () => {

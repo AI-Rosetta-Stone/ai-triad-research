@@ -1,0 +1,209 @@
+// @vitest-environment node
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/723 (Quality p/17#98, TL p/16#584): the WIRING of the anonymous debate limits into the REAL route handlers.
+// anonDebateLimits.test.ts covers the checks and anonDebateLimitsHttp.test.ts replays their order against a stub; this
+// file drives the real POST /api/ai/generate (registerAiRoutes) and PUT /api/debates (registerDebatesRoutes), with the
+// real checks, the real shape cache and the real per-visitor counter (in-memory store), and counts provider calls.
+// Only the provider, the saved-session store and the rate limiter are stubbed. Each of the three wiring faults named by
+// Quality must fail a test here or in byokRpmGenerateRoute.test.ts (listed in the PR):
+//   1. refuseAnonDebateCall's condition in routes/ai.ts forced false          -> the refusal tests below
+//   2. `await tierForRateLimit(...)` dropped from the generate rate-limit line -> byokRpmGenerateRoute.test.ts (the 30 vs 120 figure)
+//   3. invalidateAnonDebateShape dropped from the PUT in routes/debates.ts      -> the "first save" test below
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { IncomingMessage, ServerResponse } from 'http';
+
+const h = vi.hoisted(() => ({ providerCalls: 0, sessions: new Map<string, Map<string, Record<string, unknown>>>() }));
+
+vi.mock('../logger.js', () => {
+  const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
+  return { log: { server: l(), api: l(), ai: l(), security: l() }, getRequestId: () => 'r', getRequestContext: () => null };
+});
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+vi.mock('../../../../lib/ai-client/index.js', () => ({ DEFAULT_MODEL: 'gemini-flash' }));
+vi.mock('../routes/dailyTokenGate.js', () => ({
+  reserveDailyTokens: vi.fn(async () => ({ ok: true, hold: { id: 'h', docName: 'd', keyTag: 't', reserved: 0, limit: 0, inMemory: false } })),
+  refuseDailyReserve: vi.fn(), settleDailyTokens: vi.fn(async () => undefined), assumedOutputCapTokens: () => 65_536,
+  estimateUsage: () => ({ inputTokens: 0, outputTokens: 0 }), getDailyTokenBudget: vi.fn(), bookDailyTokens: vi.fn(async () => undefined),
+  reservePaidFallback: vi.fn(async () => ({ proceed: true, hold: null })), estimateCallTokens: () => 2_000,
+  dailyTokenBudgetHealth: () => ({ store: 'unused', durable: false }),
+}));
+vi.mock('../ai/aiBackends.js', () => ({
+  generateTextByUsage: vi.fn(async () => { h.providerCalls++; return { text: 'ok', tokenUsage: null, servedModel: 'gemini-flash' }; }),
+  generateTextWithSearchByUsage: vi.fn(), generateText: vi.fn(), resolveBackend: vi.fn(() => 'gemini'),
+  is429Error: vi.fn(() => false), isContextTooLongError: vi.fn(() => false), retryAfterMs: vi.fn(() => 0),
+}));
+vi.mock('../ai/proxyTiers.js', () => ({
+  resolveTier: vi.fn(() => ({ level: 'platform', allowedBackends: ['gemini'], limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 }, serverProvidedKey: false })),
+  isBackendAllowed: vi.fn(() => true), parseFreeTierKeys: vi.fn(() => []), byokGeminiFallbackApplies: vi.fn(() => false),
+}));
+vi.mock('../routes/generationContext.js', () => ({
+  resolveGenerationContext: () => ({
+    tier: { level: 'platform', allowedBackends: ['gemini'], limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 } },
+    isFree: false, limitKey: 'k', effectiveModel: 'gemini-flash', backend: 'gemini',
+  }),
+  enforceBackendAllowed: () => false,
+  enforceAnonDebateGate: () => false,
+}));
+vi.mock('../security/rateLimiter.js', () => ({
+  checkRate: vi.fn(() => ({ allowed: true, limit: 100, current: 0, retryAfterMs: 0 })),
+  checkRequestRate: vi.fn(() => ({ allowed: true, limit: 100, current: 0, retryAfterMs: 0 })),
+  checkTokenLimit: vi.fn(() => ({ allowed: true, limit: 1_000_000, current: 0 })),
+  recordTokenUsage: vi.fn(() => null), nextDailyResetUtc: vi.fn(() => ''),
+}));
+vi.mock('../security/accessControl.js', () => ({
+  callerTierIdentity: vi.fn(() => ({ principalName: '', idp: '' })), missingApiKeyError: vi.fn(() => null),
+  expiredAuthCookies: vi.fn(() => []), clientSafeMessage: vi.fn((m: string) => m),
+}));
+vi.mock('../config.js', async (orig) => ({ ...(await orig<typeof import('../config.js')>()), hasApiKey: vi.fn(async () => true), getPaidGeminiFallbackKey: vi.fn(async () => null) }));
+vi.mock('../storage/allowlistStore.js', () => ({ isAllowlisted: vi.fn(() => false) }));
+vi.mock('../storage/fileIO.js', async () => {
+  const { getStorageUserId } = await import('../security/userContext.js');
+  return {
+    loadDebateSession: vi.fn(async (id: string) => h.sessions.get(getStorageUserId())?.get(id) ?? null),
+    saveDebateSession: vi.fn(async (body: { id: string }) => {
+      const mine = h.sessions.get(getStorageUserId()) ?? new Map();
+      mine.set(body.id, body);
+      h.sessions.set(getStorageUserId(), mine);
+    }),
+  };
+});
+
+import { registerAiRoutes } from '../routes/ai.js';
+import { registerDebatesRoutes } from '../routes/debates.js';
+import { runWithUser } from '../security/userContext.js';
+import { setAnonDebateCounterStore } from '../storage/anonDebateCounter.js';
+import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
+import { _resetAnonDebateShapeCacheForTest } from '../routes/anonDebateLimits.js';
+
+type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
+const handlers: Record<string, Handler> = {};
+const reg = (m: string) => (p: string, fn: Handler) => { handlers[`${m} ${p}`] = fn; };
+const router = { get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never;
+const ctx = { emitToUser: vi.fn(), broadcastEvent: vi.fn(), getGithubBackend: () => null, getSessionManager: () => null } as never;
+registerAiRoutes(router, ctx);
+registerDebatesRoutes(router, ctx);
+const generate = handlers['POST /api/ai/generate'];
+const putDebate = handlers['PUT /api/debates'];
+
+const DEBATERS = ['accelerationist', 'safetyist', 'skeptic'];
+const entry = (type: string, speaker: string) => ({ id: `${type}-${speaker}`, type, speaker, content: 'x', taxonomy_refs: [] });
+function quickTake(id: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id, protocol_id: 'structured', active_povers: DEBATERS, user_is_pover: false, _saveVersion: 1,
+    adaptive_staging: { enabled: true, pacing: 'moderate', step_mode: false, phase_bounds_override: { maxConfrontationRounds: 1, maxArgumentationRounds: 1, maxConcludingRounds: 1 } },
+    transcript: [...DEBATERS.map(d => entry('opening', d)), entry('system', 'system')],
+    ...over,
+  };
+}
+
+const ANON = { principalName: '', idp: '', userId: 'anonymous', storageUserId: 'anon-0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11', isAnonymous: true, anonymousSessionId: '0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11' };
+const UNKEYED = { principalName: '', idp: '', userId: 'anonymous', storageUserId: '_local', isAnonymous: true };
+const SIGNED_IN = { principalName: 'alice@example.com', idp: 'github', userId: 'github:1', storageUserId: 'github-1', isAnonymous: false };
+
+function makeRes() {
+  const out = { status: 0, body: '' as string, writableEnded: false, headersSent: false };
+  const res = {
+    get writableEnded() { return out.writableEnded; }, get headersSent() { return out.headersSent; },
+    writeHead(s: number) { out.status = s; out.headersSent = true; },
+    end(b?: string) { out.body = b ?? ''; out.writableEnded = true; },
+    setHeader: vi.fn(), on: vi.fn(), write: vi.fn(() => true),
+  } as unknown as ServerResponse;
+  return { res, out };
+}
+async function callGenerate(who: object, debateId: string | undefined): Promise<{ status: number; code?: string; reason?: string }> {
+  const { res, out } = makeRes();
+  const req = { url: '/api/ai/generate', method: 'POST', headers: {}, socket: { remoteAddress: '203.0.113.9' }, on: vi.fn() } as unknown as IncomingMessage;
+  await runWithUser(who as never, () => generate(req, res, { prompt: 'hello', model: 'gemini-flash', ...(debateId ? { debateId } : {}) }));
+  const body = out.body ? JSON.parse(out.body) as { code?: string; reason?: string } : {};
+  return { status: out.status, code: body.code, reason: body.reason };
+}
+async function callPut(who: object, body: Record<string, unknown>): Promise<number> {
+  const { res, out } = makeRes();
+  const req = { url: '/api/debates', method: 'PUT', headers: {}, socket: { remoteAddress: '203.0.113.9' }, on: vi.fn() } as unknown as IncomingMessage;
+  await runWithUser(who as never, () => putDebate(req, res, body));
+  return out.status;
+}
+const saveFor = (who: { storageUserId: string }, session: Record<string, unknown>) => {
+  const mine = h.sessions.get(who.storageUserId) ?? new Map();
+  mine.set(session.id as string, session);
+  h.sessions.set(who.storageUserId, mine);
+};
+
+const savedEnv: Record<string, string | undefined> = {};
+beforeEach(() => {
+  for (const n of ['AUTH_DISABLED', 'AUTH_OPTIONAL']) { savedEnv[n] = process.env[n]; delete process.env[n]; }
+  process.env.AUTH_OPTIONAL = '1'; // hosted: sign-in optional, so a visitor with no principal is a hosted anonymous request
+  h.providerCalls = 0; h.sessions.clear();
+  _resetAnonDebateShapeCacheForTest();
+  setAnonDebateCounterStore(new InMemoryJsonDocStore({ prefix: 'anon-debate-counter' }));
+});
+afterEach(() => { for (const [n, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[n]; else process.env[n] = v; } });
+
+describe('t/723 wiring: POST /api/ai/generate refuses what an anonymous visitor may not do, before any provider call', () => {
+  it('an unsaved debate id is refused 403 anon_debate_unsaved, with zero provider calls', async () => {
+    const r = await callGenerate(ANON, 'never-saved');
+    expect(r).toMatchObject({ status: 403, reason: 'anon_limit', code: 'anon_debate_unsaved' });
+    expect(h.providerCalls).toBe(0);
+  });
+
+  it('a saved Deep dive (deliberation protocol) is refused 403 anon_debate_kind, with zero provider calls', async () => {
+    saveFor(ANON, quickTake('deep', { protocol_id: 'deliberation' }));
+    const r = await callGenerate(ANON, 'deep');
+    expect(r).toMatchObject({ status: 403, code: 'anon_debate_kind' });
+    expect(h.providerCalls).toBe(0);
+  });
+
+  it('a saved Socratic debate is refused 403 anon_debate_kind, with zero provider calls', async () => {
+    saveFor(ANON, quickTake('socratic', { protocol_id: 'socratic' }));
+    const r = await callGenerate(ANON, 'socratic');
+    expect(r).toMatchObject({ status: 403, code: 'anon_debate_kind' });
+    expect(h.providerCalls).toBe(0);
+  });
+
+  it('a visitor with no valid anonymous session (the shared _local store) is refused 401, with zero provider calls', async () => {
+    const r = await callGenerate(UNKEYED, 'anything');
+    expect(r).toMatchObject({ status: 401, reason: 'no_session' });
+    expect(h.providerCalls).toBe(0);
+  });
+
+  it('a saved Quick Take is admitted: one provider call', async () => {
+    saveFor(ANON, quickTake('qt'));
+    const r = await callGenerate(ANON, 'qt');
+    expect(r.status).toBe(200);
+    expect(h.providerCalls).toBe(1);
+  });
+
+  it('a signed-in caller with an unsaved debate id is not touched by these limits', async () => {
+    const r = await callGenerate(SIGNED_IN, 'never-saved');
+    expect(r.status).toBe(200);
+    expect(h.providerCalls).toBe(1);
+  });
+
+  it('a call with no debate id is not a debate call: the limits do not apply to it', async () => {
+    const r = await callGenerate(ANON, undefined);
+    expect(r.status).toBe(200);
+    expect(h.providerCalls).toBe(1);
+  });
+});
+
+describe('t/723 wiring: PUT /api/debates invalidates the shape cache, so the first save is not refused for long', () => {
+  it('after an "unsaved" refusal, saving the Quick Take through the real PUT lets the very next call through', async () => {
+    const first = await callGenerate(ANON, 'fresh'); // caches the negative verdict (2 s)
+    expect(first).toMatchObject({ status: 403, code: 'anon_debate_unsaved' });
+
+    expect(await callPut(ANON, quickTake('fresh'))).toBe(200); // the real handler: shape check, save, invalidate
+
+    const second = await callGenerate(ANON, 'fresh'); // inside the 2 s window: only the invalidate lets this through
+    expect(second.status).toBe(200);
+    expect(h.providerCalls).toBe(1);
+  });
+
+  it('a Deep dive shaped save is refused 403 by the real PUT and stores nothing', async () => {
+    const status = await callPut(ANON, quickTake('deep-save', { protocol_id: 'socratic' }));
+    expect(status).toBe(403);
+    expect(h.sessions.get(ANON.storageUserId)?.has('deep-save') ?? false).toBe(false);
+  });
+});
