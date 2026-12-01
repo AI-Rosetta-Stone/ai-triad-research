@@ -38,6 +38,7 @@ function sharedNameStore(): SessionBranchNameStore & { map: Map<string, string> 
     map,
     async read(p) { return map.get(p) ?? null; },
     async writeIfAbsent(p, name) { if (!map.has(p)) map.set(p, name); return map.get(p)!; },
+    async overwrite(p, name) { map.set(p, name); },
   };
 }
 
@@ -126,6 +127,7 @@ describe('session branch names (t/911)', () => {
     const racing: SessionBranchNameStore = {
       async read() { return null; },
       async writeIfAbsent() { return `${BRANCH_PREFIX}sdecidedelsewhere0000`; },
+      async overwrite() { /* not used */ },
     };
     setSessionBranchNameStore(racing);
     const manager = makeManager();
@@ -146,7 +148,7 @@ describe('session branch names (t/911)', () => {
   });
 
   it('a name store failure while resolving in the background skips the commit rather than guessing', async () => {
-    setSessionBranchNameStore({ async read() { throw new Error('store down'); }, async writeIfAbsent(_p, n) { return n; } });
+    setSessionBranchNameStore({ async read() { throw new Error('store down'); }, async writeIfAbsent(_p, n) { return n; }, async overwrite() { /* not used */ } });
     makeManager();
     existing.add(LEGACY);
     vi.spyOn(log.storage, 'warn').mockImplementation(() => undefined);
@@ -186,6 +188,38 @@ describe('session branch names (t/911)', () => {
       _seedSessionBranchNameForTest(PRINCIPAL, LEGACY); // decided earlier; the branch was merged and deleted
       await expect(makeManager().ensureBranch(PRINCIPAL)).rejects.toMatchObject({ code: 'SESSION_BRANCH_KEY_REQUIRED' });
       expect(created).toEqual([]);
+    });
+
+    it('stale legacy name, key loaded: the branch is gone, so a request creates the opaque one and overwrites the stored name', async () => {
+      _setSessionBranchKeyForTest(Buffer.alloc(32, 7));
+      const store = sharedNameStore();
+      store.map.set(PRINCIPAL, LEGACY); // decided before the key existed; the legacy branch was merged and deleted
+      setSessionBranchNameStore(store);
+      const branch = await makeManager().ensureBranch(PRINCIPAL);
+      expect(branch).toMatch(new RegExp(`^${BRANCH_PREFIX}s[0-9a-f]{20}$`));
+      expect(created).toEqual([branch]);
+      expect(store.map.get(PRINCIPAL)).toBe(branch);
+    });
+
+    it('a stored name is reused while its branch exists: no overwrite, nothing created', async () => {
+      _setSessionBranchKeyForTest(Buffer.alloc(32, 7));
+      const store = sharedNameStore();
+      store.map.set(PRINCIPAL, LEGACY);
+      existing.add(LEGACY);
+      setSessionBranchNameStore(store);
+      expect(await makeManager().ensureBranch(PRINCIPAL)).toBe(LEGACY);
+      expect(created).toEqual([]);
+      expect(store.map.get(PRINCIPAL)).toBe(LEGACY);
+    });
+
+    it('a background path never overwrites or creates, even when the stored branch is gone', async () => {
+      const store = sharedNameStore();
+      store.map.set(PRINCIPAL, LEGACY);
+      setSessionBranchNameStore(store);
+      makeManager();
+      expect(await resolveBackgroundBranchName(PRINCIPAL)).toBe(LEGACY); // reads what was decided
+      expect(created).toEqual([]);
+      expect(store.map.get(PRINCIPAL)).toBe(LEGACY);
     });
 
     it('the storage id passed to the key is the canonical one from the request context', async () => {

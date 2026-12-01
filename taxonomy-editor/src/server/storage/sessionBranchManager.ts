@@ -129,6 +129,9 @@ export interface SessionBranchNameStore {
   read(principal: string): Promise<string | null>;
   /** Create-only: returns the name now stored, which is an earlier writer's when one got there first. */
   writeIfAbsent(principal: string, branchName: string): Promise<string>;
+  /** Replace the stored name. Only for a request that has to create because the stored branch is gone: the name is
+   *  then re-decided (a legacy name becomes the opaque one). Concurrent callers write the same deterministic name. */
+  overwrite(principal: string, branchName: string): Promise<void>;
 }
 
 const memoryNames = new Map<string, string>();
@@ -140,6 +143,7 @@ const inMemoryNameStore: SessionBranchNameStore = {
     memoryNames.set(principal, branchName);
     return branchName;
   },
+  async overwrite(principal, branchName) { memoryNames.set(principal, branchName); },
 };
 let nameStore: SessionBranchNameStore | null = null;
 
@@ -414,9 +418,15 @@ export class SessionBranchManager {
     const legacySegment = sanitizeBranchName(userId);
     const stored = await names().read(userId);
     if (stored) {
-      const storedExists = await this.branchExistsOnGitHub(stored);
-      if (!storedExists) await this.assertMayCreate(storageUserId, legacySegment);
-      return { branchName: stored, exists: storedExists };
+      // A stored name is reused only while its branch exists.
+      if (await this.branchExistsOnGitHub(stored)) return { branchName: stored, exists: true };
+      // The branch is gone (merged and deleted): this request creates again, so the name is re-decided like a new one.
+      // A legacy name becomes the opaque one once the key is loaded; with no key and no requirement it stays legacy.
+      await reloadSessionBranchKeyIfMissing();
+      const recreate = sessionBranchCreatableName(BRANCH_PREFIX, storageUserId, legacySegment);
+      if (recreate === null) throw this.keyRequiredRefusal();
+      if (recreate !== stored) await names().overwrite(userId, recreate);
+      return { branchName: recreate, exists: false };
     }
 
     // LOOK UP: the opaque name first (when a key is loaded), then the legacy name; an existing legacy branch is still used.
@@ -436,12 +446,6 @@ export class SessionBranchManager {
     const decided = await names().writeIfAbsent(userId, chosen);
     if (decided !== chosen) exists = await this.branchExistsOnGitHub(decided); // another replica decided first
     return { branchName: decided, exists };
-  }
-
-  /** t/911 (Security step 1b): refuse, before creating a branch, when the opaque naming is required and no key is loaded. */
-  private async assertMayCreate(storageUserId: string, legacySegment: string): Promise<void> {
-    await reloadSessionBranchKeyIfMissing();
-    if (sessionBranchCreatableName(BRANCH_PREFIX, storageUserId, legacySegment) === null) throw this.keyRequiredRefusal();
   }
 
   private keyRequiredRefusal(): ActionableError {

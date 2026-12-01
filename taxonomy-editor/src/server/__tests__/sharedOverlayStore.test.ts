@@ -99,6 +99,14 @@ describe('SharedOverlayStore (Azurite, t/4311 store-module PR)', () => {
     expect(await store.readSessionBranch('bob')).toBeNull(); // per user
   });
 
+  it('t/911: writeSessionBranch replaces the stored name (re-deciding a stale one); the create-only write still keeps the first', async () => {
+    const store = makeStore(container, `_test-${++counter}`);
+    await store.writeSessionBranchIfAbsent('alice', 'api-session/legacy');
+    await store.writeSessionBranch('alice', 'api-session/sopaque');
+    expect(await store.readSessionBranch('alice')).toBe('api-session/sopaque');
+    expect(await store.writeSessionBranchIfAbsent('alice', 'api-session/other')).toBe('api-session/sopaque');
+  });
+
   it('t/911: two writers racing to decide the branch name end up with the same one', async () => {
     const prefix = `_test-${++counter}`;
     const a = makeStore(container, prefix);

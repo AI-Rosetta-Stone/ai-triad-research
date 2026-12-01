@@ -583,6 +583,23 @@ export class SharedOverlayStore {
     }
   }
 
+  /** t/911: replace the stored session branch name. Only for a request re-deciding the name because the stored branch is
+   *  gone; unconditional, since replicas re-deciding together write the same deterministic name. Throws a wrapped error
+   *  on a store failure. */
+  async writeSessionBranch(userId: string, branchName: string): Promise<void> {
+    const client = this.branchBlobClient(userId);
+    try {
+      await client.upload(branchName, Buffer.byteLength(branchName));
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'shared-overlay-store', level: 'warn',
+        message: `writeSessionBranch failed: ${client.name}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      throw err instanceof ActionableError ? err : wrapOverlayError(err, 'writeSessionBranch', client.name);
+    }
+  }
+
   /** t/551: write the user's overlay commit status, so any replica can answer the sync-status route. Unconditional
    *  (last writer wins): each write is a whole, current status. Throws a wrapped error on a store failure. */
   async writeCommitStatus(userId: string, status: unknown): Promise<void> {
