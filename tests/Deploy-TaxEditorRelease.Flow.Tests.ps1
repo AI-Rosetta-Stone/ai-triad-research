@@ -892,6 +892,59 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             }
             finally { Pop-Location; [System.IO.Directory]::SetCurrentDirectory((Get-Location).Path) }
         }
+        It 't/984 item 2: a route-check ci UNKNOWN from a GitHub 502 is retried with a WARN, then passes' {
+            $global:RelCompare.files = @('src/app.ts')
+            $global:RelRouteCalls = 0
+            $global:RelFix502 = Get-Content -Raw (Join-Path $script:Fx 'route-check.ci-unknown-502.txt')
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = {
+                        $global:RelRouteCalls++
+                        if ($global:RelRouteCalls -le 2) { return (New-RelOut -Exit 1 -Out $global:RelFix502) }
+                        $null } })
+            $r = & $script:run
+            $r.Outcome | Should -Be 'Succeeded'
+            $global:RelRouteCalls | Should -Be 3
+            @(Get-Content -LiteralPath $r.LogPath | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'G4' -and $_.detail -match 'route check' }).Count | Should -Be 2
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 't/984 item 2: three 502 UNKNOWN rows stop as Transient with exit 7 and the reason; nothing is dispatched' {
+            $global:RelCompare.files = @('src/app.ts')
+            $global:RelRouteCalls = 0
+            $global:RelFix502 = Get-Content -Raw (Join-Path $script:Fx 'route-check.ci-unknown-502.txt')
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = { $global:RelRouteCalls++; New-RelOut -Exit 1 -Out $global:RelFix502 } })
+            $r = & $script:run
+            $r.Outcome | Should -Be 'Transient'
+            $r.ExitCode | Should -Be 7
+            $r.FailureClass | Should -Be 'Transient'
+            $r.Problem | Should -Match 'ci UNKNOWN: .*Bad Gateway \(HTTP 502\)'
+            $global:RelRouteCalls | Should -Be 3
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 0 -Exactly
+        }
+        It 't/984 item 2 clean arm: a ci UNKNOWN from an auth failure (401) is NOT retried and stays a precondition' {
+            $global:RelCompare.files = @('src/app.ts')
+            $global:RelRouteCalls = 0
+            $global:RelFixAuth = Get-Content -Raw (Join-Path $script:Fx 'route-check.ci-unknown-auth.txt')
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = { $global:RelRouteCalls++; New-RelOut -Exit 1 -Out $global:RelFixAuth } })
+            $r = & $script:run
+            $r.Outcome | Should -Be 'PreconditionFailed'
+            $r.ExitCode | Should -Be 5
+            $r.Problem | Should -Match 'ci UNKNOWN: .*HTTP 401'
+            $global:RelRouteCalls | Should -Be 1
+        }
+        It 't/984 item 5: the exit-code map: Transient is 7 (not 5) and an unrecognised error is Unknown (1)' {
+            InModuleScope AITriad {
+                $script:ReleaseExitCodes['Transient'] | Should -Be 7
+                $script:ReleaseClassOutcome['Transient'] | Should -Be 'Transient'
+                $script:ReleaseExitCodes[$script:ReleaseClassOutcome['Unknown']] | Should -Be 1
+                $script:ReleaseExitCodes[$script:ReleaseClassOutcome['Precondition']] | Should -Be 5
+                (@($script:ReleaseClassOutcome.Values | Sort-Object -Unique | Where-Object { -not $script:ReleaseExitCodes.ContainsKey($_) })).Count | Should -Be 0
+            }
+        }
+        It 'Test-ReleaseTransientText: 5xx, timeouts and resets are transient; auth, 4xx and run ids are not' {
+            InModuleScope AITriad {
+                foreach ($t in 'gh: Bad Gateway (HTTP 502)', 'HTTP 503', 'Service Unavailable', 'Gateway Timeout', 'the operation timed out', 'connection reset by peer') { Test-ReleaseTransientText -Text $t | Should -BeTrue -Because $t }
+                foreach ($t in 'gh: Bad credentials (HTTP 401)', 'HTTP 404 Not Found', 'rate limit exceeded (HTTP 403)', 'run 4650012345 failed', '') { Test-ReleaseTransientText -Text $t | Should -BeFalse -Because $t }
+            }
+        }
         It 'resume go arms: a run whose prod dispatch is already recorded re-attaches without a go; one without a dispatch still needs the go' {
             $global:RelCompare.files = @('src/app.ts')
             $sp = Join-Path $global:RelTmp 'resume.json'

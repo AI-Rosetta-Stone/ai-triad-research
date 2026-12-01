@@ -38,6 +38,19 @@ function Wait-ReleaseOtherDeploys {
     }
 }
 
+function Test-ReleaseTransientText {
+    <#
+    .SYNOPSIS
+        True when a failure's text is a transport or GitHub-side fault rather than a verdict: an HTTP 5xx, Bad
+        Gateway, Service Unavailable, Gateway Timeout, a timeout or a connection reset. Used on the route check's
+        UNKNOWN reason (t/984 item 2). Auth failures, 4xx and anything unrecognised are NOT transient: fail closed
+        as a precondition.
+    #>
+    [CmdletBinding()]
+    param([string]$Text)
+    return [bool]($Text -match '(?i)\bHTTP[ :/]*5\d\d\b|\bbad gateway\b|\bservice unavailable\b|\bgateway time-?out\b|\btimed out\b|\btimeout\b|connection (reset|refused|closed)|temporarily unavailable|unexpected EOF')
+}
+
 function Invoke-ReleaseRouteCheck {
     <#
     .SYNOPSIS
@@ -179,8 +192,25 @@ function Invoke-ReleaseProdPreflightStep {
 
     # The route check: branch policy and trusted CI (Test-DeployRoute.ps1 -SkipWhatIf). The what-if is the
     # infrastructure gate below, read from DeployAzure's verdict file, never computed here.
-    $route = Invoke-ReleaseRouteCheck -Ctx $Ctx -Sha $Sha
-    foreach ($r in $route.Rows) { Write-ReleaseLog -Ctx $Ctx -Event 'route-check' -Detail "$($r.Check): $($r.Status) - $($r.Detail)" }
+    # An UNKNOWN row whose reason is a GitHub 5xx or a timeout is not a verdict: retry the (read-only) check a bounded
+    # number of times with a WARN, and if it is still UNKNOWN stop as Transient (t/984 item 2), never as a precondition.
+    $routeMax = [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'routeCheckTransientAttempts' -Default 3)
+    $routeBackoff = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'routeCheckTransientBackoffSec' -Default 10)
+    $routeTry = 0
+    while ($true) {
+        $routeTry++
+        $route = Invoke-ReleaseRouteCheck -Ctx $Ctx -Sha $Sha
+        foreach ($r in $route.Rows) { Write-ReleaseLog -Ctx $Ctx -Event 'route-check' -Detail "$($r.Check): $($r.Status) - $($r.Detail)" }
+        $routeTransient = @($route.Rows | Where-Object { $_.Check -in @('branch-policy', 'ci') -and $_.Status -eq 'UNKNOWN' -and (Test-ReleaseTransientText -Text $_.Detail) })
+        if ($route.Passed -or $routeTransient.Count -eq 0) { break }
+        $tr = $routeTransient[0]
+        if ($routeTry -ge $routeMax) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Production preflight' -Problem "$($tr.Check) UNKNOWN: $($tr.Detail) (after $routeTry tries). A GitHub-side read failed; this is not a verdict on the release." `
+                    -NextSteps @('Re-run with -Resume once GitHub recovers (https://www.githubstatus.com)', "Or re-check by hand: ./deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha $Sha -SkipWhatIf") -RowId 'G4')
+        }
+        Write-ReleaseLog -Ctx $Ctx -Event 'G4' -Detail "route check: $($tr.Check) UNKNOWN ($($tr.Detail)); try $routeTry/$routeMax, retrying in $(Format-ReleaseDuration ($routeBackoff * $routeTry))" -Class 'Transient' -Warn
+        Start-ReleaseSleep -Seconds ($routeBackoff * $routeTry)
+    }
     if (-not $route.Passed) {
         $why = @($route.Rows | Where-Object { $_.Check -in @('branch-policy', 'ci') -and $_.Status -ne 'PASS' } | ForEach-Object { "$($_.Check) $($_.Status): $($_.Detail)" }) -join '; '
         if (-not $why) {

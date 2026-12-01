@@ -30,7 +30,8 @@ function Deploy-TaxEditorRelease {
           most twice; a hung staging deploy only before its traffic steps, once.
 
         Exit codes ($LASTEXITCODE): 0 succeeded, 2 gate refused or rolled back, 3 stalled, 4 rate-limited
-        (the result carries RetryAfter), 5 precondition, 6 incident, 1 cancelled or unknown.
+        (the result carries RetryAfter), 5 precondition, 6 incident, 7 transient (a network or GitHub read
+        failed after its bounded retries: nothing was judged, re-run with -Resume), 1 cancelled or unknown.
     .PARAMETER Sha
         The commit to release, 7-40 hex (resolved to 40 and echoed). Default: origin/main's tip after any
         -WaitForPullRequest waits. Required for -Target Production.
@@ -383,7 +384,7 @@ function Deploy-TaxEditorRelease {
         }
         else {
             # An error the rules don't cover: fail closed as Unknown, with the raw evidence.
-            $outcome = 'PreconditionFailed'
+            $outcome = 'Unknown'
             $stopInfo = @{ ReleaseClass = 'Unknown'; Step = $ctx.CurrentStep; Problem = $_.Exception.Message; Location = "$($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber)"
                 NextSteps = @('This failure has no rule; read the run log', 'Re-run with -Resume once understood'); Evidence = @(($_.ScriptStackTrace -split "`n") | Select-Object -First 5); RowId = ''; RunId = $null; OwningAgent = 'PowerShell'; RetryAfter = $null; Goal = 'Release'
             }
