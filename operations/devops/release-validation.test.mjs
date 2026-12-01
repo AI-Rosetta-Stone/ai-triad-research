@@ -97,3 +97,37 @@ test('t/870 commit 1: the ci.yml pieces it reuses still exist', () => {
     assert.ok(fs.existsSync(path.join(ROOT, f)), `${f} is missing`);
   }
 });
+
+/** t/870 commit 2: every job gets the data repo through ci.yml's composite, and a failed fetch fails the job. */
+export function dataCheckoutViolations(text) {
+  const t = stripComments(text);
+  const out = [];
+  const jobs = ['validate-powershell', 'validate-slow-and-build', 'validate-electron'];
+  for (const name of jobs) {
+    const job = jobText(t, name);
+    if (!job) { out.push(`no ${name} job`); continue; }
+    const m = job.match(/uses:\s*\.\/\.github\/actions\/checkout-ai-triad-data\s*\n\s*with:\s*\n\s*continue-on-error:\s*'(\w+)'/);
+    if (!m) out.push(`${name}: the data repo is not checked out with the checkout-ai-triad-data composite`);
+    else if (m[1] !== 'false') out.push(`${name}: the data checkout tolerates failure (continue-on-error '${m[1]}')`);
+  }
+  if (/repository:\s*AI-Rosetta-Stone\/ai-triad-data/.test(t)) out.push('a plain actions/checkout of the data repo is back');
+  if (/continue-on-error:\s*true/.test(t)) out.push('a step has continue-on-error: true (it hid the 2026-11-30 data failure)');
+  if (/ln -s "\$GITHUB_WORKSPACE\/ai-triad-data"/.test(t)) out.push('a hand-made data symlink is back (the composite makes it)');
+  return out;
+}
+
+test('t/870 commit 2: the real file checks the data repo out through the composite and fails loudly', () => {
+  assert.deepEqual(dataCheckoutViolations(RV), []);
+  assert.ok(fs.existsSync(path.join(ROOT, '.github/actions/checkout-ai-triad-data/action.yml')));
+});
+
+test('t/870 commit 2: each data-checkout rule fails on a mutated copy', () => {
+  const tolerant = RV.replace("continue-on-error: 'false'", "continue-on-error: 'true'");
+  assert.ok(dataCheckoutViolations(tolerant).some((v) => v.includes('tolerates failure')), 'continue-on-error true on a data checkout was not caught');
+  const plain = RV.split('uses: ./.github/actions/checkout-ai-triad-data').join('uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1');
+  assert.ok(dataCheckoutViolations(plain).length >= 3, 'the plain checkout was not caught in every job');
+  const stepHidden = RV.replace('      - name: Build module\n', '      - name: Build module\n        continue-on-error: true\n');
+  assert.ok(dataCheckoutViolations(stepHidden).some((v) => v.includes('continue-on-error: true')), 'a continue-on-error step was not caught');
+  const old = RV.replace(/uses: \.\/\.github\/actions\/checkout-ai-triad-data\n {8}with:\n {10}continue-on-error: 'false'\n/, 'uses: actions/checkout@x\n        with:\n          repository: AI-Rosetta-Stone/ai-triad-data\n          path: ai-triad-data\n');
+  assert.ok(dataCheckoutViolations(old).some((v) => v.includes('plain actions/checkout')), 'the old plain data checkout was not caught');
+});

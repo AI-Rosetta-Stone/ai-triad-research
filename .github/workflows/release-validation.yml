@@ -30,17 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
-      - name: Checkout data repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        continue-on-error: true
+      # t/870: the plain actions/checkout + continue-on-error hid a rate-limit failure on 2026-11-30 and the tests then ran with no data
+      # (~16 failures: organization_edges.json not found, 0 / 0 situations). The composite is ci.yml's (cached, unauthenticated SHA
+      # resolve, fresh-checkout fallback) and continue-on-error is 'false', so a data repo that cannot be fetched FAILS the job loudly.
+      - name: Checkout data repo (cached; a failure fails the job)
+        uses: ./.github/actions/checkout-ai-triad-data
         with:
-          repository: AI-Rosetta-Stone/ai-triad-data
-          path: ai-triad-data
-          fetch-depth: 1
-
-      - name: Symlink data repo to expected location
-        run: ln -s "$GITHUB_WORKSPACE/ai-triad-data" ../ai-triad-data
-        continue-on-error: true
+          continue-on-error: 'false'
 
       - name: Install Pester
         shell: pwsh
@@ -102,17 +98,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
-      - name: Checkout data repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        continue-on-error: true
+      # t/870: the plain actions/checkout + continue-on-error hid a rate-limit failure on 2026-11-30 and the tests then ran with no data
+      # (~16 failures: organization_edges.json not found, 0 / 0 situations). The composite is ci.yml's (cached, unauthenticated SHA
+      # resolve, fresh-checkout fallback) and continue-on-error is 'false', so a data repo that cannot be fetched FAILS the job loudly.
+      - name: Checkout data repo (cached; a failure fails the job)
+        uses: ./.github/actions/checkout-ai-triad-data
         with:
-          repository: AI-Rosetta-Stone/ai-triad-data
-          path: ai-triad-data
-          fetch-depth: 1
-
-      - name: Symlink data repo to expected location
-        run: ln -s "$GITHUB_WORKSPACE/ai-triad-data" ../ai-triad-data
-        continue-on-error: true
+          continue-on-error: 'false'
 
       - name: Install Pester
         shell: pwsh
@@ -144,17 +136,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
-      - name: Checkout data repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        continue-on-error: true
+      # t/870: the plain actions/checkout + continue-on-error hid a rate-limit failure on 2026-11-30 and the tests then ran with no data
+      # (~16 failures: organization_edges.json not found, 0 / 0 situations). The composite is ci.yml's (cached, unauthenticated SHA
+      # resolve, fresh-checkout fallback) and continue-on-error is 'false', so a data repo that cannot be fetched FAILS the job loudly.
+      - name: Checkout data repo (cached; a failure fails the job)
+        uses: ./.github/actions/checkout-ai-triad-data
         with:
-          repository: AI-Rosetta-Stone/ai-triad-data
-          path: ai-triad-data
-          fetch-depth: 1
-
-      - name: Symlink data repo to expected location
-        run: ln -s "$GITHUB_WORKSPACE/ai-triad-data" ../ai-triad-data
-        continue-on-error: true
+          continue-on-error: 'false'
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
