@@ -269,5 +269,42 @@ describe('t/896: the local secret lives outside the data root', () => {
       fs.rmSync(state, { recursive: true, force: true });
     }
   });
+
+  it('Quality #5715: a copy that fails (not EEXIST) leaves the data-root secret in place, byte-identical (never the only copy deleted)', async () => {
+    const legacy = crypto.randomBytes(32);
+    const legacyPath = path.join(data, SECRET_FILE);
+    fs.writeFileSync(legacyPath, legacy);
+    const target = path.join(home, '.aitriad', SECRET_FILE);
+    const realWrite = fs.writeFileSync.bind(fs);
+    const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
+      if (typeof p === 'string' && path.resolve(p) === path.resolve(target)) {
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      }
+      return (realWrite as (...a: unknown[]) => void)(p, ...rest);
+    }) as typeof fs.writeFileSync);
+    try {
+      await loadAnonSessionSecret({}); // the result may be false (it cannot write the new secret either); what matters is the old copy
+      expect(fs.existsSync(legacyPath)).toBe(true);
+      expect(fs.readFileSync(legacyPath).equals(legacy)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('Quality #5715: when the data root IS the target directory, nothing is moved or deleted (legacy == target guard)', async () => {
+    const dir = path.join(home, '.aitriad');
+    fs.mkdirSync(dir, { recursive: true });
+    process.env.AI_TRIAD_DATA_ROOT = dir;
+    const current = crypto.randomBytes(32);
+    fs.writeFileSync(path.join(dir, SECRET_FILE), current);
+    expect(await loadAnonSessionSecret({})).toBe(true);
+    expect(fs.readFileSync(path.join(dir, SECRET_FILE)).equals(current)).toBe(true);
+  });
+
+  it('Quality #5715: not hosted, the Key Vault reader is never called', async () => {
+    const reader = vi.fn(async () => 'x'.repeat(64));
+    expect(await loadAnonSessionSecret({}, reader)).toBe(true);
+    expect(reader).not.toHaveBeenCalled();
+  });
 });
 

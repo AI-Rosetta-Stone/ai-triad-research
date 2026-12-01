@@ -30,6 +30,11 @@ describe('t/910: sessionBranchSegment', () => {
     expect(a).toMatch(/^s[0-9a-f]{20}$/);
   });
 
+  it('Quality #5715: is case-sensitive on the storage id (storage ids are already canonical; the HMAC must not fold case)', () => {
+    _setSessionBranchKeyForTest(KEY);
+    expect(sessionBranchSegment('Jane.Doe@example.com')).not.toBe(sessionBranchSegment('jane.doe@example.com'));
+  });
+
   it('carries no part of the user id', () => {
     _setSessionBranchKeyForTest(KEY);
     const seg = sessionBranchSegment(EMAIL_ID)!;
