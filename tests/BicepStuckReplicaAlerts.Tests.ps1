@@ -8,7 +8,7 @@
 # days and 19.9 on a normal day.
 
 BeforeAll {
-    $script:Bicep = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep')
+    $script:Bicep = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'infra-monitoring.bicep')
 
     function Get-Rule([string]$Name) {
         $m = [regex]::Match($script:Bicep, "(?s)resource \w+ 'Microsoft\.Insights/scheduledQueryRules@[^']+' = \{\s*name:\s*'$([regex]::Escape($Name))'.*?\r?\n\}")
@@ -29,12 +29,12 @@ Describe 'stuck-replica alerts (t/266 a)' {
         $script:Hours | Should -Not -BeNullOrEmpty
     }
 
-    It 'both scope the prod app via containerApp.name (not a literal), on the console heartbeat' -ForEach @(
+    It 'both scope the prod app via the prodContainerAppName parameter (not a literal), on the console heartbeat' -ForEach @(
         @{ Rule = 'alert-stuck-revision-replica' }, @{ Rule = 'alert-replica-hours-24h' }
     ) {
         $q = Get-QueryVar (Get-Rule $Rule)
         $q.Name | Should -Not -BeNullOrEmpty
-        $q.Subst | Should -Be 'containerApp.name'
+        $q.Subst | Should -Be 'prodContainerAppName'
         $q.Kql | Should -Match 'ContainerAppConsoleLogs_CL'
         $q.Kql | Should -Match 'ContainerAppName_s == "__APP_NAME__"'
         $q.Kql | Should -Match 'Log_s has "event-loop"'
@@ -68,8 +68,9 @@ Describe 'stuck-replica alerts (t/266 a)' {
         $r | Should -Match "timeAggregation: 'Count'"
         $r | Should -Match "operator: 'GreaterThan'"
         $r | Should -Match '(?m)^\s+threshold: 0\s*$'
-        $r | Should -Match 'actionGroups: budgetAlertConfigured \? \[ restartAlertActionGroup\.id \] : \[\]'
-        $r | Should -Match 'scopes: \[ logAnalytics\.id \]'
+        # t/75: the rules live in infra-monitoring.bicep and name the action group unconditionally.
+        $r | Should -Match 'actionGroups: \[ restartAlertActionGroup\.id \]'
+        $r | Should -Match 'scopes: \[ logAnalyticsWorkspaceId \]'
         $r | Should -Match 'enabled: true'
     }
 

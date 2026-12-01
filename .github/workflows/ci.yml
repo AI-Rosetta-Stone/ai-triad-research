@@ -368,6 +368,9 @@ jobs:
               - 'lib/**'
               - 'ai-models.json'
               - 'deploy/azure/main.bicep'
+              # t/75: the alert rules live in the monitoring module; the Pester tests that pin them
+              # (BicepStuckReplicaAlerts, ProdOnlyLogAlerts, ProbePathsQuietForStuckAlert) read it.
+              - 'deploy/azure/infra-monitoring.bicep'
               - 'taxonomy-editor/src/server/briefExportJobs.ts'
               # .github/workflows/** (t/4058) — the scheduled-workflow list lint reads every workflow
               # file; a PR that only ADDS a scheduled workflow must still run it (skip-reads-as-pass).
@@ -380,6 +383,11 @@ jobs:
               - 'lib/**'
               - 'ai-models.json'
               - '.github/workflows/ci.yml'
+              # t/75: alertEmitterContract.test.ts (vitest, server) reads the alert rules from these two
+              # files and checks each one still has an emitter. Before this, an alert-only Bicep change
+              # ran no vitest job at all, so the contract was never checked against the change.
+              - 'deploy/azure/main.bicep'
+              - 'deploy/azure/infra-monitoring.bicep'
               # test-electron-vitest / -coverage run it for the DATA-ROOT report (t/64)
               - '.github/ci/data-root-guard-report.sh'
               # test-electron-vitest runs it to report tests that passed only on retry
@@ -549,6 +557,9 @@ jobs:
             # main.bicep or the validator script changes. Skip = OK through ci-gate.
             bicep-resources:
               - 'deploy/azure/main.bicep'
+              # t/75: main.bicep compiles the monitoring module in, and its long KQL expressions are
+              # what Test-BicepExpressionLength measures, so a module-only change must run it too.
+              - 'deploy/azure/infra-monitoring.bicep'
               - 'operations/devops/Test-BicepAcaResourcePairs.ps1'
               - 'operations/devops/azure/Test-BicepExpressionLength.ps1'
               - '.github/workflows/ci.yml'

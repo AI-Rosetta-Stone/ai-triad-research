@@ -252,6 +252,7 @@ export const CODE_UNDER_TEST = [
   'taxonomy-editor/Dockerfile', // prod image; container build and Trivy scan subject
   'deploy/azure/Dockerfile.base', // base image; container build and Trivy scan subject
   'deploy/azure/main.bicep', // infra; the subject of the bicep checks
+  'deploy/azure/infra-monitoring.bicep', // infra: the alert rules and action group main.bicep calls as a module (t/75); the subject of the alert checks
   'pnpm-lock.yaml', // dependency lockfile; electron/lib/container filters
   'pnpm-workspace.yaml', // workspace and overrides; the subject of the lockfile-overrides check
   'taxonomy-editor/pnpm-lock.yaml', // dependency lockfile; the subject of the lockfile-overrides check
