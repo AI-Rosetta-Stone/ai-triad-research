@@ -26,7 +26,7 @@
 
 .rosetta-tab-title {
   margin: 0;
-  font-size: 40px;
+  font-size: 2.5rem;
   line-height: 1.1;
   font-weight: 700;
   color: var(--text-primary);
@@ -34,7 +34,7 @@
 
 .rosetta-tab-tagline {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
   color: var(--text-secondary);
   padding-left: 24px;
@@ -55,7 +55,7 @@
 
 .rosetta-tab-question {
   margin: 0 0 16px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-style: italic;
   color: var(--text-primary);
 }
@@ -86,11 +86,11 @@
   font-weight: 600;
   width: 110px;
   flex: none;
-  font-size: 13.5px;
+  font-size: 0.8438rem;
 }
 
 .rosetta-tab-voice-line {
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   color: var(--text-secondary);
 }
 
@@ -99,14 +99,14 @@
   margin: 16px 0 0;
   padding-top: 14px;
   border-top: 1px solid var(--border-color);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-style: italic;
   color: var(--text-primary);
 }
 
 .rosetta-tab-section-heading {
   margin: 0 0 20px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted, #94a3b8);
@@ -115,7 +115,7 @@
 
 .rosetta-tab-whofor-intro {
   margin: 0 0 24px;
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -133,13 +133,13 @@
 
 .rosetta-tab-whofor-item h3 {
   margin: 0 0 4px;
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   color: var(--text-primary);
 }
 
 .rosetta-tab-whofor-item p {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--text-muted, #64748b);
 }
@@ -178,13 +178,13 @@
 
 .rosetta-tab-card-body h3 {
   margin: 0 0 8px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--text-primary);
 }
 
 .rosetta-tab-card-body p {
   margin: 0 0 14px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--text-secondary);
   flex: 1;
