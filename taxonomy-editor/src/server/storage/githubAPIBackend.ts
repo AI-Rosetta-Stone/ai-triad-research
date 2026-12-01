@@ -5513,7 +5513,9 @@ export class GitHubAPIBackend implements StorageBackend {
   /** t/4312: one WARN + flight-recorder event naming paths kept staged rather
    *  than silently overwritten. */
   private recordOverlayConflicts(userId: string, branch: string, conflictedPaths: string[]): void {
-    const warnMsg = `commitOverlay: ${conflictedPaths.length} path(s) conflicted on ${branch} for ${userId} — kept staged, not overwritten (t/4312)`;
+    // t/958 (CodeQL js/log-injection): the message carries no user-derived text; the branch, user and
+    // paths travel as structured fields below, which the logger and recorder escape.
+    const warnMsg = `commitOverlay: ${conflictedPaths.length} path(s) conflicted — kept staged, not overwritten (t/4312)`;
     log.storage.warn({ userId, branch, conflictedPaths }, warnMsg);
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'storage', level: 'warn', message: warnMsg, data: { userId, branch, conflictedPaths },
