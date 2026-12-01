@@ -1898,7 +1898,9 @@ function Resolve-VerbatimQuote {
     # 'letters' the stored text has the fill's letters (fi, fl, ff, ffi, ffl), as t/652 wrote the snapshots; a '?'
     # the gate did not fill stays as written. 'as-written' keeps the model's '?' (for audits). Either needs the
     # quote to have held no ligature character of its own; when it did, a fill and a kept character cannot be told
-    # apart in the stored text, so the fill is stored as the ligature character and a WARN says so.
+    # apart in the stored text, so the fill is stored as the ligature character and a WARN says so. That is the one
+    # known exception to "stored as plain letters" (CL p/70#232). A word-final mark ("plaintiff") is not filled by
+    # design; that recall loss is tracked on t/698.
     param([object]$Source, [string]$Quote)
     $Fill = $null
     if ($script:VerbatimLigatureShapeRule -and $null -ne $Source -and $Source.PSObject.Properties['Vocabulary'] -and $null -ne $Source.Vocabulary) {

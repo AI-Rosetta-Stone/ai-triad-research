@@ -117,6 +117,42 @@ Describe 'Quote guard with the shape rule (t/698)' -Tag 'summarization' {
         $G.Stored | Should -BeExactly 'Many groups now operate with defined roles and affiliate programs'
     }
 
+    # CL p/70#232 (c): the state of the 23 stored quotes in the 52 files until the part 2 write has run. The stored
+    # form must not depend on whether the write has run: it is the letters either way.
+    It 'quote de?ned against a snapshot that still holds de?ned: kept, stored as letters (CL p/70#232 c)' {
+        $G = Invoke-Guard 'Many groups now operate with de?ned roles and a?liate programs. Roles are defined by the group, and affiliate programs grow.' 'Many groups now operate with de?ned roles and a?liate programs'
+        $G.Result.Dropped | Should -Be 0
+        $G.Result.Snapped | Should -Be 1
+        $G.Stored | Should -BeExactly 'Many groups now operate with defined roles and affiliate programs'
+    }
+
+    It 'the same quote gives the same stored text before and after the write (CL p/70#232)' {
+        $Q = 'Many groups now operate with de?ned roles and a?liate programs'
+        $Before = Invoke-Guard 'Many groups now operate with de?ned roles and a?liate programs. Roles are defined by the group, and affiliate programs grow.' $Q
+        $After = Invoke-Guard 'Many groups now operate with defined roles and affiliate programs. Roles are defined by the group, and affiliate programs grow.' $Q
+        $Before.Stored | Should -BeExactly $After.Stored
+        $Before.Stored | Should -BeExactly 'Many groups now operate with defined roles and affiliate programs'
+    }
+
+    It 'a quote snapped or interleaved from a source span that still has the ? stores the letters, not the source''s ? (CL p/70#232)' {
+        # Interleaved: a sidebar sits between the two halves in the source, which still holds de?ned.
+        $Src = "Many groups now operate with de?ned roles and a?liate programs across regions.`n`nSidebar words that intrude here`n`nand the board reviews each de?ned role every year. Roles are defined; affiliate programs grow.`n"
+        $Q = 'Many groups now operate with de?ned roles and a?liate programs across regions and the board reviews each de?ned role every year.'
+        $G = Invoke-Guard $Src $Q
+        $G.Result.Dropped | Should -Be 0
+        $G.Result.Interleaved | Should -Be 1
+        $Texts = @($G.Stored)
+        $Texts.Count | Should -Be 2
+        ($Texts -join ' ') | Should -Not -Match '\?'
+        $Texts[0] | Should -BeExactly 'Many groups now operate with defined roles and affiliate programs across regions'
+        $Texts[1] | Should -BeExactly 'and the board reviews each defined role every year.'
+        # Snapped across a hyphenated line break, source still has the ?.
+        $Src2 = "Many groups now operate with de?ned roles and a?liate pro-`ngrams across regions every year. Roles are defined; affiliate programs grow.`n"
+        $G2 = Invoke-Guard $Src2 'Many groups now operate with de?ned roles and a?liate programs across regions every year.'
+        $G2.Result.Dropped | Should -Be 0
+        $G2.Stored | Should -BeExactly 'Many groups now operate with defined roles and affiliate programs across regions every year.'
+    }
+
     It 'stores a ? the gate did not fill unchanged' {
         $G = Invoke-Guard 'We saw Sta?czak report on the defined roles of each group.' 'We saw Sta?czak report on the defined roles of each group'
         $G.Result.Dropped | Should -Be 0
