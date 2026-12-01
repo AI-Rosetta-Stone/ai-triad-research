@@ -60,15 +60,31 @@ Set-StrictMode -Version Latest
 
 # ── Thin wrappers around the CLIs, so tests can replace them ───────────────────────────────────
 
+function Test-RouteGhTransient {
+    # True only for a server-side blip worth one more try: HTTP 5xx (502, 503, 504 ...) or a dropped connection.
+    # A 4xx (auth, not found, rate limit 403/429) is NOT transient: retrying a rate limit makes it worse, and a
+    # refusal must stay a refusal. t/946#25: one 502 turned the ci row UNKNOWN.
+    param([AllowEmptyString()][string]$Text)
+    return ("$Text" -match '(?i)\bHTTP 5\d\d\b|\b5\d\d (Bad Gateway|Service Unavailable|Gateway Time-?out|Internal Server Error)\b|connection (reset|refused|timed out)|timeout awaiting|unexpected EOF|TLS handshake')
+}
+
 function Invoke-RouteGh {
-    param([Parameter(Mandatory)][string[]]$Arguments)
-    $out = & gh @Arguments 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    # Bounded retry on a transient 5xx: up to $MaxAttempts tries with a short back-off, each retry logged as a WARN
+    # (the fallback is visible, never silent). Anything else fails on the first try, as before.
+    param([Parameter(Mandatory)][string[]]$Arguments, [int]$MaxAttempts = 3, [int]$BackoffSeconds = 4)
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        $out = & gh @Arguments 2>&1
+        if ($LASTEXITCODE -eq 0) { return ($out -join "`n") }
+        $code = $LASTEXITCODE
+        if ($attempt -lt $MaxAttempts -and (Test-RouteGhTransient -Text ($out -join ' '))) {
+            Write-Warning "Test-DeployRoute: gh $($Arguments[0]) $($Arguments[1]) failed with a transient server error (attempt $attempt of $MaxAttempts); retrying in $($BackoffSeconds * $attempt)s."
+            Start-Sleep -Seconds ($BackoffSeconds * $attempt)
+            continue
+        }
         New-ActionableError -Goal "Read GitHub state for the deploy route check (gh $($Arguments[1]))" `
-            -Problem "gh exited $LASTEXITCODE`: $out" -Location 'deploy/azure/Test-DeployRoute.ps1 Invoke-RouteGh' `
+            -Problem "gh exited $code after $attempt attempt(s): $out" -Location 'deploy/azure/Test-DeployRoute.ps1 Invoke-RouteGh' `
             -NextSteps @('Check gh auth status and the GitHub API rate limit (gh api rate_limit)', 'Re-run the route check; the affected check reports UNKNOWN until then') -Throw
     }
-    return ($out -join "`n")
 }
 
 # ── Check 1: deployment-branch policy ───────────────────────────────────────────────────────────
