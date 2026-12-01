@@ -214,23 +214,23 @@
   flex-shrink: 0;
 }
 
-.nd-header-cat[data-cat="DESIRES"] {
+.nd-header-cat[data-cat="DESIRES" i] {
   background: var(--cat-desires-bg); /* t/198#7 */
   color: var(--cat-desires-text);
   border: 1px solid rgba(46, 170, 170, 0.25);
 }
-.nd-header-cat[data-cat="BELIEFS"] {
+.nd-header-cat[data-cat="BELIEFS" i] {
   background: var(--cat-beliefs-bg); /* t/198#7 */
   color: var(--cat-beliefs-text);
   border: 1px solid rgba(91, 138, 191, 0.25);
 }
-.nd-header-cat[data-cat="INTENTIONS"] {
+.nd-header-cat[data-cat="INTENTIONS" i] {
   background: var(--cat-intentions-bg); /* t/198#7 */
   color: var(--cat-intentions-text);
   border: 1px solid rgba(176, 124, 198, 0.25);
 }
 
-.nd-header-cat[data-cat="SITUATIONS"] {
+.nd-header-cat[data-cat="SITUATIONS" i] {
   background: rgba(46, 170, 170, 0.08);
   color: var(--color-sit, #2aaaaa);
   border: 1px solid rgba(46, 170, 170, 0.2);
