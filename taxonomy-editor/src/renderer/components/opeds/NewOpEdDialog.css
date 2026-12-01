@@ -482,6 +482,9 @@
 }
 .oped-doc-zone.is-disabled { opacity: 0.6; }
 .oped-doc-hint, .oped-doc-status, .oped-doc-meta { font-size: var(--text-xs); color: var(--text-secondary); margin: 0; }
+/* t/428 (Design t/272#2): dragged over the zone = solid focus-ring border, info-bg fill. */
+.oped-doc-zone.is-dragover { border-style: solid; border-color: var(--focus-ring, var(--accent)); background: var(--info-bg); }
+
 .oped-doc-chip {
   display: flex;
   flex-wrap: wrap;

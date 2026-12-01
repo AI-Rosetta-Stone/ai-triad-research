@@ -478,6 +478,7 @@ interface CreateFormProps {
   docState: DocumentState;
   docError: string | null;
   onPickDocument: () => void;
+  onDropDocument: (file: File) => void;
   onRemoveDocument: () => void;
   /** Why Start is off, shown as a visible line beside it (Design t/272#7). */
   startReason: string | undefined;
@@ -574,6 +575,7 @@ function OpEdCreateForm(p: CreateFormProps) {
             docError={p.docError}
             isAnonymous={p.isAnonymous}
             onPick={p.onPickDocument}
+            onDropFile={p.onDropDocument}
             onRemove={p.onRemoveDocument}
           />
         )}
@@ -670,7 +672,7 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
   const allowDocumentSource = allowUrlSource && documentAvailable === true;
   useEffect(() => { if (sourceMode === 'document' && !allowDocumentSource) setSourceMode('topic'); }, [sourceMode, allowDocumentSource]);
   const fromWebPage = sourceMode === 'web';
-  const { docFile, docState, docError, pick: handlePickDocument, remove: handleRemoveDocument } = useDocumentSource();
+  const { docFile, docState, docError, pick: handlePickDocument, dropFile: handleDropDocument, remove: handleRemoveDocument } = useDocumentSource();
   const [topic, setTopic] = useState('');
 
   useEffect(() => {
@@ -915,6 +917,7 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
             docState={docState}
             docError={docError}
             onPickDocument={handlePickDocument}
+            onDropDocument={handleDropDocument}
             onRemoveDocument={handleRemoveDocument}
             startReason={startReason}
             topic={topic}
