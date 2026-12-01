@@ -140,6 +140,18 @@ describe('TranscriptOutline Synthesis placement (t/938)', () => {
     expect(labels(false)).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis', 'Fact Check', 'Fact Check 1']);
   });
 
+  // Quality (p/13#124): the memo key must include synthesisFirst. When the panel appears while the transcript
+  // object is unchanged (a community debate once t/940 projects its synthesis), the outline has to reorder.
+  it('reorders when synthesisFirst flips and the transcript object is the same', () => {
+    const { container, rerender } = render(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
+    const read = () => [...container.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
+    expect(read()[0]).toBe('Opening Statements');
+    rerender(<TranscriptOutline transcript={transcript} synthesisFirst />);
+    expect(read()[0]).toBe('Synthesis');
+    rerender(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
+    expect(read()).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis', 'Fact Check', 'Fact Check 1']);
+  });
+
   it('still points the item at the concluding entry either way', () => {
     const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView: vi.fn(), querySelector: () => null } as unknown as HTMLElement);
     render(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);

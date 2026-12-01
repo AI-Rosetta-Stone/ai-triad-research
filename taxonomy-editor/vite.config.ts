@@ -8,6 +8,7 @@ import { execSync } from 'child_process';
 import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
+import { assetsInlineLimit } from './scripts/vite-asset-inline';
 
 const require = createRequire(import.meta.url);
 const isWeb = process.env.VITE_TARGET === 'web';
@@ -226,6 +227,7 @@ export default defineConfig({
     emptyOutDir: true,
     minify: true,
     sourcemap: true,
+    assetsInlineLimit, // t/943: never inline fonts (CSP font-src 'self' blocks data:)
     rollupOptions: {
       output: {
         manualChunks(id: string) {

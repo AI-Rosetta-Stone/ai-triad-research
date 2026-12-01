@@ -68,8 +68,8 @@ describe('CommunityDraftView states', () => {
     h.getDraft.mockResolvedValue({ ok: false, reason: 'anonymous' });
     render(<CommunityDraftView />);
     expect(await screen.findByText('Sign in to review this draft')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Sign in with GitHub' }).getAttribute('href')).toBe('/api/auth/fresh-login/github');
-    expect(screen.getByRole('link', { name: 'Sign in with Google' }).getAttribute('href')).toBe('/api/auth/fresh-login/google');
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' }).getAttribute('href')).toBe('/api/auth/fresh-login/github?return=%2Fcommunity%2Fdraft%2Fdrf_1'); // t/929: signing in lands back on this draft
+    expect(screen.getByRole('link', { name: 'Sign in with Google' }).getAttribute('href')).toBe('/api/auth/fresh-login/google?return=%2Fcommunity%2Fdraft%2Fdrf_1');
     expect(screen.queryByText('Should labs pause?')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
   });
