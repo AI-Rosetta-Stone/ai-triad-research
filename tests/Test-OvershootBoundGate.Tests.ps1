@@ -43,7 +43,7 @@ Describe 'Test-OvershootBoundGate (t/467, t/468)' {
     Context 'prod' {
         It 'passes when prod maxReplicas is 1 and staging is at its expected 1' {
             $f = New-BicepFixture -ProdReplicas 1
-            try { { & $script:GateScript -BicepPath $f } | Should -Not -Throw }
+            try { { & $script:GateScript -BicepPath $f -ExpectedStagingReplicas 1 } | Should -Not -Throw }
             finally { Remove-Item $f -ErrorAction SilentlyContinue }
         }
 
@@ -55,7 +55,7 @@ Describe 'Test-OvershootBoundGate (t/467, t/468)' {
 
         It 'passes when prod maxReplicas is 3 and the bound is reviewed in a valid ticket' {
             $f = New-BicepFixture -ProdReplicas 3 -ProdAttestation '@OVERSHOOT_BOUND_REVIEWED: t/467'
-            try { { & $script:GateScript -BicepPath $f } | Should -Not -Throw }
+            try { { & $script:GateScript -BicepPath $f -ExpectedStagingReplicas 1 } | Should -Not -Throw }
             finally { Remove-Item $f -ErrorAction SilentlyContinue }
         }
 
@@ -76,7 +76,7 @@ Describe 'Test-OvershootBoundGate (t/467, t/468)' {
     Context 'staging' {
         It 'passes when staging resolves to its expected 1 (load test off)' {
             $f = New-BicepFixture -ProdReplicas 1
-            try { { & $script:GateScript -BicepPath $f -StagingLoadTestSize $false } | Should -Not -Throw }
+            try { { & $script:GateScript -BicepPath $f -StagingLoadTestSize $false -ExpectedStagingReplicas 1 } | Should -Not -Throw }
             finally { Remove-Item $f -ErrorAction SilentlyContinue }
         }
 
@@ -116,5 +116,21 @@ Describe 'Test-OvershootBoundGate (t/467, t/468)' {
             try { { & $script:GateScript -BicepPath $f } | Should -Throw '*could not parse staging*' }
             finally { Remove-Item $f -ErrorAction SilentlyContinue }
         }
+    }
+}
+
+Describe 'the real main.bicep with the gate defaults (t/510)' {
+    It 'passes: staging resolves to 2 (ordinary mode), prod to 1, and the staging span carries a valid attestation' {
+        $real = Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep'
+        { & "$PSScriptRoot/../operations/devops/Test-OvershootBoundGate.ps1" -BicepPath $real } | Should -Not -Throw
+    }
+    It 'fails if staging stops matching the expected 2 (an ordinary-mode value of 1 is refused by the default)' {
+        $text = Get-Content (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep') -Raw
+        $mut = $text -replace 'maxReplicas:\s*stagingLoadTestSize\s*\?\s*3\s*:\s*2', 'maxReplicas: stagingLoadTestSize ? 3 : 1'
+        $mut | Should -Not -Be $text
+        $f = Join-Path ([IO.Path]::GetTempPath()) "mut-$([guid]::NewGuid()).bicep"
+        Set-Content -LiteralPath $f -Value $mut
+        try { { & "$PSScriptRoot/../operations/devops/Test-OvershootBoundGate.ps1" -BicepPath $f } | Should -Throw '*unexpected count*' }
+        finally { Remove-Item $f -ErrorAction SilentlyContinue }
     }
 }
