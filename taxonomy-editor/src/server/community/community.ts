@@ -14,7 +14,7 @@ import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
-import { projectArgumentNetwork, projectContextSummaries, projectTopic } from './argumentNetworkProjection.js';
+import { projectArgumentNetwork, projectContextSummaries, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
@@ -796,14 +796,6 @@ function projectChatEntry(entry: unknown): Record<string, unknown> | undefined {
   };
 }
 
-/** Entry-level metadata keys that the community renderer reads (StatementCard, ClarificationPanel,
- *  DebateWorkspace). Anything else in metadata (moderator_trace, injection_manifest, key_assumptions,
- *  and every engine key with no reader) is owner-only (t/196#25 item 3). */
-const COMMUNITY_TRANSCRIPT_METADATA_KEYS: ReadonlySet<string> = new Set([
-  'policy_refs', 'probing_questions', 'fact_check', 'qbaf_net_delta', 'turn_symbols',
-  'vocabulary_resolutions', 'questions',
-]);
-
 /** Project a DebateTranscriptEntry onto community-safe fields (t/196#25 item 3).
  *  Dropped with no community reader: intervention_metadata, provider_model, degraded, addressing, and
  *  `model` (a model id, owner-only by analogy with debate model ids, t/196#25 item 6). errorMessage is
@@ -812,9 +804,7 @@ function projectTranscriptEntry(entry: unknown): Record<string, unknown> | undef
   if (!entry || typeof entry !== 'object') return undefined;
   const e = entry as Record<string, unknown>;
   const meta = e.metadata && typeof e.metadata === 'object' ? (e.metadata as Record<string, unknown>) : undefined;
-  const narrowedMeta = meta
-    ? Object.fromEntries(Object.entries(meta).filter(([k]) => COMMUNITY_TRANSCRIPT_METADATA_KEYS.has(k)))
-    : undefined;
+  const narrowedMeta = narrowTranscriptMetadata(meta); // t/196#25 item 3, t/940
   return {
     id: e.id,
     timestamp: e.timestamp,
