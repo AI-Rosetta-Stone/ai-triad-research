@@ -574,6 +574,21 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             InModuleScope AITriad { Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag 'no-such-tag' 3>$null | Should -BeNullOrEmpty }
             $global:RelTokenCalls | Should -Be 1
         }
+        It 't/974 A (Quality mutant): a 502 from the token endpoint and from the manifest HEAD is retried, then succeeds, and the manifest call count is exact' {
+            $global:RelTokenCalls = 0; $global:RelManifestCalls = 0
+            $global:RelFake.HttpHandlers.Add([pscustomobject]@{ Pattern = 'ghcr\.io/token'; Do = { $global:RelTokenCalls++; if ($global:RelTokenCalls -eq 1) { return [pscustomobject]@{ StatusCode = 502; Headers = @{}; Content = ''; Error = 'Bad Gateway'; DurationMs = 5 } }; $null } })
+            $global:RelFake.HttpHandlers.Add([pscustomobject]@{ Pattern = '/manifests/'; Do = { $global:RelManifestCalls++; if ($global:RelManifestCalls -eq 1) { return [pscustomobject]@{ StatusCode = 503; Headers = @{}; Content = ''; Error = 'Service Unavailable'; DurationMs = 5 } }; $null } })
+            $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:abc'
+            InModuleScope AITriad { Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag "sha-$global:RelSha" 3>$null | Should -Be 'sha256:abc' }
+            $global:RelTokenCalls | Should -Be 2
+            $global:RelManifestCalls | Should -Be 2
+        }
+        It 't/974 A (Quality mutant): a 404 on the manifest is judged at once (exactly one manifest call)' {
+            $global:RelManifestCalls = 0
+            $global:RelFake.HttpHandlers.Add([pscustomobject]@{ Pattern = '/manifests/'; Do = { $global:RelManifestCalls++; $null } })
+            InModuleScope AITriad { Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag 'no-such-tag' 3>$null | Should -BeNullOrEmpty }
+            $global:RelManifestCalls | Should -Be 1
+        }
         It 't/974 B: a multi-line UNKNOWN row is parsed with its reason and named in the stop message; a clean two-row PASS still passes' {
             InModuleScope AITriad {
                 Mock Invoke-ReleaseCommand {
@@ -583,6 +598,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 $rc.Passed | Should -BeFalse
                 $ci = $rc.Rows | Where-Object Check -eq 'ci'
                 $ci.Status | Should -Be 'UNKNOWN'
+                $ci.Detail | Should -Be 'cannot verify CI: rate limited retry after 18:10Z'
                 $ci.Detail | Should -Match 'rate limited'
                 $ci.Detail | Should -Match 'retry after 18:10Z'
                 @($rc.Rows).Count | Should -Be 3
