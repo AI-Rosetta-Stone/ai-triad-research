@@ -1,0 +1,163 @@
+{
+  "source": "gh run view 45538122393 --json jobs (recorded 2026-12-01), converted to the REST jobs shape",
+  "run": {
+    "id": 45538122393,
+    "display_title": "Deploy to Azure (production, sha-8726893f15878a48475b477685e75ee90492533b)",
+    "event": "workflow_dispatch",
+    "conclusion": null,
+    "status": "completed"
+  },
+  "jobs": [
+    {
+      "id": 138949680666,
+      "name": "preflight",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-25T03:11:04Z",
+      "completed_at": "2026-11-25T03:11:23Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:04Z",
+          "completed_at": "2026-11-25T03:11:04Z"
+        },
+        {
+          "name": "Reject staging dispatches",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-25T03:11:05Z",
+          "completed_at": "2026-11-25T03:11:05Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:05Z",
+          "completed_at": "2026-11-25T03:11:09Z"
+        },
+        {
+          "name": "Refuse to deploy without a complete IDENTITY_MAP (t/4326)",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:09Z",
+          "completed_at": "2026-11-25T03:11:13Z"
+        },
+        {
+          "name": "Resolve image digest from per-SHA tag (t/3679 — never :latest)",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:13Z",
+          "completed_at": "2026-11-25T03:11:18Z"
+        },
+        {
+          "name": "Verify container-relevant CI passed for this commit",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:18Z",
+          "completed_at": "2026-11-25T03:11:21Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:21Z",
+          "completed_at": "2026-11-25T03:11:21Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 13,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:21Z",
+          "completed_at": "2026-11-25T03:11:21Z"
+        }
+      ]
+    },
+    {
+      "id": 138949993612,
+      "name": "pin-digest",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-25T03:11:48Z",
+      "completed_at": "2026-11-25T03:12:12Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:48Z",
+          "completed_at": "2026-11-25T03:11:50Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:50Z",
+          "completed_at": "2026-11-25T03:11:59Z"
+        },
+        {
+          "name": "Tag the digest this deploy will pin with a non-moving pinned tag (t/121)",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:11:59Z",
+          "completed_at": "2026-11-25T03:12:10Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:12:10Z",
+          "completed_at": "2026-11-25T03:12:10Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-25T03:12:11Z",
+          "completed_at": "2026-11-25T03:12:11Z"
+        }
+      ]
+    },
+    {
+      "id": 138950314692,
+      "name": "deploy",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-11-25T03:12:12Z",
+      "completed_at": "2026-11-25T03:12:14Z",
+      "steps": []
+    },
+    {
+      "id": 138950336238,
+      "name": "retire-previous-revision",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-25T03:12:15Z",
+      "completed_at": "2026-11-25T03:12:15Z",
+      "steps": []
+    },
+    {
+      "id": 138950336363,
+      "name": "tag-known-good",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-25T03:12:15Z",
+      "completed_at": "2026-11-25T03:12:15Z",
+      "steps": []
+    }
+  ]
+}

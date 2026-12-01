@@ -1,0 +1,951 @@
+# Tag: unit (Deploy-TaxEditorRelease)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    Deploy-TaxEditorRelease flows against a fake GitHub/Azure behind the two seams (Invoke-External and
+    Invoke-ReleaseHttp), with an injected clock (Get-ReleaseUtcNow / Start-ReleaseSleep), so stall tests run
+    in milliseconds. Covers idempotency (adoption, D2, D5, -Resume), stalls S1-S4 and L5, rate limits G1/G4,
+    pagination G5, registry B3, CI C1/C2, the production go, P9, P13, L2, progress, and -WhatIf making no
+    write. Runs under Set-StrictMode -Version Latest (lesson #426).
+#>
+
+BeforeAll {
+    Set-StrictMode -Version Latest
+    $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
+    Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    $script:Fx = Join-Path $PSScriptRoot 'fixtures' 'release'
+    $global:RelSha = '8545f57e53d1ec49e731accf0f51d6abb0ee4a83'
+    $global:RelOld = '76cbe5f68e8cf7d0dc44110f27aad0113b4e6a3a'
+    $global:RelRepo = 'AI-Rosetta-Stone/ai-triad-research'
+    $global:RelRateLimitBody = Get-Content -Raw (Join-Path $script:Fx 'rate_limit.ok.json') | ConvertFrom-Json
+
+    function global:New-RelOut {
+        param([int]$Exit = 0, [string]$Out = '', [string]$Err = '', [switch]$TimedOut)
+        [pscustomobject]@{ Name = 'fake'; Arguments = @(); ExitCode = $Exit; StdOut = $Out; StdErr = $Err; DurationMs = 1; TimedOut = [bool]$TimedOut; NotFound = $false; Idempotent = $true }
+    }
+    function global:New-RelApi {
+        param([int]$Status = 200, $Body = @{}, [hashtable]$Headers = @{})
+        $h = (@($Headers.GetEnumerator() | ForEach-Object { "$($_.Key): $($_.Value)" }) -join "`n")
+        if ($h) { $h += "`n" }
+        $json = ConvertTo-Json -InputObject $Body -Depth 12 -Compress
+        New-RelOut -Exit $(if ($Status -ge 400) { 1 } else { 0 }) -Out "HTTP/2.0 $Status X`n$h`n$json"
+    }
+    function global:New-RelRun {
+        param([long]$Id, [string]$Workflow, [string]$Title, [string]$Status = 'in_progress', [string]$Conclusion = $null, [string]$Event = 'workflow_dispatch', [object[]]$Jobs = @(), [datetime]$Created)
+        if (-not $Created) { $Created = $global:RelFake.Now }
+        $global:RelFake.Runs["$Id"] = @{
+            Workflow = $Workflow
+            Run = [pscustomobject]@{ id = $Id; display_title = $Title; status = $Status; conclusion = $Conclusion; event = $Event; run_attempt = 1
+                created_at = $Created.ToString('o'); updated_at = $Created.ToString('o'); html_url = "https://github.com/$global:RelRepo/actions/runs/$Id"; head_branch = 'main'; head_sha = $global:RelOld
+                actor = [pscustomobject]@{ login = 'shared-fleet-login' } }
+            Jobs = @($Jobs)
+        }
+    }
+    function global:New-RelJob {
+        param([long]$Id, [string]$Name, [string]$Status = 'completed', [string]$Conclusion = 'success', [string[]]$Steps = @('Set up job', 'Work'), [int]$Current = -1, [datetime]$Started)
+        if (-not $Started) { $Started = $global:RelFake.Now }
+        $i = 0
+        $st = @(foreach ($s in $Steps) {
+                $done = ($Status -eq 'completed') -or ($Current -ge 0 -and $i -lt $Current)
+                [pscustomobject]@{ name = $s; number = $i + 1; status = $(if ($done) { 'completed' } elseif ($i -eq $Current) { 'in_progress' } else { 'queued' }); conclusion = $(if ($done) { 'success' } else { $null }); started_at = $Started.ToString('o'); completed_at = $null }
+                $i++
+            })
+        [pscustomobject]@{ id = $Id; name = $Name; status = $Status; conclusion = $(if ($Status -eq 'completed') { $Conclusion } else { $null }); started_at = $Started.ToString('o'); completed_at = $(if ($Status -eq 'completed') { $Started.ToString('o') } else { $null }); steps = $st }
+    }
+
+    function global:Invoke-RelFakeExternal {
+        param([string]$Name, [string[]]$Arguments)
+        $W = $global:RelFake
+        $a = ($Arguments -join ' ')
+        $W.Calls.Add([pscustomobject]@{ Name = $Name; Args = $a })
+        foreach ($h in $W.Handlers) {
+            if ($Name -eq $h.Name -and $a -match $h.Pattern) {
+                $r = & $h.Do $Arguments $Matches
+                if ($null -ne $r) { return $r }
+            }
+        }
+        $R = $global:RelRepo
+        switch -Regex ("$Name $a") {
+            '^gh --version' { return (New-RelOut -Out 'gh version 2.92.0 (2026-04-28)') }
+            '^git --version' { return (New-RelOut -Out 'git version 2.50.0') }
+            '^git -C \S+ fetch origin main' { return (New-RelOut -Exit $W.ToolingFetchExit -Err $(if ($W.ToolingFetchExit) { 'fatal: unable to access' } else { '' })) }
+            '^git -C \S+ rev-parse HEAD$' { return (New-RelOut -Out $W.ToolingHead) }
+            '^git -C \S+ rev-parse origin/main$' { return (New-RelOut -Out $W.ToolingTip) }
+            '^git -C \S+ status --porcelain$' { return (New-RelOut -Out $W.ToolingDirty) }
+            '^git -C \S+ rev-parse --show-toplevel$' { if ($W.VerdictInRepo) { return (New-RelOut -Out 'C:/repo') } return (New-RelOut -Exit 128 -Err 'fatal: not a git repository') }
+            '^az version' { return (New-RelOut -Out '{"azure-cli":"2.87.0"}') }
+            '^az account get-access-token' { return (New-RelOut -Out $W.AzExpiry.ToString('yyyy-MM-dd HH:mm:ss.ffffff')) }
+            '^az account show' { return (New-RelOut -Out '{"name":"sub"}') }
+            '^az containerapp show .* --query name' { return (New-RelOut -Out '"taxonomy-editor"') }
+            '^az containerapp show' { return (New-RelOut -Out '{"properties":{"template":{"containers":[{"image":"img@sha256:1","resources":{"cpu":1.0,"memory":"2Gi"}}]}}}') }
+            '^az containerapp revision list' { return (New-RelOut -Out (ConvertTo-Json -Depth 8 -InputObject @($W.Revisions))) }
+            '^gh api -i user$' { return (New-RelApi -Body @{ login = 'shared-fleet-login' } -Headers @{ 'X-Oauth-Scopes' = $W.Scopes }) }
+            '^gh api rate_limit$' { return (New-RelOut -Out (ConvertTo-Json -Depth 8 -InputObject $W.RateLimit)) }
+            "^gh api -i repos/$([regex]::Escape($R))$" { return (New-RelApi -Body @{ full_name = $R }) }
+            "^gh api -i repos/[^ ]+/actions/runs/(\d+)$" {
+                $id = $Matches[1]; return (New-RelApi -Body $W.Runs[$id].Run)
+            }
+            "^gh api -i repos/[^ ]+/actions/runs/(\d+)/jobs" {
+                $id = $Matches[1]; return (New-RelApi -Body @{ jobs = @($W.Runs[$id].Jobs) })
+            }
+            "^gh api -i repos/[^ ]+/actions/workflows/([^/]+)/runs\?(.*)$" {
+                $wf = $Matches[1]; $q = $Matches[2]
+                $list = @($W.Runs.Values | Where-Object { $_.Workflow -eq $wf } | ForEach-Object { $_.Run })
+                if ($q -match 'status=(\w+)') { $s = $Matches[1]; $list = @($list | Where-Object { $_.status -eq $s -or ($s -eq 'success' -and $_.conclusion -eq 'success') }) }
+                if ($q -match 'event=(\w+)') { $e = $Matches[1]; $list = @($list | Where-Object { $_.event -eq $e }) }
+                $list = @($list | Sort-Object { [datetime]$_.created_at } -Descending)
+                return (New-RelApi -Body @{ workflow_runs = $list })
+            }
+            '^gh workflow run (\S+)' {
+                $wf = $Matches[1]
+                $W.Dispatches.Add($a)
+                if ($W.OnDispatch) { return (& $W.OnDispatch $wf $Arguments) }
+                return (New-RelOut)
+            }
+            '^gh run cancel (\d+)' {
+                $id = $Matches[1]; $W.Cancels.Add($id)
+                $W.Runs[$id].Run.status = 'completed'; $W.Runs[$id].Run.conclusion = 'cancelled'
+                return (New-RelOut)
+            }
+            '^gh run rerun (\d+)' {
+                $id = $Matches[1]; $W.Reruns.Add($id)
+                $W.Runs[$id].Run.status = 'in_progress'; $W.Runs[$id].Run.conclusion = $null; $W.Runs[$id].Run.run_attempt++
+                if ($W.OnRerun) { & $W.OnRerun $id }
+                return (New-RelOut)
+            }
+            "^gh api -i orgs/[^/]+/repos" { return (New-RelApi -Body @(@{ full_name = $R; name = 'ai-triad-research' })) }
+            "^gh api -i repos/[^ ]+/actions/runs\?status=in_progress" { return (New-RelApi -Body @{ total_count = $W.OrgRunning }) }
+            "^gh api -i repos/[^ ]+/issues\?labels=prod-soak-alert" { return (New-RelApi -Body @($W.SoakIssues)) }
+            "^gh api -i repos/[^ ]+/issues/(\d+)/comments" { return (New-RelApi -Body @($W.SoakComments)) }
+            '^gh run view \d+ .*--log-failed' { return (New-RelOut -Out $W.FailedLog) }
+            '^gh run view \d+ .*--log --job' { return (New-RelOut -Out '') }
+            "^gh api repos/[^ ]+/actions/jobs/(\d+)/logs" { return (New-RelOut -Out $W.JobLogs["$($Matches[1])"]) }
+        }
+        throw "Unhandled fake call: $Name $a"
+    }
+
+    function global:Invoke-RelFakeHttp {
+        param([string]$Uri, [string]$Method)
+        $W = $global:RelFake
+        $W.Http.Add("$Method $Uri")
+        foreach ($h in $W.HttpHandlers) { if ($Uri -match $h.Pattern) { $r = & $h.Do $Uri $Method; if ($null -ne $r) { return $r } } }
+        if ($Uri -match 'ghcr\.io/token') { return [pscustomobject]@{ StatusCode = 200; Headers = @{}; Content = '{"token":"anon"}'; Error = ''; DurationMs = 1 } }
+        if ($Uri -match '/manifests/(.+)$') {
+            $tag = $Matches[1]
+            if ($W.Tags.ContainsKey($tag)) { return [pscustomobject]@{ StatusCode = 200; Headers = @{ 'docker-content-digest' = $W.Tags[$tag] }; Content = ''; Error = ''; DurationMs = 1 } }
+            return [pscustomobject]@{ StatusCode = 404; Headers = @{}; Content = ''; Error = ''; DurationMs = 1 }
+        }
+        if ($Uri -match 'staging.*/health$') { return [pscustomobject]@{ StatusCode = 200; Headers = @{}; Content = (@{ status = 'ok'; buildSha = $W.StagingSha } | ConvertTo-Json); Error = ''; DurationMs = 1 } }
+        if ($Uri -match '/health$') { return [pscustomobject]@{ StatusCode = 200; Headers = @{}; Content = (@{ status = 'ok'; buildSha = $W.ProdSha } | ConvertTo-Json); Error = ''; DurationMs = 1 } }
+        if ($Uri -match '/healthz$') { return [pscustomobject]@{ StatusCode = 200; Headers = @{}; Content = '{}'; Error = ''; DurationMs = 1 } }
+        if ($Uri -match '/readyz$') { return [pscustomobject]@{ StatusCode = 200; Headers = @{}; Content = '{"status":"ready"}'; Error = ''; DurationMs = 1 } }
+        throw "Unhandled fake HTTP: $Method $Uri"
+    }
+
+    function global:New-RelWorld {
+        $global:RelFake = [pscustomobject]@{
+            Now = [datetime]::new(2026, 12, 1, 12, 0, 0, [DateTimeKind]::Utc)
+            Calls = [System.Collections.Generic.List[object]]::new()
+            Http = [System.Collections.Generic.List[string]]::new()
+            Handlers = [System.Collections.Generic.List[object]]::new()
+            HttpHandlers = [System.Collections.Generic.List[object]]::new()
+            Runs = @{}
+            Dispatches = [System.Collections.Generic.List[string]]::new()
+            Cancels = [System.Collections.Generic.List[string]]::new()
+            Reruns = [System.Collections.Generic.List[string]]::new()
+            OnDispatch = $null; OnRerun = $null; OnSleep = $null
+            Tags = @{}; StagingSha = $global:RelOld; ProdSha = $global:RelOld
+            Scopes = 'gist, read:org, repo, workflow'
+            RateLimit = $global:RelRateLimitBody
+            OrgRunning = 3; SoakIssues = @(); SoakComments = @(); FailedLog = ''; JobLogs = @{}
+            Revisions = @(@{ name = 'taxonomy-editor--deploy-76cbe5f-1'; properties = @{ trafficWeight = 100; active = $true; runningState = 'Running'; provisioningState = 'Provisioned'; createdTime = '2026-11-30T00:00:00Z' } })
+            AzExpiry = [datetime]::new(2026, 12, 1, 15, 0, 0)
+            ShouldProcess = $true; ShouldContinue = $true; Sleeps = 0
+            ToolingHead = ('c' * 40); ToolingTip = ('c' * 40); ToolingDirty = ''; ToolingFetchExit = 0; VerdictInRepo = $false
+        }
+    }
+    function global:New-RelCmdlet {
+        $c = [pscustomobject]@{}
+        $c | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { $global:RelFake.ShouldProcess }
+        $c | Add-Member -MemberType ScriptMethod -Name ShouldContinue -Value { $global:RelFake.ShouldContinue }
+        return $c
+    }
+}
+
+AfterAll {
+    foreach ($n in 'New-RelOut', 'New-RelApi', 'New-RelRun', 'New-RelJob', 'Invoke-RelFakeExternal', 'Invoke-RelFakeHttp', 'New-RelWorld', 'New-RelCmdlet') { Remove-Item "function:global:$n" -ErrorAction SilentlyContinue }
+    Remove-Variable -Name RelFake, RelSha, RelOld, RelRepo, RelRateLimitBody -Scope Global -ErrorAction SilentlyContinue
+}
+
+Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
+    BeforeEach {
+        New-RelWorld
+        Mock Invoke-External -ModuleName AITriad { Invoke-RelFakeExternal -Name $Name -Arguments $Arguments }
+        Mock Invoke-ReleaseHttp -ModuleName AITriad { Invoke-RelFakeHttp -Uri $Uri -Method $(if ($PSBoundParameters.ContainsKey('Method')) { $PSBoundParameters['Method'] } else { 'GET' }) }
+        Mock Get-ReleaseUtcNow -ModuleName AITriad { $global:RelFake.Now }
+        Mock Start-ReleaseSleep -ModuleName AITriad {
+            $global:RelFake.Now = $global:RelFake.Now.AddSeconds($Seconds)
+            $global:RelFake.Sleeps++
+            if ($global:RelFake.OnSleep) { & $global:RelFake.OnSleep }
+        }
+        Mock Write-ReleaseProgressRecord -ModuleName AITriad { }
+        $script:TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "relflow-$([guid]::NewGuid())"
+        $null = New-Item -ItemType Directory -Path $script:TmpDir
+        $global:RelTmp = $script:TmpDir
+        InModuleScope AITriad {
+            $root = Get-CodeRoot
+            $script:TestCtx = New-ReleaseContext -RepoRoot $root -Sha $global:RelSha -Cmdlet (New-RelCmdlet) -StateDirectory $global:RelTmp -LogPath (Join-Path $global:RelTmp 'log.jsonl') `
+                -Facts (Get-ReleaseDeploymentFacts -Path (Join-Path $root 'deploy' 'azure' 'runbooks' 'deployment-facts.md')) `
+                -Durations (Get-ReleaseDurationData -Path (Join-Path $root 'scripts' 'AITriad' 'Data' 'release-step-durations.json'))
+            $script:TestCtx.StatePath = Join-Path $global:RelTmp "$($global:RelSha).json"
+            $script:TestCtx.Plan = @([pscustomobject]@{ Key = 'image'; Label = 'Container image' }); $script:TestCtx.StepCount = 1; $script:TestCtx.CurrentStep = 'image'; $script:TestCtx.CurrentStepIndex = 1
+        }
+    }
+    AfterEach { Remove-Item -Recurse -Force $script:TmpDir -ErrorAction SilentlyContinue }
+
+    Context 'Dispatch and run identification (D1-D5)' {
+        It 'D1: an in-flight build for the same SHA is adopted; nothing is dispatched' {
+            New-RelRun -Id 100 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'completed' -Conclusion 'success' `
+                -Jobs @((New-RelJob -Id 1 -Name 'ci-gate'), (New-RelJob -Id 2 -Name 'build-and-push'), (New-RelJob -Id 3 -Name 'smoke-published' -Conclusion 'skipped'))
+            $global:RelFake.Runs['100'].Run.status = 'in_progress'
+            $global:RelFake.OnSleep = { $global:RelFake.Runs['100'].Run.status = 'completed'; $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:abc' }
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
+                $r = Invoke-ReleaseImageStep -Ctx $script:TestCtx -Sha $global:RelSha -StepState $st
+                $r['BuildRunId'] | Should -Be '100'
+                $r['Digest'] | Should -Be 'sha256:abc'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'D1 clean arm / B4-style skip: an image that already exists is not built' {
+            $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:abc'
+            InModuleScope AITriad {
+                (Invoke-ReleaseImageStep -Ctx $script:TestCtx -Sha $global:RelSha -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'))['Skipped'] | Should -BeTrue
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'D2/D3/D4: dispatches once with --ref main and a full SHA, and identifies the run by name, ignoring another fleet''s newer run' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 201 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'queued' -Created $global:RelFake.Now
+                New-RelRun -Id 202 -Workflow 'container.yml' -Title 'Container Image (sha-1111111111111111111111111111111111111111) (push=true)' -Status 'queued' -Created $global:RelFake.Now.AddSeconds(5)
+                New-RelOut -Out ''
+            }
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
+                $run = Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState $st
+                $run.id | Should -Be 201
+                $st['dispatchedAt'] | Should -Not -BeNullOrEmpty
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+            $global:RelFake.Dispatches[0] | Should -Match '--ref main'
+            $global:RelFake.Dispatches[0] | Should -Match "sha=$global:RelSha"
+            @($global:RelFake.Calls | Where-Object { $_.Args -match 'per_page=1(&|$)' -and $_.Args -match 'container.yml' }).Count | Should -Be 0
+        }
+        It 'a non-interactive host: the build dispatch never calls ShouldProcess unless -Confirm was passed (live regression)' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 250 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'completed' -Conclusion 'success' `
+                    -Jobs @((New-RelJob -Id 1 -Name 'ci-gate'), (New-RelJob -Id 2 -Name 'build-and-push'))
+                $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:new'
+                New-RelOut
+            }
+            InModuleScope AITriad {
+                $c = [pscustomobject]@{}
+                $c | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { throw 'Object reference not set to an instance of an object.' }
+                $script:TestCtx.Cmdlet = $c
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
+                (Invoke-ReleaseImageStep -Ctx $script:TestCtx -Sha $global:RelSha -StepState $st 3>$null)['BuildRunId'] | Should -Be '250'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'the prod dispatch is refused when no go was recorded, and is not prompted twice after one' {
+            InModuleScope AITriad {
+                Test-ReleaseShouldDispatch -Ctx $script:TestCtx -Target 't' -Action 'a' -Production | Should -BeFalse
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI' }
+                $c = [pscustomobject]@{}
+                $c | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { throw 'must not prompt' }
+                $script:TestCtx.Cmdlet = $c
+                Test-ReleaseShouldDispatch -Ctx $script:TestCtx -Target 't' -Action 'a' -Production | Should -BeTrue
+                $script:TestCtx.BoundConfirm = $true
+                { Test-ReleaseShouldDispatch -Ctx $script:TestCtx -Target 't' -Action 'a' } | Should -Throw '*must not prompt*'   # explicit -Confirm does prompt
+            }
+        }
+        It 'D2: a run URL printed by gh that 404s for a moment (eventual consistency) is retried, not a failure (live regression)' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 260 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/260"
+            }
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'actions/runs/260$'; Do = {
+                        if ($global:RelFake.Sleeps -lt 1) { return (New-RelApi -Status 404 -Body @{ message = 'Not Found' }) }
+                        $null } })
+            InModuleScope AITriad {
+                (Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image')).id | Should -Be 260
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D3: refuses to dispatch without a full 40-character SHA' {
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha 'abc1234' -Inputs @('sha=abc1234') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') } | Should -Throw '*40-character*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'D5: a dispatch that times out but landed is found, never dispatched again' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 301 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'queued'
+                New-RelOut -Exit -1 -TimedOut
+            }
+            InModuleScope AITriad {
+                $run = Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image')
+                $run.id | Should -Be 301
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2: no matching run within the window fails closed (Unknown) and never re-dispatches blind' {
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha") -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') } | Should -Throw '*identification window*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+    }
+
+    Context '-Resume after a crash never dispatches twice' {
+        It 'a recorded dispatch with no run ID is re-identified, not re-dispatched' {
+            New-RelRun -Id 401 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'completed' -Conclusion 'success' `
+                -Jobs @((New-RelJob -Id 1 -Name 'ci-gate'), (New-RelJob -Id 2 -Name 'build-and-push'))
+            $global:RelFake.OnSleep = { $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:def' }
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
+                $st['dispatchedAt'] = $global:RelFake.Now.AddMinutes(-1).ToString('o')
+                $global:RelFake.Tags.Remove("sha-$global:RelSha")
+                $st['runId'] = $null
+                # The tag shows up once the run is re-attached (registry check after the run).
+                $r = Invoke-ReleaseImageStep -Ctx $script:TestCtx -Sha $global:RelSha -StepState $st
+                $r['BuildRunId'] | Should -Be '401'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'a recorded run ID is re-attached' {
+            New-RelRun -Id 402 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'completed' -Conclusion 'success' `
+                -Jobs @((New-RelJob -Id 1 -Name 'ci-gate'), (New-RelJob -Id 2 -Name 'build-and-push'))
+            $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:abc'
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
+                $st['runId'] = '402'
+                (Invoke-ReleaseImageStep -Ctx $script:TestCtx -Sha $global:RelSha -StepState $st)['BuildRunId'] | Should -Be '402'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'a prod step with a recorded dispatch and no findable run stops instead of dispatching again' {
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                $st['dispatchedAt'] = $global:RelFake.Now.AddMinutes(-3).ToString('o')
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st } | Should -Throw '*Never dispatch again blind*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'the state file is written after a transition and survives a reload' {
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
+                $st['runId'] = '999'
+                Save-ReleaseState -Ctx $script:TestCtx
+                (Read-ReleaseState -Path $script:TestCtx.StatePath)['steps']['image']['runId'] | Should -Be '999'
+            }
+        }
+    }
+
+    Context 'Stalls (§5) with an injected clock' {
+        It 'S2/C6/B5: a hung build is cancelled, confirmed cancelled and re-run, at most twice, then Stalled' {
+            New-RelRun -Id 500 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'in_progress' `
+                -Jobs @((New-RelJob -Id 1 -Name 'ci-gate'), (New-RelJob -Id 2 -Name 'build-and-push' -Status 'in_progress' -Steps @('Set up job', 'Build and push') -Current 1))
+            $global:RelFake.OnRerun = { param($id) $global:RelFake.Runs[$id].Run.status = 'in_progress' }
+            InModuleScope AITriad {
+                $script:TestCtx.BudgetScale = 1
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
+                { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '500' -Workflow 'container.yml' -StepKey 'image' -Policy Idempotent -StepState $st } | Should -Throw '*hung*again*'
+                $st['stallAttempts'] | Should -Be 2
+            }
+            $global:RelFake.Cancels.Count | Should -Be 2
+            $global:RelFake.Reruns.Count | Should -Be 2
+        }
+        It 'S2 clean arm: a run that keeps making progress is never cancelled' {
+            New-RelRun -Id 501 -Workflow 'container.yml' -Title 't' -Status 'in_progress' -Jobs @((New-RelJob -Id 1 -Name 'build-and-push' -Status 'in_progress' -Steps @('a', 'b', 'c', 'd') -Current 0))
+            $global:RelFake.OnSleep = {
+                $j = $global:RelFake.Runs['501'].Jobs[0]
+                $next = @($j.steps | Where-Object status -ne 'completed') | Select-Object -First 1
+                if ($next) { $next.status = 'completed'; $next.conclusion = 'success' }
+                else { $global:RelFake.Runs['501'].Run.status = 'completed'; $global:RelFake.Runs['501'].Run.conclusion = 'success' }
+            }
+            InModuleScope AITriad {
+                (Wait-ReleaseRun -Ctx $script:TestCtx -RunId '501' -Workflow 'container.yml' -StepKey 'image' -Policy Idempotent).Run.conclusion | Should -Be 'success'
+            }
+            $global:RelFake.Cancels.Count | Should -Be 0
+        }
+        It 'S3: a staging deploy hung DURING the traffic steps is never cancelled; it waits for the job timeout, then Stalled' {
+            New-RelRun -Id 510 -Workflow 'deploy-staging.yml' -Title 'Auto-Deploy to Staging' -Status 'in_progress' -Event 'workflow_run' `
+                -Jobs @((New-RelJob -Id 1 -Name 'deploy-staging' -Status 'in_progress' -Steps @('Smoke test new revision (pre-traffic gate)', 'Promote traffic to new revision', 'Post-deploy verification') -Current 1))
+            InModuleScope AITriad {
+                { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '510' -Workflow 'deploy-staging.yml' -StepKey 'staging' -Policy Staging -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'staging') } | Should -Throw '*hard budget*'
+            }
+            $global:RelFake.Cancels.Count | Should -Be 0
+        }
+        It 'S3: a staging deploy hung BEFORE the traffic steps is cancelled and re-run once' {
+            New-RelRun -Id 511 -Workflow 'deploy-staging.yml' -Title 'Auto-Deploy to Staging' -Status 'in_progress' -Event 'workflow_run' `
+                -Jobs @((New-RelJob -Id 1 -Name 'deploy-staging' -Status 'in_progress' -Steps @('Smoke test new revision (pre-traffic gate)', 'Promote traffic to new revision') -Current 0))
+            InModuleScope AITriad {
+                { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '511' -Workflow 'deploy-staging.yml' -StepKey 'staging' -Policy Staging -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'staging') } | Should -Throw
+            }
+            $global:RelFake.Cancels.Count | Should -Be 1
+            $global:RelFake.Reruns.Count | Should -Be 1
+        }
+        It 'S4: a hung prod deploy is NEVER cancelled, whatever the step' {
+            New-RelRun -Id 520 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (production, sha-$global:RelSha)" -Status 'in_progress' `
+                -Jobs @((New-RelJob -Id 1 -Name 'deploy' -Status 'in_progress' -Steps @('Deploy Bicep template', 'Shift traffic to new revision') -Current 0))
+            InModuleScope AITriad {
+                { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '520' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod') 3>$null } | Should -Throw '*hard budget*'
+            }
+            $global:RelFake.Cancels.Count | Should -Be 0
+            $global:RelFake.Reruns.Count | Should -Be 0
+        }
+        It 'S1: queued with zero jobs running org-wide extends once, then fails Stalled naming the outage' {
+            New-RelRun -Id 530 -Workflow 'container.yml' -Title 't' -Status 'queued'
+            $global:RelFake.OrgRunning = 0
+            InModuleScope AITriad {
+                { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '530' -Workflow 'container.yml' -StepKey 'image' -Policy Idempotent 3>$null } | Should -Throw '*0 jobs are running anywhere in the org*'
+            }
+            $global:RelFake.Cancels.Count | Should -Be 0
+        }
+        It 'S1: queued while others run is a concurrency wait (kept waiting), not an outage' {
+            New-RelRun -Id 531 -Workflow 'container.yml' -Title 't' -Status 'queued'
+            $global:RelFake.OrgRunning = 5
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -gt 20) { $global:RelFake.Runs['531'].Run.status = 'completed'; $global:RelFake.Runs['531'].Run.conclusion = 'success' } }
+            InModuleScope AITriad {
+                (Wait-ReleaseRun -Ctx $script:TestCtx -RunId '531' -Workflow 'container.yml' -StepKey 'image' -Policy Idempotent).Run.conclusion | Should -Be 'success'
+            }
+        }
+        It 'L5: a long gap between polls (laptop asleep) is not counted as no progress' {
+            New-RelRun -Id 540 -Workflow 'container.yml' -Title 't' -Status 'in_progress' -Jobs @((New-RelJob -Id 1 -Name 'build-and-push' -Status 'in_progress' -Steps @('a', 'b') -Current 0))
+            $global:RelFake.OnSleep = {
+                if ($global:RelFake.Sleeps -eq 1) { $global:RelFake.Now = $global:RelFake.Now.AddMinutes(40) }   # the machine slept
+                if ($global:RelFake.Sleeps -eq 3) { $global:RelFake.Runs['540'].Run.status = 'completed'; $global:RelFake.Runs['540'].Run.conclusion = 'success' }
+            }
+            InModuleScope AITriad {
+                (Wait-ReleaseRun -Ctx $script:TestCtx -RunId '540' -Workflow 'container.yml' -StepKey 'image' -Policy Idempotent 3>$null).Run.conclusion | Should -Be 'success'
+            }
+            $global:RelFake.Cancels.Count | Should -Be 0
+        }
+        It 'T3: the staging step waiting for a prod deploy is a known long step, polled slowly and not cancelled' {
+            InModuleScope AITriad {
+                Test-ReleaseLongStep -Ctx $script:TestCtx -StepName 'Wait for a concurrent prod deploy to finish (t/4194 SO C1)' | Should -BeTrue
+                Get-ReleaseStepNoProgressSec -Ctx $script:TestCtx -Workflow 'deploy-staging.yml' -Job 'deploy-staging' -StepName 'Wait for a concurrent prod deploy to finish (t/4194 SO C1)' -DefaultSec 60 | Should -BeGreaterOrEqual 2700
+            }
+        }
+    }
+
+    Context 'Rate limits and transient failures (G1, G4, G5, G7)' {
+        It 'G1: a rate-limited read waits for a reset inside the budget, then succeeds' {
+            $reset = [DateTimeOffset]::new($global:RelFake.Now).AddMinutes(5).ToUnixTimeSeconds()
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'api -i repos/.*/commits/main$'; Do = {
+                        if (-not $global:RelFake.PSObject.Properties['Hit']) { $global:RelFake | Add-Member Hit 1; return (New-RelApi -Status 403 -Body @{ message = 'API rate limit exceeded' } -Headers @{ 'X-Ratelimit-Remaining' = '0'; 'X-Ratelimit-Reset' = "$reset" }) }
+                        New-RelApi -Body @{ sha = $global:RelSha } } })
+            $global:RelFake.RateLimit = [pscustomobject]@{ rate = @{ limit = 5000; used = 5000; remaining = 0; reset = $reset }; resources = @{ graphql = @{ limit = 5000; used = 0; remaining = 5000; reset = $reset } } }
+            InModuleScope AITriad { Resolve-ReleaseSha -Ctx $script:TestCtx -Ref 'main' | Should -Be $global:RelSha }
+            $global:RelFake.Sleeps | Should -Be 1
+        }
+        It 'G1: a reset beyond the budget stops RateLimited with the retry-after time' {
+            $reset = [DateTimeOffset]::new($global:RelFake.Now).AddMinutes(50).ToUnixTimeSeconds()
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'api -i repos/.*/commits/main$'; Do = { New-RelApi -Status 403 -Body @{ message = 'API rate limit exceeded' } -Headers @{ 'X-Ratelimit-Remaining' = '0'; 'X-Ratelimit-Reset' = "$reset" } } })
+            $global:RelFake.RateLimit = [pscustomobject]@{ rate = @{ limit = 5000; used = 5000; remaining = 0; reset = $reset }; resources = @{ graphql = @{ limit = 5000; used = 0; remaining = 5000; reset = $reset } } }
+            InModuleScope AITriad {
+                try { Resolve-ReleaseSha -Ctx $script:TestCtx -Ref 'main'; throw 'expected a stop' }
+                catch {
+                    $i = Get-ReleaseStopInfo -ErrorRecord $_
+                    $i.ReleaseClass | Should -Be 'RateLimited'
+                    $i.RetryAfter | Should -Not -BeNullOrEmpty
+                }
+            }
+        }
+        It 'G4: a 500 on a read is retried with backoff, then succeeds' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'api -i repos/.*/commits/main$'; Do = {
+                        $global:RelFake.Sleeps -ge 2 ? (New-RelApi -Body @{ sha = $global:RelSha }) : (New-RelApi -Status 500 -Body @{ message = 'Server Error' }) } })
+            InModuleScope AITriad { Resolve-ReleaseSha -Ctx $script:TestCtx -Ref 'main' | Should -Be $global:RelSha }
+            $global:RelFake.Sleeps | Should -Be 2
+        }
+        It 'G4: a write is never retried by the transport' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = '-X POST'; Do = { New-RelApi -Status 502 -Body @{ message = 'Bad Gateway' } } })
+            InModuleScope AITriad { { Invoke-ReleaseGhApi -Ctx $script:TestCtx -Path 'repos/x/y/dispatches' -Method POST } | Should -Throw }
+            @($global:RelFake.Calls | Where-Object { $_.Args -match '-X POST' }).Count | Should -Be 1
+        }
+        It 'G5: follows the Link header to page 2 (the ci-gate check-run on page 2, t/78)' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate&per_page=100$'; Do = {
+                        New-RelApi -Body @{ check_runs = @(@{ name = 'other' }) } -Headers @{ Link = '<https://api.github.com/repos/x/y/commits/s/check-runs?check_name=ci-gate&per_page=100&page=2>; rel="next"' } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'page=2$'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success' }) } } })
+            InModuleScope AITriad {
+                $all = Invoke-ReleaseGhApiPaged -Ctx $script:TestCtx -Path 'repos/x/y/commits/s/check-runs?check_name=ci-gate&per_page=100' -ItemsProperty 'check_runs'
+                @($all | Where-Object name -eq 'ci-gate').Count | Should -Be 1
+            }
+        }
+        It 'G7: one jobs call per poll, and active polls are 15 s apart' {
+            New-RelRun -Id 600 -Workflow 'container.yml' -Title 't' -Status 'in_progress' -Jobs @((New-RelJob -Id 1 -Name 'build-and-push' -Status 'in_progress' -Steps @('a', 'b') -Current 0))
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 3) { $global:RelFake.Runs['600'].Run.status = 'completed'; $global:RelFake.Runs['600'].Run.conclusion = 'success' } }
+            InModuleScope AITriad { $null = Wait-ReleaseRun -Ctx $script:TestCtx -RunId '600' -Workflow 'container.yml' -StepKey 'image' -Policy Idempotent }
+            $jobsCalls = @($global:RelFake.Calls | Where-Object { $_.Args -match 'runs/600/jobs' }).Count
+            $jobsCalls | Should -Be 4   # 4 polls (3 sleeps), one jobs call each
+            Should -Invoke Start-ReleaseSleep -ModuleName AITriad -ParameterFilter { $Seconds -eq 15 } -Times 3 -Exactly
+        }
+    }
+
+    Context 'CI (C1, C2)' {
+        BeforeEach {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'commits\?sha='; Do = { New-RelApi -Body @(@{ sha = $global:RelSha }) } })
+        }
+        It 'C1: ci-gate green passes even when the overall CI run concluded failure (advisory job)' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 700; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'failure' }) } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = "https://github.com/x/actions/runs/700/job/1" }) } } })
+            New-RelRun -Id 700 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'failure' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-container'), (New-RelJob -Id 2 -Name 'complexity-tickets' -Conclusion 'failure'))
+            InModuleScope AITriad { (Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha).Verdict | Should -Be 'Pass' }
+        }
+        It 'C2: a newer pull_request run never counts; with no trusted run the verdict is None' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 710; event = 'pull_request'; head_branch = 'feature'; status = 'completed'; conclusion = 'success' }) } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = "https://github.com/x/actions/runs/710/job/1" }) } } })
+            InModuleScope AITriad { (Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha).Verdict | Should -Be 'None' }
+        }
+        It 'C7: a real ci-gate failure stops Precondition and is not re-run' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 720; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'failure' }) } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'failure'; started_at = '2026-12-01T10:00:00Z'; details_url = "https://github.com/x/actions/runs/720/job/1" }) } } })
+            New-RelRun -Id 720 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'failure' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-powershell' -Conclusion 'failure' -Steps @('Run Pester')))
+            $global:RelFake.FailedLog = "test-powershell`tRun Pester`tExpected 1 but got 2"
+            InModuleScope AITriad {
+                $script:TestCtx.KnownFlaky = @(@{ id = 'hf'; job = 'test-electron'; step = ''; pattern = 'huggingface'; evidence = 'x' })
+                { Invoke-ReleaseCiStep -Ctx $script:TestCtx -Sha $global:RelSha -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'ci') } | Should -Throw '*never re-run automatically*'
+            }
+            $global:RelFake.Reruns.Count | Should -Be 0
+        }
+    }
+
+    Context 'Registry, staging and production checks' {
+        It 'B3: a green build whose tag stays 404 is a WorkflowBug after the propagation window' {
+            InModuleScope AITriad { { Wait-ReleaseImageTag -Ctx $script:TestCtx -Sha $global:RelSha -RunId '1' 3>$null } | Should -Throw '*still 404*' }
+            $global:RelFake.Sleeps | Should -BeGreaterThan 1
+        }
+        It 'B3 clean arm: a tag that appears after a short propagation delay is accepted' {
+            $global:RelFake.OnSleep = { $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:late' }
+            InModuleScope AITriad { Wait-ReleaseImageTag -Ctx $script:TestCtx -Sha $global:RelSha -RunId '1' 3>$null | Should -Be 'sha256:late' }
+        }
+        It 'G6: the image check uses the anonymous GHCR token, never the packages API' {
+            InModuleScope AITriad { $null = Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag "sha-$global:RelSha" }
+            @($global:RelFake.Http | Where-Object { $_ -match 'ghcr.io/token' }).Count | Should -Be 1
+            @($global:RelFake.Calls | Where-Object { $_.Args -match '/packages/' }).Count | Should -Be 0
+        }
+        It 'T1: the staging run is matched by the gate log''s built SHA, not by head_sha' {
+            New-RelRun -Id 800 -Workflow 'deploy-staging.yml' -Title 'Auto-Deploy to Staging' -Status 'completed' -Conclusion 'success' -Event 'workflow_run' -Jobs @((New-RelJob -Id 81 -Name 'gate'))
+            New-RelRun -Id 801 -Workflow 'deploy-staging.yml' -Title 'Auto-Deploy to Staging' -Status 'completed' -Conclusion 'success' -Event 'workflow_run' -Jobs @((New-RelJob -Id 82 -Name 'gate')) -Created $global:RelFake.Now.AddSeconds(30)
+            $global:RelFake.Runs['800'].Run.head_sha = $global:RelSha   # the decoy has our SHA as head_sha
+            $global:RelFake.JobLogs['81'] = "Built commit (from run name): 1111111111111111111111111111111111111111`ngate: proceeding -- x"
+            $global:RelFake.JobLogs['82'] = "Built commit (from run name): $global:RelSha`ngate: proceeding -- forward"
+            InModuleScope AITriad { (Find-ReleaseStagingRun -Ctx $script:TestCtx -Sha $global:RelSha -After $global:RelFake.Now.AddMinutes(-1) -Once).Run.id | Should -Be 801 }
+        }
+        It 'P13: a missing known-good tag refuses the prod preflight' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(); commits = @() } } })
+            InModuleScope AITriad {
+                $script:TestCtx.StagingEvidence = [pscustomobject]@{ RunId = '1'; Smoke = '33/33'; BuildSha = $global:RelSha; ReadyZ = '200 ready' }
+                { Invoke-ReleaseProdPreflightStep -Ctx $script:TestCtx -Sha $global:RelSha } | Should -Throw "*'known-good' tag does not exist*"
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'P9: a failed soak announced as a COMMENT on an existing prod-soak-alert issue is still found' {
+            $global:RelFake.SoakIssues = @(@{ number = 42; created_at = '2026-11-20T00:00:00Z'; html_url = 'u'; title = 'old' })
+            $global:RelFake.SoakComments = @(@{ created_at = $global:RelFake.Now.AddMinutes(5).ToString('o'); html_url = 'c' })
+            InModuleScope AITriad { (Get-ReleaseSoakAlert -Ctx $script:TestCtx -Since $global:RelFake.Now).Kind | Should -Be 'new comment' }
+        }
+        It 'P9 clean arm: an old issue with no new comment is not a soak failure' {
+            $global:RelFake.SoakIssues = @(@{ number = 42; created_at = '2026-11-20T00:00:00Z'; html_url = 'u'; title = 'old' })
+            InModuleScope AITriad { Get-ReleaseSoakAlert -Ctx $script:TestCtx -Since $global:RelFake.Now | Should -BeNullOrEmpty }
+        }
+        It 'L2: an expired az token stops Precondition before an Azure read' {
+            $global:RelFake.AzExpiry = $global:RelFake.Now.AddMinutes(-1).ToLocalTime()
+            InModuleScope AITriad { { Assert-ReleaseAzToken -Ctx $script:TestCtx } | Should -Throw '*expired*' }
+        }
+        It 'L2 clean arm: a token valid for hours passes without a warning' {
+            InModuleScope AITriad { { Assert-ReleaseAzToken -Ctx $script:TestCtx 3>$null } | Should -Not -Throw }
+        }
+    }
+
+    Context 'Production go (§2.3)' {
+        BeforeEach {
+            InModuleScope AITriad { $script:TestCtx.StagingEvidence = [pscustomobject]@{ RunId = '1'; Smoke = '33/33'; BuildSha = $global:RelSha; ReadyZ = '200 ready' } }
+        }
+        It 'non-interactive without -ApprovedBy is refused' {
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
+            InModuleScope AITriad {
+                $script:TestCtx.BoundConfirm = $false
+                { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef "t/946#9 sha $global:RelSha" } | Should -Throw '*-ApprovedBy*'
+            }
+        }
+        It 'non-interactive with -Confirm:$false and -ApprovedBy records the go' {
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
+            InModuleScope AITriad {
+                $script:TestCtx.BoundConfirm = $false
+                $g = Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -ApprovedBy 'PI' -GoRef "t/946#9 sha $global:RelSha"
+                $g.ApprovedBy | Should -Be 'PI'
+                $g.Ref | Should -Match $global:RelSha
+                $script:TestCtx.State['go']['sha'] | Should -Be $global:RelSha
+            }
+        }
+        It '-Force without -ApprovedBy still prompts (Force never records a go by itself)' {
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $true }
+            Mock Write-Host -ModuleName AITriad { }
+            $global:RelFake.ShouldContinue = $false
+            InModuleScope AITriad { { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef "t/946#9 sha $global:RelSha" -Force } | Should -Throw '*declined*' }
+        }
+    }
+
+    Context 'Gates (PI: slimmed t/948)' {
+        BeforeEach {
+            $global:RelTip = ('a1' * 20)
+            $global:RelProd = $global:RelOld
+        }
+        It 'tooling tree: at the fetched origin/main tip and clean passes; behind, dirty or an unfetchable remote each refuse' {
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Not -Throw; $script:TestCtx.ToolingSha | Should -Be ('c' * 40) }
+            $global:RelFake.ToolingHead = ('d' * 40)
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*not at origin/main*' }
+            $global:RelFake.ToolingHead = ('c' * 40); $global:RelFake.ToolingDirty = ' M scripts/AITriad/Public/X.ps1'
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*uncommitted changes*' }
+            $global:RelFake.ToolingDirty = ''; $global:RelFake.ToolingFetchExit = 1
+            InModuleScope AITriad { { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*fetch origin main failed*' }
+        }
+        It 'tooling tree: the module must come from the tree being checked (a stale module run from a clean directory is refused)' {
+            InModuleScope AITriad {
+                # pass arm: the module's own tree is RepoRoot (the default test context)
+                { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Not -Throw
+                # refuse arm: the checked tree (RepoRoot, e.g. via AI_TRIAD_CODE_ROOT or the cwd) is a different, clean tree
+                $script:TestCtx.RepoRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'some-other-clean-tree'
+                { Test-ReleaseToolingTree -Ctx $script:TestCtx } | Should -Throw '*was loaded from*'
+                # and it is the module's tree that is named, so the operator knows which one to fix
+                $err = try { Test-ReleaseToolingTree -Ctx $script:TestCtx } catch { "$_" }
+                $err | Should -Match ([regex]::Escape([System.IO.Path]::GetFullPath((Join-Path $script:ModuleRoot '..' '..')).TrimEnd([char]92, '/')))
+            }
+        }
+        It 'verdict: a clean PASS clears; every contract violation refuses (two-armed)' {
+            InModuleScope AITriad {
+                $now = [datetime]::new(2026, 12, 1, 12, 0, 0, [DateTimeKind]::Utc)
+                $good = { [pscustomobject]@{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = '2026-12-01T11:00:00Z'; verdict = 'PASS'; mode = 'live'; deletes = @(); unintended = @(); keyVaultTouched = $false } }
+                Get-ReleaseVerdictProblem -Verdict (& $good) -Sha $global:RelSha -ProdSha $global:RelOld -Now $now | Should -BeNullOrEmpty
+                $cases = @(
+                    @{ N = 'other sha'; M = { $v = & $good; $v.sha = ('b' * 40); $v }; P = 'not for' }
+                    @{ N = 'prod moved'; M = { $v = & $good; $v.controlSha = ('b' * 40); $v }; P = 'stale' }
+                    @{ N = 'STOP'; M = { $v = & $good; $v.verdict = 'STOP'; $v }; P = 'not PASS' }
+                    @{ N = 'delete under PASS'; M = { $v = & $good; $v.deletes = @('x'); $v }; P = 'delete' }
+                    @{ N = 'unintended under PASS'; M = { $v = & $good; $v.unintended = @('x'); $v }; P = 'unintended' }
+                    @{ N = 'key vault'; M = { $v = & $good; $v.keyVaultTouched = $true; $v }; P = 'Key Vault' }
+                    @{ N = 'older than 24h'; M = { $v = & $good; $v.generatedAt = '2026-11-30T11:00:00Z'; $v }; P = 'hours old' }
+                    @{ N = 'future-dated'; M = { $v = & $good; $v.generatedAt = '2026-12-01T12:10:00Z'; $v }; P = 'future' }
+                    @{ N = 'schema 2'; M = { $v = & $good; $v.schemaVersion = 2; $v }; P = 'schemaVersion' }
+                    @{ N = 'wrong kind'; M = { $v = & $good; $v.kind = 'other'; $v }; P = 'kind' }
+                    @{ N = 'offline mode (P1)'; M = { $v = & $good; $v.mode = 'offline'; $v }; P = 'only mode ''live''' }
+                    @{ N = 'no mode (P1)'; M = { $v = & $good; $v.PSObject.Properties.Remove('mode'); $v }; P = 'only mode ''live''' }
+                    @{ N = 'missing field'; M = { $v = & $good; $v.PSObject.Properties.Remove('unintended'); $v }; P = 'no ''unintended''' }
+                )
+                foreach ($c in $cases) {
+                    $p = Get-ReleaseVerdictProblem -Verdict (& $c.M) -Sha $global:RelSha -ProdSha $global:RelOld -Now $now
+                    $p | Should -Match $c.P -Because $c.N
+                }
+                # boundary clean arms: 23 h old and 4 min in the future are accepted
+                $v = & $good; $v.generatedAt = '2026-11-30T13:00:00Z'
+                Get-ReleaseVerdictProblem -Verdict $v -Sha $global:RelSha -ProdSha $global:RelOld -Now $now | Should -BeNullOrEmpty
+                $v.generatedAt = '2026-12-01T12:04:00Z'
+                Get-ReleaseVerdictProblem -Verdict $v -Sha $global:RelSha -ProdSha $global:RelOld -Now $now | Should -BeNullOrEmpty
+            }
+        }
+        Context 'infrastructure gate' {
+            BeforeEach {
+                $script:vp = Join-Path $global:RelTmp 'whatif.json'
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(@{ filename = $global:RelInfraFile }); commits = @() } } })
+                $global:RelInfraFile = 'deploy/azure/main.bicep'
+                $verdict = @{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = $global:RelFake.Now.AddHours(-1).ToString('o'); author = 'agent'; verdict = 'PASS'; mode = 'live'; deletes = @(); unintended = @(); keyVaultTouched = $false }
+                $verdict | ConvertTo-Json | Set-Content -LiteralPath $script:vp
+            }
+            It 'no change under deploy/ or .github/: no verdict is needed and none is read' {
+                $global:RelInfraFile = 'src/app.ts'
+                Remove-Item $script:vp
+                InModuleScope AITriad {
+                    $g = Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json')
+                    $g.Required | Should -BeFalse
+                    $g.Result | Should -Be 'no infra change'
+                }
+            }
+            It 'infra changed and a clean verdict exists: PASS is recorded with its generatedAt' {
+                InModuleScope AITriad {
+                    $g = Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json')
+                    $g.Required | Should -BeTrue
+                    $g.Result | Should -Be 'PASS'
+                    $g.Author | Should -Be 'agent'
+                }
+            }
+            It 'infra changed and no verdict: refused (fails closed), naming DeployAzure' {
+                Remove-Item $script:vp
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*none exists*' }
+            }
+            It 'a verdict made against a prod that has since moved is stale and refused' {
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha ('e' * 40) -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*stale*' }
+            }
+            It 'an unreadable verdict is refused' {
+                Set-Content -LiteralPath $script:vp -Value '{not json'
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*cannot be read*' }
+            }
+            It 'a verdict path inside any git working tree is refused even when the verdict is clean' {
+                $global:RelFake.VerdictInRepo = $true
+                InModuleScope AITriad { { Invoke-ReleaseInfraGate -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -VerdictPath (Join-Path $global:RelTmp 'whatif.json') } | Should -Throw '*inside a git working tree*' }
+            }
+            It 'the default path is outside every repo: LocalApplicationData/AITriad/deploy-verdicts/whatif-SHA.json' {
+                InModuleScope AITriad {
+                    $p = Get-ReleaseVerdictPath -Sha $global:RelSha
+                    $p | Should -BeLike "*AITriad*deploy-verdicts*whatif-$($global:RelSha).json"
+                    $p | Should -Not -BeLike "$((Get-CodeRoot))*"
+                }
+            }
+        }
+        It 'go: a ref that names the exact 40-hex SHA is accepted; none, abbreviated, another SHA or an extra SHA is refused' {
+            InModuleScope AITriad {
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha)" } | Should -Not -Throw
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha.ToUpper())" } | Should -Not -Throw
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha } | Should -Throw '*none was given*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef 't/946#9' } | Should -Throw '*does not name a full 40-character SHA*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 sha $($global:RelSha.Substring(0, 12))" } | Should -Throw '*does not name a full 40-character SHA*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelOld)" } | Should -Throw '*never carries over*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go $($global:RelOld) and $($global:RelSha)" } | Should -Throw '*never carries over*'
+            }
+        }
+        It '-BudgetScale is refused with -Target Production (and still works for staging)' {
+            { Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -BudgetScale 0.1 -WhatIf } | Should -Throw '*BudgetScale*'
+            (Get-Command Deploy-TaxEditorRelease).Parameters['BudgetScale'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | ForEach-Object { $_.DontShow } | Should -Contain $true
+        }
+        It '-WhatIfJsonPath is gone: the verdict file is the one source' {
+            (Get-Command Deploy-TaxEditorRelease).Parameters.ContainsKey('WhatIfJsonPath') | Should -BeFalse
+            (Get-Command Deploy-TaxEditorRelease).Parameters.ContainsKey('VerdictPath') | Should -BeTrue
+        }
+        It 'the route check passes on branch-policy and ci rows alone (it runs with -SkipWhatIf) and fails closed on a missing row' {
+            InModuleScope AITriad {
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "| branch-policy | **PASS** | ok |`n| ci | **PASS** | green |`n| what-if | **UNKNOWN** | skipped (-SkipWhatIf) |"; StdErr = ''; TimedOut = $false }
+                }
+                (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeTrue
+                Should -Invoke Invoke-ReleaseCommand -ParameterFilter { $Arguments -contains '-SkipWhatIf' -and $Arguments -notcontains '-WhatIfJsonPath' }
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "| branch-policy | **PASS** | ok |`n| what-if | **UNKNOWN** | skipped |"; StdErr = ''; TimedOut = $false }
+                }
+                (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeFalse
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "| branch-policy | **PASS** | ok |`n| ci | **FAIL** | red |`n| what-if | **UNKNOWN** | skipped |"; StdErr = ''; TimedOut = $false }
+                }
+                (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeFalse
+            }
+        }
+    }
+
+    Context 'Production preflight at the cmdlet level (TL P5, P6)' {
+        BeforeEach {
+            $global:RelHost = [System.Collections.Generic.List[string]]::new()
+            Mock Write-Host -ModuleName AITriad { $global:RelHost.Add(($Object -join ' ')) }
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
+            Mock Invoke-ReleasePreflightStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseResolveStep -ModuleName AITriad { @{ Sha = $global:RelSha; AlreadyServing = $false; StagingSha = $global:RelOld; ProdSha = $global:RelOld } }
+            Mock Invoke-ReleaseCiStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseImageStep -ModuleName AITriad { @{ BuildCompletedAt = $null } }
+            Mock Invoke-ReleaseStagingStep -ModuleName AITriad { @{ RunId = '1' } }
+            Mock Invoke-ReleaseVerifyStagingStep -ModuleName AITriad { $Ctx.StagingEvidence = [pscustomobject]@{ RunId = '1'; Smoke = '31/31'; BuildSha = $global:RelSha; ReadyZ = '200 ready' }; @{} }
+            Mock Invoke-ReleaseProdStep -ModuleName AITriad { @{ RunId = '77'; Revision = 'taxonomy-editor--deploy-x-1'; RollbackTarget = 'taxonomy-editor--deploy-76cbe5f-1'; RunCreated = $global:RelFake.Now.ToString('o') } }
+            Mock Invoke-ReleaseSoakStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseAfterStep -ModuleName AITriad { @{} }
+            Mock Invoke-ReleaseRollback -ModuleName AITriad { throw 'rollback must never run on its own' }
+            $global:RelFake.Tags['known-good'] = 'sha256:kg'
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = { New-RelOut -Exit 1 -Out "| branch-policy | **PASS** | ok |`n| ci | **PASS** | green |`n| what-if | **UNKNOWN** | skipped (-SkipWhatIf) |" } })
+            $global:RelCompare = @{ files = @(); ahead = 3 }
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = $global:RelCompare.ahead; behind_by = 0; files = @($global:RelCompare.files | ForEach-Object { @{ filename = $_ } }); commits = @() } } })
+            $script:vp = Join-Path $global:RelTmp 'verdict.json'
+            @{ schemaVersion = 1; kind = 'bicep-whatif-verdict'; sha = $global:RelSha; controlSha = $global:RelOld; generatedAt = $global:RelFake.Now.AddHours(-1).ToString('o'); author = 'a'; verdict = 'PASS'; mode = 'live'; deletes = @(); unintended = @(); keyVaultTouched = $false } | ConvertTo-Json | Set-Content -LiteralPath $script:vp
+            $script:run = {
+                param([hashtable]$Extra = @{})
+                $a = @{ Target = 'Production'; Sha = $global:RelSha; Go = "t/946#9 sha $global:RelSha"; ApprovedBy = 'PI'; Confirm = $false; PassThru = $true; VerdictPath = $script:vp
+                    StatePath = (Join-Path $global:RelTmp "$([guid]::NewGuid()).json"); LogPath = (Join-Path $global:RelTmp "$([guid]::NewGuid()).jsonl"); InformationAction = 'SilentlyContinue' }
+                foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+                Deploy-TaxEditorRelease @a 3>$null
+            }
+        }
+        It 'P6: zero hits (no deploy wiring, no serialize path) runs through the preflight to the dispatch, with no verdict needed' {
+            $global:RelCompare.files = @('src/app.ts')
+            $r = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json') }
+            $r.Outcome | Should -Be 'Succeeded'
+            $r.InfraGate.Result | Should -Be 'no infra change'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 'P6: one deploy-wiring hit needs the baseline attestation and a clean verdict (both arms)' {
+            $global:RelCompare.files = @('deploy/azure/main.bicep')
+            $no = & $script:run
+            $no.Outcome | Should -Be 'PreconditionFailed'
+            $no.Problem | Should -Match 'env baseline was not confirmed'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 0 -Exactly
+            $yes = & $script:run @{ EnvBaselineTaken = $true }
+            $yes.Outcome | Should -Be 'Succeeded'
+            $yes.InfraGate.Result | Should -Be 'PASS'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 'P6: one serialize-path hit needs the canary attestation (both arms)' {
+            $global:RelCompare.files = @('taxonomy-editor/src/server/httpKit.ts')
+            $no = & $script:run
+            $no.Problem | Should -Match 'serialize canary was not confirmed'
+            $yes = & $script:run @{ SerializeCanaryPassed = $true }
+            $yes.Outcome | Should -Be 'Succeeded'
+        }
+        It 'a production run with infra changes and no verdict dispatches nothing; with a valid verdict it does' {
+            $global:RelCompare.files = @('deploy/azure/main.bicep')
+            $none = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json'); EnvBaselineTaken = $true }
+            $none.Outcome | Should -Be 'GateRefused'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 0 -Exactly
+            $ok = & $script:run @{ EnvBaselineTaken = $true }
+            $ok.Outcome | Should -Be 'Succeeded'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 'P4: an incomplete compare (empty file list though the head is ahead) requires both attestations and a verdict' {
+            $global:RelCompare.files = @()
+            $none = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json') }
+            $none.Outcome | Should -Be 'GateRefused'
+            $noAtt = & $script:run
+            $noAtt.Problem | Should -Match 'env baseline was not confirmed'
+            $yes = & $script:run @{ EnvBaselineTaken = $true; SerializeCanaryPassed = $true }
+            $yes.Outcome | Should -Be 'Succeeded'
+        }
+        It 'a production failure never rolls back by itself, and the report prints the rollback command' {
+            $global:RelCompare.files = @('src/app.ts')
+            Mock Invoke-ReleaseProdStep -ModuleName AITriad { throw (& (Get-Module AITriad) { param($c) New-ReleaseStop -Ctx $c -Class Incident -Goal 'Production deploy' -Problem 'the deploy failed' -NextSteps @('look') } $Ctx) }
+            $r = & $script:run
+            $r.Outcome | Should -Be 'Incident'
+            Should -Invoke Invoke-ReleaseRollback -ModuleName AITriad -Times 0 -Exactly
+            (@($global:RelFake.Calls | Where-Object { $_.Args -match 'Invoke-GatedRollback' }).Count) | Should -Be 0
+            ($global:RelHost -join "`n") | Should -Match '-Rollback -RevisionName taxonomy-editor--deploy-76cbe5f-1'
+        }
+        It 'P7: a relative -StatePath and -VerdictPath resolve against the PowerShell location, not the process directory (also under -WhatIf)' {
+            $global:RelCompare.files = @('src/app.ts')
+            Push-Location $global:RelTmp
+            try {
+                [System.IO.Directory]::SetCurrentDirectory([System.IO.Path]::GetTempPath())   # the process dir differs from the PS location
+                $r = & $script:run @{ StatePath = 'rel-state.json'; LogPath = 'rel-log.jsonl'; VerdictPath = 'absent.json' }
+                $r.Outcome | Should -Be 'Succeeded'
+                Test-Path -LiteralPath (Join-Path $global:RelTmp 'rel-state.json') | Should -BeTrue
+                Test-Path -LiteralPath (Join-Path ([System.IO.Path]::GetTempPath()) 'rel-state.json') | Should -BeFalse
+                Test-Path -LiteralPath (Join-Path $global:RelTmp 'rel-log.jsonl') | Should -BeTrue
+            }
+            finally { Pop-Location; [System.IO.Directory]::SetCurrentDirectory((Get-Location).Path) }
+        }
+        It 'resume go arms: a run whose prod dispatch is already recorded re-attaches without a go; one without a dispatch still needs the go' {
+            $global:RelCompare.files = @('src/app.ts')
+            $sp = Join-Path $global:RelTmp 'resume.json'
+            @{ version = 1; sha = $global:RelSha; target = 'Production'; steps = @{ prod = @{ runId = '77'; status = 'Running' } } } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $sp
+            $re = & $script:run @{ Resume = $true; StatePath = $sp; Go = $null; ApprovedBy = $null }
+            $re.Outcome | Should -Be 'Succeeded'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+            $sp2 = Join-Path $global:RelTmp 'resume2.json'
+            @{ version = 1; sha = $global:RelSha; target = 'Production'; steps = @{ prod = @{ status = 'Pending' } } } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $sp2
+            $no = & $script:run @{ Resume = $true; StatePath = $sp2; Go = $null; ApprovedBy = $null }
+            $no.Outcome | Should -Be 'PreconditionFailed'
+            $no.Problem | Should -Match '-Go <ref>'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+    }
+
+    Context 'Progress (§7)' {
+        It 'level 2 has ParentId 1, and Clear-ReleaseProgress completes both levels' {
+            InModuleScope AITriad {
+                $script:TestCtx.ProgressEnabled = $true
+                Update-ReleaseProgress -Ctx $script:TestCtx -Level 2 -Status 'x'
+                Clear-ReleaseProgress -Ctx $script:TestCtx
+            }
+            Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 2 -and $Splat.ParentId -eq 1 -and -not $Splat.ContainsKey('Completed') } -Times 1 -Exactly
+            Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 2 -and $Splat.Completed } -Times 1 -Exactly
+            Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 1 -and $Splat.Completed } -Times 1 -Exactly
+        }
+        It 'no progress records at all without -Progress' {
+            InModuleScope AITriad { Update-ReleaseProgress -Ctx $script:TestCtx -Level 1 -Status 'x'; Clear-ReleaseProgress -Ctx $script:TestCtx }
+            Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -Times 0 -Exactly
+        }
+        It 'level 1 percent is weighted by p50, not step count' {
+            InModuleScope AITriad {
+                $script:TestCtx.ProgressEnabled = $true
+                $script:TestCtx.Plan = @([pscustomobject]@{ Key = 'preflight'; Label = 'Preflight' }, [pscustomobject]@{ Key = 'image'; Label = 'Container image' })
+                $script:TestCtx.StepCount = 2; $script:TestCtx.CurrentStepIndex = 2; $script:TestCtx.CurrentStep = 'image'
+                Update-ReleaseOverallProgress -Ctx $script:TestCtx -CurrentElapsedSec 0
+            }
+            # preflight p50 15 s vs image p50 ~325 s: step 2 of 2 starting is ~4%, not 50%.
+            Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 1 -and $Splat.PercentComplete -lt 20 } -Times 1 -Exactly
+        }
+    }
+
+    Context 'The cmdlet' {
+        BeforeEach {
+            Mock Write-Host -ModuleName AITriad { }
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'api -i repos/.*/commits/main$'; Do = { New-RelApi -Body @{ sha = $global:RelSha } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'api -i repos/.*/commits/[0-9a-f]{40}$'; Do = { New-RelApi -Body @{ sha = $global:RelSha } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(); commits = @() } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'commits\?sha='; Do = { New-RelApi -Body @(@{ sha = $global:RelSha }) } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 900; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/900/job/1' }) } } })
+            New-RelRun -Id 900 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'success' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-container'))
+        }
+        It '-WhatIf makes no write call: no dispatch, cancel, rerun or az mutation reaches the seam' {
+            $p = Deploy-TaxEditorRelease -WhatIf -PassThru -StatePath (Join-Path $global:RelTmp 'x.json') -LogPath (Join-Path $global:RelTmp 'w.jsonl')
+            $p.Sha | Should -Be $global:RelSha
+            $writes = @($global:RelFake.Calls | Where-Object { $_.Args -match '^(workflow run|run cancel|run rerun)|-X (POST|PUT|PATCH|DELETE)' -or ($_.Name -eq 'az' -and $_.Args -match ' (update|create|activate|deactivate|set|delete) ') })
+            $writes.Count | Should -Be 0
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'exit code 0 and no dispatch when staging already serves the SHA' {
+            $global:RelFake.StagingSha = $global:RelSha
+            $r = Deploy-TaxEditorRelease -PassThru -StatePath (Join-Path $global:RelTmp "$global:RelSha.json") -LogPath (Join-Path $global:RelTmp 'a.jsonl') -InformationAction SilentlyContinue
+            $r.Outcome | Should -Be 'Succeeded'
+            $LASTEXITCODE | Should -Be 0
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'a precondition failure exits 5, writes the run log and a diagnosis, and offers the -Resume command' {
+            $global:RelFake.Scopes = 'gist, read:org'   # no repo/workflow scope
+            $r = Deploy-TaxEditorRelease -PassThru -StatePath (Join-Path $global:RelTmp "$global:RelSha.json") -LogPath (Join-Path $global:RelTmp 'b.jsonl') -InformationAction SilentlyContinue
+            $r.Outcome | Should -Be 'PreconditionFailed'
+            $LASTEXITCODE | Should -Be 5
+            $r.Problem | Should -Match 'scope'
+            Test-Path (Join-Path $global:RelTmp 'b.jsonl') | Should -BeTrue
+            Test-Path (Join-Path $global:RelTmp 'b.diagnosis.md') | Should -BeTrue
+        }
+        It 'progress records are cleared even when the run throws' {
+            $global:RelFake.Scopes = 'gist'
+            $null = Deploy-TaxEditorRelease -Progress -PassThru -StatePath (Join-Path $global:RelTmp "$global:RelSha.json") -LogPath (Join-Path $global:RelTmp 'c.jsonl') -InformationAction SilentlyContinue
+            Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 1 -and $Splat.Completed } -Times 1
+            Should -Invoke Write-ReleaseProgressRecord -ModuleName AITriad -ParameterFilter { $Splat.Id -eq 2 -and $Splat.Completed } -Times 1
+        }
+        It 'production without -Go is refused before the build, and a go for another SHA too (nothing dispatched)' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = "commits/$($global:RelSha)$"; Do = { New-RelApi -Body @{ sha = $global:RelSha } } })
+            $r = Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -ApprovedBy 'PI' -Confirm:$false -PassThru -StatePath (Join-Path $global:RelTmp 'g1.json') -LogPath (Join-Path $global:RelTmp 'g1.jsonl') -InformationAction SilentlyContinue 3>$null
+            $r.Outcome | Should -Be 'PreconditionFailed'
+            $r.Problem | Should -Match '-Go <ref>'
+            $r2 = Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -Go "t/946#9 sha $global:RelOld" -ApprovedBy 'PI' -Confirm:$false -PassThru -StatePath (Join-Path $global:RelTmp 'g2.json') -LogPath (Join-Path $global:RelTmp 'g2.jsonl') -InformationAction SilentlyContinue 3>$null
+            $r2.Problem | Should -Match 'never carries over'
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'production without -Sha is refused before anything else' {
+            $r = Deploy-TaxEditorRelease -Target Production -PassThru -LogPath (Join-Path $global:RelTmp 'd.jsonl') -InformationAction SilentlyContinue
+            $r.Outcome | Should -Be 'PreconditionFailed'
+            $r.Problem | Should -Match 'explicit -Sha'
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'B6: a failed most-recent build is reported as a warning before anything is dispatched' {
+            New-RelRun -Id 950 -Workflow 'container.yml' -Title 'Container Image (sha-x) (push=true)' -Status 'completed' -Conclusion 'failure'
+            $global:RelFake.StagingSha = $global:RelSha
+            $r = Deploy-TaxEditorRelease -PassThru -StatePath (Join-Path $global:RelTmp "$global:RelSha.json") -LogPath (Join-Path $global:RelTmp 'e.jsonl') -InformationAction SilentlyContinue 3>$null
+            ($r.Warnings -join ' ') | Should -Match 'B6'
+        }
+    }
+}

@@ -1,0 +1,230 @@
+{
+  "source": "gh run view 41636314726 --json jobs (recorded 2026-12-01), converted to the REST jobs shape",
+  "run": {
+    "id": 41636314726,
+    "display_title": "Auto-Deploy to Staging",
+    "event": "workflow_run",
+    "conclusion": null,
+    "status": "completed"
+  },
+  "jobs": [
+    {
+      "id": 125918298869,
+      "name": "deploy-staging",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-11-03T12:30:43Z",
+      "completed_at": "2026-11-03T12:32:20Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:30:44Z",
+          "completed_at": "2026-11-03T12:30:45Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:30:45Z",
+          "completed_at": "2026-11-03T12:30:50Z"
+        },
+        {
+          "name": "Warn if IDENTITY_MAP is incomplete (t/4326; staging warns, prod fails)",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:30:50Z",
+          "completed_at": "2026-11-03T12:30:51Z"
+        },
+        {
+          "name": "Wait for a concurrent prod deploy to finish (t/4194 SO C1)",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:30:51Z",
+          "completed_at": "2026-11-03T12:30:53Z"
+        },
+        {
+          "name": "Determine the built commit from the Container Image run name (t/4129)",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:30:53Z",
+          "completed_at": "2026-11-03T12:30:53Z"
+        },
+        {
+          "name": "Resolve image digest from the built commit (t/3679 — never :latest)",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:30:53Z",
+          "completed_at": "2026-11-03T12:30:59Z"
+        },
+        {
+          "name": "Log in to Azure",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:30:59Z",
+          "completed_at": "2026-11-03T12:31:02Z"
+        },
+        {
+          "name": "Capture current active revision (rollback target)",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:31:02Z",
+          "completed_at": "2026-11-03T12:31:06Z"
+        },
+        {
+          "name": "Sync Bicep baseEnv to staging template (t/2630)",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:31:06Z",
+          "completed_at": "2026-11-03T12:31:10Z"
+        },
+        {
+          "name": "Deploy new revision to staging (0% traffic)",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:31:10Z",
+          "completed_at": "2026-11-03T12:31:28Z"
+        },
+        {
+          "name": "Assert staging revision is digest-pinned to the intended image (t/3679 condition 3)",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:31:28Z",
+          "completed_at": "2026-11-03T12:31:29Z"
+        },
+        {
+          "name": "Smoke test new revision (pre-traffic gate)",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-03T12:31:29Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Warm-gate (/readyz) — staging parity port (t/3309)",
+          "number": 13,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Fail + roll back if not warm (t/3309)",
+          "number": 14,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Check GitHub App installation quota before traffic shift (t/4587 part b)",
+          "number": 15,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Assert staging container isolation before traffic shift (t/4794 incident prevention)",
+          "number": 16,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Promote traffic to new revision",
+          "number": 17,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Deactivate stale revisions (keep serving + prior rollback) (t/2660, t/4242)",
+          "number": 18,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Verify Bicep baseEnv on staging serving revision (t/2630)",
+          "number": 19,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Post-deploy verification — serving revision active + /health 200 (t/4242 AC2)",
+          "number": 20,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:10Z"
+        },
+        {
+          "name": "Re-authenticate before rollback",
+          "number": 21,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:32:10Z",
+          "completed_at": "2026-11-03T12:32:11Z"
+        },
+        {
+          "name": "Keep prior revision at 100% on smoke failure",
+          "number": 22,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:32:11Z",
+          "completed_at": "2026-11-03T12:32:17Z"
+        },
+        {
+          "name": "Post Re-authenticate before rollback",
+          "number": 42,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:32:17Z",
+          "completed_at": "2026-11-03T12:32:17Z"
+        },
+        {
+          "name": "Post Log in to Azure",
+          "number": 43,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:32:17Z",
+          "completed_at": "2026-11-03T12:32:18Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 44,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:32:18Z",
+          "completed_at": "2026-11-03T12:32:18Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 45,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-03T12:32:18Z",
+          "completed_at": "2026-11-03T12:32:18Z"
+        }
+      ]
+    }
+  ]
+}

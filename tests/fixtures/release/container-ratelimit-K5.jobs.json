@@ -1,0 +1,64 @@
+{
+  "source": "gh run view 45732963219 --json jobs (recorded 2026-12-01), converted to the REST jobs shape",
+  "run": {
+    "id": 45732963219,
+    "display_title": "Container Image (sha-7087ae3cfb43200e54d7ea614d51ec6de008e301) (push=true)",
+    "event": "workflow_dispatch",
+    "conclusion": null,
+    "status": "completed"
+  },
+  "jobs": [
+    {
+      "id": 139619219258,
+      "name": "ci-gate",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-11-26T01:02:26Z",
+      "completed_at": "2026-11-26T01:11:44Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-26T01:02:26Z",
+          "completed_at": "2026-11-26T01:02:26Z"
+        },
+        {
+          "name": "Verify container-relevant CI passed for this commit",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-26T01:02:26Z",
+          "completed_at": "2026-11-26T01:11:41Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-26T01:11:41Z",
+          "completed_at": "2026-11-26T01:11:41Z"
+        }
+      ]
+    },
+    {
+      "id": 139622919622,
+      "name": "build-and-push",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-26T01:11:44Z",
+      "completed_at": "2026-11-26T01:11:44Z",
+      "steps": []
+    },
+    {
+      "id": 139622919756,
+      "name": "smoke-published",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-26T01:11:44Z",
+      "completed_at": "2026-11-26T01:11:44Z",
+      "steps": []
+    }
+  ]
+}

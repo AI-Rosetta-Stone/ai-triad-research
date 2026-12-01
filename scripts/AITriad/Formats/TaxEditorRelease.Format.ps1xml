@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Jeffrey Snover. All rights reserved. Licensed under the MIT License. -->
+<!-- Views for Deploy-TaxEditorRelease -PassThru output. -->
+<Configuration>
+  <ViewDefinitions>
+    <View>
+      <Name>TaxEditorReleaseResult.Default</Name>
+      <ViewSelectedBy>
+        <TypeName>TaxEditorReleaseResult</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem><PropertyName>Outcome</PropertyName></ListItem>
+              <ListItem><PropertyName>Sha</PropertyName></ListItem>
+              <ListItem><PropertyName>Target</PropertyName></ListItem>
+              <ListItem><PropertyName>ExitCode</PropertyName></ListItem>
+              <ListItem><PropertyName>Problem</PropertyName></ListItem>
+              <ListItem><PropertyName>DeployedRevision</PropertyName></ListItem>
+              <ListItem><PropertyName>RollbackTarget</PropertyName></ListItem>
+              <ListItem><PropertyName>StagingSmoke</PropertyName></ListItem>
+              <ListItem><PropertyName>ApprovedBy</PropertyName></ListItem>
+              <ListItem><PropertyName>RetryAfter</PropertyName></ListItem>
+              <ListItem>
+                <Label>Steps</Label>
+                <ScriptBlock>($_.Steps | ForEach-Object { '{0}: {1}' -f $_.Name, $_.Result }) -join "`n"</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Warnings</Label>
+                <ScriptBlock>$_.Warnings -join "`n"</ScriptBlock>
+              </ListItem>
+              <ListItem><PropertyName>ResumeCommand</PropertyName></ListItem>
+              <ListItem><PropertyName>LogPath</PropertyName></ListItem>
+              <ListItem><PropertyName>Duration</PropertyName></ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+    <View>
+      <Name>TaxEditorReleaseStep.Default</Name>
+      <ViewSelectedBy>
+        <TypeName>TaxEditorReleaseStep</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Name</Label><Width>38</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Duration</Label><Width>10</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Attempts</Label><Width>8</Width></TableColumnHeader>
+          <TableColumnHeader><Label>RunId</Label><Width>12</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Result</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap/>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Duration) { '{0:hh\:mm\:ss}' -f $_.Duration }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Attempts</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>RunId</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Result</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+  </ViewDefinitions>
+</Configuration>

@@ -1,0 +1,58 @@
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	﻿2026-11-09T16:39:24.0510393Z ##[group]Run $ErrorActionPreference = 'Stop'
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0510844Z ^[[36;1m$ErrorActionPreference = 'Stop'^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0511230Z ^[[36;1mImport-Module ./scripts/AITriad/AITriad.psm1 -Force^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0511690Z ^[[36;1m. ./operations/devops/Get-StagingCurrentDeployComparison.ps1^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0512069Z ^[[36;1m^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0512423Z ^[[36;1m$Result = Get-StagingCurrentDeployComparison -BuiltSha $env:BUILT_SHA `^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0513339Z ^[[36;1m  -GetActiveRevisionFn { Get-ContainerAppRevision -Mode Active -AppName 'taxonomy-editor-staging' -ResourceGroup 'ai-triad' } `^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0513981Z ^[[36;1m  -AzRevisionShowFn {^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0514261Z ^[[36;1m    param($RevisionName)^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0514658Z ^[[36;1m    # S1 (Lead review, #4679): `az` is a NATIVE command -- it does NOT throw on^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0515484Z ^[[36;1m    # failure even under $ErrorActionPreference='Stop'. $LASTEXITCODE must be checked^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0516126Z ^[[36;1m    # explicitly, immediately after the call, before any other statement resets it.^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0516695Z ^[[36;1m    # Quality should-fix (#4679, p/780#29): PowerShell represents stderr from a native^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0517253Z ^[[36;1m    # command as [ErrorRecord] objects when captured via 2>&1. Mixing those into the^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0517855Z ^[[36;1m    # JSON corrupts it even on exit 0 -- the t/1500 trap Invoke-Az.ps1 documents (`az`^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0518422Z ^[[36;1m    # can emit a warning to stderr on an otherwise-successful call). Keep only the^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0518862Z ^[[36;1m    # non-ErrorRecord (stdout) lines.^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0519360Z ^[[36;1m    $RawOut = az containerapp revision show --name 'taxonomy-editor-staging' -g 'ai-triad' `^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0519997Z ^[[36;1m      --revision $RevisionName --query 'properties.template.containers[0].env' -o json 2>&1^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0520472Z ^[[36;1m    $AzExit = $LASTEXITCODE^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0520972Z ^[[36;1m    $StdoutLines = @($RawOut | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0521551Z ^[[36;1m    @{ ExitCode = $AzExit; Output = ($StdoutLines | Out-String).Trim() }^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0521942Z ^[[36;1m  } `^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0522184Z ^[[36;1m  -GitMergeBaseFn {^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0522453Z ^[[36;1m    param($Built, $Current)^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0522850Z ^[[36;1m    # S2 (Lead review, #4679): exit 0 = ancestor, exit 1 = genuinely not an ancestor,^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0523371Z ^[[36;1m    # exit 128 (or anything else) = $Current isn't in this checkout's history at all^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0523910Z ^[[36;1m    # (e.g. a branch build) -- the check could not run, not "definitely not an ancestor."^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0524388Z ^[[36;1m    git merge-base --is-ancestor $Built $Current^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0524711Z ^[[36;1m    $LASTEXITCODE^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0525064Z ^[[36;1m  }^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0525364Z ^[[36;1m^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0525615Z ^[[36;1mif ($Result.ReadFailed) {^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0526156Z ^[[36;1m  Write-Host "::warning::could not read staging's current DEPLOY_SHA (az failure or missing env var) -- failing closed."^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0526758Z ^[[36;1m} elseif ([string]::IsNullOrWhiteSpace($Result.CurrentSha)) {^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0527247Z ^[[36;1m  Write-Host "No active revision (true first deploy) -- ancestor check skipped."^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0527695Z ^[[36;1m} elseif ($Result.AncestorUnknown) {^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0528418Z ^[[36;1m  Write-Host "::warning::git merge-base --is-ancestor could not verify built SHA $env:BUILT_SHA vs. current DEPLOY_SHA $($Result.CurrentSha) -- not in this checkout's history."^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0529101Z ^[[36;1m} else {^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0529572Z ^[[36;1m  Write-Host "Built SHA $env:BUILT_SHA is-ancestor-of current DEPLOY_SHA $($Result.CurrentSha): $($Result.IsAncestor)"^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0530072Z ^[[36;1m}^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0530468Z ^[[36;1m^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0530824Z ^[[36;1mAdd-Content -Path $env:GITHUB_OUTPUT -Value "current_sha=$($Result.CurrentSha)"^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0531483Z ^[[36;1mAdd-Content -Path $env:GITHUB_OUTPUT -Value "read_failed=$($Result.ReadFailed.ToString().ToLowerInvariant())"^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0532332Z ^[[36;1mAdd-Content -Path $env:GITHUB_OUTPUT -Value "is_ancestor=$(if ($null -eq $Result.IsAncestor) { '' } else { $Result.IsAncestor.ToString().ToLowerInvariant() })"^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0533372Z ^[[36;1mAdd-Content -Path $env:GITHUB_OUTPUT -Value "ancestor_unknown=$($Result.AncestorUnknown.ToString().ToLowerInvariant())"^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0595811Z shell: /usr/bin/pwsh -command ". '{0}'"
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0596131Z env:
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0596407Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0596736Z   REGISTRY: ghcr.io
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0597026Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0597346Z   RESOURCE_GROUP: ai-triad
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0597665Z   CONTAINER_APP_NAME: taxonomy-editor-staging
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0598025Z   BUILT_SHA: c56ea6aa6b9d621e972696e725dbc638d16cab1a
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:24.0598363Z ##[endgroup]
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:31.2346601Z ^[[33;1mWARNING: Taxonomy: no valid JSON files loaded from /home/runner/work/ai-triad-research/ai-triad-data/taxonomy/Origin — most commands will not work.^[[0m
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:34.5263777Z Built SHA c56ea6aa6b9d621e972696e725dbc638d16cab1a is-ancestor-of current DEPLOY_SHA 08b6681820707abc49e56ffa973ed1a1d1a7cfdd: False
+gate	Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)	2026-11-09T16:39:34.6169330Z ##[error]Process completed with exit code 1.

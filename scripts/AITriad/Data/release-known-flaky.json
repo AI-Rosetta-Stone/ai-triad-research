@@ -1,0 +1,12 @@
+{
+  "$comment": "C7: a failed trusted CI run is re-run automatically ONCE only when its failed job/step/log match an entry here. Add an entry only with run IDs as evidence. job = prefix match (C5); step = prefix; pattern = regex over the --log-failed tail.",
+  "entries": [
+    {
+      "id": "hf-model-download-timeout",
+      "job": "test-electron",
+      "step": "",
+      "pattern": "(?i)huggingface\\.co.*(timed out|ETIMEDOUT|ECONNRESET)|Xenova/all-MiniLM-L6-v2.*(timed out|fetch failed)",
+      "evidence": "t/55: the HF model download timed out on merge_group runs"
+    }
+  ]
+}

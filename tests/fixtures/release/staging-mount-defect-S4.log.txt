@@ -1,0 +1,204 @@
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8538621Z ^[[36;1m# t/4249: reset explicitly here too — the smoke test below runs more native calls, and a^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8539216Z ^[[36;1m# reader should never have to trace whether $LASTEXITCODE is clean at this point.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8539649Z ^[[36;1m$global:LASTEXITCODE = 0^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8539914Z ^[[36;1m^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8540304Z ^[[36;1m# t/4513 (TL condition 3, route enumeration): staging inherits AI_TRIAD_DATA_ROOT=/mnt/shared^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8540963Z ^[[36;1m# from baseEnv (main.bicep) -- the same azureFile SMB mount exposed to the t/4504 mount-attach^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8541615Z ^[[36;1m# race on prod. Same probe, same route set, same bound as prod's "Mount readiness probe" step^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8542246Z ^[[36;1m# (deploy-azure.yml). Staging's gates are failure()-driven rather than output-driven, so this^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8542805Z ^[[36;1m# fails the step directly rather than setting a `ready` output.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8543247Z ^[[36;1m. ./operations/devops/Get-MountReadinessVerdict.ps1^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8543575Z ^[[36;1m^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8543927Z ^[[36;1m# SO C1 (t/4513, e/364#2): fail closed when no revision-specific FQDN was resolved above.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8544522Z ^[[36;1m# $BaseUrl then IS the app url (the OLD, still-serving revision) -- the warning a few lines^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8545129Z ^[[36;1m# up already names this, but the mount probe must not silently proceed against it: that^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8545747Z ^[[36;1m# would probe the sibling revision's already-warm mount and pass on attempt 1, vacuously,^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8546292Z ^[[36;1m# the exact t/4504 shape (looks healthy, isn't this revision).^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8546714Z ^[[36;1mif ([string]::IsNullOrWhiteSpace($RevFqdn)) {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8547720Z ^[[36;1m  Write-Host "::error::Mount readiness probe: no revision-specific FQDN was resolved for this revision -- `$BaseUrl` is the app url (the OLD serving revision), which this probe refuses to test. Treating as not-ready (fail-closed, SO C1, t/4513)."^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8549014Z ^[[36;1m  exit 1^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8549219Z ^[[36;1m}^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8549405Z ^[[36;1m^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8549771Z ^[[36;1m# t/4513 incident (run 40358394585, deploy-azure.yml): the first implementation called^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8550400Z ^[[36;1m# New-AnonymousWebSession/Invoke-RemoteCheck/Test-DataPresenceAssertion directly --^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8551040Z ^[[36;1m# module-Private helpers, invisible to a `run:` block that only has `Import-Module` in^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8551819Z ^[[36;1m# scope. Fixed by Test-TaxEditorMountReadiness, a PUBLIC cmdlet owning the HTTP probing;^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8552466Z ^[[36;1m# this step only owns the retry loop + the gate-defect-vs-not-ready distinction (TL^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8553076Z ^[[36;1m# incident requirement 3) -- an uncaught exception (e.g. a command that doesn't resolve)^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8553694Z ^[[36;1m# propagates out of Wait-MountReady on the FIRST attempt and is caught once, below,^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8554212Z ^[[36;1m# reported distinctly from a genuine not-ready mount.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8554699Z ^[[36;1m# t/4760: MaxAttempts raised 13->22 (130s->220s), same rationale as deploy-azure.yml's^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8555300Z ^[[36;1m# mount-readiness probe -- the in-process data-root validation (#4357) now retries for^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8556037Z ^[[36;1m# up to DATA_ROOT_MOUNT_WAIT_MS (default 180s) on the github-api path too, so this^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8556531Z ^[[36;1m# external probe needs margin over that budget.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8556879Z ^[[36;1m$MountProbeStart = Get-Date^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8557143Z ^[[36;1mtry {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8557558Z ^[[36;1m  $MountProbe = { (Test-TaxEditorMountReadiness -BaseUrl $BaseUrl -TimeoutSec 15).Ready }^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8558504Z ^[[36;1m  $MountVerdict = Wait-MountReady -Probe $MountProbe -MaxAttempts 22 -IntervalSeconds 10^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8559130Z ^[[36;1m  $MountElapsedSec = [math]::Round(((Get-Date) - $MountProbeStart).TotalSeconds, 1)^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8559614Z ^[[36;1m  if ($MountVerdict.Verdict -ne 'ready') {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8560374Z ^[[36;1m    Write-Host "::error::Mount readiness probe failed after $($MountVerdict.Attempts) attempt(s) (~${MountElapsedSec}s) — NOT promoting staging traffic. See t/4504/t/4513."^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8561095Z ^[[36;1m    exit 1^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8561314Z ^[[36;1m  }^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8561782Z ^[[36;1m  Write-Host "Mount readiness probe passed after $($MountVerdict.Attempts) attempt(s), ~${MountElapsedSec}s"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8562322Z ^[[36;1m} catch {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8563296Z ^[[36;1m  Write-Host "::error::MOUNT READINESS GATE DEFECT (not a mount problem) — $($_.Exception.GetType().Name): $($_.Exception.Message). The probe itself could not run; this is a bug in the gate, same failure class as the t/4513 incident. NOT promoting staging traffic. See t/4513."^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8564315Z ^[[36;1m  exit 1^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8564514Z ^[[36;1m}^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8564723Z ^[[36;1m$global:LASTEXITCODE = 0^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8564980Z ^[[36;1m^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8565311Z ^[[36;1m# Full smoke: all 6 endpoint categories (mandatory pre-traffic gate, t/2376).^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8565847Z ^[[36;1mWrite-Host "=== Full smoke test against 0%-traffic revision: $BaseUrl ==="^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8566393Z ^[[36;1m$SmokeResult = Invoke-TaxEditorSmokeTest -BaseUrl $BaseUrl -Detailed `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8566902Z ^[[36;1m  -DeployedSha '96bd5a43cf877070f696c9e6a891d3c1da7e4a34' `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8567285Z ^[[36;1m  -AssertDataPresence^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8567584Z ^[[36;1mif (-not $SmokeResult.OverallPass) {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8568197Z ^[[36;1m  Write-Host "::error::Smoke test failed on new staging revision — NOT promoting traffic"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8568788Z ^[[36;1m  Write-Host "  Health: $(if ($SmokeResult.HealthOk) { 'OK' } else { 'FAIL' })"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8569317Z ^[[36;1m  Write-Host "  Azure:  $(if ($SmokeResult.AzureOk) { 'OK' } else { 'FAIL' })"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8569840Z ^[[36;1m  Write-Host "  GitHub: $(if ($SmokeResult.GitHubOk) { 'OK' } else { 'FAIL' })"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8570474Z ^[[36;1m  Write-Host "  Endpoints: $($SmokeResult.EndpointsPassed)/$($SmokeResult.EndpointsTotal) passed"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8571033Z ^[[36;1m  if ($SmokeResult.FailedEndpoints.Count -gt 0) {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8571545Z ^[[36;1m    $SmokeResult.FailedEndpoints | Format-Table Endpoint, Status, Error -AutoSize^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8572128Z ^[[36;1m  }^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8572323Z ^[[36;1m  exit 1^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8572527Z ^[[36;1m}^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8573066Z ^[[36;1mWrite-Host "Smoke test passed — all categories healthy ($($SmokeResult.EndpointsPassed)/$($SmokeResult.EndpointsTotal) endpoints)"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8573769Z ^[[36;1mAdd-Content -Path $env:GITHUB_OUTPUT -Value "passed=true"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8617468Z shell: /usr/bin/pwsh -command ". '{0}'"
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8617752Z env:
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8618187Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8618478Z   REGISTRY: ghcr.io
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8618738Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8619050Z   RESOURCE_GROUP: ai-triad
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8619321Z   CONTAINER_APP_NAME: taxonomy-editor-staging
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:29.8619609Z ##[endgroup]
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:32.4451854Z ^[[33;1mWARNING: Taxonomy: no valid JSON files loaded from /home/runner/work/ai-triad-research/ai-triad-data/taxonomy/Origin — most commands will not work.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:33.3562496Z Smoke testing revision at: https://taxonomy-editor-staging--staging-96bd5a4.yellowbush-aeda037d.eastus.azurecontainerapps.io
+deploy-staging	UNKNOWN STEP	2026-11-03T12:31:54.9408849Z round 1: state=Activating/None verdict=waiting
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.0892685Z round 2: state=RunningAtMaxScale/Healthy verdict=healthy
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.0905706Z Health gate passed
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1001675Z ##[error]MOUNT READINESS GATE DEFECT (not a mount problem) — ParameterBindingValidationException: Cannot validate argument on parameter 'MaxAttempts'. The 22 argument is greater than the maximum allowed range of 20. Supply an argument that is less than or equal to 20 and then try the command again.. The probe itself could not run; this is a bug in the gate, same failure class as the t/4513 incident. NOT promoting staging traffic. See t/4513.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1716585Z ##[error]Process completed with exit code 1.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1861204Z ##[group]Run azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1861603Z with:
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1862106Z   client-id: ***
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1862374Z   tenant-id: ***
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1862654Z   subscription-id: ***
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1862902Z   enable-AzPSSession: false
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1863161Z   environment: azurecloud
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1863422Z   allow-no-subscriptions: false
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1863718Z   audience: api://AzureADTokenExchange
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1864022Z   auth-type: SERVICE_PRINCIPAL
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1864280Z   mask-client-id: true
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1864494Z env:
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1864706Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1864986Z   REGISTRY: ghcr.io
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1865235Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1865535Z   RESOURCE_GROUP: ai-triad
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1865811Z   CONTAINER_APP_NAME: taxonomy-editor-staging
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.1866127Z ##[endgroup]
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.2285840Z Running Azure CLI Login.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.4536596Z [command]/usr/bin/az cloud set -n azurecloud
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.6613162Z Done setting cloud: "azurecloud"
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.8294322Z Federated token details:
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.8295168Z  issuer - https://token.actions.githubusercontent.com
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.8296532Z  subject claim - repo:AI-Rosetta-Stone@341458013/ai-triad-research@1163482921:environment:staging
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.8298599Z  audience - api://AzureADTokenExchange
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.8300009Z  job_workflow_ref - AI-Rosetta-Stone/ai-triad-research/.github/workflows/deploy-staging.yml@refs/heads/main
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:10.8301412Z Attempting Azure CLI login by using OIDC...
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5822306Z Subscription is set successfully.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5822864Z Azure CLI login succeeds by using OIDC.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5955585Z ##[group]Run Import-Module ./scripts/AITriad/AITriad.psm1 -Force
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5956157Z ^[[36;1mImport-Module ./scripts/AITriad/AITriad.psm1 -Force^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5956575Z ^[[36;1m$Prior = 'taxonomy-editor-staging--0000294'^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5957169Z ^[[36;1m$NewRev = 'taxonomy-editor-staging--staging-96bd5a4'^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5957668Z ^[[36;1mWrite-Host "::warning::Smoke failed — restoring prior revision: $Prior"^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5958634Z ^[[36;1m# t/4376: skip the traffic write when the prior revision already holds 100% (traffic never moved).^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5959455Z ^[[36;1m# A traffic set re-submits the app's stored template, so after a REJECTED update it fails the same^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5960142Z ^[[36;1m# way every attempt; reading first makes the common case a no-op instead of 3 opaque failures.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5960690Z ^[[36;1m$PriorWeight = az containerapp ingress traffic show `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5961135Z ^[[36;1m  --name 'taxonomy-editor-staging' -g 'ai-triad' `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5961570Z ^[[36;1m  --query "[?revisionName=='$Prior'].weight | [0]" -o tsv 2>$null^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5962013Z ^[[36;1mif ($LASTEXITCODE -eq 0 -and "$PriorWeight" -eq '100') {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5962601Z ^[[36;1m  Write-Host "Prior revision '$Prior' already at 100% — traffic never moved; no traffic write needed."^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5963105Z ^[[36;1m} else {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5963350Z ^[[36;1m  Set-ContainerAppTraffic `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5963642Z ^[[36;1m    -RevisionName $Prior `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5963950Z ^[[36;1m    -AppName 'taxonomy-editor-staging' `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5964278Z ^[[36;1m    -ResourceGroup 'ai-triad' `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5964566Z ^[[36;1m    -MaxAttempts 3 `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5964836Z ^[[36;1m    -RetryIntervalSec 10^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5965090Z ^[[36;1m}^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5965307Z ^[[36;1m$global:LASTEXITCODE = 0^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5965740Z ^[[36;1m$ProvState = az containerapp show --name 'taxonomy-editor-staging' -g 'ai-triad' `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5966274Z ^[[36;1m  --query 'properties.provisioningState' -o tsv 2>$null^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5966648Z ^[[36;1mif ($ProvState -eq 'Failed') {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5967665Z ^[[36;1m  Write-Host "::warning::t/4376: staging app provisioningState is 'Failed' (a rejected template is now its desired state). Serving is unaffected, but a bare 'az containerapp update' would replay that template — let the next deploy-staging run rewrite it."^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5968869Z ^[[36;1m}^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5969082Z ^[[36;1m$global:LASTEXITCODE = 0^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5969526Z ^[[36;1m# t/4376: a re-run of the LATEST run reuses the serving revision, so NewRev can equal Prior —^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5970069Z ^[[36;1m# never deactivate the revision we just restored traffic to.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5970489Z ^[[36;1mif ($NewRev -and $NewRev -ne $Prior) {^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5970821Z ^[[36;1m  Disable-ContainerAppRevision `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5971237Z ^[[36;1m    -RevisionName 'taxonomy-editor-staging--staging-96bd5a4' `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5971668Z ^[[36;1m    -AppName 'taxonomy-editor-staging' `^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5972004Z ^[[36;1m    -ResourceGroup 'ai-triad'^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5972287Z ^[[36;1m}^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.5972564Z ^[[36;1mWrite-Host "Prior revision restored. No downtime."^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6027538Z shell: /usr/bin/pwsh -command ". '{0}'"
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6028290Z env:
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6028698Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6029215Z   REGISTRY: ghcr.io
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6029673Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6030228Z   RESOURCE_GROUP: ai-triad
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6030714Z   CONTAINER_APP_NAME: taxonomy-editor-staging
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:11.6031242Z ##[endgroup]
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:13.8049855Z ^[[33;1mWARNING: Taxonomy: no valid JSON files loaded from /home/runner/work/ai-triad-research/ai-triad-data/taxonomy/Origin — most commands will not work.^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:13.8629778Z ##[warning]Smoke failed — restoring prior revision: taxonomy-editor-staging--0000294
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:15.0023077Z Prior revision 'taxonomy-editor-staging--0000294' already at 100% — traffic never moved; no traffic write needed.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.1754320Z 
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.1756437Z Prior revision restored. No downtime.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.1784091Z ^[[32;1mRevisionName                            ^[[0m^[[32;1m Deactivated^[[0m^[[32;1m Timestamp^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.1785140Z ^[[32;1m------------                            ^[[0m ^[[32;1m-----------^[[0m ^[[32;1m---------^[[0m
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.1786179Z taxonomy-editor-staging--staging-96bd5a4        True 2026-11-03T12:32:16.07583…
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.1786825Z 
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.2643116Z Post job cleanup.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.3103539Z Clearing azure cli accounts from the local cache.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.3113174Z [command]/usr/bin/az account clear
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.8043691Z Post job cleanup.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.8566255Z Clearing azure cli accounts from the local cache.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:17.8575701Z [command]/usr/bin/az account clear
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.2893593Z Post job cleanup.
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.3893971Z [command]/usr/bin/git version
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.3947761Z git version 2.56.0
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.3993953Z Temporarily overriding HOME='/home/runner/work/_temp/4cb1c1c6-5c56-4ddd-99e8-a73faafd920d' before making global git config changes
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.3995280Z Adding repository directory to the temporary git global config as a safe directory
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4009245Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ai-triad-research/ai-triad-research
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4049609Z Removing SSH command configuration
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4057730Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4146274Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4487537Z Removing HTTP extra header
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4498423Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4548167Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4891461Z Removing includeIf entries pointing to credentials config files
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4897828Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4963627Z includeif.gitdir:/home/runner/work/ai-triad-research/ai-triad-research/.git.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4964404Z includeif.gitdir:/home/runner/work/ai-triad-research/ai-triad-research/.git/worktrees/*.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4964937Z includeif.gitdir:/github/workspace/.git.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4965343Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.4975427Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/ai-triad-research/ai-triad-research/.git.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5004072Z /home/runner/work/_temp/git-credentials-bd1eebfc-7abe-4676-be7e-b100f73ef723.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5014675Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/ai-triad-research/ai-triad-research/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-bd1eebfc\-7abe\-4676\-be7e\-b100f73ef723\.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5058723Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/ai-triad-research/ai-triad-research/.git/worktrees/*.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5085420Z /home/runner/work/_temp/git-credentials-bd1eebfc-7abe-4676-be7e-b100f73ef723.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5096929Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/ai-triad-research/ai-triad-research/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-bd1eebfc\-7abe\-4676\-be7e\-b100f73ef723\.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5137201Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5163440Z /github/runner_temp/git-credentials-bd1eebfc-7abe-4676-be7e-b100f73ef723.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5172668Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-bd1eebfc\-7abe\-4676\-be7e\-b100f73ef723\.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5209402Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5235616Z /github/runner_temp/git-credentials-bd1eebfc-7abe-4676-be7e-b100f73ef723.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5245594Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-bd1eebfc\-7abe\-4676\-be7e\-b100f73ef723\.config
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5282661Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5572336Z Removing credentials config '/home/runner/work/_temp/git-credentials-bd1eebfc-7abe-4676-be7e-b100f73ef723.config'
+deploy-staging	UNKNOWN STEP	2026-11-03T12:32:18.5731011Z Cleaning up orphan processes

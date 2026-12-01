@@ -69,6 +69,12 @@ if (Test-Path $FormatsSrc) {
     Copy-Item $FormatsSrc (Join-Path $ModuleDir 'Formats') -Recurse
 }
 
+# Data/ (Deploy-TaxEditorRelease stall budgets and known-flaky signatures)
+$DataSrc = Join-Path $ModuleSrc 'Data'
+if (Test-Path $DataSrc) {
+    Copy-Item $DataSrc (Join-Path $ModuleDir 'Data') -Recurse
+}
+
 # ── Bundle companion modules ──
 Write-Host 'Bundling companion modules...'
 $ScriptsDir = Join-Path $RepoRoot 'scripts'

@@ -1,0 +1,80 @@
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9395053Z ^[[36;1m}^[[0m
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9411834Z shell: /usr/bin/pwsh -command ". '{0}'"
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9412079Z env:
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9412276Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9412508Z   REGISTRY: ghcr.io
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9412726Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9412975Z   RESOURCE_GROUP: ai-triad
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9413188Z   CONTAINER_APP_NAME: taxonomy-editor
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9413448Z   PROD_REV: taxonomy-editor--deploy-7e6241b-11212
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9413935Z   INPUT_SHA: 63c11e797ce7b9c3b91d699936bac2174f757e92
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:40.9414182Z ##[endgroup]
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:42.8779524Z ^[[33;1mWARNING: Taxonomy: no valid JSON files loaded from /home/runner/work/ai-triad-research/ai-triad-data/taxonomy/Origin — most commands will not work.^[[0m
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:42.9471835Z ##[error]t/4194 guard: refusing to deploy 63c11e797ce7b9c3b91d699936bac2174f757e92 — it is NOT a descendant of the commit already running in prod (revision 'taxonomy-editor--deploy-7e6241b-11212', short SHA 7e6241b). Deploying it would roll prod backward. If this is a deliberate rollback, use the rollback procedure (docs/runbooks), not a forward deploy.
+deploy	Refuse to deploy a commit older than the one running in prod (t/4194 prevention)	2026-11-25T21:30:42.9794772Z ##[error]Process completed with exit code 1.
+deploy	Rollback on failure	﻿2026-11-25T21:30:44.0239701Z ##[group]Run Import-Module ./scripts/AITriad/AITriad.psm1 -Force
+deploy	Rollback on failure	2026-11-25T21:30:44.0240289Z ^[[36;1mImport-Module ./scripts/AITriad/AITriad.psm1 -Force^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0240920Z ^[[36;1mWrite-Host "::error::New revision unhealthy — rolling back to taxonomy-editor--deploy-7e6241b-11212"^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0241723Z ^[[36;1m# TL note 4: traffic-shift BEFORE deactivate — shift failure is recoverable; deactivate-then-shift is not^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0242356Z ^[[36;1mSet-ContainerAppTraffic `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0242795Z ^[[36;1m  -RevisionName 'taxonomy-editor--deploy-7e6241b-11212' `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0243249Z ^[[36;1m  -AppName 'taxonomy-editor' `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0243600Z ^[[36;1m  -ResourceGroup 'ai-triad' `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0243921Z ^[[36;1m  -MaxAttempts 3 `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0244223Z ^[[36;1m  -RetryIntervalSec 10^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0244684Z ^[[36;1m# Belt-and-suspenders: new_revision.outputs.revision is empty when the^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0245300Z ^[[36;1m# deploy step itself failed (e.g. bad image rejected at provision time).^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0246035Z ^[[36;1m# Disable is a best-effort cleanup; skip silently if no revision to clean.^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0246748Z ^[[36;1mif ('') {^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0247059Z ^[[36;1m  Disable-ContainerAppRevision `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0247394Z ^[[36;1m    -RevisionName '' `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0247936Z ^[[36;1m    -AppName 'taxonomy-editor' `^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0248290Z ^[[36;1m    -ResourceGroup 'ai-triad'^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0248591Z ^[[36;1m}^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0248934Z ^[[36;1mWrite-Host "Rollback complete. Previous revision restored."^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0249335Z ^[[36;1mexit 1^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:44.0272930Z shell: /usr/bin/pwsh -command ". '{0}'"
+deploy	Rollback on failure	2026-11-25T21:30:44.0273304Z env:
+deploy	Rollback on failure	2026-11-25T21:30:44.0273575Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+deploy	Rollback on failure	2026-11-25T21:30:44.0273927Z   REGISTRY: ghcr.io
+deploy	Rollback on failure	2026-11-25T21:30:44.0274245Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+deploy	Rollback on failure	2026-11-25T21:30:44.0274647Z   RESOURCE_GROUP: ai-triad
+deploy	Rollback on failure	2026-11-25T21:30:44.0274976Z   CONTAINER_APP_NAME: taxonomy-editor
+deploy	Rollback on failure	2026-11-25T21:30:44.0275300Z ##[endgroup]
+deploy	Rollback on failure	2026-11-25T21:30:46.1174990Z ^[[33;1mWARNING: Taxonomy: no valid JSON files loaded from /home/runner/work/ai-triad-research/ai-triad-data/taxonomy/Origin — most commands will not work.^[[0m
+deploy	Rollback on failure	2026-11-25T21:30:46.1609837Z ##[error]New revision unhealthy — rolling back to taxonomy-editor--deploy-7e6241b-11212
+deploy	Rollback on failure	2026-11-25T21:31:01.9988816Z 
+deploy	Rollback on failure	2026-11-25T21:31:01.9991716Z Rollback complete. Previous revision restored.
+deploy	Rollback on failure	2026-11-25T21:31:02.0012912Z ^[[32;1mSuccess^[[0m^[[32;1m AttemptCount^[[0m^[[32;1m RevisionName                         ^[[0m^[[32;1m Weight^[[0m
+deploy	Rollback on failure	2026-11-25T21:31:02.0013649Z ^[[32;1m-------^[[0m ^[[32;1m------------^[[0m ^[[32;1m------------                         ^[[0m ^[[32;1m------^[[0m
+deploy	Rollback on failure	2026-11-25T21:31:02.0014188Z    True            1 taxonomy-editor--deploy-7e6241b-11212    100
+deploy	Rollback on failure	2026-11-25T21:31:02.0014453Z 
+deploy	Rollback on failure	2026-11-25T21:31:02.0356048Z ##[error]Process completed with exit code 1.
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	﻿2026-11-25T21:31:04.3772080Z ##[group]Run set -uo pipefail
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3772376Z ^[[36;1mset -uo pipefail^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3772865Z ^[[36;1mgh label create "prod-ac2-sev1" --color B60205 --description 'Prod AC2 failure unresolved by rollback (t/4309) -- sev-1' --force >/dev/null 2>&1 || true^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3773450Z ^[[36;1mTITLE="🚨 SEV-1: prod not verified serving after a gate rollback ($RESTORED)"^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3774723Z ^[[36;1mBODY=$(printf '**t/353: a deploy gate rolled back, but the restored revision could NOT be verified as serving.**\n\n- Failed new revision: `%s`\n- Restored (rollback target) revision: `%s`\n- Reason: %s\n- Run: %s/%s/actions/runs/%s\n\nProd may be down or degraded. Check `az containerapp revision list -n taxonomy-editor -g ai-triad` and the app `/health` now (production-release.md § Rollback).' "$REV" "$RESTORED" "$REASON" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3776101Z ^[[36;1mEXISTING=$(gh issue list --label "prod-ac2-sev1" --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3777219Z ^[[36;1mif [ -n "$EXISTING" ]; then^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3777619Z ^[[36;1m  gh issue comment "$EXISTING" --body "$BODY" || echo "::error::t/353: could not comment on sev-1 issue #$EXISTING"^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3777994Z ^[[36;1melse^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3778405Z ^[[36;1m  gh issue create --title "$TITLE" --label "prod-ac2-sev1,alert-escalated" --body "$BODY" || echo "::error::t/353: could not open the sev-1 issue"^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3778849Z ^[[36;1mfi^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3779152Z ^[[36;1mecho "::error::t/353 SEV-1 — restored revision '$RESTORED' not verified serving: $REASON"^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3779485Z ^[[36;1mexit 1^[[0m
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3797538Z shell: /usr/bin/bash -e {0}
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3797762Z env:
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3797963Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3798204Z   REGISTRY: ghcr.io
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3798427Z   IMAGE_NAME: ai-rosetta-stone/taxonomy-editor
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3798692Z   RESOURCE_GROUP: ai-triad
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3798910Z   CONTAINER_APP_NAME: taxonomy-editor
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3801102Z   GH_TOKEN: ***
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3801290Z   REV: 
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3801509Z   RESTORED: taxonomy-editor--deploy-7e6241b-11212
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3801782Z   REASON: the /health check did not run
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:04.3802013Z ##[endgroup]
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:06.2767622Z https://github.com/AI-Rosetta-Stone/ai-triad-research/issues/5552
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:06.2775645Z ##[error]t/353 SEV-1 — restored revision 'taxonomy-editor--deploy-7e6241b-11212' not verified serving: the /health check did not run
+deploy	Sev-1 alert — restored revision not serving after a gate rollback (t/353)	2026-11-25T21:31:06.2778179Z ##[error]Process completed with exit code 1.

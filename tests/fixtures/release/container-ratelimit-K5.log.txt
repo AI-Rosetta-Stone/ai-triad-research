@@ -1,0 +1,80 @@
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4506143Z   ✓ Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4506496Z   ✓ Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4506869Z   ✓ Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4507254Z   ✓ Install dependencies (retry on transient nuget/network failures — t/2968)
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4507584Z   ✓ Download shard blob reports
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4507857Z   ✓ Merge shard reports and enforce coverage thresholds
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4508127Z   ✓ Download DATA-ROOT guard hits files
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4508421Z   ✓ Report DATA-ROOT guard live-fire across shards (warn-only)
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4508877Z   ✓ Post Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4509262Z   ✓ Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4509633Z   ✓ Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4509911Z   ✓ Complete job
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4510014Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4510084Z ANNOTATIONS
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4510832Z ! Test-ContainerVarIsolation: WARN indirect env read at security/stagingBootGuard.ts:112 reads env[v] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4511717Z container-var-isolation: .github#17
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4511861Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4512449Z ! Test-ContainerVarIsolation: WARN indirect env read at embeddingsLoad.ts:135 reads env[name] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4513228Z container-var-isolation: .github#16
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4513364Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4513965Z ! Test-ContainerVarIsolation: WARN indirect env read at config/debateShareConfig.ts:9 reads env[name] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4514720Z container-var-isolation: .github#15
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4514852Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4515444Z ! Test-ContainerVarIsolation: WARN indirect env read at config/chatShareConfig.ts:6 reads env[name] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4516194Z container-var-isolation: .github#14
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4516330Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4516921Z ! Test-ContainerVarIsolation: WARN indirect env read at config.ts:420 reads env[GENERIC_FALLBACK_ENV] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4517656Z container-var-isolation: .github#13
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4517789Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4518410Z ! Test-ContainerVarIsolation: WARN indirect env read at config.ts:405 reads env[envVarName] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4519233Z container-var-isolation: .github#12
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4519418Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4520034Z ! Test-ContainerVarIsolation: WARN indirect env read at config.ts:369 reads env[ENV_KEY_NAMES[backend]] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4520784Z container-var-isolation: .github#11
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4520921Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4521511Z ! Test-ContainerVarIsolation: WARN indirect env read at config.ts:284 reads env[ENV_KEY_NAMES[backend]] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4522265Z container-var-isolation: .github#10
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4522396Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4523012Z ! Test-ContainerVarIsolation: WARN indirect env read at ai/aiCallLog.ts:58 reads env[GENERIC_FALLBACK_ENV] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4523772Z container-var-isolation: .github#9
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4523909Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4524462Z ! Test-ContainerVarIsolation: WARN indirect env read at ai/aiCallLog.ts:56 reads env[v] -- the var name can't be resolved statically, so it is NOT isolation-checked. If it can hold a *_CONTAINER name, read it directly; otherwise it needs an allowlist reason (t/4953).
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4525170Z container-var-isolation: .github#8
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4525307Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4525405Z X , retry announcements dropped (0.181349ms)
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4525654Z gate-self-health: .github#876
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4525782Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4525960Z ! WARN: base-pin-cves: Trivy DB download failed (attempt 2/3); retrying in 15 s.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4526277Z gate-self-health: .github#13
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4526459Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4526615Z ! WARN: base-pin-cves: Trivy DB download failed (attempt 1/3); retrying in 15 s.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4526907Z gate-self-health: .github#12
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4527029Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4527172Z ! WARN: base-pin-cves: Trivy DB download failed (attempt 2/3); retrying in 15 s.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4527515Z gate-self-health: .github#11
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4527636Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4527786Z ! WARN: base-pin-cves: Trivy DB download failed (attempt 1/3); retrying in 15 s.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4528073Z gate-self-health: .github#10
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4528186Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4528336Z ! WARN: base-pin-cves: Trivy DB download failed (attempt 2/3); retrying in 15 s.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4528716Z gate-self-health: .github#9
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4528839Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4528985Z ! WARN: base-pin-cves: Trivy DB download failed (attempt 1/3); retrying in 15 s.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4529281Z gate-self-health: .github#8
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4529401Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4529489Z X Process completed with exit code 1.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4529705Z doc-accuracy: .github#51
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4529829Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4529921Z X Process completed with exit code 1.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4530129Z doc-accuracy: .github#12
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4530247Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4530489Z ! AGENTS.md cmdlet count ≈ actual Public/ count — expected 183 (±5), measured 237
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4530794Z doc-accuracy: .github#9
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4530900Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4530988Z X Process completed with exit code 1.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4531195Z debate-eval: .github#25
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:38.4531304Z 
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:41.5135442Z failed to get run: HTTP 403: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID 0C83:2AF6F7:1146FC:1B5356:6B07874A and timestamp 2026-11-26 01:11:41 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) (https://api.github.com/repos/AI-Rosetta-Stone/ai-triad-research/actions/runs/45732567623?exclude_pull_requests=true)
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:41.5188413Z ##[error]CI run 45732567623 failed. Container build blocked until CI passes.
+ci-gate	Verify container-relevant CI passed for this commit	2026-11-26T01:11:41.5201428Z ##[error]Process completed with exit code 1.

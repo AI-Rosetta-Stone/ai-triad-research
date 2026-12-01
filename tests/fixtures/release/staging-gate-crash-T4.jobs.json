@@ -1,0 +1,103 @@
+{
+  "source": "gh run view 42656914451 --json jobs (recorded 2026-12-01), converted to the REST jobs shape",
+  "run": {
+    "id": 42656914451,
+    "display_title": "Auto-Deploy to Staging",
+    "event": "workflow_run",
+    "conclusion": null,
+    "status": "completed"
+  },
+  "jobs": [
+    {
+      "id": 129297738031,
+      "name": "gate",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-11-09T16:39:07Z",
+      "completed_at": "2026-11-09T16:39:37Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-09T16:39:08Z",
+          "completed_at": "2026-11-09T16:39:09Z"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-09T16:39:09Z",
+          "completed_at": "2026-11-09T16:39:16Z"
+        },
+        {
+          "name": "Determine the built commit and push flag from the Container Image run name (t/4129, t/4932)",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-09T16:39:16Z",
+          "completed_at": "2026-11-09T16:39:18Z"
+        },
+        {
+          "name": "Log in to Azure",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-09T16:39:18Z",
+          "completed_at": "2026-11-09T16:39:24Z"
+        },
+        {
+          "name": "Read staging's current DEPLOY_SHA and check whether the built SHA is an ancestor (t/4932)",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-11-09T16:39:24Z",
+          "completed_at": "2026-11-09T16:39:34Z"
+        },
+        {
+          "name": "Decide whether to deploy (t/4932)",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-11-09T16:39:34Z",
+          "completed_at": "2026-11-09T16:39:34Z"
+        },
+        {
+          "name": "Post Log in to Azure",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-09T16:39:34Z",
+          "completed_at": "2026-11-09T16:39:35Z"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-09T16:39:35Z",
+          "completed_at": "2026-11-09T16:39:35Z"
+        },
+        {
+          "name": "Complete job",
+          "number": 13,
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-09T16:39:35Z",
+          "completed_at": "2026-11-09T16:39:35Z"
+        }
+      ]
+    },
+    {
+      "id": 129298064617,
+      "name": "deploy-staging",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-11-09T16:39:37Z",
+      "completed_at": "2026-11-09T16:39:37Z",
+      "steps": []
+    }
+  ]
+}

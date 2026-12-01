@@ -23,6 +23,20 @@
 
 ---
 
+## Using Deploy-TaxEditorRelease
+
+`Deploy-TaxEditorRelease` (AITriad module) runs §§3–6 of this guide as code, with no model in the loop: it waits for PRs, checks trusted CI, builds the image once, follows the staging auto-deploy, verifies staging, and with `-Target Production` dispatches the prod deploy after the PI's go and watches it through the soak. It follows the ground rules above (one dispatch per SHA, run adoption, never cancels a prod run, a refused gate is final). Start with `Deploy-TaxEditorRelease -WhatIf`; everything else is in `Get-Help Deploy-TaxEditorRelease -Full`. Its stall budgets live in `scripts/AITriad/Data/release-step-durations.json` (refresh with `-RefreshDurations`).
+
+### The what-if verdict (infrastructure gate)
+
+When `deploy/` or `.github/` changed since what prod serves, a production run needs a what-if verdict for the exact candidate SHA. DeployAzure writes it with `deploy/azure/Invoke-WhatIfVerdict.ps1` (contract: t/947#2 and #4) to `%LOCALAPPDATA%\AITriad\deploy-verdicts\whatif-<full sha>.json`, outside every repo. The cmdlet refuses a verdict that is missing, for another SHA, not `mode: live`, older than 24 h, or whose `controlSha` is not prod's current `/health` buildSha. It never computes one.
+
+- **How it decides:** a Bicep what-if of the candidate and of prod's own template (the control), both against live prod. The difference is reported; the baseline shapes that appear identically in both are not. A `.github` change shows up as a source diff only, since a what-if cannot see workflows. Container-app env changes show as one `env` leaf with no names, so the source diff names them.
+- **PASS** only with no resource Delete, no Key Vault change, and every changed resource matched by a named `-Intended` entry with a ticket. A bare `*` in `-Intended` is refused. A Key Vault change always gives STOP.
+- **Key Vault is read from the candidate what-if itself,** so a vault change that shows in both runs (live drift) is not cancelled out. The one exemption is exact (TL ruling, t/946): the prod vault's role assignment `40e8d966…` with Modify and exactly the leaves `properties.principalId` (Modify) and `properties.principalType` (NoEffect), where `principalId`'s `after` is the unresolved `[reference(…/containerApps/taxonomy-editor, …).identity.principalId]` expression or equals its `before`. A `principalId` that changes to a different concrete id is a principal swap and gives STOP; so does a reference to any other app, the staging vault, a Create or Delete, or any extra leaf. Exempted items are listed in `keyVaultBaselineArtifacts`.
+
+---
+
 ## 1. The pipeline at a glance
 
 ```

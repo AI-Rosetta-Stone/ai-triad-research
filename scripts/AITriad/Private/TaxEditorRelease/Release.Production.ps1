@@ -1,0 +1,477 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# Deploy-TaxEditorRelease: production steps 7-10 of prompt §4, the go confirmation (§2.3), the separate
+# -Rollback path, and the diagnosis report. Dot-sourced by AITriad.psm1.
+
+function Test-ReleaseInteractiveHost {
+    # Mockable. Non-interactive: pwsh -NonInteractive, redirected stdin, a remote/server host, or CI.
+    [CmdletBinding()]
+    param()
+    if ($env:CI -or $env:GITHUB_ACTIONS) { return $false }
+    if (-not [Environment]::UserInteractive) { return $false }
+    if ([Console]::IsInputRedirected) { return $false }
+    if ($Host.Name -in @('ServerRemoteHost', 'Default Host')) { return $false }
+    $nonInteractive = [Environment]::GetCommandLineArgs() | Where-Object { $_ -match '^-noni(nteractive)?$' }
+    return -not $nonInteractive
+}
+
+function Wait-ReleaseOtherDeploys {
+    # D1: a prod run for a DIFFERENT SHA is in flight: wait for it, then the caller re-checks forward-deploy.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha)
+    $budget = Get-ReleaseBudget -Ctx $Ctx -StepKey 'prod'
+    $start = Get-ReleaseUtcNow
+    $waited = $false
+    while ($true) {
+        $ex = Find-ReleaseExistingRun -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha
+        if ($ex.OtherInFlight.Count -eq 0) { return [pscustomobject]@{ Waited = $waited; Adoptable = $ex.Adoptable } }
+        $o = $ex.OtherInFlight[0]
+        if (((Get-ReleaseUtcNow) - $start).TotalSeconds -gt $budget.HardSec) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Conflict -Goal 'Production preflight' -Problem "Another prod deploy ($($o.display_title), run $($o.id)) is still in flight after $(Format-ReleaseDuration $budget.HardSec)." `
+                    -NextSteps @("Watch it: $($o.html_url)", 'Re-run with -Resume when it finishes') -RunId "$($o.id)" -RowId 'D1')
+        }
+        if (-not $waited) { Write-ReleaseLog -Ctx $Ctx -Event 'D1' -Detail "another prod deploy is in flight ($($o.display_title), $($o.html_url)); waiting for it, then re-checking the forward-deploy condition" -Class 'Conflict' -Warn }
+        $waited = $true
+        Update-ReleaseProgress -Ctx $Ctx -Level 2 -Activity 'Waiting for another prod deploy' -Status "$($o.display_title): $($o.status)" -CurrentOperation $o.html_url
+        Start-ReleaseSleep -Seconds ([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'pollLongWaitSec' -Default 60))
+    }
+}
+
+function Invoke-ReleaseRouteCheck {
+    <#
+    .SYNOPSIS
+        Runs deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha <sha> -SkipWhatIf as a child pwsh with a timeout.
+        The checks it does beyond the what-if are branch policy (the ref may deploy to production) and trusted
+        CI on the SHA. The what-if is NOT run here: the infrastructure gate reads DeployAzure's verdict file
+        (Invoke-ReleaseInfraGate), the one source of truth for it. The script exits 1 under -SkipWhatIf because
+        its what-if row is UNKNOWN, so Passed is judged from the branch-policy and ci rows alone, and both rows
+        must be present and PASS (fail closed on anything unparsed).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha)
+    $script = Join-Path $Ctx.RepoRoot 'deploy' 'azure' 'Test-DeployRoute.ps1'
+    $a = @('-NoProfile', '-NonInteractive', '-File', $script, '-Ref', 'main', '-Sha', $Sha, '-Repo', $Ctx.Repo, '-SkipWhatIf')
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name pwsh -Arguments $a -Idempotent -Timeout ([timespan]::FromSeconds([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'routeCheckTimeoutSec' -Default 300)))
+    $report = ($x.StdOut + "`n" + $x.StdErr).Trim()
+    $rows = @([regex]::Matches($report, '\| (branch-policy|ci|what-if) \| \*\*(PASS|FAIL|UNKNOWN)\*\* \| ([^\n]*) \|') | ForEach-Object {
+            [pscustomobject]@{ Check = $_.Groups[1].Value; Status = $_.Groups[2].Value; Detail = $_.Groups[3].Value } })
+    $flags = @([regex]::Matches($report, '- \*\*FLAG\*\* [^\n]+') | ForEach-Object { $_.Value })
+    $judged = @($rows | Where-Object { $_.Check -in @('branch-policy', 'ci') })
+    $both = (@($judged | Where-Object Check -eq 'branch-policy').Count -eq 1) -and (@($judged | Where-Object Check -eq 'ci').Count -eq 1)
+    $allPass = $both -and (@($judged | Where-Object Status -ne 'PASS').Count -eq 0)
+    [pscustomobject]@{ Passed = ($allPass -and -not $x.TimedOut); ExitCode = $x.ExitCode; Rows = $rows; Flags = $flags; Report = $report }
+}
+
+function Test-ReleaseGoRef {
+    <#
+    .SYNOPSIS
+        A production dispatch needs a go that NAMES the exact 40-hex SHA (t/946 decision 2): `-Go <ref>`, where the
+        ref is a ticket comment or ping reference that records the PI's go, and must contain the full SHA being
+        deployed, e.g. 't/946#9 go sha 8545f57e...'. A go for another SHA, an abbreviated SHA or no SHA is refused.
+        The go is per deploy: it is recorded in the result and the report (v1; t/949 adds a workflow input) and
+        never persisted for a later run.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$GoRef)
+    $fix = @("Get the PI's go on this exact SHA, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go '<ticket comment or ping that records the go> sha $Sha'")
+    if (-not $GoRef) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "Production needs -Go <ref> naming the exact 40-character SHA ($Sha); none was given." -NextSteps $fix)
+    }
+    $named = @([regex]::Matches($GoRef, '(?i)(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])') | ForEach-Object { $_.Value.ToLowerInvariant() })
+    if ($named.Count -eq 0) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' does not name a full 40-character SHA, so it does not say which commit the PI approved." -NextSteps $fix)
+    }
+    if ($named | Where-Object { $_ -ne $Sha.ToLowerInvariant() }) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' names $($named -join ', '), but this release deploys $Sha. A go is per deploy and never carries over." -NextSteps $fix)
+    }
+}
+
+function Confirm-ReleaseProductionGo {
+    <#
+    .SYNOPSIS
+        Prompt §2.3: production needs the PI's go on the exact SHA. Interactive: a High-impact confirmation
+        showing the SHA, prod's SHA, the staging evidence and the commits between. Non-interactive: refused
+        unless -Confirm:$false AND -ApprovedBy. Returns the recorded go, or throws.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$ProdSha, [object[]]$Commits = @(), [string]$ApprovedBy, [string]$GoRef, [switch]$Force)
+    Test-ReleaseGoRef -Ctx $Ctx -Sha $Sha -GoRef $GoRef
+    $ev = $Ctx.StagingEvidence
+    $lines = @(
+        "Deploy taxonomy-editor sha-$Sha to PRODUCTION.",
+        "  Prod now serves : $ProdSha",
+        "  Staging evidence: run $($ev.RunId), smoke $($ev.Smoke), buildSha $($ev.BuildSha), readyz $($ev.ReadyZ)",
+        "  Commits ($($Commits.Count)):"
+    )
+    $lines += @($Commits | Select-Object -Last 30 | ForEach-Object { "    $($_.Sha.Substring(0,9)) $($_.Subject)" })
+    if ($Commits.Count -gt 30) { $lines += "    ... and $($Commits.Count - 30) earlier" }
+    $text = $lines -join "`n"
+    $interactive = Test-ReleaseInteractiveHost
+    $confirmFalse = $Ctx.BoundConfirm -eq $false
+    if (-not $interactive -and -not ($confirmFalse -and $ApprovedBy)) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' `
+                -Problem 'This host is non-interactive, and production needs the PI''s go on the exact SHA: pass -Confirm:$false together with -ApprovedBy <name>.' `
+                -NextSteps @("Get the PI's go on sha-$Sha, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -ApprovedBy '<name>' -Confirm:`$false"))
+    }
+    if ($confirmFalse -and -not $ApprovedBy) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem '-Confirm:$false skips the go prompt, so -ApprovedBy <name> must record who gave the go.' `
+                -NextSteps @('Add -ApprovedBy <name of the PI who gave the go>'))
+    }
+    $who = $ApprovedBy
+    $skipPrompt = $confirmFalse -or ($Force -and $ApprovedBy)
+    if (-not $skipPrompt) {
+        Write-Host $text
+        if (-not $Ctx.Cmdlet.ShouldContinue("Deploy sha-$Sha to production? This needs the PI's go on this exact SHA.", 'Production go')) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Cancelled -Goal 'Get the production go' -Problem 'The production go was declined at the prompt.' -NextSteps @('Nothing was dispatched'))
+        }
+        if (-not $who) { $who = "$([Environment]::UserName) (interactive confirmation)" }
+    }
+    $go = [pscustomobject]@{ ApprovedBy = $who; At = (Get-ReleaseUtcNow).ToString('o'); Sha = $Sha; Ref = $GoRef; ProdShaBefore = $ProdSha; Ticket = $Ctx.Ticket }
+    $Ctx.State['go'] = @{ approvedBy = $go.ApprovedBy; at = $go.At; sha = $Sha; ref = $GoRef }
+    Save-ReleaseState -Ctx $Ctx
+    Write-ReleaseLog -Ctx $Ctx -Event 'prod-go' -Detail "production go for sha-$Sha recorded: approved by $who at $($go.At), go ref '$GoRef'"
+    return $go
+}
+
+function Invoke-ReleaseProdPreflightStep {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$VerdictPath, [string]$GoRef, [string]$ApprovedBy, [switch]$EnvBaselineTaken, [switch]$SerializeCanaryPassed, [switch]$Force)
+    # D1: other prod runs in flight -> wait, then re-check. A run for THIS SHA is adopted later (no dispatch).
+    $o = Wait-ReleaseOtherDeploys -Ctx $Ctx -Sha $Sha
+    $prd = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
+    if (-not $prd.BuildSha) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Incident -Goal 'Production preflight' -Problem "Prod /health returned no buildSha (HTTP $($prd.StatusCode))." `
+                -NextSteps @('Prod may be down: docs/incident-response.md', 'Ping the TL, DevOps and the PI'))
+    }
+    if ($prd.BuildSha -eq $Sha) { $Ctx.AlreadyServing = $true; return @{ AlreadyServing = $true } }
+    if (-not (Test-ReleaseIsAncestor -Ctx $Ctx -Ancestor $prd.BuildSha -Descendant $Sha)) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem "Prod now serves $($prd.BuildSha), which is not an ancestor of $Sha$(if ($o.Waited) { ' (someone deployed while we waited)' })." `
+                -NextSteps @('Deploy a commit that contains what prod serves') -RowId 'P5')
+    }
+    $adopt = @($o.Adoptable | Where-Object { $_.status -ne 'completed' }) | Select-Object -First 1
+
+    # P13: a rollback target must exist (known-good tag, and a serving revision to return to).
+    $kg = Get-ReleaseImageDigest -Ctx $Ctx -Tag 'known-good'
+    if (-not $kg) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem "The GHCR 'known-good' tag does not exist, so the rollback target may have been garbage-collected (lesson #119)." `
+                -NextSteps @('Have DevOps restore a known-good tag (Set-TaxEditorKnownGood) before any prod deploy') -RowId 'P13')
+    }
+    $revs = Get-ReleaseRevisions -Ctx $Ctx -App $Ctx.Facts.ProdApp
+    $serving = $revs | Where-Object { $_.TrafficWeight -eq 100 } | Select-Object -First 1
+    if (-not $serving) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'No prod revision carries 100% traffic, so there is no clear rollback target.' `
+                -NextSteps @("Inspect: az containerapp revision list -n $($Ctx.Facts.ProdApp) -g $($Ctx.Facts.ResourceGroup) -o table") -RowId 'P13')
+    }
+    $Ctx.RollbackTarget = $serving.Name
+    Write-ReleaseLog -Ctx $Ctx -Event 'rollback-target' -Detail "rollback target before dispatch: $($serving.Name) (known-good $kg)"
+
+    # The route check: branch policy and trusted CI (Test-DeployRoute.ps1 -SkipWhatIf). The what-if is the
+    # infrastructure gate below, read from DeployAzure's verdict file, never computed here.
+    $route = Invoke-ReleaseRouteCheck -Ctx $Ctx -Sha $Sha
+    foreach ($r in $route.Rows) { Write-ReleaseLog -Ctx $Ctx -Event 'route-check' -Detail "$($r.Check): $($r.Status) - $($r.Detail)" }
+    if (-not $route.Passed) {
+        $why = @($route.Rows | Where-Object { $_.Check -in @('branch-policy', 'ci') -and $_.Status -ne 'PASS' } | ForEach-Object { "$($_.Check) $($_.Status): $($_.Detail)" }) -join '; '
+        if (-not $why) { $why = "Test-DeployRoute.ps1 exited $($route.ExitCode) without both a branch-policy and a ci row: $($route.Report.Substring(0, [math]::Min(400, $route.Report.Length)))" }
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem "The deploy route check did not pass: $why" `
+                -NextSteps @("Re-check by hand: ./deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha $Sha -SkipWhatIf") -RowId 'P6')
+    }
+
+    # Infrastructure gate (t/946 step 3): prod's buildSha is re-read HERE so the verdict's controlSha is
+    # compared with what prod serves now.
+    $prdNow = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
+    if (-not $prdNow.BuildSha) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Incident -Goal 'Infrastructure gate' -Problem "Prod /health returned no buildSha at the infrastructure gate (HTTP $($prdNow.StatusCode))." -NextSteps @('Prod may be down: docs/incident-response.md'))
+    }
+    $null = Invoke-ReleaseInfraGate -Ctx $Ctx -Sha $Sha -ProdSha $prdNow.BuildSha -VerdictPath $VerdictPath
+
+    # The guide §5.1 checklists for bicep/env and serialize-path releases.
+    $cmp = Get-ReleaseCompare -Ctx $Ctx -Base $prd.BuildSha -Head $Sha
+    # @() on both: a function that returns nothing or one string yields $null or a scalar, and .Count on that throws under StrictMode (P6)
+    $bicepHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'envWiringGlobs' -Default @('deploy/azure/**')))
+    $serialHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'serializePathGlobs' -Default @()))
+    if ($cmp.FilesIncomplete) {
+        # Fail closed: an incomplete file list cannot show that deploy wiring or the serialize path were untouched, so
+        # BOTH attestations are required, as if they had been touched.
+        $why = '(the compare''s file list is incomplete: 300-file cap, or empty although the head is ahead)'
+        $bicepHits = @($bicepHits) + @($why); $serialHits = @($serialHits) + @($why)
+        $Ctx.Warnings.Add('The prod...target compare listed an incomplete set of files, so the env-baseline and serialize-canary attestations are required (fail closed).')
+        Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail 'the prod...target compare file list is incomplete (300-file cap or empty although ahead); requiring both attestations' -Warn
+    }
+    if ($bicepHits.Count -gt 0) {
+        Write-Host ("This release touches deploy/env wiring ({0}). Guide §5.1: the Azure owner takes a container env baseline first (operations/devops/azure/Invoke-ContainerEnvSnapshot.ps1) and compares after the deploy (ContainerEnvSnapshotVerdict.ps1 against container-env-expected-changes.json). The workflow's own env diff is warn-only." -f (($bicepHits | Select-Object -First 5) -join ', '))
+        if (-not $EnvBaselineTaken -and -not ((Test-ReleaseInteractiveHost) -and $Ctx.Cmdlet.ShouldContinue('Was the container env baseline taken for both apps?', 'Env baseline'))) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'The release touches deploy/env wiring and the env baseline was not confirmed.' `
+                    -NextSteps @('Have the Azure owner take the baseline, then re-run with -EnvBaselineTaken'))
+        }
+        Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail "env baseline confirmed for a release touching: $(($bicepHits | Select-Object -First 5) -join ', ')"
+    }
+    if ($serialHits.Count -gt 0) {
+        Write-Host ("This release touches the serialize path ({0}). Run the serialize canary on staging first (deploy/azure/runbooks/serialize-canary.md)." -f (($serialHits | Select-Object -First 5) -join ', '))
+        if (-not $SerializeCanaryPassed -and -not ((Test-ReleaseInteractiveHost) -and $Ctx.Cmdlet.ShouldContinue('Did the serialize canary pass on staging?', 'Serialize canary'))) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'The release touches the serialize path and the serialize canary was not confirmed.' `
+                    -NextSteps @('Run deploy/azure/runbooks/serialize-canary.md on staging, then re-run with -SerializeCanaryPassed'))
+        }
+    }
+
+    # P12 baseline: staging's template before the prod apply.
+    $Ctx.StagingTemplateBefore = Get-ReleaseAppTemplateSummary -Ctx $Ctx -App $Ctx.Facts.StagingApp
+
+    if ($adopt) {
+        Write-ReleaseLog -Ctx $Ctx -Event 'D1' -Detail "a prod deploy for sha-$Sha is already in flight (run $($adopt.id)); adopting it, nothing will be dispatched" -RunId "$($adopt.id)" -Class 'Conflict' -Warn
+        $Ctx.Warnings.Add("Adopted prod run $($adopt.id) that someone else dispatched for this SHA.")
+        return @{ AlreadyServing = $false; Adopt = "$($adopt.id)"; ProdSha = $prd.BuildSha; Commits = @($cmp.Commits) }
+    }
+    $go = Confirm-ReleaseProductionGo -Ctx $Ctx -Sha $Sha -ProdSha $prd.BuildSha -Commits $cmp.Commits -ApprovedBy $ApprovedBy -GoRef $GoRef -Force:$Force
+    $Ctx.Go = $go
+    return @{ AlreadyServing = $false; Adopt = $null; ProdSha = $prd.BuildSha; ApprovedBy = $go.ApprovedBy }
+}
+
+function Get-ReleaseProdFailureDiagnostics {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [object[]]$Jobs = @())
+    $failed = Get-ReleaseFailedLog -Ctx $Ctx -RunId $RunId -TailLines 200
+    $deploy = $Jobs | Where-Object { Test-ReleaseJobName -Actual $_.name -Expected 'deploy' } | Select-Object -First 1
+    $diag = if ($deploy) { Get-ReleaseStepLog -Ctx $Ctx -RunId $RunId -JobId "$($deploy.id)" -StepPrefix 'Collect failure diagnostics' -TailLines 120 } else { '' }
+    $prev = if ($deploy) { Get-ReleaseStepLog -Ctx $Ctx -RunId $RunId -JobId "$($deploy.id)" -StepPrefix 'Capture current active revisions' -TailLines 40 } else { '' }
+    [pscustomobject]@{ FailedLog = $failed; Diagnostics = $diag; CaptureLog = $prev }
+}
+
+function Invoke-ReleaseProdStep {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, $PreflightData, [Parameter(Mandatory)]$StepState, [switch]$DetachAfterTrafficShift)
+    $run = $null
+    if ($StepState['runId']) {
+        Write-ReleaseLog -Ctx $Ctx -Event 'resume' -Detail "re-attaching to prod run $($StepState['runId']) from the state file"
+        $run = Get-ReleaseRun -Ctx $Ctx -RunId $StepState['runId']
+    }
+    elseif ($StepState['dispatchedAt']) {
+        $run = Find-ReleaseDispatchedRun -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -DispatchedAt ((ConvertTo-ReleaseUtc $StepState['dispatchedAt']))
+        if (-not $run) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Production deploy' -Problem "A prod dispatch was recorded at $($StepState['dispatchedAt']) but no run named for sha-$Sha can be found." `
+                    -NextSteps @("Look by hand: gh run list -R $($Ctx.Repo) --workflow deploy-azure.yml --limit 5", 'Never dispatch again blind: a second dispatch is a second deploy (D1)') -RowId 'D2')
+        }
+    }
+    elseif ($PreflightData -and $PreflightData['Adopt']) { $run = Get-ReleaseRun -Ctx $Ctx -RunId $PreflightData['Adopt'] }
+    if (-not $run) {
+        $ex = Find-ReleaseExistingRun -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha
+        $run = @($ex.Adoptable | Where-Object { $_.status -ne 'completed' }) | Select-Object -First 1
+    }
+    if (-not $run) {
+        if (-not (Test-ReleaseShouldDispatch -Ctx $Ctx -Target "deploy-azure.yml production sha-$Sha" -Action 'Dispatch the PRODUCTION deploy' -Production)) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Cancelled -Goal 'Production deploy' -Problem 'The production dispatch was declined.' -NextSteps @('Nothing was dispatched'))
+        }
+        $run = Invoke-ReleaseDispatch -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -Inputs @('environment=production', 'auth_mode=optional', "sha=$Sha") -StepState $StepState
+    }
+    if (-not (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $run.display_title -Sha $Sha -Workflow 'deploy-azure.yml')) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Production deploy' -Problem "Run $($run.id) is named '$($run.display_title)', which does not show sha-$Sha." -NextSteps @("Inspect: $($run.html_url)") -RunId "$($run.id)" -RowId 'D2')
+    }
+    $StepState['runId'] = "$($run.id)"; $StepState['runUrl'] = $run.html_url
+    $Ctx.ProdRunStarted = (ConvertTo-ReleaseUtc $run.created_at)
+    Save-ReleaseState -Ctx $Ctx
+
+    $w = Wait-ReleaseRun -Ctx $Ctx -RunId "$($run.id)" -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production -UntilJob 'deploy' -StepState $StepState
+    $deploy = $w.Jobs | Where-Object { Test-ReleaseJobName -Actual $_.name -Expected 'deploy' } | Select-Object -First 1
+    $deployOk = $deploy -and $deploy.conclusion -eq 'success'
+    $runConclusion = if ($deployOk) { 'success' } else { if ($w.Run.conclusion) { $w.Run.conclusion } else { 'failure' } }
+    $log = ''
+    if (-not $deployOk) {
+        # Mined: the root cause sits in a green gate step before the failed rollback step, so read the whole
+        # deploy job log (and the failed-step log, which covers a failed preflight).
+        $log = Get-ReleaseFailedLog -Ctx $Ctx -RunId "$($run.id)" -Required
+        if ($deploy -and $deploy.conclusion -notin @('skipped', $null)) { $log = (Get-ReleaseJobLog -Ctx $Ctx -JobId "$($deploy.id)" -Required) + "`n" + $log }
+    }
+    $v = Get-ReleaseProdRunVerdict -Jobs $w.Jobs -Log $log -RunConclusion $runConclusion
+    Write-ReleaseLog -Ctx $Ctx -Event 'prod-verdict' -Detail "prod run $($run.id): $($v.Class) $($v.RowId) - $($v.Reason)" -RunId "$($run.id)" -Class $v.Class
+    if ($v.PSObject.Properties['VerifyServing'] -and $v.VerifyServing) {
+        $hv = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
+        if ($hv.StatusCode -ne 200 -or -not $hv.BuildSha) {
+            $v = [pscustomobject]@{ Class = 'Incident'; RowId = 'P8'; Reason = "$($v.Reason) Prod /health now returns $($hv.StatusCode): treating the Sev-1 as real."; RolledBack = $true }
+        }
+        else { Write-ReleaseLog -Ctx $Ctx -Event 'A8' -Detail "prod /health is 200 serving $($hv.BuildSha): the Sev-1 raised after the P5 refusal looks false (A8); still reporting it" -Warn; $Ctx.Warnings.Add("The run raised a Sev-1 after a P5 refusal, but prod /health is 200 serving $($hv.BuildSha) (A8, likely false). Confirm with DevOps.") }
+    }
+    switch ($v.Class) {
+        'Succeeded' { }
+        'Incident' {
+            $d = Get-ReleaseProdFailureDiagnostics -Ctx $Ctx -RunId "$($run.id)" -Jobs $w.Jobs
+            $Ctx.Diagnostics = $d
+            throw (New-ReleaseStop -Ctx $Ctx -Class Incident -Goal 'Production deploy' -Problem "SEV-1: $($v.Reason). Prod may not be serving." `
+                    -NextSteps @('THIS IS AN INCIDENT (docs/incident-response.md): ping the Tech Lead, DevOps and the PI now', "Run: $($run.html_url)", "Rollback target recorded before dispatch: $($Ctx.RollbackTarget)") -RunId "$($run.id)" -RowId 'P8' -OwningAgent 'DeployAzure')
+        }
+        'RolledBack' {
+            $d = Get-ReleaseProdFailureDiagnostics -Ctx $Ctx -RunId "$($run.id)" -Jobs $w.Jobs
+            $Ctx.Diagnostics = $d
+            throw (New-ReleaseStop -Ctx $Ctx -Class RolledBack -Goal 'Production deploy' -Problem "$($v.Reason). Prod is back on the previous revision; do not redeploy this SHA." `
+                    -NextSteps @("Read 'Collect failure diagnostics': gh run view $($run.id) -R $($Ctx.Repo) --log-failed", 'Report to the owning role in the docs/error-diagnosis-format.md shape (written below)', 'Deploy a fixed SHA as a normal forward deploy') -RunId "$($run.id)" -RowId 'P7' -OwningAgent 'DeployAzure')
+        }
+        'RateLimited' {
+            # P2: the ONLY automatic prod re-dispatch, once, after confirming the run failed in preflight
+            # (before any Azure change) and waiting for the reset.
+            $pre = $w.Jobs | Where-Object { Test-ReleaseJobName -Actual $_.name -Expected 'preflight' } | Select-Object -First 1
+            $deployRan = $deploy -and $deploy.conclusion -notin @('skipped', $null)
+            if ($pre -and $pre.conclusion -eq 'failure' -and -not $deployRan -and -not $StepState['p2Redispatched']) {
+                $rl = Get-ReleaseRateLimit -Ctx $Ctx
+                $wait = if ($rl -and $rl.Core.Remaining -lt 100) { ($rl.Core.Reset - (Get-ReleaseUtcNow)).TotalSeconds + 10 } else { 0 }
+                $maxWait = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'rateLimitMaxWaitSec' -Default 900)
+                if ($wait -gt $maxWait) {
+                    throw (New-ReleaseStop -Ctx $Ctx -Class RateLimited -Goal 'Production deploy' -Problem "$($v.Reason); the reset is $(Format-ReleaseDuration $wait) away." `
+                            -NextSteps @(("Re-run with -Resume after {0:HH:mm}Z (it re-dispatches once, P2)" -f $rl.Core.Reset)) -RetryAfter $rl.Core.Reset -RunId "$($run.id)" -RowId 'P2')
+                }
+                if ($wait -gt 0) { Start-ReleaseSleep -Seconds $wait }
+                Write-ReleaseLog -Ctx $Ctx -Event 'P2' -Detail "preflight failed with 'cannot verify CI' before any Azure change; re-dispatching once (guide §6.1)" -RunId "$($run.id)" -Warn
+                $StepState['p2Redispatched'] = $true; $StepState['runId'] = $null; $StepState['dispatchedAt'] = $null; Save-ReleaseState -Ctx $Ctx
+                return (Invoke-ReleaseProdStep -Ctx $Ctx -Sha $Sha -PreflightData $null -StepState $StepState -DetachAfterTrafficShift:$DetachAfterTrafficShift)
+            }
+            throw (New-ReleaseStop -Ctx $Ctx -Class RateLimited -Goal 'Production deploy' -Problem $v.Reason -NextSteps @('Wait for the reset, then re-run with -Resume') -RunId "$($run.id)" -RowId 'P2')
+        }
+        default {
+            $cls = if ($v.Class -in @('GateRefused', 'Precondition', 'WorkflowBug')) { $v.Class } else { 'Unknown' }
+            $extra = if ($v.RowId -eq 'P5') { (Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl).BuildSha } else { $null }
+            $problem = if ($extra) { "$($v.Reason). Prod now serves ${extra}: someone deployed between our check and the run (a race)." } else { $v.Reason }
+            $owner = if ($v.RowId -in @('P4')) { 'DevOps' } elseif ($v.RowId -in @('P6')) { 'DeployAzure' } else { 'DeployAzure' }
+            throw (New-ReleaseStop -Ctx $Ctx -Class $cls -Goal 'Production deploy' -Problem $problem `
+                    -NextSteps @("Read it: gh run view $($run.id) -R $($Ctx.Repo) --log-failed", 'A refused gate is never retried or worked around') -RunId "$($run.id)" -RowId $v.RowId -OwningAgent $owner)
+        }
+    }
+    # The run going green is not enough: read the artifacts.
+    $h = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
+    $hz = Invoke-ReleaseHttp -Uri "$($Ctx.Facts.ProdUrl)/healthz" -TimeoutSec 30
+    $revs = Get-ReleaseRevisions -Ctx $Ctx -App $Ctx.Facts.ProdApp
+    $serving = $revs | Where-Object { $_.TrafficWeight -eq 100 } | Select-Object -First 1
+    $problems = @()
+    if ($h.BuildSha -ne $Sha) { $problems += "prod /health buildSha is '$($h.BuildSha)'" }
+    if ($hz.StatusCode -ne 200) { $problems += "prod /healthz returned $($hz.StatusCode)" }
+    if (-not $serving -or $serving.Name -notmatch [regex]::Escape($Sha.Substring(0, 7))) { $problems += "the 100%-traffic revision is '$(if ($serving) { $serving.Name })', not a deploy-$($Sha.Substring(0,7)) revision" }
+    if ($problems) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Verify production' -Problem "The deploy job is green but: $($problems -join '; ')." `
+                -NextSteps @("Inspect: $($run.html_url)", 'Do not redeploy; check whether a rollback or another deploy ran') -RunId "$($run.id)")
+    }
+    $cap = Get-ReleaseStepLog -Ctx $Ctx -RunId "$($run.id)" -JobId "$($deploy.id)" -StepPrefix 'Capture current active revisions' -TailLines 40
+    # Mined: the job summary is not readable through the API; the log carries "Prod pin / rollback target: '<rev>'".
+    if ($cap -match "rollback target:\s*'([A-Za-z0-9-]+)'") { if ($Matches[1] -ne $serving.Name) { $Ctx.RollbackTarget = $Matches[1] } }
+    $Ctx.DeployedRevision = $serving.Name
+    $StepState['result'] = "serving $($serving.Name) (run $($run.id)); rollback target $($Ctx.RollbackTarget)"
+    return @{ RunId = "$($run.id)"; Revision = $serving.Name; RollbackTarget = $Ctx.RollbackTarget; RunCreated = $run.created_at }
+}
+
+function Invoke-ReleaseSoakStep {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][datetime]$DeployStarted, [Parameter(Mandatory)]$StepState)
+    $StepState['runId'] = $RunId; $StepState['runUrl'] = "https://github.com/$($Ctx.Repo)/actions/runs/$RunId"
+    $w = Wait-ReleaseRun -Ctx $Ctx -RunId $RunId -Workflow 'deploy-azure.yml' -StepKey 'soak' -Policy Production -StepState $StepState
+    $retire = $w.Jobs | Where-Object { Test-ReleaseJobName -Actual $_.name -Expected 'retire-previous-revision' } | Select-Object -First 1
+    $alertRan = $false
+    if ($retire -and $retire.PSObject.Properties['steps'] -and $retire.steps) {
+        $alertRan = [bool](@($retire.steps) | Where-Object { $_.name -like 'Ops-alert*soak did not pass*' -and $_.conclusion -in @('success', 'failure') })
+    }
+    $issue = Get-ReleaseSoakAlert -Ctx $Ctx -Since $DeployStarted
+    if ($alertRan -or $issue) {
+        $where = if ($issue) { "prod-soak-alert $($issue.Kind) #$($issue.Number): $($issue.Url)" } else { "the soak alert step ran in run $RunId" }
+        throw (New-ReleaseStop -Ctx $Ctx -Class GateRefused -Goal 'Soak' -Problem "The 15-minute soak failed although the run is green ($where). The previous revision $($Ctx.RollbackTarget) is still active." `
+                -NextSteps @('Decide with DevOps whether to roll back', "Roll back: Deploy-TaxEditorRelease -Rollback -RevisionName $($Ctx.RollbackTarget)") -RunId $RunId -RowId 'P9' -OwningAgent 'DevOps')
+    }
+    $tag = $w.Jobs | Where-Object { Test-ReleaseJobName -Actual $_.name -Expected 'tag-known-good' } | Select-Object -First 1
+    if (-not $tag -or $tag.conclusion -ne 'success') {
+        $Ctx.Warnings.Add("tag-known-good did not succeed ($(if ($tag) { $tag.conclusion } else { 'absent' })); the known-good rollback target was not moved to this deploy.")
+        Write-ReleaseLog -Ctx $Ctx -Event 'known-good' -Detail "tag-known-good: $(if ($tag) { $tag.conclusion } else { 'absent' })" -Warn
+    }
+    if ($w.Run.conclusion -ne 'success') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Soak' -Problem "The prod run concluded '$($w.Run.conclusion)' after the traffic shift." `
+                -NextSteps @("Inspect: https://github.com/$($Ctx.Repo)/actions/runs/$RunId") -RunId $RunId)
+    }
+    $StepState['result'] = 'soak passed, previous revision retired, known-good tagged'
+    return @{ SoakPassed = $true }
+}
+
+function Invoke-ReleaseAfterStep {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx)
+    if ($Ctx.StagingTemplateBefore) {
+        $after = Get-ReleaseAppTemplateSummary -Ctx $Ctx -App $Ctx.Facts.StagingApp
+        $b = $Ctx.StagingTemplateBefore
+        $diff = @()
+        foreach ($p in @('Image', 'Cpu', 'Memory')) { if ("$($b.$p)" -ne "$($after.$p)") { $diff += "$p $($b.$p) -> $($after.$p)" } }
+        if ($diff) {
+            $msg = "The prod apply changed staging's template ($($diff -join '; ')) (guide §5.5.4, P12). The next staging auto-deploy restores the image, never cpu or memory: tell the Azure owner."
+            $Ctx.Warnings.Add($msg)
+            Write-ReleaseLog -Ctx $Ctx -Event 'P12' -Detail $msg -Warn
+        }
+    }
+    return @{ }
+}
+
+function Format-ReleaseDiagnosis {
+    <#
+    .SYNOPSIS
+        The docs/error-diagnosis-format.md report for a failed release.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)]$Info)
+    $runUrl = if ($Info.RunId) { "https://github.com/$($Ctx.Repo)/actions/runs/$($Info.RunId)" } else { 'n/a' }
+    $fix = @($Info.NextSteps)
+    $lines = @(
+        "**Error:** $($Info.Problem)",
+        "**Job:** Deploy-TaxEditorRelease step '$($Info.Step)' (sha $($Ctx.Sha); run $runUrl)",
+        "**Root Cause:** $($Info.ReleaseClass)$(if ($Info.RowId) { " (catalog row $($Info.RowId))" }): $($Info.Problem)",
+        "**Location:** $($Info.Location)",
+        "**Blast Radius:** $(switch ($Info.ReleaseClass) { 'Incident' { 'PRODUCTION may not be serving.' } 'RolledBack' { 'Prod is back on the previous revision; this SHA did not ship.' } default { "The release of sha $($Ctx.Sha) to $($Ctx.Target) stopped; serving revisions are unchanged by this cmdlet." } })",
+        "**Introduced By:** see the run and the commit range; the cmdlet does not infer authorship",
+        "**Fix:**"
+    )
+    $n = 0
+    foreach ($s in $fix) { $n++; $lines += "$n. $s" }
+    $lines += "**Owning Agent:** $(if ($Info.OwningAgent) { $Info.OwningAgent } else { 'DevOps (deploy pipeline)' })"
+    if ($Info.Evidence -and @($Info.Evidence).Count -gt 0) { $lines += '', 'Evidence:'; $lines += @($Info.Evidence | ForEach-Object { "- $_" }) }
+    if ($Ctx.Diagnostics) {
+        $lines += '', '<details><summary>Collect failure diagnostics</summary>', '', '```', ($Ctx.Diagnostics.Diagnostics | Out-String).Trim(), '```', '</details>'
+    }
+    return ($lines -join "`n")
+}
+
+function Invoke-ReleaseRollback {
+    <#
+    .SYNOPSIS
+        The separate -Rollback command: preflight, the go, Invoke-GatedRollback.ps1 as a child process with a
+        timeout, then a read-back of traffic and health (P14: never trust the script's exit code alone).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RevisionName, [string]$ApprovedBy)
+    if ($RevisionName -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{2,62}$') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Roll back prod' -Problem "'$RevisionName' is not a revision name." -NextSteps @('Copy the name from the deploy run''s job summary under "Rollback target"'))
+    }
+    $null = Invoke-ReleasePreflightStep -Ctx $Ctx -NeedAzure
+    $revs = Get-ReleaseRevisions -Ctx $Ctx -App $Ctx.Facts.ProdApp
+    $target = $revs | Where-Object Name -eq $RevisionName | Select-Object -First 1
+    if (-not $target) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Roll back prod' -Problem "Revision '$RevisionName' does not exist on $($Ctx.Facts.ProdApp) (garbage-collected? P13)." `
+                -NextSteps @("List them: az containerapp revision list -n $($Ctx.Facts.ProdApp) -g $($Ctx.Facts.ResourceGroup) -o table") -RowId 'P13')
+    }
+    $ex = Find-ReleaseExistingRun -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha ('0' * 40)
+    if ($ex.OtherInFlight.Count -gt 0) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Conflict -Goal 'Roll back prod' -Problem "A prod deploy is in flight ($($ex.OtherInFlight[0].html_url)); a traffic change now races it (t/4242)." `
+                -NextSteps @('Wait for it to finish, then re-run the rollback'))
+    }
+    $interactive = Test-ReleaseInteractiveHost
+    if (-not $interactive -and -not ($Ctx.BoundConfirm -eq $false -and $ApprovedBy)) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Roll back prod' -Problem 'Non-interactive host: a rollback changes prod, so pass -Confirm:$false with -ApprovedBy <name>.' -NextSteps @('Tell the PI first'))
+    }
+    if (-not $Ctx.Cmdlet.ShouldProcess("$($Ctx.Facts.ProdApp) -> $RevisionName", 'Gated rollback (shifts 100% prod traffic)')) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Cancelled -Goal 'Roll back prod' -Problem 'The rollback was declined.' -NextSteps @('Nothing changed'))
+    }
+    Write-ReleaseLog -Ctx $Ctx -Event 'rollback' -Detail "gated rollback to $RevisionName approved by $(if ($ApprovedBy) { $ApprovedBy } else { "$([Environment]::UserName) (interactive)" })"
+    $script = Join-Path $Ctx.RepoRoot 'operations' 'devops' 'Invoke-GatedRollback.ps1'
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name pwsh -Arguments @('-NoProfile', '-NonInteractive', '-File', $script, '-RevisionName', $RevisionName, '-AppName', $Ctx.Facts.ProdApp, '-ResourceGroup', $Ctx.Facts.ResourceGroup) `
+        -Mutating -Timeout ([timespan]::FromSeconds([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'rollbackTimeoutSec' -Default 900)))
+    Write-ReleaseLog -Ctx $Ctx -Event 'rollback' -Detail "Invoke-GatedRollback.ps1 exit $($x.ExitCode)$(if ($x.TimedOut) { ' (TIMED OUT)' }): $((($x.StdOut -split "`n") | Where-Object { $_ -match 'Gated rollback' }) -join ' ')"
+    # P14: read back the real state after the step.
+    $after = Get-ReleaseRevisions -Ctx $Ctx -App $Ctx.Facts.ProdApp
+    $now = $after | Where-Object Name -eq $RevisionName | Select-Object -First 1
+    $h = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
+    if ($now -and $now.TrafficWeight -eq 100 -and $h.StatusCode -eq 200) {
+        return [pscustomobject]@{ Revision = $RevisionName; Serving = $true; BuildSha = $h.BuildSha; ScriptExit = $x.ExitCode }
+    }
+    $cls = if ($x.ExitCode -ne 0 -and $now -and $now.TrafficWeight -ne 100) { 'GateRefused' } else { 'Incident' }
+    throw (New-ReleaseStop -Ctx $Ctx -Class $cls -Goal 'Roll back prod' `
+            -Problem "After the rollback, '$RevisionName' carries $(if ($now) { $now.TrafficWeight } else { '?' })% traffic and prod /health is $($h.StatusCode) (script exit $($x.ExitCode))." `
+            -NextSteps @('If the script refused, nothing shifted: read its output in the run log', 'If prod is not serving: docs/incident-response.md, ping the TL, DevOps and the PI') -RowId 'P14')
+}

@@ -1,0 +1,509 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# Deploy-TaxEditorRelease: GitHub and GHCR reads and the few writes (dispatch, cancel, re-run), all through
+# Invoke-ReleaseCommand / Invoke-ReleaseHttp. Dot-sourced by AITriad.psm1.
+
+$script:ReleaseBuiltShaParser = $null   # cached Get-BuiltShaFromRunName (see Get-ReleaseRunNameSha)
+
+function Get-ReleaseRateLimit {
+    # gh api rate_limit does not count against the limit. Returns $null when unreadable.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx)
+    $r = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('api', 'rate_limit') -Idempotent `
+        -Timeout ([timespan]::FromSeconds(30))
+    if ($r.ExitCode -ne 0) { return $null }
+    try { $body = $r.StdOut | ConvertFrom-Json -ErrorAction Stop } catch { return $null }
+    $rl = Get-ReleaseRateLimitFromBody -Body $body
+    if ($rl) { $Ctx.LastRateLimit = $rl }
+    return $rl
+}
+
+function Invoke-ReleaseGhApi {
+    <#
+    .SYNOPSIS
+        One GitHub REST call with classification, backoff and the rate-limit wait (G1, G4, G7).
+    .DESCRIPTION
+        Reads (GET) retry Transient failures 3 s, 6 s, 12 s with jitter, up to 4 tries. A RateLimited read
+        waits for the reset once when it falls inside the step's rate-limit budget, otherwise stops with the
+        reset time. Writes never retry here; the caller reads back the state (D5).
+        Returns @{Status; Headers; Body; BodyText}. A 404 returns normally (Status 404) when -AllowNotFound.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$Ctx,
+        [Parameter(Mandatory)][string]$Path,
+        [ValidateSet('GET', 'POST', 'PUT', 'PATCH', 'DELETE')][string]$Method = 'GET',
+        [string[]]$Fields = @(),
+        [switch]$AllowNotFound,
+        [int]$TimeoutSec = 60,
+        [string]$Goal = 'Read GitHub state'
+    )
+    $isRead = $Method -eq 'GET'
+    $maxTries = if ($isRead) { [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'transientMaxTries' -Default 4) } else { 1 }
+    $backoff = @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'transientBackoffSec' -Default @(3, 6, 12))
+    $waitedForReset = $false
+    for ($try = 1; ; $try++) {
+        $ghArgs = @('api', '-i')
+        if ($Method -ne 'GET') { $ghArgs += @('-X', $Method) }
+        $ghArgs += $Path
+        foreach ($f in $Fields) { $ghArgs += @('-f', $f) }
+        $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments $ghArgs -Idempotent:$isRead -Mutating:(-not $isRead) `
+            -Timeout ([timespan]::FromSeconds($TimeoutSec))
+        $p = ConvertFrom-ReleaseGhApiOutput -Raw $x.StdOut
+        if (-not $x.TimedOut -and $p.Status -ge 200 -and $p.Status -lt 300) { return $p }
+        if ($AllowNotFound -and $p.Status -eq 404) { return $p }
+        $msg = if ($p.Body -and $p.Body.PSObject.Properties['message']) { [string]$p.Body.message } else { $p.BodyText }
+        $v = Get-ReleaseApiFailureClass -Status $p.Status -Headers $p.Headers -Message $msg -StdErr $x.StdErr -TimedOut:$x.TimedOut
+        if ($v.NeedsProbe) {
+            $probe = Get-ReleaseRateLimit -Ctx $Ctx
+            $v = Get-ReleaseApiFailureClass -Status $p.Status -Headers $p.Headers -Message $msg -StdErr $x.StdErr -Probe $probe
+        }
+        Write-ReleaseLog -Ctx $Ctx -Event 'api-failure' -Detail "$Method $Path -> HTTP $($p.Status) classified $($v.Class): $($v.Reason)" -Attempt $try -Class $v.Class
+        if (-not $isRead -and $x.TimedOut) {
+            # D5 / lesson #185: a timed-out write may have landed. The caller must look before retrying.
+            throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal $Goal -Problem "The write '$Method $Path' timed out; it may have landed." `
+                    -NextSteps @('Check the actual state before any retry (lesson #185)') -RowId 'D5')
+        }
+        switch ($v.Class) {
+            'Transient' {
+                if ($isRead -and $try -lt $maxTries) {
+                    $base = [double]$backoff[[math]::Min($try - 1, $backoff.Count - 1)]
+                    $delay = $base + (Get-Random -Minimum 0.0 -Maximum ($base / 2))
+                    if ($v.Reset -and $v.Reset -gt (Get-ReleaseUtcNow)) { $delay = [math]::Max($delay, ($v.Reset - (Get-ReleaseUtcNow)).TotalSeconds) }
+                    Write-ReleaseLog -Ctx $Ctx -Event 'retry' -Detail ("{0} {1}: {2}; retry {3}/{4} in {5:N1}s" -f $Method, $Path, $v.Reason, $try, ($maxTries - 1), $delay) -Attempt $try -Class 'Transient' -Warn
+                    Start-ReleaseSleep -Seconds $delay
+                    continue
+                }
+                throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal $Goal -Problem "$Method $Path failed after $try attempt(s): $($v.Reason)" `
+                        -NextSteps @('GitHub may be degraded: check https://www.githubstatus.com', 'Re-run with -Resume once it recovers') -RowId 'G4')
+            }
+            'RateLimited' {
+                $maxWait = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'rateLimitMaxWaitSec' -Default 900)
+                $reset = if ($v.Reset) { $v.Reset } else { (Get-ReleaseUtcNow).AddSeconds($maxWait + 1) }
+                $wait = ($reset - (Get-ReleaseUtcNow)).TotalSeconds + 5
+                if (-not $waitedForReset -and $wait -le $maxWait) {
+                    Write-ReleaseLog -Ctx $Ctx -Event 'rate-limit-wait' -Detail ("403 classified RateLimited: {0}; reset {1:HH:mm}Z (in {2}) - waiting" -f $v.Reason, $reset, (Format-ReleaseDuration $wait)) -Class 'RateLimited' -Warn
+                    Update-ReleaseProgress -Ctx $Ctx -Level 2 -Status ("Rate-limited: waiting for the {0} reset at {1:HH:mm}Z" -f $v.Resource, $reset)
+                    Start-ReleaseSleep -Seconds ([math]::Max(0, $wait))
+                    $waitedForReset = $true
+                    continue
+                }
+                throw (New-ReleaseStop -Ctx $Ctx -Class RateLimited -Goal $Goal -Problem "GitHub's $($v.Resource) rate limit is exhausted ($($v.Reason))." `
+                        -NextSteps @(("Re-run after {0:HH:mm}Z with -Resume" -f $reset), 'See deploy/azure/runbooks/rate-limit-exhaustion.md') -RetryAfter $reset -RowId 'G1')
+            }
+            'NotFound' {
+                throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal $Goal -Problem "$Method $Path returned 404." `
+                        -NextSteps @('Check the SHA, run ID or repo slug', 'Check gh auth status (a private resource reads as 404 without access)'))
+            }
+            default {
+                $cls = if ($v.Class -in @('Precondition', 'Unknown')) { $v.Class } else { 'Unknown' }
+                throw (New-ReleaseStop -Ctx $Ctx -Class $cls -Goal $Goal -Problem "$Method $Path failed: $($v.Reason)" `
+                        -NextSteps @('Check gh auth status and its scopes (repo, workflow)', 'Raw evidence is in the run log') -Evidence @(Get-ReleaseRedactedText ($x.StdErr + ' ' + $p.BodyText).Trim())
+                    )
+            }
+        }
+    }
+}
+
+function Invoke-ReleaseGhApiPaged {
+    # Follows the Link header (G5). Returns the concatenated array found under -ItemsProperty.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$ItemsProperty, [int]$MaxPages = 10, [string]$Goal = 'Read GitHub state')
+    $items = [System.Collections.Generic.List[object]]::new()
+    $next = $Path
+    for ($page = 1; $next -and $page -le $MaxPages; $page++) {
+        $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path $next -Goal $Goal
+        if ($r.Body -and $r.Body.PSObject.Properties[$ItemsProperty]) { foreach ($i in @($r.Body.$ItemsProperty)) { $items.Add($i) } }
+        $next = $null
+        if ($r.Headers.ContainsKey('link') -and $r.Headers['link'] -match '<https://api\.github\.com/([^>]+)>;\s*rel="next"') { $next = $Matches[1] }
+    }
+    return $items.ToArray()
+}
+
+function Resolve-ReleaseSha {
+    # Resolves a 7-40 hex SHA (or a ref) to 40 characters through the API, as Invoke-ContainerBuild.ps1 does.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Ref)
+    $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/commits/$Ref" -AllowNotFound -Goal "Resolve '$Ref' to a commit"
+    if ($r.Status -eq 404 -or -not $r.Body -or $r.Body.sha -notmatch '^[0-9a-f]{40}$') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Resolve the target SHA' -Problem "'$Ref' does not resolve to a commit in $($Ctx.Repo)." `
+                -NextSteps @('Check the SHA: git fetch origin; git log origin/main --oneline -5', 'Pass the full 40-character SHA'))
+    }
+    return $r.Body.sha
+}
+
+function Get-ReleaseCompare {
+    # compare/<base>...<head>: status (ahead/identical/behind/diverged), files (capped at 300), commits (L3).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Base, [Parameter(Mandatory)][string]$Head)
+    $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/compare/$Base...$Head" -Goal "Compare $Base...$Head"
+    $files = @()
+    if ($r.Body.PSObject.Properties['files'] -and $r.Body.files) {
+        $files = @(foreach ($f in @($r.Body.files)) { $f.filename; if ($f.PSObject.Properties['previous_filename'] -and $f.previous_filename) { $f.previous_filename } })
+    }
+    $commits = @()
+    if ($r.Body.PSObject.Properties['commits'] -and $r.Body.commits) {
+        $commits = @(foreach ($c in @($r.Body.commits)) { [pscustomobject]@{ Sha = $c.sha; Subject = (($c.commit.message -split "`n")[0]) } })
+    }
+    [pscustomobject]@{
+        Status       = [string]$r.Body.status
+        AheadBy      = [int]$r.Body.ahead_by
+        BehindBy     = [int]$r.Body.behind_by
+        Files        = $files
+        FileCount    = if ($r.Body.PSObject.Properties['files'] -and $r.Body.files) { @($r.Body.files).Count } else { 0 }
+        Commits      = $commits
+        FilesCapped  = (($r.Body.PSObject.Properties['files'] -and $r.Body.files) -and @($r.Body.files).Count -ge 300)
+        # The file list is incomplete when GitHub capped it at 300, or when it is empty although the head is ahead
+        # (a compare too large to list, or a field the API dropped). Safety checks that read the list must then
+        # fail closed instead of reading "no files" as "no infra, env or serialize change".
+        FilesIncomplete = ((($r.Body.PSObject.Properties['files'] -and $r.Body.files) -and @($r.Body.files).Count -ge 300) -or ([int]$r.Body.ahead_by -gt 0 -and $files.Count -eq 0))
+    }
+}
+
+function Test-ReleaseIsAncestor {
+    # Forward-deploy check through the compare API, so a shallow clone can't produce a false "not an ancestor" (L3).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Ancestor, [Parameter(Mandatory)][string]$Descendant)
+    if ($Ancestor -eq $Descendant) { return $true }
+    $c = Get-ReleaseCompare -Ctx $Ctx -Base $Ancestor -Head $Descendant
+    return ($c.Status -in @('ahead', 'identical'))
+}
+
+function Get-ReleaseRun {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId)
+    (Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunId" -Goal "Read run $RunId").Body
+}
+
+function Get-ReleaseRunJobs {
+    # One --json jobs style call per poll (G7): all jobs with their steps.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId)
+    $body = (Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunId/jobs?per_page=100" -Goal "Read the jobs of run $RunId").Body
+    return @($body.jobs)
+}
+
+function Get-ReleaseWorkflowRuns {
+    # Recent runs of one workflow (newest first), optionally filtered by event and creation time.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Workflow, [Alias('Event')][string]$EventFilter, [Nullable[datetime]]$CreatedAfter, [string]$Status, [int]$PerPage = 50, [string]$HeadSha)
+    $q = @("per_page=$PerPage")
+    if ($EventFilter) { $q += "event=$EventFilter" }
+    if ($Status) { $q += "status=$Status" }
+    if ($HeadSha) { $q += "head_sha=$HeadSha" }
+    if ($CreatedAfter) { $q += ('created=%3E%3D{0:yyyy-MM-ddTHH:mm:ssZ}' -f ((ConvertTo-ReleaseUtc $CreatedAfter)).ToUniversalTime()) }
+    $body = (Invoke-ReleaseGhApi -Ctx $Ctx -Path ("repos/$($Ctx.Repo)/actions/workflows/$Workflow/runs?" + ($q -join '&')) -Goal "List $Workflow runs").Body
+    return @($body.workflow_runs)
+}
+
+function Get-ReleaseRunNameSha {
+    # The commit in a run name "...(sha-<hex>)..." via operations/devops/Get-BuiltShaFromRunName.ps1 (t/4129),
+    # dot-sourced so the parser has one copy.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [AllowEmptyString()][string]$RunName)
+    if (-not $script:ReleaseBuiltShaParser) {
+        # Dot-source in a child scope: the script's own param($RunName) would otherwise overwrite ours.
+        $path = Join-Path $Ctx.RepoRoot 'operations' 'devops' 'Get-BuiltShaFromRunName.ps1'
+        $script:ReleaseBuiltShaParser = & { . $path; ${function:Get-BuiltShaFromRunName} }
+    }
+    return (& $script:ReleaseBuiltShaParser -RunName $RunName)
+}
+
+function Test-ReleaseRunNameMatches {
+    # True when the run name carries this SHA (full, or a 7+ prefix of it) and, for container builds, push=true.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [string]$RunName, [Parameter(Mandatory)][string]$Sha, [string]$Workflow)
+    $named = Get-ReleaseRunNameSha -Ctx $Ctx -RunName $RunName
+    if (-not $named -or -not $Sha.StartsWith($named)) { return $false }
+    if ($Workflow -eq 'container.yml' -and $RunName -notmatch '\(push=true\)') { return $false }
+    if ($Workflow -eq 'deploy-azure.yml' -and $RunName -notmatch '^Deploy to Azure \(production,') { return $false }
+    return $true
+}
+
+function Find-ReleaseExistingRun {
+    <#
+    .SYNOPSIS
+        D1: before any dispatch, the runs of this workflow for this SHA (queued, in progress or successful),
+        newest first. Also returns in-flight runs for OTHER SHAs, so the caller can wait for them.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Workflow, [Parameter(Mandatory)][string]$Sha, [int]$LookbackHours = 72)
+    $since = (Get-ReleaseUtcNow).AddHours(-$LookbackHours)
+    $runs = Get-ReleaseWorkflowRuns -Ctx $Ctx -Workflow $Workflow -CreatedAfter $since -PerPage 100
+    $active = @('queued', 'in_progress', 'waiting', 'requested', 'pending')
+    $mine = @($runs | Where-Object { (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $_.display_title -Sha $Sha -Workflow $Workflow) -and ($_.status -in $active -or $_.conclusion -eq 'success') })
+    $others = @($runs | Where-Object { $_.status -in $active -and -not (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $_.display_title -Sha $Sha -Workflow $Workflow) })
+    [pscustomobject]@{
+        Adoptable = @($mine | Sort-Object { $_.status -in $active } -Descending)   # in-flight first, then the newest success
+        OtherInFlight = $others
+    }
+}
+
+function Find-ReleaseDispatchedRun {
+    <#
+    .SYNOPSIS
+        D2: identifies the run a dispatch created, by creation time, event and run name, never by
+        `runs?per_page=1`. Polls up to the policy window (2 minutes), then checks once more.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Workflow, [Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)][datetime]$DispatchedAt, [string]$RunIdHint)
+    if ($RunIdHint) {
+        # gh prints the run URL immediately, but the runs API can 404 it for a second or two (seen live:
+        # eventual consistency). A 404 here is "not readable yet", never a failure: retry briefly, then fall
+        # back to the name search below.
+        for ($i = 0; $i -lt 4; $i++) {
+            $resp = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunIdHint" -AllowNotFound -Goal "Read run $RunIdHint"
+            if ($resp.Status -ne 404) {
+                $hinted = $resp.Body
+                if ($hinted -and (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $hinted.display_title -Sha $Sha -Workflow $Workflow)) { return $hinted }
+                Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "gh printed run $RunIdHint but its name '$($hinted.display_title)' does not carry sha-$Sha; searching by name instead" -Warn
+                break
+            }
+            Start-ReleaseSleep -Seconds 3
+        }
+    }
+    $window = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'dispatchIdentifyWindowSec' -Default 120)
+    $poll = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'dispatchIdentifyPollSec' -Default 10)
+    $start = Get-ReleaseUtcNow
+    $after = $DispatchedAt.AddSeconds(-30)   # clock skew between this machine and GitHub
+    $final = $false
+    while ($true) {
+        $runs = Get-ReleaseWorkflowRuns -Ctx $Ctx -Workflow $Workflow -Event 'workflow_dispatch' -CreatedAfter $after -PerPage 50
+        $hit = @($runs | Where-Object { Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $_.display_title -Sha $Sha -Workflow $Workflow } |
+                Where-Object { -not $Ctx.Login -or -not $_.PSObject.Properties['actor'] -or $_.actor.login -eq $Ctx.Login } |
+                Sort-Object created_at) | Select-Object -First 1
+        if ($hit) { return $hit }
+        if ($final) { return $null }
+        if (((Get-ReleaseUtcNow) - $start).TotalSeconds -ge $window) { $final = $true; Start-ReleaseSleep -Seconds $poll; continue }
+        Start-ReleaseSleep -Seconds $poll
+    }
+}
+
+function Invoke-ReleaseDispatch {
+    <#
+    .SYNOPSIS
+        Dispatches a workflow once (D1-D5) and returns the identified run. Records the dispatch in the
+        state file BEFORE the call, so an interrupted cmdlet re-identifies instead of dispatching again.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$Ctx,
+        [Parameter(Mandatory)][string]$Workflow,
+        [Parameter(Mandatory)][string]$Sha,
+        [Parameter(Mandatory)][string[]]$Inputs,
+        [Parameter(Mandatory)]$StepState
+    )
+    if ($Sha -notmatch '^[0-9a-f]{40}$') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal "Dispatch $Workflow" -Problem "Refusing to dispatch without a full 40-character SHA (got '$Sha')." `
+                -NextSteps @('This is a bug in Deploy-TaxEditorRelease (D3)') -RowId 'D3')
+    }
+    $now = Get-ReleaseUtcNow
+    $StepState['dispatchedAt'] = $now.ToString('o')
+    $StepState['attempts'] = [int]$StepState['attempts'] + 1
+    Save-ReleaseState -Ctx $Ctx
+    # D4: always --ref main. The SHA travels in -f sha=.
+    $ghArgs = @('workflow', 'run', $Workflow, '--repo', $Ctx.Repo, '--ref', 'main')
+    foreach ($i in $Inputs) { $ghArgs += @('-f', $i) }
+    Write-ReleaseLog -Ctx $Ctx -Event 'dispatch' -Detail "dispatching $Workflow for sha-$Sha ($($Inputs -join ', '))"
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments $ghArgs -Mutating -Timeout ([timespan]::FromSeconds(60))
+    $hint = $null
+    if ($x.StdOut -match 'actions/runs/(\d+)') { $hint = $Matches[1] }
+    if ($x.ExitCode -ne 0 -and -not $x.TimedOut) {
+        # A refused dispatch did not land, but read back anyway: exit codes are never trusted alone (§5.4).
+        $found = Find-ReleaseDispatchedRun -Ctx $Ctx -Workflow $Workflow -Sha $Sha -DispatchedAt $now
+        if ($found) { return $found }
+        $cls = if ($x.StdErr -match '(?i)rate limit') { 'RateLimited' } elseif ($x.StdErr -match '(?i)HTTP 5\d\d|timeout|connection') { 'Transient' } else { 'Precondition' }
+        throw (New-ReleaseStop -Ctx $Ctx -Class $cls -Goal "Dispatch $Workflow" -Problem "gh workflow run exited $($x.ExitCode): $(Get-ReleaseRedactedText $x.StdErr.Trim())" `
+                -NextSteps @('Check gh auth status (the token needs the workflow scope)', 'Re-run with -Resume; no run was created')
+        )
+    }
+    if ($x.TimedOut) { Write-ReleaseLog -Ctx $Ctx -Event 'dispatch-timeout' -Detail "the dispatch call timed out; looking for the run before anything else (D5, lesson #185)" -Warn }
+    $run = Find-ReleaseDispatchedRun -Ctx $Ctx -Workflow $Workflow -Sha $Sha -DispatchedAt $now -RunIdHint $hint
+    if (-not $run) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal "Identify the $Workflow run" `
+                -Problem "No run named for sha-$Sha appeared within the identification window after the dispatch$(if ($x.TimedOut) { ' (the dispatch call timed out)' })." `
+                -NextSteps @("Look by hand: gh run list -R $($Ctx.Repo) --workflow $Workflow --limit 5", 'If a run exists, re-run with -Resume: it is adopted, never dispatched again', 'Do not dispatch by hand: a second dispatch is a second deploy (D1)') -RowId 'D2')
+    }
+    return $run
+}
+
+function Resolve-ReleaseLogFailure {
+    <#
+    .SYNOPSIS
+        A log that could not be read is never evidence of anything. It always WARNs. A caller that is about to
+        CLASSIFY from the log passes -Required, and then the run stops as Transient (a read failed, retry), not as
+        a stall, C7, GateRefused or any verdict that an empty log would have produced. Diagnostics-only callers get
+        an empty string.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$What, [int]$Exit, [switch]$Required)
+    Write-ReleaseLog -Ctx $Ctx -Event 'log-unavailable' -Detail "$What could not be read (exit $Exit)$(if ($Required) { '; it is needed to classify, so the run stops as Transient' } else { '; diagnostics will be thinner' })" -Warn
+    if ($Required) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read a workflow log' -Problem "$What could not be read (exit $Exit), so the failure cannot be classified. This is a read failure, not a verdict on the run." `
+                -NextSteps @('Re-run with -Resume: the same run is re-attached and its log is read again', 'If it keeps failing: gh auth status; gh run view <run id> --log-failed') -RowId 'G4')
+    }
+    return ''
+}
+
+function Get-ReleaseJobLog {
+    # The plain-text log of one job (only available once the job completes). Bounded by policy.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$JobId, [switch]$Required)
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('api', "repos/$($Ctx.Repo)/actions/jobs/$JobId/logs") -Idempotent -Timeout ([timespan]::FromSeconds(90))
+    if ($x.ExitCode -ne 0) { return (Resolve-ReleaseLogFailure -Ctx $Ctx -What "job $JobId log" -Exit $x.ExitCode -Required:$Required) }
+    return $x.StdOut
+}
+
+function Get-ReleaseFailedLog {
+    # `gh run view --log-failed`, tail-limited: lines are "job<TAB>step<TAB>text".
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [int]$TailLines = 400, [switch]$Required)
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('run', 'view', $RunId, '--repo', $Ctx.Repo, '--log-failed') -Idempotent -Timeout ([timespan]::FromSeconds(120))
+    if ($x.ExitCode -ne 0) { return (Resolve-ReleaseLogFailure -Ctx $Ctx -What "run $RunId failed-step log" -Exit $x.ExitCode -Required:$Required) }
+    $lines = @($x.StdOut -split "`n")
+    return (($lines | Select-Object -Last $TailLines) -join "`n")
+}
+
+function Get-ReleaseStepLog {
+    # The lines of one step from `gh run view --log --job`, whose lines are "job<TAB>step<TAB>text".
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][string]$JobId, [Parameter(Mandatory)][string]$StepPrefix, [int]$TailLines = 200, [switch]$Required)
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('run', 'view', $RunId, '--repo', $Ctx.Repo, '--log', '--job', $JobId) -Idempotent -Timeout ([timespan]::FromSeconds(120))
+    if ($x.ExitCode -ne 0) { return (Resolve-ReleaseLogFailure -Ctx $Ctx -What "run $RunId job $JobId step '$StepPrefix' log" -Exit $x.ExitCode -Required:$Required) }
+    $sel = @(foreach ($l in ($x.StdOut -split "`n")) { $parts = $l -split "`t", 3; if ($parts.Count -eq 3 -and $parts[1].StartsWith($StepPrefix)) { $parts[2] } })
+    return (($sel | Select-Object -Last $TailLines) -join "`n")
+}
+
+function Stop-ReleaseRun {
+    # S2: cancel, then confirm the run reached `cancelled` (or completed) before anything else.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId)
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('run', 'cancel', $RunId, '--repo', $Ctx.Repo) -Mutating -Timeout ([timespan]::FromSeconds(60))
+    Write-ReleaseLog -Ctx $Ctx -Event 'cancel' -Detail "cancel requested for run $RunId (exit $($x.ExitCode)); confirming" -RunId $RunId -Warn
+    $deadline = (Get-ReleaseUtcNow).AddSeconds([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'cancelConfirmSec' -Default 180))
+    while ((Get-ReleaseUtcNow) -lt $deadline) {
+        $run = Get-ReleaseRun -Ctx $Ctx -RunId $RunId
+        if ($run.status -eq 'completed') { return $run }
+        Start-ReleaseSleep -Seconds 10
+    }
+    throw (New-ReleaseStop -Ctx $Ctx -Class Stalled -Goal "Cancel hung run $RunId" -Problem "Run $RunId did not reach 'cancelled' after the cancel request." `
+            -NextSteps @("Check it: gh run view $RunId -R $($Ctx.Repo)", 'Force-cancel from the Actions UI if it is stuck, then -Resume') -RunId $RunId)
+}
+
+function Invoke-ReleaseRerunFailed {
+    # Re-runs the failed (and cancelled) jobs of a run: same run ID, next attempt. Read back afterwards.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId)
+    $before = Get-ReleaseRun -Ctx $Ctx -RunId $RunId
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('run', 'rerun', $RunId, '--failed', '--repo', $Ctx.Repo) -Mutating -Timeout ([timespan]::FromSeconds(60))
+    Start-ReleaseSleep -Seconds 5
+    $after = Get-ReleaseRun -Ctx $Ctx -RunId $RunId
+    if ([int]$after.run_attempt -le [int]$before.run_attempt -and $after.status -eq 'completed') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal "Re-run the failed jobs of run $RunId" `
+                -Problem "gh run rerun exited $($x.ExitCode) and the run is still on attempt $($after.run_attempt): $(Get-ReleaseRedactedText $x.StdErr.Trim())" `
+                -NextSteps @("Re-run it from the Actions UI, then -Resume") -RunId $RunId)
+    }
+    Write-ReleaseLog -Ctx $Ctx -Event 'rerun' -Detail "run $RunId re-run (attempt $($after.run_attempt))" -RunId $RunId -Warn
+    return $after
+}
+
+function Get-ReleaseOrgRunningCount {
+    # S1 / lesson #388: count in-progress runs across the org's repos before naming a cause.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx)
+    $org = ($Ctx.Repo -split '/')[0]
+    $total = 0; $per = @()
+    $list = (Invoke-ReleaseGhApi -Ctx $Ctx -Path "orgs/$org/repos?per_page=100&sort=pushed" -Goal 'List org repos').Body
+    foreach ($r in @($list)) {
+        $b = (Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($r.full_name)/actions/runs?status=in_progress&per_page=1" -Goal 'Count running jobs').Body
+        $n = [int]$b.total_count
+        $total += $n
+        if ($n -gt 0) { $per += "$($r.name)=$n" }
+    }
+    [pscustomobject]@{ Total = $total; PerRepo = $per }
+}
+
+function Get-ReleasePullRequestState {
+    <#
+    .SYNOPSIS
+        One GraphQL read per PR: state, merge commit and merge-queue entry. GraphQL is budgeted (G2): the
+        caller polls slowly and skips when the GraphQL pool is low, falling back to REST for state.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][int]$Number)
+    $owner, $name = $Ctx.Repo -split '/'
+    $gqlLow = [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'graphqlReserve' -Default 200)
+    if ($Ctx.LastRateLimit -and $Ctx.LastRateLimit.GraphQL -and $Ctx.LastRateLimit.GraphQL.Remaining -lt $gqlLow) {
+        $b = (Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/pulls/$Number" -Goal "Read PR #$Number").Body
+        return [pscustomobject]@{
+            Number = $Number; State = ([string]$b.state).ToUpperInvariant(); Merged = [bool]$b.merged; MergedAt = $b.merged_at
+            MergeCommit = $b.merge_commit_sha; InQueue = $null; QueueState = $null; QueuePosition = $null; EnqueuedAt = $null; AutoMergeArmedAt = $null
+            Source = 'rest (GraphQL pool low)'
+        }
+    }
+    $query = 'query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){state merged mergedAt mergeCommit{oid} isInMergeQueue mergeQueueEntry{state position enqueuedAt} autoMergeRequest{enabledAt}}}}'
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('api', 'graphql', '-f', "query=$query", '-F', "o=$owner", '-F', "n=$name", '-F', "p=$Number") -Idempotent -Timeout ([timespan]::FromSeconds(60))
+    if ($x.ExitCode -ne 0) {
+        $v = Get-ReleaseApiFailureClass -Status 0 -Message $x.StdOut -StdErr $x.StdErr -TimedOut:$x.TimedOut
+        throw (New-ReleaseStop -Ctx $Ctx -Class $(if ($x.StdErr -match '(?i)rate limit') { 'RateLimited' } elseif ($v.Class -eq 'Transient') { 'Transient' } else { 'Unknown' }) `
+                -Goal "Read PR #$Number" -Problem "GraphQL read failed: $(Get-ReleaseRedactedText $x.StdErr.Trim())" -NextSteps @('Check gh auth status and gh api rate_limit (resources.graphql)', 'Re-run with -Resume'))
+    }
+    $pr = ($x.StdOut | ConvertFrom-Json).data.repository.pullRequest
+    [pscustomobject]@{
+        Number = $Number; State = $pr.state; Merged = [bool]$pr.merged; MergedAt = $pr.mergedAt
+        MergeCommit = if ($pr.mergeCommit) { $pr.mergeCommit.oid } else { $null }
+        InQueue = [bool]$pr.isInMergeQueue
+        QueueState = if ($pr.mergeQueueEntry) { $pr.mergeQueueEntry.state } else { $null }
+        QueuePosition = if ($pr.mergeQueueEntry) { $pr.mergeQueueEntry.position } else { $null }
+        EnqueuedAt = if ($pr.mergeQueueEntry) { $pr.mergeQueueEntry.enqueuedAt } else { $null }
+        AutoMergeArmedAt = if ($pr.autoMergeRequest) { $pr.autoMergeRequest.enabledAt } else { $null }
+        Source = 'graphql'
+    }
+}
+
+function Get-ReleaseSoakAlert {
+    <#
+    .SYNOPSIS
+        P9: a failed soak leaves the run green; the signal is a prod-soak-alert issue. The workflow COMMENTS
+        on an open one instead of opening a new one, so both new issues and new comments count.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][datetime]$Since)
+    $iso = '{0:yyyy-MM-ddTHH:mm:ssZ}' -f $Since.ToUniversalTime()
+    $issues = (Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/issues?labels=prod-soak-alert&state=all&since=$iso&per_page=20" -Goal 'Read prod-soak-alert issues').Body
+    foreach ($i in @($issues)) {
+        if (-not $i) { continue }
+        if ((ConvertTo-ReleaseUtc $i.created_at) -ge $Since) { return [pscustomobject]@{ Number = $i.number; Url = $i.html_url; Title = $i.title; Kind = 'new issue' } }
+        $comments = (Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/issues/$($i.number)/comments?since=$iso&per_page=20" -Goal 'Read prod-soak-alert comments').Body
+        $c = @($comments) | Where-Object { $_ -and (ConvertTo-ReleaseUtc $_.created_at) -ge $Since } | Select-Object -First 1
+        if ($c) { return [pscustomobject]@{ Number = $i.number; Url = $c.html_url; Title = $i.title; Kind = 'new comment' } }
+    }
+    return $null
+}
+
+function Get-ReleaseImageDigest {
+    <#
+    .SYNOPSIS
+        Anonymous GHCR manifest check (G6, step 4): an anonymous pull token, then HEAD on the manifest.
+        Never the packages API, which 403s without read:packages (#287, #341). Returns the digest or $null.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Tag)
+    $repoPath = ($Ctx.Facts.ImageRepository -replace '^ghcr\.io/', '')
+    $tok = Invoke-ReleaseHttp -Uri "https://ghcr.io/token?scope=repository:${repoPath}:pull" -TimeoutSec 20
+    $Ctx.ExternalCallCount++
+    if ($tok.StatusCode -ne 200) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read the image tag from GHCR' -Problem "GHCR anonymous token request returned $($tok.StatusCode) $($tok.Error)." `
+                -NextSteps @('Check network access to ghcr.io', 'Re-run with -Resume'))
+    }
+    $token = ($tok.Content | ConvertFrom-Json).token
+    $accept = 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
+    $h = Invoke-ReleaseHttp -Uri "https://ghcr.io/v2/$repoPath/manifests/$Tag" -Method HEAD -Headers @{ Authorization = "Bearer $token"; Accept = $accept } -TimeoutSec 20
+    $Ctx.ExternalCallCount++
+    Write-ReleaseLog -Ctx $Ctx -Event 'registry' -Detail "HEAD ghcr.io/$repoPath`:$Tag -> $($h.StatusCode)" -Quiet
+    if ($h.StatusCode -eq 200) { return $h.Headers['docker-content-digest'] }
+    if ($h.StatusCode -eq 404) { return $null }
+    throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read the image tag from GHCR' -Problem "GHCR manifest HEAD for '$Tag' returned $($h.StatusCode) $($h.Error)." `
+            -NextSteps @('Re-run with -Resume'))
+}

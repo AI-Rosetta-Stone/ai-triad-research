@@ -178,6 +178,7 @@
         'Reset-TaxEditorSession'
         'Get-TaxEditorImage'
         'Deploy-TaxEditorImage'
+        'Deploy-TaxEditorRelease'
         'Set-TaxEditorKnownGood'
         'Set-TaxEditorPinnedTag'
         'Restore-TaxEditorKnownGood'
@@ -310,7 +311,7 @@
     VariablesToExport = @()
 
     # Format files to load
-    FormatsToProcess  = @('Formats/Taxonomy.Format.ps1xml')
+    FormatsToProcess  = @('Formats/Taxonomy.Format.ps1xml', 'Formats/TaxEditorRelease.Format.ps1xml')
 
     # Private data
     PrivateData = @{
