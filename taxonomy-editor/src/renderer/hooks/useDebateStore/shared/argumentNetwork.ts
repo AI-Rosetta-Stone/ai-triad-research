@@ -44,6 +44,7 @@ import { pushWarning, recordDiagnostic } from './diagnostics';
 import { getConfiguredModel } from './modelConfig';
 import { buildFactCheckPrompt } from './prompts';
 import { phaseGuardedSet } from './generation';
+import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRetry'; // t/916: short-429 retry
 
 /** Maximum number of turn embeddings to retain (enough for recycling detection). */
 const TURN_EMBEDDING_WINDOW = 30;
@@ -376,7 +377,7 @@ async function processOneRegenAttempt(
     ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims)
     : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims);
   try {
-    const { text: regenText } = await api.generateText(regenPrompt, model);
+    const { text: regenText } = await debateGenerateText('claim extraction (regenerate)', regenPrompt, model);
     const regenParsed = parseAIJson<{ claims?: typeof parsed.claims }>(regenText);
     if (!regenParsed?.claims || !Array.isArray(regenParsed.claims) || regenParsed.claims.length === 0) {
       return null;
@@ -1003,7 +1004,7 @@ async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (p
         let webQueries: string[] = [];
         let webCitations: GroundingCitation[] = [];
         try {
-          const searchResult = await api.generateTextWithSearch(
+          const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
             `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.\n\nClaim: "${pNode.text}"`,
             fcModel,
           );
@@ -1033,7 +1034,7 @@ async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (p
           get().activeDebate?.audience,
           !!webContext && webContext !== '(Web search unavailable)',
         );
-        const { text: vText } = await api.generateText(verdictPrompt, fcModel);
+        const { text: vText } = await debateGenerateText('fact check (verdict)', verdictPrompt, fcModel);
         let vParsed = parseAIJson<{ verdict?: string; explanation?: string; evidence?: string; confidence?: string; discrepancy?: unknown }>(vText);
         if (!vParsed) {
           vParsed = { verdict: 'unverifiable', evidence: vText.trim() };
@@ -1082,7 +1083,8 @@ function broadcastDiagnosticsState(get: () => any): void {
   }
 }
 
-async function performExtractionCall(
+/** Exported for the t/916 claim-extraction retry test. */
+export async function performExtractionCall(
   prompt: string,
   model: string,
   callId: string,
@@ -1102,7 +1104,7 @@ async function performExtractionCall(
     prompt_chars: prompt.length,
   });
   try {
-    const { text } = await api.generateText(prompt, model);
+    const { text } = await debateGenerateText('claim extraction', prompt, model);
     extractionTrace.response_time_ms = Date.now() - callStartedAt;
     extractionTrace.response_chars = text.length;
     extractionTrace.response_truncated = looksTruncated(text);

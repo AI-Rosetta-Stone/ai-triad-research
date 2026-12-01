@@ -27,6 +27,7 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
+import { debateGenerateText } from '../../hooks/useDebateStore/shared/rateLimitRetry'; // t/916: short-429 retry
 
 // t/4773: matches ModelPicker's own "Default 0.8." hint, so the slider's stated default is true.
 const DEFAULT_DEBATE_TEMPERATURE = 0.8;
@@ -46,6 +47,8 @@ const STYLE_PRESETS: { id: DialecticalStyle; label: string; desc: string }[] = [
 
 interface NewDebateDialogProps {
   onClose: () => void; onAtCap?: () => void; initialTopic?: string; initialPovers?: readonly SpeakerId[]; // t/4563 starter-chip prefill (mirrors NewChatDialog); omitted ⇒ unprefilled
+  /** t/831: the source debate's audience ('Debate this question'); omitted ⇒ the last-used audience. */
+  initialAudience?: DebateAudience;
 }
 
 
@@ -247,7 +250,7 @@ function PresetCards({ basePreset, isCustom, onSelect }: {
 }
 
 async function generateDebateTitle(topic: string): Promise<string> {
-  const { text } = await api.generateText(generateDebateTitlePrompt(topic));
+  const { text } = await debateGenerateText('debate title', generateDebateTitlePrompt(topic));
   return text.trim().slice(0, 120);
 }
 
@@ -942,7 +945,7 @@ function DebateStartHint({ activeModelExcluded }: DebateStartHintProps) {
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
 
-export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers }: NewDebateDialogProps) {
+export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers, initialAudience }: NewDebateDialogProps) {
   const { createDebate, loadDebate } = useDebateStore(
     useShallow(s => ({ createDebate: s.createDebate, loadDebate: s.loadDebate }))
   );
@@ -965,7 +968,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers 
 
   // Audience — persisted to localStorage
   const [audience, setAudience] = useState<DebateAudience>(() =>
-    (localStorage.getItem(LS_LAST_AUDIENCE) as DebateAudience | null) ?? 'policymakers'
+    initialAudience ?? (localStorage.getItem(LS_LAST_AUDIENCE) as DebateAudience | null) ?? 'policymakers'
   );
 
   // Preset system

@@ -302,26 +302,26 @@
 }
 
 .validation-verdict-btn.verdict-correct.active {
-  background: var(--success, #22c55e);
-  border-color: var(--success, #22c55e);
+  background: #15803d; /* t/198#7: white on it >= 4.8:1 */
+  border-color: #15803d;
   color: #fff;
 }
 
 .validation-verdict-btn.verdict-incorrect.active {
-  background: var(--danger, #ef4444);
-  border-color: var(--danger, #ef4444);
+  background: var(--danger-fill); /* t/198#7: white on it >= 4.8:1 */
+  border-color: var(--danger-fill);
   color: #fff;
 }
 
 .validation-verdict-btn.verdict-uncertain.active {
-  background: var(--warning, #eab308);
-  border-color: var(--warning, #eab308);
+  background: #a16207; /* t/198#7: white on it >= 4.8:1 */
+  border-color: #a16207;
   color: #fff;
 }
 
 .validation-verdict-btn.verdict-novel.active {
-  background: #a855f7;
-  border-color: #a855f7;
+  background: #7c3aed; /* t/198#7: white on it >= 4.8:1 */
+  border-color: #7c3aed;
   color: #fff;
 }
 

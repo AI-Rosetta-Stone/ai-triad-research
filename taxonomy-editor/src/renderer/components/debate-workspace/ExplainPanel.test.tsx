@@ -67,6 +67,23 @@ describe('ExplainPanel', () => {
     expect(model).toBe('test-model');
   });
 
+  it('retries a short 429 from our server once and shows the answer (t/916)', async () => {
+    generateText
+      .mockRejectedValueOnce(Object.assign(new Error('rate limited'), { httpStatus: 429, retryAfterS: 0 }))
+      .mockResolvedValueOnce({ text: 'second try', servedModel: 'm' });
+    render(<ExplainPanel prompt="explain this" scopeLabel="this exchange" onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('markdown').textContent).toBe('second try'));
+    expect(generateText).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ type: 'ai.retry', level: 'warn', data: expect.objectContaining({ purpose: 'explain' }) }));
+  });
+
+  it('does not retry a 429 with a long wait; it shows the error (t/916)', async () => {
+    generateText.mockRejectedValueOnce(Object.assign(new Error('rate limited'), { httpStatus: 429, retryAfterS: 60 }));
+    render(<ExplainPanel prompt="explain this" scopeLabel="this exchange" onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
+    expect(generateText).toHaveBeenCalledTimes(1);
+  });
+
   it('on error, shows the ActionableError shape with a Retry button and WARN-logs it', async () => {
     generateText.mockRejectedValue({ goal: 'Explain the statement', problem: 'The model refused', nextSteps: ['Try again', 'Check your API key'] });
     render(<ExplainPanel prompt="explain this" scopeLabel="this exchange" onClose={vi.fn()} />);
