@@ -14,7 +14,7 @@ import type http from 'http';
 import { limiterKeyIp } from '../httpKit.js';
 import { getCurrentUser, isAnonymousUser, isHostedAnonymousRequest } from '../security/userContext.js';
 import * as rateLimiter from '../security/rateLimiter.js';
-import { bookDailyTokens } from './dailyTokenGate.js';
+import { bookDailyTokens, checkDailyAllowanceDurable, refuseDailyReserve } from './dailyTokenGate.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import { getStoredUserKeysBeforeFreePool, type AIBackend } from '../config.js';
@@ -69,6 +69,12 @@ export async function resolveOpEdFunding(
     // t/467 (Rosetta Stone p/74#26): a stable code for the client to map on; the sentence moves to `message`.
     res.end(JSON.stringify({ error: 'free_pool_empty', message: 'Free tier is not available' }));
     return { ok: false };
+  }
+  // t/803: signed-in pool runs are admitted against the DURABLE daily count, not only the in-process one (anonymous
+  // runs are bounded by their spend ledger and per-run cap instead).
+  if (!isAnonymousUser()) {
+    const allowance = await checkDailyAllowanceDurable(input.limitKey, input.tier.limits.tokensPerDay, true);
+    if (!allowance.ok) { refuseDailyReserve(res, allowance); return { ok: false }; }
   }
   const requesterId = requesterIdFor(req);
   const estimate = opedAdmissionEstimate({

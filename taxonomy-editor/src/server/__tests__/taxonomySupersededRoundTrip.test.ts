@@ -65,7 +65,7 @@ const LIVE = { id: 'acc-beliefs-001', label: 'Live node', description: 'The surv
 const HELD = {
   id: 'acc-beliefs-002', label: 'Retired twin', description: 'Merged into 001.',
   superseded_by: 'acc-beliefs-001',
-  _edit_meta: { last_edited_by: 'curator', last_edited_at: '2026-10-01T00:00:00.000Z', created_by: 'curator', created_at: '2026-09-01T00:00:00.000Z' },
+  _edit_meta: { last_edited_by: '_local', last_edited_at: '2026-10-01T00:00:00.000Z', created_by: '_local', created_at: '2026-09-01T00:00:00.000Z' },
 };
 // The canonical POV-file format (t/4353): JSON.stringify(o, null, 2) + "\n".
 const SEED = JSON.stringify({ nodes: [LIVE, HELD] }, null, 2) + '\n';

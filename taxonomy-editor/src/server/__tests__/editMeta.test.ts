@@ -96,9 +96,9 @@ describe('editMeta', () => {
     it('stamps new nodes with created_by and last_edited_by', () => {
       const result = stampNodeAuthorship([], [makeNode('a-1', 'Alpha')]);
       expect(result[0]._edit_meta).toEqual({
-        last_edited_by: 'test-user@example.com',
+        last_edited_by: 'web-editor',
         last_edited_at: '2026-06-16T12:00:00.000Z',
-        created_by: 'test-user@example.com',
+        created_by: 'web-editor',
         created_at: '2026-06-16T12:00:00.000Z',
       });
     });
@@ -115,9 +115,9 @@ describe('editMeta', () => {
       }];
       const now = [makeNode('a-1', 'Alpha Updated')];
       const result = stampNodeAuthorship(old, now);
-      expect(result[0]._edit_meta!.created_by).toBe('creator@test.com');
+      expect(result[0]._edit_meta!.created_by).toBe('web-editor');
       expect(result[0]._edit_meta!.created_at).toBe('2025-12-01T00:00:00Z');
-      expect(result[0]._edit_meta!.last_edited_by).toBe('test-user@example.com');
+      expect(result[0]._edit_meta!.last_edited_by).toBe('web-editor');
     });
 
     it('does not touch unchanged nodes', () => {
@@ -129,15 +129,53 @@ describe('editMeta', () => {
 
     it('accepts an explicit userId override', () => {
       const result = stampNodeAuthorship([], [makeNode('a-1', 'A')], 'custom-user');
-      expect(result[0]._edit_meta!.last_edited_by).toBe('custom-user');
-      expect(result[0]._edit_meta!.created_by).toBe('custom-user');
+      expect(result[0]._edit_meta!.last_edited_by).toBe('web-editor');
+      expect(result[0]._edit_meta!.created_by).toBe('web-editor');
+    });
+
+    it('t/910: an email-shaped principal leaves no @ and no name fragment in _edit_meta or _edit_history', () => {
+      const old = [{
+        ...makeNode('b-1', 'Beta'),
+        _edit_meta: { last_edited_by: 'someone@example.com', last_edited_at: '2026-01-01T00:00:00Z', created_by: 'someone@example.com', created_at: '2025-12-01T00:00:00Z' },
+        _edit_history: [{ user: 'someone@example.com', timestamp: '2026-01-01T00:00:00Z', fields_changed: ['label'] }],
+      }];
+      const next = [makeNode('a-1', 'Alpha'), makeNode('b-1', 'Beta changed')];
+      const result = stampNodeAuthorship(old, next, 'someone@example.com');
+      const text = JSON.stringify(result.map(n => ({ m: n._edit_meta, h: n._edit_history })));
+      expect(text).not.toContain('@');
+      expect(text).not.toContain('someone');
+      expect(text).not.toContain('example');
+      expect(result[0]._edit_meta).toMatchObject({ last_edited_by: 'web-editor', created_by: 'web-editor' });
+    });
+
+    it('t/910: the desktop principal stays _local', () => {
+      const result = stampNodeAuthorship([], [makeNode('a-1', 'A')], '_local');
+      expect(result[0]._edit_meta).toMatchObject({ last_edited_by: '_local', created_by: '_local' });
+      expect(result[0]._edit_history![0].user).toBe('_local');
+    });
+
+    it('t/910: an unchanged node whose stamps carry an email (client round-trip or old data) is rewritten', () => {
+      const stamped = {
+        ...makeNode('a-1', 'Alpha'),
+        _edit_meta: { last_edited_by: 'leak@example.com', last_edited_at: 't', created_by: 'leak@example.com', created_at: 't' },
+        _edit_history: [{ user: 'leak@example.com', timestamp: 't', fields_changed: ['*'] }],
+      };
+      const result = stampNodeAuthorship([makeNode('a-1', 'Alpha')], [stamped]);
+      expect(JSON.stringify(result[0])).not.toContain('leak');
+      expect(result[0]._edit_meta).toMatchObject({ last_edited_by: 'web-editor', created_by: 'web-editor' });
+    });
+
+    it('t/910: known labels (_local, web-editor, admin) are kept as they are', () => {
+      const stamped = { ...makeNode('a-1', 'A'), _edit_meta: { last_edited_by: 'admin', last_edited_at: 't', created_by: '_local', created_at: 't' } };
+      const result = stampNodeAuthorship([makeNode('a-1', 'A')], [stamped]);
+      expect(result[0]._edit_meta).toMatchObject({ last_edited_by: 'admin', created_by: '_local' });
     });
 
     it('appends edit history for new nodes with wildcard fields', () => {
       const result = stampNodeAuthorship([], [makeNode('a-1', 'Alpha')]);
       expect(result[0]._edit_history).toHaveLength(1);
       expect(result[0]._edit_history![0]).toEqual({
-        user: 'test-user@example.com',
+        user: 'web-editor',
         timestamp: '2026-06-16T12:00:00.000Z',
         fields_changed: ['*'],
       });
@@ -160,8 +198,8 @@ describe('editMeta', () => {
       const now = [makeNode('a-1', 'Alpha Updated')];
       const result = stampNodeAuthorship(old, now);
       expect(result[0]._edit_history).toHaveLength(2);
-      expect(result[0]._edit_history![0].user).toBe('prev@test.com');
-      expect(result[0]._edit_history![1].user).toBe('test-user@example.com');
+      expect(result[0]._edit_history![0].user).toBe('web-editor');
+      expect(result[0]._edit_history![1].user).toBe('web-editor');
     });
 
     it('caps edit history at 50 entries', () => {
@@ -174,15 +212,15 @@ describe('editMeta', () => {
       const now = [makeNode('a-1', 'Alpha Updated')];
       const result = stampNodeAuthorship(old, now);
       expect(result[0]._edit_history).toHaveLength(50);
-      expect(result[0]._edit_history![0].user).toBe('user-1@test.com');
-      expect(result[0]._edit_history![49].user).toBe('test-user@example.com');
+      expect(result[0]._edit_history![0].user).toBe('web-editor');
+      expect(result[0]._edit_history![49].user).toBe('web-editor');
     });
 
     // t/828 / p/78#5: unchanged nodes whose incoming payload dropped the stamps
     // must keep the metadata already on disk (else a re-save strips prior history).
     it('preserves disk _edit_meta/_edit_history for an unchanged node missing them in the payload', () => {
-      const meta = { last_edited_by: 'prev@test.com', last_edited_at: '2026-01-01T00:00:00Z' };
-      const history = [{ user: 'prev@test.com', timestamp: '2026-01-01T00:00:00Z', fields_changed: ['label'] }];
+      const meta = { last_edited_by: '_local', last_edited_at: '2026-01-01T00:00:00Z' };
+      const history = [{ user: '_local', timestamp: '2026-01-01T00:00:00Z', fields_changed: ['label'] }];
       const old = [{ ...makeNode('a-1', 'Alpha'), _edit_meta: meta, _edit_history: history }];
       const now = [makeNode('a-1', 'Alpha')]; // same content, no stamps round-tripped
       const result = stampNodeAuthorship(old, now);
@@ -191,8 +229,8 @@ describe('editMeta', () => {
     });
 
     it('keeps payload stamps for an unchanged node that did round-trip them', () => {
-      const meta = { last_edited_by: 'prev@test.com', last_edited_at: '2026-01-01T00:00:00Z' };
-      const history = [{ user: 'prev@test.com', timestamp: '2026-01-01T00:00:00Z', fields_changed: ['label'] }];
+      const meta = { last_edited_by: '_local', last_edited_at: '2026-01-01T00:00:00Z' };
+      const history = [{ user: '_local', timestamp: '2026-01-01T00:00:00Z', fields_changed: ['label'] }];
       const old = [{ ...makeNode('a-1', 'Alpha'), _edit_meta: meta, _edit_history: history }];
       const now = [{ ...makeNode('a-1', 'Alpha'), _edit_meta: meta, _edit_history: history }];
       const result = stampNodeAuthorship(old, now);
@@ -212,7 +250,7 @@ describe('editMeta', () => {
       expect(afterSave2[0]._edit_history).toHaveLength(1);
       const afterSave3 = stampNodeAuthorship(afterSave2, [makeNode('a-1', 'Alpha Updated')]);
       expect(afterSave3[0]._edit_history).toHaveLength(1);
-      expect(afterSave3[0]._edit_meta!.last_edited_by).toBe('test-user@example.com');
+      expect(afterSave3[0]._edit_meta!.last_edited_by).toBe('web-editor');
     });
   });
 

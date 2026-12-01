@@ -197,3 +197,17 @@ export function _resetPaidCapWarnForTest(): void { paidCapUnsetWarned = false; p
 export function estimateUsage(promptBytes: number, outputText: string | undefined): { inputTokens: number; outputTokens: number } {
   return { inputTokens: Math.ceil(promptBytes / 4), outputTokens: Math.ceil(Buffer.byteLength(outputText ?? '', 'utf8') / 4) };
 }
+
+/** t/803 (TL p/16#539): the DURABLE admission check for an op-ed run. Op-ed runs book each finished call durably
+ *  (bookDailyTokens) but were admitted against the in-process count only, which a cold start or another replica
+ *  doesn't see. This reserves one token against the durable daily document and releases it at once, so it refuses
+ *  exactly when today's durable count is already at or over the allowance (and fails closed when the store is down
+ *  on a pool-funded run). It holds nothing for the run: a run-level hold would lapse mid-run (HOLD_TTL_MS is 2 min)
+ *  and a full run estimate (up to about 3.2M tokens) can exceed the whole allowance.
+ *  Residual, by design: a run admitted just under the allowance can finish over it by at most that run's real
+ *  usage (measured about 12k tokens a voice, t/721#2). */
+export async function checkDailyAllowanceDurable(limitKey: string, limit: number, poolFunded: boolean): Promise<ReserveResult> {
+  const r = await getDailyTokenBudget().reserve(limitKey, limit, { promptBytes: 0, outputCapTokens: 1, poolFunded });
+  if (r.ok) await settleDailyTokens(r.hold, { inputTokens: 0, outputTokens: 0 });
+  return r;
+}
