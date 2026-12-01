@@ -471,7 +471,7 @@ function withRepinChecks(repo, prs) {
  * `enqueueOpts` is passed to enqueuePR (the T1 sweep pins `expectedHeadOid`). `deps` replaces the
  * live read, the enqueue call and `gh` in tests.
  */
-export async function enqueueOne(repo, pr, { enqueueOpts, deps = {} } = {}) {
+export async function enqueueOne(repo, pr, { enqueueOpts, deps = {}, humanReasons = [] } = {}) {
   const { readLive = readLivePR, enqueue = enqueuePR, ghFn = gh } = deps;
   // t/656 (SO p/136#75): an incident PR's vehicle check reads its ticket from the local Interweave
   // daemon, which an Actions runner doesn't have, so the sweep would fail it as vehicle_read_failed on
@@ -510,6 +510,13 @@ export async function enqueueOne(repo, pr, { enqueueOpts, deps = {} } = {}) {
     if (c.kind === 'policy' && BUDGET_SKIP_REASONS.includes(c.reason)) {
       console.log(`skip #${pr.number}: not on a landing vehicle (${c.reason}); land it on an area train (t/656)`);
       return 'skipped';
+    }
+    // t/907: a refusal only a person can clear (the caller lists the reasons, e.g. gate_files_no_override,
+    // which needs a TL/Security --gate-change-review) is a per-PR skip, not a failed sweep. Opt-in:
+    // a caller that passes no humanReasons keeps the old behaviour.
+    if (c.kind === 'policy' && humanReasons.includes(c.reason)) {
+      console.log(`::notice::#${pr.number}: needs a person (${c.reason}); not a sweep failure: ${String(err.message ?? err).split('\n')[0]}`);
+      return `needs_human:${c.reason}`;
     }
     console.error(`::error::#${pr.number}: ${err.message ?? err}`);
     return 'failed';

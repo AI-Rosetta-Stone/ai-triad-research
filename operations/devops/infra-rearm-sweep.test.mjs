@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { RATE_LIMITED_RE, PLATFORM_RE, classifyEjection, rearmCount, lastEjection, ejectionsSince, ejectingRun, ejectingRuns, evaluateEjection, isRateLimitError, settledBy, failingStepContext, MAX_PER_HEAD } from './infra-rearm-sweep.mjs';
+import { RATE_LIMITED_RE, PLATFORM_RE, classifyEjection, rearmCount, lastEjection, ejectionsSince, ejectingRun, ejectingRuns, evaluateEjection, isRateLimitError, settledBy, failingStepContext, MAX_PER_HEAD, addedBefore, noChecksReported, noChecksAction } from './infra-rearm-sweep.mjs';
 
 const job = (name, conclusion, failedStep, annotations = [], log = null) => ({
   name, conclusion, log,
@@ -274,4 +274,79 @@ test('t/882: RATE_LIMITED_RE is the one definition PLATFORM_RE is built from, an
   const sweep = fs.readFileSync(new URL('./rate-limited-rerun-sweep.mjs', import.meta.url), 'utf8');
   assert.match(sweep, /import \{ RATE_LIMITED_RE \} from '\.\/infra-rearm-sweep\.mjs';/);
   assert.doesNotMatch(sweep, /rate limit \(already/i, 'the sweep does not carry its own copy of the pattern');
+});
+
+// ── t/905: an ejection with NO merge_group run for the entry (checks never reported) is infra, re-armed once per head ──
+// Real shape of #5619 (read 2026-11-30 ~23:58Z): added 22:12:50Z, removed 23:13:49Z checks_timed_out, re-added 23:26:57Z, merged 23:39:00Z.
+// merge_group runs 22:14:53Z..23:27:13Z: other PRs' entries only until 23:27:11Z, when pr-5619-d9b4687a... (the second entry) got its first run.
+const H5619 = '222336cdee2eb30adfc6bfaa8f5f8245c3c85922';
+const PR5619 = { number: 5619, headRefOid: H5619, timelineItems: { nodes: [
+  { __typename: 'AddedToMergeQueueEvent', createdAt: '2026-11-30T22:12:50Z' },
+  { __typename: 'RemovedFromMergeQueueEvent', createdAt: '2026-11-30T23:13:49Z', reason: 'CHECKS_TIMED_OUT' },
+  { __typename: 'AddedToMergeQueueEvent', createdAt: '2026-11-30T23:26:57Z' },
+  { __typename: 'RemovedFromMergeQueueEvent', createdAt: '2026-11-30T23:39:00Z', reason: 'MERGED' },
+] } };
+const AT5619 = Date.parse('2026-11-30T23:13:49Z');
+const RUNS5619 = [
+  mg(1, 'ci', 'success', 5690, '2026-11-30T22:14:53Z', '7481603c54550468a9d80e077fbc2282d39bb2ac'),
+  mg(2, 'codeql', 'failure', 5669, '2026-11-30T22:38:23Z', '1215d0ad6267d66c63cbd7a2f964af31791f1b85'),
+  mg(3, 'ci', 'success', 5690, '2026-11-30T23:13:54Z', '593e7df87d104954b4a57ca67a300b6016f6065b'),
+  mg(4, 'ci', 'success', 5619, '2026-11-30T23:27:11Z', 'd9b4687ac936593b486061f3a6673169fd37d851'),
+];
+
+test('t/905 reproduction of #5619: the t/867 classification alone says "not infra: no failed job"; the run list shows no run for the entry', () => {
+  const headRuns = ejectingRuns(RUNS5619, 5619, AT5619);
+  assert.deepEqual(headRuns, [], 'the only pr-5619 run is the second entry, after the removal');
+  const ev = evaluateEjection({ ciRuns: RUNS5619.filter((r) => /\/ci\.yml@/.test(r.path)), headRuns, io: ioOf({}) });
+  assert.equal(ev.kind, 'notinfra');
+  assert.match(ev.verdict.reason, /no failed job in the merge_group run/, 'the 23:14:14Z comment on #5619');
+  assert.equal(addedBefore(PR5619, AT5619), Date.parse('2026-11-30T22:12:50Z'), 'the add of THIS entry, not the later re-add');
+  assert.equal(noChecksReported({ runs: RUNS5619, n: 5619, addedAt: addedBefore(PR5619, AT5619), at: AT5619, runsComplete: true, listedFrom: Date.parse('2026-11-30T16:00:00Z') }), true);
+});
+
+test('t/905 no-checks: re-armed once per head, the second such ejection escalates (comment, no re-arm), then settles; another head starts over', () => {
+  const rearmed = { body: `<!-- infra-rearm head=${H5619} n=1 -->\n<!-- infra-rearm-nochecks head=${H5619} -->\n**Re-armed ...**` };
+  const capped = { body: `<!-- infra-rearm-nochecks-cap head=${H5619} -->\n**Not re-armed again (t/905)**` };
+  assert.equal(noChecksAction([], H5619), 'rearm');
+  assert.equal(noChecksAction([rearmed], H5619), 'escalate');
+  assert.equal(noChecksAction([rearmed, capped], H5619), 'skip');
+  assert.equal(noChecksAction([rearmed, capped], 'b'.repeat(40)), 'rearm', 'a new head is a new episode');
+  assert.equal(rearmCount([rearmed], H5619), 1, 'the no-checks re-arm counts toward the t/387 per-head cap too');
+  // an ordinary infra re-arm (no nochecks marker) does not use up the no-checks re-arm
+  assert.equal(noChecksAction([{ body: `<!-- infra-rearm head=${H5619} n=1 -->` }], H5619), 'rearm');
+});
+
+test('t/905 no-checks is claimed only when CERTAIN: a run for the entry, a cut-off or late-starting run list, or an unknown add -> false', () => {
+  const base = { runs: RUNS5619, n: 5619, addedAt: Date.parse('2026-11-30T22:12:50Z'), at: AT5619, runsComplete: true, listedFrom: Date.parse('2026-11-30T16:00:00Z') };
+  assert.equal(noChecksReported(base), true);
+  assert.equal(noChecksReported({ ...base, runsComplete: false }), false, 'the 5-page cap cut the list: a missing run proves nothing');
+  assert.equal(noChecksReported({ ...base, addedAt: null }), false, 'no AddedToMergeQueueEvent in the timeline');
+  assert.equal(noChecksReported({ ...base, listedFrom: Date.parse('2026-11-30T23:00:00Z') }), false, 'the run list starts after the add');
+  assert.equal(noChecksReported({ ...base, runs: null }), false);
+  const withRun = [...RUNS5619, mg(9, 'codeql', 'cancelled', 5619, '2026-11-30T22:20:00Z', 'e'.repeat(40))];
+  assert.equal(noChecksReported({ ...base, runs: withRun }), false, 'any run (any workflow, any status) for the entry -> the t/867 classification decides');
+});
+
+test('t/905: a real red required job is still NOT infra (the no-checks rule does not apply when the entry has a run)', () => {
+  const runs = [mg(11, 'ci', 'failure', 5656, '2026-11-27T19:55:00Z')];
+  const jobs = { 11: [{ id: 111, name: 'test', conclusion: 'failure', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Run tests', conclusion: 'failure' }], ann: ['1 test failed'] }] };
+  assert.equal(noChecksReported({ runs, n: 5656, addedAt: Date.parse('2026-11-27T19:00:00Z'), at: AT, runsComplete: true }), false);
+  const v = evalOn(runs, jobs);
+  assert.equal(v.kind, 'notinfra');
+  assert.match(v.verdict.reason, /a real failure/);
+});
+
+test('t/905 wiring: the timeline query reads the add events; the run list records whether it was complete; the no-checks branch runs before the t/867 classification and after the rate-limit early return', () => {
+  const src = fs.readFileSync(new URL('./infra-rearm-sweep.mjs', import.meta.url), 'utf8');
+  assert.match(src, /\.\.\. on AddedToMergeQueueEvent\{createdAt\}/);
+  assert.match(src, /if \(b\.workflow_runs\.length < 100\) \{ runsComplete = true; break; \}/);
+  const main = src.slice(src.indexOf('async function main()'));
+  const rl = main.indexOf('could not read the merge_group runs: rate-limited');
+  const nc = main.indexOf('noChecksReported({ runs, n, addedAt: addedBefore(pr, ej.at)');
+  const ev = main.indexOf('const ev = evaluateEjection(');
+  assert.ok(rl > 0 && nc > rl && ev > nc, `order: rate-limit return ${rl} < no-checks ${nc} < classification ${ev}`);
+  const branch = main.slice(nc, ev);
+  assert.match(branch, /infra-rearm-nochecks-cap head=/);
+  assert.ok(branch.includes('<!-- infra-rearm head=${head} n=${prior + 1} -->'), 'the no-checks re-arm carries the t/387 counting marker');
+  assert.ok(branch.includes('<!-- infra-rearm-nochecks head=${head} -->'), 'and the once-per-head no-checks marker');
 });

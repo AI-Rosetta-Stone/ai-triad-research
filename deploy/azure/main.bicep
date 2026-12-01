@@ -801,8 +801,9 @@ var anonDebateCounterLifecycleRules = concat(
 // blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
 // versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
 // Appended AFTER the existing rules so their array positions don't move (the what-if shows only these rules).
-// Not covered on purpose (not in the approved proposal): other user-content top-level prefixes (oped-runs/, oped-sets/,
-// inquiry-results/, oped-shares.json, anon-oped-spend/); anon-oped/ and anon-debate-counter/ have their own rules.
+// Not covered (not in the approved proposal): user-content/support-cases/, user-content/preferences/ and
+// user-content/anon-oped-spend/. oped-runs, oped-sets, inquiry-results and the oped-shares.json registry live under
+// users/{sid}/, so the 30-day users/ rule covers them. anon-oped/ and anon-debate-counter/ have their own rules.
 func versionRetentionRules(env string, days int, prefixes string[]) object[] => [
   {
     name: 'expire-versions-${days}d-${env}'

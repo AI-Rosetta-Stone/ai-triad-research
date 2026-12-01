@@ -93,6 +93,12 @@ concurrency:
 jobs:
   sweep:
     runs-on: ubuntu-latest
+    # t/908 (t/853): secrets resolve from the main-only 'ops-apps' environment. deployment: false because this
+    # job runs every 10 min plus on every CI completion; it uses the environment's secrets without a deployment
+    # record (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, jobs.<job_id>.environment).
+    environment:
+      name: ops-apps
+      deployment: false
     timeout-minutes: 25   # up to 16 min of idle-window waiting in the T0 step, plus the sweeps
     steps:
       # t/563 (spend attribution): CANONICAL COPY of this step lives in
