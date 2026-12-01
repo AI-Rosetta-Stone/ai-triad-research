@@ -4,7 +4,7 @@
 // t/88: Debate's bulk-delete dialog handles failures like BulkDeleteInquiryDialog — stays open, keeps the
 // failed rows selected, and a lone failure shows its own reason instead of the generic aggregate.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const mockRecord = vi.hoisted(() => vi.fn());
@@ -78,5 +78,24 @@ describe('BulkDeleteDialog — partial failure (t/88)', () => {
     expect(p.deleteDebate).toHaveBeenCalledTimes(3);
     expect(p.setSelectedIds).toHaveBeenCalledWith(new Set(['d2']));
     expect(p.setShowBulkDeleteConfirm).not.toHaveBeenCalled();
+  });
+});
+
+// t/920 part 2 (Quality): the VITE_TARGET wiring picks the wording, so swapping it or hard-coding false fails here.
+describe('BulkDeleteDialog — retention wording follows the build target (t/920)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('web build: removed now, backup up to 60 days, never "permanently"', () => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    renderDialog(['d1'], async () => {});
+    expect(screen.getByText(/Session files will be removed now\. A backup copy is kept for up to 60 days/)).toBeTruthy();
+    expect(screen.queryByText(/permanently/i)).toBeNull();
+  });
+
+  it('desktop build: permanently deleted, no backup claim', () => {
+    vi.stubEnv('VITE_TARGET', 'electron');
+    renderDialog(['d1'], async () => {});
+    expect(screen.getByText(/Session files will be permanently deleted\./)).toBeTruthy();
+    expect(screen.queryByText(/60 days|backup/i)).toBeNull();
   });
 });

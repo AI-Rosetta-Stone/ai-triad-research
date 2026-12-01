@@ -13,6 +13,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { useDebateStore } from '../../hooks/useDebateStore';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
 import { useDialog } from '../shared/useDialog'; // t/4901
+import { bulkDeleteNote } from './debateBulkDeleteCopy'; // t/920
 import '../shared/BulkDeleteDialog.css'; // t/114: shared with BulkDeleteInquiryDialog
 
 type SessionSummary = ReturnType<typeof useDebateStore.getState>['sessions'][number];
@@ -95,7 +96,7 @@ export function BulkDeleteDialog({
           ))}
         </div>
         <div className="bulk-delete-note">
-          Session files will be permanently deleted. Harvested items (conflicts, steelman refinements, debate refs) are preserved.
+          {bulkDeleteNote(import.meta.env.VITE_TARGET === 'web')}
         </div>
         {partialError ? (
           <div className="bulk-delete-error" role="alert">

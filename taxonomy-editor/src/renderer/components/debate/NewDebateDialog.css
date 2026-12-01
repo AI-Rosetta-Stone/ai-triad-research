@@ -582,6 +582,11 @@
   cursor: not-allowed;
 }
 
+/* t/961 (Design p/25#355): the sign-in notice in the footer clears the button row (8px, the --sp-2 token). */
+.ndd-dialog-footer .source-signin-prompt {
+  margin-bottom: var(--sp-2);
+}
+
 /* Error row above footer actions */
 .ndd-start-error {
   align-items: center;

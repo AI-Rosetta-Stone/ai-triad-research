@@ -61,6 +61,7 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 const { NewDebateDialog } = await import('./NewDebateDialog');
+const { useFeatureFlagStore } = await import('../../hooks/useFeatureFlags');
 
 const card = (name: RegExp) => screen.getByRole('radio', { name });
 const PRESET_LINE = 'Without signing in, you can run Quick take debates.';
@@ -71,6 +72,7 @@ beforeEach(() => {
   h.anonymous = false;
   h.createDebate.mockResolvedValue('deb-1');
   localStorage.clear();
+  useFeatureFlagStore.setState({ flags: {}, loaded: false });
 });
 
 describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', () => {
@@ -253,5 +255,93 @@ describe('NewDebateDialog — a refused start shows the line, never the server t
     render(<NewDebateDialog onClose={() => {}} />);
     await start();
     await waitFor(() => expect(screen.getByText(/disk full/)).toBeTruthy());
+  });
+});
+
+describe('NewDebateDialog — anonymous debates switched OFF (t/961)', () => {
+  const LINE = 'Anonymous debates are off right now. Sign in to run debates.';
+  const typeTopic = () => fireEvent.change(screen.getByRole('textbox', { name: /topic/i }), { target: { value: 'Should labs publish evaluations?' } });
+
+  it('shows the line with the sign-in links, disables Start, and makes no create call (no empty shell)', () => {
+    h.anonymous = true;
+    useFeatureFlagStore.setState({ flags: { 'anon-debates': false }, loaded: true });
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    // Design p/25#353: the 'you can run Quick take debates' note would contradict the off-line, so it is hidden.
+    expect(screen.queryByText(PRESET_LINE)).toBeNull();
+    expect(screen.getAllByRole('link').length).toBeGreaterThanOrEqual(2);
+    const startBtn = screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement;
+    expect(startBtn.disabled).toBe(true);
+    fireEvent.click(startBtn);
+    expect(h.createDebate).not.toHaveBeenCalled();
+    // Design p/25#355: the overflow arrow beside Start is dead too, and no menu opens.
+    const more = screen.getByRole('button', { name: 'More options' }) as HTMLButtonElement;
+    expect(more.disabled).toBe(true);
+    fireEvent.click(more);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('with the flag ON the overflow arrow is live and opens its menu', () => {
+    h.anonymous = true;
+    useFeatureFlagStore.setState({ flags: { 'anon-debates': true }, loaded: true });
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    const more = screen.getByRole('button', { name: 'More options' }) as HTMLButtonElement;
+    expect(more.disabled).toBe(false);
+    fireEvent.click(more);
+    expect(screen.getByRole('menu')).toBeTruthy();
+  });
+
+  it('with the flag ON an anonymous visitor starts as before', async () => {
+    h.anonymous = true;
+    useFeatureFlagStore.setState({ flags: { 'anon-debates': true }, loaded: true });
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByText(PRESET_LINE)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    await waitFor(() => expect(h.createDebate).toHaveBeenCalled());
+  });
+
+  it('flags not loaded yet: never blocks on a guess', () => {
+    h.anonymous = true;
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a failed flags fetch (loaded, no flags) is unknown, not OFF: Start stays live and no off-line shows', () => {
+    h.anonymous = true;
+    useFeatureFlagStore.setState({ flags: {}, loaded: true });
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'More options' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a signed-in user is not affected by the flag', () => {
+    h.anonymous = false;
+    useFeatureFlagStore.setState({ flags: { 'anon-debates': false }, loaded: true });
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a 403 anon_debates_disabled from the server shows the same line, never its sentence', async () => {
+    h.anonymous = true;
+    useFeatureFlagStore.setState({ flags: { 'anon-debates': true }, loaded: true });
+    h.createDebate.mockRejectedValue(Object.assign(new Error('SERVER SENTENCE'), {
+      httpStatus: 403,
+      problem: `POST /api/ai/generate failed with HTTP 403: ${JSON.stringify({ error: 'SERVER SENTENCE', reason: 'anon_debates_disabled', retryable: false })}`,
+    }));
+    render(<NewDebateDialog onClose={() => {}} />);
+    typeTopic();
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    expect(await screen.findByText(LINE)).toBeTruthy();
+    expect(screen.queryByText(/SERVER SENTENCE/)).toBeNull();
   });
 });

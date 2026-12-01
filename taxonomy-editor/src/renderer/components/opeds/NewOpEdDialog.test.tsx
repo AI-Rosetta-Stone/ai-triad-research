@@ -257,7 +257,7 @@ describe('NewOpEdDialog — Document source (t/276)', () => {
     await selectDocument();
     chooseFile();
     await waitFor(() => expect(screen.getByText('~3 words')).toBeTruthy());
-    expect(screen.getByText('report.pdf')).toBeTruthy();
+    expect(screen.getByTitle('report.pdf')).toBeTruthy();
     const draft = screen.getByRole('button', { name: /Draft/ });
     await waitFor(() => expect(draft.getAttribute('aria-disabled')).toBe('false'));
     fireEvent.click(draft);
@@ -274,7 +274,7 @@ describe('NewOpEdDialog — Document source (t/276)', () => {
     open();
     await selectDocument();
     chooseFile();
-    await waitFor(() => expect(screen.getByText('report.pdf')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTitle('report.pdf')).toBeTruthy());
     expect(screen.queryByText(/Users/)).toBeNull();
     const draft = screen.getByRole('button', { name: /Draft/ });
     await waitFor(() => expect(draft.getAttribute('aria-disabled')).toBe('false'));
@@ -437,7 +437,7 @@ describe('NewOpEdDialog — Document source (t/276)', () => {
     open();
     await selectDocument();
     chooseFile();
-    await waitFor(() => expect(screen.getByText('notes.md')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTitle('notes.md')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Remove notes.md' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose a file…' })));
   });
@@ -447,10 +447,10 @@ describe('NewOpEdDialog — Document source (t/276)', () => {
     open();
     await selectDocument();
     chooseFile();
-    await waitFor(() => expect(screen.getByText('notes.md')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTitle('notes.md')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Remove notes.md' }));
     expect(screen.getByRole('button', { name: 'Choose a file…' })).toBeTruthy();
-    expect(screen.queryByText('notes.md')).toBeNull();
+    expect(screen.queryByTitle('notes.md')).toBeNull();
   });
 });
 

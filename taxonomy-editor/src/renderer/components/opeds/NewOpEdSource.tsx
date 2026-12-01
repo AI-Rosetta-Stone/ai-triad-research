@@ -23,6 +23,22 @@ export function fileNameOf(path: string | undefined): string | undefined {
   return name || undefined;
 }
 
+/**
+ * t/429: split a file name for middle truncation. The tail keeps the extension plus a few characters before it
+ * (`…rt-v3.pdf`), the head takes the rest and ellipsizes in CSS. Short names have an empty tail.
+ */
+export function splitDocName(name: string): { head: string; tail: string } {
+  const TAIL_STEM = 4;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && name.length - dot <= 8 ? name.slice(dot) : '';
+  const stem = ext ? name.slice(0, dot) : name;
+  const keep = Math.min(stem.length, TAIL_STEM);
+  const tail = stem.slice(stem.length - keep) + ext;
+  const head = name.slice(0, name.length - tail.length);
+  // A head under 4 characters would ellipsize to nothing useful: keep short names whole.
+  return head.length < 4 ? { head: name, tail: '' } : { head, tail };
+}
+
 export function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
@@ -114,7 +130,13 @@ export function DocumentField({ docFile, docState, docError, isAnonymous, onPick
       </span>
       {docFile ? (
         <div className={`oped-doc-chip${docState === 'error' ? ' is-error' : ''}`}>
-          <span className="oped-doc-name" title={docFile.name}>{docFile.name}</span>
+          {/* t/429: middle-truncate so the extension stays visible. The two visual halves are aria-hidden; the
+              full name is the accessible name (and the title), so assistive tech never reads a fragment. */}
+          <span className="oped-doc-name" title={docFile.name}>
+            <span className="oped-doc-name-head" aria-hidden="true">{splitDocName(docFile.name).head}</span>
+            <span className="oped-doc-name-tail" aria-hidden="true">{splitDocName(docFile.name).tail}</span>
+            <span className="oped-doc-name-full">{docFile.name}</span>
+          </span>
           <span className="oped-doc-meta" aria-live="polite">
             {reading ? 'Reading document…' : docState === 'ready' ? `~${docFile.words.toLocaleString()} words` : ''}
           </span>

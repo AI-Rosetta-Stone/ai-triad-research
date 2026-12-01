@@ -493,7 +493,11 @@
   background: var(--bg-tertiary);
 }
 .oped-doc-chip.is-error { border-color: var(--error-border); background: var(--error-bg); }
-.oped-doc-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+/* t/429: head ellipsizes, tail (extension) never shrinks; the full name is in .oped-doc-name-full for assistive tech. */
+.oped-doc-name { flex: 1 1 auto; min-width: 0; display: flex; white-space: nowrap; color: var(--text-primary); position: relative; }
+.oped-doc-name-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.oped-doc-name-tail { flex: 0 0 auto; }
+.oped-doc-name-full { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .oped-doc-remove { border: none; background: none; color: var(--text-secondary); font-size: 1.1rem; cursor: pointer; }
 .oped-doc-error { font-size: var(--text-xs); color: var(--error-text); background: var(--error-bg); padding: 6px 8px; border-radius: var(--radius-sm); margin: 6px 0 0; }
 .oped-start-reason { font-size: var(--text-xs); color: var(--text-secondary); margin: 0; align-self: center; }

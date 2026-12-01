@@ -28,6 +28,7 @@ import { buildDebateOptions } from './newDebateOptions';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, ANON_PRESET_LOCKED_TIME } from './NewDebateAnon';
 import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
+import { useFeatureFlagStore } from '../../hooks/useFeatureFlags'; // t/961
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
 import { debateGenerateText } from '../../hooks/useDebateStore/shared/rateLimitRetry'; // t/916: short-429 retry
 
@@ -832,6 +833,8 @@ function resolvePovers(selected: Set<SpeakerId>, userIsPover: boolean): SpeakerI
 // ── DebateBodyContent — body of Screen A (local/complexity-budget t/3821) ────
 
 interface DebateBodyContentProps {
+  /** t/961: anonymous debates are switched off; the preset note that promises Quick take is hidden. */
+  anonDebatesOff: boolean;
   topic: string; setTopic: (v: string) => void;
   activeAdder: 'none' | 'background' | 'source'; setActiveAdder: (v: 'none' | 'background' | 'source') => void;
   sourceType: DebateSourceType; setSourceType: (v: DebateSourceType) => void;
@@ -846,7 +849,7 @@ interface DebateBodyContentProps {
   openSettings: (section: SettingsSection) => void;
   handlePickFile: () => void; handleRevertToTopic: () => void;
 }
-function DebateBodyContent({ topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic }: DebateBodyContentProps) {
+function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic }: DebateBodyContentProps) {
   return (
     <div className="ndd-dialog-body">
       {activeAdder !== 'source' ? (
@@ -898,7 +901,8 @@ function DebateBodyContent({ topic, setTopic, activeAdder, setActiveAdder, sourc
       )}
 
       <PresetCards basePreset={basePreset} isCustom={isCustom} isAnonymous={isAnonymous} onSelect={handlePresetSelect} />
-      {isAnonymous && <AnonPresetNote />}
+      {/* t/961 (Design p/25#353): with anonymous debates off the off-line is the only message; this note would promise Quick take. */}
+      {isAnonymous && !anonDebatesOff && <AnonPresetNote />}
 
       <div className="ndd-field-row">
         <label className="ndd-field-label ndd-audience-label" htmlFor="ndd-audience">Written for</label>
@@ -1011,6 +1015,11 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
   const freeTier = isFreeTier(tierInfo);
   const auth = useAuthStatus();
   const isAnonymous = auth?.anonymous === true;
+  // t/961: the `anon-debates` flag, which the client already loads at boot (/api/flags). Unknown until loaded: never block on a guess.
+  const flagsLoaded = useFeatureFlagStore(s => s.loaded);
+  // Strictly `false`: a failed /api/flags fetch sets loaded with no flags, which is unknown, not OFF (Quality t/961).
+  const anonDebatesFlag = useFeatureFlagStore(s => s.flags['anon-debates']);
+  const anonDebatesOff = isAnonymous && flagsLoaded && anonDebatesFlag === false;
   const userProfile = useUserProfile();
   const { modalProps: geminiModalProps, checkAndShow: checkGeminiOnboarding } = useGeminiOnboarding();
 
@@ -1165,6 +1174,8 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
   };
 
   const handleStart = async () => {
+    // t/961: anonymous debates are OFF: say so and make no PUT (no empty shell), instead of a silent 'ready to begin'.
+    if (anonDebatesOff) { setStartRefusal({ kind: 'debates_disabled' }); return; }
     const guard = validateDebateStart(canStart, creating, isAnonymous, activeAdder, sourceType);
     if (guard === 'blocked') return;
     if (guard === 'sign-in') { setStartError('Sign in to use URL sources.'); return; }
@@ -1233,6 +1244,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
 
         {/* Body — t/2199, t/2200 */}
         <DebateBodyContent
+          anonDebatesOff={anonDebatesOff}
           topic={topic} setTopic={setTopic}
           activeAdder={activeAdder} setActiveAdder={setActiveAdder}
           sourceType={sourceType} setSourceType={setSourceType}
@@ -1254,7 +1266,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
               {startError}
               <button type="button" className="ndd-retry-link" onClick={handleStart}>Retry</button>
             </div>
-          )}{startRefusal && <AnonStartRefusal refusal={startRefusal} />}{renderSeatTagIssueBanner(startError, seatTagIssue, 'ndd-start-error')}
+          )}{(startRefusal ?? (anonDebatesOff ? { kind: 'debates_disabled' as const } : null)) && <AnonStartRefusal refusal={startRefusal ?? { kind: 'debates_disabled' }} />}{renderSeatTagIssueBanner(startError, seatTagIssue, 'ndd-start-error')}
           <div className="ndd-footer-actions">
             <button
               type="button"
@@ -1277,7 +1289,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
                   type="button"
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
-                  disabled={!canStart || creating}
+                  disabled={!canStart || creating || anonDebatesOff}
                   title={!hasSource ? 'Enter a topic to start' : activeModelExcluded ? 'This model is not supported for debates' : !activeModelHasKey ? 'No API key configured' : undefined}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
@@ -1288,7 +1300,7 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
                   aria-label="More options"
                   aria-expanded={showOverflow}
                   onClick={() => setShowOverflow(v => !v)}
-                  disabled={creating}
+                  disabled={creating || anonDebatesOff}
                 >
                   ▾
                 </button>

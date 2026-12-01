@@ -8,7 +8,7 @@ import { execSync } from 'child_process';
 import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
-import { assetsInlineLimit } from './scripts/vite-asset-inline';
+import { assetsInlineLimit } from './scripts/vite-asset-inline.ts';
 
 const require = createRequire(import.meta.url);
 const isWeb = process.env.VITE_TARGET === 'web';

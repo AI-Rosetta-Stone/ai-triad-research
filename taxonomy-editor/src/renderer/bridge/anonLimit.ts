@@ -16,7 +16,9 @@ export type AnonLimitCode =
 
 export type AnonRefusal =
   | { kind: 'limit'; code: AnonLimitCode; limit?: number }
-  | { kind: 'no_session' };
+  | { kind: 'no_session' }
+  /** t/961: 403 { reason: 'anon_debates_disabled' } — the `anon-debates` flag is OFF; not an `anon_limit` code. */
+  | { kind: 'debates_disabled' };
 
 const CODES: ReadonlySet<string> = new Set<AnonLimitCode>([
   'anon_oped_voices', 'anon_debate_kind', 'anon_debate_turns', 'anon_debate_unsaved', 'anon_debate_budget', 'anon_debate_daily',
@@ -27,6 +29,7 @@ export function anonRefusalFromBody(status: number, body: unknown): AnonRefusal 
   if (!body || typeof body !== 'object') return null;
   const b = body as { reason?: unknown; code?: unknown; limit?: unknown };
   if (status === 401 && b.reason === 'no_session') return { kind: 'no_session' };
+  if (status === 403 && b.reason === 'anon_debates_disabled') return { kind: 'debates_disabled' };
   if (status === 403 && b.reason === 'anon_limit' && typeof b.code === 'string' && CODES.has(b.code)) {
     return { kind: 'limit', code: b.code as AnonLimitCode, ...(typeof b.limit === 'number' ? { limit: b.limit } : {}) };
   }
@@ -54,12 +57,16 @@ export function anonRefusalOf(err: unknown): AnonRefusal | null {
 /** True for a refusal whose remedy is signing in. anon_debate_unsaved is not: the debate wasn't saved, and
  *  signing in doesn't fix that (Design p/25#221, item 3). */
 export function refusalOffersSignIn(r: AnonRefusal): boolean {
-  return r.kind === 'no_session' || r.code !== 'anon_debate_unsaved';
+  return r.kind !== 'limit' || r.code !== 'anon_debate_unsaved';
 }
+
+/** t/961 (Design p/18#197): shown when anonymous debates are switched off, on the refusal and in place of Start. */
+export const ANON_DEBATES_OFF_LINE = 'Anonymous debates are off right now. Sign in to run debates.';
 
 /** Design's lines, verbatim (t/725#3, p/25#221). Never the server's sentence. */
 export function anonRefusalLine(r: AnonRefusal): string {
   if (r.kind === 'no_session') return 'Your session has ended. Sign in to continue.';
+  if (r.kind === 'debates_disabled') return ANON_DEBATES_OFF_LINE;
   switch (r.code) {
     case 'anon_oped_voices': return 'Sign in to create more than one voice at a time.';
     case 'anon_debate_kind': return 'Sign in to run Deep dive and Socratic debates.';
