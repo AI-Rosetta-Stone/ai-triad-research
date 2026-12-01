@@ -20,6 +20,27 @@ describe('saveDebate — communityReadOnly guard (t/2401)', () => {
     expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
   });
 
+  // t/925: a phone open path loaded a community blob as a personal session (flag false). The copy was
+  // then autosaved into the visitor's own store and showed up in their list from then on.
+  it('does NOT persist a published community copy even when the flag is false (t/925)', async () => {
+    const community = makeSession({ community_metadata: { submitted_by_display: 'Contributor' } });
+    useDebateStore.getState().loadDebateFromData(community, { readOnly: false });
+    expect(useDebateStore.getState().communityReadOnly).toBe(false);
+
+    await useDebateStore.getState().saveDebate('test-mutation');
+
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+  });
+
+  it('persists a personal copy made from a community debate (copied_from_community) (t/925)', async () => {
+    const copy = makeSession({ community_metadata: { submitted_by_display: 'Contributor' }, copied_from_community: 'cid' });
+    useDebateStore.getState().loadDebateFromData(copy, { readOnly: false });
+
+    await useDebateStore.getState().saveDebate('test-mutation');
+
+    expect(mockApi.saveDebateSession).toHaveBeenCalledTimes(1);
+  });
+
   it('persists normally for an editable (personal) debate', async () => {
     useDebateStore.getState().loadDebateFromData(makeSession(), { readOnly: false });
     expect(useDebateStore.getState().communityReadOnly).toBe(false);

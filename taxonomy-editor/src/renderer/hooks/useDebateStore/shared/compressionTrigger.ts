@@ -14,11 +14,21 @@ interface CompressibleDebate {
   context_summaries?: ReadonlyArray<{ up_to_entry_id: string }>;
 }
 
+/** t/925: a published community copy (the server sets `community_metadata` on it; a personal copy made
+ *  from it carries `copied_from_community` instead and is the user's own). Someone else's debate is never
+ *  compressed: the save would be skipped and the AI call would be billed to the viewer. This holds whatever
+ *  `communityReadOnly` says, because a phone open path can load a community blob through the personal loader. */
+export function isPublishedCommunityCopy(debate: object): boolean {
+  const d = debate as { community_metadata?: unknown; copied_from_community?: unknown };
+  return !!d.community_metadata && !d.copied_from_community;
+}
+
 const MIN_TRANSCRIPT = 16;
 const MIN_UNCOMPRESSED = 8;
 const KEEP_RECENT = 8;
 
 export function isCompressionDue(debate: CompressibleDebate): boolean {
+  if (isPublishedCommunityCopy(debate)) return false;
   if (debate.transcript.length < MIN_TRANSCRIPT) return false;
   const summaries = debate.context_summaries ?? [];
   const last = summaries[summaries.length - 1];

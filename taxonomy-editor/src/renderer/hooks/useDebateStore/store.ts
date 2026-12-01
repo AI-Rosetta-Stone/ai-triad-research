@@ -76,7 +76,10 @@ export function initDebateSessions(): void {
 useDebateStore.subscribe(
   (state, prev) => {
     if (state.activeDebateId === prev.activeDebateId) return;
-    if (state.activeDebateId) {
+    // t/925: a read-only community debate is not resumable. initDebateSessions reloads this id through the
+    // PERSONAL loader on the next boot, so persisting a community id re-opened it as a personal session
+    // (communityReadOnly false: editable, comments loaded, compression and autosave running on it).
+    if (state.activeDebateId && !state.communityReadOnly) {
       sessionStorage.setItem(ACTIVE_DEBATE_KEY, state.activeDebateId);
     } else {
       sessionStorage.removeItem(ACTIVE_DEBATE_KEY);
