@@ -152,7 +152,10 @@ function DraftBody({ page, onSubmit, successRef }: {
       {submit !== 'done' && <p className="cdv-notice">{noticeText(expiry)}</p>}
       {submit !== 'done' && dropped && <p className="cdv-dropped">{dropped}</p>}
 
-      {failureLine && <p className="cdv-failure" role="alert">{failureLine}</p>}
+      {failureLine && (
+        // Wait-and-retry outcomes (too many waiting, queue full) are neutral; only a failed submit takes the error tint (Design p/25#334).
+        <p className={`cdv-failure ${failure?.reason === 'failed' ? 'cdv-failure-error' : 'cdv-failure-neutral'}`} role="alert">{failureLine}</p>
+      )}
 
       {submit === 'done' ? (
         <p className="cdv-success" role="status" tabIndex={-1} ref={successRef}>{SUCCESS_TEXT}</p>

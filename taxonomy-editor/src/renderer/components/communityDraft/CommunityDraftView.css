@@ -66,11 +66,16 @@
 .cdv-failure {
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--error-border, var(--border-color));
+  border: 1px solid var(--border-color);
   border-radius: 8px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+/* Design p/25#334: only 'Couldn't submit this draft' is an error; waiting for the queue or a moderator is neutral. */
+.cdv-failure-error {
+  border-color: var(--error-border, var(--border-color));
   background: var(--error-bg, transparent);
   color: var(--error-text, var(--text-primary));
-  line-height: 1.5;
 }
 
 .cdv-state-text { margin: 0 0 1rem; line-height: 1.5; }
@@ -90,7 +95,8 @@
   cursor: pointer;
 }
 .cdv-submit:hover { background: var(--btn-primary-hover, var(--btn-primary-bg)); }
-.cdv-submit[aria-disabled="true"] { opacity: 0.75; cursor: default; }
+/* Submitting: no fade (Design p/25#334). The label, aria-busy and a progress cursor say so; fill and text keep their contrast. */
+.cdv-submit[aria-busy="true"] { cursor: progress; }
 .cdv-submit:focus-visible, .cdv-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .cdv-success {
@@ -101,7 +107,9 @@
   font-weight: 600;
   line-height: 1.5;
 }
-.cdv-success:focus { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* Focus moves here on success; a ring only for keyboard focus, so crimson never sits next to a success message (Design p/25#334). */
+.cdv-success:focus:not(:focus-visible) { outline: none; }
+.cdv-success:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 @media (max-width: 767px) {
   .cdv-root { padding: 1.5rem 1rem 3rem; }

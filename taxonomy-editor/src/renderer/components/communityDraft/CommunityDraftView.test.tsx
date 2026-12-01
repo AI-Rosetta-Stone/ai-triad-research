@@ -168,6 +168,21 @@ describe('CommunityDraftView states', () => {
     expect(button.getAttribute('aria-disabled')).toBe('false');
   });
 
+  // Design p/25#334: waiting for the queue or a moderator is neutral; only a failed submit is an error.
+  it.each([
+    ['user_cap_reached', false],
+    ['queue_full', false],
+    ['failed', true],
+  ])('%s takes the error tint: %s', async (reason, isError) => {
+    h.getDraft.mockResolvedValue(ok());
+    h.finalize.mockResolvedValue({ ok: false, reason });
+    render(<CommunityDraftView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit for review' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.classList.contains('cdv-failure-error')).toBe(isError);
+    expect(alert.classList.contains('cdv-failure-neutral')).toBe(!isError);
+  });
+
   it('a finalize that finds the draft expired or claimed replaces the page with that message', async () => {
     h.getDraft.mockResolvedValue(ok());
     h.finalize.mockResolvedValueOnce({ ok: false, reason: 'already_claimed' });
