@@ -1977,6 +1977,18 @@ jobs:
             gh api -X PATCH "repos/$GH_REPO/issues/$EXISTING" -f state=closed --silent
           fi
 
+      # t/932 (t/227, Rosetta Stone p/288#13): a new px font size fails the PR. These two steps sit AFTER the alert
+      # and auto-close steps on purpose: the alert step is `if: failure() && push`, so a px failure placed before it
+      # would open a 'contrast-check RED on main - ceiling breach' issue, which would be wrong. Here a px failure only
+      # turns the job red. No secrets and no API calls. Do not add px text to the alert.
+      - name: px font-size check, self-test (t/932)
+        working-directory: taxonomy-editor
+        run: node --test scripts/check-px-font-size.test.mjs
+
+      - name: px font-size check, no new px (t/932)
+        working-directory: taxonomy-editor
+        run: node scripts/check-px-font-size.mjs --max 0
+
   # ── Dependency audit: standalone security gate (t/1800) ──
   # SPLIT OUT of test-electron so a security-audit failure can never skip Test
   # again (the t/1800 false-green: audit sat before Test with no
