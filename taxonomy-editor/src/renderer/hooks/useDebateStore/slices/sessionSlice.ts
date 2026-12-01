@@ -4,6 +4,7 @@
 import type { StateCreator } from 'zustand';
 import { sessionModelFingerprint } from '../shared/sessionFingerprint';
 import { latchUnobservedHistory } from '../shared/failoverTracking';
+import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
 import type { DebateStore } from '../types';
 import type {
   DebateSession,
@@ -1294,6 +1295,16 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     // guard, but component-level callers (the DebateWorkspace auto-save timer, ClarificationPanel)
     // bypass the subscriber — so the single source of truth lives here in the action.
     if (communityReadOnly) return;
+    // t/925: and a published community copy must never be written to the personal store whatever
+    // `communityReadOnly` says. A copy saved here turns up in the visitor's own list, and from then on
+    // opens as a personal session with the flag off. (`copied_from_community` marks a user's own copy.)
+    if (isPublishedCommunityCopy(activeDebate)) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-store', level: 'warn', debate_id: activeDebate.id,
+        message: `WARN: refused to save a published community debate to the personal store (caller ${caller}; fallback: no write)`,
+      });
+      return;
+    }
 
     // t/3917: one writer per running debate. While another window holds this debate's run
     // lease, this window is a viewer whose copy trails the holder's, so its (auto-)save
