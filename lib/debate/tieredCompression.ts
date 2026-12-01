@@ -91,6 +91,8 @@ export function buildMediumTierSummary(
   return lines.join('\n');
 }
 
+// Distant tier of `context_summaries`: same Security ruling as buildMediumTierSummary above (t/917#3, condition 4).
+// A non-published input here lapses the ruling; Security must re-review.
 export function buildDistantTierSummary(
   nodes: ReadonlyArray<ArgumentNetworkNode>,
   edges: ReadonlyArray<ArgumentNetworkEdge>,

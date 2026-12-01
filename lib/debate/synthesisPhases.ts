@@ -97,6 +97,10 @@ function applyDegradedMarker(data: Record<string, unknown>, degradedPhases: Synt
   data.degraded_phases = [...degradedPhases];
 }
 
+// Security ruling t/939#3 (condition 5): the merged phase data becomes `metadata.synthesis`, which community debates
+// publish (projected by `projectSynthesis`) because it restates only material already public in the item. If the
+// synthesis phases ever take a non-published input (source_content, source_ref, prompt_config, diagnostics, model ids),
+// the ruling lapses and Security must re-review. Same for `context_summaries` (t/917#3, condition 4).
 function mergePhaseData(
   target: Record<string, unknown>,
   source: Record<string, unknown>,
