@@ -12,6 +12,7 @@ const { mockApi } = vi.hoisted(() => ({
     deleteAllApiKeys: vi.fn().mockResolvedValue(undefined),
     refreshAIModels: vi.fn().mockResolvedValue({ gemini: { ok: true, count: 3 }, claude: { ok: true, count: 2 }, groq: { ok: true, count: 1 }, openai: { ok: true, count: 1 }, deepseek: { ok: true, count: 1 }, ollama: { ok: true, count: 0 }, totalModels: 8 }),
     openExternal: vi.fn(),
+    verifyStoredKeys: vi.fn(),
     getAvailableBackends: vi.fn().mockResolvedValue([
       { id: 'gemini', available: true },
       { id: 'claude', available: true },
@@ -74,7 +75,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
   initAIModels: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { SettingsDialog } from './SettingsDialog';
+import { SettingsDialog, verifyFailureLine } from './SettingsDialog';
 
 describe('SettingsDialog', () => {
   const onClose = vi.fn();
@@ -416,5 +417,47 @@ describe('SettingsDialog', () => {
     expect(await screen.findByText(/9 new models found; accept to add them/i)).toBeInTheDocument();
     expect(screen.getByText(/isn't available in the web app/i)).toBeInTheDocument();
     expect(screen.queryByText('Accept proposal')).not.toBeInTheDocument();
+  });
+  // t/992 (Diagnostics, from the PI): Show Keys layout and the verify wording.
+  describe('API Keys: Show Keys (t/992)', () => {
+    const openKeys = async () => {
+      mockApi.getApiKeys.mockImplementation(async (backend: string) => (backend === 'openai' || backend === 'gemini' ? [{ index: 0, masked: backend === 'openai' ? '••••tu1g' : '••••thBw' }] : []));
+      const user = userEvent.setup();
+      render(<SettingsDialog onClose={onClose} />);
+      await user.click(screen.getByRole('tab', { name: 'API Keys' }));
+      await user.click(await screen.findByRole('button', { name: /Show Keys/ }));
+      return user;
+    };
+
+    it('the remove confirmation keeps the key it is about visible and stays inside its own group', async () => {
+      const user = await openKeys();
+      await user.click(await screen.findByRole('button', { name: 'Remove key ••••tu1g' }));
+      const text = screen.getByText(/Remove key/);
+      expect(text.textContent).toContain('••••tu1g');
+      // the OpenAI group still shows its own backend row, and the other key (Gemini) is untouched
+      expect(screen.getByRole('button', { name: 'Remove key ••••thBw' })).toBeInTheDocument();
+      expect(text.closest('.settings-key-backend-group')?.textContent).toContain('OpenAI');
+    });
+
+    it('a verify that hits the rate limit says so and when to retry, not "check network"', async () => {
+      mockApi.verifyStoredKeys.mockRejectedValue(Object.assign(new Error('Rate limit exceeded. Retry in 60s.'), { httpStatus: 429, retryAfterS: 60 }));
+      const user = await openKeys();
+      const verify = (await screen.findAllByRole('button', { name: 'Verify' }))[0];
+      await user.click(verify);
+      expect(await screen.findByText('Rate limited, retry in 60 s')).toBeInTheDocument();
+      expect(screen.queryByText(/check network/)).toBeNull();
+    });
+  });
+
+  describe('verifyFailureLine (t/992)', () => {
+    it('429: rate limited with the server retry-after, rounded up, default 60', () => {
+      expect(verifyFailureLine({ httpStatus: 429, retryAfterS: 33.2 })).toBe('Rate limited, retry in 34 s');
+      expect(verifyFailureLine({ httpStatus: 429 })).toBe('Rate limited, retry in 60 s');
+    });
+    it('anything else keeps the network line', () => {
+      expect(verifyFailureLine(new Error('Failed to fetch'))).toBe('Verification failed — check network');
+      expect(verifyFailureLine({ httpStatus: 500 })).toBe('Verification failed — check network');
+      expect(verifyFailureLine(null)).toBe('Verification failed — check network');
+    });
   });
 });

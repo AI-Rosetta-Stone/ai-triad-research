@@ -3,8 +3,11 @@
 /* ─── Settings dialog ─────────────────────────────────── */
 
 .settings-dialog {
-  min-width: 360px;
-  max-width: 420px;
+  /* t/992: the Show Keys list (backend, models, Verify, status, trash) needs more than 420px; fit the viewport on a
+     phone (the base .dialog already caps at the viewport, DialogOverlay.css). */
+  min-width: min(360px, calc(100vw - 2rem));
+  max-width: min(560px, calc(100vw - 2rem));
+  width: min(560px, calc(100vw - 2rem));
 }
 
 .settings-row {
@@ -118,7 +121,8 @@
 }
 .settings-key-summary-row {
   display: grid;
-  grid-template-columns: 140px 120px 1fr;
+  /* t/992: backend | models (truncates, never pushes) | Verify. minmax(0, 1fr) lets the models column shrink. */
+  grid-template-columns: minmax(96px, 140px) minmax(0, 1fr) auto;
   gap: 8px;
   padding: 4px 0;
   border-bottom: 1px solid var(--border-color);
@@ -202,7 +206,10 @@
 }
 
 .settings-dialog-confirm-row {
-  justify-content: space-between;
+  /* t/992: the confirmation keeps the key it is about visible, then the question and the two buttons stack under
+     a narrow dialog rather than overlapping the next backend. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   padding-left: 16px;
 }
 
@@ -221,6 +228,9 @@
 }
 
 .settings-dialog-key-row-indent {
+  /* t/992: masked key | verify status (wraps) | trash */
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   padding-left: 16px;
 }
 
@@ -235,6 +245,7 @@
 }
 
 .settings-dialog-verify-error {
+  overflow-wrap: anywhere;
   margin-left: 4px;
   font-size: 0.7rem;
   opacity: 0.8;

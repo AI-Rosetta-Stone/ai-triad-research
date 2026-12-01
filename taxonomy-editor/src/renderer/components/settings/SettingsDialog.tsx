@@ -24,6 +24,17 @@ interface SettingsDialogProps {
   onClose: () => void;
 }
 
+/** t/992: a verify that hit our server's rate limit (429) says so and when to retry; only a real network failure says
+ *  "check network". The web bridge's 429 error carries `httpStatus` and `retryAfterS`. */
+export function verifyFailureLine(err: unknown): string {
+  const e = err as { httpStatus?: number; retryAfterS?: unknown } | null;
+  if (e && e.httpStatus === 429) {
+    const s = typeof e.retryAfterS === 'number' && e.retryAfterS > 0 ? Math.ceil(e.retryAfterS) : 60;
+    return `Rate limited, retry in ${s} s`;
+  }
+  return 'Verification failed — check network';
+}
+
 function TrashIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -138,7 +149,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
         message: `Failed to verify API keys for ${backend}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      setVerifyStatus(prev => ({ ...prev, [backend]: [{ index: 0, valid: false, error: 'Verification failed — check network' }] }));
+      setVerifyStatus(prev => ({ ...prev, [backend]: [{ index: 0, valid: false, error: verifyFailureLine(err) }] }));
     } finally {
       setVerifying(null);
     }
@@ -189,7 +200,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
                   if (isConfirming) {
                     return (
                       <div key={k.index} className="settings-key-summary-row settings-dialog-confirm-row">
-                        <span className="settings-dialog-confirm-text">Remove this key?</span>
+                        <span className="settings-dialog-confirm-text">Remove key <span className="settings-dialog-masked-mono">{k.masked}</span>?</span>
                         <span className="settings-dialog-confirm-actions">
                           <button className="btn btn-sm" onClick={() => setConfirmingRemove(null)} disabled={deleting} autoFocus>
                             Cancel
@@ -304,7 +315,7 @@ function TestKeysButton({ hasKey }: { hasKey: Record<string, boolean> }) {
           message: `Failed to verify keys for ${b.value}`,
           error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
         });
-        setResults(prev => ({ ...prev, [b.value]: { valid: false, error: 'Verification failed' } }));
+        setResults(prev => ({ ...prev, [b.value]: { valid: false, error: (err as { httpStatus?: number })?.httpStatus === 429 ? verifyFailureLine(err) : 'Verification failed' } }));
       }
     }
     setTesting(false);
