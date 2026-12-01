@@ -14,11 +14,9 @@ import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
-import { projectArgumentNetwork, projectTopic } from './argumentNetworkProjection.js';
+import { projectArgumentNetwork, projectContextSummaries, projectTopic } from './argumentNetworkProjection.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
-import {
-  loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary,
-} from '../storage/inquiryResultStore.js';
+import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
 import type { InquiryResult } from '../../../../lib/inquiry/index.js';
 import { CLASSIFICATION, dispositionFor, type Surface } from '../../../../lib/inquiry/fieldClassification.js';
@@ -884,7 +882,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
     'id', 'title', 'created_at', 'updated_at', 'mode', 'topic', 'pover', 'transcript', 
     'chat_model', 'temperature', 'pov_tag', 'tag_mode', 'community_metadata'
   ]),
-  // Debate: the 13 keys ruled in t/196#25 (Security re-review). Transcript, neutral_evaluations,
+  // Debate: the 13 keys ruled in t/196#25 plus context_summaries (t/918). Transcript, neutral_evaluations,
   // adaptive_staging and argument_network are projected structurally (projectTranscriptEntry,
   // projectNeutralEvaluation, projectAdaptiveStaging, projectArgumentNetwork). Everything else is owner-only, including stages (t/196#19, reverses t/171),
   // prompt_config, origin, metadata, diagnostics, position_drift, convergence_signals, and model ids
@@ -892,7 +890,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
   // community_metadata is set server-side after projection, so it is not listed here.
   debate: new Set([
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
-    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging'
+    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries'
   ]),
   oped: new Set(['id', 'topic', 'params', 'opeds', 'camps', 'voice_count', 'outlet', 'tag', 'created_at', 'updated_at', 'community_metadata', 'set_id', 'schema_version']),
   inquiry: new Set(), // inquiry handled separately via fieldClassification
@@ -912,6 +910,7 @@ function projectAllowedValue(type: Submission['type'], key: string, value: unkno
   }
   if (type === 'debate' && key === 'adaptive_staging') return projectAdaptiveStaging(value);
   if (type === 'debate' && key === 'argument_network') return projectArgumentNetwork(value);
+  if (type === 'debate' && key === 'context_summaries') return projectContextSummaries(value);
   if (key === 'topic') return projectTopic(value);
   return value;
 }
