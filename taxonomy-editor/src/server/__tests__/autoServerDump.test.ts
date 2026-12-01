@@ -23,6 +23,8 @@ vi.mock('../flightRecorderDumps.js', () => ({
   writeDump: (...a: unknown[]) => writeDump(...a),
   isValidDumpId: (id: unknown) => isValidDumpId(id),
   readMergedDump: vi.fn(),
+  dumpOwnerOf: async () => undefined, // t/677 item 3: no recorded owner, so the binding never refuses here
+  dumpOwnerTag: () => 'owner-tag',
 }));
 
 vi.mock('../config.js', () => ({
@@ -46,7 +48,11 @@ vi.mock('../../../../lib/embeddings/onnxEmbedding.js', () => ({
 }));
 vi.mock('../flightRecorderViewer.js', () => ({ escapeForInlineScript: (s: string) => s }));
 vi.mock('../security/accessControl.js', () => ({ clientSafeMessage: (s: string) => s }));
-vi.mock('../security/userContext.js', () => ({ getSessionBranchName: () => 'test-branch' }));
+vi.mock('../security/userContext.js', () => ({
+  getSessionBranchName: () => 'test-branch',
+  // t/677 item 3: the upload guard reads these (a signed-in caller: never capped, owns its dumpIds)
+  getStorageUserId: () => 'tester', isHostedAnonymousRequest: () => false, isAnonymousRequest: () => false,
+}));
 vi.mock('../routes/sessionScopedDump.js', () => ({ filterSessionEvents: (ndjson: string) => ndjson }));
 vi.mock('../logger.js', () => ({
   getRequestId: () => 'req-test',
@@ -120,7 +126,7 @@ describe('POST /api/flight-recorder/dump — auto-server-dump (t/3049)', () => {
     expect(writeDump).toHaveBeenCalledTimes(2);
     // t/4372 (t/4264): flight-recorder dumps are class-A writable state — getStateRoot(), never
     // getDataRoot() (a staging deployment sharing /mnt/shared must not write dumps onto prod's share).
-    expect(writeDump).toHaveBeenCalledWith('/fake/state', 'client', DUMP_ID, CLIENT_NDJSON);
+    expect(writeDump).toHaveBeenCalledWith('/fake/state', 'client', DUMP_ID, CLIENT_NDJSON, 'owner-tag'); // t/677 item 3: the uploader's owner tag
     expect(writeDump).toHaveBeenCalledWith('/fake/state', 'server', DUMP_ID, SERVER_NDJSON);
     expect(res._body).toMatchObject({ dumpId: DUMP_ID, serverDumpWritten: true });
   });
