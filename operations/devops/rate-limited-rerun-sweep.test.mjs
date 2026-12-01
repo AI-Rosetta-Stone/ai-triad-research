@@ -221,11 +221,59 @@ test('t/882 (1): the rerun job has no App token, no secrets, no vars and no othe
   assert.doesNotMatch(RERUN, /create-github-app-token|steps\.app|secrets\.|vars\.|DEPENDABOT_MERGE|APP_PRIVATE_KEY/);
   assert.doesNotMatch(RERUN, /^ {4}needs:/m);
   assert.doesNotMatch(RERUN, /^ {4}environment:/m);
-  assert.match(RERUN, /^ {4}if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'$/m);
+  // t/891: the job is no longer limited to schedule/dispatch; the throttle (below) bounds it instead
+  assert.doesNotMatch(RERUN, /^ {4}if:/m);
+});
+
+// ── t/891: a frequent trigger (workflow_run) bounded by a concurrency group and a 10-minute minimum interval ──
+const ON_BLOCK = /^on:\n([\s\S]*?)^permissions:/m.exec(YML)[1];
+
+test('t/891: the workflow still triggers on workflow_run (CI, t1-approval-guard), the cron backstop and dispatch', () => {
+  assert.match(ON_BLOCK, /^ {2}workflow_run:\n[\s\S]*?workflows: \[CI, t1-approval-guard\]/m);
+  assert.match(ON_BLOCK, /^ {2}schedule:/m);
+  assert.match(ON_BLOCK, /^ {2}workflow_dispatch:/m);
+});
+
+test('t/891: the rerun job has its own concurrency group, never cancelling a running sweep, apart from the sweep job\'s group', () => {
+  assert.match(RERUN, /^ {4}concurrency:\n {6}group: enqueue-sweep-rerun\n {6}cancel-in-progress: false\n/m);
+  assert.doesNotMatch(RERUN, /cancel-in-progress: true/);
+  assert.match(YML, /^concurrency:\n {2}group: enqueue-sweep\n {2}cancel-in-progress: false\n/m);
+});
+
+test('t/891: the interval gate: 600 s, read from an Actions cache marker (no core-pool call), skipped for schedule/dispatch, and it gates the checkout and the sweep', () => {
+  assert.match(RERUN, /MIN_INTERVAL_SECONDS: '600'/);
+  assert.match(RERUN, /uses: actions\/cache\/restore@[0-9a-f]{40} {2}# v[\d.]+\n {8}with:\n {10}path: \.rerun-marker\n {10}key: rerun-marker-none\n {10}restore-keys: rerun-marker-\n {10}lookup-only: true/);
+  assert.match(RERUN, /uses: actions\/cache\/save@[0-9a-f]{40}/);
+  assert.match(RERUN, /\[ "\$EVENT" != workflow_run \]/);
+  // the marker is saved only when due; checkout and sweep run only when due
+  assert.match(RERUN, /- name: Save the marker \(t\/891\)\n {8}if: steps\.gate\.outputs\.due == 'true'/);
+  assert.match(RERUN, /- uses: actions\/checkout@[0-9a-f]{40} {2}# v6\n {8}if: steps\.gate\.outputs\.due == 'true'/);
+  assert.match(RERUN, /- name: Re-run guards that crashed RATE-LIMITED \(t\/882\)\n {8}if: steps\.gate\.outputs\.due == 'true'/);
+  // the gate uses no GitHub API call (no gh / curl / api.github.com)
+  const gateStep = /- name: Minimum interval gate[\s\S]*?(?=\n {6}- name: Write the marker)/.exec(RERUN)[0];
+  assert.doesNotMatch(gateStep, /\bgh\b|curl|api\.github\.com|GH_TOKEN/);
+});
+
+test('t/891: the gate logic: within 600 s skip, at or past 600 s due, no/garbled marker due (with a warning), non-workflow_run always due', () => {
+  const run = (matched, event, now = 10000) => {
+    const last = String(matched).replace(/^rerun-marker-/, '');
+    if (event !== 'workflow_run') return 'due';
+    if (/^[0-9]+$/.test(last) && now - Number(last) < 600) return 'skip';
+    return 'due';
+  };
+  assert.equal(run('rerun-marker-9500', 'workflow_run'), 'skip');
+  assert.equal(run('rerun-marker-9400', 'workflow_run'), 'due');
+  assert.equal(run('rerun-marker-9401', 'workflow_run'), 'skip');
+  assert.equal(run('', 'workflow_run'), 'due');
+  assert.equal(run('rerun-marker-x', 'workflow_run'), 'due');
+  assert.equal(run('rerun-marker-9999', 'schedule'), 'due');
+  assert.equal(run('rerun-marker-9999', 'workflow_dispatch'), 'due');
+  // the shell in the workflow encodes exactly this rule
+  assert.match(RERUN, /elif \[\[ "\$last" =~ \^\[0-9\]\+\$ \]\] && \[ \$\(\(now - last\)\) -lt "\$MIN_INTERVAL_SECONDS" \]; then/);
 });
 
 test('t/882 (2): a sparse checkout of main, persist-credentials false, limited to the script and its imports, and no install', () => {
-  const co = /- uses: actions\/checkout@[0-9a-f]{40} {2}# v\d+\n {8}with:\n((?: {10}.*\n| {12}.*\n)+)/.exec(RERUN);
+  const co = /- uses: actions\/checkout@[0-9a-f]{40} {2}# v\d+\n {8}if: steps\.gate\.outputs\.due == 'true'\n {8}with:\n((?: {10}.*\n| {12}.*\n)+)/.exec(RERUN);
   assert.ok(co, 'the checkout step');
   assert.match(co[1], /^ {10}ref: main$/m);
   assert.match(co[1], /^ {10}persist-credentials: false$/m);
@@ -250,9 +298,10 @@ test('t/882 (3): github.token is on the one step only, and it is the only token 
   const tokens = RERUN.match(/\$\{\{ [^}]*token[^}]* \}\}/g) ?? [];
   assert.deepEqual(tokens, ['${{ github.token }}']);
   assert.equal((RERUN.match(/GH_TOKEN:/g) ?? []).length, 1);
-  assert.match(RERUN, /- name: Re-run guards that crashed RATE-LIMITED \(t\/882\)\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}DRY_RUN:/);
+  assert.match(RERUN, /- name: Re-run guards that crashed RATE-LIMITED \(t\/882\)\n {8}if: steps\.gate\.outputs\.due == 'true'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}DRY_RUN:/);
   assert.match(RERUN, /run: node operations\/devops\/rate-limited-rerun-sweep\.mjs "\$\{\{ github\.repository \}\}" \$DRY_RUN/);
-  assert.equal((RERUN.match(/^ {6}- /gm) ?? []).length, 2, 'exactly two steps: the checkout and the sweep');
+  assert.equal((RERUN.match(/^ {6}- /gm) ?? []).length, 6, 'exactly six steps (t/891): marker lookup, gate, marker write, marker save, checkout, sweep');
+  assert.equal((RERUN.match(/^ {8}uses: |^ {6}- uses: /gm) ?? []).length, 3, 'only three action steps: cache restore, cache save, checkout');
   // the script reads no other token variable
   assert.doesNotMatch(SCRIPT, /process\.env\.(?!GH_TOKEN\b)\w*TOKEN/);
   assert.doesNotMatch(SCRIPT, /RERUN_GH_TOKEN/);

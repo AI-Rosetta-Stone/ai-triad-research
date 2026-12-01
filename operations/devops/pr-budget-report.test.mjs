@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, formatText, MEDIAN_FLOOR, planMessages, run, ticketsOf, vehicleOf } from './pr-budget-report.mjs';
+import { analyze, formatText, formatTrains, isolationReason, MEDIAN_FLOOR, openTrainAreas, planMessages, run, ticketsOf, trainAreaOf, vehicleOf } from './pr-budget-report.mjs';
 
 const TODAY = '2026-11-26';
 const NOW = `${TODAY}T18:00:00Z`;
@@ -96,4 +96,106 @@ test('messages: exactly one, to the TL; never to the sender or human; dry-run se
   const dry = [];
   await run({ repo: 'o/r', json: true, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), appRun: async (...a) => { dry.push(a); }, ...quiet });
   assert.equal(dry.length, 0);
+});
+
+// ── t/889 (TL ruling p/9#951): one open train per area at a time ──
+const open = (branch, over = {}) => mk({ headRefName: branch, state: 'OPEN', mergedAt: null, ...over });
+const bodies = (map) => (num) => { if (!(num in map)) throw new Error(`no body for #${num}`); return map[num]; };
+
+test('t/889 trainAreaOf: the <area> of train/<area>-YYYYMMDD[x]; nothing else is a train area', () => {
+  assert.equal(trainAreaOf('train/devops-20261130'), 'devops');
+  assert.equal(trainAreaOf('train/renderer-20261130b'), 'renderer');
+  for (const b of ['incident/t876-merge-group-scope', 'docs/weekly-2026-53', 'feat/t9-x', 'train/devops-2026113', 'train/nope-20261130', 'wip/train/devops-20261130', '', null]) assert.equal(trainAreaOf(b), null, String(b));
+});
+
+test('t/889 isolationReason: an `Isolation: <why>` line with a real reason; a bare marker or a placeholder is not one', () => {
+  assert.equal(isolationReason('Tier: T2\nIsolation: deploys alone, signs every prod user out once\n'), 'deploys alone, signs every prod user out once');
+  // line start with optional leading whitespace and tabs; a short reason is still a reason; any later line works
+  assert.equal(isolationReason('  Isolation:   needs its own deploy window (t/669)'), 'needs its own deploy window (t/669)');
+  assert.equal(isolationReason('\tIsolation: T2 deploy'), 'T2 deploy');
+  assert.equal(isolationReason('Summary\n\nTier: T2\n   Isolation:signs prod users out once\nmore text'), 'signs prod users out once');
+  assert.equal(isolationReason('line one\r\nIsolation: windows line endings\r\n'), 'windows line endings');
+  // NOT a marker: empty reason, the doc's own placeholder, no colon, a mid-sentence mention, a quote or list prefix, another word, another case
+  for (const b of ['', null, 'Isolation:', 'Isolation:   \n', 'Isolation: <why>', 'Isolation deploys alone', 'no marker here',
+    'The Isolation: word inside a sentence is not a line start', '> Isolation: quoted reason', '- Isolation: a bullet reason', 'Non-Isolation: x', 'isolation: lower case', 'ISOLATION: upper case']) {
+    assert.equal(isolationReason(b), null, String(b));
+  }
+});
+
+test('t/889: two open devops trains are flagged; one devops plus one renderer is not', () => {
+  const two = openTrainAreas([open('train/devops-20261201'), open('train/devops-20261202')], bodies({ [n - 1]: '', [n]: '' }));
+  assert.deepEqual(two.flagged.map((a) => a.area), ['devops']);
+  assert.equal(two.flagged[0].counted, 2);
+  const mixed = openTrainAreas([open('train/devops-20261201'), open('train/renderer-20261201')], () => { throw new Error('no body should be read'); });
+  assert.deepEqual(mixed.areas, []);
+  assert.deepEqual(mixed.flagged, []);
+});
+
+test('t/889: a letter-suffixed train (-20261130b) counts as a SECOND train in the same area (doc: "counts as a second train"), and the suffix train alone is one train', () => {
+  const base = open('train/renderer-20261130'); const suffixed = open('train/renderer-20261130b');
+  const two = openTrainAreas([base, suffixed], () => '');
+  assert.deepEqual(two.flagged.map((x) => [x.area, x.counted, x.trains.length]), [['renderer', 2, 2]], 'the base train plus its suffixed twin are two trains');
+  assert.deepEqual(two.flagged[0].trains.map((t) => t.branch), ['train/renderer-20261130', 'train/renderer-20261130b']);
+  const a = open('train/renderer-20261130'); const b = open('train/renderer-20261130b'); const c = open('train/renderer-20261130c');
+  const r = openTrainAreas([a, b, c], bodies({ [a.number]: '', [b.number]: '', [c.number]: '' }));
+  assert.deepEqual(r.flagged.map((x) => [x.area, x.counted]), [['renderer', 3]]);
+  assert.deepEqual(openTrainAreas([b], () => '').flagged, []);
+});
+
+test('t/889: incident/* is ignored, and so are merged and closed trains, Dependabot and a non-train feature PR', () => {
+  const prs = [open('incident/t876-a'), open('incident/t877-b'), open('train/devops-20261201'), mk({ headRefName: 'train/devops-20261130', state: 'MERGED' }),
+    mk({ headRefName: 'train/devops-20261129', state: 'CLOSED', mergedAt: null }), open('feat/t5-x'), open('train/devops-20261202', { author: 'app/dependabot' })];
+  const r = openTrainAreas(prs, () => { throw new Error('no body should be read'); });
+  assert.deepEqual(r.areas, []);
+});
+
+test('t/889: an Isolation-marked second train is shown but not counted; two unmarked are flagged; two marked are not', () => {
+  const a = open('train/devops-20261201'); const b = open('train/devops-20261202');
+  const marked = openTrainAreas([a, b], bodies({ [a.number]: 'Tier: T2', [b.number]: 'Tier: T2\nIsolation: deploys alone, signs every prod user out once' }));
+  assert.deepEqual(marked.flagged, [], 'one counted, one isolated');
+  assert.equal(marked.areas[0].trains.find((t) => t.number === b.number).isolation, 'deploys alone, signs every prod user out once');
+  assert.equal(marked.areas[0].counted, 1);
+  const placeholder = openTrainAreas([a, b], bodies({ [a.number]: '', [b.number]: 'Isolation: <why>' }));
+  assert.equal(placeholder.flagged.length, 1, 'a placeholder is not a reason');
+  const midSentence = openTrainAreas([a, b], bodies({ [a.number]: '', [b.number]: 'This train needs Isolation: it must deploy alone' }));
+  assert.equal(midSentence.flagged.length, 1, 'a mid-sentence mention is not the marker line');
+  const indented = openTrainAreas([a, b], bodies({ [a.number]: '', [b.number]: 'Tier: T2\n    Isolation: must deploy alone' }));
+  assert.deepEqual(indented.flagged, [], 'a line with leading whitespace is the marker');
+  const bothMarked = openTrainAreas([a, b], bodies({ [a.number]: 'Isolation: T2 deploys in isolation (t/669)', [b.number]: 'Isolation: T2 deploys in isolation (t/670)' }));
+  assert.deepEqual(bothMarked.flagged, []);
+});
+
+test('t/889: a body that cannot be read counts as no isolation reason and says so', () => {
+  const a = open('train/server-20261201'); const b = open('train/server-20261202');
+  const r = openTrainAreas([a, b], bodies({ [a.number]: '' }));   // b's body throws
+  assert.equal(r.flagged.length, 1);
+  assert.equal(r.flagged[0].trains.find((t) => t.number === b.number).unreadable, true);
+  assert.match(formatTrains(r).join('\n'), /\[body unreadable: counted\]/);
+});
+
+test('t/889: formatText carries the Train alert only when an area is flagged; report only (no throw, no exit change)', async () => {
+  const a = open('train/devops-20261201'); const b = open('train/devops-20261202');
+  const prs = [a, b, mk({ headRefName: 'train/server-20261126', body: table(['t/1', 't/2', 't/3']) })];
+  const logs = [];
+  const out = await run({ repo: 'o/r', json: false, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
+  const text = logs.join('\n');
+  assert.match(text, /\*\*Train alert\*\* \(t\/889, TL ruling p\/9#951: one open train per area\):\n- devops: 2 open trains counted \(2 open\)\n  #\d+ train\/devops-20261201\n  #\d+ train\/devops-20261202/);
+  assert.equal(out.report.openTrains.flagged.length, 1);
+  assert.equal(out.report.githubCalls.bodyReads, 2, 'bodies read only for the area with 2+ open trains');
+  assert.deepEqual(out.failed, []);
+  const none = [];
+  await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [a, mk()], calls: 1 }), readBody: () => { throw new Error('unused'); }, log: (l) => none.push(l), warn: () => {} });
+  assert.doesNotMatch(none.join('\n'), /Train alert/);
+});
+
+test('t/889: the TL message (--send) includes the Train alert, and the JSON output carries openTrains', async () => {
+  const a = open('train/devops-20261201'); const b = open('train/devops-20261202');
+  const prs = [a, b];
+  const sent = [];
+  await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', appRun: async (app, cmd, args) => { sent.push(args); return {}; }, ...quiet });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].body, /\*\*Train alert\*\*/);
+  const j = [];
+  await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
+  assert.equal(JSON.parse(j.join('\n')).openTrains.flagged[0].area, 'devops');
 });
