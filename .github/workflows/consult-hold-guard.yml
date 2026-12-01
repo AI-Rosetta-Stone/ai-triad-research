@@ -34,6 +34,45 @@
 # The job SELF-GATES: SUCCESS when `consult-hold` is absent; FAILURE only when it is present.
 # Fail-CLOSED on an API/parse error (retry 3x → red with a legible infra message), because once
 # this is a REQUIRED context a transient error must not silently open the gate.
+#
+# t/962 (t/439): SECOND OPINION CLEARANCE. With the label ABSENT the guard now also refuses a T2 PR that has no
+# Second Opinion (SO) clearance at its CURRENT head. The rule, exactly:
+#   - Applies only to a PR whose first body line is `Tier: T2` AND that was created on or after SO_REVIEW_FROM
+#     (step env, 2026-12-03T00:00:00Z; TL t/962#4). Creation-date grandfathering: an older PR is never
+#     re-evaluated into red by this rule, so it cannot turn an existing PR red without warning. T0, T1 and a
+#     body with no Tier line behave as before, and make no extra API call.
+#   - A clearance is a review by the reviewer App (ai-triad-reviewer-jpsnover[bot]), state APPROVED, at the PR's
+#     current head (commit_id), whose first line is EITHER
+#         Approved (Second Opinion): <full 40-hex head sha>
+#     OR  Approved (PI via ticket): <full 40-hex head sha> t/N#M
+#     The sha must equal the head exactly. Format and head only (TL t/439#6): the guard does not verify the PI
+#     and does not fetch the ticket comment. A COMMENTED review or a PR comment is not a clearance.
+#   - A block is a reviewer-App CHANGES_REQUESTED review at the head whose first line names Second Opinion
+#     (SO's Do not proceed). Order (SO_ORDER, default `latest`, TL t/962#4): the LATEST verdict at the head among
+#     the SO approval, the PI form and the SO block decides, so a PI form after an SO block clears it and an SO
+#     block after a PI form blocks again. SO_ORDER=block-wins is the stricter reading (any block at the head blocks).
+#   - Fail closed: the reviews are read through the same guard_read_pr as the PR (up to 5 pages of 100; more than
+#     500 reviews, an unreadable page or a non-list page fails the job). The PR's `edited` event re-runs the guard
+#     when the body (and so the tier) changes.
+#   - The roles `Second Opinion` and `PI via ticket` exist ONLY in this file. They are NOT in t1-approval-guard's
+#     T1_REVIEWER_ROLES and never count as the T1 approval, the T2 approval or merge-approval's approval
+#     (pinned by operations/devops/consult-hold-so-clearance.test.mjs).
+# `pull_request_review` (submitted, dismissed, edited) is in `on:` for the same reason as `unlabeled`: an SO
+# review (or its dismissal) changes the gated condition, and without the event a PR would stay red after SO
+# cleared it. A check from a pull_request_review run attaches to the PR head (live: relay run 46679292974).
+# SECURITY (t/962#5, Security): this trigger adds no new attack path (t/537 concerned guards that decide an
+# approval; a `pull_request` run already takes this file from the PR's merge ref too). Conditions, pinned by the
+# test: job permissions `pull-requests: read` only, no checkout step, no secret reference, no pull_request_target.
+# BASE GUARD (Security condition 4): a review on a PR whose base is not `main` must not be judged. workflow-lint R2 forbids a
+# job-level `if:` on a required-context job (it would hang the context on an excluded event), so the guard is IN the script:
+# a payload whose base.ref is present and not `main` passes without reading reviews (pull_request's `branches` does this
+# for that event; this does it for pull_request_review).
+# RESIDUALS (stated, not hidden): (1) the guard runs from the PR's OWN copy of this file, so it is only as strong
+# as the gate-file protection of .github/workflows/consult-hold-guard.yml (a TL or Security review at the head):
+# the same strength as the label check today, not a new weakness. (2) All roles share ONE reviewer-App identity,
+# so the guard checks that a review LABELLED Second Opinion (or the PI form) exists at the head, not who wrote it.
+# (3) The PI form is procedural (format and head only), so a PI-over-SO-block override is exactly as trustworthy as
+# whoever can post a reviewer-App review. A dedicated Second Opinion App is a later PI credential option.
 name: consult-hold-guard
 
 on:
@@ -44,6 +83,10 @@ on:
     #   evaluates. workflow-lint asserts pull_request.types ⊇ this set. labeled/unlabeled are
     #   load-bearing for clear-without-a-push (t/3680 AC2); edited covers base-retarget.
     types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+  # t/962: an SO review (or its dismissal) must re-run the guard, or a cleared PR stays red. No `branches` key: the
+  # event has none; the script's base.ref check (header: BASE GUARD) does that job.
+  pull_request_review:
+    types: [submitted, dismissed, edited]
 
 # The job id below (consult-hold-guard) is the check-run name GitHub reports — the exact string
 # to add to branch protection as a required status context (Jeffrey does that wiring; agents are
@@ -104,6 +147,9 @@ jobs:
       - name: Refuse merge while a consult-hold label is present
         env:
           GH_TOKEN: ${{ github.token }}
+          # t/962: named constants so a policy change is a one-line edit (TL t/962#4 chose these values).
+          SO_REVIEW_FROM: '2026-12-03T00:00:00Z'
+          SO_ORDER: latest
         run: |
           # Make fail-closed EXPLICIT (mirror joint-gv-guard): GitHub's default run shell is
           # `bash -eo pipefail`, so a malformed-but-200 API response makes jq error and reds the
@@ -199,6 +245,97 @@ jobs:
           if [ "$HAS_HOLD" = "true" ]; then
             echo "::error::consult-hold-guard: this PR carries the 'consult-hold' label — a mandatory consult/review hold is OUTSTANDING, so merge is blocked (required gate; blocks human, agent, and server-side auto-merge alike). The outstanding conditions and who can clear them are in this PR's HOLD comment (the landed hold-comment practice, 89b26d41) — read it there. TO CLEAR: resolve the conditions, then REMOVE the 'consult-hold' label; this check re-runs on unlabel and goes green with NO push. EMERGENCY OVERRIDE: a branch-protection admin override (there is NO feedback rule to disable — t/3680#3)."
             exit 1
+          fi
+
+          # ---- t/962: Second Opinion clearance (header: "SECOND OPINION CLEARANCE") ----
+          # Only a T2 PR created on or after SO_REVIEW_FROM needs a clearance; every other PR makes NO extra call.
+          # The PR payload is read BEFORE guard_read_pr is reused for the reviews, which overwrites PR_JSON.
+          : "${SO_REVIEW_FROM:?SO_REVIEW_FROM is not set}" "${SO_ORDER:?SO_ORDER is not set}"
+          REVIEWER_APP="ai-triad-reviewer-jpsnover[bot]"
+          # Same reading as tier-check-predicate.mjs extractTier: trimmed body, first line, trimmed, `Tier: T<0-2>`.
+          PR_TIER=$(echo "$PR_JSON" | jq -r '(.body // "") | gsub("^\\s+|\\s+$"; "") | (split("\n") + [""])[0] | gsub("^\\s+|\\s+$"; "") | capture("^Tier:\\s*T(?<t>[012])\\b").t // ""')
+          # BASE GUARD (Security condition 4; header: BASE GUARD): only a DEFINITE non-main base skips the rule. An empty
+          # base.ref reads as unknown and stays subject to it (fail closed).
+          BASE_REF=$(echo "$PR_JSON" | jq -r '.base.ref // ""')
+          SO_REQUIRED=false
+          SKIP_NOTE=""
+          if [ -n "$BASE_REF" ] && [ "$BASE_REF" != "main" ]; then
+            SKIP_NOTE="this PR's base is '${BASE_REF//[^A-Za-z0-9._\/-]/_}', not main"
+            PR_TIER=""
+          fi
+          if [ "$PR_TIER" = "2" ]; then
+            HEAD_SHA=$(echo "$PR_JSON" | jq -r '.head.sha // ""')
+            CREATED_AT=$(echo "$PR_JSON" | jq -r '.created_at // ""')
+            if ! [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || ! CREATED_EPOCH=$(date -u -d "$CREATED_AT" +%s 2>/dev/null) || ! FROM_EPOCH=$(date -u -d "$SO_REVIEW_FROM" +%s 2>/dev/null); then
+              echo "::error::consult-hold-guard: this is a T2 PR but its head sha / created_at could not be read from the PR payload (head='${HEAD_SHA}', created_at='${CREATED_AT}', SO_REVIEW_FROM='${SO_REVIEW_FROM}') — NOT a missing Second Opinion clearance. Re-run; if it persists the REST pulls contract changed. (Failing closed — required gate.)"
+              exit 1
+            fi
+            if [ "$CREATED_EPOCH" -ge "$FROM_EPOCH" ]; then SO_REQUIRED=true; fi
+          fi
+          if [ "$SO_REQUIRED" != "true" ]; then
+            echo "Second Opinion clearance not required (${SKIP_NOTE:-tier=${PR_TIER:-none}, or created before ${SO_REVIEW_FROM}; the rule is T2 created on/after it})."
+          else
+            case "$SO_ORDER" in
+              latest|block-wins) ;;
+              *) echo "::error::consult-hold-guard: SO_ORDER='${SO_ORDER}' is not one of latest|block-wins — a workflow edit error, NOT a policy verdict. (Failing closed — required gate.)"; exit 1 ;;
+            esac
+            # Read the reviews through the SAME guard_read_pr (option A, t/962#3): the PR argument carries the path
+            # suffix, so repos/R/pulls/N/reviews?per_page=100&page=K is fetched with every failure class and the INFRA
+            # rate-limit line reused unchanged. Its 'could NOT read the PR' wording is generic: here it means the REVIEWS.
+            # Each page goes to a file and jq merges the files: a 500-review list is far past the shell's per-argument limit.
+            PAGE_FILES=()
+            for page in 1 2 3 4 5; do
+              guard_read_pr consult-hold-guard "$REPO" "${PR_NUMBER}/reviews?per_page=100&page=${page}" "a missing Second Opinion clearance"
+              if ! echo "$PR_JSON" | jq -e 'type == "array"' >/dev/null 2>&1; then
+                echo "::error::consult-hold-guard: the reviews read (page ${page}) succeeded but the payload is not a JSON list — NOT a missing Second Opinion clearance, NOT API-unreachable. Re-run; if it persists the REST reviews contract changed. (Failing closed — required gate.)"
+                exit 1
+              fi
+              printf '%s' "$PR_JSON" >"${RUNNER_TEMP:-/tmp}/so-reviews-page-${page}.json"
+              PAGE_FILES+=("${RUNNER_TEMP:-/tmp}/so-reviews-page-${page}.json")
+              if [ "$(echo "$PR_JSON" | jq 'length')" -lt 100 ]; then break; fi
+              if [ "$page" -eq 5 ]; then
+                echo "::error::consult-hold-guard: this PR has more than 500 reviews, which the guard will not page through — NOT a missing Second Opinion clearance. Ask DevOps. (Failing closed — required gate.)"
+                exit 1
+              fi
+            done
+            # Per reviewer-App review AT THE HEAD: kind = so | pi | block | other. The form is read from the FIRST LINE only
+            # (jq regex anchors match at every line start, so the whole body must not be used).
+            VERDICTS=$(jq -cs 'add' "${PAGE_FILES[@]}" | jq -c --arg head "$HEAD_SHA" --arg app "$REVIEWER_APP" '
+              [ .[] | select(.user.login == $app and .commit_id == $head)
+                | ((.body // "") | gsub("^\\s+"; "") | (split("\n") + [""])[0] | gsub("\\s+$"; "")) as $first
+                | .state as $state
+                | { id: .id, at: (.submitted_at // ""), state: $state, so_mention: ($first | test("second opinion"; "i")),
+                    kind: (if $state == "APPROVED" and ($first | test("^Approved \\(Second Opinion\\): " + $head + "( |$)")) then "so"
+                           elif $state == "APPROVED" and ($first | test("^Approved \\(PI via ticket\\): " + $head + " t/[0-9]+#[0-9]+( |$)")) then "pi"
+                           elif $state == "CHANGES_REQUESTED" and ($first | test("second opinion"; "i")) then "block"
+                           else "other" end) } ]' 2>/dev/null) || VERDICTS=""
+            if [ -z "$VERDICTS" ]; then
+              echo "::error::consult-hold-guard: the reviews could not be classified (jq failed on the reviews payload) — NOT a missing Second Opinion clearance. Re-run; if it persists the REST reviews contract changed. (Failing closed — required gate.)"
+              exit 1
+            fi
+            SEEN_APP=$(echo "$VERDICTS" | jq 'length')
+            SEEN_SO=$(echo "$VERDICTS" | jq '[.[] | select(.so_mention)] | length')
+            SEEN_STATES=$(echo "$VERDICTS" | jq -r '[.[] | select(.so_mention) | .state] | join(",")' | tr -cd 'A-Za-z_,')
+            DECISION=$(echo "$VERDICTS" | jq -r --arg order "$SO_ORDER" '
+              [ .[] | select(.kind != "other") ] | sort_by([.at, .id]) as $ev
+              | if ($ev | length) == 0 then "none"
+                elif $order == "block-wins" and ([$ev[] | select(.kind == "block")] | length) > 0 then "block " + ([$ev[] | select(.kind == "block")] | last | .id | tostring)
+                else ($ev | last) as $l | (if $l.kind == "block" then "block " else $l.kind + " " end) + ($l.id | tostring) end')
+            DECISION_KIND="${DECISION%% *}"
+            DECISION_ID="${DECISION#* }"
+            case "$DECISION_KIND" in
+              so|pi)
+                echo "Second Opinion clearance OK — review ${DECISION_ID} (form: ${DECISION_KIND}) is the deciding verdict at head ${HEAD_SHA} (SO_ORDER=${SO_ORDER})."
+                ;;
+              block)
+                echo "::error::consult-hold-guard: Second Opinion's verdict at the current head ${HEAD_SHA} is DO NOT PROCEED (review ${DECISION_ID}, a reviewer-App CHANGES_REQUESTED review naming Second Opinion), so this T2 PR is blocked (SO_ORDER=${SO_ORDER}). TO CLEAR: Second Opinion posts a later 'Approved (Second Opinion): ${HEAD_SHA}' APPROVED review, or the PI rules on the dissent and a later 'Approved (PI via ticket): ${HEAD_SHA} t/N#M' APPROVED review is posted at this head; this check re-runs on the review with NO push."
+                exit 1
+                ;;
+              *)
+                echo "::error::consult-hold-guard: this T2 PR has NO Second Opinion clearance at its current head ${HEAD_SHA}. Needed: a reviewer-App review with state APPROVED at this head whose first line is EITHER 'Approved (Second Opinion): ${HEAD_SHA}' OR 'Approved (PI via ticket): ${HEAD_SHA} t/N#M' (the PI form when SO did not review in 2 hours). Seen at this head: ${SEEN_APP} reviewer-App review(s), ${SEEN_SO} mentioning Second Opinion (states: ${SEEN_STATES:-none}). A PR comment or a COMMENTED review is NOT a clearance, and a review at an older head does not count: after a push, a delta re-stamp is a NEW review at the new head. This check re-runs on the review with NO push."
+                exit 1
+                ;;
+            esac
           fi
           echo "guard OK — no consult-hold label present; reporting success."
 
