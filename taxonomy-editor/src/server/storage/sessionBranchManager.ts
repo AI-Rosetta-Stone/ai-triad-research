@@ -147,6 +147,9 @@ const inMemoryNameStore: SessionBranchNameStore = {
 };
 let nameStore: SessionBranchNameStore | null = null;
 
+/** The manager the background resolver asks whether a branch exists (set by the constructor). */
+let activeManager: SessionBranchManager | null = null;
+
 /** Boot wiring: with shared overlay state, pass an adapter over SharedOverlayStore (readSessionBranch and
  *  writeSessionBranchIfAbsent) so all replicas share one decision. Without it, names are remembered in this process
  *  only. Pass null to clear. */
@@ -155,9 +158,6 @@ function names(): SessionBranchNameStore { return nameStore ?? inMemoryNameStore
 /** Test seam: record a decided branch name, as a request's ensureBranch would. */
 export function _seedSessionBranchNameForTest(principal: string, branchName: string): void { memoryNames.set(principal, branchName); }
 export function _resetSessionBranchNamesForTest(): void { memoryNames.clear(); nameStore = null; activeManager = null; }
-
-/** The manager the background resolver asks whether a branch exists (set by the constructor). */
-let activeManager: SessionBranchManager | null = null;
 
 /**
  * The branch a background path (a debounced commit, the shutdown flush, a drain round) should commit to, or null.
