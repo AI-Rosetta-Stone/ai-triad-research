@@ -91,12 +91,14 @@ function ConvertTo-WhatIfLeafMap {
             $pk = if ($d.PSObject.Properties['propertyChangeType']) { "$($d.propertyChangeType)" } else { '' }
             $key = "$p|$pk|$(& $hash $bv)>$(& $hash $av)"
             $entry.Leaves[$key] = $coarse
+            # values stay in memory for the exact key-vault exemption check; nothing here is ever written to the verdict
+            $entry.Raw += [pscustomobject]@{ Path = $p; Kind = $pk; Before = $bv; After = $av }
         }
     }
     foreach ($c in @($WhatIf.changes)) {
         if ($c.changeType -in 'NoChange', 'Ignore') { continue }
         $id = ($c.resourceId -split '/providers/', 2)[1]
-        $entry = @{ Change = [string]$c.changeType; Leaves = @{} }
+        $entry = @{ Change = [string]$c.changeType; Leaves = @{}; Raw = @() }
         $hasDelta = $c.PSObject.Properties['delta'] -and @($c.delta | Where-Object { $null -ne $_ }).Count -gt 0
         if ($hasDelta) { & $walk $c.delta '' $entry } else { $entry.Leaves["(resource)|$($c.changeType)|"] = '(resource)' }
         $map[$id] = $entry
@@ -160,12 +162,35 @@ function Assert-IntendedEntries {
     }
 }
 
+function Test-KeyVaultBaselineArtifact {
+    # The ONE what-if artifact that shows on every prod run (t/861), and nothing wider (TL ruling on V1, p/45#514):
+    #  - the role assignment under the PROD vault (not staging's, not any other assignment),
+    #  - resource-level change Modify,
+    #  - exactly two leaves: properties.principalId (Modify) and properties.principalType (NoEffect),
+    #  - principalId qualifies only when its 'after' is the unresolved reference expression to the PROD app's identity
+    #    (what-if cannot resolve it), or equals its 'before'. A principalId that changes to a different concrete id is a
+    #    principal swap, and a reference to any other app (staging's) is not the artifact either.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)]$Entry, [string]$ProdVaultName = 'kv-ait-kvwl3nywge4iw')
+    if ($Entry.Change -ne 'Modify') { return $false }
+    $idPattern = '^Microsoft\.KeyVault/vaults/' + [regex]::Escape($ProdVaultName) + '/providers/Microsoft\.Authorization/roleAssignments/[0-9a-f-]{36}$'
+    if ($Id -notmatch $idPattern) { return $false }
+    $raw = @($Entry.Raw)
+    if ($raw.Count -ne 2) { return $false }
+    $pidLeaf = @($raw | Where-Object { $_.Path -eq 'properties.principalId' -and $_.Kind -eq 'Modify' })
+    $typeLeaf = @($raw | Where-Object { $_.Path -eq 'properties.principalType' -and $_.Kind -eq 'NoEffect' })
+    if ($pidLeaf.Count -ne 1 -or $typeLeaf.Count -ne 1) { return $false }
+    $after = $pidLeaf[0].After; $before = $pidLeaf[0].Before
+    $unresolvedRef = '^\[reference\(.*/containerApps/taxonomy-editor'', .*\)\.identity\.principalId\]$'
+    if ($after -is [string] -and $after -cmatch $unresolvedRef) { return $true }
+    return ($after -is [string] -and $before -is [string] -and $after -ceq $before)
+}
+
 function Get-CandidateKeyVaultAndDeletes {
     # TL review of #5782, V1: keyVaultTouched and deletes come from the CANDIDATE what-if itself, not from the
     # candidate-vs-control diff. A vault change that shows in both runs (live drift) would cancel out of a diff and
-    # the verdict would say PASS. The one exception is the what-if artifact that shows on every prod run (t/861): a
-    # role assignment scoped to the vault whose only leaves are principalId (Modify) and principalType (NoEffect).
-    # It is reported in `baseline` so a human can see it, and is not counted as a change.
+    # the verdict would say PASS. The only exemption is Test-KeyVaultBaselineArtifact; it is reported in `baseline`
+    # so a human can see it, and is not counted as a change.
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$CandidateMap)
     $kv = @(); $baseline = @(); $deletes = @()
@@ -174,9 +199,7 @@ function Get-CandidateKeyVaultAndDeletes {
         $paths = @($e.Leaves.Values | Sort-Object -Unique)
         if ($e.Change -eq 'Delete') { $deletes += $id }
         if ($id -match 'Microsoft\.KeyVault/') {
-            $isArtifact = ($e.Change -eq 'Modify' -and $id -match 'roleAssignments/' -and $paths.Count -gt 0 -and
-                @($paths | Where-Object { $_ -notin 'properties.principalId', 'properties.principalType' }).Count -eq 0)
-            if ($isArtifact) { $baseline += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
+            if (Test-KeyVaultBaselineArtifact -Id $id -Entry $e) { $baseline += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
             else { $kv += [ordered]@{ resource = $id; change = $e.Change; paths = $paths } }
         }
     }

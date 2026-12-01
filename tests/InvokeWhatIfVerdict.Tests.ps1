@@ -197,7 +197,12 @@ Describe 'the script as run (offline inputs)' {
 Describe 'V1: key vault and deletes come from the candidate what-if, not from the diff' {
     BeforeAll {
         $script:VaultMod = script:Change 'Microsoft.KeyVault/vaults/kv-ait-kvwl3nywge4iw' 'Modify' @((script:Delta 'properties.networkAcls.defaultAction' 'Modify' 'Allow' 'Deny'))
-        $script:Artifact = script:Change 'Microsoft.KeyVault/vaults/kv-ait-kvwl3nywge4iw/providers/Microsoft.Authorization/roleAssignments/40e8d966' 'Modify' @((script:Delta 'properties.principalId' 'Modify' 'a' 'b'), (script:Delta 'properties.principalType' 'NoEffect' 'ServicePrincipal' 'ServicePrincipal'))
+        $script:ProdRaId = 'Microsoft.KeyVault/vaults/kv-ait-kvwl3nywge4iw/providers/Microsoft.Authorization/roleAssignments/40e8d966-967e-5d09-9cc6-2ab393950845'
+        $script:G1 = '11111111-1111-1111-1111-111111111111'; $script:G2 = '22222222-2222-2222-2222-222222222222'
+        $script:RefProd = "[reference('/subscriptions/s/resourceGroups/ai-triad/providers/Microsoft.App/containerApps/taxonomy-editor', '2025-01-01', 'full').identity.principalId]"
+        $script:RefStaging = "[reference('/subscriptions/s/resourceGroups/ai-triad/providers/Microsoft.App/containerApps/taxonomy-editor-staging', '2025-01-01', 'full').identity.principalId]"
+        function script:RaChange($Id, $Before, $After, $Type = 'Modify') { script:Change $Id $Type @((script:Delta 'properties.principalId' 'Modify' $Before $After), (script:Delta 'properties.principalType' 'NoEffect' $null 'ServicePrincipal')) }
+        $script:Artifact = script:RaChange $script:ProdRaId $script:G1 $script:RefProd
     }
 
     It 'refuses: a vault Modify that shows in BOTH runs (drift) is still a vault change, so STOP' {
@@ -223,6 +228,51 @@ Describe 'V1: key vault and deletes come from the candidate what-if, not from th
         $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
         $v.keyVaultTouched | Should -BeTrue
         $v.verdict | Should -Be 'STOP'
+    }
+
+    It 'exemption arm 1 (passes): the exact artifact: prod vault assignment, principalId before=GUID after=reference to the PROD app, principalType NoEffect' {
+        Test-KeyVaultBaselineArtifact -Id (ConvertTo-WhatIfLeafMap (script:WhatIf @($script:Artifact))).Keys[0] -Entry (ConvertTo-WhatIfLeafMap (script:WhatIf @($script:Artifact))).Values[0] | Should -BeTrue
+    }
+
+    It 'exemption arm 2 (passes): principalId whose after equals its before is not a swap' {
+        $c = script:RaChange $script:ProdRaId $script:G1 $script:G1
+        $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($c))
+        Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] | Should -BeTrue
+    }
+
+    It 'exemption arm 3 (REFUSES): principalId changing to a different concrete GUID is a principal swap, so STOP' {
+        $swap = script:RaChange $script:ProdRaId $script:G1 $script:G2
+        $both = script:WhatIf @($script:Noise, $swap)
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v.keyVaultTouched | Should -BeTrue
+        $v.keyVaultBaselineArtifacts.Count | Should -Be 0
+        $v.verdict | Should -Be 'STOP'
+    }
+
+    It 'exemption arm 4 (REFUSES): an unresolved reference to the STAGING app (or any other app) is not the artifact' {
+        $c = script:RaChange $script:ProdRaId $script:G1 $script:RefStaging
+        $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($c))
+        Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] | Should -BeFalse
+    }
+
+    It 'exemption arm 5 (REFUSES): the same shape under the STAGING vault, or as Create or Delete, or with a third leaf, is not the artifact' {
+        $stg = script:RaChange 'Microsoft.KeyVault/vaults/kv-ait-stg-kvwl3nywge4iw/providers/Microsoft.Authorization/roleAssignments/40e8d966-967e-5d09-9cc6-2ab393950845' $script:G1 $script:RefProd
+        $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($stg)); Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] | Should -BeFalse
+        $cr = script:RaChange $script:ProdRaId $script:G1 $script:RefProd 'Create'
+        $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($cr)); Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] | Should -BeFalse
+        $three = script:Change $script:ProdRaId 'Modify' @((script:Delta 'properties.principalId' 'Modify' $script:G1 $script:RefProd), (script:Delta 'properties.principalType' 'NoEffect' $null 'ServicePrincipal'), (script:Delta 'properties.roleDefinitionId' 'Modify' 'r1' 'r2'))
+        $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($three)); Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] | Should -BeFalse
+        $wrongKind = script:Change $script:ProdRaId 'Modify' @((script:Delta 'properties.principalId' 'Create' $null $script:RefProd), (script:Delta 'properties.principalType' 'NoEffect' $null 'ServicePrincipal'))
+        $m = ConvertTo-WhatIfLeafMap (script:WhatIf @($wrongKind)); Test-KeyVaultBaselineArtifact -Id @($m.Keys)[0] -Entry @($m.Values)[0] | Should -BeFalse
+    }
+
+    It 'the real shape from the Deploy F what-if (before GUID, after the reference expression) is exempt, and nothing from it reaches the verdict file as a value' {
+        $both = script:WhatIf @($script:Noise, $script:Artifact)
+        $v = New-WhatIfVerdict -ControlWhatIf $both -CandidateWhatIf $both -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now
+        $v.verdict | Should -Be 'PASS'
+        $json = $v | ConvertTo-Json -Depth 20
+        $json | Should -Not -Match '11111111-1111-1111-1111-111111111111'
+        $json | Should -Not -Match ([regex]::Escape('[reference('))
     }
 
     It 'refuses: a resource Delete present in both runs is still a delete, so STOP' {
