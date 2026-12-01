@@ -27,6 +27,7 @@ describe('getCommunityDraft (t/924)', () => {
     expect(path).toBe('/api/community/submit/draft/drf_1');
     expect(init.method).toBe('GET');
     expect(opts.maxRetries).toBe(1);
+    expect(opts.critical).toBe(false); // a review page read must never queue behind or throttle critical writes
   });
 
   it.each([
@@ -65,6 +66,7 @@ describe('finalizeCommunityDraft (t/924)', () => {
     expect(path).toBe('/api/community/submit/draft/drf_1/finalize');
     expect(init.method).toBe('POST');
     expect(opts.maxRetries).toBe(0);
+    expect(opts.critical).toBe(false);
   });
 
   it('carries the server Retry-After on a full queue, and none when it is absent', async () => {

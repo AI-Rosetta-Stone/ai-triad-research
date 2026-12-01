@@ -56,5 +56,29 @@ export async function submitAskToCommunityRest(
   // t/924: the server returns the review link as a relative path (it has no configured public origin);
   // callers get a URL they can open, built on this page's own origin.
   const draft = await res.json() as { draftId: string; link: string };
-  return { ...draft, link: new URL(draft.link, window.location.origin).href };
+  return { ...draft, link: absoluteDraftLink(draft.link, window.location.origin) };
+}
+
+/**
+ * t/933 (Quality, p/57#160): the review link comes from the server, so resolve it against this page's origin and
+ * accept only an http(s) URL on that same origin. A missing or non-string link, `javascript:`, `//evil.example`,
+ * another host and a scheme change all throw, so nothing downstream can open an off-site or script URL.
+ * Exported for the test.
+ */
+export function absoluteDraftLink(link: unknown, origin: string): string {
+  if (typeof link !== 'string' || link.trim() === '') throw new Error('The server returned no review link for this draft.');
+  let url: URL;
+  try {
+    url = new URL(link.trim(), origin);
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'web-bridge', level: 'warn', message: 'Community draft link could not be parsed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    throw new Error('The server returned an unusable review link for this draft.');
+  }
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin !== new URL(origin).origin) {
+    throw new Error('The server returned a review link that is not on this site.');
+  }
+  return url.href;
 }

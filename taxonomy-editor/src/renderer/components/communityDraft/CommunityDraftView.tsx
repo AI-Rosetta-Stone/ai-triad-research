@@ -160,7 +160,7 @@ function DraftBody({ page, onSubmit, successRef }: {
       {submit === 'done' ? (
         <p className="cdv-success" role="status" tabIndex={-1} ref={successRef}>{SUCCESS_TEXT}</p>
       ) : (
-        <button type="button" className="cdv-submit" aria-disabled={busy} aria-busy={busy} onClick={() => { if (!busy) onSubmit(); }}>
+        <button type="button" className="cdv-submit" aria-disabled={busy} aria-busy={busy} onClick={onSubmit}>
           {busy ? 'Submitting…' : 'Submit for review'}
         </button>
       )}

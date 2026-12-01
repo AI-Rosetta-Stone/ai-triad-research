@@ -76,7 +76,7 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
   });
 
   it('defaults note to empty string when omitted (t/4743 schema default)', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'x', link: 'https://x' }) });
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'x', link: '/community/draft/x' }) });
     const h = handlers();
     await h['submit-ask-to-community'](null, BASE_URL, fakeResult(), undefined);
 
@@ -123,23 +123,35 @@ describe('submit-ask-to-community IPC handler (t/4746)', () => {
     expect(out).toEqual({ draftId: 'd1', link: 'https://community.example.com/community/draft/d1' });
   });
 
-  it('passes an already-absolute draft link through unchanged', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd2', link: 'https://other.example.com/community/draft/d2' }) });
+  it('passes a same-origin absolute draft link through', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd2', link: 'https://community.example.com/community/draft/d2' }) });
     const h = handlers();
     const out = await h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n');
-    expect(out).toEqual({ draftId: 'd2', link: 'https://other.example.com/community/draft/d2' });
+    expect(out).toEqual({ draftId: 'd2', link: 'https://community.example.com/community/draft/d2' });
   });
 
-  it('refuses a draft link that is not http(s)', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd3', link: 'javascript:alert(1)' }) });
+  // t/934 (t/933): the link must be a present, same-origin http(s) URL.
+  it.each([
+    ['javascript:alert(1)'],
+    ['//evil.example/community/draft/d3'],
+    ['https://other.example.com/community/draft/d3'],
+    ['http://community.example.com/community/draft/d3'], // same host, different scheme = different origin
+  ])('refuses a draft link that is not on the base origin: %s', async (link) => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd3', link }) });
     const h = handlers();
-    await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow('not an http(s) URL');
+    await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow('on its own origin');
+  });
+
+  it.each([[undefined], [null], [''], [42]])('refuses a missing or non-string draft link: %s', async (link) => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'd4', link }) });
+    const h = handlers();
+    await expect(h['submit-ask-to-community'](null, BASE_URL, fakeResult(), 'n')).rejects.toThrow('no draft link');
   });
 
   // t/735 (t/285 gated keys): the stored result carries questionDrift.warning and per-camp
   // answeredLiteralQuestion/answerNote; the posted body must carry none of them.
   it('posts none of the t/285 gated keys even when the stored result has them', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'x', link: 'https://x' }) });
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ draftId: 'x', link: '/community/draft/x' }) });
     const h = handlers();
     const drifted = makeDriftedResult() as unknown as InquiryResult;
     expect(JSON.stringify(drifted)).toContain('answerNote'); // the fixture does carry them
