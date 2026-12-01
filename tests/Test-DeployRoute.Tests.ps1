@@ -222,7 +222,7 @@ Describe 'Invoke-RouteGh bounded retry on transient 5xx (t/946#25)' {
     BeforeEach { $global:GhCalls = 0 }
 
     It 'Test-RouteGhTransient: 5xx and dropped connections are transient; 4xx, rate limit and auth are not' {
-        foreach ($t in 'gh: HTTP 502: Bad Gateway', 'HTTP 503 Service Unavailable', 'HTTP 504', 'Post: connection reset by peer', 'unexpected EOF') { Test-RouteGhTransient -Text $t | Should -BeTrue }
+        foreach ($t in 'gh: HTTP 502: Bad Gateway', 'HTTP 503 Service Unavailable', 'HTTP 504', 'Post: connection reset by peer', 'unexpected EOF', 'Get "https://api.github.com/x": context deadline exceeded', 'dial tcp 1.2.3.4:443: i/o timeout', 'net/http: TLS handshake timeout') { Test-RouteGhTransient -Text $t | Should -BeTrue }
         foreach ($t in 'HTTP 403: API rate limit exceeded', 'HTTP 404: Not Found', 'HTTP 401: Bad credentials', 'HTTP 429', '') { Test-RouteGhTransient -Text $t | Should -BeFalse }
     }
 
