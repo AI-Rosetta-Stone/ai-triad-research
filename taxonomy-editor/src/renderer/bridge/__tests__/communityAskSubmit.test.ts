@@ -127,6 +127,9 @@ describe('absoluteDraftLink (t/933, Quality p/57#160)', () => {
   it.each([
     ['https://user:pass@app.example/community/draft/drf_1'],
     ['https://user@app.example/community/draft/drf_1'],
+    ['https://:pw@app.example/community/draft/drf_1'], // password only: Quality's #5731 survivor
+    ['/x/community/draft/drf_1'],         // the ^ anchor: a prefix before the review path (Quality's #5731 survivor)
+    ['/evil/community/draft/drf_1'],
     ['/community/draft/%2e%2e/x'],        // resolves out of the review page
     ['/community/draft/../x'],
     ['/x'],
