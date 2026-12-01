@@ -1,0 +1,97 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/910: opaque session-branch naming. A keyed, deterministic segment; legacy naming (with a WARN) when no key.
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import crypto from 'crypto';
+
+const warn = vi.fn();
+const info = vi.fn();
+vi.mock('../logger.js', () => ({ log: { security: { warn: (...a: unknown[]) => warn(...a), info: (...a: unknown[]) => info(...a), error: vi.fn() } } }));
+
+import {
+  loadSessionBranchKey, sessionBranchSegment, sessionBranchNameCandidates, _setSessionBranchKeyForTest,
+  SESSION_BRANCH_KEY_NAME,
+} from '../security/sessionBranchKey.js';
+
+const KEY = crypto.randomBytes(32);
+const HOSTED = { CONTAINER_APP_NAME: 'taxonomy-editor', AZURE_KEYVAULT_URL: 'https://kv.example/' };
+const EMAIL_ID = 'jane.doe@example.com';
+
+beforeEach(() => { warn.mockClear(); info.mockClear(); _setSessionBranchKeyForTest(null); });
+
+describe('t/910: sessionBranchSegment', () => {
+  it('is deterministic for a user, differs between users, and is a valid opaque ref segment', () => {
+    _setSessionBranchKeyForTest(KEY);
+    const a = sessionBranchSegment(EMAIL_ID);
+    expect(a).toBe(sessionBranchSegment(EMAIL_ID));
+    expect(a).not.toBe(sessionBranchSegment('someone.else@example.com'));
+    expect(a).toMatch(/^s[0-9a-f]{20}$/);
+  });
+
+  it('carries no part of the user id', () => {
+    _setSessionBranchKeyForTest(KEY);
+    const seg = sessionBranchSegment(EMAIL_ID)!;
+    for (const part of ['jane', 'doe', 'example', '@']) expect(seg).not.toContain(part);
+  });
+
+  it('is keyed: an unkeyed sha256 of the id does not reproduce it, and a different key gives a different name', () => {
+    _setSessionBranchKeyForTest(KEY);
+    const seg = sessionBranchSegment(EMAIL_ID)!;
+    const unkeyed = 's' + crypto.createHash('sha256').update(EMAIL_ID).digest('hex').slice(0, 20);
+    expect(seg).not.toBe(unkeyed);
+    _setSessionBranchKeyForTest(crypto.randomBytes(32));
+    expect(sessionBranchSegment(EMAIL_ID)).not.toBe(seg);
+  });
+
+  it('without a key returns null and WARNs once, never logging the user id', () => {
+    expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
+    expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('jane');
+  });
+});
+
+describe('t/910: sessionBranchNameCandidates (transition lookup)', () => {
+  it('with a key: the opaque name first, then the legacy name', () => {
+    _setSessionBranchKeyForTest(KEY);
+    const c = sessionBranchNameCandidates('api-session/', EMAIL_ID, 'jane-doe-example-com');
+    expect(c).toEqual([`api-session/${sessionBranchSegment(EMAIL_ID)}`, 'api-session/jane-doe-example-com']);
+  });
+
+  it('without a key: only the legacy name', () => {
+    expect(sessionBranchNameCandidates('api-session/', EMAIL_ID, 'jane-doe-example-com')).toEqual(['api-session/jane-doe-example-com']);
+  });
+});
+
+describe('t/910: loadSessionBranchKey', () => {
+  it('hosted: reads session-branch-key by name and turns the opaque naming on', async () => {
+    const reader = vi.fn(async () => KEY.toString('base64'));
+    expect(await loadSessionBranchKey(HOSTED, reader)).toBe(true);
+    expect(reader).toHaveBeenCalledWith('https://kv.example/', SESSION_BRANCH_KEY_NAME);
+    expect(sessionBranchSegment(EMAIL_ID)).toMatch(/^s[0-9a-f]{20}$/);
+  });
+
+  it('hosted: a missing secret, missing vault URL, short secret or read failure keeps legacy naming (no throw) and WARNs without the value', async () => {
+    const cases: Array<[NodeJS.ProcessEnv, () => Promise<string | null>]> = [
+      [HOSTED, async () => null],
+      [{ CONTAINER_APP_NAME: 'taxonomy-editor' }, async () => KEY.toString('base64')],
+      [HOSTED, async () => 'short'],
+      [HOSTED, async () => { throw Object.assign(new Error('boom'), { statusCode: 500 }); }],
+    ];
+    for (const [env, reader] of cases) {
+      warn.mockClear();
+      expect(await loadSessionBranchKey(env, reader)).toBe(false);
+      expect(sessionBranchSegment(EMAIL_ID)).toBeNull();
+      expect(warn).toHaveBeenCalled();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(KEY.toString('base64'));
+    }
+  });
+
+  it('not hosted: reads nothing and stays on legacy naming (no session branches locally)', async () => {
+    const reader = vi.fn(async () => KEY.toString('base64'));
+    expect(await loadSessionBranchKey({}, reader)).toBe(false);
+    expect(reader).not.toHaveBeenCalled();
+  });
+});
