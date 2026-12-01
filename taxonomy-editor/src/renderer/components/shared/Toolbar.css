@@ -6,7 +6,8 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  width: 56px;
+  /* t/971 (Design p/25#363): 60px, so the longest label ('Taxonomy' in Inter) fits with room to spare in the 64px rail. */
+  width: 60px;
   height: 52px;
   border: none;
   border-radius: var(--radius-md);
@@ -50,7 +51,9 @@
 }
 
 .toolbar-nav-label {
-  font-size: var(--text-2xs);
+  /* t/971 (Design p/25#363): one size for every rail label, 10px (the floor): Inter is wider than Segoe UI, and
+     'Taxonomy' at 11px was 61px in a 56px button. */
+  font-size: 0.625rem;
   line-height: 1;
   font-weight: 500;
   white-space: nowrap;

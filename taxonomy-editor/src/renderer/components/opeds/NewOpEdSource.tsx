@@ -104,6 +104,13 @@ export function SourceSelector({ sourceMode, setSourceMode, modes }: {
   );
 }
 
+/** t/428 (Design p/25#363): the dragged-over state does not rely on colour alone: the border turns solid and the hint changes. */
+export const DROP_ACTIVE_HINT = 'Drop the file to read it.';
+
+function DocHint({ dragOver }: { dragOver: boolean }) {
+  return <p className="oped-doc-hint">{dragOver ? DROP_ACTIVE_HINT : 'PDF, Word (.docx), plain text or Markdown · up to 10 MB'}</p>;
+}
+
 /** The Document field: an empty drop-zone state, or the chosen-file chip (Design t/272#2–6). */
 export function DocumentField({ docFile, docState, docError, isAnonymous, onPick, onRemove, onDropFile }: {
   docFile: DocumentChoice | null; docState: DocumentState; docError: string | null;
@@ -168,7 +175,7 @@ export function DocumentField({ docFile, docState, docError, isAnonymous, onPick
               Choose a file…
             </button>
           )}
-          <p className="oped-doc-hint">PDF, Word (.docx), plain text or Markdown · up to 10 MB</p>
+          <DocHint dragOver={dragOver} />
         </div>
       )}
       {isAnonymous && <p className="oped-signin-note">Sign in to upload a document.</p>}

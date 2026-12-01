@@ -30,8 +30,10 @@ describe('DocumentField drop zone (t/428)', () => {
     const z = zoneOf(container);
     fireEvent.dragEnter(z, filesEvent([file()]));
     expect(z.classList.contains('is-dragover')).toBe(true);
+    expect(z.textContent).toContain('Drop the file to read it.'); // not colour alone (Design p/25#363)
     fireEvent.dragLeave(z, { relatedTarget: document.body });
     expect(z.classList.contains('is-dragover')).toBe(false);
+    expect(z.textContent).toContain('up to 10 MB');
   });
 
   it('a drop hands the first file to onDropFile and clears the state', () => {
