@@ -543,6 +543,55 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             @($global:RelFake.Http | Where-Object { $_ -match 'ghcr.io/token' }).Count | Should -Be 1
             @($global:RelFake.Calls | Where-Object { $_.Args -match '/packages/' }).Count | Should -Be 0
         }
+        It 't/974 A: a GHCR token timeout is retried with a WARN and then succeeds (no stop)' {
+            $global:RelTokenCalls = 0
+            $global:RelFake.HttpHandlers.Add([pscustomobject]@{ Pattern = 'ghcr\.io/token'; Do = {
+                        $global:RelTokenCalls++
+                        if ($global:RelTokenCalls -le 2) { return [pscustomobject]@{ StatusCode = 0; Headers = @{}; Content = ''; Error = 'The request was canceled due to the configured HttpClient.Timeout of 20 seconds elapsing.'; DurationMs = 20000 } }
+                        $null } })
+            $global:RelFake.Tags["sha-$global:RelSha"] = 'sha256:abc'
+            InModuleScope AITriad { Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag "sha-$global:RelSha" 3>$null | Should -Be 'sha256:abc' }
+            $global:RelTokenCalls | Should -Be 3
+            $log = @(Get-Content -LiteralPath (Join-Path $global:RelTmp 'log.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'G4' })
+            $log.Count | Should -Be 2
+        }
+        It 't/974 A: repeated GHCR token timeouts stop as Transient after the bound, never as a precondition' {
+            $global:RelTokenCalls = 0
+            $global:RelFake.HttpHandlers.Add([pscustomobject]@{ Pattern = 'ghcr\.io/token'; Do = {
+                        $global:RelTokenCalls++
+                        [pscustomobject]@{ StatusCode = 0; Headers = @{}; Content = ''; Error = 'HttpClient.Timeout of 20 seconds elapsing'; DurationMs = 20000 } } })
+            $info = InModuleScope AITriad {
+                try { $null = Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag "sha-$global:RelSha" 3>$null; $null }
+                catch { Get-ReleaseStopInfo -ErrorRecord $_ }
+            }
+            $info.ReleaseClass | Should -Be 'Transient'
+            $info.Problem | Should -Match 'after retries'
+            $global:RelTokenCalls | Should -Be 4
+        }
+        It 't/974 A: a 404 is not retried (the clean arm: a real answer is judged at once)' {
+            $global:RelTokenCalls = 0
+            $global:RelFake.HttpHandlers.Add([pscustomobject]@{ Pattern = 'ghcr\.io/token'; Do = { $global:RelTokenCalls++; $null } })
+            InModuleScope AITriad { Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag 'no-such-tag' 3>$null | Should -BeNullOrEmpty }
+            $global:RelTokenCalls | Should -Be 1
+        }
+        It 't/974 B: a multi-line UNKNOWN row is parsed with its reason and named in the stop message; a clean two-row PASS still passes' {
+            InModuleScope AITriad {
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "## Route check`n| check | status | detail |`n|---|---|---|`n| branch-policy | **PASS** | ok |`n| ci | **UNKNOWN** | cannot verify CI: rate limited`nretry after 18:10Z |`n| what-if | **UNKNOWN** | skipped (-SkipWhatIf) |`n"; StdErr = ''; TimedOut = $false }
+                }
+                $rc = Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha
+                $rc.Passed | Should -BeFalse
+                $ci = $rc.Rows | Where-Object Check -eq 'ci'
+                $ci.Status | Should -Be 'UNKNOWN'
+                $ci.Detail | Should -Match 'rate limited'
+                $ci.Detail | Should -Match 'retry after 18:10Z'
+                @($rc.Rows).Count | Should -Be 3
+                Mock Invoke-ReleaseCommand {
+                    [pscustomobject]@{ ExitCode = 1; StdOut = "| branch-policy | **PASS** | ok |`n| ci | **PASS** | green |`n| what-if | **UNKNOWN** | skipped (-SkipWhatIf) |"; StdErr = ''; TimedOut = $false }
+                }
+                (Invoke-ReleaseRouteCheck -Ctx $script:TestCtx -Sha $global:RelSha).Passed | Should -BeTrue
+            }
+        }
         It 'T1: the staging run is matched by the gate log''s built SHA, not by head_sha' {
             New-RelRun -Id 800 -Workflow 'deploy-staging.yml' -Title 'Auto-Deploy to Staging' -Status 'completed' -Conclusion 'success' -Event 'workflow_run' -Jobs @((New-RelJob -Id 81 -Name 'gate'))
             New-RelRun -Id 801 -Workflow 'deploy-staging.yml' -Title 'Auto-Deploy to Staging' -Status 'completed' -Conclusion 'success' -Event 'workflow_run' -Jobs @((New-RelJob -Id 82 -Name 'gate')) -Created $global:RelFake.Now.AddSeconds(30)

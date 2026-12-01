@@ -54,8 +54,19 @@ function Invoke-ReleaseRouteCheck {
     $a = @('-NoProfile', '-NonInteractive', '-File', $script, '-Ref', 'main', '-Sha', $Sha, '-Repo', $Ctx.Repo, '-SkipWhatIf')
     $x = Invoke-ReleaseCommand -Ctx $Ctx -Name pwsh -Arguments $a -Idempotent -Timeout ([timespan]::FromSeconds([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'routeCheckTimeoutSec' -Default 300)))
     $report = ($x.StdOut + "`n" + $x.StdErr).Trim()
-    $rows = @([regex]::Matches($report, '\| (branch-policy|ci|what-if) \| \*\*(PASS|FAIL|UNKNOWN)\*\* \| ([^\n]*) \|') | ForEach-Object {
-            [pscustomobject]@{ Check = $_.Groups[1].Value; Status = $_.Groups[2].Value; Detail = $_.Groups[3].Value } })
+    # A row's detail can span lines (an UNKNOWN reason with a newline in it), so a row runs from its `| <check> | **STATUS** |`
+    # start to the next row start or the end of the table, and its detail is those lines joined (t/974 B). The old
+    # one-line pattern, which needed ` |` at the end of the same line, dropped such rows, and the stop then said
+    # 'without both rows' instead of showing the UNKNOWN status and its reason.
+    $starts = @([regex]::Matches($report, '(?m)^\| (branch-policy|ci|what-if) \| \*\*(PASS|FAIL|UNKNOWN)\*\* \|'))
+    $rows = @(for ($si = 0; $si -lt $starts.Count; $si++) {
+            $m = $starts[$si]
+            $from = $m.Index + $m.Length
+            $end = if ($si + 1 -lt $starts.Count) { $starts[$si + 1].Index } else { $report.Length }
+            $tail = ($report.Substring($from, $end - $from) -split '(?m)^\s*$', 2)[0]
+            $detail = (@($tail -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' ') -replace '\s*\|\s*$', ''
+            [pscustomobject]@{ Check = $m.Groups[1].Value; Status = $m.Groups[2].Value; Detail = $detail.Trim() }
+        })
     $flags = @([regex]::Matches($report, '- \*\*FLAG\*\* [^\n]+') | ForEach-Object { $_.Value })
     $judged = @($rows | Where-Object { $_.Check -in @('branch-policy', 'ci') })
     $both = (@($judged | Where-Object Check -eq 'branch-policy').Count -eq 1) -and (@($judged | Where-Object Check -eq 'ci').Count -eq 1)
@@ -172,7 +183,10 @@ function Invoke-ReleaseProdPreflightStep {
     foreach ($r in $route.Rows) { Write-ReleaseLog -Ctx $Ctx -Event 'route-check' -Detail "$($r.Check): $($r.Status) - $($r.Detail)" }
     if (-not $route.Passed) {
         $why = @($route.Rows | Where-Object { $_.Check -in @('branch-policy', 'ci') -and $_.Status -ne 'PASS' } | ForEach-Object { "$($_.Check) $($_.Status): $($_.Detail)" }) -join '; '
-        if (-not $why) { $why = "Test-DeployRoute.ps1 exited $($route.ExitCode) without both a branch-policy and a ci row: $($route.Report.Substring(0, [math]::Min(400, $route.Report.Length)))" }
+        if (-not $why) {
+            $seen = @($route.Rows | ForEach-Object { "$($_.Check) $($_.Status)" }) -join ', '
+            $why = "Test-DeployRoute.ps1 exited $($route.ExitCode) without both a branch-policy and a ci row (rows seen: $(if ($seen) { $seen } else { 'none' })): $($route.Report.Substring(0, [math]::Min(400, $route.Report.Length)))"
+        }
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem "The deploy route check did not pass: $why" `
                 -NextSteps @("Re-check by hand: ./deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha $Sha -SkipWhatIf") -RowId 'P6')
     }
