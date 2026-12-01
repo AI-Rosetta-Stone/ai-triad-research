@@ -355,10 +355,12 @@ jobs:
   # runs, logs and caches: this job has NO App token and NO secrets, one token (github.token) on one step, a sparse checkout of main limited to
   # the script and its one import, and no install. Its permissions block is pinned exactly by rate-limited-rerun-sweep.test.mjs.
   # t/891: GitHub fires this cron about every 6 h, so the job also runs on workflow_run (every CI / t1-approval-guard completion), THROTTLED:
-  # a job-level concurrency group (one running, one pending, nothing cancelled mid-sweep) and a 10-minute minimum interval between sweeps that
-  # did the work, read from a marker in the Actions cache (the cache action authenticates with the runner's own runtime token, so the gate costs
-  # no call on the default-token pool and the job's permissions block is unchanged). A trigger inside the interval ends after the gate step.
-  # schedule and workflow_dispatch skip the gate. The sweep script itself still skips below 500 remaining (headroom floor, read first).
+  # a job-level concurrency group (one running, one pending, nothing cancelled mid-sweep) and, t/941, at most ONE sweep per 10-minute clock
+  # bucket (6 an hour) among workflow_run triggers, decided by the first step from one read of this workflow's own runs. That is a bucket cap,
+  # NOT a minimum interval. Nothing is written to decide it (t/891's cache marker was read-only for most triggers: the runner gives a
+  # workflow_run job a read-only cache unless the originating event was a push to main, t/941). The gate step is the only step before the
+  # checkout and its one token use is a read; a trigger that is not first in its bucket ends after that step. schedule and workflow_dispatch
+  # skip the gate and always sweep, and count as their bucket's run. The sweep script itself still skips below 500 remaining (headroom floor, read first).
   rerun:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -371,52 +373,80 @@ jobs:
       pull-requests: read
       checks: read
     steps:
-      - name: Look up the last sweep marker (t/891)
-        id: marker
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: .rerun-marker
-          key: rerun-marker-none
-          restore-keys: rerun-marker-
-          lookup-only: true
-
-      - name: Minimum interval gate (t/891)
+      # t/941: the gate runs BEFORE the checkout, so no repository code is on the runner while github.token is in its environment:
+      # only the runner's own bash and gh run here. The one token use is a read (GET workflow runs), covered by the job's
+      # `actions: write` (write includes read; the job's setup log lists `Actions: write`).
+      - name: Bucket gate (t/941)
         id: gate
         env:
-          MATCHED: ${{ steps.marker.outputs.cache-matched-key }}
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          MIN_INTERVAL_SECONDS: '600'
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BUCKET_SECONDS: '600'
         run: |
-          now=$(date +%s)
-          last=${MATCHED#rerun-marker-}
+          # t/941 bucket gate: at most ONE sweep per 10-minute CLOCK bucket (6 an hour) among workflow_run triggers, decided from ONE
+          # read of this workflow's own runs. Nothing is written anywhere: t/891's cache marker could not be, because the runner gives
+          # a workflow_run job a read-only cache unless the originating event was a push to main (t/941#3).
+          #   due=true   no OTHER run of this workflow in this run's bucket (an earlier id that was not cancelled)
+          #   due=false  an earlier run in the same bucket is complete, in progress or queued: it did, or is doing, this bucket's sweep
+          #              (if it then fails, the bucket goes without a sweep for at most 10 minutes: fails closed, bounded)
+          # The bucket is the clock window of THIS run's created_at, not of when this step started, so a run that queued behind
+          # another across a bucket edge is judged in its own bucket. This is NOT a minimum interval: runs at hh:09:59 and hh:10:01
+          # are in different buckets. A schedule or workflow_dispatch run skips the gate and always sweeps; it also counts as its
+          # bucket's run for later workflow_run triggers, so the cap holds for workflow_run triggers only.
+          # Any read or parse problem fails OPEN (due=true plus a WARN), as the old gate did: the cost is one extra sweep.
           if [ "$EVENT" != workflow_run ]; then
             echo "due=true" >> "$GITHUB_OUTPUT"
-            echo "now=$now" >> "$GITHUB_OUTPUT"
-          elif [[ "$last" =~ ^[0-9]+$ ]] && [ $((now - last)) -lt "$MIN_INTERVAL_SECONDS" ]; then
+            echo "calls=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "calls=1" >> "$GITHUB_OUTPUT"
+          now=$(date +%s)
+          since=$(date -u -d "@$((now - 2 * BUCKET_SECONDS))" +%Y-%m-%dT%H:%M:%SZ)
+          if ! runs=$(gh api "repos/$REPO/actions/workflows/enqueue-sweep.yml/runs?created=>=${since}&per_page=100" --jq '.workflow_runs[] | [.id, .created_at, .status, (.conclusion // "-")] | @tsv'); then
+            echo "::warning::t/941: could not list this workflow's runs, so the bucket is unknown; sweeping now (fails open)."
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          own=''
+          bad=0
+          while IFS=$'\t' read -r id created status conclusion; do
+            [ -n "$id" ] || continue
+            if ! [[ "$id" =~ ^[0-9]+$ && "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ && -n "$status" && -n "$conclusion" ]]; then
+              bad=1
+            fi
+            if [ "$id" = "$RUN_ID" ]; then
+              own=$created
+            fi
+          done <<< "$runs"
+          if [ "$bad" = 1 ] || [ -z "$own" ]; then
+            echo "::warning::t/941: the runs list was unreadable or did not contain this run ($RUN_ID), so the bucket is unknown; sweeping now (fails open)."
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          own_epoch=$(date -u -d "$own" +%s)
+          bucket_start=$((own_epoch / BUCKET_SECONDS * BUCKET_SECONDS))
+          bucket_end=$((bucket_start + BUCKET_SECONDS))
+          blocker=''
+          while IFS=$'\t' read -r id created status conclusion; do
+            [ -n "$id" ] || continue
+            [ "$id" -lt "$RUN_ID" ] || continue
+            [ "$conclusion" != cancelled ] || continue
+            epoch=$(date -u -d "$created" +%s)
+            if [ "$epoch" -ge "$bucket_start" ] && [ "$epoch" -lt "$bucket_end" ]; then
+              blocker="$id ($status/$conclusion)"
+              break
+            fi
+          done <<< "$runs"
+          label=$(date -u -d "@$bucket_start" +%H:%M)
+          if [ -n "$blocker" ]; then
             echo "due=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::t/891: last rerun sweep was $((now - last))s ago (< ${MIN_INTERVAL_SECONDS}s), skipping this trigger."
+            echo "::notice::t/941: run $blocker already holds the ${label}Z bucket (one sweep per 10-minute bucket); skipping this trigger. Gate cost: 1 REST call."
           else
             echo "due=true" >> "$GITHUB_OUTPUT"
-            echo "now=$now" >> "$GITHUB_OUTPUT"
-            # t/937: an `if`, not `[ -z "$last" ] && echo ...`. As the step's LAST command that `&&` list returns 1
-            # whenever a (old) marker exists, and bash -e then fails the step exactly when the gate says "due".
-            if [ -z "$last" ]; then
-              echo "::warning::t/891: no sweep marker found (first run, or the cache entry was evicted), sweeping now."
-            fi
+            echo "::notice::t/941: first run of the ${label}Z bucket; sweeping. Gate cost: 1 REST call."
           fi
-
-      - name: Write the marker (t/891)
-        if: steps.gate.outputs.due == 'true'
-        env:
-          NOW: ${{ steps.gate.outputs.now }}
-        run: echo "$NOW" > .rerun-marker
-
-      - name: Save the marker (t/891)
-        if: steps.gate.outputs.due == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: .rerun-marker
-          key: rerun-marker-${{ steps.gate.outputs.now }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         if: steps.gate.outputs.due == 'true'
@@ -433,4 +463,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          GATE_CALLS: ${{ steps.gate.outputs.calls }}
         run: node operations/devops/rate-limited-rerun-sweep.mjs "${{ github.repository }}" $DRY_RUN

@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classifyPr, headroom, reRunAfter, sweep, workflowPathOf, ALLOWED_WORKFLOWS, ALLOWED_WORKFLOW_NAMES, HEADROOM_FLOOR, MAX_RERUNS, MAX_ANNOTATION_READS } from './rate-limited-rerun-sweep.mjs';
+import { classifyPr, headroom, reRunAfter, sweep, workflowPathOf, gateCalls, ALLOWED_WORKFLOWS, ALLOWED_WORKFLOW_NAMES, HEADROOM_FLOOR, MAX_RERUNS, MAX_ANNOTATION_READS } from './rate-limited-rerun-sweep.mjs';
 
 const RL = 't1-approval-guard: RATE-LIMITED, re-run after 12:42Z. GitHub API quota exhausted.';
 const HEAD = 'a'.repeat(40);
@@ -240,36 +240,15 @@ test('t/891: the rerun job has its own concurrency group, never cancelling a run
   assert.match(YML, /^concurrency:\n {2}group: enqueue-sweep\n {2}cancel-in-progress: false\n/m);
 });
 
-test('t/891: the interval gate: 600 s, read from an Actions cache marker (no core-pool call), skipped for schedule/dispatch, and it gates the checkout and the sweep', () => {
-  assert.match(RERUN, /MIN_INTERVAL_SECONDS: '600'/);
-  assert.match(RERUN, /uses: actions\/cache\/restore@[0-9a-f]{40} {2}# v[\d.]+\n {8}with:\n {10}path: \.rerun-marker\n {10}key: rerun-marker-none\n {10}restore-keys: rerun-marker-\n {10}lookup-only: true/);
-  assert.match(RERUN, /uses: actions\/cache\/save@[0-9a-f]{40}/);
+test('t/941: the first step is the bucket gate, before the checkout; no cache, artifact or marker anywhere in the job; the checkout and the sweep run only when due', () => {
+  assert.match(RERUN, /BUCKET_SECONDS: '600'/);
   assert.match(RERUN, /\[ "\$EVENT" != workflow_run \]/);
-  // the marker is saved only when due; checkout and sweep run only when due
-  assert.match(RERUN, /- name: Save the marker \(t\/891\)\n {8}if: steps\.gate\.outputs\.due == 'true'/);
+  assert.doesNotMatch(RERUN, /actions\/cache|actions\/upload-artifact|rerun-marker|\.rerun-marker|MIN_INTERVAL_SECONDS|Save the marker|Write the marker/);
+  const names = [...RERUN.matchAll(/^ {6}- (?:name: (.*)|uses: (\S+))/gm)].map((m) => m[1] ?? m[2].split('@')[0]);
+  assert.deepEqual(names, ['Bucket gate (t/941)', 'actions/checkout', 'Re-run guards that crashed RATE-LIMITED (t/882)']);
   assert.match(RERUN, /- uses: actions\/checkout@[0-9a-f]{40} {2}# v6\n {8}if: steps\.gate\.outputs\.due == 'true'/);
   assert.match(RERUN, /- name: Re-run guards that crashed RATE-LIMITED \(t\/882\)\n {8}if: steps\.gate\.outputs\.due == 'true'/);
-  // the gate uses no GitHub API call (no gh / curl / api.github.com)
-  const gateStep = /- name: Minimum interval gate[\s\S]*?(?=\n {6}- name: Write the marker)/.exec(RERUN)[0];
-  assert.doesNotMatch(gateStep, /\bgh\b|curl|api\.github\.com|GH_TOKEN/);
-});
-
-test('t/891: the gate logic: within 600 s skip, at or past 600 s due, no/garbled marker due (with a warning), non-workflow_run always due', () => {
-  const run = (matched, event, now = 10000) => {
-    const last = String(matched).replace(/^rerun-marker-/, '');
-    if (event !== 'workflow_run') return 'due';
-    if (/^[0-9]+$/.test(last) && now - Number(last) < 600) return 'skip';
-    return 'due';
-  };
-  assert.equal(run('rerun-marker-9500', 'workflow_run'), 'skip');
-  assert.equal(run('rerun-marker-9400', 'workflow_run'), 'due');
-  assert.equal(run('rerun-marker-9401', 'workflow_run'), 'skip');
-  assert.equal(run('', 'workflow_run'), 'due');
-  assert.equal(run('rerun-marker-x', 'workflow_run'), 'due');
-  assert.equal(run('rerun-marker-9999', 'schedule'), 'due');
-  assert.equal(run('rerun-marker-9999', 'workflow_dispatch'), 'due');
-  // the shell in the workflow encodes exactly this rule
-  assert.match(RERUN, /elif \[\[ "\$last" =~ \^\[0-9\]\+\$ \]\] && \[ \$\(\(now - last\)\) -lt "\$MIN_INTERVAL_SECONDS" \]; then/);
+  // the gate's behaviour (the real script run under bash -e) is tested in rerun-bucket-gate.test.mjs
 });
 
 test('t/882 (2): a sparse checkout of main, persist-credentials false, limited to the script and its imports, and no install', () => {
@@ -294,17 +273,32 @@ test('t/882 (2): a sparse checkout of main, persist-credentials false, limited t
   assert.doesNotMatch(RERUN, /\b(npm|pnpm|yarn|pip|pip3|corepack|apt|apt-get|setup-node|setup-python)\b/, 'no install and no toolchain setup');
 });
 
-test('t/882 (3): github.token is on the one step only, and it is the only token in the job', () => {
+test('t/882 (3) / t/941: github.token is the only token in the job and is on exactly two steps: the bucket gate (one read, BEFORE the checkout) and the sweep', () => {
   const tokens = RERUN.match(/\$\{\{ [^}]*token[^}]* \}\}/g) ?? [];
-  assert.deepEqual(tokens, ['${{ github.token }}']);
-  assert.equal((RERUN.match(/GH_TOKEN:/g) ?? []).length, 1);
-  assert.match(RERUN, /- name: Re-run guards that crashed RATE-LIMITED \(t\/882\)\n {8}if: steps\.gate\.outputs\.due == 'true'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}DRY_RUN:/);
+  assert.deepEqual(tokens, ['${{ github.token }}', '${{ github.token }}']);
+  assert.equal((RERUN.match(/GH_TOKEN:/g) ?? []).length, 2);
+  // the gate step carries the token and runs before the checkout, so no repository code is on the runner while it is set
+  const gateAt = RERUN.indexOf('- name: Bucket gate (t/941)');
+  const checkoutAt = RERUN.indexOf('- uses: actions/checkout@');
+  assert.ok(gateAt > 0 && gateAt < checkoutAt, 'the gate comes before the checkout');
+  const gateStep = RERUN.slice(gateAt, checkoutAt);
+  assert.match(gateStep, /env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
+  assert.doesNotMatch(gateStep, /gh api[^\n]*(-X|--method)|rerun|dispatches|DELETE|POST/, 'the gate only reads (a GET of workflow runs)');
+  assert.match(RERUN, /- name: Re-run guards that crashed RATE-LIMITED \(t\/882\)\n {8}if: steps\.gate\.outputs\.due == 'true'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}DRY_RUN: [^\n]*\n {10}GATE_CALLS: \$\{\{ steps\.gate\.outputs\.calls \}\}\n/);
   assert.match(RERUN, /run: node operations\/devops\/rate-limited-rerun-sweep\.mjs "\$\{\{ github\.repository \}\}" \$DRY_RUN/);
-  assert.equal((RERUN.match(/^ {6}- /gm) ?? []).length, 6, 'exactly six steps (t/891): marker lookup, gate, marker write, marker save, checkout, sweep');
-  assert.equal((RERUN.match(/^ {8}uses: |^ {6}- uses: /gm) ?? []).length, 3, 'only three action steps: cache restore, cache save, checkout');
+  assert.equal((RERUN.match(/^ {6}- /gm) ?? []).length, 3, 'exactly three steps (t/941): the bucket gate, the checkout, the sweep');
+  assert.equal((RERUN.match(/^ {8}uses: |^ {6}- uses: /gm) ?? []).length, 1, 'only one action step: the checkout');
   // the script reads no other token variable
   assert.doesNotMatch(SCRIPT, /process\.env\.(?!GH_TOKEN\b)\w*TOKEN/);
   assert.doesNotMatch(SCRIPT, /RERUN_GH_TOKEN/);
+});
+
+test('t/941: the sweep script counts the bucket gate\'s call in its cost line (GATE_CALLS: 1 on a workflow_run trigger, 0 otherwise, garbage is 0)', () => {
+  assert.equal(gateCalls({ GATE_CALLS: '1' }), 1);
+  assert.equal(gateCalls({ GATE_CALLS: '0' }), 0);
+  assert.equal(gateCalls({}), 0);
+  for (const bad of ['', 'x', '-1', '1.5', '1000', '1; rm -rf /', ' ']) assert.equal(gateCalls({ GATE_CALLS: bad }), 0, JSON.stringify(bad));
+  assert.match(SCRIPT, /\$\{gateCalls\(\)\} workflow-runs list \(bucket gate, t\/941\)/);
 });
 
 test('t/882 (4): the allowlist names the guard workflows and codeql.yml by path, each a real file; a deploy or release workflow is never on it', () => {
