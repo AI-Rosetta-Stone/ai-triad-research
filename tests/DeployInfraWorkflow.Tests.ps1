@@ -1,0 +1,117 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# t/957 (t/75 step 4): .github/workflows/deploy-infra.yml, the manual infra-only apply of the monitoring
+# module. Static checks on the workflow text, written as ONE function over the text so the second Describe
+# can edit a copy and assert each guard is caught when it is removed (the failing arm of every rule).
+# The verdict itself is tested in tests/InfraWhatIfVerdict.Tests.ps1; this file pins that the workflow
+# cannot skip it, cannot apply without it, and cannot widen past the module.
+
+BeforeAll {
+    $script:Root = Join-Path $PSScriptRoot '..'
+    $script:Wf = Get-Content (Join-Path $script:Root '.github' 'workflows' 'deploy-infra.yml') -Raw
+    $script:Main = Get-Content (Join-Path $script:Root 'deploy' 'azure' 'main.bicep') -Raw
+
+    # The text of one step, from its `- name:` line to the next step (or the end).
+    function Get-Step([string]$Text, [string]$NamePattern) {
+        $m = [regex]::Match($Text, "(?s)(?m)^      - (?:name: )?[^\r\n]*$NamePattern[^\r\n]*\r?\n.*?(?=^      - |\z)")
+        if (-not $m.Success) { return $null }
+        $m.Value
+    }
+    # Every way the workflow breaks one of its guards. Empty means every guard holds.
+    function Get-DeployInfraFindings([string]$Text) {
+        $f = [System.Collections.Generic.List[string]]::new()
+        $stripped = ($Text -split "`n" | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+
+        if ($stripped -notmatch '(?m)^on:\s*\r?\n\s+workflow_dispatch:') { $f.Add('not workflow_dispatch') }
+        if ($stripped -match '(?m)^\s+(push|pull_request|pull_request_target|schedule|workflow_run):') { $f.Add('has an automatic trigger') }
+        if ($stripped -notmatch "(?s)apply:.*?default: 'false'") { $f.Add("apply does not default to 'false'") }
+        if ($stripped -notmatch '(?m)^    environment: production\s*$') { $f.Add('not on the production environment') }
+        if ($stripped -notmatch 'refs/heads/main') { $f.Add('no main-only guard') }
+
+        # Order: guards first, then login, then read, what-if, verdict, apply, post-check.
+        $order = 'Refuse any ref but main', 'Refuse while a deploy', 'Refuse an empty alert email', 'Log in to Azure', 'Read the module', 'What-if of the monitoring module', 'Verdict on the what-if', 'Apply the monitoring module', 'After the apply'
+        $pos = foreach ($n in $order) { $i = $Text.IndexOf("name: $n"); if ($i -lt 0) { $f.Add("missing step '$n'") }; $i }
+        $known = @($pos | Where-Object { $_ -ge 0 })
+        if ($known.Count -eq $order.Count -and (($known | Sort-Object) -join ',') -ne ($known -join ',')) { $f.Add('steps are out of order') }
+
+        $email = Get-Step $stripped 'Refuse an empty alert email'
+        if ($email -and $email -notmatch 'exit 1') { $f.Add('the empty-email step does not fail') }
+        if ($email -and $email -notmatch '-lt 3') { $f.Add('the empty-email step does not test the length') }
+
+        $deploys = Get-Step $stripped 'Refuse while a deploy'
+        if ($deploys -and ($deploys -notmatch 'deploy-azure\.yml' -or $deploys -notmatch 'deploy-staging\.yml')) { $f.Add('the concurrent-deploy step misses a deploy workflow') }
+        if ($deploys -and $deploys -notmatch 'could not read') { $f.Add('an unreadable run list is not a failure') }
+
+        $wi = Get-Step $stripped 'What-if of the monitoring module'
+        if ($wi -and $wi -match '\|\|\s*true') { $f.Add('the what-if swallows its failure (|| true)') }
+        if ($wi -and $wi -notmatch 'if ! az deployment group what-if') { $f.Add('the what-if exit code is not checked') }
+
+        $verdict = Get-Step $stripped 'Verdict on the what-if'
+        if ($verdict -and $verdict -notmatch 'Get-InfraWhatIfVerdict -Result') { $f.Add('the verdict step does not call Get-InfraWhatIfVerdict') }
+        if ($verdict -and $verdict -notmatch '(?s)-not \$v\.Pass.*exit 1') { $f.Add('a non-Pass verdict does not fail the run') }
+
+        $apply = Get-Step $stripped 'Apply the monitoring module'
+        if ($apply -and $apply -notmatch "if: \`$\{\{ inputs\.apply == 'true' \}\}") { $f.Add("the apply is not gated on inputs.apply == 'true'") }
+        if ($apply -and $apply -notmatch '--mode Incremental') { $f.Add('the apply is not Incremental') }
+
+        $after = Get-Step $stripped 'After the apply'
+        if ($after -and $after -notmatch "if: \`$\{\{ inputs\.apply == 'true' \}\}") { $f.Add('the post-apply check is not gated with the apply') }
+        if ($after -and $after -notmatch 'MOVED') { $f.Add('the post-apply check does not fail on a moved app') }
+        if ($after -and $after -notmatch 'Changed\.Count -gt 0') { $f.Add('the post-apply check does not require nothing left to change') }
+
+        # Only the module is ever a template; main.bicep, the budget and Key Vault diagnostics stay out.
+        $templates = [regex]::Matches($stripped, '--template-file\s+(\S+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+        if (@($templates) -ne @('deploy/azure/infra-monitoring.bicep')) { $f.Add("template files are not the module alone: $($templates -join ', ')") }
+        if ($stripped -match '(?i)kvDiagnostics|budget') { $f.Add('names the budget or Key Vault diagnostics') }
+        $f
+    }
+}
+
+Describe 'deploy-infra.yml (t/957)' -Tag 'devops' {
+    It 'holds every guard' {
+        $found = @(Get-DeployInfraFindings $script:Wf)
+        $found | Should -BeNullOrEmpty -Because ($found -join '; ')
+    }
+
+    It 'finds the module as the only template and the step list is not vacuous' {
+        (Get-Step $script:Wf 'Apply the monitoring module') | Should -Not -BeNullOrEmpty
+        ([regex]::Matches($script:Wf, '(?m)^      - ')).Count | Should -BeGreaterThan 8
+    }
+
+    It 'pins the tags object to the var tags in main.bicep' {
+        $bicep = [regex]::Match($script:Main, "(?s)var tags = \{(.*?)\}").Groups[1].Value
+        $pairs = [regex]::Matches($bicep, "(?m)^\s*'?([\w-]+)'?:\s*'([^']*)'") | ForEach-Object { "$($_.Groups[1].Value)=$($_.Groups[2].Value)" } | Sort-Object
+        $wfTags = [regex]::Match($script:Wf, "(?s)\`$tags = \[ordered\]@\{(.*?)\}").Groups[1].Value
+        $wfPairs = [regex]::Matches($wfTags, "'?([\w-]+)'?\s*=\s*'([^']*)'") | ForEach-Object { "$($_.Groups[1].Value)=$($_.Groups[2].Value)" } | Sort-Object
+        $pairs | Should -Not -BeNullOrEmpty
+        ($wfPairs -join ',') | Should -Be ($pairs -join ',')
+    }
+
+    It "passes exactly the module's six parameters" {
+        $module = Get-Content (Join-Path $script:Root 'deploy' 'azure' 'infra-monitoring.bicep') -Raw
+        $declared = [regex]::Matches($module, '(?m)^param (\w+) ') | ForEach-Object { $_.Groups[1].Value } | Sort-Object
+        $given = [regex]::Matches((Get-Step $script:Wf 'Read the module'), '(?m)^\s+(\w+)\s+= @\{ value =') | ForEach-Object { $_.Groups[1].Value } | Sort-Object
+        ($given -join ',') | Should -Be ($declared -join ',')
+    }
+}
+
+# The failing arm: each case removes or weakens one guard in a COPY of the workflow and asserts the same
+# check reports it.
+Describe 'the checks catch a weakened workflow (t/957 failing arms)' {
+    It '<Case>' -ForEach @(
+        @{ Case = 'what-if failure swallowed'; From = 'if ! az deployment group what-if'; To = 'az deployment group what-if'; Match = 'exit code is not checked' }
+        @{ Case = 'apply not gated on apply=true'; From = "- name: Apply the monitoring module`n        if: `${{ inputs.apply == 'true' }}"; To = '- name: Apply the monitoring module'; Match = 'apply is not gated' }
+        @{ Case = 'apply defaults to true'; From = "default: 'false'"; To = "default: 'true'"; Match = "does not default to 'false'" }
+        @{ Case = 'an automatic trigger is added'; From = "on:`n  workflow_dispatch:"; To = "on:`n  push:`n    branches: [main]`n  workflow_dispatch:"; Match = 'automatic trigger' }
+        @{ Case = 'main.bicep becomes a template'; From = '--template-file deploy/azure/infra-monitoring.bicep'; To = '--template-file deploy/azure/main.bicep'; Match = 'template files are not the module alone' }
+        @{ Case = 'the empty-email step stops failing'; From = 'if [ "${#ALERT_EMAIL}" -lt 3 ]; then'; To = 'if [ "${#ALERT_EMAIL}" -lt 0 ]; then'; Match = 'does not test the length' }
+        @{ Case = 'a non-Pass verdict no longer fails'; From = 'if (-not $v.Pass) {'; To = 'if ($false) {'; Match = 'non-Pass verdict does not fail' }
+        @{ Case = 'the budget joins the path'; From = '# The budget and Key Vault diagnostics stay OUT'; To = 'run: az consumption budget create # budget'; Match = 'budget or Key Vault diagnostics' }
+    ) {
+        $text = $script:Wf -replace "`r`n", "`n"
+        $text.Contains($From) | Should -BeTrue -Because "the fixture anchor for '$Case' must exist in the workflow"
+        $bad = $text.Replace($From, $To)
+        (@(Get-DeployInfraFindings $bad) -join "`n") | Should -Match $Match
+    }
+}

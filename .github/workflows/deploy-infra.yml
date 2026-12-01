@@ -1,0 +1,247 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# t/75 step 4 (t/957; PI option C, t/342; Second Opinion's binding conditions, t/75#3): the infra-only
+# apply path. It applies ONE module, deploy/azure/infra-monitoring.bicep (the alert rules and their action
+# group), without a full prod deploy, and refuses to touch anything else.
+#
+# SAFE BY DEFAULT: `apply` defaults to 'false', so a dispatch only runs the what-if and the verdict and
+# stops. Every run with apply=true needs the PI's go (t/75#2): the `production` environment has no
+# required reviewers, so that go is PROCEDURAL, not enforced here. Say the go on t/957 before dispatching.
+#
+# What stops a bad apply, in order (each is fail-closed: a step that cannot read its input fails):
+#   1. dispatch from main only (the environment's branch rule is the second lock);
+#   2. no deploy-azure or deploy-staging run in progress or queued (this path never stomps a deploy);
+#   3. alert email set (SO condition 1: an empty address must never empty the alerts' action groups);
+#   4. what-if of the module ALONE, and a what-if that cannot run is a failed run (no `|| true`);
+#   5. Get-InfraWhatIfVerdict: only Create/Modify of alerts and the action group, no alert losing or
+#      swapping its action groups, no disabled alert, only email receivers (SO conditions 2 to 4);
+#   6. after the apply: the apps' revisions and images are re-read and must not have moved, and a second
+#      what-if must show nothing left to change.
+# The budget and Key Vault diagnostics stay OUT of this path (SO conditions 3 and 4; TL p/12#285).
+
+name: Deploy infra (monitoring module only)
+run-name: Deploy infra (apply=${{ inputs.apply }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "'false' (default) runs the what-if and the verdict and stops. 'true' also applies, and needs the PI's go (t/957)."
+        required: true
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: read
+  id-token: write  # Azure OIDC login
+  actions: read    # `gh run list` in the no-concurrent-deploy step
+
+concurrency:
+  group: deploy-infra-production
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RESOURCE_GROUP: ai-triad
+  PROD_APP: taxonomy-editor
+  STAGING_APP: taxonomy-editor-staging
+
+jobs:
+  infra:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    steps:
+      - name: Refuse any ref but main
+        run: |
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "::error::deploy-infra runs from main only (got ${{ github.ref }}). Dispatch it on main."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - name: Refuse while a deploy is running or queued
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # This path must never run next to a full deploy: deploy-azure.yml applies the same
+          # resource group. A run list that cannot be read is a failure, never "nothing running".
+          for wf in deploy-azure.yml deploy-staging.yml; do
+            for st in in_progress queued; do
+              if ! n=$(gh run list --workflow "$wf" --status "$st" --json databaseId --jq 'length'); then
+                echo "::error::could not read $wf runs ($st); refusing to apply (fail-closed). Re-run when the GitHub API answers."
+                exit 1
+              fi
+              if [ "$n" != "0" ]; then
+                echo "::error::$wf has $n run(s) $st. Re-run deploy-infra when no deploy is running."
+                exit 1
+              fi
+            done
+          done
+          echo "No deploy-azure or deploy-staging run is in progress or queued."
+
+      - name: Refuse an empty alert email (SO condition 1)
+        env:
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          # Only the length is tested and printed, never the address.
+          if [ "${#ALERT_EMAIL}" -lt 3 ]; then
+            echo "::error::vars.ALERT_EMAIL is empty or too short. An alert with no recipient is worse than a failed run (t/75#3 condition 1). Set the repository variable ALERT_EMAIL."
+            exit 1
+          fi
+
+      - name: Log in to Azure
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read the module's parameters from live, snapshot the apps
+        id: prepare
+        shell: pwsh
+        env:
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail([string]$Problem, [string]$Next) {
+              Write-Host "::error::Goal: read the monitoring module's live parameters. Problem: $Problem Location: deploy-infra.yml, step 'Read the module's parameters'. Next steps: $Next"
+              exit 1
+          }
+          function Invoke-Az([string[]]$AzArgs) {
+              $out = & az @AzArgs 2>&1
+              if ($LASTEXITCODE -ne 0) { Fail "az $($AzArgs[0..2] -join ' ') failed (exit $LASTEXITCODE)." 'check the Azure login and that the resource exists.' }
+              return ($out -join "`n")
+          }
+          $rg = $env:RESOURCE_GROUP
+          $location = (Invoke-Az @('group', 'show', '-n', $rg, '--query', 'location', '-o', 'tsv')).Trim()
+          $workspaces = @((Invoke-Az @('monitor', 'log-analytics', 'workspace', 'list', '-g', $rg, '--query', "[?starts_with(name,'log-aitriad-')].id", '-o', 'json')) | ConvertFrom-Json)
+          if ($workspaces.Count -ne 1) { Fail "expected exactly one log-aitriad-* workspace in $rg, found $($workspaces.Count)." 'name the intended workspace; this path will not guess between several.' }
+          $appId = (Invoke-Az @('containerapp', 'show', '-n', $env:PROD_APP, '-g', $rg, '--query', 'id', '-o', 'tsv')).Trim()
+          if (-not $location -or -not $appId) { Fail 'the region or the prod app id came back empty.' 'check the resource group and app name.' }
+
+          # tests/DeployInfraWorkflow.Tests.ps1 pins this object to main.bicep's `var tags`.
+          $tags = [ordered]@{ project = 'ai-triad-research'; environment = 'production'; 'managed-by' = 'bicep' }
+          $params = [ordered]@{
+              '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
+              contentVersion = '1.0.0.0'
+              parameters     = [ordered]@{
+                  location                = @{ value = $location }
+                  tags                    = @{ value = $tags }
+                  logAnalyticsWorkspaceId = @{ value = $workspaces[0] }
+                  prodContainerAppName    = @{ value = $env:PROD_APP }
+                  prodContainerAppId      = @{ value = $appId }
+                  alertEmail              = @{ value = $env:ALERT_EMAIL }
+              }
+          }
+          $paramsFile = Join-Path $env:RUNNER_TEMP 'infra-monitoring.parameters.json'
+          $params | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $paramsFile -Encoding utf8
+          "paramsFile=$paramsFile" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+          # What the apps look like now: revision and image (names only, never env values).
+          $snap = [ordered]@{}
+          foreach ($app in @($env:PROD_APP, $env:STAGING_APP)) {
+              $json = Invoke-Az @('containerapp', 'show', '-n', $app, '-g', $rg, '--query', '{rev:properties.latestRevisionName,image:properties.template.containers[0].image}', '-o', 'json')
+              $snap[$app] = $json | ConvertFrom-Json
+              if (-not $snap[$app].rev -or -not $snap[$app].image) { Fail "could not read $app's revision and image." 'check the app exists and the login can read it.' }
+              Write-Host "before: $app revision=$($snap[$app].rev) image=$($snap[$app].image)"
+          }
+          $snapFile = Join-Path $env:RUNNER_TEMP 'apps-before.json'
+          $snap | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $snapFile -Encoding utf8
+          "snapFile=$snapFile" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+      - name: What-if of the monitoring module alone (a failed what-if fails the run)
+        id: whatif
+        env:
+          PARAMS_FILE: ${{ steps.prepare.outputs.paramsFile }}
+        run: |
+          # No `|| true`: deploy-azure.yml's what-if swallows its own failure, this one must not. An
+          # empty or unreadable result is also caught by the verdict (it never reads "no changes" as safe).
+          out="$RUNNER_TEMP/whatif.json"
+          if ! az deployment group what-if \
+              --resource-group "$RESOURCE_GROUP" \
+              --template-file deploy/azure/infra-monitoring.bicep \
+              --parameters "@$PARAMS_FILE" \
+              --no-pretty-print > "$out"; then
+            echo "::error::az deployment group what-if failed for infra-monitoring.bicep. Nothing was applied. Read the error above, fix the cause, and re-run."
+            exit 1
+          fi
+          echo "whatif=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Verdict on the what-if (Get-InfraWhatIfVerdict)
+        id: verdict
+        shell: pwsh
+        env:
+          WHATIF_FILE: ${{ steps.whatif.outputs.whatif }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./operations/devops/azure/Get-InfraWhatIfVerdict.ps1
+          $result = $null
+          try { $result = Get-Content -LiteralPath $env:WHATIF_FILE -Raw | ConvertFrom-Json }
+          catch { Write-Host "::warning::WARN the what-if output could not be parsed ($($_.Exception.Message)); the verdict will refuse." }
+          $v = Get-InfraWhatIfVerdict -Result $result
+          Write-Host ("what-if counts: " + (($v.Counts.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', '))
+          foreach ($c in $v.Changed) { Write-Host "would change: $c" }
+          if (-not $v.Pass) {
+              foreach ($r in $v.Reasons) { Write-Host "::error::refused: $r" }
+              Write-Host "::error::Goal: apply the monitoring module only. Problem: the what-if verdict is not Pass. Location: operations/devops/azure/Get-InfraWhatIfVerdict.ps1. Next steps: read the reasons above; a change this path may not make rides the full deploy-azure.yml."
+              exit 1
+          }
+          Write-Host 'verdict: Pass'
+
+      - name: Stop here unless apply=true
+        if: ${{ inputs.apply != 'true' }}
+        run: echo "apply=false: the what-if and the verdict passed and nothing was applied. Dispatch again with apply=true, with the PI's go on t/957."
+
+      - name: Apply the monitoring module
+        if: ${{ inputs.apply == 'true' }}
+        env:
+          PARAMS_FILE: ${{ steps.prepare.outputs.paramsFile }}
+        run: |
+          az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "infra-monitoring-${{ github.run_id }}-${{ github.run_attempt }}" \
+            --template-file deploy/azure/infra-monitoring.bicep \
+            --parameters "@$PARAMS_FILE" \
+            --mode Incremental \
+            --output none
+
+      - name: After the apply - the apps must not have moved, and nothing may be left to change
+        if: ${{ inputs.apply == 'true' }}
+        shell: pwsh
+        env:
+          SNAP_FILE: ${{ steps.prepare.outputs.snapFile }}
+          PARAMS_FILE: ${{ steps.prepare.outputs.paramsFile }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $failed = $false
+          $before = Get-Content -LiteralPath $env:SNAP_FILE -Raw | ConvertFrom-Json
+          foreach ($app in @($env:PROD_APP, $env:STAGING_APP)) {
+              $json = & az containerapp show -n $app -g $env:RESOURCE_GROUP --query '{rev:properties.latestRevisionName,image:properties.template.containers[0].image}' -o json 2>&1
+              if ($LASTEXITCODE -ne 0) { Write-Host "::error::could not re-read $app after the apply; its state is unverified."; $failed = $true; continue }
+              $now = ($json -join "`n") | ConvertFrom-Json
+              $was = $before.$app
+              if ($now.rev -ne $was.rev -or $now.image -ne $was.image) {
+                  Write-Host "::error::$app MOVED during an infra-only apply: revision $($was.rev) -> $($now.rev), image $($was.image) -> $($now.image). Investigate before anything else deploys."
+                  $failed = $true
+              } else { Write-Host "after: $app unchanged (revision $($now.rev))" }
+          }
+          # Idempotence: a second what-if of the module must find nothing left to change.
+          $out = Join-Path $env:RUNNER_TEMP 'whatif-after.json'
+          & az deployment group what-if --resource-group $env:RESOURCE_GROUP --template-file deploy/azure/infra-monitoring.bicep --parameters "@$($env:PARAMS_FILE)" --no-pretty-print > $out
+          if ($LASTEXITCODE -ne 0) { Write-Host '::error::the post-apply what-if failed; the final state is unverified.'; $failed = $true }
+          else {
+              . ./operations/devops/azure/Get-InfraWhatIfVerdict.ps1
+              $v = Get-InfraWhatIfVerdict -Result (Get-Content -LiteralPath $out -Raw | ConvertFrom-Json)
+              if (-not $v.Pass -or $v.Changed.Count -gt 0) {
+                  Write-Host "::error::the module is not at rest after the apply: Pass=$($v.Pass), still to change: $($v.Changed -join '; ') $($v.Reasons -join '; ')"
+                  $failed = $true
+              } else { Write-Host 'post-apply what-if: nothing left to change.' }
+          }
+          if ($failed) { exit 1 }
