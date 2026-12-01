@@ -398,7 +398,11 @@ jobs:
           else
             echo "due=true" >> "$GITHUB_OUTPUT"
             echo "now=$now" >> "$GITHUB_OUTPUT"
-            [ -z "$last" ] && echo "::warning::t/891: no sweep marker found (first run, or the cache entry was evicted), sweeping now."
+            # t/937: an `if`, not `[ -z "$last" ] && echo ...`. As the step's LAST command that `&&` list returns 1
+            # whenever a (old) marker exists, and bash -e then fails the step exactly when the gate says "due".
+            if [ -z "$last" ]; then
+              echo "::warning::t/891: no sweep marker found (first run, or the cache entry was evicted), sweeping now."
+            fi
           fi
 
       - name: Write the marker (t/891)
