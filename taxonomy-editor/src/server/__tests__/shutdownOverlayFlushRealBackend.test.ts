@@ -179,6 +179,10 @@ async function wireSchedulerTo(backend: Awaited<ReturnType<typeof createBackend>
   vi.resetModules();
   const scheduler = await import('../storage/overlayCommitScheduler.js');
   const flush = await import('../shutdownOverlayFlush.js');
+  // t/911: the flush READS the branch name the creating request stored. Seed it on THIS module instance (the one the
+  // flush sees after the reset above), as that request would have.
+  const names = await import('../storage/sessionBranchManager.js');
+  names._seedSessionBranchNameForTest('alice', 'api-session/alice');
   return { ...scheduler, flushOverlaysWithDeadline: flush.flushOverlaysWithDeadline };
 }
 

@@ -368,6 +368,9 @@ jobs:
               - 'lib/**'
               - 'ai-models.json'
               - 'deploy/azure/main.bicep'
+              # t/75: the alert rules live in the monitoring module; the Pester tests that pin them
+              # (BicepStuckReplicaAlerts, ProdOnlyLogAlerts, ProbePathsQuietForStuckAlert) read it.
+              - 'deploy/azure/infra-monitoring.bicep'
               - 'taxonomy-editor/src/server/briefExportJobs.ts'
               # .github/workflows/** (t/4058) — the scheduled-workflow list lint reads every workflow
               # file; a PR that only ADDS a scheduled workflow must still run it (skip-reads-as-pass).
@@ -380,6 +383,11 @@ jobs:
               - 'lib/**'
               - 'ai-models.json'
               - '.github/workflows/ci.yml'
+              # t/75: alertEmitterContract.test.ts (vitest, server) reads the alert rules from these two
+              # files and checks each one still has an emitter. Before this, an alert-only Bicep change
+              # ran no vitest job at all, so the contract was never checked against the change.
+              - 'deploy/azure/main.bicep'
+              - 'deploy/azure/infra-monitoring.bicep'
               # test-electron-vitest / -coverage run it for the DATA-ROOT report (t/64)
               - '.github/ci/data-root-guard-report.sh'
               # test-electron-vitest runs it to report tests that passed only on retry
@@ -549,6 +557,9 @@ jobs:
             # main.bicep or the validator script changes. Skip = OK through ci-gate.
             bicep-resources:
               - 'deploy/azure/main.bicep'
+              # t/75: main.bicep compiles the monitoring module in, and its long KQL expressions are
+              # what Test-BicepExpressionLength measures, so a module-only change must run it too.
+              - 'deploy/azure/infra-monitoring.bicep'
               - 'operations/devops/Test-BicepAcaResourcePairs.ps1'
               - 'operations/devops/azure/Test-BicepExpressionLength.ps1'
               - '.github/workflows/ci.yml'
@@ -1965,6 +1976,18 @@ jobs:
             gh api -X POST "repos/$GH_REPO/issues/$EXISTING/comments" -f body="contrast-check passed on main (commit: ${COMMIT_SHA}). Auto-closing." --silent
             gh api -X PATCH "repos/$GH_REPO/issues/$EXISTING" -f state=closed --silent
           fi
+
+      # t/932 (t/227, Rosetta Stone p/288#13): a new px font size fails the PR. These two steps sit AFTER the alert
+      # and auto-close steps on purpose: the alert step is `if: failure() && push`, so a px failure placed before it
+      # would open a 'contrast-check RED on main - ceiling breach' issue, which would be wrong. Here a px failure only
+      # turns the job red. No secrets and no API calls. Do not add px text to the alert.
+      - name: px font-size check, self-test (t/932)
+        working-directory: taxonomy-editor
+        run: node --test scripts/check-px-font-size.test.mjs
+
+      - name: px font-size check, no new px (t/932)
+        working-directory: taxonomy-editor
+        run: node scripts/check-px-font-size.mjs --max 0
 
   # ── Dependency audit: standalone security gate (t/1800) ──
   # SPLIT OUT of test-electron so a security-audit failure can never skip Test

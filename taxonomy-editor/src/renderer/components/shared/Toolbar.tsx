@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { api, isElectronMode } from '@bridge';
+import { skipForAnonymous } from '../../utils/anonRouteGate';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { HelpDialog } from '../settings/HelpDialog';
 import { SettingsDialog } from '../settings/SettingsDialog';
@@ -41,7 +42,9 @@ function useAdminReviewCount(): number {
     let cancelled = false;
     let configState: boolean | null = null;
     const doPoll = () => {
-      api.adminReviewStats()
+      // t/678: denied to anonymous visitors (the admin flag alone didn't keep them out, t/678#10).
+      skipForAnonymous('/api/admin/review/stats', 'Toolbar')
+        .then(skip => (skip || cancelled ? null : api.adminReviewStats()))
         .then(s => { if (!cancelled && s) setCount(s.total ?? 0); })
         .catch((err) => {
           getGlobalRecorder()?.record({ type: 'system.error', component: 'Toolbar', level: 'warn', message: 'Admin review stats poll failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

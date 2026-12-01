@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { isCompressionDue } from './compressionTrigger';
+import { isCompressionDue, isPublishedCommunityCopy } from './compressionTrigger';
 
 const transcript = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `e${i}` }));
 
@@ -15,6 +15,22 @@ describe('isCompressionDue', () => {
 
   it('is true at 16 entries with no summary yet (16 - 0 - 8 = 8 uncompressed)', () => {
     expect(isCompressionDue({ transcript: transcript(16), context_summaries: [] })).toBe(true);
+  });
+
+  // t/917: a community debate is allowlist-projected, so it arrives with no context_summaries at all.
+  it('treats a missing context_summaries as no summary instead of throwing', () => {
+    expect(isCompressionDue({ transcript: transcript(18) })).toBe(true);
+    expect(isCompressionDue({ transcript: transcript(15) })).toBe(false);
+  });
+
+  // t/925: a published community copy is never compressed, whatever the open path set communityReadOnly to.
+  it('is false for a published community copy, true for a personal copy made from one', () => {
+    const community = { transcript: transcript(30), context_summaries: [], community_metadata: { submitted_by_display: 'Contributor' } };
+    expect(isCompressionDue(community)).toBe(false);
+    expect(isCompressionDue({ ...community, copied_from_community: 'cid' })).toBe(true);
+    expect(isPublishedCommunityCopy(community)).toBe(true);
+    expect(isPublishedCommunityCopy({ transcript: [] })).toBe(false);
+    expect(isPublishedCommunityCopy({ ...community, copied_from_community: 'cid' })).toBe(false);
   });
 
   it('counts only entries after the last summary', () => {

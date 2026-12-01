@@ -21,6 +21,7 @@ import { fetchUrlForPrompt } from '../../../../lib/url-fetch/fetchUrlForPrompt.j
 import { extractHttpUrls } from '../../../../lib/url-fetch/extractHttpUrls.js';
 import type { UrlFetchOptions, UrlFetchResult } from '../../../../lib/url-fetch/types.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
+import { tierForRateLimit } from './ai.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { reserveDailyTokens, refuseDailyReserve, settleDailyTokens, assumedOutputCapTokens, estimateCallTokens } from './dailyTokenGate.js';
 import type { TokenHold } from '../security/dailyTokenBudget.js';
@@ -415,7 +416,9 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
       const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
 
       // Enforce backend allowlist and rate limits (RPM + daily token budget).
-      if (enforceChatAccess(res, tier, backend, isFree, limitKey)) return;
+      // t/922 (SO p/252#124): a byok caller with no key falls back to the shared pool here too (resolveExplicitAiKey
+      // below), so the per-minute limit is the pool-fallback figure, not the 120 meant for the user's own key.
+      if (enforceChatAccess(res, await tierForRateLimit(tier, backend, clientKey), backend, isFree, limitKey)) return;
 
       // t/811: the pool reservation holds this turn's worst case (prompt bytes / ratio + output cap), not a flat 2,000.
       const chatPromptBytes = Buffer.byteLength(JSON.stringify(messages) + String(systemInstruction ?? ''), 'utf8');

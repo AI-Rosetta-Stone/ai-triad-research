@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { _resetSessionBranchNamesForTest, _seedSessionBranchNameForTest } from '../storage/sessionBranchManager.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import * as fileIO from '../storage/fileIO.js';
 
@@ -60,6 +61,9 @@ describe('fileIO overlay commit scheduler (t/4258/t/4277 C3b)', () => {
     backend = new FakeOverlayBackend();
     fileIO.setBackend(backend);
     recordedEvents.length = 0;
+    // t/911: a background commit uses the branch name a request decided; seed it as ensureBranch would.
+    _resetSessionBranchNamesForTest();
+    for (const u of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'grace', 'heidi', 'ivan', 'judy', 'nina', 'olga', 'pat', 'quinn', 'rae', 'sam', 'tess', 'uma']) _seedSessionBranchNameForTest(u, `api-session/${u}`);
   });
   afterEach(async () => {
     // pendingOverlayCommits/overlayCommitStatus are module-level singletons —

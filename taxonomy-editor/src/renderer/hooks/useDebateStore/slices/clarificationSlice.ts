@@ -53,6 +53,7 @@ import { runNarrativeVoicing, recordNarrativeCheck, finalizeNarrativeReference }
 import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
+import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 
 /** The AI's clarification response is spec'd as `questions: string[]`, but some models return
  *  structured items (`{ question, options }`) instead — normalize to a display string rather
@@ -115,7 +116,7 @@ async function extractTopicScope(get: () => DebateStore, set: (partial: any) => 
       try {
         set({ debateActivity: 'Extracting topic scope...' });
         const scopePrompt = topicScopeExtractionPrompt(topic);
-        const { text: scopeText } = await api.generateText(scopePrompt, model);
+        const { text: scopeText } = await debateGenerateText('clarification scope', scopePrompt, model);
         const scopeParsed = parseAIJson<Record<string, unknown>>(scopeText);
         if (scopeParsed && typeof scopeParsed === 'object') {
           const scope = buildTopicScopeFromJson(scopeParsed, topic);

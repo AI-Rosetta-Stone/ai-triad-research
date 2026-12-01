@@ -46,6 +46,8 @@ import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
+import { debateGenerateText, debateGenerateTextWithSearch } from '../shared/rateLimitRetry'; // t/916: short-429 retry
+import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
 
 export interface SynthesisSlice {
   requestSynthesis: () => Promise<void>;
@@ -252,7 +254,7 @@ async function runMissingArgumentsPass(get: () => DebateStore, set: (partial: an
           synthText,
           activeDebate.audience,
         );
-        const { text: maText } = await api.generateText(maPrompt, model);
+        const { text: maText } = await debateGenerateText('synthesis (multi-agent)', maPrompt, model);
         const maParsed = parseAIJson<{ missing_arguments?: unknown[] }>(maText);
         if (maParsed?.missing_arguments && Array.isArray(maParsed.missing_arguments)) {
           const currentDebate = get().activeDebate;
@@ -344,7 +346,7 @@ async function runTaxonomyRefinementPass(get: () => DebateStore, set: (partial: 
                 anSummary,
                 activeDebate.audience,
               );
-              const { text: trText } = await api.generateText(trPrompt, model);
+              const { text: trText } = await debateGenerateText('synthesis (turn review)', trPrompt, model);
               const trParsed = parseAIJson<{ taxonomy_suggestions?: unknown[] }>(trText);
               if (trParsed?.taxonomy_suggestions && Array.isArray(trParsed.taxonomy_suggestions)) {
                 const latestD = get().activeDebate;
@@ -386,7 +388,7 @@ async function runCrossCuttingPromotion(get: () => DebateStore, set: (partial: a
             sitLabels,
             ccDebate.topic.final,
           );
-          const { text: ccText } = await api.generateText(ccPrompt, model);
+          const { text: ccText } = await debateGenerateText('synthesis (cross-cutting)', ccPrompt, model);
           const ccParsed = parseAIJson<{ proposals: CrossCuttingProposal[] }>(ccText);
 
           if (ccParsed?.proposals?.length) {
@@ -683,7 +685,7 @@ async function runFactCheckWebSearch(
   let searchQueries: string[] = [];
   let webCitations: import('../../../bridge/types').GroundingCitation[] = [];
   try {
-    const searchResult = await api.generateTextWithSearch(
+    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
       `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.\n\nClaim: "${selectedText}"\n\nContext: ${statementContext.slice(0, 500)}`,
       model,
     );
@@ -1226,6 +1228,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
   compressOldTranscript: async () => {
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
+    // t/925: belt and braces beside the communityReadOnly guard in store.ts. A phone open path loaded a
+    // community blob as a personal session (flag false), so refuse a published community copy here too.
+    if (isPublishedCommunityCopy(activeDebate)) return;
 
     const transcript = activeDebate.transcript;
     // Only compress if there are enough entries (keep last 8, compress the rest)
@@ -1235,8 +1240,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     if (transcript.length < MIN_TO_COMPRESS) return;
 
     // Find entries that haven't been summarized yet
-    const lastSummaryIdx = activeDebate.context_summaries.length > 0
-      ? transcript.findIndex((e) => e.id === activeDebate.context_summaries[activeDebate.context_summaries.length - 1].up_to_entry_id)
+    const summaries = activeDebate.context_summaries ?? [];
+    const lastSummaryIdx = summaries.length > 0
+      ? transcript.findIndex((e) => e.id === summaries[summaries.length - 1].up_to_entry_id)
       : -1;
 
     const startIdx = lastSummaryIdx + 1;
@@ -1270,7 +1276,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
 
       const lastCompressedEntry = toCompress[toCompress.length - 1];
       const updatedSummaries = [
-        ...activeDebate.context_summaries,
+        ...(activeDebate.context_summaries ?? []),
         { up_to_entry_id: lastCompressedEntry.id, summary },
       ];
 
@@ -1312,7 +1318,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
           activeDebate: {
             ...get().activeDebate!,
             context_summaries: [
-              ...activeDebate.context_summaries,
+              ...(activeDebate.context_summaries ?? []),
               { up_to_entry_id: lastCompressedEntry.id, summary: fallbackSummary },
             ],
             updated_at: nowISO(),

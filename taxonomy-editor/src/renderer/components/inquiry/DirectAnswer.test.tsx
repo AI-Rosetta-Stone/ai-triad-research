@@ -52,6 +52,11 @@ describe('DirectAnswerBlock', () => {
     const b = render(<DirectAnswerBlock directAnswer={undefined} />);
     expect(b.container.innerHTML).toBe('');
   });
+  // Quality's #5711 survivor: dropping the trim left every test green.
+  it('renders the answer text trimmed', () => {
+    const { container } = render(<DirectAnswerBlock directAnswer={{ text: '  \n Yes, with limits.\t ', agreement: 'consensus' }} />);
+    expect(container.querySelector('.inquiry-direct-text')?.textContent).toBe('Yes, with limits.');
+  });
   it('shows markdown as plain text', () => {
     render(<DirectAnswerBlock directAnswer={{ text: '**Yes** and _no_', agreement: 'split' }} />);
     expect(screen.getByText('**Yes** and _no_')).toBeTruthy();

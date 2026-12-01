@@ -6,6 +6,7 @@
 
 import { create } from 'zustand';
 import { api } from '@bridge';
+import { skipForAnonymous } from '../utils/anonRouteGate';
 import { isSignInRequiredError } from '../bridge/sourceAccess';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { deriveDebateConfig } from '@lib/debate/inquiryConfig';
@@ -392,6 +393,8 @@ export const useInquiryStore = create<InquiryStoreState>((set, get) => {
     fetchHistory: async () => {
       set({ historyLoading: true, historyError: null });
       try {
+        // t/678: GET /api/inquiry is denied to anonymous visitors, who have no questions.
+        if (await skipForAnonymous('/api/inquiry', 'inquiry-store')) { set({ history: [], historyLoading: false }); return; }
         const history = await api.listInquiries();
         set({ history, historyLoading: false });
       } catch (err) {

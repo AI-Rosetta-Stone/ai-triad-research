@@ -6,7 +6,7 @@ import type { FreePoolCode, FreePoolRefusal } from '../../bridge/opedFreePool';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 /** (1) Shown to anonymous users under the Source selector. */
-export const ANON_RETENTION_LINE = "You're not signed in. Only this browser can open the op-eds you create, and each one is removed 24 hours after you last open it. Sign in to keep them.";
+export const ANON_RETENTION_LINE = "You're not signed in. Only this browser can open the op-eds you create, and each one is removed 24 hours after you last open it. After that we keep a backup copy for up to 30 more days, then it is gone for good. Sign in to keep them.";
 
 /** The server's words-per-voice cap for anonymous creates (sessions.anonOpEdMaxWords, 1,500). The dialog keeps
  *  anonymous choices inside it so the create isn't refused (Design p/25#196 a). */

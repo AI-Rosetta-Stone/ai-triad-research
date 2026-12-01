@@ -443,6 +443,12 @@ export class GitHubAPIBackend implements StorageBackend {
   private readonly blobLeaseContainerClient: ContainerClient | null = null;
   private readonly pollLeaseDurationSeconds: number = 0;
   private leaseRenewTimer: ReturnType<typeof setInterval> | null = null;
+  /** t/928: set by shutdown(); a renewal that starts after it does nothing, so it cannot re-take a lease we are releasing. */
+  private shuttingDown = false;
+  /** t/928: the renewal in flight, so the release waits for it (a renewal finishing after the release would re-acquire a lease nobody releases). */
+  private pollLeaseRenewal: Promise<void> | null = null;
+  /** t/928: the poll lease release started by shutdown(); resolved at once when there is no lease. */
+  private pollLeaseRelease: Promise<void> = Promise.resolve();
   /** t/547: per tenure, not per process: a new id each time this replica acquires the lease, since its
    *  history restarts then and another holder may have published in between. */
   private holderId = crypto.randomUUID();
@@ -783,9 +789,37 @@ export class GitHubAPIBackend implements StorageBackend {
     try {
       this.logUncommittedOverlay(this.uncommittedOverlaySummary(), 'info');
     } catch { /* telemetry — silent by design; never let logging break shutdown */ }
-    // Best-effort — so a graceful shutdown hands the lease off immediately
-    // rather than making the next holder wait out the full lease duration.
-    if (this.blobLease) void this.blobLease.release();
+    // Best-effort — so a graceful shutdown hands the lease off immediately rather than making the next holder wait
+    // out the full lease duration. t/928: the release is a network round trip, so the caller must WAIT for it
+    // (awaitPollLeaseRelease) before process.exit, or the exit cuts it off and the lease just expires (seen on
+    // staging: a SIGTERM'd holder's lease expired 51 s later instead of being released).
+    this.shuttingDown = true;
+    if (this.blobLease) {
+      const lease = this.blobLease;
+      this.pollLeaseRelease = (async () => {
+        await this.pollLeaseRenewal?.catch(() => undefined); // let an in-flight renewal finish first
+        await lease.release(); // never throws
+      })();
+    }
+  }
+
+  /**
+   * t/928: resolves when shutdown()'s poll lease release has finished, or after `timeoutMs`, whichever is first.
+   * Never throws; a timeout is a WARN (the lease then expires on its own, as before). Call it after shutdown() and
+   * before process.exit, alongside the other shutdown waits. With no poll lease it resolves at once.
+   */
+  async awaitPollLeaseRelease(timeoutMs = 2000): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs); });
+    try {
+      const outcome = await Promise.race([this.pollLeaseRelease.then(() => 'done' as const, () => 'done' as const), timedOut]);
+      if (outcome === 'timeout') {
+        log.storage.warn({ timeoutMs, container: this.pollLeaseContainer },
+          'poll lease release did not finish before the shutdown wait ended; the lease will expire on its own (t/928)');
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   /**
@@ -3828,6 +3862,13 @@ export class GitHubAPIBackend implements StorageBackend {
    * accurate.
    */
   private async renewPollLease(): Promise<void> {
+    if (!this.blobLease || this.shuttingDown) return;
+    const run = this.renewPollLeaseOnce();
+    this.pollLeaseRenewal = run;
+    await run;
+  }
+
+  private async renewPollLeaseOnce(): Promise<void> {
     if (!this.blobLease) return;
     const wasHolder = this.blobLease.isHolder();
     let isHolder: boolean;

@@ -6,6 +6,7 @@ import { loadPovTagRegistry, type PovTagRegistry } from '@lib/schema/povTags';
 import type { PovTagProposal, PovTagProposalsFile, ValueBasisRun } from '@lib/schema/povTagProposals';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api, isElectronMode } from '@bridge';
+import { skipForAnonymous } from '../../utils/anonRouteGate';
 import type { Pov } from '../../types/taxonomy';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { mergeHeld } from '../../hooks/useTaxonomyStore/superseded';
@@ -31,6 +32,7 @@ const errorOf = (err: unknown) => ({ name: (err as Error).name ?? 'Error', messa
 /** The side file, or null when it is absent or unavailable (a missing handler or a read error is a WARN). */
 async function loadProposals(): Promise<PovTagProposalsFile | null> {
   try {
+    if (await skipForAnonymous('/api/pov-tag-proposals', COMPONENT)) return null; // t/678: denied to anonymous visitors
     return await api.loadPovTagProposals();
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: COMPONENT, level: 'warn', message: 'POV-tag proposals could not be loaded; the review queue is hidden', error: errorOf(err) });

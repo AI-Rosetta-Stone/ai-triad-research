@@ -93,6 +93,12 @@ concurrency:
 jobs:
   sweep:
     runs-on: ubuntu-latest
+    # t/908 (t/853): secrets resolve from the main-only 'ops-apps' environment. deployment: false because this
+    # job runs every 10 min plus on every CI completion; it uses the environment's secrets without a deployment
+    # record (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, jobs.<job_id>.environment).
+    environment:
+      name: ops-apps
+      deployment: false
     timeout-minutes: 25   # up to 16 min of idle-window waiting in the T0 step, plus the sweeps
     steps:
       # t/563 (spend attribution): CANONICAL COPY of this step lives in
@@ -392,7 +398,11 @@ jobs:
           else
             echo "due=true" >> "$GITHUB_OUTPUT"
             echo "now=$now" >> "$GITHUB_OUTPUT"
-            [ -z "$last" ] && echo "::warning::t/891: no sweep marker found (first run, or the cache entry was evicted), sweeping now."
+            # t/937: an `if`, not `[ -z "$last" ] && echo ...`. As the step's LAST command that `&&` list returns 1
+            # whenever a (old) marker exists, and bash -e then fails the step exactly when the gate says "due".
+            if [ -z "$last" ]; then
+              echo "::warning::t/891: no sweep marker found (first run, or the cache entry was evicted), sweeping now."
+            fi
           fi
 
       - name: Write the marker (t/891)

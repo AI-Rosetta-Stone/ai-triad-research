@@ -16,7 +16,10 @@
 # future rename of the prod app can't silently blind both sev-1 alerts.
 
 BeforeAll {
-    $script:Bicep = Get-Content (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep') -Raw
+    # t/75: the alert rules moved, unchanged, into infra-monitoring.bicep. main.bicep calls that module and
+    # passes the prod app's name; the last test here pins that hand-off.
+    $script:Bicep = Get-Content (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'infra-monitoring.bicep') -Raw
+    $script:Main = Get-Content (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep') -Raw
 
     # Resolves a resource's `query:` to its KQL text, whether it's an inline '''...''' literal or
     # a `query: <varName>` reference to a `var <varName> = replace('''...''', ..., ...)` — so the
@@ -73,19 +76,27 @@ Describe 'Prod-only log alerts filter to the prod app (t/4426)' {
         $q | Should -Match '"Error"' -Because 'the 2026-10-13 incident (t/4176) produced Error x16 with no BackOff burst — without it this alert would backtest to 0 fires in 30d'
     }
 
-    It "'alert-restart-loop' and 'alert-event-loop-blocked' inject the app name via containerApp.name, not a second literal (SO C2)" {
+    It "'alert-restart-loop' and 'alert-event-loop-blocked' inject the app name via the prodContainerAppName parameter, not a second literal (SO C2)" {
         foreach ($alertName in 'alert-restart-loop', 'alert-event-loop-blocked') {
             $varName = Get-AlertQueryVarName $alertName
             $varName | Should -Not -BeNullOrEmpty -Because "'$alertName' should reference a query var, not an inline literal"
             $def = Get-AlertQueryVarDefinition $varName
             $def | Should -Not -BeNullOrEmpty -Because "'$varName' must be a replace('''...''', '__APP_NAME__', <symbol>) call"
-            $def | Should -Match "(?s)replace\('''.*''',\s*'__APP_NAME__',\s*containerApp\.name\)" -Because "'$varName' must substitute containerApp.name, the single source of truth for the prod app's name"
+            $def | Should -Match "(?s)replace\('''.*''',\s*'__APP_NAME__',\s*prodContainerAppName\)" -Because "'$varName' must substitute prodContainerAppName, which main.bicep fills from containerApp.name, the single source of truth for the prod app's name"
         }
     }
 
-    It 'FIRE ARM: a replace() call substituting a literal instead of containerApp.name would fail the C2 check' {
+    It 'FIRE ARM: a replace() call substituting a literal instead of prodContainerAppName would fail the C2 check' {
         $badDef = "replace('''query''', '__APP_NAME__', 'taxonomy-editor')"
-        $badDef | Should -Not -Match "(?s)replace\('''.*''',\s*'__APP_NAME__',\s*containerApp\.name\)"
+        $badDef | Should -Not -Match "(?s)replace\('''.*''',\s*'__APP_NAME__',\s*prodContainerAppName\)"
+    }
+
+    It 't/75: main.bicep hands the module the prod app''s own name and id, not a literal (SO C2 still holds end to end)' {
+        $call = [regex]::Match($script:Main, "(?s)(?m)^module monitoring 'infra-monitoring\.bicep' = .*?\r?\n\}").Value
+        $call | Should -Not -BeNullOrEmpty -Because 'main.bicep must call the monitoring module'
+        $call | Should -Match '(?m)^\s*prodContainerAppName:\s*containerApp\.name\s*$'
+        $call | Should -Match '(?m)^\s*prodContainerAppId:\s*containerApp\.id\s*$'
+        "prodContainerAppName: 'taxonomy-editor'" | Should -Not -Match '(?m)^\s*prodContainerAppName:\s*containerApp\.name\s*$' -Because 'the fire arm: a literal would fail this check'
     }
 
     It 'alert-prod-container-backoff and alert-staging-container-backoff are UNCHANGED (inline literals, out of this ticket''s scope)' {

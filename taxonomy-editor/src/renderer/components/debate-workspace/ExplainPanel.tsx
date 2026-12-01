@@ -13,6 +13,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { TOAST_DURATION_FEEDBACK } from '../../constants';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { withShort429Retry } from '../../hooks/useDebateStore/shared/rateLimitRetry';
 import { useTaxonomyStore, getStoredModel } from '../../hooks/useTaxonomyStore';
 import { fixMarkdownLinks, copyPromptForGemini } from './utils';
 import './ExplainPanel.css';
@@ -55,7 +56,12 @@ export function ExplainPanel({ prompt, scopeLabel, onClose }: ExplainPanelProps)
     setState('loading');
     setError(null);
     const model = useDebateStore.getState().debateModel || getStoredModel();
-    api.generateText(prompt, model, undefined, undefined, { signal: controller.signal, purpose: 'explain' })
+    // t/916: a short 429 from our server is retried (same limits and WARN as debateGenerateText). The panel's
+    // own signal is used for the wait too, so Esc/Cancel ends a retry wait as well as the request.
+    withShort429Retry(
+      () => api.generateText(prompt, model, undefined, undefined, { signal: controller.signal, purpose: 'explain' }),
+      { label: 'explain', onRetrying: () => { /* the panel already shows its loading state */ }, signal: controller.signal },
+    )
       .then((res) => {
         if (controller.signal.aborted) return;
         setText(res.text);

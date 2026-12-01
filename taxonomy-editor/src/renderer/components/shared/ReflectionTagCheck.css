@@ -22,8 +22,8 @@
   display: inline-block;
   padding: 0 6px;
   border-radius: 8px;
-  background: var(--color-skp, #8b5cf6);
-  color: #fff;
+  background: var(--color-skp-bg); /* t/198#8 ruling 4: camp chip, not white on solid */
+  color: var(--color-skp);
   line-height: 1.6;
 }
 .rp-tag-chip-none { background: transparent; color: var(--text-muted); border: 1px dashed var(--text-muted); }

@@ -336,4 +336,87 @@ describe.skipIf(!UNDICI_ALIGNED)('GitHubAPIBackend — single-holder poll coordi
     // there except releasing whatever lease belief it still holds locally.
     await priv(pausedHolder).blobLease.release().catch(() => {});
   }, 60000);
+
+  // t/928 (found in the t/504 staging proof): a graceful stop must hand the poll lease off. shutdown() starts the
+  // release; the caller waits for it (awaitPollLeaseRelease) before process.exit, or the exit cuts it off.
+  describe('graceful shutdown releases the poll lease (t/928)', () => {
+    async function leaseState(): Promise<string | undefined> {
+      const props = await azuriteService.getContainerClient(container).getBlobClient('poll-state.json').getProperties();
+      return props.leaseState;
+    }
+
+    it('after shutdown() and awaitPollLeaseRelease() the lease is available at once, so another replica can take it', async () => {
+      const a = await createReplica(300);
+      await waitUntil(() => priv(a).blobLease.isHolder(), ELECTION_BUDGET_MS);
+      expect(await leaseState()).toBe('leased');
+
+      a.shutdown();
+      await a.awaitPollLeaseRelease();
+      expect(await leaseState()).toBe('available'); // released, not left to expire
+
+      const b = await createReplica(300);
+      await waitUntil(() => priv(b).blobLease.isHolder(), ELECTION_BUDGET_MS);
+      b.shutdown();
+      await b.awaitPollLeaseRelease();
+    }, 30000);
+
+    it('a renewal that is still running at shutdown finishes first, and no renewal starts after it', async () => {
+      const a = await createReplica(300);
+      await waitUntil(() => priv(a).blobLease.isHolder(), ELECTION_BUDGET_MS);
+      const order: string[] = [];
+      let finishRenewal!: () => void;
+      priv(a).pollLeaseRenewal = new Promise<void>((resolve) => { finishRenewal = () => { order.push('renewal done'); resolve(); }; });
+      const realRelease = priv(a).blobLease.release.bind(priv(a).blobLease);
+      priv(a).blobLease.release = async () => { order.push('release'); await realRelease(); };
+
+      a.shutdown();
+      await new Promise(r => setTimeout(r, 100));
+      expect(order).toEqual([]); // the release is waiting for the renewal
+      finishRenewal();
+      await a.awaitPollLeaseRelease();
+      expect(order).toEqual(['renewal done', 'release']);
+
+      const acquire = vi.spyOn(priv(a).blobLease, 'acquireOrRenew');
+      await priv(a).renewPollLease();
+      expect(acquire).not.toHaveBeenCalled(); // shut down: it must not re-take the lease it released
+    }, 30000);
+
+    it('a release that hangs ends the wait at the timeout with a WARN, and never throws', async () => {
+      const a = await createReplica(300);
+      await waitUntil(() => priv(a).blobLease.isHolder(), ELECTION_BUDGET_MS);
+      const realRelease = priv(a).blobLease.release.bind(priv(a).blobLease);
+      priv(a).blobLease.release = () => new Promise<void>(() => { /* never settles */ });
+      const { log } = await import('../logger.js');
+      const warn = vi.spyOn(log.storage, 'warn').mockImplementation(() => undefined);
+
+      a.shutdown();
+      const started = Date.now();
+      await expect(a.awaitPollLeaseRelease(300)).resolves.toBeUndefined();
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 300 }), expect.stringContaining('did not finish'));
+
+      warn.mockRestore();
+      priv(a).blobLease.release = realRelease;
+      await realRelease().catch(() => undefined); // leave the container clean
+    }, 30000);
+
+    it('a release that fails does not throw: the lease just expires on its own', async () => {
+      const a = await createReplica(300);
+      await waitUntil(() => priv(a).blobLease.isHolder(), ELECTION_BUDGET_MS);
+      const realRelease = priv(a).blobLease.release.bind(priv(a).blobLease);
+      priv(a).blobLease.release = async () => { throw new Error('release blew up'); };
+      a.shutdown();
+      await expect(a.awaitPollLeaseRelease()).resolves.toBeUndefined();
+      await realRelease().catch(() => undefined);
+    }, 30000);
+
+    it('with no poll lease configured, awaitPollLeaseRelease resolves at once', async () => {
+      const { GitHubAPIBackend } = await import('../storage/githubAPIBackend.js');
+      const plain = new GitHubAPIBackend({ cacheDir: `/var/cache/taxonomy-test-${Math.random()}`, recorder: createTestRecorder(), coherencyProbeRate: 0 });
+      plain.shutdown();
+      const started = Date.now();
+      await plain.awaitPollLeaseRelease();
+      expect(Date.now() - started).toBeLessThan(500);
+    });
+  });
 });

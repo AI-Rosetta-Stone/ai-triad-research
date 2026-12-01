@@ -71,39 +71,117 @@ function noKey(reason: string, err?: unknown): false {
   return false;
 }
 
+/** SO p/298#32: the boot load retries a failed vault READ (not a missing secret) after these delays. */
+export const SESSION_BRANCH_KEY_RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000];
+/** SO p/298#32: a replica without a key re-attempts the load at most this often (reloadSessionBranchKeyIfMissing). */
+export const SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS = 60_000;
+
+let lastEnv: NodeJS.ProcessEnv | null = null;
+let lastReader: BranchKeyVaultReader = readFromKeyVault;
+let lastAttemptAt = 0;
+
+type Attempt = 'loaded' | 'absent' | 'read-failed' | 'skipped';
+
+/** SO p/298#36: the vault read runs inside a create request when it is a reload, so it is bounded. A timeout counts as a
+ *  failed read (retried at boot, re-attempted later by the reload), never as a missing secret. */
+export const SESSION_BRANCH_KEY_READ_TIMEOUT_MS = 5_000;
+let readTimeoutMs = SESSION_BRANCH_KEY_READ_TIMEOUT_MS;
+
+class SessionBranchKeyReadTimeout extends Error {
+  constructor() { super('Key Vault read of session-branch-key timed out'); this.name = 'SessionBranchKeyReadTimeout'; }
+}
+
+function readWithTimeout(readVault: BranchKeyVaultReader, vaultUrl: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SessionBranchKeyReadTimeout()), readTimeoutMs); });
+  return Promise.race([readVault(vaultUrl, SESSION_BRANCH_KEY_NAME), timeout]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+async function attemptLoad(env: NodeJS.ProcessEnv, readVault: BranchKeyVaultReader): Promise<Attempt> {
+  if (!(env.CONTAINER_APP_NAME ?? '').trim()) return 'skipped';
+  const vaultUrl = (env.AZURE_KEYVAULT_URL ?? '').trim();
+  if (!vaultUrl) { noKey('AZURE_KEYVAULT_URL is not set'); return 'absent'; }
+  let value: string | null;
+  try {
+    value = await readWithTimeout(readVault, vaultUrl);
+  } catch (err) {
+    log.security.warn({ secretName: SESSION_BRANCH_KEY_NAME, err: (err as Error).name }, 'WARN: Key Vault read of session-branch-key failed (t/910)');
+    noKey('Key Vault read failed', err);
+    return 'read-failed';
+  }
+  if (value === null || value.trim() === '') { noKey('the secret does not exist in the vault'); return 'absent'; }
+  const bytes = decodeKey(value);
+  if (bytes.length < SESSION_BRANCH_KEY_MIN_BYTES) { noKey(`the secret is shorter than ${SESSION_BRANCH_KEY_MIN_BYTES} bytes`); return 'absent'; }
+  key = bytes;
+  warnedNoKey = false;
+  log.security.info({ secretName: SESSION_BRANCH_KEY_NAME }, 'session-branch-key loaded; hosted session branches use opaque names (t/910)');
+  return 'loaded';
+}
+
 /**
  * Loads the key at boot. Resolves true when the opaque naming is on. Never throws. Not hosted: no session branches
- * exist, so nothing is read and the result is false without a WARN.
+ * exist, so nothing is read and the result is false without a WARN. A failed vault READ is retried after
+ * SESSION_BRANCH_KEY_RETRY_DELAYS_MS (a transient error must not leave a replica on legacy names, SO p/298#32);
+ * a missing or short secret is not retried here. Later recovery: reloadSessionBranchKeyIfMissing().
  */
 export async function loadSessionBranchKey(
   env: NodeJS.ProcessEnv = process.env,
   readVault: BranchKeyVaultReader = readFromKeyVault,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<boolean> {
   key = null;
   warnedNoKey = false;
-  if (!(env.CONTAINER_APP_NAME ?? '').trim()) return false;
-  const vaultUrl = (env.AZURE_KEYVAULT_URL ?? '').trim();
-  if (!vaultUrl) return noKey('AZURE_KEYVAULT_URL is not set');
-  let value: string | null;
-  try {
-    value = await readVault(vaultUrl, SESSION_BRANCH_KEY_NAME);
-  } catch (err) {
-    log.security.warn({ secretName: SESSION_BRANCH_KEY_NAME, err: (err as Error).name }, 'WARN: Key Vault read of session-branch-key failed (t/910)');
-    return noKey('Key Vault read failed', err);
+  lastEnv = env;
+  lastReader = readVault;
+  lastAttemptAt = Date.now();
+  let result = await attemptLoad(env, readVault);
+  for (const delay of SESSION_BRANCH_KEY_RETRY_DELAYS_MS) {
+    if (result !== 'read-failed') break;
+    await sleep(delay);
+    lastAttemptAt = Date.now();
+    result = await attemptLoad(env, readVault);
   }
-  if (value === null || value.trim() === '') return noKey('the secret does not exist in the vault');
-  const bytes = decodeKey(value);
-  if (bytes.length < SESSION_BRANCH_KEY_MIN_BYTES) return noKey(`the secret is shorter than ${SESSION_BRANCH_KEY_MIN_BYTES} bytes`);
-  key = bytes;
-  log.security.info({ secretName: SESSION_BRANCH_KEY_NAME }, 'session-branch-key loaded; hosted session branches use opaque names (t/910)');
-  return true;
+  return result === 'loaded';
 }
 
-/** Test seam: install or clear a key directly. */
+/**
+ * SO p/298#32: a replica whose boot load failed re-attempts it, at most once per SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS.
+ * The session-branch manager calls this before it would CREATE a branch. Resolves true when a key is loaded. Never
+ * throws. Before any boot load, or when not hosted, it does nothing.
+ */
+let inflightReload: Promise<boolean> | null = null;
+
+export async function reloadSessionBranchKeyIfMissing(now: number = Date.now()): Promise<boolean> {
+  if (key) return true;
+  // SO p/298#36: callers arriving while a reload is reading share that attempt, so none sees 'not due' and gets a
+  // spurious refusal in the middle of one.
+  if (inflightReload) return inflightReload;
+  if (!lastEnv || now - lastAttemptAt < SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS) return false;
+  lastAttemptAt = now;
+  const env = lastEnv;
+  const reader = lastReader;
+  inflightReload = attemptLoad(env, reader).then((r) => r === 'loaded').finally(() => { inflightReload = null; });
+  return inflightReload;
+}
+
+/** SO p/298#32: once the opaque naming is meant to be on (Bicep sets SESSION_BRANCH_KEY_REQUIRED=1 after Azure creates
+ *  the secret), a replica without the key must not create principal-derived branches. */
+export function sessionBranchKeyRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.SESSION_BRANCH_KEY_REQUIRED ?? '').trim() === '1';
+}
+
+/** Test seam: install or clear a key directly (also forgets the boot-load state used by the reload). */
 export function _setSessionBranchKeyForTest(k: Buffer | null): void {
   key = k;
   warnedNoKey = false;
+  lastEnv = null;
+  lastAttemptAt = 0;
+  inflightReload = null;
+  readTimeoutMs = SESSION_BRANCH_KEY_READ_TIMEOUT_MS;
 }
+
+/** Test seam: a short read timeout. */
+export function _setSessionBranchKeyReadTimeoutForTest(ms: number): void { readTimeoutMs = ms; }
 
 /**
  * The opaque branch segment for a storage user id, or null when no key is loaded (the caller then keeps the legacy
@@ -122,12 +200,32 @@ export function sessionBranchSegment(storageUserId: string): string | null {
 }
 
 /**
- * The branch names to try for a user, in order: the opaque name first (when a key is loaded), then the legacy
+ * The branch names to LOOK UP for a user, in order: the opaque name first (when a key is loaded), then the legacy
  * name, so a session that started before the switch is still found. `legacySegment` is the caller's existing
- * sanitizeBranchName(userId). A NEW branch is always created under the first candidate.
+ * sanitizeBranchName(userId). Finding an existing legacy branch stays allowed even in key-required mode. To CREATE a
+ * branch, use sessionBranchCreatableName().
  */
 export function sessionBranchNameCandidates(prefix: string, storageUserId: string, legacySegment: string): string[] {
   const opaque = sessionBranchSegment(storageUserId);
   const legacy = prefix + legacySegment;
   return opaque ? [prefix + opaque, legacy] : [legacy];
+}
+
+/**
+ * The name to CREATE a new branch under: the opaque name when a key is loaded; otherwise the legacy name, unless the
+ * naming is required (sessionBranchKeyRequired), in which case null: the caller must refuse to create (a retryable
+ * 503 with a WARN) rather than publish a principal-derived branch name (SO p/298#32). Call
+ * reloadSessionBranchKeyIfMissing() first so a replica recovers from a transient boot failure.
+ */
+export function sessionBranchCreatableName(
+  prefix: string, storageUserId: string, legacySegment: string, env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const opaque = sessionBranchSegment(storageUserId);
+  if (opaque) return prefix + opaque;
+  if (sessionBranchKeyRequired(env)) {
+    log.security.warn({ secretName: SESSION_BRANCH_KEY_NAME },
+      'WARN: session-branch-key is required but not loaded; refusing to create a principal-derived session branch (t/910, SO p/298#32)');
+    return null;
+  }
+  return prefix + legacySegment;
 }

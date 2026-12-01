@@ -23,6 +23,7 @@ env:
 jobs:
   summarize:
     runs-on: ubuntu-latest
+    environment: ai-batch  # t/908 (t/853): secrets resolve from the main-only 'ai-batch' environment
     timeout-minutes: 120    # Large batches may take time
 
     steps:

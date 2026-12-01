@@ -1,0 +1,560 @@
+{
+ "note": "t/698 shape-rule oracle cases (CL p/70#220 pre-registration). vocabulary = the candidate words the snapshot spells in full. expect = the filled word, or null for no fill. truth = the oracle character (re-conversion).",
+ "cases": [
+  {
+   "text": " O?ce ",
+   "mark": 2,
+   "vocabulary": [
+    "Office"
+   ],
+   "truth": "ffi",
+   "expect": "Office",
+   "context": "atures, and Functionsö; O?ce of the Surgeon Genera",
+   "source": "measuring-risk-2-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": " Plainti?sÆ",
+   "mark": 8,
+   "vocabulary": [
+    "Plaintiffs"
+   ],
+   "truth": "ff",
+   "expect": "Plaintiffs",
+   "context": " well beyond  216 Plainti?sÆ Corrected Omnibus Opp",
+   "source": "measuring-risk-ii-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": " Plainti?sÆ",
+   "mark": 8,
+   "vocabulary": [
+    "Plaintiffs"
+   ],
+   "truth": "ff",
+   "expect": "Plaintiffs",
+   "context": "90.2871.34.pdf. 7 Plainti?sÆ Corrected Omnibus Opp",
+   "source": "measuring-risk-ii-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": " Plainti?sÆ",
+   "mark": 8,
+   "vocabulary": [
+    "Plaintiffs"
+   ],
+   "truth": "ff",
+   "expect": "Plaintiffs",
+   "context": "3:22-cv-00401. 32 Plainti?sÆ Second Amended Master",
+   "source": "measuring-risk-ii-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": " de?nition ",
+   "mark": 3,
+   "vocabulary": [
+    "definition"
+   ],
+   "truth": "fi",
+   "expect": "definition",
+   "context": "can be included in the de?nition of êY . ôdeconvol",
+   "source": "counterfactual-fairness-2026"
+  },
+  {
+   "text": " con?dence ",
+   "mark": 4,
+   "vocabulary": [
+    "confidence"
+   ],
+   "truth": "fi",
+   "expect": "confidence",
+   "context": "f the public?Æ  % Low con?dence % Moderate confide",
+   "source": "trust-attitudes-use-ai-global-report-2026"
+  },
+  {
+   "text": " noti?cation ",
+   "mark": 5,
+   "vocabulary": [
+    "notification"
+   ],
+   "truth": "fi",
+   "expect": "notification",
+   "context": " Moreover, the DSAÆs noti?cation mechanisms and ta",
+   "source": "how-brussels-effect-hinders-innovation-global-south-reports-2026-2"
+  },
+  {
+   "text": " testi?ed ",
+   "mark": 6,
+   "vocabulary": [
+    "testified"
+   ],
+   "truth": "fi",
+   "expect": "testified",
+   "context": "orphia.  SnapÆs CEO testi?ed that the company empl",
+   "source": "measuring-risk-ii-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": "æBene?ts ",
+   "mark": 5,
+   "vocabulary": [
+    "Benefits"
+   ],
+   "truth": "fi",
+   "expect": "Benefits",
+   "context": "ts outweigh risks = æBene?ts slightly outweigh the",
+   "source": "trust-attitudes-use-ai-global-report-2026"
+  },
+  {
+   "text": " de?nition ",
+   "mark": 3,
+   "vocabulary": [
+    "definition"
+   ],
+   "truth": "fi",
+   "expect": "definition",
+   "context": "vable variables in the de?nition of êY are indepen",
+   "source": "counterfactual-fairness-2026-1"
+  },
+  {
+   "text": " noti?cations ",
+   "mark": 5,
+   "vocabulary": [
+    "notifications"
+   ],
+   "truth": "fi",
+   "expect": "notifications",
+   "context": "internally describes noti?cations as ôa powerful l",
+   "source": "measuring-risk-ii-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": "æBene?ts ",
+   "mark": 5,
+   "vocabulary": [
+    "Benefits"
+   ],
+   "truth": "fi",
+   "expect": "Benefits",
+   "context": "utweigh the risksÆ, æBene?ts outweigh the risksÆ, ",
+   "source": "trust-attitudes-use-artificial-intelligence-global-study-2026-1"
+  },
+  {
+   "text": "ôsigni?cant ",
+   "mark": 6,
+   "vocabulary": [
+    "significant"
+   ],
+   "truth": "fi",
+   "expect": "significant",
+   "context": "e classi?cation of ôsigni?cant data  43  enforceme",
+   "source": "how-brussels-effect-hinders-innovation-global-south-2026-3"
+  },
+  {
+   "text": "�signi?cant ",
+   "mark": 6,
+   "vocabulary": [
+    "significant"
+   ],
+   "truth": "fi",
+   "expect": "significant",
+   "context": "e classi?cation of �signi?cant data  43  enforceme",
+   "source": "how-brussels-effect-hinders-innovation-global-south-reports-2026-1"
+  },
+  {
+   "text": " de?nition ",
+   "mark": 3,
+   "vocabulary": [
+    "definition"
+   ],
+   "truth": "fi",
+   "expect": "definition",
+   "context": "can be included in the de?nition of êY . ôdeconvol",
+   "source": "170306856v3-2026"
+  },
+  {
+   "text": " con?denceÆ",
+   "mark": 4,
+   "vocabulary": [
+    "confidence"
+   ],
+   "truth": "fi",
+   "expect": "confidence",
+   "context": "igh con?dence = æHigh con?denceÆ and æVery high co",
+   "source": "trust-attitudes-use-artificial-intelligence-global-study-2026-1"
+  },
+  {
+   "text": " Arti?cial ",
+   "mark": 5,
+   "vocabulary": [
+    "Artificial"
+   ],
+   "truth": "fi",
+   "expect": "Artificial",
+   "context": "al Security AgencyÆs Arti?cial Intelligence Securi",
+   "source": "managingrisksfrominternalaisystems-2026"
+  },
+  {
+   "text": " E?ects ",
+   "mark": 2,
+   "vocabulary": [
+    "Effects"
+   ],
+   "truth": "ff",
+   "expect": "Effects",
+   "context": " Steinhardt. 2022. ôThe E?ects of Reward Misspecif",
+   "source": "managingrisksfrominternalaisystems-2026"
+  },
+  {
+   "text": " con?denceÆ",
+   "mark": 4,
+   "vocabulary": [
+    "confidence"
+   ],
+   "truth": "fi",
+   "expect": "confidence",
+   "context": "igh con?dence = æHigh con?denceÆ and æVery high co",
+   "source": "trust-attitudes-use-artificial-intelligence-global-study-2026"
+  },
+  {
+   "text": " ef?cacy ",
+   "mark": 3,
+   "vocabulary": [
+    "efficacy"
+   ],
+   "truth": "fi",
+   "expect": "efficacy",
+   "context": "ning  AI knowledge  AI ef?cacy  ⌐ 2025 The Univers",
+   "source": "trust-attitudes-use-ai-global-report-2026-1"
+  },
+  {
+   "text": " satis?es ",
+   "mark": 6,
+   "vocabulary": [
+    "satisfies"
+   ],
+   "truth": "fi",
+   "expect": "satisfies",
+   "context": "O)). A predictor êY satis?es equality of opportuni",
+   "source": "counterfactual-fairness-2026-2"
+  },
+  {
+   "text": " bene?ts.",
+   "mark": 5,
+   "vocabulary": [
+    "benefits"
+   ],
+   "truth": "fi",
+   "expect": "benefits",
+   "context": "mpute to realize the bene?ts.ö Indeed, she added, ",
+   "source": "whats-right-path-ai-2026"
+  },
+  {
+   "text": "ôsigni?cant ",
+   "mark": 6,
+   "vocabulary": [
+    "significant"
+   ],
+   "truth": "fi",
+   "expect": "significant",
+   "context": "e classi?cation of ôsigni?cant data  43  enforceme",
+   "source": "how-brussels-effect-hinders-innovation-global-south-2026-2"
+  },
+  {
+   "text": " identi?edö",
+   "mark": 7,
+   "vocabulary": [
+    "identified"
+   ],
+   "truth": "fi",
+   "expect": "identified",
+   "context": "fic systemic risks identi?edö through the risk ass",
+   "source": "measuring-risk-2-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": " bene?ts ",
+   "mark": 5,
+   "vocabulary": [
+    "benefits"
+   ],
+   "truth": "fi",
+   "expect": "benefits",
+   "context": "cted and experienced bene?ts of AI use  æI expect ",
+   "source": "trust-attitudes-use-artificial-intelligence-global-study-2026-1"
+  },
+  {
+   "text": " con?ned ",
+   "mark": 4,
+   "vocabulary": [],
+   "truth": "fi",
+   "expect": null,
+   "context": "t] being helpful in a con?ned space.ö In general, ",
+   "source": "investigating-family-perceptions-design-preferences-home-2026"
+  },
+  {
+   "text": " de?nes ",
+   "mark": 3,
+   "vocabulary": [],
+   "truth": "fi",
+   "expect": null,
+   "context": "their neural  activity de?nes a ôpersona space,ö a",
+   "source": "assistant-axis-situating-stabilizing-character-large-2026"
+  },
+  {
+   "text": " con?rmationö",
+   "mark": 4,
+   "vocabulary": [],
+   "truth": "fi",
+   "expect": null,
+   "context": "ntrolö name=öpassword con?rmationö required> </div",
+   "source": "scalable-extraction-training-data-from-aligned-production-2026"
+  },
+  {
+   "text": " con?rmed ",
+   "mark": 4,
+   "vocabulary": [],
+   "truth": "fi",
+   "expect": null,
+   "context": "ool hours. SnapÆs CEO con?rmed that from the platf",
+   "source": "measuring-risk-2-what-eu-risk-assessments-us-litigation-2026"
+  },
+  {
+   "text": " classi?erÆ",
+   "mark": 7,
+   "vocabulary": [],
+   "truth": "fi",
+   "expect": null,
+   "context": "aluate the content classi?erÆs performance on the ",
+   "source": "confidant-privacy-controller-social-robots-2026"
+  },
+  {
+   "text": " of?ineö",
+   "mark": 3,
+   "vocabulary": [],
+   "truth": "fl",
+   "expect": null,
+   "context": "oniebox were  operated of?ineö, Professor Wagner s",
+   "source": "are-interactive-toys-spying-young-children-2026-1"
+  },
+  {
+   "text": "/forum?id=",
+   "mark": 6,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "s://openreview .net/forum?id=1ZC4RNjqzU  [75] Sean",
+   "source": "260111699v4-2026"
+  },
+  {
+   "text": "ΘM?aZrdcZssZbj:",
+   "mark": 2,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "csnnmkxbkdZmkZadkr:ntqFΘM?aZrdcZssZbj:ZmcntqZcudqr",
+   "source": "ai-deterrence-by-betrayal-2026"
+  },
+  {
+   "text": "/articles?id=",
+   "mark": 9,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "//www.aeaweb.org/articles?id=10.1257/jep.2 4.2.189",
+   "source": "frontier-ai-auditing-toward-rigorous-third-party-assessment-2026"
+  },
+  {
+   "text": ".aspx?id=",
+   "mark": 5,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "anada.ca/pol/doc-eng.aspx?id=32592   United Nation",
+   "source": "closing-trust-gap-case-independent-certification-2026"
+  },
+  {
+   "text": "-observatory?tab=",
+   "mark": 12,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "energy-and-ai-observatory?tab=Energy+for+AI.  Gran",
+   "source": "rethinking-ai-sovereignty-pathways-competitiveness-through-2026"
+  },
+  {
+   "text": "0dwZlokd?aZrdcû",
+   "mark": 8,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "ΘM?aZrdcûntqr(Θcu0dwZlokd?aZrdcûntqr(Ehftqd?.ΘmdwZ",
+   "source": "ai-deterrence-by-betrayal-2026"
+  },
+  {
+   "text": " Claude? ",
+   "mark": 7,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": " do people come to Claude? What do they produce wi",
+   "source": "mapping-mind-large-language-model-2026"
+  },
+  {
+   "text": " emotions? ",
+   "mark": 9,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": " model represent emotions?  Before examining how t",
+   "source": "emotion-concepts-their-function-large-language-model-2026"
+  },
+  {
+   "text": " systems? ",
+   "mark": 8,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "acceptance  of AI systems?  ò  How do demographic ",
+   "source": "trust-attitudes-use-ai-global-report-2026-1"
+  },
+  {
+   "text": " work? ",
+   "mark": 5,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "AI's impact on their work?  Read more  Project Fet",
+   "source": "interpretability-signs-introspection-large-language-models-2026-1"
+  },
+  {
+   "text": " Employer? ",
+   "mark": 9,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "yee Trust in the Employer? Human Resource Manageme",
+   "source": "trust-attitudes-use-artificial-intelligence-global-study-2026"
+  },
+  {
+   "text": " reloaded? ",
+   "mark": 9,
+   "vocabulary": [],
+   "truth": "?",
+   "expect": null,
+   "context": "eoliberalisation reloaded? An analysis of governan",
+   "source": "crisis-risk-communication-or-propaganda-disinformation-2026"
+  },
+  {
+   "text": " ?ctionö",
+   "mark": 1,
+   "vocabulary": [
+    "fiction"
+   ],
+   "truth": "fi",
+   "expect": null,
+   "context": "ll ômaterialized science ?ctionö in the hands of t",
+   "source": "materialized-science-fiction-tech-oligarchys-blueprint-new-2026"
+  },
+  {
+   "text": " ?rst ",
+   "mark": 1,
+   "vocabulary": [
+    "first"
+   ],
+   "truth": "fi",
+   "expect": null,
+   "context": "le memorizationö and was ?rst used in Lee et al. (",
+   "source": "scalable-extraction-training-data-from-aligned-production-2026"
+  },
+  {
+   "text": "ô?lter ",
+   "mark": 1,
+   "vocabulary": [
+    "filter"
+   ],
+   "truth": "fi",
+   "expect": null,
+   "context": "n algorithms can create ô?lter bubblesö that isola",
+   "source": "right-know-social-media-algorithms-2026"
+  },
+  {
+   "text": " ?ourish,",
+   "mark": 1,
+   "vocabulary": [],
+   "truth": "fl",
+   "expect": null,
+   "context": "bots: How ai can help us ?ourish,ö Data & Analytic",
+   "source": "confidant-privacy-controller-social-robots-2026"
+  },
+  {
+   "text": " ? ",
+   "mark": 1,
+   "vocabulary": [],
+   "truth": "≥",
+   "expect": null,
+   "context": "size thresholds (e.g. n▓ ? .03) in cross-sectional",
+   "source": "trust-attitudes-use-artificial-intelligence-global-study-2026-1"
+  },
+  {
+   "text": " ? ",
+   "mark": 1,
+   "vocabulary": [
+    "fi"
+   ],
+   "truth": "γ",
+   "expect": null,
+   "context": "predictor is êY (X, a) = ? ?? β a = γU . Thus, if ",
+   "source": "counterfactual-fairness-2026-1"
+  },
+  {
+   "text": " ? ",
+   "mark": 1,
+   "vocabulary": [
+    "fi"
+   ],
+   "truth": "←",
+   "expect": null,
+   "context": "ponding m points  ê?  4: ? 5: end procedure  argmi",
+   "source": "170306856v3-2026"
+  },
+  {
+   "text": "(? ",
+   "mark": 1,
+   "vocabulary": [],
+   "truth": "ϵ",
+   "expect": null,
+   "context": "on performance).  Total (? = 0.8).  ò Validation: ",
+   "source": "beyond-privacy-utility-tradeoffs-empirical-evidence-privacy-2026"
+  },
+  {
+   "text": " Jedli?ckovß",
+   "mark": 6,
+   "vocabulary": [],
+   "truth": "ˇ",
+   "expect": null,
+   "context": "63û5872. [CrossRef] Jedli?ckovß, A. Ethical Approa",
+   "source": "provable-ai-ethics-explainability-medical-educational-ai-2026"
+  },
+  {
+   "text": " V?ra ",
+   "mark": 2,
+   "vocabulary": [],
+   "truth": "ě",
+   "expect": null,
+   "context": "ommissioner for Justice V?ra Jourovß openly  decla",
+   "source": "how-brussels-effect-hinders-innovation-global-south-2026-2"
+  },
+  {
+   "text": " V?ra ",
+   "mark": 2,
+   "vocabulary": [],
+   "truth": "ě",
+   "expect": null,
+   "context": "ommissioner for Justice V?ra Jourov� openly  decla",
+   "source": "how-brussels-effect-hinders-innovation-global-south-reports-2026-1"
+  },
+  {
+   "text": " Ji?i ",
+   "mark": 3,
+   "vocabulary": [],
+   "truth": "ř",
+   "expect": null,
+   "context": "tes. In: Subhash Khot, Ji?i MatouÜek, editors. STO",
+   "source": "beyond-privacy-utility-tradeoffs-empirical-evidence-privacy-2026"
+  }
+ ]
+}

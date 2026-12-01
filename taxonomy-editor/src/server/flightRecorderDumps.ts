@@ -14,6 +14,7 @@
  */
 
 import path from 'path';
+import { createHash } from 'crypto';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { getConfig } from './runtimeConfig.js';
 import { getUserContentBackend } from './storage/fileIO.js';
@@ -28,7 +29,22 @@ export const MAX_DUMP_BYTES = 50 * 1024 * 1024;
 // written through the same backend) that records each dump's write time and
 // per-half byte size. The tested selectExpiredDumps() pure function is fed from
 // the index instead of fs.statSync, so the 20-group/50 MB cap is unchanged.
-export interface DumpIndexEntry { ts: number; client?: number; server?: number }
+export interface DumpIndexEntry {
+  ts: number; client?: number; server?: number;
+  /** t/677 item 3: who uploaded the client half, as dumpOwnerTag(storageUserId). Absent on dumps written before t/677. */
+  owner?: string;
+}
+
+/** t/677 item 3 (t/574 §3, SO t/579): the owner tag kept in the index for a dump's uploader: a short SHA-256 of the
+ *  storage id, so the index never holds the id itself. */
+export function dumpOwnerTag(storageUserId: string): string {
+  return createHash('sha256').update(`fr-dump-owner:${storageUserId}`).digest('hex').slice(0, 24);
+}
+
+/** t/677 item 3: the owner tag recorded for a dump, or undefined when none is recorded (unknown or pre-t/677 dump). */
+export async function dumpOwnerOf(dataRoot: string, dumpId: string): Promise<string | undefined> {
+  return (await readDumpIndex(dataRoot))[dumpId]?.owner;
+}
 export type DumpIndex = Record<string, DumpIndexEntry>;
 
 function indexPath(dataRoot: string): string {
@@ -149,7 +165,7 @@ function storageBackendLabel(backend: object): string {
  *  retention index, and prune. Returns the (logical) dump path. Async: the
  *  backend is blob-backed in production so dumps survive replica recycling and
  *  are readable from any replica (t/1350). */
-export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string): Promise<string> {
+export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner?: string): Promise<string> {
   const backend = getUserContentBackend();
   const filePath = path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`);
   const sizeBytes = Buffer.byteLength(ndjson, 'utf-8');
@@ -170,6 +186,7 @@ export async function writeDump(dataRoot: string, kind: 'client' | 'server', dum
   const entry = index[dumpId] ?? { ts: Date.now() };
   entry.ts = Date.now();
   entry[kind] = sizeBytes;
+  if (kind === 'client' && owner && !entry.owner) entry.owner = owner; // t/677 item 3: first uploader owns the dumpId
   index[dumpId] = entry;
   await pruneDumps(dataRoot, index); // prunes + persists the updated index
   return filePath;

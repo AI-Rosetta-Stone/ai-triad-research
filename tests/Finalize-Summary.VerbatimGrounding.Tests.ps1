@@ -924,6 +924,10 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
             @($A.Texts).Count | Should -Be 2
             $A.Texts[0] | Should -BeExactly "A company${Mod}s computing resources are governed across its business units"
             $A.Texts[1] | Should -BeExactly 'and the gaps are reported to the board each year.'
+            # The audit class is counted on the pieces path too (Quality p/43#179): without the
+            # Add-VerbatimModifierLetterDiag call on that path, these assertions fail.
+            $Class = 'modifier letter matched as its mark (U+02BC, U+02EE)'
+            $A.Diag | Should -Contain $Class
             # A quote with an apostrophe against the same source: the folded copy is the stored copy, as before.
             $B = & $script:Decide74 $Src $Quote.Replace($Mod, "'")
             $B.Texts[0] | Should -BeExactly "A company's computing resources are governed across its business units"
@@ -932,6 +936,7 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
             $H = & $script:Decide74 "A company${Mod}s computing resources are governed across its busi-`nness units and the gaps are reported to the board each year.`n" $Quote
             $H.Decision | Should -Be 'snapped'
             ($H.Texts -join ' ') | Should -BeExactly "A company${Mod}s computing resources are governed across its business units and the gaps are reported to the board each year."
+            $H.Diag | Should -Contain $Class
             # The double-quote letter too, and two letters in one quote.
             $Q = [string][char]0x02EE
             $S2 = "The ${Q}material weakness${Q} at the company${Mod}s units was reported.`n`nSidebar words that intrude here`n`nand the board asked for a full review of the controls.`n"
@@ -939,6 +944,11 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
             $C = & $script:Decide74 $S2 $Quote2
             $C.Texts[0] | Should -BeExactly "The ${Q}material weakness${Q} at the company${Mod}s units was reported"
             $C.Texts[1] | Should -BeExactly 'and the board asked for a full review of the controls.'
+            $C.Diag | Should -Contain $Class
+            # An elided quote takes the per-segment path, which counts the class on its own (Quality p/43#179).
+            $E = & $script:Decide74 "A company${Mod}s computing resources are governed across its business units, and the gaps are reported to the board each year.`n" "A company${Mod}s computing resources are governed [...] the gaps are reported to the board each year."
+            $E.Decision | Should -Not -Be 'dropped'
+            $E.Diag | Should -Contain $Class
         }
 
         It 'the matching copy has the length of the snapshot with modifier letters folded, one character for one (t/695)' {

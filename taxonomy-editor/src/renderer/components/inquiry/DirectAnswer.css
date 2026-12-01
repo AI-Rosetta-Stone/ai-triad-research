@@ -8,7 +8,7 @@
   padding: 1px 8px;
   border: 1px solid var(--border-color);
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-secondary);
 }
 .inquiry-direct-text {
