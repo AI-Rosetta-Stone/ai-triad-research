@@ -16,7 +16,6 @@
  *
  * Consumed by:
  * - ApplicationInsights telemetry collection
- * - lib/ci-gates/regression-detector.ts (baseline comparison)
  */
 
 // ─────────────────────────────────────────────────────
