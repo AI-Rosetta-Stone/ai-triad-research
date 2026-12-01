@@ -18,7 +18,7 @@ matches an -Intended entry. Otherwise STOP. A Key Vault change always forces STO
 The file holds resource names, change kinds and property paths only. Parameter values, secret values and
 before/after values are never written (values are only hashed to detect a change under the same path).
 
-Container-app env/template changes are largely invisible to what-if, so the verdict carries a blindSpots entry
+Container-app env changes show in what-if only as an 'env' leaf (no variable names), so the verdict carries a blindSpots entry
 with the size of the source diff, for a human to read. A human still decides -Intended.
 
 This script runs `az deployment group what-if`, which reads live state and writes nothing. It adds two
@@ -251,7 +251,7 @@ $blind = @()
 $stat = & git -C $root diff --numstat $ControlSha $Sha -- deploy/azure 2>$null
 if ($LASTEXITCODE -eq 0 -and $stat) {
     $files = @($stat | ForEach-Object { ($_ -split "`t")[2] })
-    $blind += [ordered]@{ area = 'containerApp env/template'; coveredBy = 'source diff'; note = "what-if does not show container-app env changes; read the source diff of: $($files -join ', ')" }
+    $blind += [ordered]@{ area = 'containerApp env/template'; coveredBy = 'source diff'; note = "what-if shows a container-app env change only as an 'env' leaf, with no variable names; read the source diff of: $($files -join ', ')" }
 }
 
 $verdict = New-WhatIfVerdict -ControlWhatIf $ctl -CandidateWhatIf $new -Sha $Sha -ControlSha $ControlSha -ProdRevision $prodRevision `
