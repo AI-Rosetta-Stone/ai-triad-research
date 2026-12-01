@@ -52,6 +52,8 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: () => ({ geminiModel: 'gemini-flash', setActiveTab: mockSetActiveTab }),
 }));
 
+const anon = vi.hoisted(() => ({ off: false }));
+vi.mock('../../hooks/useAnonDebatesOff', () => ({ useAnonDebatesOff: () => anon.off }));
 vi.mock('@bridge', () => ({
   api: { openDebateWindow: mockOpenDebateWindow },
 }));
@@ -65,6 +67,7 @@ const mockNode = {
 describe('SituationDebatePanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    anon.off = false;
     mockOpenDebateWindow.mockResolvedValue(undefined);
     fakeStore.activeDebate = null;
     fakeStore.listeners = [];
@@ -105,6 +108,23 @@ describe('SituationDebatePanel', () => {
 
   // t/3749: Start must actually take the user to the debate, not just switch app tabs
   // (which lands on a summary card requiring a manual "Open in Window" click).
+  // t/968: with anonymous debates OFF the panel shows the t/961 line, disables Start, and creates nothing (no empty shell).
+  it('anonymous debates off: shows the off-line, disables Start, and creates no debate (t/968)', () => {
+    anon.off = true;
+    render(<SituationDebatePanel node={mockNode} />);
+    expect(screen.getByText('Anonymous debates are off right now. Sign in to run debates.')).toBeTruthy();
+    const start = screen.getByText('Start Situation Debate') as HTMLButtonElement;
+    expect(start.disabled).toBe(true);
+    fireEvent.click(start);
+    expect(mockCreateSituationDebate).not.toHaveBeenCalled();
+  });
+
+  it('anonymous debates on (or a signed-in user): no off-line and Start works (t/968)', () => {
+    render(<SituationDebatePanel node={mockNode} />);
+    expect(screen.queryByText(/Anonymous debates are off/)).toBeNull();
+    expect((screen.getByText('Start Situation Debate') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('opens the debate popout window and switches tabs on launch (t/3749)', async () => {
     render(<SituationDebatePanel node={mockNode} />);
 

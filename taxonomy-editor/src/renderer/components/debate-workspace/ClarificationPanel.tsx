@@ -3,6 +3,7 @@
 
 import { useState, useRef, useEffect, useMemo, useCallback, type RefObject } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/968
 import { useShallow } from 'zustand/react/shallow';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, DocumentINode } from '../../types/debate';
@@ -408,6 +409,7 @@ function SetupActionButtons({
 // Setup footer shown before clarifying questions exist — owns the debate-options
 // popover and the responsive overflow menu for its action buttons.
 function DebateSetupFooter() {
+  const anonDebatesOff = useAnonDebatesOff(); // t/968
   const {
     activeDebate, debateGenerating,
     runClarification, beginDebate, runOpeningStatements,
@@ -449,7 +451,7 @@ function DebateSetupFooter() {
   };
 
   const handleExploreFirst = async () => {
-    if (!activeDebate) return;
+    if (!activeDebate || anonDebatesOff) return; // t/968: anonymous debates are OFF: no second debate (no empty shell)
     const model = explorationModel || cheapModels[0]?.value || '';
     const store = useDebateStore.getState();
     const topic = activeDebate.topic.final || activeDebate.topic.original;

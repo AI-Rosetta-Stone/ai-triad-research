@@ -14,6 +14,8 @@ import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
 import { api } from '@bridge';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
 import { PRESET_DEFAULTS } from './NewDebateDialog';
+import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/968
+import { AnonStartRefusal } from './NewDebateAnon';
 
 type DebatePacing = 'tight' | 'moderate' | 'thorough';
 
@@ -53,6 +55,7 @@ interface SituationDebatePanelProps {
 export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
   const createSituationDebate = useDebateStore(s => s.createSituationDebate);
   const { geminiModel, setActiveTab } = useTaxonomyStore();
+  const anonDebatesOff = useAnonDebatesOff(); // t/968: same rule as the New debate dialog (t/961)
 
   const availableModels = useMemo(() =>
     Object.entries(MODELS_BY_BACKEND).flatMap(([backend, models]) =>
@@ -255,11 +258,13 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         {/* Launch */}
         <button
           className="btn btn-primary sit-debate-launch"
-          disabled={!canStart || launching}
+          disabled={!canStart || launching || anonDebatesOff}
           onClick={handleLaunch}
         >
           {launching ? 'Starting...' : 'Start Situation Debate'}
         </button>
+
+        {anonDebatesOff && <AnonStartRefusal refusal={{ kind: 'debates_disabled' }} />}
 
         {launchError && (
           <div className="sit-debate-launch-error" role="alert">
