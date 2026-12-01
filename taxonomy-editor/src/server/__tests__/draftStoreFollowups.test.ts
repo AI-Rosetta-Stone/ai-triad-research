@@ -8,6 +8,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
+const forceBadId = vi.hoisted(() => ({ on: false }));
+// t/950: lets one test make the next draft id start with "bad" (3 hex digits), the collision that flaked once.
+vi.mock('crypto', async (orig) => {
+  const actual = await orig<typeof import('crypto')>();
+  const randomBytes = (n: number) => (forceBadId.on ? Buffer.from(`bad${'0'.repeat(n * 2 - 3)}`.padEnd(n * 2, '0'), 'hex') : actual.randomBytes(n));
+  return { ...actual, default: { ...actual, randomBytes }, randomBytes };
+});
+
 const files = new Map<string, string>();
 const normalize = (p: string) => p.replace(/\\/g, '/');
 
@@ -110,12 +118,26 @@ describe('DraftStore follow-ups (t/507)', () => {
   it('item 3: corrupt draft records are swept before counting, so they do not hold cap slots', async () => {
     let t = 1_000_000;
     const store = createDraftStore({ backend: mockBackend, now: () => t });
-    for (let i = 0; i < 50; i++) files.set(normalize(`community/_drafts/drf_bad${i}.json`), '{bad');
+    // Exact planted names: a substring match on 'drf_bad' also matches a NEW draft whose random hex id starts with
+    // 'bad' (3 hex digits: about 1 run in 2000 creates two drafts), which flaked once in a full run (t/950).
+    const planted = Array.from({ length: 50 }, (_, i) => normalize(`community/_drafts/drf_bad${i}.json`));
+    for (const k of planted) files.set(k, '{bad');
     await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-b' }); // first sighting of the 50
     t += AGE;
     // The pre-count sweep removes the aged corrupt records, so the cap is not exhausted by them.
     expect((await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-b' })).ok).toBe(true);
-    expect([...files.keys()].some(k => k.includes('drf_bad'))).toBe(false);
+    expect(planted.filter(k => files.has(k))).toEqual([]);
+  });
+
+  it('t/950: a new draft whose random id starts with "bad" is not mistaken for a planted corrupt record', async () => {
+    forceBadId.on = true;
+    try {
+      const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
+      const r = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-id' });
+      expect(r.ok).toBe(true);
+      // The id begins with "bad": the old substring check would have reported it as an unswept corrupt record.
+      expect([...files.keys()].some(k => k.includes('drf_bad'))).toBe(true);
+    } finally { forceBadId.on = false; }
   });
 
   it('SO follow-up: a corrupt draft record is deleted by the sweep and logged', async () => {
