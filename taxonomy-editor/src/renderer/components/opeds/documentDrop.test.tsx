@@ -81,7 +81,7 @@ describe('useDocumentSource.dropFile (t/428)', () => {
 
   it.each([
     ['unsupported-type', "This file isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file."],
-    ['too-large', 'This file is over the 10 MB limit.'],
+    ['too-large', 'This file is over the 10 MB limit. Choose a smaller file.'],
     ['not-a-file', 'Drop a single file, not a folder.'],
     ['no-path', "Couldn't read the dropped file. Use Choose a file instead."],
     ['unreadable', SCANNED_PDF_LINE],

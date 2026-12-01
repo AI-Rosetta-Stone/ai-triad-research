@@ -53,7 +53,7 @@ export function documentPickErrorLine(err: unknown, name?: string): string {
 export function dropRefusalLine(reason: string): string {
   switch (reason) {
     case 'unsupported-type': return "This file isn't a supported file type. Choose a PDF, Word (.docx), text or Markdown file.";
-    case 'too-large': return 'This file is over the 10 MB limit.';
+    case 'too-large': return 'This file is over the 10 MB limit. Choose a smaller file.';
     case 'not-a-file': return 'Drop a single file, not a folder.';
     case 'no-path': return "Couldn't read the dropped file. Use Choose a file instead.";
     default: return SCANNED_PDF_LINE; // 'unreadable' and anything new
