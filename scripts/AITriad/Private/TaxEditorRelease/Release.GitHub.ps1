@@ -482,6 +482,31 @@ function Get-ReleaseSoakAlert {
     return $null
 }
 
+function Invoke-ReleaseHttpRetry {
+    <#
+    .SYNOPSIS
+        GET or HEAD with a bounded retry for transient transport failures (t/974 A): no response at all (a timeout,
+        a reset, DNS: StatusCode 0) and a 5xx are retried with a growing back-off and a WARN per retry. Any other
+        status is returned at once for the caller to judge. After the bound the last response is returned, and the
+        caller stops as Transient (never a precondition). Attempts come from policy.httpTransientAttempts (default 4).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Uri, [ValidateSet('GET', 'HEAD')][string]$Method = 'GET', [hashtable]$Headers = @{}, [int]$TimeoutSec = 20, [string]$What = 'request')
+    $max = [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'httpTransientAttempts' -Default 4)
+    $backoff = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'httpTransientBackoffSec' -Default 3)
+    $r = $null
+    for ($i = 1; $i -le $max; $i++) {
+        $r = Invoke-ReleaseHttp -Uri $Uri -Method $Method -Headers $Headers -TimeoutSec $TimeoutSec
+        $Ctx.ExternalCallCount++
+        if ($r.StatusCode -ne 0 -and $r.StatusCode -lt 500) { return $r }
+        if ($i -lt $max) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'G4' -Detail "$What got $(if ($r.StatusCode -eq 0) { 'no response' } else { "HTTP $($r.StatusCode)" }) ($($r.Error)); retry $i/$($max - 1) in $(Format-ReleaseDuration ($backoff * $i))" -Class 'Transient' -Warn
+            Start-ReleaseSleep -Seconds ($backoff * $i)
+        }
+    }
+    return $r
+}
+
 function Get-ReleaseImageDigest {
     <#
     .SYNOPSIS
@@ -491,19 +516,17 @@ function Get-ReleaseImageDigest {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Tag)
     $repoPath = ($Ctx.Facts.ImageRepository -replace '^ghcr\.io/', '')
-    $tok = Invoke-ReleaseHttp -Uri "https://ghcr.io/token?scope=repository:${repoPath}:pull" -TimeoutSec 20
-    $Ctx.ExternalCallCount++
+    $tok = Invoke-ReleaseHttpRetry -Ctx $Ctx -Uri "https://ghcr.io/token?scope=repository:${repoPath}:pull" -TimeoutSec 20 -What 'GHCR anonymous token request'
     if ($tok.StatusCode -ne 200) {
-        throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read the image tag from GHCR' -Problem "GHCR anonymous token request returned $($tok.StatusCode) $($tok.Error)." `
-                -NextSteps @('Check network access to ghcr.io', 'Re-run with -Resume'))
+        throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read the image tag from GHCR' -Problem "GHCR anonymous token request returned $($tok.StatusCode) $($tok.Error) after retries. This is a network read failure, not a verdict on the image." `
+                -NextSteps @('Check network access to ghcr.io', 'Re-run with -Resume') -RowId 'G4')
     }
     $token = ($tok.Content | ConvertFrom-Json).token
     $accept = 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
-    $h = Invoke-ReleaseHttp -Uri "https://ghcr.io/v2/$repoPath/manifests/$Tag" -Method HEAD -Headers @{ Authorization = "Bearer $token"; Accept = $accept } -TimeoutSec 20
-    $Ctx.ExternalCallCount++
+    $h = Invoke-ReleaseHttpRetry -Ctx $Ctx -Uri "https://ghcr.io/v2/$repoPath/manifests/$Tag" -Method HEAD -Headers @{ Authorization = "Bearer $token"; Accept = $accept } -TimeoutSec 20 -What 'GHCR manifest HEAD'
     Write-ReleaseLog -Ctx $Ctx -Event 'registry' -Detail "HEAD ghcr.io/$repoPath`:$Tag -> $($h.StatusCode)" -Quiet
     if ($h.StatusCode -eq 200) { return $h.Headers['docker-content-digest'] }
     if ($h.StatusCode -eq 404) { return $null }
-    throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read the image tag from GHCR' -Problem "GHCR manifest HEAD for '$Tag' returned $($h.StatusCode) $($h.Error)." `
-            -NextSteps @('Re-run with -Resume'))
+    throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Read the image tag from GHCR' -Problem "GHCR manifest HEAD for '$Tag' returned $($h.StatusCode) $($h.Error) after retries. This is a network read failure, not a verdict on the image." `
+            -NextSteps @('Re-run with -Resume') -RowId 'G4')
 }
