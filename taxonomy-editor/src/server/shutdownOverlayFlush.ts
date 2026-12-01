@@ -30,6 +30,18 @@ import { resolveBackgroundBranchName } from './storage/sessionBranchManager.js';
 
 export const OVERLAY_FLUSH_DEADLINE_MS = 40_000;
 export const FORCE_EXIT_TIMEOUT_MS = 45_000;
+
+/**
+ * t/928: everything process.exit(0) waits for after a SIGTERM: connections closed, overlays flushed, and the poll
+ * lease released (ServerStorage's awaitPollLeaseRelease, bounded at 2 s, never throws). Without the third, the exit
+ * cut the release off and a graceful shutdown left takeover waiting for the lease to expire. The force-exit timer
+ * (FORCE_EXIT_TIMEOUT_MS) stays far longer than that bound.
+ */
+export function shutdownGates(
+  backend: Pick<GitHubAPIBackend, 'awaitPollLeaseRelease'> | null, closeDone: Promise<void>, flushDone: Promise<void>,
+): Promise<unknown> {
+  return Promise.all([closeDone, flushDone, backend ? backend.awaitPollLeaseRelease() : Promise.resolve()]);
+}
 const OVERLAY_FLUSH_CONCURRENCY = 4;
 
 /** Run `worker` for each item in `items`, at most `concurrency` in flight at once. */

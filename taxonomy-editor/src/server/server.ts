@@ -48,7 +48,7 @@ import { sharedOverlayStateFromEnv, startSharedOverlayDrainFromEnv } from './sha
 import { writeLifecycleDump, lifecycleDumpPruneSince, LIFECYCLE_DUMP_MAX_COUNT, LIFECYCLE_DUMP_MAX_AGE_MS } from './lifecycleDumps.js';
 import { SessionBranchManager, setSessionBranchNameStore } from './storage/sessionBranchManager.js';
 import { initAzureBlobBackends } from './storage/blobBackendInit.js';
-import { flushOverlaysWithDeadline, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
+import { flushOverlaysWithDeadline, shutdownGates, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
 import { logRequestMetrics, REQUEST_METRICS_LOG_DELAY_MS } from './requestMetricsLog.js';
 import { runWithUser, getCurrentUserId, getSessionBranchName, setSessionBranchName, deriveStorageUserId, type UserContext } from './security/userContext.js';
 import { isAuthDisabledAllowed, isPathWithinDir, isTerminalAccessAllowed, isAnonAllowedRoute, invalidRouteParam, missingApiKeyError, resolveTestPersonaOverride } from './security/accessControl.js';
@@ -1157,7 +1157,7 @@ function shutdown(signal: string) {
     });
   });
 
-  void Promise.all([closeDone, flushDone]).then(() => {
+  void shutdownGates(githubBackend, closeDone, flushDone).then(() => { // t/928: also waits for the poll lease release
     log.server.info('Graceful shutdown complete, exiting');
     process.exit(0);
   });
