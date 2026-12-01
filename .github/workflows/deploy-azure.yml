@@ -1406,8 +1406,17 @@ jobs:
           echo "::error::Deploy gate FAILED: persona matrix (step 'Persona matrix (pre-traffic shift)' reported accepted=false). Its log lists the auth-gate regressions; 'Collect failure diagnostics' has the revision state and logs."
           exit 1
 
+      # t/960 (false Sev-1 #5552): the rollback, its re-authenticate step and the earlier-rollback signal share ONE
+      # expression, and it now ends with `steps.deploy.outcome != 'skipped'`. WHY it keys on 'the Bicep apply never
+      # started': a guard that refuses BEFORE the apply (downgrade guard, overshoot gate, staging preflight, what-if)
+      # changed nothing, so there is nothing to roll back and no restored revision to verify: no rollback, no Sev-1.
+      # But an apply that STARTED and then FAILED or was CANCELLED may still have created a revision (ARM finishes
+      # server-side after the runner is gone; DeployAzure, t/960), so only outcome == 'skipped' is excluded: 'failure'
+      # and 'cancelled' keep the rollback and the Sev-1 exactly as before. Do not rewrite this as 'the job failed before
+      # the apply finished'. An unknown step id reads null, and null != 'skipped' is true, so a broken reference fails
+      # toward RUNNING the rollback. deploy-azure-guard-refusal.test.mjs pins all of this.
       - name: Re-authenticate before rollback
-        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != ''
+        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' && steps.deploy.outcome != 'skipped'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -1415,7 +1424,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Rollback on failure
-        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != ''
+        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' && steps.deploy.outcome != 'skipped'
         shell: pwsh
         run: |
           Import-Module ./scripts/AITriad/AITriad.psm1 -Force
@@ -1451,13 +1460,14 @@ jobs:
       - name: Earlier-rollback signal (t/4309 C1)
         # The EXACT SAME expression the "Rollback on failure" step's own `if:` uses (plus the
         # current_revision guard that step also requires) -- never a separate guess, per the SO
-        # condition. If this is true, that step has ALREADY shifted traffic back and disabled the
+        # condition (t/960: the shared tail now includes `steps.deploy.outcome != 'skipped'`, see the comment above
+        # 'Re-authenticate before rollback'; the expression is still identical in all three places). If this is true, that step has ALREADY shifted traffic back and disabled the
         # new revision before AC2 even runs below (AC2's own `if:` is only acceptance/persona,
         # not health_check/warm_gate -- SO key risk #1, the gap in the original proposal).
         id: earlier_rollback
         if: always()
         run: |
-          echo "fired=${{ (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' }}" >> "$GITHUB_OUTPUT"
+          echo "fired=${{ (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' && steps.deploy.outcome != 'skipped' }}" >> "$GITHUB_OUTPUT"
 
       # t/353 (SO p/106#18, DevOps Lead p/107#14): "Rollback on failure" ends in an unconditional exit 1,
       # so after ANY gate rollback the AC2 step below (implicit success()) is skipped, and its t/4309
