@@ -12,7 +12,8 @@ vi.mock('../logger.js', () => ({ log: { security: { warn: (...a: unknown[]) => w
 
 import {
   loadSessionBranchKey, sessionBranchSegment, sessionBranchNameCandidates, _setSessionBranchKeyForTest,
-  SESSION_BRANCH_KEY_NAME,
+  SESSION_BRANCH_KEY_NAME, sessionBranchCreatableName, reloadSessionBranchKeyIfMissing, sessionBranchKeyRequired,
+  SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS,
 } from '../security/sessionBranchKey.js';
 
 const KEY = crypto.randomBytes(32);
@@ -98,5 +99,79 @@ describe('t/910: loadSessionBranchKey', () => {
     const reader = vi.fn(async () => KEY.toString('base64'));
     expect(await loadSessionBranchKey({}, reader)).toBe(false);
     expect(reader).not.toHaveBeenCalled();
+  });
+});
+
+// SO p/298#32 (t/910 step 1b): a replica that failed to load the key must not publish principal-derived branch names
+// once the naming is required; transient vault failures are retried; the derivation is pinned.
+describe('t/910 step 1b: known answer', () => {
+  it('pins the derivation: a fixed key and id give a fixed segment (a change would orphan every branch)', () => {
+    _setSessionBranchKeyForTest(Buffer.alloc(32, 7));
+    expect(sessionBranchSegment('user-1')).toBe('s891277c5885455c68aa8');
+    expect(sessionBranchSegment(EMAIL_ID)).toBe('s3aea38380359e07ec532');
+  });
+});
+
+describe('t/910 step 1b: key-required mode', () => {
+  const REQUIRED = { SESSION_BRANCH_KEY_REQUIRED: '1' } as NodeJS.ProcessEnv;
+
+  it('reads the flag only as exactly "1"', () => {
+    expect(sessionBranchKeyRequired(REQUIRED)).toBe(true);
+    for (const v of ['', '0', 'true', 'yes']) expect(sessionBranchKeyRequired({ SESSION_BRANCH_KEY_REQUIRED: v })).toBe(false);
+    expect(sessionBranchKeyRequired({})).toBe(false);
+  });
+
+  it('with a key: creates under the opaque name, required or not', () => {
+    _setSessionBranchKeyForTest(KEY);
+    const opaque = `api-session/${sessionBranchSegment(EMAIL_ID)}`;
+    expect(sessionBranchCreatableName('api-session/', EMAIL_ID, 'jane-doe-example-com', REQUIRED)).toBe(opaque);
+    expect(sessionBranchCreatableName('api-session/', EMAIL_ID, 'jane-doe-example-com', {})).toBe(opaque);
+  });
+
+  it('required and no key: refuses to create (null) and WARNs; finding an existing legacy branch is still offered', () => {
+    expect(sessionBranchCreatableName('api-session/', EMAIL_ID, 'jane-doe-example-com', REQUIRED)).toBeNull();
+    expect(warn.mock.calls.some((c) => /refusing to create/.test(String(c[1])))).toBe(true);
+    expect(sessionBranchNameCandidates('api-session/', EMAIL_ID, 'jane-doe-example-com')).toEqual(['api-session/jane-doe-example-com']);
+  });
+
+  it('not required and no key: the legacy name, as before the switch', () => {
+    expect(sessionBranchCreatableName('api-session/', EMAIL_ID, 'jane-doe-example-com', {})).toBe('api-session/jane-doe-example-com');
+  });
+});
+
+describe('t/910 step 1b: retry and reload', () => {
+  const noSleep = async () => {};
+
+  it('a transient vault read failure at boot is retried, and the key loads on a later attempt', async () => {
+    let n = 0;
+    const reader = vi.fn(async () => { n++; if (n < 3) throw Object.assign(new Error('blip'), { statusCode: 503 }); return KEY.toString('base64'); });
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(true);
+    expect(reader).toHaveBeenCalledTimes(3);
+    expect(sessionBranchSegment(EMAIL_ID)).toMatch(/^s[0-9a-f]{20}$/);
+  });
+
+  it('a missing secret is not retried at boot (it is configuration, not a blip)', async () => {
+    const reader = vi.fn(async () => null);
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
+    expect(reader).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a failed boot, reloadSessionBranchKeyIfMissing re-attempts, at most once per interval', async () => {
+    let ok = false;
+    const reader = vi.fn(async () => { if (!ok) throw Object.assign(new Error('down'), { statusCode: 503 }); return KEY.toString('base64'); });
+    expect(await loadSessionBranchKey(HOSTED, reader, noSleep)).toBe(false);
+    const calls = reader.mock.calls.length;
+    ok = true;
+    expect(await reloadSessionBranchKeyIfMissing(Date.now())).toBe(false); // inside the interval: no new attempt
+    expect(reader.mock.calls.length).toBe(calls);
+    expect(await reloadSessionBranchKeyIfMissing(Date.now() + SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS)).toBe(true);
+    expect(reader.mock.calls.length).toBe(calls + 1);
+    expect(sessionBranchSegment(EMAIL_ID)).toMatch(/^s[0-9a-f]{20}$/);
+  });
+
+  it('reload does nothing before any boot load, and nothing once a key is loaded', async () => {
+    expect(await reloadSessionBranchKeyIfMissing(Date.now() + 10 * SESSION_BRANCH_KEY_RELOAD_INTERVAL_MS)).toBe(false);
+    _setSessionBranchKeyForTest(KEY);
+    expect(await reloadSessionBranchKeyIfMissing()).toBe(true);
   });
 });
