@@ -23,3 +23,19 @@ describe('assetsInlineLimit', () => {
     expect(assetsInlineLimit('/n/pic.png', tiny)).toBeUndefined();
   });
 });
+
+// Quality's t/943 follow-up: pin that vite.config.ts actually wires the callback into build.assetsInlineLimit,
+// so removing the wiring (which re-inlines fonts and re-trips the CSP) fails a test, not prod.
+import fs from 'fs';
+import path from 'path';
+
+describe('vite.config.ts wiring (t/943)', () => {
+  const cfg = fs.readFileSync(path.resolve(__dirname, '../../vite.config.ts'), 'utf8');
+  it('imports assetsInlineLimit from the helper', () => {
+    expect(cfg).toMatch(/import \{ assetsInlineLimit \} from '\.\/scripts\/vite-asset-inline\.ts'/);
+  });
+  it('passes it to build.assetsInlineLimit', () => {
+    const build = cfg.slice(cfg.indexOf('build: {'));
+    expect(build).toMatch(/^\s*assetsInlineLimit,/m);
+  });
+});
