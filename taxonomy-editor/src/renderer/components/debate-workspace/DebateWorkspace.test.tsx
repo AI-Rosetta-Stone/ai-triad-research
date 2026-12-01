@@ -516,6 +516,30 @@ describe('community debate without context_summaries and 16+ entries (t/917)', (
   });
 });
 
+// ── t/938: the outline's Synthesis item follows the v2 panel ──
+// A community debate's projection drops metadata.synthesis (t/940), so the concluding entry keeps its old
+// text at the bottom: the outline must not list Synthesis first then, or it points at the wrong end.
+describe('outline Synthesis placement follows the synthesis panel (t/938)', () => {
+  beforeEach(() => { mockFlags.DEBATE_CHAT_REDESIGN = true; mockStore.debateLoading = false; });
+  afterEach(() => { delete mockFlags.DEBATE_CHAT_REDESIGN; mockStore.communityReadOnly = false; });
+  const entry = (id: string, type: string, extra: Record<string, unknown> = {}) => ({ id, type, speaker: type === 'concluding' ? 'system' : 'skeptic', content: 'text', metadata: {}, ...extra });
+  const outlineLabels = () => [...document.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
+  const synthesis = { topic_resolution: { restated_question: 'Q?', where_it_landed: 'It landed.' }, areas_of_agreement: [{ point: 'a' }], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] };
+
+  it('lists Synthesis first when the concluding entry carries a structured synthesis', () => {
+    mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: { synthesis } })] });
+    render(<DebateWorkspace />);
+    expect(outlineLabels()[0]).toBe('Synthesis');
+  });
+
+  it('lists Synthesis after the rounds when the concluding entry has metadata {} (a projected community debate)', () => {
+    mockStore.communityReadOnly = true;
+    mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: {} })] });
+    render(<DebateWorkspace />);
+    expect(outlineLabels()).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis']);
+  });
+});
+
 describe('read-only community debate (t/4905)', () => {
   beforeEach(() => {
     mockStore.debateLoading = false;

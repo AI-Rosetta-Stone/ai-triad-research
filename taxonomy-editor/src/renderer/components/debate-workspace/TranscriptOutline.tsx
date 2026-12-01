@@ -24,13 +24,20 @@ type OutlineItem = {
 const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
 const SYNTHESIS_TYPES = new Set(['synthesis', 'concluding']);
 
+/** t/938: Synthesis leads only when the v2 panel leads the page. A debate without one keeps its synthesis at the
+ *  bottom, so the item follows the rounds (and precedes the grouped Fact Check section), where its entry is. */
+function placeSynthesis(items: OutlineItem[], synthesisItems: OutlineItem[], first: boolean): void {
+  if (first) items.unshift(...synthesisItems);
+  else items.push(...synthesisItems);
+}
+
 /**
  * Derives a phase → round outline from the transcript. Sections mirror the
  * in-transcript phase hairlines (Opening Statements / Cross-Examination /
  * Synthesis). Rounds within the debate section use a speaker-cycle heuristic:
  * a new round begins when a speaker repeats within the current cycle.
  */
-function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineItem[] {
+function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFirst: boolean): OutlineItem[] {
   const items: OutlineItem[] = [];
   let section: 'opening' | 'debate' | 'synthesis' | null = null;
   let roundSpeakers = new Set<string>();
@@ -77,7 +84,7 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineIte
     // anchors; they stay inline in the transcript.
   }
 
-  items.unshift(...synthesisItems);
+  placeSynthesis(items, synthesisItems, synthesisFirst);
 
   // Grouped "Fact Check" section appended last, with a numbered sub-item per
   // fact-check anchoring to its entry. Omitted entirely when there are none.
@@ -120,8 +127,12 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-export function TranscriptOutline({ transcript }: { transcript: readonly OutlineTranscriptEntry[] }) {
-  const items = useMemo(() => buildOutline(transcript), [transcript]);
+export function TranscriptOutline({ transcript, synthesisFirst = true }: {
+  transcript: readonly OutlineTranscriptEntry[];
+  /** True (default) when the synthesis panel leads the page; false when the debate has none (t/938). */
+  synthesisFirst?: boolean;
+}) {
+  const items = useMemo(() => buildOutline(transcript, synthesisFirst), [transcript, synthesisFirst]);
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const listId = useId();
