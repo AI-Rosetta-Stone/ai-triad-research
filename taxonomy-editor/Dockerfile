@@ -182,7 +182,8 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --prod 
 # Bumped to :2026-11-10 (t/156, under t/155) — clears zlib1g CVE-2026-76844 (#6350), which the
 # deployed-image scan still reports for prod. DeployAzure verified the digest carries zlib1g
 # 1:...-1+deb13u1 (t/155#2). npm's bundled-undici alerts don't apply here: step 8 strips npm.
-FROM ghcr.io/ai-rosetta-stone/ai-triad-base:2026-11-25@sha256:fdf12637c4b657a23eaa5978d0c397bf337d564d1a26a0e2f618843895ef9b78 AS runtime
+# Bumped to :2026-12-01 (t/970) — node 26.13.0 -> 26.13.1 (NODE_VERSION in the image config, read from GHCR), so the runtime matches the three build stages that #5766 moved. Same Node 26 major, so the undici major-version invariant is unchanged. Gate on staging /healthz and the 31-endpoint smoke.
+FROM ghcr.io/ai-rosetta-stone/ai-triad-base:2026-12-01@sha256:98d3200d285eec91c4e6045d313e487372d043295aad4bc98c5021f750f03c9c AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/AI-Rosetta-Stone/ai-triad-research"
 LABEL org.opencontainers.image.description="AI Triad Taxonomy Editor"
