@@ -2056,6 +2056,68 @@ function Resolve-VerbatimQuoteCore {
     }
 }
 
+function Get-VerbatimMismatchInfo {
+    <#
+    .SYNOPSIS
+        Where a dropped quote stops matching the snapshot, for the drop WARN (t/991). Diagnostic only: it does not
+        decide anything.
+    .DESCRIPTION
+        Works on the quote's letters and digits (lowercased, NFKC), the same alphabet as Source.Chars. Finds the
+        longest prefix of them that occurs anywhere in Source.Chars (containment is monotone in the prefix length,
+        so a binary search), and the longest suffix likewise. Returns the number of letters that match from the
+        start, the character index in the QUOTE of the first letter that does not continue the match, a short
+        excerpt of the quote around it, and the number of the quote's last letters that are in the snapshot.
+        A quote assembled from separate passages shows as a long prefix, a long suffix and a break between them.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][string]$Quote)
+    $Norm = $Quote.Normalize([System.Text.NormalizationForm]::FormKC).ToLowerInvariant()
+    $Pos = [System.Collections.Generic.List[int]]::new()
+    $Sb = [System.Text.StringBuilder]::new()
+    for ($I = 0; $I -lt $Norm.Length; $I++) {
+        if ([char]::IsLetterOrDigit($Norm[$I])) { [void]$Sb.Append($Norm[$I]); $Pos.Add($I) }
+    }
+    $Letters = $Sb.ToString()
+    $Hay = [string]$Source.Chars
+    $Lo = 0; $Hi = $Letters.Length
+    while ($Lo -lt $Hi) {
+        $Mid = [int][Math]::Ceiling(($Lo + $Hi) / 2)
+        if ($Hay.IndexOf($Letters.Substring(0, $Mid), [System.StringComparison]::Ordinal) -ge 0) { $Lo = $Mid } else { $Hi = $Mid - 1 }
+    }
+    $Prefix = $Lo
+    $Lo = 0; $Hi = $Letters.Length
+    while ($Lo -lt $Hi) {
+        $Mid = [int][Math]::Ceiling(($Lo + $Hi) / 2)
+        if ($Hay.IndexOf($Letters.Substring($Letters.Length - $Mid), [System.StringComparison]::Ordinal) -ge 0) { $Lo = $Mid } else { $Hi = $Mid - 1 }
+    }
+    $Suffix = $Lo
+    $At = if ($Prefix -ge $Letters.Length) { $Quote.Length } elseif ($Prefix -lt $Pos.Count) { $Pos[$Prefix] } else { 0 }
+    # Characters of the Normalize()d copy and the original line up for the text a quote normally holds; if the
+    # normalised form changed the length, the index is approximate and the excerpt is cut from the original.
+    $At = [Math]::Min($At, $Quote.Length)
+    $From = [Math]::Max(0, $At - 20); $To = [Math]::Min($Quote.Length, $At + 20)
+    [pscustomobject]@{
+        QuoteLetters = $Letters.Length
+        PrefixLetters = $Prefix
+        SuffixLetters = $Suffix
+        Index = $At
+        Near = $Quote.Substring($From, $To - $From)
+    }
+}
+
+function Format-VerbatimMismatch {
+    # The sentence the drop WARN appends: where the quote stops matching (t/991).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][string]$Quote)
+    try {
+        $M = Get-VerbatimMismatchInfo -Source $Source -Quote $Quote
+        $Tail = if ($M.SuffixLetters -gt 0) { "; the last $($M.SuffixLetters) letters are in the snapshot elsewhere" } else { '' }
+        if ($M.PrefixLetters -ge $M.QuoteLetters) { return " [all $($M.QuoteLetters) letters occur in the snapshot in order, so it failed another check (case, a URL or header line, a list join)]" }
+        return " [first mismatch at character $($M.Index) of $($Quote.Length): $($M.PrefixLetters) of $($M.QuoteLetters) letters match the snapshot from the start, then it differs near '$($M.Near)'$Tail]"
+    }
+    catch { return " [first mismatch not computed: $($_.Exception.Message)]" }
+}
+
 function Repair-SummaryKeyPointVerbatim {
     <#
     .SYNOPSIS
@@ -2111,7 +2173,7 @@ function Repair-SummaryKeyPointVerbatim {
                     # One quote the matcher cannot decide must not fail the whole summary. It is dropped, not
                     # kept: a quote that was not checked is not a grounded quote.
                     $Result.Dropped++
-                    Write-Warning "Finalize-Summary: $ThisDocId $Camp key_points[$I] verbatim dropped: the quote could not be checked against the snapshot ($($_.Exception.Message)) (t/389): $Preview"
+                    Write-Warning "Finalize-Summary: $ThisDocId $Camp key_points[$I] verbatim dropped: the quote could not be checked against the snapshot ($($_.Exception.Message)) (t/389): $Quote"
                     continue
                 }
                 foreach ($T in $R.Texts) { $Kept.Add($T) }
@@ -2130,7 +2192,8 @@ function Repair-SummaryKeyPointVerbatim {
                     }
                     default {
                         $Result.Dropped++
-                        Write-Warning "Finalize-Summary: $ThisDocId $Camp key_points[$I] verbatim dropped, not in the snapshot as written (t/389): $Preview"
+                        # The FULL quote and where it stops matching (t/991): a 100-character preview hid the cause.
+                        Write-Warning "Finalize-Summary: $ThisDocId $Camp key_points[$I] verbatim dropped, not in the snapshot as written (t/389): $Quote$(Format-VerbatimMismatch -Source $Source -Quote $Quote)"
                     }
                 }
             }
