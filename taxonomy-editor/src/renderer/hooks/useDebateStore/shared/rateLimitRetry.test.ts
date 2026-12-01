@@ -15,7 +15,7 @@ vi.mock('../../../prompts/debate', () => ({ entrySummarizationPrompt: () => 'pro
 vi.mock('./taxonomyContext', () => ({ findNodeMetaInStore: () => undefined }));
 vi.mock('./docTitles', () => ({ getDocTitles: () => ({}) }));
 
-import { withShort429Retry, shortRetryAfterS, abortableSleep, SHORT_429_MAX_RETRIES } from './rateLimitRetry';
+import { withShort429Retry, shortRetryAfterS, abortableSleep, debateGenerateText, SHORT_429_MAX_RETRIES } from './rateLimitRetry';
 import { generateTextWithProgress, makeStageGenerate } from './generation';
 import { cancelAndResetAbort, newAbortController } from './guards';
 
@@ -113,5 +113,29 @@ describe('the turn pipeline uses it (t/916)', () => {
     h.generateText.mockRejectedValue(err);
     await expect(generateTextWithProgress('p', 'm', 'Moderator', vi.fn())).rejects.toBe(err);
     expect(h.generateText).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Quality survivor from #5718: nothing pinned guards.ts's mirror into debateAbortSignal.ts, so removing both
+// setDebateAbortSignal calls (or passing an undefined signal in debateGenerateText) stayed green.
+describe('a debate cancel ends the retry wait of a background AI call (t/916)', () => {
+  it('debateGenerateText stops waiting when the debate AbortController is cancelled', async () => {
+    newAbortController();
+    h.generateText.mockRejectedValue(rateLimited(8));
+    const p = debateGenerateText('claim extraction', 'prompt', 'model');
+    await vi.waitFor(() => expect(h.generateText).toHaveBeenCalledTimes(1));
+    cancelAndResetAbort();
+    await expect(p).rejects.toMatchObject({ cancelled: true });
+    expect(h.generateText).toHaveBeenCalledTimes(1); // no second call after the cancel
+  });
+
+  it('with no active debate controller a short 429 is still retried', async () => {
+    vi.useFakeTimers();
+    cancelAndResetAbort();
+    h.generateText.mockRejectedValueOnce(rateLimited(2)).mockResolvedValueOnce({ text: 'ok' });
+    const p = debateGenerateText('claim extraction', 'prompt', 'model');
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(p).resolves.toMatchObject({ text: 'ok' });
+    vi.useRealTimers();
   });
 });
