@@ -872,8 +872,11 @@ export function startDraftSweeper(intervalMs?: number): () => void {
   const store = getDraftStore();
 
   const timer = setInterval(() => {
-    store.sweepExpiredDrafts().catch(err => {
-      log.server.error(`Draft sweep error: ${logSafeError(err)}`);
+    // One line per tick, including a tick that deletes nothing, so a tick can be seen in the logs (t/930).
+    store.sweepExpiredDrafts().then(({ deleted }) => {
+      log.server.info(`Draft sweep tick: deleted=${deleted}`);
+    }).catch(err => {
+      log.server.warn(`Draft sweep tick failed: ${logSafeError(err)}`);
     });
   }, interval);
 

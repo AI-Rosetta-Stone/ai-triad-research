@@ -17,6 +17,7 @@ import * as fileIO from '../storage/fileIO.js';
 import * as community from '../community/community.js';
 import * as ai from '../ai/aiBackends.js';
 import { getStorageUserId, getAnonymousSessionId } from '../security/userContext.js';
+import { isCommunityDebateInPersonalPut, refuseCommunityDebatePut, logAnonDebateSave } from './debateSaveGuard.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { getStateRoot } from '../config.js';
 import type { DebateDelta } from '../../../../lib/debate/types.js';
@@ -137,7 +138,7 @@ export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
     }
   });
 
-  put('/api/debates', async (_req, res, body) => {
+  put('/api/debates', async (req, res, body) => {
     // t/1461: reject a concurrent save of the same debate rather than running
     // overlapping full-payload blob uploads. The in-flight (possibly OLDER) save
     // persists; the rejected (newer) request is NOT saved now — the client re-fires
@@ -145,6 +146,8 @@ export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
     // `error: 'save_in_progress'` value (t/1468). Backstop only — per-process, so
     // same-replica; the client coalesce is the cross-replica fix.
     const debateId = (body as { id?: string })?.id;
+    // t/927 (t/925): a community debate being viewed is never written into the viewer's own store.
+    if (isCommunityDebateInPersonalPut(body)) { refuseCommunityDebatePut(res, debateId); return; }
     const saveKey = debateId ? `${getStorageUserId()}:${debateId}` : null;
     if (saveKey && inFlightDebateSaves.has(saveKey)) {
       res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -158,6 +161,7 @@ export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
       // storageUserId — no GitHub session branch needed. Closing the github-api
       // rollback window (authorized e/19#28).
       await fileIO.saveDebateSession(body, 'PUT /api/debates');
+      logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
 
       await logCalibrationIfComplete(body);
       recordSlowSaveIfNeeded(debateId, body, startedAt);
