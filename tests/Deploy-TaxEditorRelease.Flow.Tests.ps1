@@ -589,6 +589,21 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             InModuleScope AITriad { Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag 'no-such-tag' 3>$null | Should -BeNullOrEmpty }
             $global:RelManifestCalls | Should -Be 1
         }
+        It 't/974 A (Quality gaps 2, 3, 5): the manifest HEAD stop after retries is Transient row G4; every retry WARNs; the back-off grows by try' {
+            $global:RelManifestCalls = 0
+            $global:RelFake.HttpHandlers.Add([pscustomobject]@{ Pattern = '/manifests/'; Do = { $global:RelManifestCalls++; [pscustomobject]@{ StatusCode = 502; Headers = @{}; Content = ''; Error = 'Bad Gateway'; DurationMs = 5 } } })
+            $global:RelFake.Sleeps = 0; $t0 = $global:RelFake.Now
+            $info = InModuleScope AITriad { try { $null = Get-ReleaseImageDigest -Ctx $script:TestCtx -Tag "sha-$global:RelSha" 3>$null; $null } catch { Get-ReleaseStopInfo -ErrorRecord $_ } }
+            $info.ReleaseClass | Should -Be 'Transient'
+            $info.RowId | Should -Be 'G4'
+            $info.Problem | Should -Match 'manifest HEAD'
+            $global:RelManifestCalls | Should -Be 4
+            $log = @(Get-Content -LiteralPath (Join-Path $global:RelTmp 'log.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'G4' })
+            $log.Count | Should -Be 3
+            @($log | Where-Object { $_.class -ne 'Transient' }).Count | Should -Be 0
+            # back-off 3 s, 6 s, 9 s (the default 3 s x try), on the injected clock
+            ($global:RelFake.Now - $t0).TotalSeconds | Should -Be 18
+        }
         It 't/974 B: a multi-line UNKNOWN row is parsed with its reason and named in the stop message; a clean two-row PASS still passes' {
             InModuleScope AITriad {
                 Mock Invoke-ReleaseCommand {
@@ -960,6 +975,17 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 foreach ($t in 'gh: Bad Gateway (HTTP 502)', 'HTTP 503', 'Service Unavailable', 'Gateway Timeout', 'the operation timed out', 'connection reset by peer') { Test-ReleaseTransientText -Text $t | Should -BeTrue -Because $t }
                 foreach ($t in 'gh: Bad credentials (HTTP 401)', 'HTTP 404 Not Found', 'rate limit exceeded (HTTP 403)', 'run 4650012345 failed', '') { Test-ReleaseTransientText -Text $t | Should -BeFalse -Because $t }
             }
+        }
+        It 't/974 B (Quality gap 4): the stop message for a multi-line UNKNOWN row shows the check, status and reason; a token in the reason is redacted' {
+            $global:RelCompare.files = @('src/app.ts')
+            $tok = 'ghp_' + ('A1b2' * 6)
+            $global:RelFix = (Get-Content -Raw (Join-Path $script:Fx 'route-check.ci-unknown-auth.txt')) -replace 'HTTP 401', "HTTP 401 with token $tok"
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = { New-RelOut -Exit 1 -Out $global:RelFix } })
+            $r = & $script:run
+            $r.Problem | Should -Match 'ci UNKNOWN: cannot verify CI'
+            $r.Problem | Should -Match 'Bad credentials \(HTTP 401'
+            $r.Problem | Should -Not -Match 'ghp_'
+            $r.Problem | Should -Match 'redacted'
         }
         It 'resume go arms: a run whose prod dispatch is already recorded re-attaches without a go; one without a dispatch still needs the go' {
             $global:RelCompare.files = @('src/app.ts')

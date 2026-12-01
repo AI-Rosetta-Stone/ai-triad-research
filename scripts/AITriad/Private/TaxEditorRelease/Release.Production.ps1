@@ -205,14 +205,14 @@ function Invoke-ReleaseProdPreflightStep {
         if ($route.Passed -or $routeTransient.Count -eq 0) { break }
         $tr = $routeTransient[0]
         if ($routeTry -ge $routeMax) {
-            throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Production preflight' -Problem "$($tr.Check) UNKNOWN: $($tr.Detail) (after $routeTry tries). A GitHub-side read failed; this is not a verdict on the release." `
+            throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal 'Production preflight' -Problem "$($tr.Check) UNKNOWN: $(Get-ReleaseRedactedText $tr.Detail) (after $routeTry tries). A GitHub-side read failed; this is not a verdict on the release." `
                     -NextSteps @('Re-run with -Resume once GitHub recovers (https://www.githubstatus.com)', "Or re-check by hand: ./deploy/azure/Test-DeployRoute.ps1 -Ref main -Sha $Sha -SkipWhatIf") -RowId 'G4')
         }
         Write-ReleaseLog -Ctx $Ctx -Event 'G4' -Detail "route check: $($tr.Check) UNKNOWN ($($tr.Detail)); try $routeTry/$routeMax, retrying in $(Format-ReleaseDuration ($routeBackoff * $routeTry))" -Class 'Transient' -Warn
         Start-ReleaseSleep -Seconds ($routeBackoff * $routeTry)
     }
     if (-not $route.Passed) {
-        $why = @($route.Rows | Where-Object { $_.Check -in @('branch-policy', 'ci') -and $_.Status -ne 'PASS' } | ForEach-Object { "$($_.Check) $($_.Status): $($_.Detail)" }) -join '; '
+        $why = @($route.Rows | Where-Object { $_.Check -in @('branch-policy', 'ci') -and $_.Status -ne 'PASS' } | ForEach-Object { "$($_.Check) $($_.Status): $(Get-ReleaseRedactedText $_.Detail)" }) -join '; '
         if (-not $why) {
             $seen = @($route.Rows | ForEach-Object { "$($_.Check) $($_.Status)" }) -join ', '
             $why = "Test-DeployRoute.ps1 exited $($route.ExitCode) without both a branch-policy and a ci row (rows seen: $(if ($seen) { $seen } else { 'none' })): $($route.Report.Substring(0, [math]::Min(400, $route.Report.Length)))"
