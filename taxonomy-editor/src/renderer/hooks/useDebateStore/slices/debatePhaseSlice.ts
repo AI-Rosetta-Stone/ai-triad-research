@@ -96,6 +96,7 @@ import { updateNarrativeSimilarity } from '../shared/narrativeVoicing';
 import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDebaterEdgeContext, getRelevantTaxonomyContext, getAllKnownNodeIds, getSelectableNodeIds, getAllPolicyIds, findNodeMetaInStore, getTaxonomyContext } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
 import { fixOpeningPhaseTransition, ensureEdgesLoaded, persistModeratorStateUpdate, enrichTaxonomyRefScores, buildCaveatsFromValidation, buildCrossRespondEntryMetadata, persistValidationTrail, recordLastEntryDiagnosticsAndDrift, checkNeutralMidpointCheckpoint, handleTurnPipelineError } from './debatePhaseSlice.helpers';
+import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 
 export interface DebatePhaseSlice {
   _crossRespondLeased: () => Promise<void>; // the unguarded turn body; call `crossRespond` (runLeaseSlice, t/3917), never this
@@ -739,7 +740,7 @@ async function executeGapInjection(
   }
   const anTexts = (gapDebate.argument_network?.nodes || []).map(n => n.text);
   const gapPrompt = midDebateGapPrompt(gapDebate.topic.final, gapTranscript, gapSummaryLines.slice(0, 80).join('\n'), anTexts, focusNodes);
-  const { text: gapText } = await api.generateText(gapPrompt, gapModel);
+  const { text: gapText } = await debateGenerateText('mid-debate gap analysis', gapPrompt, gapModel);
   const gapParsed = parseAIJson<{ gap_arguments: GapArgument[] }>(gapText);
   const gapArgs = gapParsed?.gap_arguments ?? [];
   if (gapArgs.length > 0) {

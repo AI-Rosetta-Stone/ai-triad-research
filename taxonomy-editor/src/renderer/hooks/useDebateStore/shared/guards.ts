@@ -3,6 +3,7 @@
 
 import { useDebateStore } from '../store';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { setDebateAbortSignal } from './debateAbortSignal';
 import { getRemoteRunLeaseHolder, getRunLeaseWindowId, isRunLeaseHeldLocally, subscribeRunLease } from './debateRunLease';
 
 /** Check if an error is a daily token limit (tokens_per_day) — non-retryable. */
@@ -44,10 +45,12 @@ export function createDebateGuard(get: () => { activeDebateId: string | null }):
 export function cancelAndResetAbort(): void {
   _abortController?.abort();
   _abortController = null;
+  setDebateAbortSignal(undefined); // t/916: mirror for modules that can't import guards
 }
 
 export function newAbortController(): AbortController {
   _abortController = new AbortController();
+  setDebateAbortSignal(_abortController.signal); // t/916
   return _abortController;
 }
 

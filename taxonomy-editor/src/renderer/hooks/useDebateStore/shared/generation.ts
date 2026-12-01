@@ -12,6 +12,7 @@ import { findNodeMetaInStore } from './taxonomyContext';
 import { _abortController, isCancellationError } from './guards';
 import { ActionableError } from '@lib/debate/errors';
 import { withShort429Retry } from './rateLimitRetry';
+import { debateGenerateText } from './rateLimitRetry'; // t/916: short-429 retry
 // getDocTitles lives in a store-free module to avoid a load-order cycle (t/1779);
 // re-exported here so existing importers (debate*Slice) stay unchanged.
 export { getDocTitles } from './docTitles';
@@ -113,7 +114,7 @@ export async function summarizeTranscriptEntry(
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
       const prompt = entrySummarizationPrompt(content, speaker);
-      const { text } = await api.generateText(prompt, model);
+      const { text } = await debateGenerateText('entry summary', prompt, model);
       // t/782: the same parser the engine path uses (t/700), so the two can't diverge. brief and medium are
       // required; brief_claim/brief_points are kept only when well formed. Unparseable JSON throws into the
       // catch below, which retries.

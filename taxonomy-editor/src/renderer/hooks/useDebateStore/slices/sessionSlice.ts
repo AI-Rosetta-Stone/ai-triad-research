@@ -42,6 +42,7 @@ import { resetDoctrinalAnchoringCache } from '../shared/taxonomyContext';
 import { resetNeutralMapping } from '../shared/neutralCheckpoint';
 import { resetSignalHistory, resetGapInjectionCount, setGapInjectionCount } from '../shared/diagnostics';
 import { isStateAhead } from '../shared/phaseOrder';
+import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 
 /** Viewer-save skips already logged, one per (debate, holder run), so auto-save ticks don't flood the recorder. */
 const _viewerSaveSkipLogged = new Set<string>();
@@ -712,7 +713,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
         conflictSummaries,
       }, get().audience);
       const model = useTaxonomyStore.getState().geminiModel;
-      const { text } = await api.generateText(prompt, model);
+      const { text } = await debateGenerateText('situation topic synthesis', prompt, model);
       const parsed = parseAIJson<SituationTopicSynthesisResult>(text);
       if (parsed?.proposition && parsed.proposition.trim().length > 0) {
         proposition = parsed.proposition.trim();

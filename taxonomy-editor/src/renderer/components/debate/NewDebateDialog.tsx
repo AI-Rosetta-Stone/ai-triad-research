@@ -27,6 +27,7 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
+import { debateGenerateText } from '../../hooks/useDebateStore/shared/rateLimitRetry'; // t/916: short-429 retry
 
 // t/4773: matches ModelPicker's own "Default 0.8." hint, so the slider's stated default is true.
 const DEFAULT_DEBATE_TEMPERATURE = 0.8;
@@ -249,7 +250,7 @@ function PresetCards({ basePreset, isCustom, onSelect }: {
 }
 
 async function generateDebateTitle(topic: string): Promise<string> {
-  const { text } = await api.generateText(generateDebateTitlePrompt(topic));
+  const { text } = await debateGenerateText('debate title', generateDebateTitlePrompt(topic));
   return text.trim().slice(0, 120);
 }
 
