@@ -400,7 +400,7 @@ State of the production storage account as of 2026-12-01, from t/838 (DeployAzur
 - **Not covered by any rule** (Security's finding, relayed in t/838#16): `support-cases/`, `preferences/` and `anon-oped-spend/`.
 - **What users are told** is in `taxonomy-editor/src/renderer/components/opeds/anonOpEdCopy.ts` and the bulk-delete dialog (t/839). Don't describe a deletion as permanent in new copy.
 
-A storage-retention runbook is being written by DeployAzure (t/838). Link it here when it exists.
+The operator runbook for the version rules, including the order of work, the reads around the prod apply and rollback, is [`deploy/azure/runbooks/t838-version-retention.md`](../deploy/azure/runbooks/t838-version-retention.md).
 
 ## Open Questions
 
