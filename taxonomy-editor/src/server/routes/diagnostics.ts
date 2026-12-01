@@ -26,7 +26,8 @@ import { escapeForInlineScript } from '../flightRecorderViewer.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { requireFlightRecorderAccess, resolveDumpFile } from './flightRecorderAccess.js';
 import { clientSafeMessage } from '../security/accessControl.js';
-import { getSessionBranchName } from '../security/userContext.js';
+import { getSessionBranchName, isAnonymousRequest } from '../security/userContext.js';
+import { serverOmissionReasonFor, frCallerContext } from '../frCallerContext.js';
 import { filterSessionEvents } from './sessionScopedDump.js';
 import { getRequestId } from '../logger.js';
 import { log } from '../logger.js';
@@ -222,9 +223,10 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
     // non-admin authenticated user only ever receives their own events.
     const includeServer = getSessionBranchName() !== undefined || STORAGE_MODE !== 'github-api';
     // t/3081: derive why server is absent so the merged header is never silently missing it.
-    const serverOmissionReason = !includeServer ? 'anonymous-session' : undefined;
+    // t/899: a signed-in caller without a session branch is not 'anonymous-session'.
+    const serverOmissionReason = !includeServer ? serverOmissionReasonFor(isAnonymousRequest()) : undefined;
     try {
-      const merged = await readMergedDump(getStateRoot(), dumpId, { includeServer, serverOmissionReason }); // t/4372: must match the writeDump root above
+      const merged = await readMergedDump(getStateRoot(), dumpId, { includeServer, serverOmissionReason, requestedBy: frCallerContext() }); // t/899: the downloader, server_source.requested_by // t/4372: must match the writeDump root above
       if (merged === null) {
         // Actionable, copy-pasteable diagnostics (ADR-001 shape) instead of a bare
         // "failed" — relative paths only, no secrets/absolute fs layout.
