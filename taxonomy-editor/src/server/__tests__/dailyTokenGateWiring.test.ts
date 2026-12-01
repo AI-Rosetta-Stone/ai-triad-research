@@ -48,6 +48,8 @@ vi.mock('../security/accessControl.js', () => ({
   clientSafeMessage: (msg: string) => msg,
 }));
 
+// t/914: enforceAiRateLimits asks isAdmin() (admins skip the RPM limiter); this test's caller is not an admin.
+vi.mock('../community/community.js', async (orig) => ({ ...(await orig<typeof import('../community/community.js')>()), isAdmin: () => false }));
 vi.mock('../security/userContext.js', () => ({
   getCurrentUser: vi.fn(() => ({ principalName: 'testuser', idp: 'aad' })),
   getCurrentUserId: vi.fn(() => 'testuser'),
