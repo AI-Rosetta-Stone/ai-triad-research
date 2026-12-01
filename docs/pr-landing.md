@@ -50,6 +50,24 @@ The data repo has no merge queue or branch protection, so `enqueue-pr.mjs` does 
 
 The sources repo has no merge queue, and the reviewer App isn't installed there, so neither `enqueue-pr.mjs` nor a reviewer-App approval applies. Quality's verdict on the ticket, naming the exact head SHA, stands in for the App approval. The author merges after that verdict and green checks, pinned to that head with `gh pr merge <N> -R AI-Rosetta-Stone/ai-triad-sources --squash --match-head-commit <sha>`. Any push after the verdict voids it: get a new verdict at the new head. The never-`gh pr merge` rule applies to ai-triad-research only.
 
+## Diagnose a blocked PR (PRDoctor; TL p/7#350, PI-introduced)
+
+PRDoctor tells you what a PR still needs before it can merge: which checks, reviews or gates are missing, the evidence, and the fix steps. Run it before you ask anyone why a PR is blocked.
+
+```powershell
+Import-Module C:\Users\jsnov\repos\PRDoctor\PRDoctor.psd1
+Get-PRDiagnosis <N>                  # one PR in ai-triad-research
+Get-PRDiagnosis <N> | Format-List    # adds the evidence and the fix steps
+Get-PRDiagnosis <N> -Repo <owner>/<repo>   # another repo
+```
+
+Rules:
+- **Read-only use.** Run `Get-PRDiagnosis` and read what it says. It changes nothing on the PR.
+- **No `-PostComment`.** It posts the report as a PR comment, which is noise on a PR everyone reads.
+- **No `-UseLLM` without the TL's go.** It sends log excerpts and the list of changed files to an external API.
+- **Hands off `Update-PRFixKnowledge` and the `rules/` files.** They are the PI's.
+- A finding is the tool's reading, not a verdict. The PR's own reviews and checks still decide (`docs/review-routing.md`, "Reading a PR's review state").
+
 ## PR-Flow Practice Rules
 
 - **Merge promptly on green,** or record why not.
