@@ -29,6 +29,7 @@ import * as proxyTiers from '../ai/proxyTiers.js';
 import { getConfig } from '../runtimeConfig.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { isAdmin } from '../community/community.js';
+import { freshLoginLocation } from './freshLoginReturn.js';
 import { reserveDailyTokens, refuseDailyReserve, settleDailyTokens, assumedOutputCapTokens, estimateUsage, getDailyTokenBudget, reservePaidFallback, estimateCallTokens } from './dailyTokenGate.js';
 import type { TokenHold } from '../security/dailyTokenBudget.js';
 import * as ai from '../ai/aiBackends.js';
@@ -522,7 +523,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/auth/fresh-login/:provider', (req, res) => {
     const provider = param(req, 'provider', '/api/auth/fresh-login/:provider');
     const location = FRESH_LOGIN_PROVIDERS.has(provider)
-      ? `/.auth/login/${provider}?post_login_redirect_uri=/`
+      ? freshLoginLocation(provider, req.url) // t/929: the target is `/` or a rebuilt /community/draft/<id> (Security t/929#2)
       : '/'; // unknown provider → land on the login page rather than an open redirect
     res.writeHead(302, {
       'Set-Cookie': expiredAuthCookies(Object.keys(parseCookies(req))),
