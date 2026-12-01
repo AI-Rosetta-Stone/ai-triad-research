@@ -89,14 +89,21 @@ export function needsHumanMarker(headSha, reviewId, reason) {
 }
 
 /**
- * PURE. The refusal reason recorded for this head and latest review id, or null. Only a Bot's comment
- * counts (the sweep posts as its App), so a person pasting the marker can't park a PR. A forged marker
- * could only stop the auto-enqueue, never cause one.
+ * The login the T1 sweep comments as: enqueue-sweep.yml's T1 step runs with the token minted from
+ * vars.DEPENDABOT_MERGE_APP_CLIENT_ID (Iv23liCqnYRS3jBFhKuQ = the `ai-triad-dependabot-merge` App, read from
+ * `gh api orgs/AI-Rosetta-Stone/installations` 2026-12-01). Lead t/907#3: only this login's marker counts.
+ */
+export const SWEEP_APP_LOGIN = 'ai-triad-dependabot-merge[bot]';
+
+/**
+ * PURE. The refusal reason recorded for this head and latest review id, or null. Only a comment by the
+ * sweep's own App (SWEEP_APP_LOGIN) counts, so neither a person nor another bot or Action can park a PR
+ * with a pasted marker. (A forged marker could only stop the auto-enqueue, never cause one.)
  */
 export function priorNeedsHuman(comments, headSha, reviewId) {
   const prefix = `${NEEDS_HUMAN_MARKER}${headSha}:${reviewId}:`;
   for (const c of Array.isArray(comments) ? comments : []) {
-    if (c?.user?.type !== 'Bot') continue;
+    if (c?.user?.login !== SWEEP_APP_LOGIN) continue;
     const body = String(c.body ?? '');
     const i = body.indexOf(prefix);
     if (i >= 0) return /^([a-z0-9_]+) -->/.exec(body.slice(i + prefix.length))?.[1] ?? 'unknown';
