@@ -38,6 +38,37 @@ jobs:
         with:
           continue-on-error: 'false'
 
+      # t/870: tsx and node were absent, so the parity and emitter tests failed (4). Copied from ci.yml's test-powershell, version for version.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install Node dependencies (tsx for parity tests) (retry on transient nuget/network failures — t/2975)
+        # PR #5096: an unbounded attempt hung a test-powershell shard here for 30 min (job
+        # 130678491934). Same bound as test-electron-vitest's install (p/331#2639): each attempt is
+        # killed after 4 min and retried; exit 124 is reported as a hang. The step cap covers 3
+        # attempts plus the backoff sleeps.
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --filter taxonomy-editor && break
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "::warning::pnpm install attempt $i hung and was killed after 4 minutes"
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts"
+              exit 1
+            fi
+          done
+
       - name: Install Pester
         shell: pwsh
         run: Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop
@@ -105,6 +136,37 @@ jobs:
         uses: ./.github/actions/checkout-ai-triad-data
         with:
           continue-on-error: 'false'
+
+      # t/870: tsx and node were absent, so the parity and emitter tests failed (4). Copied from ci.yml's test-powershell, version for version.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install Node dependencies (tsx for parity tests) (retry on transient nuget/network failures — t/2975)
+        # PR #5096: an unbounded attempt hung a test-powershell shard here for 30 min (job
+        # 130678491934). Same bound as test-electron-vitest's install (p/331#2639): each attempt is
+        # killed after 4 min and retried; exit 124 is reported as a hang. The step cap covers 3
+        # attempts plus the backoff sleeps.
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --filter taxonomy-editor && break
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "::warning::pnpm install attempt $i hung and was killed after 4 minutes"
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts"
+              exit 1
+            fi
+          done
 
       - name: Install Pester
         shell: pwsh

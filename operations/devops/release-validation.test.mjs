@@ -131,3 +131,52 @@ test('t/870 commit 2: each data-checkout rule fails on a mutated copy', () => {
   const old = RV.replace(/uses: \.\/\.github\/actions\/checkout-ai-triad-data\n {8}with:\n {10}continue-on-error: 'false'\n/, 'uses: actions/checkout@x\n        with:\n          repository: AI-Rosetta-Stone/ai-triad-data\n          path: ai-triad-data\n');
   assert.ok(dataCheckoutViolations(old).some((v) => v.includes('plain actions/checkout')), 'the old plain data checkout was not caught');
 });
+
+/** t/870 commit 3: the PowerShell jobs have pnpm, node and the tsx install, at ci.yml's versions (they cannot drift apart). */
+export function nodeSetupViolations(text, ciText) {
+  const t = stripComments(text);
+  const ci = stripComments(jobText(ciText, 'test-powershell') ?? '');
+  const out = [];
+  const pick = (s, re) => (s.match(re) ?? [])[1] ?? null;
+  const ciPnpm = pick(ci, /pnpm\/action-setup@[0-9a-f]{40}[^\n]*\n\s*with:\s*\n\s*version:\s*'([^']+)'/);
+  const ciNode = pick(ci, /actions\/setup-node@[0-9a-f]{40}[^\n]*\n\s*with:\s*\n\s*node-version:\s*'([^']+)'/);
+  if (!ciPnpm || !ciNode) out.push("could not read ci.yml test-powershell's pnpm/node versions");
+  for (const name of ['validate-powershell', 'validate-slow-and-build']) {
+    const job = jobText(t, name);
+    if (!job) { out.push(`no ${name} job`); continue; }
+    const pnpm = pick(job, /pnpm\/action-setup@[0-9a-f]{40}[^\n]*\n\s*with:\s*\n\s*version:\s*'([^']+)'/);
+    const node = pick(job, /actions\/setup-node@[0-9a-f]{40}[^\n]*\n\s*with:\s*\n\s*node-version:\s*'([^']+)'/);
+    if (!pnpm) out.push(`${name}: no pnpm setup`); else if (pnpm !== ciPnpm) out.push(`${name}: pnpm ${pnpm} != ci.yml's ${ciPnpm}`);
+    if (!node) out.push(`${name}: no node setup`); else if (node !== ciNode) out.push(`${name}: node ${node} != ci.yml's ${ciNode}`);
+    if (!/pnpm install --frozen-lockfile --filter taxonomy-editor/.test(job)) out.push(`${name}: no frozen-lockfile pnpm install (tsx)`);
+    if (!/timeout 4m pnpm install/.test(job) || !/timeout-minutes:\s*15/.test(job)) out.push(`${name}: the pnpm install is not bounded`);
+    const iPnpm = job.indexOf('pnpm/action-setup'), iNode = job.indexOf('actions/setup-node'), iInst = job.indexOf('pnpm install');
+    const iPester = job.search(/Invoke-Pester|Install-Module Pester/);
+    if (!(iPnpm >= 0 && iPnpm < iNode && iNode < iInst && iInst < iPester)) out.push(`${name}: pnpm, node and the install must come before the Pester steps`);
+  }
+  return out;
+}
+
+test('t/870 commit 3: the real file sets up pnpm, node and tsx like ci.yml', () => {
+  assert.deepEqual(nodeSetupViolations(RV, read('.github/workflows/ci.yml')), []);
+});
+
+test('t/870 commit 3: each node-setup rule fails on a mutated copy', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const cases = [
+    ['pnpm drifts', (t) => t.replace("version: '11.20.0'", "version: '10.0.0'")],
+    ['node drifts', (t) => t.replace("node-version: '26'", "node-version: '22'")],
+    ['no install', (t) => t.split('pnpm install --frozen-lockfile --filter taxonomy-editor').join('echo skipped')],
+    ['unbounded install', (t) => t.split('timeout 4m pnpm install').join('pnpm install')],
+    ['no node setup', (t) => t.replace(/ {6}- uses: actions\/setup-node@[^\n]*\n {8}with:\n {10}node-version: '26'\n {10}cache: 'pnpm'\n {10}cache-dependency-path: 'pnpm-lock.yaml'\n\n/, '')],
+  ];
+  for (const [name, mutate] of cases) {
+    const mutated = mutate(RV);
+    assert.notEqual(mutated, RV, `mutation '${name}' did not change the file`);
+    assert.ok(nodeSetupViolations(mutated, ci).length > 0, `mutation '${name}' was not caught`);
+  }
+  // A Pester step before the node setup in the matrix job.
+  const early = RV.replace('      # t/870: tsx and node were absent', '      - name: early\n        run: Install-Module Pester\n\n      # t/870: tsx and node were absent');
+  assert.notEqual(early, RV);
+  assert.ok(nodeSetupViolations(early, ci).some((v) => v.includes('must come before')), 'a Pester step before the node setup was not caught');
+});
