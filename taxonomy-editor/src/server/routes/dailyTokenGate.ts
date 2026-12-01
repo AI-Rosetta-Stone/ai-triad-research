@@ -204,8 +204,9 @@ export function estimateUsage(promptBytes: number, outputText: string | undefine
  *  exactly when today's durable count is already at or over the allowance (and fails closed when the store is down
  *  on a pool-funded run). It holds nothing for the run: a run-level hold would lapse mid-run (HOLD_TTL_MS is 2 min)
  *  and a full run estimate (up to about 3.2M tokens) can exceed the whole allowance.
- *  Residual, by design: a run admitted just under the allowance can finish over it by at most that run's real
- *  usage (measured about 12k tokens a voice, t/721#2). */
+ *  Residual, by design: a run admitted just under the allowance can finish over it, and a run is never re-checked
+ *  mid-way. A requester may have OPED_MAX_OPEN_PER_REQUESTER (2) runs open at once, so the overshoot is at most TWO
+ *  runs' real usage (measured about 12k tokens a voice, t/721#2), not one (SO p/252#120). */
 export async function checkDailyAllowanceDurable(limitKey: string, limit: number, poolFunded: boolean): Promise<ReserveResult> {
   const r = await getDailyTokenBudget().reserve(limitKey, limit, { promptBytes: 0, outputCapTokens: 1, poolFunded });
   if (r.ok) await settleDailyTokens(r.hold, { inputTokens: 0, outputTokens: 0 });

@@ -56,6 +56,7 @@ import { sanitizeUserText } from './security/contentSanitizer.js';
 import { anonRouteDecision } from './anonAiRoutes.js';
 import { anonRequestIdentity, refuseUnkeyedHostedAnonymous } from './anonRequestIdentity.js';
 import { loadAnonSessionSecret } from './security/anonSessionSecret.js';
+import { loadSessionBranchKey } from './security/sessionBranchKey.js';
 import { startAnonOpedSweep } from './storage/opedStore.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from './authGates.js';
 import { resolveAllowlist, type AuthorizedUsersFile } from './authorizedUsers.js';
@@ -1181,6 +1182,9 @@ ensureFreePoolBudgetBooted(log);
 // t/664: load the per-environment anon-session-hmac secret before serving. Hosted with no secret fails closed: anonymous
 // sessions can't be minted (503) and anonymous storage stays off, with a WARN from the loader (TL p/16#413).
 await loadAnonSessionSecret();
+// t/912 (Security p/93#192): load the session-branch key. Never throws; until the vault secret exists, hosted session
+// branches keep their legacy names (with a WARN from the loader).
+await loadSessionBranchKey();
 // t/665: hourly sweep of anonymous op-eds past their retention (anon-oped/ only); stopped in shutdown().
 stopAnonOpedSweep = startAnonOpedSweep();
 assertStateRootIsolation(); // t/2643: refuse start if staging's state root wasn't isolated (env drift) — no-op prod/local
