@@ -45,6 +45,24 @@ describe('anonRefusalFromBody', () => {
   });
 });
 
+describe('anon_debates_disabled (t/961)', () => {
+  const OFF = 'Anonymous debates are off right now. Sign in to run debates.';
+  it('a 403 with reason anon_debates_disabled is the flag-off refusal, with the ruled line', () => {
+    const r = anonRefusalFromBody(403, { error: 'SERVER SENTENCE', reason: 'anon_debates_disabled', retryable: false });
+    expect(r).toEqual({ kind: 'debates_disabled' });
+    expect(anonRefusalLine(r!)).toBe(OFF);
+    expect(refusalOffersSignIn(r!)).toBe(true);
+  });
+  it('only on a 403', () => {
+    expect(anonRefusalFromBody(401, { reason: 'anon_debates_disabled' })).toBeNull();
+    expect(anonRefusalFromBody(503, { reason: 'anon_debates_disabled' })).toBeNull();
+  });
+  it('is read out of a bridge error', () => {
+    const err = Object.assign(new Error('x'), { httpStatus: 403, problem: `POST /api/ai/generate failed with HTTP 403: ${JSON.stringify({ reason: 'anon_debates_disabled', retryable: false })}` });
+    expect(anonRefusalOf(err)).toEqual({ kind: 'debates_disabled' });
+  });
+});
+
 describe('anonRefusalOf (a bridge error)', () => {
   const bridgeError = (httpStatus: number, body: unknown) =>
     Object.assign(new Error('x'), { httpStatus, problem: `POST /api/ai/generate failed with HTTP ${httpStatus}: ${JSON.stringify(body)}` });
