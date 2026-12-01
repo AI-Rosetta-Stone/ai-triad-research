@@ -164,8 +164,8 @@ param anonOpEdLifecycleAgeDays int = 2
 param anonDebateCounterLifecyclePrefix string = 'anon-debate-counter/'
 @description('Apply the anonymous debate counter delete rule to staging-user-content. Staging first.')
 param anonDebateCounterLifecycleStagingEnabled bool = true
-@description('Apply the anonymous debate counter delete rule to user-content (prod). Off until staging has been seen deleting a record and SO clears it.')
-param anonDebateCounterLifecycleProdEnabled bool = false
+@description('Apply the anonymous debate counter delete rule to user-content (prod). Armed for t/723 (T2, SO round): must be live before the anon-debates flag is switched on.')
+param anonDebateCounterLifecycleProdEnabled bool = true
 @description('Age in days after last modification before a counter record is deleted. Two days: a record is useless after its UTC day, and the policy runs daily.')
 param anonDebateCounterLifecycleAgeDays int = 2
 

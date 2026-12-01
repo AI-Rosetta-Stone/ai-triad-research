@@ -47,9 +47,9 @@ BeforeAll {
 
 Describe 'anonymous debate counter lifecycle rules (t/817, t/802)' {
 
-    It 'staging is armed and prod is not (arming prod is its own reviewed change)' {
+    It 'staging and prod are both armed (prod armed by t/723, T2, before anonymous debates are switched on)' {
         Get-ParamDefault 'anonDebateCounterLifecycleStagingEnabled' | Should -Be 'true'
-        Get-ParamDefault 'anonDebateCounterLifecycleProdEnabled' | Should -Be 'false'
+        Get-ParamDefault 'anonDebateCounterLifecycleProdEnabled' | Should -Be 'true'
     }
 
     It 'the prefix param allows only anon-debate-counter/ and defaults to it' {
