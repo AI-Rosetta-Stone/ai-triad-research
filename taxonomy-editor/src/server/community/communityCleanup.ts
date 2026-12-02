@@ -22,6 +22,7 @@ import crypto from 'crypto';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { projectStoredForRead, type CommunityType } from './community.js';
+import { communityPseudonym, keylessFallbackCount } from './submitterPseudonym.js';
 
 export interface CleanupStore {
   list(dir: string): Promise<string[]>;
@@ -35,15 +36,21 @@ export interface CleanupStore {
 
 export interface CleanupTarget {
   blob: string;
-  type: 'chats' | 'debates' | 'opeds';
+  type: 'chats' | 'debates' | 'opeds' | 'inquiries';
   pre: string;
   post: string;
   removedTopLevelKeys: string[];
   nestedChange: boolean;
 }
 
+/** 't940' (default): allowlist clean of owner-only fields. 't693-owner': move a pre-t/693 item's storage id from
+ *  `submitted_by_display` to `owner_storage_id` and put the pseudonym in the display (t/1002). */
+export type CleanupMode = 't940' | 't693-owner';
+
 export interface CleanupRecord {
-  ticket: 't/940';
+  ticket: 't/940' | 't/693';
+  /** absent on a t/940 record */
+  mode?: CleanupMode;
   container: 'community';
   targets: CleanupTarget[];
   /** sha256 of the sorted (blob, pre, post) triples: what the go binds to */
@@ -57,6 +64,7 @@ const KINDS = [
   { type: 'chats', dir: 'community/chats', prefix: 'chat-' },
   { type: 'debates', dir: 'community/debates', prefix: 'debate-' },
   { type: 'opeds', dir: 'community/opeds', prefix: 'oped-' },
+  { type: 'inquiries', dir: 'community/inquiries', prefix: 'inquiry-' },
 ] as const;
 const INDEX_DIRS = ['community/chats', 'community/debates', 'community/opeds', 'community/inquiries'] as const;
 
@@ -71,12 +79,15 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null';
 }
 
-function targetsHash(targets: CleanupTarget[]): string {
-  return sha(JSON.stringify([...targets].sort((a, b) => a.blob.localeCompare(b.blob)).map(t => [t.blob, t.pre, t.post])));
+function targetsHash(targets: CleanupTarget[], mode: CleanupMode = 't940'): string {
+  const triples = [...targets].sort((a, b) => a.blob.localeCompare(b.blob)).map(t => [t.blob, t.pre, t.post]);
+  // The mode is bound into the hash for the new mode only, so a t/940 record keeps its hash.
+  return sha(JSON.stringify(mode === 't940' ? triples : [mode, triples]));
 }
 
 /** The cleaned bytes for a stored item, or null when the item is already clean. Pure. */
-export function cleanedBytes(type: CommunityType, raw: string): { post: string; removed: string[]; nested: boolean; idempotent: boolean } | null {
+export function cleanedBytes(type: CommunityType, raw: string, mode: CleanupMode = 't940'): { post: string; removed: string[]; nested: boolean; idempotent: boolean } | null {
+  if (mode === 't693-owner') return ownerRewrittenBytes(raw);
   const stored = JSON.parse(raw) as Record<string, unknown>;
   const clean = projectStoredForRead(type, stored);
   if (stable(stored) === stable(clean)) return null;
@@ -85,42 +96,78 @@ export function cleanedBytes(type: CommunityType, raw: string): { post: string; 
   return { post: JSON.stringify(clean, null, 2), removed, nested, idempotent: stable(projectStoredForRead(type, clean)) === stable(clean) };
 }
 
-export async function planCleanup(store: CleanupStore): Promise<CleanupRecord> {
+/**
+ * t/1002: an item published before t/693 has no `owner_storage_id` and its `submitted_by_display` is the storage id.
+ * Post: the id moves to `owner_storage_id` (the server-only owner key, stripped on every read) and the display becomes
+ * the keyed pseudonym. Nothing else changes. Already-owned items and items with no display return null, so a second
+ * run is a no-op. Needs the pseudonym key: without it the fixed word would be stored for every item, so it throws.
+ * The post bytes depend on that key; the plan and the apply must run with the same installed secret.
+ */
+export function ownerRewrittenBytes(raw: string): { post: string; removed: string[]; nested: boolean; idempotent: boolean } | null {
+  const stored = JSON.parse(raw) as Record<string, unknown>;
+  const meta = stored.community_metadata;
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
+  const m = meta as Record<string, unknown>;
+  if (typeof m.owner_storage_id === 'string' && m.owner_storage_id !== '') return null;
+  if (typeof m.submitted_by_display !== 'string' || m.submitted_by_display === '') return null;
+  const before = keylessFallbackCount();
+  const pseudonym = communityPseudonym(m.submitted_by_display);
+  if (keylessFallbackCount() !== before) {
+    throw new ActionableError({
+      goal: 'Rewrite the owner key of a pre-t/693 community item',
+      problem: 'The pseudonym key (anon-session-hmac) is not installed, so every display would become the fixed word',
+      location: 'communityCleanup.ownerRewrittenBytes',
+      nextSteps: ['Run with the anon-session-hmac secret installed, as the server has it'],
+    });
+  }
+  const post = { ...stored, community_metadata: { ...m, owner_storage_id: m.submitted_by_display, submitted_by_display: pseudonym } };
+  const text = JSON.stringify(post, null, 2);
+  return { post: text, removed: [], nested: true, idempotent: ownerRewrittenBytes(text) === null };
+}
+
+type PlanOne = { kind: 'unreadable' } | { kind: 'clean' } | { kind: 'target'; target: CleanupTarget; idempotent: boolean };
+
+async function planOne(store: CleanupStore, type: CleanupTarget['type'], blob: string, mode: CleanupMode): Promise<PlanOne> {
+  const got = await store.read(blob);
+  if (!got) return { kind: 'unreadable' };
+  let c: ReturnType<typeof cleanedBytes>;
+  try {
+    c = cleanedBytes(type, got.text, mode);
+  } catch (err) {
+    if (err instanceof ActionableError) throw err; // e.g. the pseudonym key is missing: stop the plan, do not count it
+    log.server.warn('communityCleanup.plan: a record could not be parsed (counted as unreadable)');
+    return { kind: 'unreadable' };
+  }
+  if (!c) return { kind: 'clean' };
+  return { kind: 'target', idempotent: c.idempotent, target: { blob, type, pre: sha(got.text), post: sha(c.post), removedTopLevelKeys: c.removed, nestedChange: c.nested } };
+}
+
+export async function planCleanup(store: CleanupStore, mode: CleanupMode = 't940'): Promise<CleanupRecord> {
   const targets: CleanupTarget[] = [];
   const counts: Record<string, number> = { scanned: 0, unreadable: 0, alreadyClean: 0, notIdempotent: 0 };
   const removedKeyCounts: Record<string, number> = {};
-  for (const kind of KINDS) {
+  const kinds = KINDS.filter(k => mode !== 't940' || k.type !== 'inquiries'); // t/940 never covered inquiries
+  for (const kind of kinds) {
     for (const f of await store.list(kind.dir)) {
       if (!f.startsWith(kind.prefix) || !f.endsWith('.json')) continue;
       counts.scanned++;
-      const blob = `${kind.dir}/${f}`;
-      const got = await store.read(blob);
-      let c: ReturnType<typeof cleanedBytes> = null;
-      let ok = got !== null;
-      if (got) {
-        try {
-          c = cleanedBytes(kind.type, got.text);
-        } catch {
-          log.server.warn('communityCleanup.plan: a record could not be parsed (counted as unreadable)');
-          ok = false;
-        }
-      }
-      if (!ok || !got) { counts.unreadable++; continue; }
-      if (!c) { counts.alreadyClean++; continue; }
-      if (!c.idempotent) counts.notIdempotent++;
-      c.removed.forEach(k => { removedKeyCounts[k] = (removedKeyCounts[k] ?? 0) + 1; });
-      targets.push({ blob, type: kind.type, pre: sha(got.text), post: sha(c.post), removedTopLevelKeys: c.removed, nestedChange: c.nested });
+      const r = await planOne(store, kind.type, `${kind.dir}/${f}`, mode);
+      if (r.kind === 'unreadable') { counts.unreadable++; continue; }
+      if (r.kind === 'clean') { counts.alreadyClean++; continue; }
+      if (!r.idempotent) counts.notIdempotent++;
+      r.target.removedTopLevelKeys.forEach(k => { removedKeyCounts[k] = (removedKeyCounts[k] ?? 0) + 1; });
+      targets.push(r.target);
     }
   }
   targets.sort((a, b) => a.blob.localeCompare(b.blob));
-  for (const k of KINDS) counts[`targets_${k.type}`] = targets.filter(t => t.type === k.type).length;
+  for (const k of kinds) counts[`targets_${k.type}`] = targets.filter(t => t.type === k.type).length;
   counts.targets = targets.length;
   counts.targetsWithNestedChange = targets.filter(t => t.nestedChange).length;
-  return { ticket: 't/940', container: 'community', targets, sha256: targetsHash(targets), counts, removedKeyCounts };
+  return { ticket: mode === 't940' ? 't/940' : 't/693', ...(mode === 't940' ? {} : { mode }), container: 'community', targets, sha256: targetsHash(targets, mode), counts, removedKeyCounts };
 }
 
 function requireGo(record: CleanupRecord, go: string, location: string): void {
-  if (targetsHash(record.targets) !== record.sha256 || record.sha256 !== go) {
+  if (targetsHash(record.targets, record.mode) !== record.sha256 || record.sha256 !== go) {
     throw new ActionableError({
       goal: 'Run the t/940 community cleanup',
       problem: 'The go hash does not match the frozen record (or the record was edited)',
@@ -139,7 +186,7 @@ export async function applyCleanup(store: CleanupStore, record: CleanupRecord, o
     const got = await store.read(t.blob);
     if (!got) { out.missing++; continue; }
     if (sha(got.text) !== t.pre) { out.preMismatch++; continue; }
-    const c = cleanedBytes(t.type, got.text);
+    const c = cleanedBytes(t.type, got.text, record.mode);
     if (!c || sha(c.post) !== t.post) { out.postMismatch++; continue; }
     out.wouldWrite++;
     if (!opts.apply) continue;
