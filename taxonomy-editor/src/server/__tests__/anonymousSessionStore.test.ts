@@ -5,6 +5,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
+import fsp from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
@@ -361,5 +362,78 @@ describe('AnonymousSessionStore boot sweep and read-time expiry (t/1025)', () =>
     expect(await store.loadChat('s1', 'c1')).toBeNull();
     expect(await store.loadChat('s1', 'c2')).toEqual({ id: 'c2', title: 'new' });
     expect(await store.loadDebate('s1', 'd1')).toBeNull();
+  });
+});
+
+// t/1025 (SO condition): a torn .last-access marker must never expire a live session at read time.
+describe('AnonymousSessionStore read-time expiry vs a torn marker (t/1025)', () => {
+  let baseDir: string;
+  let store: AnonymousSessionStore;
+
+  function seed(markerText: string | null) {
+    fs.mkdirSync(path.join(baseDir, 's1', 'chats'), { recursive: true });
+    fs.writeFileSync(path.join(baseDir, 's1', 'chats', 'c1.json'), JSON.stringify({ id: 'c1' }));
+    const marker = path.join(baseDir, 's1', '.last-access');
+    if (markerText === null) fs.rmSync(marker, { force: true });
+    else fs.writeFileSync(marker, markerText);
+  }
+
+  beforeEach(() => {
+    baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-torn-'));
+    vi.spyOn(AnonymousSessionStore.prototype, 'cleanup').mockResolvedValue(undefined);
+    store = new AnonymousSessionStore({ baseDir, sessionTtlMs: 1000, maxSessionSizeBytes: 4096, cleanupIntervalMs: 3_600_000 });
+  });
+  afterEach(() => {
+    store.stop();
+    fs.rmSync(baseDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['empty', ''],
+    ['truncated', '17961'],
+    ['not a number', 'abc'],
+    ['in the future', String(Date.now() + 3_600_000)],
+    ['no marker at all', null],
+  ])('a %s marker does not delete the session', async (_name, text) => {
+    seed(text);
+    expect(await store.loadChat('s1', 'c1')).toEqual({ id: 'c1' });
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(true);
+  });
+
+  it('an unreadable marker does not delete the session', async () => {
+    seed(String(Date.now() - 5000));
+    const real = fsp.readFile.bind(fsp) as (...a: unknown[]) => unknown;
+    vi.spyOn(fsp, 'readFile').mockImplementation(((p: unknown, ...rest: unknown[]) =>
+      String(p).endsWith('.last-access')
+        ? Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' }))
+        : real(p, ...rest)) as never);
+    expect(await store.loadChat('s1', 'c1')).toEqual({ id: 'c1' });
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(true);
+  });
+
+  it('a genuinely old marker deletes the session and logs one INFO with a count', async () => {
+    const { log } = await import('../logger.js');
+    const info = vi.mocked(log.server.info);
+    info.mockClear();
+    seed(String(Date.now() - 5000));
+    expect(await store.loadChat('s1', 'c1')).toBeNull();
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(false);
+    const call = info.mock.calls.find(c => String(c[1]).includes('removed at read time'));
+    expect(call).toBeDefined();
+    expect(call![0]).toMatchObject({ removed: 1, trigger: 'read' });
+  });
+
+  it('a session renewed between the first read and the delete is kept (re-read once)', async () => {
+    seed(String(Date.now() - 5000));
+    const marker = path.join(baseDir, 's1', '.last-access');
+    const real = fsp.readFile.bind(fsp) as (...a: unknown[]) => unknown;
+    let markerReads = 0;
+    vi.spyOn(fsp, 'readFile').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+      if (String(p) === marker && ++markerReads === 2) return Promise.resolve(String(Date.now()));
+      return real(p, ...rest);
+    }) as never);
+    expect(await store.loadChat('s1', 'c1')).toEqual({ id: 'c1' });
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(true);
   });
 });

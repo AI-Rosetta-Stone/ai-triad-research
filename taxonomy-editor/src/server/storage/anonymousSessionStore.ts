@@ -128,21 +128,19 @@ export class AnonymousSessionStore {
    *  caller sees an empty or missing session. A session that does not exist is not "expired". */
   private async refuseIfExpired(sessionId: string): Promise<boolean> {
     const dir = this.sessionDir(sessionId);
-    let last: number;
-    try { last = await this.getLastAccess(dir); } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          component: 'anonymous-session-store',
-          level: 'warn',
-          message: 'Failed to read last-access for the read-time expiry check; treating the session as live',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-      }
-      return false;
-    }
-    if (Date.now() - last <= this.sessionTtlMs) return false;
-    await fsp.rm(dir, { recursive: true, force: true }).catch((err) => {
+    const marker = path.join(dir, '.last-access');
+    // Read-time expiry acts only on a complete, valid marker. touch() writes it non-atomically, so a
+    // torn (empty or truncated) marker must never make a live session look expired; only the sweep
+    // falls back to the directory mtime, for legacy sessions without a marker.
+    const stamp = await this.readValidStamp(marker);
+    if (stamp === null || Date.now() - stamp <= this.sessionTtlMs) return false;
+    // Re-read once right before the delete: a concurrent touch() may have just renewed the session.
+    const again = await this.readValidStamp(marker);
+    if (again === null || Date.now() - again <= this.sessionTtlMs) return false;
+    try {
+      await fsp.rm(dir, { recursive: true, force: true });
+      log.server.info({ removed: 1, trigger: 'read' }, 'Anonymous session removed at read time (expired, t/1025)');
+    } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'anonymous-session-store',
@@ -150,8 +148,30 @@ export class AnonymousSessionStore {
         message: 'Failed to remove expired session at read time',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-    });
+    }
     return true;
+  }
+
+  /** The marker's timestamp if it is a full epoch-ms value (13+ digits) not in the future; else null
+   *  (missing, empty, truncated, unreadable, or nonsense all mean "do not treat as expired"). */
+  private async readValidStamp(marker: string): Promise<number | null> {
+    let content: string;
+    try { content = await fsp.readFile(marker, 'utf-8'); } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'anonymous-session-store',
+          level: 'warn',
+          message: 'Failed to read last-access marker for the read-time expiry check; treating the session as live',
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+      }
+      return null;
+    }
+    const text = content.trim();
+    if (!/^\d{13,}$/.test(text)) return null;
+    const ts = Number(text);
+    return ts > Date.now() + 60_000 ? null : ts;
   }
 
   // ── Path helpers ──
