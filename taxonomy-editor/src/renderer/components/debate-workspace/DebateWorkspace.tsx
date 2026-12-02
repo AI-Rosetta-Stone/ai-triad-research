@@ -42,6 +42,7 @@ import { DebateHeader } from './DebateHeader';
 import { DebateSetupDialog, setupNamingFor } from './DebateSetupDialog';
 import { StatementCard, ProbingCard, FactCheckCard, EntryDeleteControls, HighlightedText, PhaseHairline } from './StatementCard';
 import { DebaterToggles, DebateActions } from './DebateActionBar';
+import { ExportMenuButton } from './ExportMenuButton';
 import { DebatePhaseIndicators } from './DebatePhaseIndicators';
 import { StatementProgressIndicator } from './StatementProgressIndicator';
 import { ClarificationActions, ClaimsEditor, RefinedTopicEditor, TopicScoreComparison } from './ClarificationPanel';
@@ -72,49 +73,6 @@ const PHASE_TITLES: Record<string, string> = {
   debate: 'Debate',
   closed: 'Debate Closed',
 };
-
-const EXPORT_FORMATS_INLINE = [
-  { id: 'json', label: 'JSON' },
-  { id: 'markdown', label: 'Markdown' },
-  { id: 'text', label: 'Plain Text' },
-  { id: 'pdf', label: 'PDF' },
-  { id: 'package', label: 'Package (ZIP)' },
-];
-
-function ExportButtonInline({ onExport }: { onExport: (format: string) => void }) {
-  const [showMenu, setShowMenu] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!showMenu) return;
-    const handleClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setShowMenu(false);
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showMenu]);
-
-  return (
-    <div ref={ref} style={{ position: 'relative', display: 'inline-block', marginLeft: 'auto' }}>
-      <button className="btn btn-sm" onClick={() => setShowMenu(!showMenu)} title="Export debate">
-        Export &#9662;
-      </button>
-      {showMenu && (
-        <div className="export-format-menu">
-          {EXPORT_FORMATS_INLINE.map(f => (
-            <button
-              key={f.id}
-              className="export-format-item"
-              onClick={() => { onExport(f.id); setShowMenu(false); }}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function ShareToCommunityButton({ debate }: { debate: { id: string; topic: string; transcript: unknown[] } }) {
   const [shareState, setShareState] = useState<'idle' | 'sharing' | 'success' | 'error'>('idle');
@@ -452,7 +410,7 @@ function DebateToolbar({
         <span className="debate-toolbar-status">{exportStatus}</span>
       )}
       {onExport && (
-        <ExportButtonInline onExport={onExport} />
+        <ExportMenuButton onExport={onExport} />
       )}
       <ShareToCommunityButton debate={activeDebate as unknown as { id: string; topic: string; transcript: unknown[] }} />
       <button
@@ -681,7 +639,7 @@ function DebateTranscriptColumn({
 
 function PhaseActionBar({
   showRemoteOverlay, activeDebate, isClarificationPhase, isEditClaimsPhase, isOpeningPhase, isDebatePhase, isExplorationClosed,
-  showParamHistory, setShowParamHistory, showEvaluation, setShowEvaluation,
+  showParamHistory, setShowParamHistory, showEvaluation, setShowEvaluation, onExport,
 }: {
   showRemoteOverlay: boolean;
   activeDebate: ActiveDebateSession;
@@ -694,6 +652,7 @@ function PhaseActionBar({
   setShowParamHistory: React.Dispatch<React.SetStateAction<boolean>>;
   showEvaluation: boolean;
   setShowEvaluation: React.Dispatch<React.SetStateAction<boolean>>;
+  onExport?: (format: string) => void;
 }) {
   // Phase-aware action bar (fixed at bottom) — hidden when popout is driving
   if (showRemoteOverlay) return null;
@@ -702,7 +661,7 @@ function PhaseActionBar({
       {isClarificationPhase && !activeDebate.transcript.some(e => e.type === 'opening' || e.type === 'statement') && <ClarificationActions />}
       {isEditClaimsPhase && <ClaimsEditor />}
       {isOpeningPhase && <OpeningActions />}
-      {isDebatePhase && !isExplorationClosed && <DebateActions showParamHistory={showParamHistory} setShowParamHistory={setShowParamHistory} showEvaluation={showEvaluation} setShowEvaluation={setShowEvaluation} />}
+      {isDebatePhase && !isExplorationClosed && <DebateActions showParamHistory={showParamHistory} setShowParamHistory={setShowParamHistory} showEvaluation={showEvaluation} setShowEvaluation={setShowEvaluation} onExport={onExport} />}
     </>
   );
 }
@@ -751,7 +710,7 @@ function DebateScrollPanels({
 function DebateActionRegion({
   activeDebate, isExplorationClosed, explorationSummary,
   showRemoteOverlay, isClarificationPhase, isEditClaimsPhase, isOpeningPhase, isDebatePhase,
-  showParamHistory, setShowParamHistory, showEvaluation, setShowEvaluation,
+  showParamHistory, setShowParamHistory, showEvaluation, setShowEvaluation, onExport,
 }: {
   activeDebate: ActiveDebateSession;
   isExplorationClosed: boolean;
@@ -765,6 +724,7 @@ function DebateActionRegion({
   setShowParamHistory: React.Dispatch<React.SetStateAction<boolean>>;
   showEvaluation: boolean;
   setShowEvaluation: React.Dispatch<React.SetStateAction<boolean>>;
+  onExport?: (format: string) => void;
 }) {
   return (
     <>
@@ -783,6 +743,7 @@ function DebateActionRegion({
         setShowParamHistory={setShowParamHistory}
         showEvaluation={showEvaluation}
         setShowEvaluation={setShowEvaluation}
+        onExport={onExport}
       />
     </>
   );
@@ -1395,6 +1356,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
         setShowParamHistory={setShowParamHistory}
         showEvaluation={showEvaluation}
         setShowEvaluation={setShowEvaluation}
+        onExport={onExport}
       />}
 
       {/* Diagnostics always uses popup window — no inline panel */}

@@ -891,3 +891,13 @@
     max-width: 100%;
   }
 }
+
+/* t/1013: the anonymous save-failed banner. The line, then Retry / Export / the two sign-in links; at 390 the actions
+   wrap under the line and nothing clips. The links are underlined, so the action does not rest on colour alone. */
+.debate-error-anon { flex-wrap: wrap; }
+.debate-error-anon .debate-error-text { flex: 1 1 14rem; min-width: 0; }
+.debate-error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.debate-error-link { color: var(--error-text); font-size: var(--text-xs); font-weight: 600; text-decoration: underline; white-space: nowrap; }
+@media (max-width: 480px) {
+  .debate-error-anon .debate-error-text { flex-basis: 100%; }
+}

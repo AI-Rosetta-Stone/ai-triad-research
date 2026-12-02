@@ -6,6 +6,7 @@ import { useRef } from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { ProgressIndicator, PhaseProgressBar, DebaterToggles, TokenBudgetIndicator, DebateActions } from './DebateActionBar';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
 
 // ── Mocks ────────────────────────────────────────────────────
 
@@ -503,6 +504,31 @@ describe('DebateActions — exhaustion error banner', () => {
     fireEvent.click(addKey);
     expect(useSettingsDialog.getState().isOpen).toBe(true);
     useSettingsDialog.setState({ isOpen: false });
+  });
+  // t/1013: an anonymous visitor's refused save gets Design's line, then Retry, Export and the two sign-in links.
+  it('the anonymous save-failed line shows Retry, an Export menu and both sign-in links, as an alert', () => {
+    mockStore.debateError = ANON_SAVE_FAILED_LINE;
+    const onExport = vi.fn();
+    render(<DebateActions {...actionsProps} onExport={onExport} />);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain(ANON_SAVE_FAILED_LINE);
+    expect(alert.textContent).not.toMatch(/API key|HTTP|Settings/);
+    const labels = [...alert.querySelectorAll('button, a')].map(e => e.textContent?.replace(/\s+/g, ' ').trim());
+    expect(labels).toEqual(['Retry', 'Export ▾', 'Sign in with GitHub', 'Sign in with Google', '×']);
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toHaveAttribute('href', '/api/auth/fresh-login/github');
+    expect(screen.getByRole('link', { name: 'Sign in with Google' })).toHaveAttribute('href', '/api/auth/fresh-login/google');
+    fireEvent.click(screen.getByRole('button', { name: /^Export/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
+    expect(onExport).toHaveBeenCalledWith('markdown');
+  });
+
+  it('any other error keeps the existing banner: no Export, no sign-in links', () => {
+    mockStore.debateError = 'Save failed: the server rejected this save (HTTP 403). Check your API key and account status in Settings.';
+    render(<DebateActions {...actionsProps} onExport={vi.fn()} />);
+    expect(screen.getByText(/Check your API key/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Export/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
   });
 });
 
