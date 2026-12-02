@@ -109,6 +109,14 @@ describe('write limiter behaviour (t/1026)', () => {
     expect(call(a, 'DELETE', '/api/k/:id', '10.9.9.9').limited).toBe(true); // rotating IPs does not dodge it
   });
 
+  it('the key carries the identity provider: the same principal name under two providers is two budgets (SO t/1026 condition 3)', () => {
+    const name = uniq('same');
+    const gh = { ...ctx(name), idp: 'github' }; const g = { ...ctx(name), idp: 'google' };
+    for (let i = 0; i < WRITE_LIMIT_PER_MINUTE; i++) call(gh, 'DELETE', '/api/k2/:id', '10.0.0.8');
+    expect(call(gh, 'DELETE', '/api/k2/:id', '10.0.0.8').limited).toBe(true);
+    expect(call(g, 'DELETE', '/api/k2/:id', '10.0.0.8').limited).toBe(false);
+  });
+
   it('GET and non-/api paths are never counted', () => {
     const user = ctx(uniq('reader'));
     for (let i = 0; i < 300; i++) expect(call(user, 'GET', '/api/x', '10.0.0.4').limited).toBe(false);

@@ -241,11 +241,12 @@ describe('POST /api/embeddings/compute — batch cap + typed-timeout 503 (t/3074
     (rl.checkRate as ReturnType<typeof vi.fn>).mockClear();
     computeEmbeddings.mockResolvedValueOnce({ vectors: [[0.1]], cacheHits: 0, cacheMisses: 1 });
     await computeHandler({} as IncomingMessage, fakeRes(), { texts: ['a'] });
-    expect(rl.checkRate).toHaveBeenCalledWith('embed:user:testuser', 300, 60_000);
+    expect(rl.checkRate).toHaveBeenCalledWith('embed:user:aad:testuser', 300, 60_000);
     (rl.checkRate as ReturnType<typeof vi.fn>).mockReturnValueOnce({ allowed: false, retryAfterMs: 1000, limit: 300, current: 300 });
     const res = fakeRes();
     await computeHandler({} as IncomingMessage, res, { texts: ['a'] });
     expect(res._statusCode).toBe(429);
+    expect(res._body).toMatchObject({ rate_limit_source: 'per_user_rpm', limitType: 'embed_requests_per_minute' });
   });
 
   it('arm 3 — 503 retryable when load-shed mode is block', async () => {

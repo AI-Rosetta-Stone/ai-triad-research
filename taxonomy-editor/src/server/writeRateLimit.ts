@@ -40,7 +40,7 @@ export function isWriteLimitExempt(method: string | undefined, routePath: string
 /** The limiter key and its source. Signed-in (non-anonymous, with a principal) is per principal; else per IP. */
 export function writeLimiterKey(req: http.IncomingMessage): { key: string; scope: 'principal' | 'ip' } {
   const user = getCurrentUser();
-  if (user && !user.isAnonymous && user.principalName) return { key: `write:user:${user.principalName}`, scope: 'principal' };
+  if (user && !user.isAnonymous && user.principalName) return { key: `write:user:${user.idp || '_'}:${user.principalName}`, scope: 'principal' };
   return { key: `write:${limiterKeyIp(req)}`, scope: 'ip' };
 }
 
