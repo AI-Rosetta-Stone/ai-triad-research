@@ -10,7 +10,7 @@ The full procedure behind root `AGENTS.md` → "Landing Code". This text moved o
 
 ## PR Budget and Batching: land in a vehicle (t/397; t/567, t/655 and t/657, PI-approved 2026-11-25)
 
-Batch your work into a vehicle: every change lands in one of three. We measure tickets per PR (the TL watches it, target **≥3**). Batching is the point: fewer, bigger PRs.
+Batch your work into a vehicle: every change lands in one of three. We measure tickets per PR (the TL watches it, target **≥6**). Batching is the point: fewer, bigger PRs.
 
 **The vehicles.** Every ticket names its vehicle in a `Lands in:` line when it's created. Use the first that applies:
 
@@ -34,7 +34,7 @@ Batch your work into a vehicle: every change lands in one of three. We measure t
 
 **Monitor, not gate (t/655, PI correction 2026-11-25):**
 
-- **The budget report** measures tickets per PR and alerts the TL when it falls below 3. The alert is a prompt to look at why, not a refusal.
+- **The budget report** measures tickets per PR and alerts the TL when it falls below 6. The alert is a prompt to look at why, not a refusal.
 - **`enqueue-pr.mjs` no longer refuses on the count (t/656, #5533).** It checks the landing vehicle instead: an area train, a feature PR with 3+ tickets or 2+ owners, an incident PR for an open INCIDENT ticket, Dependabot, or docker/base-repin-*. Anything else is refused, and the refusal names the trains.
 - **Add to an open PR before opening a new one.** If you already have an open PR in the same area that isn't queued, the change goes there.
 - **Minimum size:** a non-urgent change under ~50 lines waits to be combined with your next change in the same area, or goes into the feature PR or the area train. Exempt as above.
