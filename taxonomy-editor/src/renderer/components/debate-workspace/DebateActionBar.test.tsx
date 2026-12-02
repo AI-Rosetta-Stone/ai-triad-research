@@ -6,6 +6,8 @@ import { useRef } from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { ProgressIndicator, PhaseProgressBar, DebaterToggles, TokenBudgetIndicator, DebateActions } from './DebateActionBar';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -520,6 +522,17 @@ describe('DebateActions — exhaustion error banner', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Export/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
     expect(onExport).toHaveBeenCalledWith('markdown');
+  });
+
+  // t/1013 (Design p/25#406): the banner's actions share the line's own colour token; --danger was 4.11:1 in harvard.
+  it('Retry (and the Export button that shares its class) take the banner text colour, not --danger; coarse pointers get 44px targets', () => {
+    const css = readFileSync(join(__dirname, 'DebateActionBar.css'), 'utf8');
+    const retry = css.match(/\.debate-error-retry \{[^}]*\}/)![0];
+    expect(retry).toMatch(/border: 1px solid var\(--error-text\)/);
+    expect(retry).toMatch(/color: var\(--error-text\)/);
+    expect(retry).not.toMatch(/--danger/);
+    const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
+    expect(coarse.match(/min-height: 44px/g)!.length).toBeGreaterThanOrEqual(3);
   });
 
   it('any other error keeps the existing banner: no Export, no sign-in links', () => {
