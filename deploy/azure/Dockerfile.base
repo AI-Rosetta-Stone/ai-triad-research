@@ -98,8 +98,8 @@ RUN npm pack undici@6.29.1 --pack-destination /tmp \
          -C /usr/local/lib/node_modules/npm/node_modules/undici \
     && rm /tmp/undici-6.29.1.tgz \
     && echo "[tripwire] npm bundled undici=$(node -p 'require("/usr/local/lib/node_modules/npm/node_modules/undici/package.json").version') ip-address=$(node -p 'require("/usr/local/lib/node_modules/npm/node_modules/ip-address/package.json").version') (expect 6.29.1 / 10.7.5)"
-# glob 14.0.2 fixes CVE-2026-118773 (MEDIUM, #6288) and minimatch 11.0.1 fixes CVE-2026-118764 (MEDIUM,
-# #6289) (t/508). npm 12.2.3 declares glob ^13.0.6 and minimatch ^10.2.5, and no patched 13.x or 10.x
+# glob 14.0.6 fixes CVE-2026-137196 (MEDIUM, #6781; t/222) and CVE-2026-118773 (#6288), and minimatch 11.0.5 fixes CVE-2026-118764 (MEDIUM,
+# #6289) and satisfies glob 14.0.6's minimatch ^11.0.5 (t/508). npm 12.2.3 declares glob ^13.0.6 and minimatch ^10.2.5, and no patched 13.x or 10.x
 # exists, so this is a MAJOR bump inside npm's bundle. The new majors bring two dependencies npm does not
 # bundle at those versions: glob 14 needs path-scurry ^3 (npm bundles 2.x), and minimatch 11 needs
 # @isaacs/nonrecursive-glob-match ^1. Their other deps (minipass ^7, lru-cache ^11, brace-expansion
@@ -107,17 +107,17 @@ RUN npm pack undici@6.29.1 --pack-destination /tmp \
 # The functional smoke right after this layer fails the build if npm can no longer glob.
 # Drop all four once npm@latest bundles patched glob and minimatch. The prod app image strips npm.
 RUN set -e; NM=/usr/local/lib/node_modules/npm/node_modules; \
-    for spec in glob@14.0.2 minimatch@11.0.1 path-scurry@3.0.0 @isaacs/nonrecursive-glob-match@1.1.0; do \
+    for spec in glob@14.0.6 minimatch@11.0.5 path-scurry@3.0.0 @isaacs/nonrecursive-glob-match@1.1.0; do \
       npm pack "$spec" --pack-destination /tmp; \
     done; \
     rm -rf "$NM/glob" "$NM/minimatch" "$NM/path-scurry" "$NM/@isaacs/nonrecursive-glob-match"; \
     mkdir -p "$NM/glob" "$NM/minimatch" "$NM/path-scurry" "$NM/@isaacs/nonrecursive-glob-match"; \
-    tar -xzf /tmp/glob-14.0.2.tgz --strip-components=1 -C "$NM/glob"; \
-    tar -xzf /tmp/minimatch-11.0.1.tgz --strip-components=1 -C "$NM/minimatch"; \
+    tar -xzf /tmp/glob-14.0.6.tgz --strip-components=1 -C "$NM/glob"; \
+    tar -xzf /tmp/minimatch-11.0.5.tgz --strip-components=1 -C "$NM/minimatch"; \
     tar -xzf /tmp/path-scurry-3.0.0.tgz --strip-components=1 -C "$NM/path-scurry"; \
     tar -xzf /tmp/isaacs-nonrecursive-glob-match-1.1.0.tgz --strip-components=1 -C "$NM/@isaacs/nonrecursive-glob-match"; \
-    rm /tmp/glob-14.0.2.tgz /tmp/minimatch-11.0.1.tgz /tmp/path-scurry-3.0.0.tgz /tmp/isaacs-nonrecursive-glob-match-1.1.0.tgz; \
-    echo "[tripwire t/508] npm bundled glob=$(node -p "require('$NM/glob/package.json').version") minimatch=$(node -p "require('$NM/minimatch/package.json').version") path-scurry=$(node -p "require('$NM/path-scurry/package.json').version") (expect 14.0.2 / 11.0.1 / 3.0.0)"
+    rm /tmp/glob-14.0.6.tgz /tmp/minimatch-11.0.5.tgz /tmp/path-scurry-3.0.0.tgz /tmp/isaacs-nonrecursive-glob-match-1.1.0.tgz; \
+    echo "[tripwire t/508] npm bundled glob=$(node -p "require('$NM/glob/package.json').version") minimatch=$(node -p "require('$NM/minimatch/package.json').version") path-scurry=$(node -p "require('$NM/path-scurry/package.json').version") (expect 14.0.6 / 11.0.5 / 3.0.0)"
 # t/508 functional smoke: `npm --version` alone does not load glob or minimatch. `npm pack --dry-run`
 # resolves the files globs, including a negation, through both; the build fails unless exactly the
 # expected two files are packed. npm 12 keys the --json output by package name; older npm returned an array.
