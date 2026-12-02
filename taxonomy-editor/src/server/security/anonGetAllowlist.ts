@@ -23,7 +23,7 @@
  * Changing a 'shared', 'per-visitor' or 'status' entry, or a handler it names, needs a Security review (t/574#5).
  */
 
-import { log } from '../logger.js';
+import { log, getRequestContext } from '../logger.js';
 
 export type AnonGetClass = 'shared' | 'metadata' | 'per-visitor' | 'status' | 'deny';
 
@@ -204,16 +204,67 @@ export function anonGetAllowlistEnforced(env: NodeJS.ProcessEnv = process.env): 
 
 const wouldDeny = new Map<string, number>();
 
+// t/590 (Security p/93#243, #245): which client bundle made a would-deny GET, so the 48 h baseline can count hits from the
+// CURRENT bundle only (prompt-mode PWA updates keep stale bundles alive). INFORMATIONAL: nothing here reads into an allow or
+// deny decision. The header is attacker-controlled, so (1) it is reduced to [A-Za-z0-9._-], 40 characters, before anything
+// else sees it, and the raw value is never logged; (2) at most MAX_BUILDS_PER_PATTERN distinct values get their own counter
+// per pattern, the rest share 'other'; (3) the build the server itself serves has a RESERVED key ('current') that junk
+// cannot take, so a current-bundle hit is always counted on its own.
+export const CLIENT_BUILD_MAX_LEN = 40;
+export const MAX_BUILDS_PER_PATTERN = 20;
+export const CURRENT_BUILD_KEY = 'current';
+export const OTHER_BUILD_KEY = 'other';
+const buildsByPattern = new Map<string, Set<string>>();
+const wouldDenyByBuild = new Map<string, number>();
+
+/** The current request's already-sanitised client build, or null outside a request. A log field never fails a request. */
+function requestClientBuild(): string | null {
+  try { return getRequestContext()?.clientBuild ?? null; } catch { return null; /* telemetry: silent by design */ }
+}
+
+/** Reduce a raw X-Client-Build header value to [A-Za-z0-9._-], at most CLIENT_BUILD_MAX_LEN characters. Anything that
+ *  is not a single string, or is empty after the reduction, is null. Pure. */
+export function sanitizeClientBuild(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.replace(/[^A-Za-z0-9._-]/g, '').slice(0, CLIENT_BUILD_MAX_LEN);
+  return clean.length > 0 ? clean : null;
+}
+
+/** Whether a sanitised client build is the build this server serves: equal to BUILD_SHA, or a prefix of it of at least 7
+ *  characters (a short sha). A client that sends the real id is indistinguishable from the current bundle; that is
+ *  inherent, and the id is public (/health buildSha). */
+export function isCurrentBuild(clientBuild: string | null, serverBuild: string | undefined = process.env.BUILD_SHA): boolean {
+  if (!clientBuild || !serverBuild) return false;
+  return clientBuild === serverBuild || (clientBuild.length >= 7 && serverBuild.startsWith(clientBuild));
+}
+
+/** The counter key for one hit: 'current', a build seen before or admitted under the cap, 'other' once the cap is full,
+ *  or 'none' for no header. Records an admitted build. */
+function buildKey(pattern: string, clientBuild: string | null): string {
+  if (!clientBuild) return 'none';
+  if (isCurrentBuild(clientBuild)) return CURRENT_BUILD_KEY;
+  let seen = buildsByPattern.get(pattern);
+  if (!seen) { seen = new Set(); buildsByPattern.set(pattern, seen); }
+  if (seen.has(clientBuild)) return clientBuild;
+  if (seen.size >= MAX_BUILDS_PER_PATTERN) return OTHER_BUILD_KEY;
+  seen.add(clientBuild);
+  return clientBuild;
+}
+
 /**
  * Records a GET that the allowlist denies. Logs the route PATTERN, never the URL (ids and query strings stay out of
  * logs), at the 1st, 10th, 100th... hit per pattern. The gate can evaluate a request twice (both auth gates call
  * isAnonAllowedRoute), so counts are an upper bound; the enforcement exit criterion is zero vs non-zero.
  */
-export function recordAnonGetDenied(pattern: string, enforced: boolean): void {
+export function recordAnonGetDenied(pattern: string, enforced: boolean, clientBuild: string | null = requestClientBuild()): void {
   const n = (wouldDeny.get(pattern) ?? 0) + 1;
-  wouldDeny.set(pattern, n);
-  if (Number.isInteger(Math.log10(n))) {
-    log.security.warn({ component: 'anon-get-allowlist', pattern, count: n, enforced },
+  wouldDeny.set(pattern, n); // the by-pattern total is unchanged (anonGetDeniedCounts)
+  // t/590: the SAMPLE is per pattern + build, so an old-bundle hit cannot use up the 1st-hit line of a current-bundle one.
+  const key = buildKey(pattern, sanitizeClientBuild(clientBuild));
+  const nb = (wouldDenyByBuild.get(`${pattern}|${key}`) ?? 0) + 1;
+  wouldDenyByBuild.set(`${pattern}|${key}`, nb);
+  if (Number.isInteger(Math.log10(nb))) {
+    log.security.warn({ component: 'anon-get-allowlist', pattern, count: n, enforced, clientBuild: key === 'none' ? null : key, buildCount: nb },
       enforced ? 'Anonymous GET denied by the allowlist (t/574)' : 'Anonymous GET WOULD be denied by the allowlist (report-only, t/574)');
   }
 }
@@ -226,4 +277,6 @@ export function anonGetDeniedCounts(): Record<string, number> {
 /** Test seam. */
 export function resetAnonGetDeniedCounts(): void {
   wouldDeny.clear();
+  wouldDenyByBuild.clear();
+  buildsByPattern.clear();
 }
