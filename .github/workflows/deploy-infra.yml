@@ -86,7 +86,7 @@ jobs:
           # The go is recorded, not enforced: the production environment has no required reviewers. With
           # apply=false this step does nothing. With apply=true the run stops here, before any Azure login,
           # unless go_ref starts with a ticket-comment reference (t/N#M) and names the full SHA being run.
-          # The input reaches the shell only through the environment, never through ${{ }} in the script.
+          # The input reaches the shell only through the environment, never through a GitHub expression written into the script text.
           if [ "$APPLY" != "true" ]; then
             echo "apply=$APPLY: go_ref is not needed."
             exit 0
