@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RuntimeConfig, ConfigState } from '../../hooks/useRuntimeConfigStore';
-import { getDefaults } from '../../../server/runtimeConfig';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { SECTIONS } from './RuntimeConfigPanel';
 
 vi.mock('@lib/flight-recorder/index', () => ({
@@ -214,12 +215,37 @@ describe('RuntimeConfigPanel field coverage (t/1001)', () => {
   // Sections the panel renders in a bespoke way or not at all; every other server section must be fully listed.
   const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate']);
 
+  // The server's RuntimeConfig interface, read as TEXT (not imported: the dependency boundary keeps the renderer
+  // from importing src/server, t/3981). Each top-level `section: {` block lists its keys at four-space indent.
+  function serverSectionKeys(): Record<string, string[]> {
+    const src = readFileSync(resolve(__dirname, '../../../server/runtimeConfig.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const start = src.indexOf('export interface RuntimeConfig {');
+    const body = src.slice(start, src.indexOf('\n}\n', start));
+    const out: Record<string, string[]> = {};
+    let section: string | null = null;
+    for (const line of body.split('\n')) {
+      const open = /^ {2}(\w+): \{$/.exec(line);
+      if (open) { section = open[1]; out[section] = []; continue; }
+      if (/^ {2}\};?$/.test(line)) { section = null; continue; }
+      const key = /^ {4}(\w+)\??: /.exec(line);
+      if (section && key) out[section].push(key[1]);
+    }
+    return out;
+  }
+
+  it('reads the server interface (guards the parser itself)', () => {
+    const keys = serverSectionKeys();
+    expect(keys.sessions).toContain('anonymousTtlMs');
+    expect(keys.sessions).toContain('anonDebateSaveMaxBytes');
+    expect(keys.quotas).toContain('defaultMaxChats');
+  });
+
   it('lists every key the server reads in each section the panel shows, so an admin can set it', () => {
-    const defaults = getDefaults() as unknown as Record<string, Record<string, unknown>>;
+    const server = serverSectionKeys();
     const missing: string[] = [];
     for (const section of SECTIONS) {
       const listed = new Set(section.fields.map(f => f.key));
-      for (const key of Object.keys(defaults[section.key] ?? {})) {
+      for (const key of server[section.key] ?? []) {
         if (!listed.has(key)) missing.push(`${section.key}.${key}`);
       }
     }
@@ -228,7 +254,7 @@ describe('RuntimeConfigPanel field coverage (t/1001)', () => {
 
   it('every server section is either shown by the panel or deliberately excluded', () => {
     const shown = new Set(SECTIONS.map(s => s.key));
-    const unaccounted = Object.keys(getDefaults()).filter(k => !shown.has(k) && !NOT_FIELD_LISTED.has(k));
+    const unaccounted = Object.keys(serverSectionKeys()).filter(k => !shown.has(k) && !NOT_FIELD_LISTED.has(k));
     expect(unaccounted).toEqual([]);
   });
 
