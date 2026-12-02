@@ -163,6 +163,12 @@
   flex-shrink: 0;
 }
 
+/* t/1005: at phone width every row stacks the same way (label on its own line, input and unit beneath), so the
+   input column does not shift between rows with short and long labels. One rule, no per-row measurement. */
+@media (max-width: 480px) {
+  .rc-field-label { flex-basis: 100%; }
+}
+
 .rc-field-input-group {
   display: flex;
   align-items: center;
