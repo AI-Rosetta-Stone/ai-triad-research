@@ -17,6 +17,9 @@
 #                     vitest related there.
 #   *.ps1/.psm1/.psd1 anywhere: parse-only syntax check (Test-PowerShellSyntax.ps1, t/289).
 #   *.py anywhere:    python -m py_compile (t/289).
+#   .github/workflows/*.yml|*.yaml: a REAL YAML parse of the pushed blobs (check-workflow-yaml.py, t/1003). Only the
+#                     changed workflow files, one python process: fast. Unlike the checks above, a missing python,
+#                     a missing PyYAML or a missing script BLOCKS (never skips): a parser that is not there is a failure.
 # vitest related gets ABSOLUTE paths: taxonomy-editor's vitest root is src/renderer, and
 # relative paths silently match no tests.
 #
@@ -87,12 +90,17 @@ check_node_modules_link() {
 
 # plan_for <file list on stdin> -> prints one check per line: "<pkg>|<kind>|<arg>"
 plan_for() {
-  te_lint=""; te_ts=0; lib_lint=""; lib_ts=0; related=""; ps=""; py=""; pslint=""
+  te_lint=""; te_ts=0; lib_lint=""; lib_ts=0; related=""; ps=""; py=""; pslint=""; yamlwf=""
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     case "$f" in
       *.ps1|*.psm1|*.psd1) ps="$ps$TAB$f" ;;
       *.py) py="$py$TAB$f" ;;
+    esac
+    # t/1003: a workflow file directly under .github/workflows/ (GitHub reads no subfolder).
+    case "$f" in
+      .github/workflows/*/*) ;;
+      .github/workflows/*.yml|.github/workflows/*.yaml) yamlwf="$yamlwf$TAB$f" ;;
     esac
     is_pslint_input "$f" && pslint="$pslint$TAB$f"
     case "$f" in
@@ -114,6 +122,7 @@ plan_for() {
   [ -n "$ps" ] && echo "powershell|parse|$ps"
   [ -n "$pslint" ] && echo "powershell|ps-lint|$pslint"
   [ -n "$py" ] && echo "python|py_compile|$py"
+  [ -n "$yamlwf" ] && echo "yaml|workflow-parse|$yamlwf"
   return 0
 }
 
@@ -151,7 +160,7 @@ PWSH=${AITRIAD_PREPUSH_PWSH:-pwsh}
 # TypeScript preconditions (t/289): if TypeScript checks are due and cannot run, BLOCK. Every
 # missing package is reported at once, before any check runs, so one fix-up covers them all.
 TS_PKGS=$(echo "$PLAN" | while IFS= read -r s; do
-  case "$s" in powershell\|*|python\|*|'') ;; *) echo "${s%%|*}" ;; esac
+  case "$s" in powershell\|*|python\|*|yaml\|*|'') ;; *) echo "${s%%|*}" ;; esac
 done | sort -u)
 if [ -n "$TS_PKGS" ]; then
   if ! command -v pnpm >/dev/null 2>&1; then
@@ -423,6 +432,24 @@ $LINT_DIRTY" >&2
       # module (py_compile.py, importlib/...) would run instead of it and could fake a pass.
       tmp=$(mktemp -d) && extract_pushed "$tmp" "$@" &&
         ( cd "$tmp" && run_clean "$pybin" -I -m py_compile "$@" ) ;;
+    workflow-parse)
+      # t/1003: the pushed workflow blobs must load as YAML and carry an `on:` trigger. A missing python, a missing
+      # script or a missing PyYAML is a FAILURE here (the script exits 2 without PyYAML), never a skip.
+      label="workflow YAML parse ($# file(s))"; exact=1
+      CHECKYAML="$ROOT/.github/ci/check-workflow-yaml.py"
+      if ! pybin=$(find_python); then
+        echo "pre-push: BLOCKED python not found, so the workflow YAML parse (t/1003) cannot run; a workflow that does not parse is refused by GitHub. Install Python 3 with PyYAML, or ${BLOCK_HINT}" >&2
+        ( exit 1 )
+      elif [ ! -f "$CHECKYAML" ]; then
+        echo "pre-push: BLOCKED $CHECKYAML is missing, so the workflow YAML parse (t/1003) cannot run. ${BLOCK_HINT}" >&2
+        ( exit 1 )
+      else
+        # The pushed blobs go to a scratch dir; the script runs isolated (-I) so a pushed yaml.py cannot fake a pass.
+        # One `git archive | tar` (two processes) instead of extract_pushed's one `git cat-file` per file: a push that
+        # touches many workflows stayed under a second on Linux but took ~0.4s per file under Git for Windows.
+        tmp=$(mktemp -d) && git archive "$HEAD" -- "$@" | ( cd "$tmp" && tar -xf - ) &&
+          ( cd "$tmp" && run_clean "$pybin" -I "$CHECKYAML" --root "$tmp" "$@" >&2 )
+      fi ;;
   esac
   rc=$?
   [ -n "$exact" ] && [ -n "$tmp" ] && rm -rf "$tmp" && tmp=""

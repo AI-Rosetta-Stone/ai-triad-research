@@ -2276,6 +2276,24 @@ jobs:
         with:
           node-version: '26'
 
+      # t/1003: check-workflow-yaml.test.mjs (in the full operations/devops suite below) runs the real YAML check, which
+      # needs PyYAML; same pinned version as the workflow-lint job. A failed install fails the job (never a skip).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML (pinned) for the workflow YAML check's tests (t/1003)
+        run: |
+          for i in 1 2 3; do
+            python -m pip install --disable-pip-version-check --only-binary=:all: 'PyYAML==6.0.3' && break
+            if [ "$i" -lt 3 ]; then
+              echo "::warning::pip install PyYAML attempt $i failed; retrying in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pip install PyYAML failed after $i attempts, so the workflow YAML check's tests cannot run (t/1003)"
+              exit 1
+            fi
+          done
+
       # t/315: Dependabot docker auto-merge arms only on digest-only diffs (Docker's predicate +
       # the fail-closed gate around it + dependabot-auto-merge.yml's wiring).
       - name: Dependabot docker digest-only gate suites
@@ -3372,6 +3390,28 @@ jobs:
     timeout-minutes: 20  # longest green run 7.7m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      # t/1003: workflow-lint.py below is text-based and parses no YAML, so #5801 merged an unloadable deploy-infra.yml
+      # (a plain `run: echo "apply=false: ..."` scalar; GitHub refused the file: dispatch 422, 0 jobs). This step is a REAL
+      # YAML parse of every .github/workflows/*.yml|*.yaml, first in the job so a parse failure is the first red line. The
+      # job is in ci-gate's needs, so the check is REQUIRED through ci-gate. A missing PyYAML FAILS (the script exits 2;
+      # a failed pip install fails the install step): it never skips and never passes.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML (pinned) for the workflow YAML parse (t/1003)
+        run: |
+          for i in 1 2 3; do
+            python -m pip install --disable-pip-version-check --only-binary=:all: 'PyYAML==6.0.3' && break
+            if [ "$i" -lt 3 ]; then
+              echo "::warning::pip install PyYAML attempt $i failed; retrying in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pip install PyYAML failed after $i attempts, so the workflow YAML parse (t/1003) cannot run"
+              exit 1
+            fi
+          done
+      - name: Parse every workflow file as YAML (t/1003)
+        run: python -I .github/ci/check-workflow-yaml.py
       - name: Lint workflow YAML files
         run: python3 .github/ci/workflow-lint.py
       # t/4567 TL e/392#11: workflow-lint.py's own self-test (the R4 narrow-exemption
