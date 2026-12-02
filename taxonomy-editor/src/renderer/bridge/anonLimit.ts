@@ -51,7 +51,13 @@ export function anonRefusalOf(err: unknown): AnonRefusal | null {
   const e = err as { anonRefusal?: AnonRefusal; httpStatus?: number; problem?: unknown; message?: unknown };
   if (e.anonRefusal) return e.anonRefusal;
   if (typeof e.httpStatus !== 'number') return null;
-  return anonRefusalFromBody(e.httpStatus, bodyFromProblem(`${String(e.problem ?? '')} ${String(e.message ?? '')}`));
+  // Each text on its own: an ActionableError's `message` repeats the `problem` (and its JSON body), so joining the
+  // two made the slice from the first '{' to the last '}' span two objects and fail to parse (t/1013, staging 03:08Z).
+  for (const text of [e.problem, e.message]) {
+    const refusal = anonRefusalFromBody(e.httpStatus, bodyFromProblem(String(text ?? '')));
+    if (refusal) return refusal;
+  }
+  return null;
 }
 
 /** True for a refusal whose remedy is signing in. anon_debate_unsaved is not: the debate wasn't saved, and
@@ -79,6 +85,10 @@ export function anonRefusalLine(r: AnonRefusal): string {
 
 /** A 503 with retryable true is a failure to retry, never a sign-in prompt (TL t/724#7, Security t/724#5). */
 export const RETRYABLE_FAILURE_LINE = 'Something went wrong on our side. Try again in a moment.';
+
+/** t/1013 (Design's wording): an anonymous visitor's save was refused for a reason with no more specific line. No HTTP
+ *  status and no turn count here (both stay in the flight recorder); the debate bar adds Retry, Export and the sign-in links. */
+export const ANON_SAVE_FAILED_LINE = "This debate couldn't be saved. The latest turns may be lost when you close this tab. Export it now, or sign in to keep your debates.";
 
 export function isRetryableFailure(status: number | undefined, body: unknown): boolean {
   return status === 503 && !!body && typeof body === 'object' && (body as { retryable?: unknown }).retryable === true;

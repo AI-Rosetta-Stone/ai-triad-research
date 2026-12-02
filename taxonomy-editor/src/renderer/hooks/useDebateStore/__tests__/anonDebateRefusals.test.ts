@@ -83,6 +83,49 @@ describe("a refused save shows Design's line (t/725)", () => {
   });
 });
 
+describe("a save refused for a reason with no specific line (t/1013, Design's wording)", () => {
+  const LINE = "This debate couldn't be saved. The latest turns may be lost when you close this tab. Export it now, or sign in to keep your debates.";
+  async function saveRefusedAs(anonymous: boolean, httpStatus: number, body: Record<string, unknown>) {
+    useDebateStore.setState({
+      activeDebate: makeSession({ phase: 'debate', transcript: [{ id: 't1', type: 'statement', speaker: 'prometheus', content: 'x', timestamp: '2026-01-01T00:00:00Z', taxonomy_refs: [] }] }) as never,
+      debateError: null,
+      _saveInFlight: false,
+    } as never);
+    mockApi.checkAnonymousSession.mockResolvedValue(anonymous);
+    mockApi.saveDebateSession.mockRejectedValue(refusal(httpStatus, body));
+    await useDebateStore.getState().saveDebate('test');
+    return useDebateStore.getState().debateError;
+  }
+
+  it('an anonymous visitor gets the neutral line: no API key, no HTTP status, no turn count', async () => {
+    const err = await saveRefusedAs(true, 403, { reason: 'anon_limit', code: 'anon_debate_future_code' });
+    expect(err).toBe(LINE);
+    expect(err).not.toMatch(/API key|HTTP|\d+ turns?/);
+  });
+
+  it('an unclassified anonymous 403 (route blocked) gets the same line', async () => {
+    expect(await saveRefusedAs(true, 403, { reason: 'anon_route_blocked' })).toBe(LINE);
+  });
+
+  it('a signed-in visitor keeps the existing line, unchanged', async () => {
+    const err = await saveRefusedAs(false, 403, { reason: 'anon_route_blocked' });
+    expect(err).toMatch(/server rejected this save \(HTTP 403\)/);
+    expect(err).toMatch(/Check your API key and account status in Settings/);
+  });
+
+  it('a known anonymous refusal still gets its own line, not the neutral one', async () => {
+    expect(await saveRefusedAs(true, 403, { reason: 'anon_limit', code: 'anon_debate_turns' })).toMatch(/length limit/);
+  });
+
+  it('a failed anonymous check keeps the signed-in line (never the anonymous one by mistake)', async () => {
+    useDebateStore.setState({ activeDebate: makeSession({ phase: 'debate', transcript: [] }) as never, debateError: null, _saveInFlight: false } as never);
+    mockApi.checkAnonymousSession.mockRejectedValue(new Error('auth check down'));
+    mockApi.saveDebateSession.mockRejectedValue(refusal(403, { reason: 'anon_route_blocked' }));
+    await useDebateStore.getState().saveDebate('test');
+    expect(useDebateStore.getState().debateError).toMatch(/Check your API key/);
+  });
+});
+
 describe("an AI call the server refused maps to Design's line (t/725)", () => {
   it.each([
     [403, { reason: 'anon_limit', code: 'anon_debate_kind' }, 'Sign in to run Deep dive and Socratic debates.'],
