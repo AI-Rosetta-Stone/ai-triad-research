@@ -115,7 +115,10 @@ describe('AnonymousSessionStore fault injection (t/1084)', () => {
   it(`${STORAGE_FAULT_PROFILES.corruptJson.name}: returns null, does not throw, logs to flight recorder`, async () => {
     await store.saveChat('s1', { id: 'c1', title: 'Valid' });
 
-    vi.spyOn(fsp, 'readFile').mockResolvedValueOnce('{broken json!!!' as never);
+    // Corrupt only the chat file: the store also reads the .last-access marker (t/1025), which must stay real.
+    const realReadFile = fsp.readFile.bind(fsp) as (...a: unknown[]) => unknown;
+    vi.spyOn(fsp, 'readFile').mockImplementation(((p: unknown, ...rest: unknown[]) =>
+      String(p).endsWith('c1.json') ? Promise.resolve('{broken json!!!') : realReadFile(p, ...rest)) as never);
 
     const result = await store.loadChat('s1', 'c1');
     expect(result).toBeNull();

@@ -102,8 +102,76 @@ export class AnonymousSessionStore {
     this.maxSessionSizeBytes = opts.maxSessionSizeBytes ?? getConfig().sessions.anonymousMaxSizeBytes;
 
     const interval = opts.cleanupIntervalMs ?? DEFAULT_CLEANUP_INTERVAL_MS;
-    this.cleanupTimer = setInterval(() => { this.cleanup().catch(() => { /* sweep is best-effort */ }); }, interval);
+    this.cleanupTimer = setInterval(() => { this.runSweep('timer'); }, interval);
     if (this.cleanupTimer.unref) this.cleanupTimer.unref();
+    // t/1025: one sweep at construction. Staging and prod scale to zero, so the timer's first tick
+    // (5 min after start) may never come and expired sessions would sit on the share for hours.
+    // Fire-and-forget: a failure is a WARN and never blocks startup.
+    this.runSweep('boot');
+  }
+
+  private runSweep(trigger: 'boot' | 'timer'): void {
+    this.cleanup().catch((err) => {
+      log.server.warn({ err: String(err), trigger }, 'Anonymous session sweep failed; expired sessions stay until the next sweep (t/1025)');
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        component: 'anonymous-session-store',
+        level: 'warn',
+        message: `Anonymous session sweep failed (${trigger})`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+    });
+  }
+
+  /** t/1025: read-time expiry. A session whose last access is older than the TTL is gone for every
+   *  caller, whether or not a sweep has run: its directory is removed here (best-effort) and the
+   *  caller sees an empty or missing session. A session that does not exist is not "expired". */
+  private async refuseIfExpired(sessionId: string): Promise<boolean> {
+    const dir = this.sessionDir(sessionId);
+    const marker = path.join(dir, '.last-access');
+    // Read-time expiry acts only on a complete, valid marker. touch() writes it non-atomically, so a
+    // torn (empty or truncated) marker must never make a live session look expired; only the sweep
+    // falls back to the directory mtime, for legacy sessions without a marker.
+    const stamp = await this.readValidStamp(marker);
+    if (stamp === null || Date.now() - stamp <= this.sessionTtlMs) return false;
+    // Re-read once right before the delete: a concurrent touch() may have just renewed the session.
+    const again = await this.readValidStamp(marker);
+    if (again === null || Date.now() - again <= this.sessionTtlMs) return false;
+    try {
+      await fsp.rm(dir, { recursive: true, force: true });
+      log.server.info({ removed: 1, trigger: 'read' }, 'Anonymous session removed at read time (expired, t/1025)');
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        component: 'anonymous-session-store',
+        level: 'warn',
+        message: 'Failed to remove expired session at read time',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+    }
+    return true;
+  }
+
+  /** The marker's timestamp if it is a full epoch-ms value (13+ digits) not in the future; else null
+   *  (missing, empty, truncated, unreadable, or nonsense all mean "do not treat as expired"). */
+  private async readValidStamp(marker: string): Promise<number | null> {
+    let content: string;
+    try { content = await fsp.readFile(marker, 'utf-8'); } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'anonymous-session-store',
+          level: 'warn',
+          message: 'Failed to read last-access marker for the read-time expiry check; treating the session as live',
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+      }
+      return null;
+    }
+    const text = content.trim();
+    if (!/^\d{13,}$/.test(text)) return null;
+    const ts = Number(text);
+    return ts > Date.now() + 60_000 ? null : ts;
   }
 
   // ── Path helpers ──
@@ -194,6 +262,8 @@ export class AnonymousSessionStore {
     const dir = this.kindDir(sessionId, kind);
     const file = this.itemPath(sessionId, kind, id);
 
+    // t/1025: a write to an expired session starts it afresh; it must not revive the old content.
+    await this.refuseIfExpired(sessionId);
     const isNewSession = !fs.existsSync(this.sessionDir(sessionId));
     if (isNewSession) await this.evictIfFull();
 
@@ -263,6 +333,7 @@ export class AnonymousSessionStore {
   }
 
   private async listKind(sessionId: string, kind: Kind): Promise<Record<string, unknown>[]> {
+    if (await this.refuseIfExpired(sessionId)) return [];
     const dir = this.kindDir(sessionId, kind);
     let files: string[];
     try { files = await fsp.readdir(dir); } catch (err) {
@@ -300,6 +371,7 @@ export class AnonymousSessionStore {
   }
 
   async loadChat(sessionId: string, chatId: string): Promise<unknown | null> {
+    if (await this.refuseIfExpired(sessionId)) return null;
     const data = await this.readJson(this.itemPath(sessionId, 'chats', chatId));
     if (data !== null) await this.touch(sessionId);
     return data;
@@ -352,6 +424,7 @@ export class AnonymousSessionStore {
   }
 
   async loadDebate(sessionId: string, debateId: string): Promise<unknown | null> {
+    if (await this.refuseIfExpired(sessionId)) return null;
     const data = await this.readJson(this.itemPath(sessionId, 'debates', debateId));
     if (data !== null) await this.touch(sessionId);
     return data;
@@ -372,6 +445,7 @@ export class AnonymousSessionStore {
   // ── Debate comments ──
 
   async loadDebateComments(sessionId: string, debateId: string): Promise<unknown | null> {
+    if (await this.refuseIfExpired(sessionId)) return null;
     const data = await this.readJson(this.itemPath(sessionId, 'comments', debateId));
     if (data !== null) await this.touch(sessionId);
     return data;

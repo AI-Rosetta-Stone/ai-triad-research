@@ -5,6 +5,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
+import fsp from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
@@ -265,5 +266,174 @@ describe('AnonymousSessionStore (file-backed, t/683)', () => {
   it('rejects session ids containing path traversal', async () => {
     await expect(store.saveChat('../evil', { id: 'c1' })).rejects.toThrow(/invalid anonymous/i);
     await expect(store.loadChat('s1', '../../etc/passwd')).rejects.toThrow(/invalid anonymous/i);
+  });
+});
+
+// t/1025: boot sweep and read-time expiry.
+describe('AnonymousSessionStore boot sweep and read-time expiry (t/1025)', () => {
+  let baseDir: string;
+  const stores: AnonymousSessionStore[] = [];
+
+  function make(opts: ConstructorParameters<typeof AnonymousSessionStore>[0] = {}): AnonymousSessionStore {
+    const s = new AnonymousSessionStore({
+      baseDir, sessionTtlMs: 1000, maxSessionSizeBytes: 4096, cleanupIntervalMs: 3_600_000, ...opts,
+    });
+    stores.push(s);
+    return s;
+  }
+
+  function seed(sessionId: string, msAgo: number) {
+    const dir = path.join(baseDir, sessionId, 'chats');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'c1.json'), JSON.stringify({ id: 'c1', title: 'old' }));
+    fs.mkdirSync(path.join(baseDir, sessionId, 'debates'), { recursive: true });
+    fs.writeFileSync(path.join(baseDir, sessionId, 'debates', 'd1.json'), JSON.stringify({ id: 'd1' }));
+    fs.mkdirSync(path.join(baseDir, sessionId, 'comments'), { recursive: true });
+    fs.writeFileSync(path.join(baseDir, sessionId, 'comments', 'd1.json'), JSON.stringify({ n: 1 }));
+    fs.writeFileSync(path.join(baseDir, sessionId, '.last-access'), String(Date.now() - msAgo));
+  }
+
+  beforeEach(() => { baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-boot-')); });
+  afterEach(() => {
+    for (const s of stores.splice(0)) s.stop();
+    fs.rmSync(baseDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it('a sweep at construction evicts a session older than the TTL and keeps a fresh one', async () => {
+    seed('old', 5000);
+    seed('fresh', 10);
+    make();
+    await vi.waitFor(() => expect(fs.existsSync(path.join(baseDir, 'old'))).toBe(false));
+    expect(fs.existsSync(path.join(baseDir, 'fresh'))).toBe(true);
+  });
+
+  it('a failing boot sweep does not block construction and logs a WARN', async () => {
+    const { log } = await import('../logger.js');
+    const warn = vi.mocked(log.server.warn);
+    warn.mockClear();
+    vi.spyOn(AnonymousSessionStore.prototype, 'cleanup').mockRejectedValueOnce(new Error('share unavailable'));
+    expect(() => make()).not.toThrow();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(String(warn.mock.calls[0][1])).toMatch(/sweep failed/);
+    expect(JSON.stringify(warn.mock.calls[0][0])).toContain('boot');
+  });
+
+  it('the timer keeps sweeping after the boot sweep', async () => {
+    vi.useFakeTimers();
+    try {
+      const spy = vi.spyOn(AnonymousSessionStore.prototype, 'cleanup').mockResolvedValue(undefined);
+      make({ cleanupIntervalMs: 1000 });
+      expect(spy).toHaveBeenCalledTimes(1); // boot
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('refuses every read of an expired session before any sweep runs', async () => {
+    vi.spyOn(AnonymousSessionStore.prototype, 'cleanup').mockResolvedValue(undefined); // no sweep
+    seed('s1', 5000);
+    const store = make();
+    expect(await store.loadChat('s1', 'c1')).toBeNull();
+    seed('s1', 5000);
+    expect(await store.loadDebate('s1', 'd1')).toBeNull();
+    seed('s1', 5000);
+    expect(await store.loadDebateComments('s1', 'd1')).toBeNull();
+    seed('s1', 5000);
+    expect(await store.listChats('s1')).toEqual([]);
+    seed('s1', 5000);
+    expect(await store.listDebates('s1')).toEqual([]);
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(false); // removed at read time
+  });
+
+  it('still serves a session within the TTL and an unknown session is not an error', async () => {
+    vi.spyOn(AnonymousSessionStore.prototype, 'cleanup').mockResolvedValue(undefined);
+    seed('live', 10);
+    const store = make();
+    expect(await store.loadChat('live', 'c1')).toEqual({ id: 'c1', title: 'old' });
+    expect(await store.loadChat('nobody', 'c1')).toBeNull();
+  });
+
+  it('a write to an expired session starts it afresh and does not revive the old content', async () => {
+    vi.spyOn(AnonymousSessionStore.prototype, 'cleanup').mockResolvedValue(undefined);
+    seed('s1', 5000);
+    const store = make();
+    await store.saveChat('s1', { id: 'c2', title: 'new' });
+    expect(await store.loadChat('s1', 'c1')).toBeNull();
+    expect(await store.loadChat('s1', 'c2')).toEqual({ id: 'c2', title: 'new' });
+    expect(await store.loadDebate('s1', 'd1')).toBeNull();
+  });
+});
+
+// t/1025 (SO condition): a torn .last-access marker must never expire a live session at read time.
+describe('AnonymousSessionStore read-time expiry vs a torn marker (t/1025)', () => {
+  let baseDir: string;
+  let store: AnonymousSessionStore;
+
+  function seed(markerText: string | null) {
+    fs.mkdirSync(path.join(baseDir, 's1', 'chats'), { recursive: true });
+    fs.writeFileSync(path.join(baseDir, 's1', 'chats', 'c1.json'), JSON.stringify({ id: 'c1' }));
+    const marker = path.join(baseDir, 's1', '.last-access');
+    if (markerText === null) fs.rmSync(marker, { force: true });
+    else fs.writeFileSync(marker, markerText);
+  }
+
+  beforeEach(() => {
+    baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-torn-'));
+    vi.spyOn(AnonymousSessionStore.prototype, 'cleanup').mockResolvedValue(undefined);
+    store = new AnonymousSessionStore({ baseDir, sessionTtlMs: 1000, maxSessionSizeBytes: 4096, cleanupIntervalMs: 3_600_000 });
+  });
+  afterEach(() => {
+    store.stop();
+    fs.rmSync(baseDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['empty', ''],
+    ['truncated', '17961'],
+    ['not a number', 'abc'],
+    ['in the future', String(Date.now() + 3_600_000)],
+    ['no marker at all', null],
+  ])('a %s marker does not delete the session', async (_name, text) => {
+    seed(text);
+    expect(await store.loadChat('s1', 'c1')).toEqual({ id: 'c1' });
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(true);
+  });
+
+  it('an unreadable marker does not delete the session', async () => {
+    seed(String(Date.now() - 5000));
+    const real = fsp.readFile.bind(fsp) as (...a: unknown[]) => unknown;
+    vi.spyOn(fsp, 'readFile').mockImplementation(((p: unknown, ...rest: unknown[]) =>
+      String(p).endsWith('.last-access')
+        ? Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' }))
+        : real(p, ...rest)) as never);
+    expect(await store.loadChat('s1', 'c1')).toEqual({ id: 'c1' });
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(true);
+  });
+
+  it('a genuinely old marker deletes the session and logs one INFO with a count', async () => {
+    const { log } = await import('../logger.js');
+    const info = vi.mocked(log.server.info);
+    info.mockClear();
+    seed(String(Date.now() - 5000));
+    expect(await store.loadChat('s1', 'c1')).toBeNull();
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(false);
+    const call = info.mock.calls.find(c => String(c[1]).includes('removed at read time'));
+    expect(call).toBeDefined();
+    expect(call![0]).toMatchObject({ removed: 1, trigger: 'read' });
+  });
+
+  it('a session renewed between the first read and the delete is kept (re-read once)', async () => {
+    seed(String(Date.now() - 5000));
+    const marker = path.join(baseDir, 's1', '.last-access');
+    const real = fsp.readFile.bind(fsp) as (...a: unknown[]) => unknown;
+    let markerReads = 0;
+    vi.spyOn(fsp, 'readFile').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+      if (String(p) === marker && ++markerReads === 2) return Promise.resolve(String(Date.now()));
+      return real(p, ...rest);
+    }) as never);
+    expect(await store.loadChat('s1', 'c1')).toEqual({ id: 'c1' });
+    expect(fs.existsSync(path.join(baseDir, 's1'))).toBe(true);
   });
 });
