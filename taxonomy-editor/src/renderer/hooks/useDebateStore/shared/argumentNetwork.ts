@@ -45,6 +45,7 @@ import { getConfiguredModel } from './modelConfig';
 import { buildFactCheckPrompt } from './prompts';
 import { phaseGuardedSet } from './generation';
 import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRetry'; // t/916: short-429 retry
+import { skipForAnonymous } from '../../../utils/anonRouteGate';
 
 /** Maximum number of turn embeddings to retain (enough for recycling detection). */
 const TURN_EMBEDDING_WINDOW = 30;
@@ -825,11 +826,20 @@ function handleSteelmanDivergence(
   }
 }
 
-async function runSteelmanValidation(newNodes: NewAnNode[], get: () => any, set: (partial: any) => void, speaker: SpeakerId, debate: DebateSession): Promise<void> {
+export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => any, set: (partial: any) => void, speaker: SpeakerId, debate: DebateSession): Promise<void> {
     // Steelman validation (non-blocking). t/3514: the target is normalized first — label values
     // ("Safetyist") used to miss the id-keyed commitments lookup and skip every steelman silently.
     // Every steelman now gets a persisted verdict (faithful / diverges / unchecked + reason).
     const steelmanNodes = newNodes.filter(n => n.steelman_of);
+    if (steelmanNodes.length > 0 && await skipForAnonymous('/api/nli/classify', 'argument-network')) {
+      // t/723: the server blocks the whole /api/nli/ prefix for anonymous callers, so a request is a wasted 403 and
+      // console noise (about 15 per Quick Take). Record an honest verdict instead.
+      for (const sNode of steelmanNodes) {
+        sNode.steelman_check ??= { verdict: 'unchecked', reason: 'The steelman check needs a signed-in session' };
+      }
+      phaseGuardedSet(get, set, {});
+      return;
+    }
     if (steelmanNodes.length > 0) {
       try {
         for (const sNode of steelmanNodes) {
