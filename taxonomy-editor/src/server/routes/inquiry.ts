@@ -93,11 +93,12 @@ function rejectUnsafeJobId(res: ServerResponse, jobId: string): boolean {
   return false;
 }
 
-/** Get a job record, trying multiple tiers (in-memory, persisted result, durable job record). */
+/** Get a job record, trying multiple tiers (in-memory, persisted result, durable job record).
+ *  Returns a response object with InquiryPollProjection fields plus optional 'result' on terminal jobs. */
 async function getInquiryJobWithFallback(
   jobId: string,
   userId: string,
-): Promise<InquiryPollProjection | null> {
+): Promise<Record<string, unknown> | null> {
   // Tier 1: in-memory job (this process).
   const job = getInquiryJob(jobId, userId);
   if (job) {
