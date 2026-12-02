@@ -147,4 +147,22 @@ Describe 'Export-SourcesIndex (t/4334#18)' -Tag 'sources-index' {
         { Export-SourcesIndex -SourcesDir (Join-Path $script:Root 'nope') -OutputPath $script:Out } |
             Should -Throw -ExpectedMessage '*Sources directory not found*'
     }
+
+    It 'takes the title from the snapshot header when metadata.json gives none; a metadata title wins (t/519)' {
+        $hdr = "<!--`n  AI Triad Research Project - Document Snapshot`n  Title      : The assistant axis: a --&gt; test`n  Source     : `n  Type       : pdf`n-->`n`n# Heading`n`n$script:Long`n"
+        New-Doc $script:Src 'delta-2026' $null $hdr
+        New-Doc $script:Src 'epsilon-2026' ([ordered]@{ id = 'epsilon-2026'; url = 'https://example.org/e' }) $hdr
+        New-Doc $script:Src 'zeta-2026' ([ordered]@{ id = 'zeta-2026'; title = 'Meta Title' }) $hdr
+        New-Doc $script:Src 'eta-2026' $null "# No header`n`n$script:Long`n"
+        New-Doc $script:Src 'theta-2026' $null "# Heading`n`nTitle      : not in a header comment`n`n$script:Long`n"
+        Export-SourcesIndex -SourcesDir $script:Src -OutputPath $script:Out 3>$null | Out-Null
+        $idx = Get-Content $script:Out -Raw | ConvertFrom-Json
+        $by = @{}; foreach ($d in $idx.docs) { $by[$d.id] = $d }
+        $by['delta-2026'].title | Should -BeExactly 'The assistant axis: a --> test'
+        $by['epsilon-2026'].title | Should -BeExactly 'The assistant axis: a --> test'
+        @($by['epsilon-2026'].PSObject.Properties.Name)[0..2] | Should -Be @('id', 'title', 'url')
+        $by['zeta-2026'].title | Should -BeExactly 'Meta Title'
+        $by['eta-2026'].PSObject.Properties['title'] | Should -BeNullOrEmpty
+        $by['theta-2026'].PSObject.Properties['title'] | Should -BeNullOrEmpty -Because 'only the leading header comment counts'
+    }
 }

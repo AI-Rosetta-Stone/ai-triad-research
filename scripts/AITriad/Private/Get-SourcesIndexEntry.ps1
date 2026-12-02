@@ -83,6 +83,27 @@ function Add-SourcesIndexProvenance {
     if ($items.Count -gt 0) { $Entry['provenance'] = $items.ToArray() }
 }
 
+function Get-SourcesIndexSnapshotTitle {
+    # t/519: the title a snapshot's own header states ("  Title      : ..." inside the leading comment that
+    # Add-SnapshotHeader writes), or $null. Used only when metadata.json gives no title (a document that was
+    # never ingested has no metadata.json). Only the first 2000 characters are read; '-->' was written as
+    # '--&gt;' by Add-SnapshotHeader and is turned back.
+    param([string]$DocDir)
+    $snap = Join-Path $DocDir 'snapshot.md'
+    if (-not (Test-Path -LiteralPath $snap)) { return $null }
+    $head = ''
+    try {
+        $reader = [System.IO.StreamReader]::new($snap, [System.Text.Encoding]::UTF8)
+        try { $buf = [char[]]::new(2000); $n = $reader.Read($buf, 0, $buf.Length); $head = [string]::new($buf, 0, $n) } finally { $reader.Dispose() }
+    } catch { Write-Warning "Export-SourcesIndex: could not read the snapshot header of '$DocDir': $($_.Exception.Message)"; return $null }
+    if ($head -notmatch '^\s*<!--') { return $null }
+    $end = $head.IndexOf('-->')
+    if ($end -ge 0) { $head = $head.Substring(0, $end) }
+    $m = [regex]::Match($head, '(?m)^[ \t]*Title[ \t]*:[ \t]*(?<t>\S.*?)[ \t]*\r?$')
+    if (-not $m.Success) { return $null }
+    return $m.Groups['t'].Value.Replace('--&gt;', '-->')
+}
+
 function Get-SourcesIndexEntry {
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -102,6 +123,16 @@ function Get-SourcesIndexEntry {
     $entry = [ordered]@{ id = $DocId }
     # Source-card fields (t/4333 PI scope), then identity fields (docs/specs/source-identity.md).
     Add-SourcesIndexStringField -Entry $entry -Meta $meta -Names 'title', 'url', 'resolved_url'
+    if (-not $entry.Contains('title')) {
+        # No title in metadata.json (or no metadata.json): the snapshot header names it (t/519). Same key order.
+        $headerTitle = Get-SourcesIndexSnapshotTitle -DocDir $DocDir
+        if ($headerTitle) {
+            $rest = [ordered]@{}
+            foreach ($k in @($entry.Keys)) { if ($k -ne 'id') { $rest[$k] = $entry[$k]; $entry.Remove($k) } }
+            $entry['title'] = $headerTitle
+            foreach ($k in $rest.Keys) { $entry[$k] = $rest[$k] }
+        }
+    }
     Add-SourcesIndexListField -Entry $entry -Meta $meta -Name 'authors'
     Add-SourcesIndexStringField -Entry $entry -Meta $meta -Names 'date_published', 'one_liner'
     Add-SourcesIndexListField -Entry $entry -Meta $meta -Name 'topic_tags'
