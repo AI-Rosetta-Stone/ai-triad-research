@@ -839,9 +839,11 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   function freeTierEmbeddingGate(req: http.IncomingMessage, res: http.ServerResponse): { blocked: boolean } {
     const { principalName, idp } = callerIdentity();
     const tier = proxyTiers.resolveTier(principalName, idp);
-    if (tier.level !== 'free') return { blocked: false };
-    const limitKey = `embed:${limiterKeyIp(req)}`;
-    const rpmCheck = rateLimiter.checkRate(limitKey, proxyTiers.LOCAL_EMBED_RPM_PER_IP, 60_000);
+    // t/1026: a non-free caller is bounded per principal (these routes are exempt from the generic write limiter).
+    const perUser = tier.level !== 'free' && !!principalName;
+    if (tier.level !== 'free' && !perUser) return { blocked: false };
+    const limitKey = perUser ? `embed:user:${principalName}` : `embed:${limiterKeyIp(req)}`;
+    const rpmCheck = rateLimiter.checkRate(limitKey, perUser ? proxyTiers.LOCAL_EMBED_RPM_PER_USER : proxyTiers.LOCAL_EMBED_RPM_PER_IP, 60_000);
     if (!rpmCheck.allowed) {
       res.writeHead(429); res.end(JSON.stringify({ error: 'Rate limit exceeded', limitType: 'embed_requests_per_minute', rate_limit_source: 'per_ip_rpm', rate_limit_type: 'local_compute', retryAfterMs: rpmCheck.retryAfterMs, limit: rpmCheck.limit, current: rpmCheck.current }));
       return { blocked: true };

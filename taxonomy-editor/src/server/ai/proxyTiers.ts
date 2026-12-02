@@ -224,6 +224,11 @@ export const FREE_TIER_RPM_PER_KEY = 12;
  */
 export const LOCAL_EMBED_RPM_PER_IP = 60;
 
+/** t/1026: per-principal RPM for the same local embedding + NLI ops when the caller is NOT free tier. These routes left the
+ *  generic write limiter (writeRateLimit.ts), so this bucket is the bound that keeps a signed-in caller from unlimited CPU use.
+ *  A debate bursts a few dozen calls a minute; 300 leaves headroom and still bounds abuse. */
+export const LOCAL_EMBED_RPM_PER_USER = 300;
+
 /**
  * Free-tier per-minute request budget scaled by the key-pool size (t/906): each
  * Gemini key carries its own FREE_TIER_RPM_PER_KEY RPM and the rotator spreads
