@@ -235,6 +235,7 @@ export function sanitizeClientBuild(raw: unknown): string | null {
  *  inherent, and the id is public (/health buildSha). */
 export function isCurrentBuild(clientBuild: string | null, serverBuild: string | undefined = process.env.BUILD_SHA): boolean {
   if (!clientBuild || !serverBuild) return false;
+  if (clientBuild === 'unknown' || serverBuild === 'unknown') return false; // a build with no baked sha sends and reports 'unknown': equal, but not the same build
   return clientBuild === serverBuild || (clientBuild.length >= 7 && serverBuild.startsWith(clientBuild));
 }
 

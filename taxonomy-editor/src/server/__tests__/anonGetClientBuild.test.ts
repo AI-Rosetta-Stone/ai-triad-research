@@ -48,6 +48,11 @@ describe('t/590: the build the server serves', () => {
     expect(isCurrentBuild(null)).toBe(false);
     delete process.env.BUILD_SHA;
     expect(isCurrentBuild('cafe123')).toBe(false); // the server has no build id to compare with
+    process.env.BUILD_SHA = 'unknown';
+    expect(isCurrentBuild('unknown')).toBe(false); // both sides without a baked sha is not 'the current build'
+    process.env.BUILD_SHA = 'cafe1234567890abcdef';
+    expect(isCurrentBuild('unknown')).toBe(false);
+    expect(isCurrentBuild('cafe1234567890abcdef'.slice(0, 12))).toBe(true); // the renderer sends the first 12 characters
   });
 });
 
