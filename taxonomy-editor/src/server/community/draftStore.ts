@@ -13,7 +13,7 @@ import { getConfig } from '../runtimeConfig.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { stripSensitiveKeys as stripSensitiveKeysCore } from '../../../../lib/sanitize/stripSensitiveKeys.js';
 import { sanitizeUserText, withSanitizeBudget } from '../security/contentSanitizer.js';
-import { CLASSIFICATION, dispositionFor, type Surface } from '../../../../lib/inquiry/fieldClassification.js';
+import { projectInquiryFields } from './inquiryProjection.js';
 
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 export const DRAFT_GLOBAL_PENDING_CAP = 50;
@@ -125,28 +125,6 @@ function parseExpiry(v: unknown): number {
  */
 function stripSensitiveKeys(obj: unknown): unknown {
   return stripSensitiveKeysCore(obj, sanitizeUserText);
-}
-
-/**
- * Project an InquiryResult-shaped value onto a surface using the field classification matrix
- */
-function projectInquiryFields(value: unknown, surface: Surface, path: string): unknown {
-  if (path in CLASSIFICATION) {
-    return dispositionFor(path, surface).include ? value : undefined;
-  }
-  if (Array.isArray(value)) {
-    return value.map((el) => projectInquiryFields(el, surface, path));
-  }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      const childPath = path ? `${path}.${k}` : k;
-      const projected = projectInquiryFields(v, surface, childPath);
-      if (projected !== undefined) out[k] = projected;
-    }
-    return out;
-  }
-  return undefined;
 }
 
 /**

@@ -7,7 +7,7 @@
  * only with `--apply`, and only after `--go <record hash>` matches the frozen record.
  *
  *   cd taxonomy-editor
- *   npx tsx src/server/community/communityCleanupCli.ts plan   --account-url URL --out record.json
+ *   npx tsx src/server/community/communityCleanupCli.ts plan   --account-url URL --out record.json [--mode t693-owner --vault-url KV_URL]
  *   npx tsx src/server/community/communityCleanupCli.ts apply  --account-url URL --record record.json --go <hash> [--apply]
  *   npx tsx src/server/community/communityCleanupCli.ts verify --account-url URL --record record.json
  *   npx tsx src/server/community/communityCleanupCli.ts prune  --account-url URL --record record.json --go <hash> [--apply]
@@ -20,6 +20,7 @@ import fs from 'fs';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { DefaultAzureCredential } from '@azure/identity';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { loadAnonSessionSecret } from '../security/anonSessionSecret.js';
 import { planCleanup, applyCleanup, verifyCleanup, pruneVersions, type CleanupStore, type CleanupRecord } from './communityCleanup.js';
 
 function arg(name: string): string | undefined {
@@ -78,17 +79,29 @@ function loadRecord(): CleanupRecord {
   return JSON.parse(fs.readFileSync(need('record'), 'utf8')) as CleanupRecord;
 }
 
+/** t/1002: the t693-owner plan and apply compute the pseudonym, which needs the same anon-session-hmac the server uses. */
+async function installPseudonymKey(): Promise<void> {
+  const ok = await loadAnonSessionSecret({ CONTAINER_APP_NAME: 'communityCleanupCli', AZURE_KEYVAULT_URL: need('vault-url') } as NodeJS.ProcessEnv);
+  if (!ok) {
+    throw new ActionableError({ goal: 'Install the pseudonym key', problem: 'anon-session-hmac could not be read from the vault', location: 'communityCleanupCli', nextSteps: ['Check --vault-url and that your sign-in can read the secret'] });
+  }
+}
+
 async function main(): Promise<void> {
   const mode = process.argv[2];
   const accountUrl = need('account-url');
   const container = new BlobServiceClient(accountUrl, new DefaultAzureCredential()).getContainerClient(arg('container') ?? 'community');
   const store = azureStore(container);
   if (mode === 'plan') {
-    const record = await planCleanup(store);
+    const cleanMode = arg('mode') === 't693-owner' ? 't693-owner' : 't940'; // t/1002: --mode t693-owner
+    if (cleanMode === 't693-owner') await installPseudonymKey();
+    const record = await planCleanup(store, cleanMode);
     fs.writeFileSync(need('out'), JSON.stringify(record, null, 2), 'utf8');
     console.log(JSON.stringify({ recordSha256: record.sha256, counts: record.counts, removedKeyCounts: record.removedKeyCounts }, null, 2));
   } else if (mode === 'apply') {
-    console.log(JSON.stringify(await applyCleanup(store, loadRecord(), { go: need('go'), apply: flag('apply') }), null, 2));
+    const record = loadRecord();
+    if (record.mode === 't693-owner') await installPseudonymKey();
+    console.log(JSON.stringify(await applyCleanup(store, record, { go: need('go'), apply: flag('apply') }), null, 2));
   } else if (mode === 'verify') {
     console.log(JSON.stringify(await verifyCleanup(store, loadRecord()), null, 2));
   } else if (mode === 'prune') {

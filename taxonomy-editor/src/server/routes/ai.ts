@@ -26,6 +26,7 @@ import { log, getRequestContext, getRequestId } from '../logger.js';
 import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 import { hasApiKey, getPaidGeminiFallbackKey, getStoredUserKeysBeforeFreePool, type AIBackend } from '../config.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
+import { noteKeySource, currentKeySource } from '../ai/keySourceTrace.js';
 import { getConfig } from '../runtimeConfig.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { isAdmin } from '../community/community.js';
@@ -103,10 +104,30 @@ function enforceGenerateAccess(res: http.ServerResponse, tier: ResolvedTier, bac
  *  free pool (byokGeminiFallbackApplies, the same test resolveExplicitAiKey uses later), so that call spends the pool and
  *  gets `sessions.byokPoolFallbackRpm` (30) instead. Everything but the per-minute figure is unchanged. Exported as a test seam. */
 export async function tierForRateLimit(tier: ResolvedTier, backend: AIBackend, clientKey: string | undefined): Promise<ResolvedTier> {
-  if (clientKey || !proxyTiers.byokGeminiFallbackApplies(tier.level, backend, undefined)) return tier;
-  if ((await getStoredUserKeysBeforeFreePool(backend)).length > 0) return tier;
+  if (tier.level === 'platform') { noteKeySource('platform'); return tier; } // t/914: the platform tier ignores a client key
+  if (tier.level === 'free' || tier.level === 'anonymous') { noteKeySource('pool'); return tier; }
+  if (clientKey) { noteKeySource('client'); return tier; }
+  if (!proxyTiers.byokGeminiFallbackApplies(tier.level, backend, undefined)) return tier;
+  if ((await getStoredUserKeysBeforeFreePool(backend)).length > 0) { noteKeySource('stored'); return tier; }
+  noteKeySource('pool');
   const rpm = Math.min(tier.limits.requestsPerMinute, getConfig().sessions.byokPoolFallbackRpm);
   return { ...tier, limits: { ...tier.limits, requestsPerMinute: rpm } };
+}
+
+/** Response header carrying the per-minute call limit this caller is held to (the figure the limiter applies to this request). */
+export const RPM_LIMIT_HEADER = 'X-AI-Rpm-Limit';
+
+/** The replica count the limiter divides by (same parse as security/rateLimiter.ts MAX_REPLICAS). Each process enforces
+ *  floor(limit / replicas), so one replica can refuse while the fleet total is under the limit (t/972: staging 12 / 2 = 6). */
+export const RPM_REPLICAS_HEADER = 'X-AI-Rpm-Replicas';
+function maxReplicas(): number { return Math.max(1, Math.trunc(Number(process.env.MAX_REPLICAS)) || 1); }
+
+/** t/972 (TL p/16#602): tell the client its live RPM limit on every generate response, 200 and 429 alike, so a pacer can
+ *  size itself before any 429. A number only, no identity. Admins are exempt from the limiter, so they get no header. */
+export function announceRpmLimit(res: http.ServerResponse, tier: ResolvedTier): void {
+  if (isAdmin() || res.headersSent) return;
+  res.setHeader(RPM_LIMIT_HEADER, String(tier.limits.requestsPerMinute));
+  res.setHeader(RPM_REPLICAS_HEADER, String(maxReplicas()));
 }
 
 /** t/914: BYOK callers already spend their own key, so their 429 must never suggest 'use your own key'. */
@@ -116,7 +137,7 @@ export const BYOK_RPM_MESSAGE = 'Rate limited by this server (not your provider)
  *  is labelled per_user_rpm (t/914). t/924: logged and recorded so the 429 is diagnosable. */
 function refuseRpm(res: http.ServerResponse, rpm: { limit?: number; current?: number; retryAfterMs?: number }, isFree: boolean, limitKey: string, tier: ResolvedTier, backend: AIBackend): void {
   const source = isFree ? 'per_ip_rpm' : 'per_user_rpm';
-  log.server.warn({ component: 'rate-limiter', type: 'requests_per_minute', source, limitKey, limit: rpm.limit, current: rpm.current, retryAfterMs: rpm.retryAfterMs, backend }, 'AI request rate-limited (RPM)');
+  log.server.warn({ component: 'rate-limiter', type: 'requests_per_minute', source, limitKey, limit: rpm.limit, current: rpm.current, retryAfterMs: rpm.retryAfterMs, backend, keySource: currentKeySource() ?? null }, 'AI request rate-limited (RPM)');
   getGlobalRecorder()?.record({
     type: 'ai.error', component: 'rate-limiter', level: 'warn',
     message: `RPM limit reached (${rpm.current}/${rpm.limit})`,
@@ -504,12 +525,15 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   // t/897: Easy Auth's /.auth/logout left AppServiceAuthSession valid, so "Sign
   // Out" didn't terminate the session (next browser user inherited it). This GET
   // (browser navigates here) expires every Easy Auth session cookie present, then
-  // hands off to /.auth/logout with a post-logout redirect home. Provider-agnostic
-  // (same session cookie for GitHub/Google). The client links here, not /.auth/logout.
+  // redirects home. Provider-agnostic (same session cookie for GitHub/Google). The client links here, not /.auth/logout.
+  // t/997 (Security, TL p/16#615): it no longer hands off to /.auth/logout. On ACA that endpoint returns an empty 200 and
+  // ignores post_logout_redirect_uri (a blank page), and the Easy Auth token store is disabled on prod and staging, so there
+  // is nothing server-side for it to clear: the cookie expiry ends the session. no-store so no cache replays the redirect.
   get('/api/auth/logout', (req, res) => {
     res.writeHead(302, {
       'Set-Cookie': expiredAuthCookies(Object.keys(parseCookies(req))),
-      'Location': '/.auth/logout?post_logout_redirect_uri=/',
+      'Location': '/',
+      'Cache-Control': 'no-store',
     });
     res.end();
   });
@@ -601,7 +625,9 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
       // Enforce access controls: anon debates, backend allowlist, rate limits.
       // Each guard returns true if access was denied (response already written).
-      if (enforceGenerateAccess(res, await tierForRateLimit(tier, backend, clientKey), backend, debateId, isFree, limitKey)) return;
+      const rateTier = await tierForRateLimit(tier, backend, clientKey);
+      announceRpmLimit(res, rateTier); // t/972: the client paces from its first call
+      if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey)) return;
       // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
       // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
       if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id))) return;

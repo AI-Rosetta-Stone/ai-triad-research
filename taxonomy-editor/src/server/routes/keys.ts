@@ -210,6 +210,10 @@ export function registerKeysRoutes(r: Router, _ctx: ServerCtx): void {
     json(res, await validateProviderKey(backend, key));
   });
 
+  // t/914#18: Settings' Test Keys fires one verify-stored per backend (about 7 in a click), so 5 a minute refused the
+  // seventh. Each call only checks the caller's own stored keys against their provider, so the cap is for runaway loops.
+  const VERIFY_STORED_PER_MINUTE = 30;
+
   // t/1363: validate the current user's STORED keys for a backend against their
   // providers, returning per-key masked verdicts — the server half of the Settings
   // "Verify" button (client committed in e376c03e, parent t/1349). Raw keys never
@@ -218,7 +222,7 @@ export function registerKeysRoutes(r: Router, _ctx: ServerCtx): void {
     const { backend } = (body ?? {}) as { backend?: string };
     if (!backend) { error(res, 'backend is required', 400); return; }
 
-    const rateCheck = rateLimiter.checkRate(`key-verify-stored:${limiterKeyIp(req)}`, 5, 60_000);
+    const rateCheck = rateLimiter.checkRate(`key-verify-stored:${limiterKeyIp(req)}`, VERIFY_STORED_PER_MINUTE, 60_000);
     if (!rateCheck.allowed) {
       res.writeHead(429, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Rate limit exceeded — try again shortly' }));
