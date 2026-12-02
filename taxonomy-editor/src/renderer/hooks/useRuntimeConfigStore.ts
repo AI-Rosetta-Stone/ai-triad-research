@@ -45,6 +45,8 @@ export interface RuntimeConfig {
   quotas: {
     defaultMaxChats: number;
     defaultMaxDebates: number;
+    defaultMaxOpEds: number;
+    defaultMaxBriefExports: number;
   };
   sessions: {
     anonymousTtlMs: number;
@@ -53,10 +55,32 @@ export interface RuntimeConfig {
     tokenFreshnessThresholdMs: number;
     lockAcquireTimeoutMs: number;
     lockHoldTtlMs: number;
+    anonDebatesPerDay: number;
+    anonDebateCallCeiling: number;
+    anonDebateSaveMaxBytes: number;
+    anonMintPerIpPerHour: number;
+    byokPoolFallbackRpm: number;
+    anonOpEdRetentionMs: number;
+    anonOpEdLiveSetLimit: number;
+    anonOpEdByteCap: number;
+    anonOpEdMaxVoices: number;
+    anonOpEdMaxWords: number;
+    dailyTokenPerCallCeilingTokens: number;
+    dailyTokenDefaultOutputCapTokens: number;
+    dailyTokenBytesPerToken: number;
+    paidFallbackDailyTokens: number;
   };
   analytics: {
     retentionDays: number;
     bufferRequeueLimit: number;
+    IDLE_TIMEOUT_MS: number;
+    MAX_ENGAGED_MS: number;
+    ENGAGED_MIN_MS: number;
+    MIN_VISIT_MS: number;
+    PULSE_THROTTLE_MS: number;
+    IDLE_GRACE_MS: number;
+    CREDIT_WINDOW_MS: number;
+    SUBJECT_DAILY_CEILING_MS: number;
   };
   flightRecorder: {
     minDumpIntervalMs: number;
