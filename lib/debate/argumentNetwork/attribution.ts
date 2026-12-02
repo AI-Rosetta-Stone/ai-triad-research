@@ -12,6 +12,26 @@ import { bestMatchingSyntheticStatement } from '../syntheticStatementLookup.js';
 const ATTRIBUTION_PRIMARY_THRESHOLD = 0.35;
 const ATTRIBUTION_SECONDARY_THRESHOLD = 0.40;
 
+/**
+ * Most secondary refs stored on a node (t/1014). The 0.40 line is not selective: with MiniLM similarity, hundreds of
+ * the ~900 taxonomy nodes clear it (9 to 354 per claim, 264 KB in one anonymous Quick Take, 17% of its saved size).
+ * Only the best are kept; the true count stays in `ClaimAttributionDecision.secondary_refs_count`.
+ */
+export const MAX_STORED_SECONDARY_REFS = 10;
+
+/** Situation and cross-cutting ids: the one reader of `secondary_refs` (situationInterpretationEvolution.ts) takes these. */
+function isSituationRef(id: string): boolean {
+  return id.startsWith('sit-') || id.startsWith('cc-');
+}
+
+/**
+ * The secondary refs worth storing: the first `max` of a list sorted by descending similarity, plus every situation or
+ * cross-cutting ref beyond them, so the situation-interpretation proposals see the same refs as before the cap.
+ */
+export function capSecondaryRefs<T extends { node_id: string }>(sortedRefs: readonly T[], max: number = MAX_STORED_SECONDARY_REFS): T[] {
+  return sortedRefs.filter((r, i) => i < max || isSituationRef(r.node_id));
+}
+
 export interface ClaimAttributionResult {
   attributed: number;
   unattributed: number;
@@ -193,7 +213,7 @@ export function computeClaimTaxonomyAttribution(
       attribution_confidence: best.similarity,
     };
     if (secondaryRefs.length > 0) {
-      attribution.secondary_refs = secondaryRefs;
+      attribution.secondary_refs = capSecondaryRefs(secondaryRefs);
     }
     const groundingStatement = bestMatchingSyntheticStatement(best.node_id, queryVector, nodeEmbeddings, nodeStatements);
     if (groundingStatement) {
@@ -205,7 +225,7 @@ export function computeClaimTaxonomyAttribution(
       claim_id: node.id,
       primary_ref: best.node_id,
       attribution_confidence: best.similarity,
-      secondary_refs_count: secondaryRefs.length,
+      secondary_refs_count: secondaryRefs.length, // the true count, not the stored one (t/1014)
     });
   }
 
