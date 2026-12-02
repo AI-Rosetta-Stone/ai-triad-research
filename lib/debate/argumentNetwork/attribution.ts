@@ -24,6 +24,14 @@ function isSituationRef(id: string): boolean {
   return id.startsWith('sit-') || id.startsWith('cc-');
 }
 
+/** Stores the capped list on the attribution, and the true total only when the cap dropped some (t/1014: lets a reader say 'top 10 of 264'; absent means the list is complete). */
+function applySecondaryRefs(attribution: ClaimTaxonomyAttribution, secondaryRefs: readonly { node_id: string; similarity: number }[]): void {
+  if (secondaryRefs.length === 0) return;
+  const stored = capSecondaryRefs(secondaryRefs);
+  attribution.secondary_refs = stored;
+  if (stored.length < secondaryRefs.length) attribution.secondary_refs_total = secondaryRefs.length;
+}
+
 /**
  * The secondary refs worth storing: the first `max` of a list sorted by descending similarity, plus every situation or
  * cross-cutting ref beyond them, so the situation-interpretation proposals see the same refs as before the cap.
@@ -212,9 +220,7 @@ export function computeClaimTaxonomyAttribution(
       primary_ref: best.node_id,
       attribution_confidence: best.similarity,
     };
-    if (secondaryRefs.length > 0) {
-      attribution.secondary_refs = capSecondaryRefs(secondaryRefs);
-    }
+    applySecondaryRefs(attribution, secondaryRefs);
     const groundingStatement = bestMatchingSyntheticStatement(best.node_id, queryVector, nodeEmbeddings, nodeStatements);
     if (groundingStatement) {
       attribution.grounding_statement = groundingStatement;

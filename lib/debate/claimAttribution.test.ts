@@ -116,6 +116,7 @@ describe('computeClaimTaxonomyAttribution', () => {
     expect(attr.primary_ref).toBe('acc-B-000');
     expect(attr.secondary_refs!.length).toBe(10);
     expect(result.decisions[0].secondary_refs_count).toBe(14); // the true count
+    expect(attr.secondary_refs_total).toBe(14); // and it is kept on the node, for 'top 10 of 14'
     const stored = attr.secondary_refs!.map(r => r.similarity);
     expect([...stored].sort((a, b) => b - a)).toEqual(stored); // best first
     expect(stored[0]).toBeCloseTo(0.76, 2);
@@ -133,6 +134,7 @@ describe('computeClaimTaxonomyAttribution', () => {
     }
     const result = computeClaimTaxonomyAttribution(nodes, 'accelerationist', embeddings, ids);
     expect(nodes[0].claim_taxonomy_attribution!.secondary_refs!.length).toBe(10);
+    expect(nodes[0].claim_taxonomy_attribution!.secondary_refs_total).toBeUndefined(); // nothing dropped
     expect(result.decisions[0].secondary_refs_count).toBe(10);
   });
 
