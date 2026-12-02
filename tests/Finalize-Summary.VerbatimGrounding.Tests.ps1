@@ -722,6 +722,9 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
         (& $script:Run $Src2 $Quote 'doc-hyphen-two-spaces').R.Dropped | Should -Be 1
         $Src3 = "Evaluators say that in- Trinsically safe systems were tested by the lab before the release of the model.`r`n"
         (& $script:Run $Src3 $Quote 'doc-hyphen-space-capital').R.Dropped | Should -Be 1
+        # A spaced dash ('word - lower') is a dash between words, not a hyphen break: the pattern is anchored to the gap's start (Quality p/43#212).
+        $Src4 = "Evaluators say that in - trinsically safe systems were tested by the lab before the release of the model.`r`n"
+        (& $script:Run $Src4 $Quote 'doc-spaced-dash').R.Dropped | Should -Be 1
     }
 
     It 'source words printed with no space between them: stored as the model wrote them, and counted (t/389#64 (2))' {
