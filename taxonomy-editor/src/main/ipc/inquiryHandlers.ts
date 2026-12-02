@@ -23,7 +23,7 @@
 // server's cross-replica fallback, routes/inquiry.ts) because useInquiryStore.ts opens
 // history rows via getInquiry, not a separate "view" call.
 
-import { ipcMain, app, dialog, BrowserWindow } from 'electron';
+import { app, dialog, BrowserWindow } from 'electron';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -49,6 +49,7 @@ import { advanceStageTimings } from '../../../../lib/inquiry/jobStatus.js';
 import { inquiryToJson, inquiryToMarkdown, inquiryToPrintHtml, inquiryExportFilename } from '../../../../lib/inquiry/inquiryExport.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { trustedHandle } from './trustedHandle.js';
 
 const JOB_TTL_MS = 30 * 60_000; // matches server's INQUIRY_JOB_TTL_MS (t/3578#6) — deep fidelity can run ~45 min
 
@@ -570,7 +571,7 @@ async function renderHtmlToPdf(html: string): Promise<Buffer> {
 // ── IPC registration ──
 
 export function registerInquiryHandlers(): void {
-  ipcMain.handle('start-inquiry', (_event, request: unknown): { jobId: string } => {
+  trustedHandle('start-inquiry', (_event, request: unknown): { jobId: string } => {
     const parsed = InquiryRequestSchema.safeParse(request);
     if (!parsed.success) {
       throw new Error('Invalid inquiry request: ' + parsed.error.message);
@@ -579,25 +580,25 @@ export function registerInquiryHandlers(): void {
     return { jobId: job.jobId };
   });
 
-  ipcMain.handle('get-inquiry', (_event, jobId: string): Record<string, unknown> | null => {
+  trustedHandle('get-inquiry', (_event, jobId: string): Record<string, unknown> | null => {
     const job = jobs.get(jobId);
     if (job) return jobView(job);
     return diskFallbackView(jobId); // job swept from memory / app restarted — try the disk (t/3683)
   });
 
-  ipcMain.handle('list-inquiries', (): InquiryResultSummary[] => readInquiryIndex());
+  trustedHandle('list-inquiries', (): InquiryResultSummary[] => readInquiryIndex());
 
   // t/4895: desktop parity for t/4885's rename/delete — thrown ActionableErrors propagate to
   // the renderer unwrapped, matching 'start-inquiry's existing validation-throw convention.
-  ipcMain.handle('rename-inquiry', (_event, jobId: string, title: string): void => {
+  trustedHandle('rename-inquiry', (_event, jobId: string, title: string): void => {
     renameInquiryResult(jobId, title);
   });
 
-  ipcMain.handle('delete-inquiry', (_event, jobId: string): void => {
+  trustedHandle('delete-inquiry', (_event, jobId: string): void => {
     deleteInquiryResult(jobId);
   });
 
-  ipcMain.handle('export-inquiry-to-file', async (
+  trustedHandle('export-inquiry-to-file', async (
     event, result: InquiryResult, title: string, format: 'json' | 'markdown' | 'pdf',
   ): Promise<{ cancelled: boolean; filePath?: string }> => {
     const win = BrowserWindow.fromWebContents(event.sender);

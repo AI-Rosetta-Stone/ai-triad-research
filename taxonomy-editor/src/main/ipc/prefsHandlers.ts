@@ -4,11 +4,12 @@
 // User preferences IPC handlers (t/2118). Backs the get-preferences /
 // set-preferences channels wired in electron-bridge.ts by t/2117.
 
-import { ipcMain, app } from 'electron';
+import { app } from 'electron';
 import fsp from 'fs/promises';
 import path from 'path';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { validateUserPreferencesOrDefault, type UserPreferences } from '../../../../lib/userPreferencesSchema.js';
+import { trustedHandle } from './trustedHandle.js';
 
 function prefsFilePath(): string {
   return path.join(app.getPath('userData'), 'preferences.json');
@@ -21,7 +22,7 @@ export function registerPrefsHandlers(): void {
   // unvalidated blob to every renderer call site that trusts the declared UserPreferences
   // type. Missing file stays a distinct `null` case (contract: only feed the schema PARSED
   // contents of an EXISTING file — never `undefined`, or it logs a spurious WARN).
-  ipcMain.handle('get-preferences', async (): Promise<UserPreferences | null> => {
+  trustedHandle('get-preferences', async (): Promise<UserPreferences | null> => {
     try {
       const raw = await fsp.readFile(prefsFilePath(), 'utf-8');
       const parsed = JSON.parse(raw) as unknown;
@@ -35,7 +36,7 @@ export function registerPrefsHandlers(): void {
 
   // Atomic write: write to a .tmp sidecar then rename into place so a crash
   // mid-write never leaves a truncated preferences file.
-  ipcMain.handle('set-preferences', async (_event, prefs: unknown): Promise<void> => {
+  trustedHandle('set-preferences', async (_event, prefs: unknown): Promise<void> => {
     const dest = prefsFilePath();
     const tmp = `${dest}.tmp`;
     await fsp.mkdir(path.dirname(dest), { recursive: true });
