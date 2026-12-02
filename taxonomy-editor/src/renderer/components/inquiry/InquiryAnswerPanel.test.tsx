@@ -46,6 +46,22 @@ function setResult(result: InquiryResult): void {
   });
 }
 
+describe('InquiryAnswerPanel Share to Community (t/998)', () => {
+  it('is offered on your own run', () => {
+    setResult(BASE_RESULT);
+    render(<InquiryAnswerPanel />);
+    expect(screen.getByRole('button', { name: 'Share to Community' })).toBeInTheDocument();
+  });
+
+  it('is absent on a result opened from Community (already shared)', () => {
+    mockUseInquiryStore.mockReturnValue({
+      status: 'done', result: BASE_RESULT, error: null, terminationReason: null, jobId: null, communityResultId: 'c-1', reset: vi.fn(),
+    });
+    render(<InquiryAnswerPanel />);
+    expect(screen.queryByRole('button', { name: 'Share to Community' })).toBeNull();
+  });
+});
+
 describe('InquiryAnswerPanel headline/caveat adjacency (t/3734)', () => {
   it('renders synthesizedHeadline immediately adjacent to singleRunCaveat, inside one wrapper', () => {
     setResult({ ...BASE_RESULT, synthesizedHeadline: 'Camps converge on outcome, diverge on intent.' } as InquiryResult);

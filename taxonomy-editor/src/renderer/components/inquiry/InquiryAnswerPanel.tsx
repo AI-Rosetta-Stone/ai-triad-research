@@ -143,8 +143,14 @@ function InquiryGrounding({ grounding }: { grounding: import('../../bridge/types
   return <GroundingSection grounding={grounding} />;
 }
 
+/** t/998: a result opened from Community is already shared, so the action is absent there. */
+function ShareToCommunityButton({ show, onShare }: { show: boolean; onShare: () => void }) {
+  if (!show) return null;
+  return <button className="inquiry-ghost" onClick={onShare}>Share to Community</button>;
+}
+
 export function InquiryAnswerPanel() {
-  const { status, result, error, terminationReason, jobId, reset } = useInquiryStore();
+  const { status, result, error, terminationReason, jobId, communityResultId, reset } = useInquiryStore();
   const [exportError, setExportError] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const [rawRunDeleted, setRawRunDeleted] = useState(false);
@@ -214,7 +220,7 @@ export function InquiryAnswerPanel() {
         </div>
         <div className="inquiry-rawrow">
           <button className="inquiry-ghost" onClick={reset}>Ask another question</button>
-          <button className="inquiry-ghost" onClick={() => void handleSubmitToCommunity()}>Share to Community</button>
+          <ShareToCommunityButton show={!communityResultId} onShare={() => void handleSubmitToCommunity()} />
           <InquiryExportDropdown onExport={(f) => void handleExport(f)} />
           {jobId && <InquiryShareControl jobId={jobId} result={result} />}
           {result.debateId && <button className="inquiry-ghost" onClick={() => void handleViewRawRun(result.debateId!)}>View raw run</button>}
@@ -327,7 +333,7 @@ export function InquiryAnswerPanel() {
 
       <div className="inquiry-rawrow">
         <button className="inquiry-ghost" onClick={reset}>Ask another question</button>
-        <button className="inquiry-ghost" onClick={() => void handleSubmitToCommunity()}>Share to Community</button>
+        <ShareToCommunityButton show={!communityResultId} onShare={() => void handleSubmitToCommunity()} />
         <InquiryExportDropdown onExport={(f) => void handleExport(f)} />
         {jobId && <InquiryShareControl jobId={jobId} result={result} />}
         {result.debateId && <button className="inquiry-ghost" onClick={() => void handleViewRawRun(result.debateId!)}>View raw run</button>}

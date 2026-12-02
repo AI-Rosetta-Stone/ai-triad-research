@@ -36,8 +36,12 @@ export function GroundingSection({ grounding }: GroundingSectionProps) {
   // Rows render the ADR §5 inline display snapshot (node.label) rather than a live taxonomy
   // lookup — the taxonomy is mutable, so a result opened later degrades to stale labels rather
   // than broken references. Live resolution happens only for the selected row's detail pane.
+  // t/998: a community result can carry camp nodes with neither id nor label (the server's projection dropped
+  // them, t/999); those rows would render blank, so they are not rows. `droppedBlank` drives an explanation.
+  const hasContent = (node: { nodeId?: string; label?: string }) => Boolean(node.nodeId || node.label);
   const getCampRows = (camp: CampTab) =>
-    (grounding.nodesByCamp[camp] ?? []).map(node => ({ id: node.nodeId, label: node.label }));
+    (grounding.nodesByCamp[camp] ?? []).filter(hasContent).map(node => ({ id: node.nodeId, label: node.label }));
+  const droppedBlank = (camp: CampTab) => (grounding.nodesByCamp[camp] ?? []).length - getCampRows(camp).length;
 
   // Falls back to the single anchor situation (always present once a situation was tagged)
   // when the child ticket's ranked situationNodes list (t/4592) isn't populated — the tab must
@@ -106,7 +110,9 @@ export function GroundingSection({ grounding }: GroundingSectionProps) {
           <div className="grounding-empty">
             {activeTab === 'situation'
               ? 'No situation nodes available'
-              : `No grounding items for ${CAMP_LABELS[activeTab]}`}
+              : droppedBlank(activeTab) > 0
+                ? `The ${CAMP_LABELS[activeTab]} grounding items are not available on this shared result.`
+                : `No grounding items for ${CAMP_LABELS[activeTab]}`}
           </div>
         ) : (
           <div className="grounding-content">

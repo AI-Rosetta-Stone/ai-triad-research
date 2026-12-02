@@ -162,4 +162,19 @@ describe('GroundingSection (t/4591)', () => {
     await user.click(firstRow!);
     expect(screen.getByText('This item is no longer in the taxonomy (acc-deleted-999)')).toBeInTheDocument();
   });
+
+  it('t/998: camp nodes with neither id nor label are not rows; an explanation shows instead of blank rows', () => {
+    const blank = { nodesByCamp: { acc: [{}, {}, {}], saf: [{ nodeId: 'saf-beliefs-001', label: 'AI safety belief node', camp: 'saf' }] } } as unknown as GroundingEnvelope;
+    render(<GroundingSection grounding={blank} />);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByText('The Accelerationist grounding items are not available on this shared result.')).toBeInTheDocument();
+  });
+
+  it('t/998: a row with a label but no id (public projection) still shows', async () => {
+    const user = userEvent.setup();
+    const g = { nodesByCamp: { saf: [{ label: 'AI safety belief node', camp: 'saf' }] } } as unknown as GroundingEnvelope;
+    render(<GroundingSection grounding={g} />);
+    await user.click(screen.getByRole('tab', { name: 'Safetyist' }));
+    expect(screen.getByText('AI safety belief node')).toBeInTheDocument();
+  });
 });
