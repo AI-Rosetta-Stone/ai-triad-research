@@ -19,7 +19,7 @@ import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEd
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
 import type { InquiryResult } from '../../../../lib/inquiry/index.js';
-import { CLASSIFICATION, dispositionFor, type Surface } from '../../../../lib/inquiry/fieldClassification.js';
+import { projectInquiryFields } from './inquiryProjection.js';
 import { AppliedTagSchema, loadPovTagRegistry } from '../../../../lib/schema/povTags.js';
 import type { OpEdCommunityEntry } from '../../../../lib/oped/types.js';
 import { stripOpEdStagesForCommunity } from '../../../../lib/oped/communityStrip.js';
@@ -742,38 +742,6 @@ export function stripSensitiveKeys(obj: unknown): unknown {
  *  pseudonym for an item published before t/693. The stored file is not changed. */
 function stripOriginalId(meta: unknown): unknown {
   return publicCommunityMetadata(meta);
-}
-
-/**
- * t/3651: constructive positive-allowlist projector for an `InquiryResult`-shaped value onto one
- * `fieldClassification` surface (t/3648). A path is a LEAF the instant it appears in `CLASSIFICATION`
- * — matching the matrix's own dotted-path granularity (e.g. `derivation.models` is one atomic leaf
- * while `request.models.debaters`/`.evaluator` are two) — so this needs no independent schema
- * knowledge and stays correct as the matrix's own field boundaries evolve. Replaces
- * `COMMUNITY_DENYLIST_BLIND_SPOTS` (t/3621/e/198#3): a denylist can silently miss a context-sensitive
- * field (`debateId` did); a positive projection derived from the SO-blessed, CI-enforced matrix
- * structurally cannot — an unclassified leaf throws via `dispositionFor` rather than passing through.
- */
-function projectInquiryFields(value: unknown, surface: Surface, path: string): unknown {
-  if (path in CLASSIFICATION) {
-    return dispositionFor(path, surface).include ? value : undefined;
-  }
-  if (Array.isArray(value)) {
-    return value.map((el) => projectInquiryFields(el, surface, path));
-  }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      const childPath = path ? `${path}.${k}` : k;
-      const projected = projectInquiryFields(v, surface, childPath);
-      if (projected !== undefined) out[k] = projected;
-    }
-    return out;
-  }
-  // A primitive with no classified path above it. fieldClassification.test.ts's exhaustiveness gate
-  // guarantees this can't happen for a real InquiryResult (every schema leaf is classified on all
-  // three surfaces) — unreachable in practice, not a silent pass-through default.
-  return undefined;
 }
 
 /** Project a ChatEntry onto community-safe fields.
