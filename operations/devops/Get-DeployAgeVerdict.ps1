@@ -15,7 +15,15 @@
       - 'refuse'       — the requested SHA is NOT a descendant and the running commit's changes are
                           not all present (or that could not be verified): a real older/diverged deploy.
       - 'warn-proceed' — could not determine ancestry (unparseable revision name, unresolvable SHA, or
-                          a git ERROR exit code) — fail OPEN, never silently refuse on an inconclusive read.
+                          a git ERROR exit code) AND a recorded override was accepted (t/1004).
+
+    t/1004 (TL p/9#1068, #1073): the inconclusive cases used to fail OPEN (SO C3: never silently refuse on an
+    inconclusive read). A guard with a fail-open branch plus an older SHA could downgrade prod, so they now
+    REFUSE by default (Action 'refuse', Reason 'inconclusive-read-fail-closed', Inconclusive = $true, the
+    original reason in Detail). A real forward deploy is never stranded: -OverrideAccepted (the workflow computes
+    it with Test-DeployAgeOverride from the skip_age_guard and go_ref inputs) turns the three inconclusive cases
+    into 'warn-proceed' with Overridden = $true. The override NEVER relaxes a definite refuse (exit code 1,
+    a confirmed older commit). Only 'no-active-prod-revision' (a genuine first deploy) still proceeds unaided.
 
     t/670 (t/579, TL p/9#660, DeployAzure p/227#27): prod can run a hotfix built off a side branch
     whose changes reached main as separately squashed PRs, so it never becomes an ancestor of main.
@@ -34,17 +42,27 @@ function Get-DeployAgeVerdict {
         [string]$ProdRevisionName,
         [Nullable[int]]$MergeBaseExitCode,
         # t/670: Test-DeployChangesContained's result, consulted only when $MergeBaseExitCode is 1.
-        $Containment = $null
+        $Containment = $null,
+        # t/1004: a RECORDED override was accepted (Test-DeployAgeOverride). Relaxes only the three inconclusive cases.
+        [bool]$OverrideAccepted = $false
     )
+    # t/1004: one place decides what an inconclusive read does. Refuse unless a recorded override was accepted.
+    $Inconclusive = {
+        param([string]$Reason, [hashtable]$Extra = @{})
+        if ($OverrideAccepted) {
+            return [PSCustomObject](@{ Action = 'warn-proceed'; Reason = $Reason; Overridden = $true } + $Extra)
+        }
+        return [PSCustomObject](@{ Action = 'refuse'; Reason = 'inconclusive-read-fail-closed'; Detail = $Reason; Inconclusive = $true } + $Extra)
+    }
     if ([string]::IsNullOrWhiteSpace($ProdRevisionName)) {
         return [PSCustomObject]@{ Action = 'proceed'; Reason = 'no-active-prod-revision' }
     }
     if ($ProdRevisionName -notmatch '--deploy-([0-9a-f]{7,40})-') {
-        return [PSCustomObject]@{ Action = 'warn-proceed'; Reason = 'unparseable-revision-name' }
+        return (& $Inconclusive 'unparseable-revision-name')
     }
     $runningShort = $Matches[1]
     if ($null -eq $MergeBaseExitCode) {
-        return [PSCustomObject]@{ Action = 'warn-proceed'; Reason = 'unresolvable-sha'; RunningShort = $runningShort }
+        return (& $Inconclusive 'unresolvable-sha' @{ RunningShort = $runningShort })
     }
     if ($MergeBaseExitCode -eq 0) {
         return [PSCustomObject]@{ Action = 'proceed'; Reason = 'is-ancestor'; RunningShort = $runningShort }
@@ -57,7 +75,32 @@ function Get-DeployAgeVerdict {
         return [PSCustomObject]@{ Action = 'refuse'; Reason = 'not-ancestor-older-deploy'; Detail = $why; RunningShort = $runningShort; Containment = $Containment }
     }
     # SO C3: exit code >1 (e.g. 128) is a git ERROR, not a definitive "not an ancestor" verdict.
-    return [PSCustomObject]@{ Action = 'warn-proceed'; Reason = "git-error-exit-$MergeBaseExitCode"; RunningShort = $runningShort }
+    return (& $Inconclusive "git-error-exit-$MergeBaseExitCode" @{ RunningShort = $runningShort })
+}
+
+function Test-DeployAgeOverride {
+    <#
+    .SYNOPSIS
+        t/1004: whether the dispatch carries a RECORDED override of the older-than-running guard's
+        inconclusive-read refusal. Pure; the same rule as deploy-infra.yml's 'Require a recorded go' step.
+    .OUTPUTS
+        [pscustomobject] { Valid [bool]; Requested [bool]; Reason [string] }. Valid only when
+        skip_age_guard is exactly 'true' AND the requested sha is a full 40-hex sha AND go_ref starts
+        with a ticket-comment reference (t/N#M) AND names that sha. Anything else is not valid.
+        Requested says whether the operator asked for the override at all (so the error can say why it was
+        not honoured).
+    #>
+    param(
+        [AllowNull()][string]$SkipAgeGuard,
+        [AllowNull()][string]$GoRef,
+        [AllowNull()][string]$RequestedSha
+    )
+    $no = { param($r, $req) [PSCustomObject]@{ Valid = $false; Requested = $req; Reason = $r } }
+    if ($SkipAgeGuard -cne 'true') { return (& $no 'skip_age_guard is not true' $false) }
+    if ($RequestedSha -cnotmatch '^[0-9a-f]{40}$') { return (& $no 'the requested sha is not a full 40-hex sha (fail closed)' $true) }
+    if ($GoRef -cnotmatch '^t/[0-9]+#[0-9]+') { return (& $no 'go_ref must start with the ticket comment that records the go, as t/N#M' $true) }
+    if (-not $GoRef.Contains($RequestedSha)) { return (& $no 'go_ref must name the full sha being deployed, so a go for another commit cannot override this one' $true) }
+    return [PSCustomObject]@{ Valid = $true; Requested = $true; Reason = 'recorded override accepted' }
 }
 
 function Get-DeployApplyFailure {

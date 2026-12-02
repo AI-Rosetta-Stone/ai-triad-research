@@ -40,6 +40,22 @@ on:
           - optional
           - required
           - disabled
+      # t/1004: the recorded way through the older-than-running guard's INCONCLUSIVE-read refusal. Honoured only when
+      # skip_age_guard is 'true' AND go_ref starts with t/N#M and names the full sha being deployed (the same rule as
+      # deploy-infra.yml's 'Require a recorded go' step). t/949 plans the same go_ref input: it is defined here, once.
+      skip_age_guard:
+        description: 'Override ONLY an inconclusive older-than-running check (needs go_ref). Never overrides a confirmed older commit.'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      go_ref:
+        description: 'The ticket comment that records the go, as t/N#M, plus the full 40-hex sha being deployed. Required with skip_age_guard=true.'
+        required: false
+        default: ''
+        type: string
       # staging_shared_read_only removed (t/622): staging always mounts /mnt/shared
       # read-only (t/617, main.bicep @allowed([true])), so there is no RW override.
       staging_load_test_size:
@@ -415,6 +431,9 @@ jobs:
           # (M14 shell-injection pattern, same convention as resolve_digest's INPUT_SHA above).
           PROD_REV: ${{ steps.current_revision.outputs.revision }}
           INPUT_SHA: ${{ inputs.sha }}
+          # t/1004: the recorded override of an INCONCLUSIVE read (never of a confirmed older commit); see Test-DeployAgeOverride.
+          SKIP_AGE_GUARD: ${{ inputs.skip_age_guard }}
+          GO_REF: ${{ inputs.go_ref }}
         run: |
           # t/4194: the 10-14 rollback incident deployed an older commit over a newer one because
           # a stale local state check was trusted instead of re-reading the live revision. This
@@ -444,16 +463,32 @@ jobs:
               }
             }
           }
-          $Verdict = Get-DeployAgeVerdict -ProdRevisionName $ProdRev -MergeBaseExitCode $ExitCode -Containment $Containment
+          # t/1004 (TL p/9#1068, #1073): an INCONCLUSIVE read (unparseable revision name, unresolvable running sha, a git
+          # error exit code) REFUSES by default; it no longer proceeds on a failed read, because such a branch plus an older SHA could
+          # downgrade prod. Only no-active-prod-revision (a genuine first deploy) still proceeds unaided. The way through is
+          # explicit and recorded: skip_age_guard=true AND a go_ref (t/N#M plus the full sha being deployed). The override
+          # never relaxes a definite refuse (a confirmed older commit).
+          $Override = Test-DeployAgeOverride -SkipAgeGuard $env:SKIP_AGE_GUARD -GoRef $env:GO_REF -RequestedSha $Requested
+          $Verdict = Get-DeployAgeVerdict -ProdRevisionName $ProdRev -MergeBaseExitCode $ExitCode -Containment $Containment -OverrideAccepted $Override.Valid
           switch ($Verdict.Action) {
             'refuse' {
-              $files = if ($Containment -and @($Containment.Files).Count) { " Changes not present in the requested commit: $(@($Containment.Files) -join ', ')." } else { '' }
+              if ($Verdict.Inconclusive) {
+                $why = if ($Override.Requested) { " skip_age_guard=true was set but NOT honoured: $($Override.Reason)." } else { '' }
+                Write-Host "::error::t/4194 guard: the older-than-running check was INCONCLUSIVE ($($Verdict.Detail)), so it could not show that $Requested is not older than what prod runs (revision '$ProdRev'), and the deploy is refused (fail-closed, t/1004). This is a failed read, not a finding about the commit: re-run the deploy. If the read keeps failing and this is a deliberate forward deploy, dispatch again with skip_age_guard=true and go_ref set to the ticket comment that records the go (t/N#M) plus the full sha $Requested.$why"
+                exit 1
+              }
+              $files =if ($Containment -and @($Containment.Files).Count) { " Changes not present in the requested commit: $(@($Containment.Files) -join ', ')." } else { '' }
               $detail = if ($Verdict.Detail) { " ($($Verdict.Detail))" } else { '' }
               Write-Host "::error::t/4194 guard: refusing to deploy $Requested — it is NOT a descendant of the commit already running in prod (revision '$ProdRev', short SHA $($Verdict.RunningShort)), and the running commit's changes are not all contained in it$detail.$files Deploying it would roll prod backward. If this is a deliberate rollback, use the rollback procedure (docs/runbooks), not a forward deploy."
               exit 1
             }
             'warn-proceed' {
-              Write-Host "::warning::t/4194 guard: $($Verdict.Reason) — skipping the older-than-running check (fail-open)."
+              # Reached only with a recorded override (t/1004): an inconclusive read that the operator explicitly accepted.
+              Write-Host "::warning::t/4194 guard: $($Verdict.Reason) — the older-than-running check was INCONCLUSIVE and is skipped by a recorded override (skip_age_guard=true, go_ref accepted)."
+              $goShown = (([string]$env:GO_REF) -replace '[\r\n`]', '')
+              if ($goShown.Length -gt 300) { $goShown = $goShown.Substring(0, 300) }
+              @('### Older-than-running guard overridden (t/1004)', '', "- inconclusive read: ``$($Verdict.Reason)``", "- commit: ``$Requested``", "- go_ref: ``$goShown``") |
+                Add-Content -Path $env:GITHUB_STEP_SUMMARY
             }
             default {
               # t/674 item 3 (TL p/9#665): the relaxed path must show in the run summary, not only in the log.
@@ -463,6 +498,10 @@ jobs:
               Write-Host "t/4194 guard: $($Verdict.Reason) — proceeding."
             }
           }
+          # t/1004: GitHub's pwsh wrapper ends the step with `exit $LASTEXITCODE`. A stale non-zero code left by
+          # `git merge-base` (the overridden inconclusive cases: 128, or the exit-1 of a contained change) or by the
+          # module import would fail a step that decided to proceed. Every refusal above exits 1 itself.
+          $global:LASTEXITCODE = 0
 
       - name: Check staging GitHub App vars are set (t/4587 SO C4)
         run: |
