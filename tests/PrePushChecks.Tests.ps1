@@ -57,8 +57,14 @@ Describe 'pre-push-checks.sh --plan' -Tag 'devops' {
         $plan | Should -Be @("taxonomy-editor|eslint|`tsrc/renderer/legacy.js")
     }
 
-    It 'docs and workflow changes plan no checks' {
-        Get-Plan @('docs/x.md', '.github/workflows/ci.yml') | Should -BeNullOrEmpty
+    It 'docs changes plan no checks' {
+        Get-Plan @('docs/x.md', 'README.md') | Should -BeNullOrEmpty
+    }
+
+    # t/1003: a workflow file directly under .github/workflows/ plans a REAL YAML parse (and only that); other .github paths do not.
+    It 'workflow changes plan only the YAML parse, for files directly under .github/workflows/ (t/1003)' {
+        Get-Plan @('docs/x.md', '.github/workflows/ci.yml', '.github/workflows/b.yaml') | Should -Be @("yaml|workflow-parse|`t.github/workflows/ci.yml`t.github/workflows/b.yaml")
+        Get-Plan @('.github/workflows/sub/x.yml', '.github/actions/foo/action.yml') | Should -BeNullOrEmpty
     }
 
     It 'PowerShell and Python changes plan their syntax checks (and, under scripts/, the repo lints), never TypeScript (t/289, t/607)' {

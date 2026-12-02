@@ -139,6 +139,8 @@ export function context(env = process.env) {
     pr: env.PR_NUMBER || '',
     runUrl: env.RUN_URL || '',
     sha: env.COMMIT_SHA || '',
+    // t/965: GitHub sets GITHUB_EVENT_NAME on every runner; a push to main (no PR number) only creates missing issues.
+    push: !env.PR_NUMBER && env.GITHUB_EVENT_NAME === 'push',
   }
 }
 
@@ -332,7 +334,10 @@ export function fileViolations({ dir, repoRoot, dryRun, run }) {
     const title = issueTitle(f.path)
     const existing = open.get(title)
     if (existing) {
-      if (alreadyRecorded(gh.texts(existing), ctx)) {
+      // t/965 B: on push to main the open issue is the signal; no read and no per-commit comment (PR and nightly runs still comment).
+      if (ctx.push) { console.log(`${f.path}: #${existing} is open; push to main does not comment`); continue }
+      // t/965 A: alreadyRecorded is only ever true with a PR number, so the (expensive, paged) comment read happens only then.
+      if (ctx.pr && alreadyRecorded(gh.texts(existing), ctx)) {
         console.log(`${f.path}: #${existing} already records PR #${ctx.pr}; not commenting again`)
         continue
       }

@@ -1,0 +1,16 @@
+# t/1003 fixture for run-actionlint.sh --self-test: the #5807 mistake. Not a real workflow (it is not under .github/workflows).
+# The empty expression marker below sits in a COMMENT inside a run script. YAML (PyYAML too) parses it fine, but GitHub
+# evaluates the whole run: string for expressions and refuses the workflow at dispatch. actionlint reports it as [expression].
+name: fixture-bad
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - name: An empty expression marker in a run-script comment
+        run: |
+          # The input reaches the shell only through the environment, never through ${{ }} in the script.
+          echo "hello"
