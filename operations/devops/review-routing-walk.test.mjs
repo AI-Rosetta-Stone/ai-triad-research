@@ -87,6 +87,9 @@ const PROCESS_SECTIONS = [
   "Reading a PR's review state (no assumptions)",
   'Async Review (implement-then-review)',
   'Review Queue Mechanics (required for all design reviews)',
+  // t/439 / t/962: how Second Opinion records a clearance (consult-hold-guard reads it, not the shared approval predicate
+  // this walk exercises; it is never the T1/T2 approval), so no rule in this walk decides it.
+  'Second Opinion clearance is a reviewer-App review (t/439, TL t/439#4)',
 ];
 
 // ── The rules (step 2/3). `quotes`: doc words the rule checks; `process`: no predicate decides it. ──
