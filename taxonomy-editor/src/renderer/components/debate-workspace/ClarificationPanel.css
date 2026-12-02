@@ -132,6 +132,12 @@
   border-top: 1px solid var(--border-color);
 }
 
+/* t/993: the collapse math in ClarificationActions assumes an 8px gap between the options anchor and the actions;
+   at 12px the 390 footer overflowed by 7px (Begin Debate right edge 381 vs container 374). Match it at phone width. */
+@media (max-width: 480px) {
+  .debate-setup-footer { gap: 8px; }
+}
+
 .debate-setup-actions {
   display: flex;
   align-items: center;
