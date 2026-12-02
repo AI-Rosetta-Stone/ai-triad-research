@@ -195,7 +195,9 @@ $script:VerbatimParenRefList = $true         # "(998, 1003)": a parenthesised li
 $script:VerbatimParenRefListPattern = '\(\s*\p{Nd}{1,4}\*?(?:\s*[,;]\s*\p{Nd}{1,4}\*?)+\s*\)'
 $script:VerbatimCaseMaxPlaces = 25          # places in the source tried for a quote kept as written
 $script:VerbatimHyphenBreakPattern = '^[-' + [char]0xAD + [char]0x2010 + [char]0x2011 + '][ \t]*\r?\n\s*$'   # a word broken over a line end
-$script:VerbatimHeadAcrossRef = $true       # the snap reaches back over a reference to the quote's first words ("Causation 344 poses ...")
+$script:VerbatimHyphenSpaceBreak = $true     # t/994: "in- trinsically" (hyphen, one space, lower case) is a word broken over a line end
+$script:VerbatimHyphenSpacePattern = '^[-' + [char]0xAD + [char]0x2010 + [char]0x2011 + '] \z'
+$script:VerbatimHeadAcrossRef = $true      # the snap reaches back over a reference to the quote's first words ("Causation 344 poses ...")
 $script:VerbatimRejectDamagedWord = $true    # a stored piece with a word that is not the quote's word fails (CL t/389#56 (3))
 $script:VerbatimDiag = [System.Collections.Generic.List[string]]::new()   # why the last quotes were rejected or changed; read and cleared by audit scripts only
 $script:VerbatimRejectPieceDeletion = 'all'   # which stored classes may not hold source words the quote lacks: 'all', 'interleaved', 'none' (CL t/389#52 (4), #54 (2))
@@ -480,6 +482,10 @@ function Get-VerbatimWordGap {
             if ($GapFrom -ge 0) {
                 $Gap = $S.Substring($GapFrom, $I - $GapFrom)
                 $HasSpace = $Gap -match '\s' -and $Gap -notmatch $script:VerbatimHyphenBreakPattern
+                # t/994: a hyphen, one space and a lower-case letter ("in- trinsically", "test- time") is a line-end
+                # hyphen break the converter flattened. Safe without a vocabulary gate: it only lets the quote's own
+                # letters meet across the gap; a quote that has the letters joined has to match them as written.
+                if ($HasSpace -and $script:VerbatimHyphenSpaceBreak -and $Gap -match $script:VerbatimHyphenSpacePattern -and [char]::IsLower($S[$I])) { $HasSpace = $false }
             }
             $Any.Add($GapFrom -ge 0); $Space.Add($HasSpace)
             [void]$Letters.Append([char]::ToLowerInvariant($S[$I]))
