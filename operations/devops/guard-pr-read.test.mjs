@@ -43,6 +43,17 @@ function stepScript(file, name) {
   return body.join('\n');
 }
 
+/** [name, value] of the literal (non-expression) `env:` entries of the named step. */
+function* stepEnvLines(text, name) {
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => l === `      - name: ${name}`);
+  const run = lines.findIndex((l, i) => i > at && /^ {8}run: \|$/.test(l));
+  for (const l of lines.slice(at + 1, run)) {
+    const m = /^ {10}(SO_[A-Z_]+): (.*)$/.exec(l);
+    if (m) yield [m[1], m[2].replace(/^'(.*)'$/, '$1')];
+  }
+}
+
 test('both guards carry the canonical guard-pr-read block verbatim and call it', () => {
   for (const { file, step } of GUARDS) {
     const script = stepScript(file, step);
@@ -231,7 +242,9 @@ const guardStep = (file, step) => stepScript(file, step)
   .replaceAll('${{ github.event.pull_request.number }}', '7')
   .replaceAll('${{ github.repository }}', 'o/r');
 const pr = (labels, autoMerge) => ok(JSON.stringify({ number: 7, labels: labels.map((name) => ({ name })), auto_merge: autoMerge }));
-const consult = (resp) => run(guardStep(...Object.values(GUARDS[0])), resp);
+// t/962: the consult-hold step reads SO_REVIEW_FROM / SO_ORDER from its own `env:` (this harness runs only the script), so take them from the workflow.
+const consultEnv = Object.entries(Object.fromEntries([...stepEnvLines(wf('consult-hold-guard.yml'), GUARDS[0].step)])).map(([k, v]) => `export ${k}='${v}'`).join('\n');
+const consult = (resp) => run(`${consultEnv}\n${guardStep(...Object.values(GUARDS[0]))}`, resp);
 const jointGv = (resp) => run(guardStep(...Object.values(GUARDS[1])), resp);
 
 test('consult-hold-guard: the label blocks; no label passes', { skip: skipE2E }, () => {

@@ -40,6 +40,22 @@ on:
           - optional
           - required
           - disabled
+      # t/1004: the recorded way through the older-than-running guard's INCONCLUSIVE-read refusal. Honoured only when
+      # skip_age_guard is 'true' AND go_ref starts with t/N#M and names the full sha being deployed (the same rule as
+      # deploy-infra.yml's 'Require a recorded go' step). t/949 plans the same go_ref input: it is defined here, once.
+      skip_age_guard:
+        description: 'Override ONLY an inconclusive older-than-running check (needs go_ref). Never overrides a confirmed older commit.'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      go_ref:
+        description: 'The ticket comment that records the go, as t/N#M, plus the full 40-hex sha being deployed. Required with skip_age_guard=true.'
+        required: false
+        default: ''
+        type: string
       # staging_shared_read_only removed (t/622): staging always mounts /mnt/shared
       # read-only (t/617, main.bicep @allowed([true])), so there is no RW override.
       staging_load_test_size:
@@ -415,6 +431,9 @@ jobs:
           # (M14 shell-injection pattern, same convention as resolve_digest's INPUT_SHA above).
           PROD_REV: ${{ steps.current_revision.outputs.revision }}
           INPUT_SHA: ${{ inputs.sha }}
+          # t/1004: the recorded override of an INCONCLUSIVE read (never of a confirmed older commit); see Test-DeployAgeOverride.
+          SKIP_AGE_GUARD: ${{ inputs.skip_age_guard }}
+          GO_REF: ${{ inputs.go_ref }}
         run: |
           # t/4194: the 10-14 rollback incident deployed an older commit over a newer one because
           # a stale local state check was trusted instead of re-reading the live revision. This
@@ -444,16 +463,32 @@ jobs:
               }
             }
           }
-          $Verdict = Get-DeployAgeVerdict -ProdRevisionName $ProdRev -MergeBaseExitCode $ExitCode -Containment $Containment
+          # t/1004 (TL p/9#1068, #1073): an INCONCLUSIVE read (unparseable revision name, unresolvable running sha, a git
+          # error exit code) REFUSES by default; it no longer proceeds on a failed read, because such a branch plus an older SHA could
+          # downgrade prod. Only no-active-prod-revision (a genuine first deploy) still proceeds unaided. The way through is
+          # explicit and recorded: skip_age_guard=true AND a go_ref (t/N#M plus the full sha being deployed). The override
+          # never relaxes a definite refuse (a confirmed older commit).
+          $Override = Test-DeployAgeOverride -SkipAgeGuard $env:SKIP_AGE_GUARD -GoRef $env:GO_REF -RequestedSha $Requested
+          $Verdict = Get-DeployAgeVerdict -ProdRevisionName $ProdRev -MergeBaseExitCode $ExitCode -Containment $Containment -OverrideAccepted $Override.Valid
           switch ($Verdict.Action) {
             'refuse' {
+              if ($Verdict.Inconclusive) {
+                $why = if ($Override.Requested) { " skip_age_guard=true was set but NOT honoured: $($Override.Reason)." } else { '' }
+                Write-Host "::error::t/4194 guard: the older-than-running check was INCONCLUSIVE ($($Verdict.Detail)), so it could not show that $Requested is not older than what prod runs (revision '$ProdRev'), and the deploy is refused (fail-closed, t/1004). This is a failed read, not a finding about the commit: re-run the deploy. If the read keeps failing and this is a deliberate forward deploy, dispatch again with skip_age_guard=true and go_ref set to the ticket comment that records the go (t/N#M) plus the full sha $Requested.$why"
+                exit 1
+              }
               $files = if ($Containment -and @($Containment.Files).Count) { " Changes not present in the requested commit: $(@($Containment.Files) -join ', ')." } else { '' }
               $detail = if ($Verdict.Detail) { " ($($Verdict.Detail))" } else { '' }
               Write-Host "::error::t/4194 guard: refusing to deploy $Requested — it is NOT a descendant of the commit already running in prod (revision '$ProdRev', short SHA $($Verdict.RunningShort)), and the running commit's changes are not all contained in it$detail.$files Deploying it would roll prod backward. If this is a deliberate rollback, use the rollback procedure (docs/runbooks), not a forward deploy."
               exit 1
             }
             'warn-proceed' {
-              Write-Host "::warning::t/4194 guard: $($Verdict.Reason) — skipping the older-than-running check (fail-open)."
+              # Reached only with a recorded override (t/1004): an inconclusive read that the operator explicitly accepted.
+              Write-Host "::warning::t/4194 guard: $($Verdict.Reason) — the older-than-running check was INCONCLUSIVE and is skipped by a recorded override (skip_age_guard=true, go_ref accepted)."
+              $goShown = (([string]$env:GO_REF) -replace '[\r\n`]', '')
+              if ($goShown.Length -gt 300) { $goShown = $goShown.Substring(0, 300) }
+              @('### Older-than-running guard overridden (t/1004)', '', "- inconclusive read: ``$($Verdict.Reason)``", "- commit: ``$Requested``", "- go_ref: ``$goShown``") |
+                Add-Content -Path $env:GITHUB_STEP_SUMMARY
             }
             default {
               # t/674 item 3 (TL p/9#665): the relaxed path must show in the run summary, not only in the log.
@@ -463,6 +498,10 @@ jobs:
               Write-Host "t/4194 guard: $($Verdict.Reason) — proceeding."
             }
           }
+          # t/1004: GitHub's pwsh wrapper ends the step with `exit $LASTEXITCODE`. A stale non-zero code left by
+          # `git merge-base` (the overridden inconclusive cases: 128, or the exit-1 of a contained change) or by the
+          # module import would fail a step that decided to proceed. Every refusal above exits 1 itself.
+          $global:LASTEXITCODE = 0
 
       - name: Check staging GitHub App vars are set (t/4587 SO C4)
         run: |
@@ -1406,8 +1445,17 @@ jobs:
           echo "::error::Deploy gate FAILED: persona matrix (step 'Persona matrix (pre-traffic shift)' reported accepted=false). Its log lists the auth-gate regressions; 'Collect failure diagnostics' has the revision state and logs."
           exit 1
 
+      # t/960 (false Sev-1 #5552): the rollback, its re-authenticate step and the earlier-rollback signal share ONE
+      # expression, and it now ends with `steps.deploy.outcome != 'skipped'`. WHY it keys on 'the Bicep apply never
+      # started': a guard that refuses BEFORE the apply (downgrade guard, overshoot gate, staging preflight, what-if)
+      # changed nothing, so there is nothing to roll back and no restored revision to verify: no rollback, no Sev-1.
+      # But an apply that STARTED and then FAILED or was CANCELLED may still have created a revision (ARM finishes
+      # server-side after the runner is gone; DeployAzure, t/960), so only outcome == 'skipped' is excluded: 'failure'
+      # and 'cancelled' keep the rollback and the Sev-1 exactly as before. Do not rewrite this as 'the job failed before
+      # the apply finished'. An unknown step id reads null, and null != 'skipped' is true, so a broken reference fails
+      # toward RUNNING the rollback. deploy-azure-guard-refusal.test.mjs pins all of this.
       - name: Re-authenticate before rollback
-        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != ''
+        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' && steps.deploy.outcome != 'skipped'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -1415,7 +1463,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Rollback on failure
-        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != ''
+        if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' && steps.deploy.outcome != 'skipped'
         shell: pwsh
         run: |
           Import-Module ./scripts/AITriad/AITriad.psm1 -Force
@@ -1451,13 +1499,14 @@ jobs:
       - name: Earlier-rollback signal (t/4309 C1)
         # The EXACT SAME expression the "Rollback on failure" step's own `if:` uses (plus the
         # current_revision guard that step also requires) -- never a separate guess, per the SO
-        # condition. If this is true, that step has ALREADY shifted traffic back and disabled the
+        # condition (t/960: the shared tail now includes `steps.deploy.outcome != 'skipped'`, see the comment above
+        # 'Re-authenticate before rollback'; the expression is still identical in all three places). If this is true, that step has ALREADY shifted traffic back and disabled the
         # new revision before AC2 even runs below (AC2's own `if:` is only acceptance/persona,
         # not health_check/warm_gate -- SO key risk #1, the gap in the original proposal).
         id: earlier_rollback
         if: always()
         run: |
-          echo "fired=${{ (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' }}" >> "$GITHUB_OUTPUT"
+          echo "fired=${{ (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' && steps.deploy.outcome != 'skipped' }}" >> "$GITHUB_OUTPUT"
 
       # t/353 (SO p/106#18, DevOps Lead p/107#14): "Rollback on failure" ends in an unconditional exit 1,
       # so after ANY gate rollback the AC2 step below (implicit success()) is skipped, and its t/4309

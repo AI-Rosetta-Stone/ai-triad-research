@@ -29,22 +29,126 @@ Describe 'Get-DeployAgeVerdict' {
         $v.RunningShort | Should -Be '7eb71fb'
     }
 
-    It 'SO C3 FIX: exit 128 (a real git ERROR, e.g. a bad ref) -> warn-proceed, NOT refuse' {
+    # t/1004: the three inconclusive cases below used to warn-proceed (fail OPEN, SO C3). They now REFUSE by default; see the
+    # 'inconclusive read (t/1004)' Describe for the override arms. SO C3's point survives: exit 128 is still NOT read as a
+    # confirmed older commit (its Reason is inconclusive-read-fail-closed, not not-ancestor-older-deploy, and Inconclusive is set).
+    It 'SO C3: exit 128 (a real git ERROR, e.g. a bad ref) is INCONCLUSIVE: refuse by default, never the older-commit verdict' {
         $v = Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode 128
-        $v.Action | Should -Be 'warn-proceed'
-        $v.Reason | Should -Be 'git-error-exit-128'
+        $v.Action | Should -Be 'refuse'
+        $v.Reason | Should -Be 'inconclusive-read-fail-closed'
+        $v.Reason | Should -Not -Be 'not-ancestor-older-deploy'
+        $v.Detail | Should -Be 'git-error-exit-128'
+        $v.Inconclusive | Should -BeTrue
     }
 
-    It 'an unparseable revision name -> warn-proceed (fail open), regardless of exit code' {
+    It 'an unparseable revision name -> refuse by default (t/1004), regardless of exit code' {
         $v = Get-DeployAgeVerdict -ProdRevisionName 'some-hand-created-revision' -MergeBaseExitCode 1
-        $v.Action | Should -Be 'warn-proceed'
-        $v.Reason | Should -Be 'unparseable-revision-name'
+        $v.Action | Should -Be 'refuse'
+        $v.Reason | Should -Be 'inconclusive-read-fail-closed'
+        $v.Detail | Should -Be 'unparseable-revision-name'
+        $v.Inconclusive | Should -BeTrue
     }
 
-    It 'a parseable name but an unresolvable SHA (merge-base never ran) -> warn-proceed' {
+    It 'a parseable name but an unresolvable SHA (merge-base never ran) -> refuse by default (t/1004)' {
         $v = Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode $null
+        $v.Action | Should -Be 'refuse'
+        $v.Reason | Should -Be 'inconclusive-read-fail-closed'
+        $v.Detail | Should -Be 'unresolvable-sha'
+        $v.Inconclusive | Should -BeTrue
+    }
+}
+
+# t/1004 (TL p/9#1068, #1073): a fail-open branch plus an older SHA could downgrade prod, so an inconclusive read refuses unless
+# a RECORDED override (skip_age_guard=true plus a go_ref naming the full sha) was accepted. The override never relaxes a definite
+# refuse. Every case is two-armed: refuse without the override, warn-proceed with it.
+Describe 'Get-DeployAgeVerdict: inconclusive read (t/1004)' {
+    It 'REFUSES by default, with the original reason in Detail and Inconclusive set (<Name>)' -ForEach @(
+        @{ Name = 'unparseable-revision-name'; Rev = 'some-hand-created-revision'; Exit = 1 }
+        @{ Name = 'unresolvable-sha';          Rev = 'taxonomy-editor--deploy-7eb71fb-87472'; Exit = $null }
+        @{ Name = 'git-error-exit-128';        Rev = 'taxonomy-editor--deploy-7eb71fb-87472'; Exit = 128 }
+        @{ Name = 'git-error-exit-2';          Rev = 'taxonomy-editor--deploy-7eb71fb-87472'; Exit = 2 }
+    ) {
+        $v = Get-DeployAgeVerdict -ProdRevisionName $Rev -MergeBaseExitCode $Exit
+        $v.Action | Should -Be 'refuse'
+        $v.Reason | Should -Be 'inconclusive-read-fail-closed'
+        $v.Detail | Should -Be $Name
+        $v.Inconclusive | Should -BeTrue
+    }
+    It 'PROCEEDS WITH A WARNING only when a recorded override was accepted, and says it was overridden (<Name>)' -ForEach @(
+        @{ Name = 'unparseable-revision-name'; Rev = 'some-hand-created-revision'; Exit = 1 }
+        @{ Name = 'unresolvable-sha';          Rev = 'taxonomy-editor--deploy-7eb71fb-87472'; Exit = $null }
+        @{ Name = 'git-error-exit-128';        Rev = 'taxonomy-editor--deploy-7eb71fb-87472'; Exit = 128 }
+        @{ Name = 'git-error-exit-2';          Rev = 'taxonomy-editor--deploy-7eb71fb-87472'; Exit = 2 }
+    ) {
+        $v = Get-DeployAgeVerdict -ProdRevisionName $Rev -MergeBaseExitCode $Exit -OverrideAccepted $true
         $v.Action | Should -Be 'warn-proceed'
-        $v.Reason | Should -Be 'unresolvable-sha'
+        $v.Reason | Should -Be $Name
+        $v.Overridden | Should -BeTrue
+        $v.Inconclusive | Should -BeNullOrEmpty
+    }
+    It 'an override NOT accepted ($false) is the default: still refuses' {
+        (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode 128 -OverrideAccepted $false).Action | Should -Be 'refuse'
+    }
+    It 'a DEFINITE older-commit refuse (exit 1) stays a refuse WITH the override, with no Inconclusive flag' {
+        foreach ($c in @($null, [pscustomobject]@{ Contained = $false; Error = $null; Files = @('x.ts') }, [pscustomobject]@{ Contained = $false; Error = 'no merge-base'; Files = @() })) {
+            $v = Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode 1 -Containment $c -OverrideAccepted $true
+            $v.Action | Should -Be 'refuse'
+            $v.Reason | Should -Be 'not-ancestor-older-deploy'
+            $v.Inconclusive | Should -BeNullOrEmpty
+        }
+    }
+    It 'the override changes nothing for exit 0, a contained change, or a first deploy' {
+        (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode 0 -OverrideAccepted $true).Reason | Should -Be 'is-ancestor'
+        (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode 1 -Containment ([pscustomobject]@{ Contained = $true; Error = $null; Files = @() }) -OverrideAccepted $true).Reason | Should -Be 'not-ancestor-but-changes-contained'
+        # A genuine first deploy (no active prod revision) proceeds with or without the override: it is not an inconclusive read.
+        foreach ($o in @($false, $true)) {
+            $v = Get-DeployAgeVerdict -ProdRevisionName '' -MergeBaseExitCode $null -OverrideAccepted $o
+            $v.Action | Should -Be 'proceed'
+            $v.Reason | Should -Be 'no-active-prod-revision'
+        }
+    }
+}
+
+Describe 'Test-DeployAgeOverride (t/1004)' {
+    BeforeAll {
+        $script:Sha = '0123456789abcdef0123456789abcdef01234567'
+        $script:Other = 'fedcba9876543210fedcba9876543210fedcba98'
+    }
+    It 'valid: skip_age_guard true, t/N#M and the full sha in go_ref' {
+        $o = Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1004#3 go for $script:Sha" -RequestedSha $script:Sha
+        $o.Valid | Should -BeTrue
+        $o.Requested | Should -BeTrue
+    }
+    It 'not requested: skip_age_guard false, empty, absent or any other spelling is never valid and not Requested' {
+        foreach ($s in @('false', '', $null, 'True', 'TRUE', 'yes')) {
+            $o = Test-DeployAgeOverride -SkipAgeGuard $s -GoRef "t/1004#3 $script:Sha" -RequestedSha $script:Sha
+            $o.Valid | Should -BeFalse -Because "skip_age_guard '$s'"
+            $o.Requested | Should -BeFalse
+        }
+    }
+    It 'a missing, empty or malformed go_ref is not valid (requested but refused)' {
+        foreach ($g in @($null, '', "  t/1004#3 $script:Sha", "1004#3 $script:Sha", "t/1004 $script:Sha", "t/x#3 $script:Sha", "see ticket $script:Sha", $script:Sha)) {
+            $o = Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef $g -RequestedSha $script:Sha
+            $o.Valid | Should -BeFalse -Because "go_ref '$g'"
+            $o.Requested | Should -BeTrue
+        }
+    }
+    It "another commit's sha in go_ref is not valid, nor a short sha, nor an upper-case one" {
+        (Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1004#3 $script:Other" -RequestedSha $script:Sha).Valid | Should -BeFalse
+        (Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1004#3 $($script:Sha.Substring(0, 12))" -RequestedSha $script:Sha).Valid | Should -BeFalse
+        (Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1004#3 $($script:Sha.ToUpper())" -RequestedSha $script:Sha).Valid | Should -BeFalse
+    }
+    It 'a requested sha that is not a full lower-case 40-hex sha fails closed, even when go_ref contains it' {
+        foreach ($r in @($null, '', 'abc1234', $script:Sha.ToUpper(), ($script:Sha + 'a'))) {
+            $o = Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1004#3 $r" -RequestedSha $r
+            $o.Valid | Should -BeFalse -Because "requested sha '$r'"
+        }
+    }
+    It 'composes with the verdict: a go for ANOTHER commit leaves an inconclusive read refused' {
+        $o = Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1004#3 $script:Other" -RequestedSha $script:Sha
+        (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode 128 -OverrideAccepted $o.Valid).Action | Should -Be 'refuse'
+        $ok = Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1004#3 $script:Sha" -RequestedSha $script:Sha
+        (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7eb71fb-87472' -MergeBaseExitCode 128 -OverrideAccepted $ok.Valid).Action | Should -Be 'warn-proceed'
     }
 }
 
@@ -68,7 +172,7 @@ Describe 'Get-DeployAgeVerdict: containment when not a descendant (t/670)' {
     It 'containment is never consulted for exit 0 or a git error' {
         $c = [pscustomobject]@{ Contained = $false; Error = 'x'; Files = @() }
         (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7e6241b-1' -MergeBaseExitCode 0 -Containment $c).Action | Should -Be 'proceed'
-        (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7e6241b-1' -MergeBaseExitCode 128 -Containment $c).Action | Should -Be 'warn-proceed'
+        (Get-DeployAgeVerdict -ProdRevisionName 'taxonomy-editor--deploy-7e6241b-1' -MergeBaseExitCode 128 -Containment $c).Reason | Should -Be 'inconclusive-read-fail-closed'
     }
 }
 
