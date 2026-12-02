@@ -116,8 +116,10 @@ export interface ClaimTaxonomyAttribution {
   primary_ref: string;
   /** Cosine similarity between claim embedding and node embedding (0-1). */
   attribution_confidence: number;
-  /** Secondary refs above the 0.40 threshold. */
+  /** Secondary refs above the 0.40 threshold, best first: at most the top 10 plus any situation (`sit-`/`cc-`) refs (t/1014). The true count is `secondary_refs_count` in the attribution decision. */
   secondary_refs?: { node_id: string; similarity: number }[];
+  /** How many refs cleared the 0.40 line, set only when `secondary_refs` was capped and holds fewer (t/1014). Absent: the list is complete. */
+  secondary_refs_total?: number;
   /** Reason the claim was unattributed, if applicable. */
   unattributed_reason?: 'novel_argument' | 'no_embedding' | 'direction_mismatch';
   /**

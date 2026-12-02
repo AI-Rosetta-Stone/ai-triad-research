@@ -3,6 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { computeClaimTaxonomyAttribution } from './argumentNetwork.js';
+import { capSecondaryRefs } from './argumentNetwork/attribution.js';
 import type { ArgumentNetworkNode } from './types.js';
 
 // Helper: create a unit vector in a specific direction (dimension index)
@@ -92,6 +93,60 @@ describe('computeClaimTaxonomyAttribution', () => {
     computeClaimTaxonomyAttribution(nodes, 'accelerationist', embeddings, BELIEF_IDS);
 
     expect(nodes[0].claim_taxonomy_attribution!.secondary_refs).toBeUndefined();
+  });
+
+  // ── Stored secondary_refs are capped (t/1014) ───────
+
+  it('stores only the top 10 secondary_refs by similarity and keeps secondary_refs_count true', () => {
+    const base = makeEmbedding(0);
+    const nodes = [makeNode('AN-1', 'accelerationist', base)];
+    const embeddings: Record<string, { pov: string; vector: number[] }> = { 'acc-B-000': { pov: 'accelerationist', vector: base } };
+    const ids = new Set<string>(['acc-B-000']);
+    // 14 more nodes, all above 0.40, with distinct similarities 0.50 .. 0.76 (step 0.02), added in a scrambled order
+    const sims = Array.from({ length: 14 }, (_, i) => +(0.5 + i * 0.02).toFixed(2));
+    [...sims].sort((a, b) => ((a * 100) % 7) - ((b * 100) % 7)).forEach((sim, i) => {
+      const id = `acc-B-${String(i + 1).padStart(3, '0')}`;
+      embeddings[id] = { pov: 'accelerationist', vector: makeSimilarEmbedding(base, sim) };
+      ids.add(id);
+    });
+
+    const result = computeClaimTaxonomyAttribution(nodes, 'accelerationist', embeddings, ids);
+    const attr = nodes[0].claim_taxonomy_attribution!;
+
+    expect(attr.primary_ref).toBe('acc-B-000');
+    expect(attr.secondary_refs!.length).toBe(10);
+    expect(result.decisions[0].secondary_refs_count).toBe(14); // the true count
+    expect(attr.secondary_refs_total).toBe(14); // and it is kept on the node, for 'top 10 of 14'
+    const stored = attr.secondary_refs!.map(r => r.similarity);
+    expect([...stored].sort((a, b) => b - a)).toEqual(stored); // best first
+    expect(stored[0]).toBeCloseTo(0.76, 2);
+    expect(stored[9]).toBeCloseTo(0.58, 2); // the 10th best of the 14 (0.76 down to 0.50)
+  });
+
+  it('stores all secondary_refs when there are 10 or fewer', () => {
+    const base = makeEmbedding(0);
+    const nodes = [makeNode('AN-1', 'accelerationist', base)];
+    const embeddings: Record<string, { pov: string; vector: number[] }> = { 'acc-B-000': { pov: 'accelerationist', vector: base } };
+    const ids = new Set<string>(['acc-B-000']);
+    for (let i = 1; i <= 10; i++) {
+      embeddings[`acc-B-${String(i).padStart(3, '0')}`] = { pov: 'accelerationist', vector: makeSimilarEmbedding(base, 0.5 + i * 0.01) };
+      ids.add(`acc-B-${String(i).padStart(3, '0')}`);
+    }
+    const result = computeClaimTaxonomyAttribution(nodes, 'accelerationist', embeddings, ids);
+    expect(nodes[0].claim_taxonomy_attribution!.secondary_refs!.length).toBe(10);
+    expect(nodes[0].claim_taxonomy_attribution!.secondary_refs_total).toBeUndefined(); // nothing dropped
+    expect(result.decisions[0].secondary_refs_count).toBe(10);
+  });
+
+  it('keeps situation and cross-cutting refs beyond the cap, which situationInterpretationEvolution reads', () => {
+    const refs = Array.from({ length: 15 }, (_, i) => ({ node_id: `acc-B-${i}`, similarity: 0.9 - i * 0.01 }));
+    refs.push({ node_id: 'sit-042', similarity: 0.62 }, { node_id: 'cc-007', similarity: 0.61 });
+    const kept = capSecondaryRefs(refs);
+    expect(kept.length).toBe(12); // top 10 + sit-042 + cc-007
+    expect(kept.slice(0, 10).map(r => r.node_id)).toEqual(refs.slice(0, 10).map(r => r.node_id));
+    expect(kept.map(r => r.node_id)).toContain('sit-042');
+    expect(kept.map(r => r.node_id)).toContain('cc-007');
+    expect(kept.map(r => r.node_id)).not.toContain('acc-B-14'); // an ordinary ref past the cap is dropped
   });
 
   // ── Unattributed: novel argument ────────────────────
