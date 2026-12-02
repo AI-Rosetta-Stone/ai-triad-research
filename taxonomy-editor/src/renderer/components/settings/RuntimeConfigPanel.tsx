@@ -29,7 +29,7 @@ interface SectionDef {
   description?: string;
 }
 
-const SECTIONS: SectionDef[] = [
+export const SECTIONS: SectionDef[] = [
   {
     key: 'resilience', label: 'Resilience',
     fields: [
@@ -58,6 +58,8 @@ const SECTIONS: SectionDef[] = [
     fields: [
       { key: 'defaultMaxChats', label: 'Max Chats per User', type: 'number' },
       { key: 'defaultMaxDebates', label: 'Max Debates per User', type: 'number' },
+      { key: 'defaultMaxOpEds', label: 'Max Op-Ed Sets per User', type: 'number' },
+      { key: 'defaultMaxBriefExports', label: 'Max Brief Exports per User', type: 'number' },
     ],
   },
   {
@@ -69,6 +71,20 @@ const SECTIONS: SectionDef[] = [
       { key: 'tokenFreshnessThresholdMs', label: 'Token Freshness Threshold', type: 'number', unit: 'ms' },
       { key: 'lockAcquireTimeoutMs', label: 'Lock Acquire Timeout', type: 'number', unit: 'ms' },
       { key: 'lockHoldTtlMs', label: 'Lock Hold TTL', type: 'number', unit: 'ms' },
+      { key: 'anonDebatesPerDay', label: 'Anonymous Debates per Day', type: 'number' },
+      { key: 'anonDebateCallCeiling', label: 'Anonymous Debate Call Ceiling', type: 'number' },
+      { key: 'anonDebateSaveMaxBytes', label: 'Anonymous Debate Save Max', type: 'number', unit: 'bytes' },
+      { key: 'anonMintPerIpPerHour', label: 'Anonymous Sessions per IP / Hour', type: 'number' },
+      { key: 'byokPoolFallbackRpm', label: 'BYOK Pool Fallback RPM', type: 'number', unit: 'req/min' },
+      { key: 'anonOpEdRetentionMs', label: 'Anonymous Op-Ed Retention', type: 'number', unit: 'ms' },
+      { key: 'anonOpEdLiveSetLimit', label: 'Anonymous Op-Ed Live Sets', type: 'number' },
+      { key: 'anonOpEdByteCap', label: 'Anonymous Op-Ed Byte Cap', type: 'number', unit: 'bytes' },
+      { key: 'anonOpEdMaxVoices', label: 'Anonymous Op-Ed Max Voices', type: 'number' },
+      { key: 'anonOpEdMaxWords', label: 'Anonymous Op-Ed Max Words', type: 'number' },
+      { key: 'dailyTokenPerCallCeilingTokens', label: 'Daily Token Per-Call Ceiling', type: 'number', unit: 'tokens' },
+      { key: 'dailyTokenDefaultOutputCapTokens', label: 'Daily Token Default Output Cap', type: 'number', unit: 'tokens' },
+      { key: 'dailyTokenBytesPerToken', label: 'Daily Token Bytes per Token', type: 'factor' },
+      { key: 'paidFallbackDailyTokens', label: 'Paid Fallback Daily Tokens', type: 'number', unit: 'tokens' },
     ],
   },
   {
@@ -76,6 +92,14 @@ const SECTIONS: SectionDef[] = [
     fields: [
       { key: 'retentionDays', label: 'Retention', type: 'number', unit: 'days' },
       { key: 'bufferRequeueLimit', label: 'Buffer Requeue Limit', type: 'number' },
+      { key: 'IDLE_TIMEOUT_MS', label: 'Engagement Idle Timeout', type: 'number', unit: 'ms' },
+      { key: 'MAX_ENGAGED_MS', label: 'Engagement Max Engaged Time', type: 'number', unit: 'ms' },
+      { key: 'ENGAGED_MIN_MS', label: 'Engagement Engaged Minimum', type: 'number', unit: 'ms' },
+      { key: 'MIN_VISIT_MS', label: 'Engagement Minimum Visit', type: 'number', unit: 'ms' },
+      { key: 'PULSE_THROTTLE_MS', label: 'Engagement Pulse Throttle', type: 'number', unit: 'ms' },
+      { key: 'IDLE_GRACE_MS', label: 'Engagement Idle Grace', type: 'number', unit: 'ms' },
+      { key: 'CREDIT_WINDOW_MS', label: 'Engagement Credit Window', type: 'number', unit: 'ms' },
+      { key: 'SUBJECT_DAILY_CEILING_MS', label: 'Engagement Subject Daily Ceiling', type: 'number', unit: 'ms' },
     ],
   },
   {

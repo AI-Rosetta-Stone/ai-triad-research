@@ -49,6 +49,7 @@ vi.mock('../../../../lib/debate/errors.js', () => ({ ActionableError: class exte
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: vi.fn(() => null) }));
 
 import { registerSystemHandlers } from '../ipc/systemHandlers.js';
+import { trustTestPages, trustedEvent } from './trustedTestUtil.js';
 
 function getHandler(channel: string): (event: unknown, ...args: unknown[]) => unknown {
   const calls = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls;
@@ -59,6 +60,7 @@ function getHandler(channel: string): (event: unknown, ...args: unknown[]) => un
 
 beforeEach(() => {
   vi.clearAllMocks();
+  trustTestPages();
   mockFsExistsSync.mockReturnValue(true);
   registerSystemHandlers();
 });
@@ -68,34 +70,34 @@ describe('open-file M13 guard', () => {
 
   it.each(['.exe', '.bat', '.cmd', '.ps1', '.lnk', '.sh', '.py', '.rb', '.jar'])(
     'blocks executable extension %s', (ext) => {
-      handler()({}, `${DATA_ROOT}/malware${ext}`);
+      handler()(trustedEvent(), `${DATA_ROOT}/malware${ext}`);
       expect(mockShellOpenPath).not.toHaveBeenCalled();
     },
   );
 
   it('blocks path traversal outside data root', () => {
-    handler()({}, `${DATA_ROOT}/../../etc/passwd`);
+    handler()(trustedEvent(), `${DATA_ROOT}/../../etc/passwd`);
     expect(mockShellOpenPath).not.toHaveBeenCalled();
   });
 
   it('blocks path outside both roots', () => {
-    handler()({}, '/tmp/external.pdf');
+    handler()(trustedEvent(), '/tmp/external.pdf');
     expect(mockShellOpenPath).not.toHaveBeenCalled();
   });
 
   it('allows valid file inside data root with safe extension', () => {
-    handler()({}, `${DATA_ROOT}/docs/paper.pdf`);
+    handler()(trustedEvent(), `${DATA_ROOT}/docs/paper.pdf`);
     expect(mockShellOpenPath).toHaveBeenCalledWith(`${DATA_ROOT}/docs/paper.pdf`);
   });
 
   it('allows valid file inside PROJECT_ROOT with safe extension', () => {
-    handler()({}, `${PROJECT_ROOT_VAL}/docs/readme.md`);
+    handler()(trustedEvent(), `${PROJECT_ROOT_VAL}/docs/readme.md`);
     expect(mockShellOpenPath).toHaveBeenCalledWith(`${PROJECT_ROOT_VAL}/docs/readme.md`);
   });
 
   it('blocks if file does not exist even with safe path+ext', () => {
     mockFsExistsSync.mockReturnValue(false);
-    handler()({}, `${DATA_ROOT}/missing.pdf`);
+    handler()(trustedEvent(), `${DATA_ROOT}/missing.pdf`);
     expect(mockShellOpenPath).not.toHaveBeenCalled();
   });
 });

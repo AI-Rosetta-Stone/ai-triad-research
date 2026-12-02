@@ -6,7 +6,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electr
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { FlightRecorder, setGlobalRecorder, getGlobalRecorder, RECORDER_CAPACITY_SECONDARY } from '../../../lib/flight-recorder/index.js';
 import { migrateToSingleKey } from './apiKeyStore.js';
 import { buildDebateHash } from './debateWindowUtils.js';
@@ -15,6 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { registerIpcHandlers } from './ipcHandlers.js';
+import { configureTrustedPages } from './ipc/trustedHandle.js';
 console.log('[main] ipcHandlers import OK');
 import { registerTerminalHandlers, cleanupTerminal } from './terminal.js';
 console.log('[main] terminal import OK');
@@ -413,6 +414,12 @@ void app.whenReady().then(() => {
     console.log(`[main] apiKeyStore: truncated ${migratedKeyBackends} multi-key backend(s) to single key (t/1425)`);
   }
 
+  // t/969: handlers wrapped in trustedHandle accept only the top frame of our own pages: the packed
+  // index.html always, the Vite dev origin only while unpackaged. Unconfigured = everything refused.
+  configureTrustedPages({
+    indexFileUrl: pathToFileURL(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html')).href,
+    devOrigin: app.isPackaged ? null : 'http://localhost:5173',
+  });
   registerIpcHandlers();
   console.log('[main] IPC handlers registered');
   registerTerminalHandlers(() => mainWindow);

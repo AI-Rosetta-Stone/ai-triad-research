@@ -32,12 +32,13 @@ vi.mock('../fileIO.js', () => ({
 }));
 
 import { registerSystemHandlers } from '../ipc/systemHandlers.js';
+import { trustTestPages, trustedEvent } from './trustedTestUtil.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 
 function invoke(channel: string, ...args: unknown[]): unknown {
   const fn = h.handlers.get(channel);
   if (!fn) throw new Error(`${channel} not registered`);
-  return fn({}, ...args);
+  return fn(trustedEvent(), ...args);
 }
 
 const researchDir = (): string => path.join(h.root, 'research');
@@ -46,6 +47,7 @@ beforeEach(() => {
   h.handlers.clear();
   fs.rmSync(h.root, { recursive: true, force: true });
   fs.mkdirSync(researchDir(), { recursive: true });
+  trustTestPages();
   registerSystemHandlers();
 });
 

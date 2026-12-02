@@ -6,13 +6,14 @@
 // pickers, path-validated research-file I/O, feedback + error reporting, and
 // window screenshot capture. Handler bodies moved verbatim; channels unchanged.
 
-import { ipcMain, shell, clipboard, BrowserWindow, dialog } from 'electron';
+import { shell, clipboard, BrowserWindow, dialog } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { PROJECT_ROOT, getDataRootPath, writeJsonFileAtomic } from '../fileIO.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { documentExtractionAvailable } from './documentExtractionProbe.js';
+import { trustedHandle } from './trustedHandle.js';
 import { readDocumentBytes, countWords, MAX_DOCUMENT_BYTES, type DocumentRead } from '../documentFileReader.js';
 
 // Extensions that execute on open — blocked regardless of directory (M13, t/2531).
@@ -22,14 +23,14 @@ const BLOCKED_OPEN_EXTS = new Set([
 ]);
 
 export function registerSystemHandlers(): void {
-  ipcMain.handle('open-external', (_event, url: string) => {
+  trustedHandle('open-external', (_event, url: string) => {
     // Only allow http/https URLs
     if (/^https?:\/\//i.test(url)) {
       void shell.openExternal(url);
     }
   });
 
-  ipcMain.handle('open-file', (_event, filePath: string) => {
+  trustedHandle('open-file', (_event, filePath: string) => {
     // S-M13: Containment + extension denylist before shell.openPath.
     // shell.openPath executes .exe/.bat/.ps1/.lnk etc. — restrict to known safe
     // directories and non-executable extensions to prevent renderer-bug RCE.
@@ -43,7 +44,7 @@ export function registerSystemHandlers(): void {
   });
 
   // Clipboard (Electron 40: renderer clipboard API deprecated → use main process)
-  ipcMain.handle('clipboard-write-text', (_event, text: string) => {
+  trustedHandle('clipboard-write-text', (_event, text: string) => {
     // Fire-and-forget: Electron 44 types clipboard.writeText as a Promise; a copy-to-clipboard
     // has no meaningful completion value for the caller, so void it (mirrors `void shell.openPath`
     // above). Handler contract stays void — no behavioural change (t/electron-44 bump #1652).
@@ -55,7 +56,7 @@ export function registerSystemHandlers(): void {
     ps: ['scripts', 'AITriad', 'Prompts'],
     oped: ['lib', 'oped', 'prompts'],
   };
-  ipcMain.handle('read-ps-prompt', (_event, promptName: string, dir = 'ps') => {
+  trustedHandle('read-ps-prompt', (_event, promptName: string, dir = 'ps') => {
     // Sanitize: only allow alphanumeric, hyphens, no path traversal
     if (!/^[a-z0-9-]+$/.test(promptName)) {
       return { text: null, error: 'Invalid prompt name' };
@@ -82,7 +83,7 @@ export function registerSystemHandlers(): void {
   });
 
   // List all available PS prompt files
-  ipcMain.handle('list-ps-prompts', () => {
+  trustedHandle('list-ps-prompts', () => {
     const promptDir = path.join(PROJECT_ROOT, 'scripts', 'AITriad', 'Prompts');
     if (!fs.existsSync(promptDir)) return [];
     return fs.readdirSync(promptDir)
@@ -90,7 +91,7 @@ export function registerSystemHandlers(): void {
       .map(f => f.replace('.prompt', ''));
   });
 
-  ipcMain.handle('pick-document-file', async () => {
+  trustedHandle('pick-document-file', async () => {
     const win = BrowserWindow.getFocusedWindow();
     if (!win) return { cancelled: true };
     const result = await dialog.showOpenDialog(win, {
@@ -113,7 +114,7 @@ export function registerSystemHandlers(): void {
   // webUtils.getPathForFile and passes it here; the renderer never sees the path, and this
   // handler never returns it. Same extraction, same size cap and errors as pick-document-file.
   // Refusals are results, not throws: { cancelled: true, reason }.
-  ipcMain.handle('pick-document-by-path', async (_event, filePath: unknown) => {
+  trustedHandle('pick-document-by-path', async (_event, filePath: unknown) => {
     const read = readDocumentBytes(filePath, { restrictExtensions: true });
     if (!read.ok) return { cancelled: true, reason: read.reason };
     const out = await extractPickedDocument(filePath as string, 'pick-document-by-path', true, read);
@@ -160,9 +161,9 @@ export function registerSystemHandlers(): void {
   }
 
   // t/634: can a pick be extracted at all? Probed once per process, cached; never throws.
-  ipcMain.handle('document-extraction-available', () => documentExtractionAvailable());
+  trustedHandle('document-extraction-available', () => documentExtractionAvailable());
 
-  ipcMain.handle('pick-directory', async (_event, defaultPath?: string) => {
+  trustedHandle('pick-directory', async (_event, defaultPath?: string) => {
     const win = BrowserWindow.getFocusedWindow();
     if (!win) return { cancelled: true };
     const result = await dialog.showOpenDialog(win, {
@@ -191,7 +192,7 @@ export function registerSystemHandlers(): void {
     return resolved;
   }
 
-  ipcMain.handle('read-research-file', (_event, relativePath: string) => {
+  trustedHandle('read-research-file', (_event, relativePath: string) => {
     const filePath = resolveResearchPath(relativePath);
     let fd: number | undefined;
     try {
@@ -229,7 +230,7 @@ export function registerSystemHandlers(): void {
     }
   });
 
-  ipcMain.handle('write-research-file', (_event, relativePath: string, data: unknown) => {
+  trustedHandle('write-research-file', (_event, relativePath: string, data: unknown) => {
     const filePath = resolveResearchPath(relativePath);
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) {
@@ -238,7 +239,7 @@ export function registerSystemHandlers(): void {
     writeJsonFileAtomic(filePath, data);
   });
 
-  ipcMain.handle('submit-feedback', (_event, rating: string, text?: string, category?: string, context?: Record<string, unknown>) => {
+  trustedHandle('submit-feedback', (_event, rating: string, text?: string, category?: string, context?: Record<string, unknown>) => {
     if (rating !== 'up' && rating !== 'down') return { ok: false };
     const feedbackDir = path.join(getDataRootPath(), 'admin', 'feedback');
     fs.mkdirSync(feedbackDir, { recursive: true });
@@ -249,7 +250,7 @@ export function registerSystemHandlers(): void {
     return { ok: true, id };
   });
 
-  ipcMain.handle('capture-screenshot', async (_event, opts?: { width?: number; height?: number; defaultName?: string }) => {
+  trustedHandle('capture-screenshot', async (_event, opts?: { width?: number; height?: number; defaultName?: string }) => {
     const win = BrowserWindow.getFocusedWindow();
     if (!win) return { cancelled: true };
 
@@ -274,7 +275,7 @@ export function registerSystemHandlers(): void {
     return { cancelled: false, filePath: result.filePath };
   });
 
-  ipcMain.handle('report-error', (_event, error: Record<string, unknown>, context?: Record<string, unknown>) => {
+  trustedHandle('report-error', (_event, error: Record<string, unknown>, context?: Record<string, unknown>) => {
     const errorsDir = path.join(getDataRootPath(), 'admin', 'errors');
     fs.mkdirSync(errorsDir, { recursive: true });
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;

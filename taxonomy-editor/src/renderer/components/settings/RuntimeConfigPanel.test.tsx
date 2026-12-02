@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RuntimeConfig, ConfigState } from '../../hooks/useRuntimeConfigStore';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { SECTIONS } from './RuntimeConfigPanel';
 
 vi.mock('@lib/flight-recorder/index', () => ({
   getGlobalRecorder: () => ({ record: vi.fn() }),
@@ -28,12 +31,16 @@ function makeConfig(overrides?: Partial<RuntimeConfig>): RuntimeConfig {
       anonymous: { requestsPerMinute: 10, tokensPerDay: 50000, allowedBackends: ['gemini'] },
       free: { requestsPerMinute: 20, tokensPerDay: 100000, allowedBackends: ['gemini'], pinnedModel: 'gemini-2.0-flash-lite' },
     },
-    quotas: { defaultMaxChats: 50, defaultMaxDebates: 10 },
+    quotas: { defaultMaxChats: 50, defaultMaxDebates: 10, defaultMaxOpEds: 15, defaultMaxBriefExports: 25 },
     sessions: {
       anonymousTtlMs: 86400000, anonymousMaxSessions: 100, anonymousMaxSizeBytes: 1048576,
       tokenFreshnessThresholdMs: 300000, lockAcquireTimeoutMs: 5000, lockHoldTtlMs: 30000,
+      anonOpEdRetentionMs: 3600000, anonOpEdLiveSetLimit: 1, anonOpEdByteCap: 65536, anonOpEdMaxVoices: 1, anonOpEdMaxWords: 400,
+      anonDebateCallCeiling: 200, anonDebatesPerDay: 2, anonDebateSaveMaxBytes: 1572864, anonMintPerIpPerHour: 60,
+      byokPoolFallbackRpm: 30, dailyTokenPerCallCeilingTokens: 128000, dailyTokenDefaultOutputCapTokens: 8192,
+      dailyTokenBytesPerToken: 3, paidFallbackDailyTokens: 1000000,
     },
-    analytics: { retentionDays: 90, bufferRequeueLimit: 3 },
+    analytics: { retentionDays: 90, bufferRequeueLimit: 3, IDLE_TIMEOUT_MS: 60000, MAX_ENGAGED_MS: 300000, ENGAGED_MIN_MS: 5000, MIN_VISIT_MS: 1000, PULSE_THROTTLE_MS: 1000, IDLE_GRACE_MS: 5000, CREDIT_WINDOW_MS: 30000, SUBJECT_DAILY_CEILING_MS: 28800000 },
     flightRecorder: {
       minDumpIntervalMs: 60000, maxDumpsPerWindow: 5, dumpWindowMs: 3600000,
       maxRetainedDumps: 20, maxTotalDumpSizeBytes: 10485760,
@@ -201,5 +208,58 @@ describe('RuntimeConfigPanel', () => {
     await user.click(checkbox);
 
     expect(mockSetField).toHaveBeenCalledWith('pollGate.enabled', true);
+  });
+});
+
+describe('RuntimeConfigPanel field coverage (t/1001)', () => {
+  // Sections the panel renders in a bespoke way or not at all; every other server section must be fully listed.
+  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate']);
+
+  // The server's RuntimeConfig interface, read as TEXT (not imported: the dependency boundary keeps the renderer
+  // from importing src/server, t/3981). Each top-level `section: {` block lists its keys at four-space indent.
+  function serverSectionKeys(): Record<string, string[]> {
+    const src = readFileSync(resolve(__dirname, '../../../server/runtimeConfig.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const start = src.indexOf('export interface RuntimeConfig {');
+    const body = src.slice(start, src.indexOf('\n}\n', start));
+    const out: Record<string, string[]> = {};
+    let section: string | null = null;
+    for (const line of body.split('\n')) {
+      const open = /^ {2}(\w+): \{$/.exec(line);
+      if (open) { section = open[1]; out[section] = []; continue; }
+      if (/^ {2}\};?$/.test(line)) { section = null; continue; }
+      const key = /^ {4}(\w+)\??: /.exec(line);
+      if (section && key) out[section].push(key[1]);
+    }
+    return out;
+  }
+
+  it('reads the server interface (guards the parser itself)', () => {
+    const keys = serverSectionKeys();
+    expect(keys.sessions).toContain('anonymousTtlMs');
+    expect(keys.sessions).toContain('anonDebateSaveMaxBytes');
+    expect(keys.quotas).toContain('defaultMaxChats');
+  });
+
+  it('lists every key the server reads in each section the panel shows, so an admin can set it', () => {
+    const server = serverSectionKeys();
+    const missing: string[] = [];
+    for (const section of SECTIONS) {
+      const listed = new Set(section.fields.map(f => f.key));
+      for (const key of server[section.key] ?? []) {
+        if (!listed.has(key)) missing.push(`${section.key}.${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('every server section is either shown by the panel or deliberately excluded', () => {
+    const shown = new Set(SECTIONS.map(s => s.key));
+    const unaccounted = Object.keys(serverSectionKeys()).filter(k => !shown.has(k) && !NOT_FIELD_LISTED.has(k));
+    expect(unaccounted).toEqual([]);
+  });
+
+  it('puts the anonymous-debate limits on the Sessions section', () => {
+    const sessions = SECTIONS.find(s => s.key === 'sessions')!.fields.map(f => f.key);
+    expect(sessions).toEqual(expect.arrayContaining(['anonDebatesPerDay', 'anonDebateCallCeiling', 'anonDebateSaveMaxBytes']));
   });
 });
