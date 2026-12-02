@@ -207,6 +207,17 @@ Describe 'deploy-infra.yml is valid YAML that GitHub can load (t/957)' -Tag 'dev
         $r.Dispatch | Should -BeTrue
         $r.Steps | Should -BeGreaterThan 10
     }
+    # GitHub evaluates every ${{ ... }} in a file, comments inside a run script included, and rejects an empty or
+    # malformed one at dispatch ("An expression was expected", t/957 12-02) although PyYAML parses the file.
+    It 'has no empty or text-only expression marker anywhere, comments included' {
+        $bad = [regex]::Matches($script:Wf, '\$\{\{(?<body>[^}]*)\}\}') | Where-Object { $_.Groups['body'].Value.Trim() -eq '' -or $_.Groups['body'].Value.Trim() -match '^[^A-Za-z]+$' }
+        @($bad).Count | Should -Be 0 -Because ('an expression body is empty or not an expression: ' + (($bad | ForEach-Object Value) -join ', '))
+    }
+    It 'catches an empty expression marker put back in a comment (the failing arm)' {
+        $text = $script:Wf + "`n# note: not through " + '$' + "{{ }} here`n"
+        $hits = [regex]::Matches($text, '\$\{\{(?<body>[^}]*)\}\}') | Where-Object { $_.Groups['body'].Value.Trim() -eq '' }
+        @($hits).Count | Should -BeGreaterThan 0
+    }
     It 'fails to parse when the colon-in-a-plain-scalar mistake is put back (the failing arm)' {
         $text = $script:Wf -replace "`r`n", "`n"
         $good = "        run: |`n          echo `"apply=false: the what-if"
