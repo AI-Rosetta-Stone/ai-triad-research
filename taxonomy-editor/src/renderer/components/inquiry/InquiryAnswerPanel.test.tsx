@@ -60,6 +60,24 @@ describe('InquiryAnswerPanel Share to Community (t/998)', () => {
     render(<InquiryAnswerPanel />);
     expect(screen.queryByRole('button', { name: 'Share to Community' })).toBeNull();
   });
+
+  describe('zero-result branch', () => {
+    const ZERO = { ...BASE_RESULT, campVerdicts: [], convergences: [], evidenceLayers: [] } as unknown as InquiryResult;
+
+    it('offers Share to Community on your own empty run', () => {
+      mockUseInquiryStore.mockReturnValue({ status: 'done', result: ZERO, error: null, terminationReason: null, jobId: 'job-1', communityResultId: null, reset: vi.fn() });
+      render(<InquiryAnswerPanel />);
+      expect(screen.getByText('NO RESULT')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Share to Community' })).toBeInTheDocument();
+    });
+
+    it('omits it on an empty result opened from Community', () => {
+      mockUseInquiryStore.mockReturnValue({ status: 'done', result: ZERO, error: null, terminationReason: null, jobId: null, communityResultId: 'c-1', reset: vi.fn() });
+      render(<InquiryAnswerPanel />);
+      expect(screen.getByText('NO RESULT')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Share to Community' })).toBeNull();
+    });
+  });
 });
 
 describe('InquiryAnswerPanel headline/caveat adjacency (t/3734)', () => {
