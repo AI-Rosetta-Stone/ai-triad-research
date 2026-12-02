@@ -711,6 +711,19 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
         (& $script:Run $Src3 'Evaluators say that the long-term effects were tested by the lab before the release of the model.' 'doc-hyphen-for-space').R.Dropped | Should -Be 0
     }
 
+    It 'a hyphen, one space and a lower-case letter in the source is a flattened line-end break; a capital after it is not (t/994)' {
+        $Quote = 'Evaluators say that intrinsically safe systems were tested by the lab before the release of the model.'
+        $Src = "Evaluators say that in- trinsically safe systems were tested by the lab before the release of the model.`r`n"
+        $Out = & $script:Run $Src $Quote 'doc-hyphen-space'
+        $Out.R.Dropped | Should -Be 0
+        $Out.Stored | Should -Be $Quote
+        # Two spaces, or a capital after the gap, is not a break: the glued quote is still dropped.
+        $Src2 = "Evaluators say that in-  trinsically safe systems were tested by the lab before the release of the model.`r`n"
+        (& $script:Run $Src2 $Quote 'doc-hyphen-two-spaces').R.Dropped | Should -Be 1
+        $Src3 = "Evaluators say that in- Trinsically safe systems were tested by the lab before the release of the model.`r`n"
+        (& $script:Run $Src3 $Quote 'doc-hyphen-space-capital').R.Dropped | Should -Be 1
+    }
+
     It 'source words printed with no space between them: stored as the model wrote them, and counted (t/389#64 (2))' {
         $Src = 'costs should rise only when inputs are difficult to assess, or when morecomputeisavailable. Toachievethis, weintroduce a method.'
         $Quote = 'or when more compute is available. To achieve this, we introduce a method.'
