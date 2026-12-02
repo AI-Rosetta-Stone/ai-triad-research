@@ -93,6 +93,62 @@ function rejectUnsafeJobId(res: ServerResponse, jobId: string): boolean {
   return false;
 }
 
+/** Get a job record, trying multiple tiers (in-memory, persisted result, durable job record). */
+async function getInquiryJobWithFallback(
+  jobId: string,
+  userId: string,
+): Promise<InquiryPollProjection | null> {
+  // Tier 1: in-memory job (this process).
+  const job = getInquiryJob(jobId, userId);
+  if (job) {
+    const view = buildPollView(jobProjection(job));
+    if ((job.status === 'done' || job.status === 'done_truncated') && job.resultId) {
+      const result = await loadInquiryResult(job.resultId);
+      return { ...view, result };
+    }
+    return view;
+  }
+
+  // Not in this process's map. If it's genuinely absent here (not just owned by another user),
+  // serve the durable result — loadInquiryResult is scoped to the caller's own collection, so a
+  // result owned by a different user returns null (no cross-user leak). Cross-restart durability
+  // (not cross-replica — maxReplicas: 1). Tier 2: completed result. Tier 3 (t/3728): in-flight
+  // jobs lost to restart → honest failed or live state via inquiryJobStore.
+  if (!hasInquiryJob(jobId)) {
+    // Tier 2: completed result (cross-restart durability — result was persisted before the terminal flip).
+    const result: InquiryResult | null = await loadInquiryResult(jobId);
+    if (result) {
+      const { truncated, terminationReason } = deriveTruncation(result);
+      return {
+        ...buildPollView({ jobId, status: truncated ? 'done_truncated' : 'done', resultId: jobId, error: null, debateId: null, terminationReason: terminationReason ?? null }),
+        result,
+      };
+    }
+    // Tier 3 (t/3728): check for a durable job record. Three verdicts from markJobFailedIfStale:
+    //   failed  → serve the stored error descriptor (idempotent-content write made it durable — second poll gets same desc).
+    //   live    → fresh heartbeat: another process owns this job (deploy overlap); serve "still running".
+    //   null    → no record or past retention window → fall through to 404.
+    // Response is independent of write outcome per SO condition 4.
+    const tier3 = await markJobFailedIfStale(jobId);
+    if (tier3?.verdict === 'failed') {
+      return buildPollView({ jobId, status: 'failed', resultId: null, error: tier3.error.message, debateId: null, terminationReason: null });
+    }
+    if (tier3?.verdict === 'live') {
+      // Fresh heartbeat — another process is still running this job (e.g. deploy overlap).
+      return buildPollView({ jobId, status: tier3.record.status, resultId: tier3.record.resultId, error: null, debateId: tier3.record.debateId, terminationReason: null, stageTimings: tier3.record.stageTimings });
+    }
+    // t/3724: only on this branch — !hasInquiryJob(jobId) is genuine absence, not the
+    // owned-by-other-user case (that skips this whole block and falls straight to the 404
+    // below without a jobId in the event, since it's a different failure entirely).
+    getGlobalRecorder()?.record({
+      type: 'inquiry.not_found', component: 'inquiry', level: 'warn',
+      message: 'Inquiry not found: not in Map and no persisted result',
+      data: { jobId, fallback_attempted: true, fallback_outcome: tier3 ? 'stale_durable_record_expired' : 'no_persisted_result' },
+    });
+  }
+  return null;
+}
+
 export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
   const { get, post, del, patch } = r;
 
@@ -194,58 +250,14 @@ export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
       const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
       const userId = getStorageUserId();
 
-      const job = getInquiryJob(jobId, userId);
-      if (job) {
-        // Tier 1: in-memory job (this process).
-        const view = buildPollView(jobProjection(job));
-        if ((job.status === 'done' || job.status === 'done_truncated') && job.resultId) {
-          const result = await loadInquiryResult(job.resultId);
-          json(res, { ...view, result });
+      const result = await getInquiryJobWithFallback(jobId, userId);
+      if (result) {
+        if ('result' in result) {
+          json(res, result);
         } else {
-          json(res, view);
+          json(res, result);
         }
         return;
-      }
-
-      // Not in this process's map. If it's genuinely absent here (not just owned by another user),
-      // serve the durable result — loadInquiryResult is scoped to the caller's own collection, so a
-      // result owned by a different user returns null (no cross-user leak). Cross-restart durability
-      // (not cross-replica — maxReplicas: 1). Tier 2: completed result. Tier 3 (t/3728): in-flight
-      // jobs lost to restart → honest failed or live state via inquiryJobStore.
-      if (!hasInquiryJob(jobId)) {
-        // Tier 2: completed result (cross-restart durability — result was persisted before the terminal flip).
-        const result: InquiryResult | null = await loadInquiryResult(jobId);
-        if (result) {
-          const { truncated, terminationReason } = deriveTruncation(result);
-          json(res, {
-            ...buildPollView({ jobId, status: truncated ? 'done_truncated' : 'done', resultId: jobId, error: null, debateId: null, terminationReason: terminationReason ?? null }),
-            result,
-          });
-          return;
-        }
-        // Tier 3 (t/3728): check for a durable job record. Three verdicts from markJobFailedIfStale:
-        //   failed  → serve the stored error descriptor (idempotent-content write made it durable — second poll gets same desc).
-        //   live    → fresh heartbeat: another process owns this job (deploy overlap); serve "still running".
-        //   null    → no record or past retention window → fall through to 404.
-        // Response is independent of write outcome per SO condition 4.
-        const tier3 = await markJobFailedIfStale(jobId);
-        if (tier3?.verdict === 'failed') {
-          json(res, buildPollView({ jobId, status: 'failed', resultId: null, error: tier3.error.message, debateId: null, terminationReason: null }));
-          return;
-        }
-        if (tier3?.verdict === 'live') {
-          // Fresh heartbeat — another process is still running this job (e.g. deploy overlap).
-          json(res, buildPollView({ jobId, status: tier3.record.status, resultId: tier3.record.resultId, error: null, debateId: tier3.record.debateId, terminationReason: null, stageTimings: tier3.record.stageTimings }));
-          return;
-        }
-        // t/3724: only on this branch — !hasInquiryJob(jobId) is genuine absence, not the
-        // owned-by-other-user case (that skips this whole block and falls straight to the 404
-        // below without a jobId in the event, since it's a different failure entirely).
-        getGlobalRecorder()?.record({
-          type: 'inquiry.not_found', component: 'inquiry', level: 'warn',
-          message: 'Inquiry not found: not in Map and no persisted result',
-          data: { jobId, fallback_attempted: true, fallback_outcome: tier3 ? 'stale_durable_record_expired' : 'no_persisted_result' },
-        });
       }
       error(res, 'Inquiry not found', 404);
     } catch (err) {
