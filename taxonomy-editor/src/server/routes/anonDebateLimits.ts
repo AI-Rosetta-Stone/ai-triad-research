@@ -204,6 +204,16 @@ export function stripAnonDiagnostics(payload: unknown, route: string): number {
   dropStageDiagnostics(p);
   dropStageDiagnostics(p.meta);
   dropStageDiagnostics(p.changedFields);
+  // t/1018 (TL p/16#637, Debate Engine t/723#43): the 384-float embeddings on argument-network nodes are about 29% of a saved
+  // Quick Take (442,654 B of 1.5 MB in staging's 5db14529). `attribution_embedding` has no reader after attribution time;
+  // `embedding` is read on later turns by four engine signals that all fall back without throwing when it is absent, which
+  // only matters if an anonymous page is reloaded MID-debate. Nodes only, in a full save and in a PATCH delta's changedNodes.
+  const dropNodeEmbeddings = (nodes: unknown): void => {
+    if (!Array.isArray(nodes)) return;
+    for (const n of nodes) { dropKey(n, 'embedding'); dropKey(n, 'attribution_embedding'); }
+  };
+  dropNodeEmbeddings((p.argument_network as { nodes?: unknown } | undefined)?.nodes);
+  dropNodeEmbeddings(p.changedNodes);
   dropKey(p, 'dialectical_diagnostics'); // Security p/93#142: Talmudic per-round records (model prose); a hostile client could send them
   dropKey(p.meta, 'dialectical_diagnostics');
   dropKey(p.changedFields, 'dialectical_diagnostics');
