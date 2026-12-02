@@ -6,7 +6,7 @@
 // grounded search), chat streaming, debate temperature, URL fetch, and the
 // read-only calibration views. Handler bodies moved verbatim; channels unchanged.
 
-import { ipcMain } from 'electron';
+
 import fs from 'fs';
 import path from 'path';
 import { PROJECT_ROOT, getDataRootPath } from '../fileIO.js';
@@ -25,6 +25,7 @@ import { buildEmbeddingFailureError } from '../embeddingErrors.js';
 import { fetchUrlForPrompt } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { extractHttpUrls } from '../../../../lib/url-fetch/extractHttpUrls.js';
 import { writeAICallLogEntry } from '../aiCallLog.js';
+import { trustedHandle } from './trustedHandle.js';
 
 // AI call-log status classifier (t/3370). Duplicated from src/server/ai/aiBackends.ts'
 // deriveCallLogStatus — that copy is unexported, and main-process code depending on
@@ -136,7 +137,7 @@ async function refreshModelsEnforcingAccept(opts: RefreshModelsRequestInput): Pr
 }
 
 export function registerAiHandlers(): void {
-  ipcMain.handle('load-ai-models', () => {
+  trustedHandle('load-ai-models', () => {
     try {
       const configPath = path.join(PROJECT_ROOT, 'ai-models.json');
       const raw = fs.readFileSync(configPath, 'utf-8');
@@ -153,7 +154,7 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('refresh-ai-models', async (_event, opts?: unknown) => {
+  trustedHandle('refresh-ai-models', async (_event, opts?: unknown) => {
     if (opts === undefined) return refreshModelsEnforcingAccept({});
     let parsed;
     try {
@@ -175,7 +176,7 @@ export function registerAiHandlers(): void {
     return refreshModelsEnforcingAccept(parsed);
   });
 
-  ipcMain.handle('get-embedding-info', () => {
+  trustedHandle('get-embedding-info', () => {
     const info: Record<string, unknown> = getEmbeddingInfo();
     try {
       const cfgPath = path.join(PROJECT_ROOT, 'lib', 'debate', 'calibration-config.json');
@@ -185,7 +186,7 @@ export function registerAiHandlers(): void {
     return info;
   });
 
-  ipcMain.handle('compute-embeddings', async (_event, texts: string[], ids?: string[]) => {
+  trustedHandle('compute-embeddings', async (_event, texts: string[], ids?: string[]) => {
     try {
       return { vectors: await computeEmbeddings(texts, ids) };
     } catch (err) {
@@ -206,7 +207,7 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('compute-query-embedding', async (_event, text: string) => {
+  trustedHandle('compute-query-embedding', async (_event, text: string) => {
     try {
       return { vector: await computeQueryEmbedding(text) };
     } catch (err) {
@@ -227,7 +228,7 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('update-node-embeddings', async (_event, nodes: NodeEmbeddingInput[]) => {
+  trustedHandle('update-node-embeddings', async (_event, nodes: NodeEmbeddingInput[]) => {
     try {
       // Resolves { staleNodeIds } (empty = full success) — an embed OOM surfaces as stale ids,
       // not a throw, so the renderer can flag the degradation (t/2060). Only a genuinely
@@ -251,7 +252,7 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('nli-classify', async (_event, pairs: NliPair[]) => {
+  trustedHandle('nli-classify', async (_event, pairs: NliPair[]) => {
     const t0 = Date.now();
     getGlobalRecorder()?.record({ type: 'system.info', component: 'ipc-handlers', level: 'info', message: `nli-classify start: ${pairs.length} pairs` });
     try {
@@ -268,7 +269,7 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('generate-text', async (event, payload: GenerateTextIpcPayload) => {
+  trustedHandle('generate-text', async (event, payload: GenerateTextIpcPayload) => {
     const { prompt, model, timeoutMs, temperature, requestId, maxTokens } = payload;
     const t0 = Date.now();
     const controller = requestId ? new AbortController() : undefined;
@@ -333,15 +334,15 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('ai:cancel-generate', (_event, requestId: string) => {
+  trustedHandle('ai:cancel-generate', (_event, requestId: string) => {
     activeGenerations.get(requestId)?.abort();
   });
 
-  ipcMain.handle('set-debate-temperature', (_event, temp: number | null) => {
+  trustedHandle('set-debate-temperature', (_event, temp: number | null) => {
     setDebateTemperature(temp);
   });
 
-  ipcMain.handle('start-chat-stream', async (event, systemInstruction: string, messages: ChatMessage[], model?: string, temperature?: number, urlContext?: boolean) => {
+  trustedHandle('start-chat-stream', async (event, systemInstruction: string, messages: ChatMessage[], model?: string, temperature?: number, urlContext?: boolean) => {
     console.log('[IPC:chat-stream] start, model:', model, 'msgs:', messages.length, 'urlContext:', urlContext ?? false);
     const send = (channel: string, data: unknown) => {
       if (!event.sender.isDestroyed()) event.sender.send(channel, data);
@@ -418,7 +419,7 @@ export function registerAiHandlers(): void {
     return fullText;
   });
 
-  ipcMain.handle('generate-text-with-search', async (_event, prompt: string, model?: string) => {
+  trustedHandle('generate-text-with-search', async (_event, prompt: string, model?: string) => {
     try {
       return await generateTextWithSearch(prompt, model);
     } catch (err) {
@@ -445,7 +446,7 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('fetch-url-content', async (_event, url: string) => {
+  trustedHandle('fetch-url-content', async (_event, url: string) => {
     // S-SSRF: Only allow http/https protocols to prevent file:// and internal network access
     if (!/^https?:\/\//i.test(url)) {
       return { content: '', error: 'Only http/https URLs are allowed' };
@@ -466,7 +467,7 @@ export function registerAiHandlers(): void {
     }
   });
 
-  ipcMain.handle('get-calibration-history', () => {
+  trustedHandle('get-calibration-history', () => {
     try {
       const dataRoot = getDataRootPath();
 
@@ -517,7 +518,7 @@ export function registerAiHandlers(): void {
   });
 
   // ── Calibration log (per-debate metrics) ──
-  ipcMain.handle('get-calibration-log', () => {
+  trustedHandle('get-calibration-log', () => {
     try {
       const dataRoot = getDataRootPath();
       const logPath = path.join(dataRoot, 'calibration', 'core', 'calibration-log.jsonl');

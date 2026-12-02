@@ -5,7 +5,7 @@
 // Chat session persistence + chat export (md/txt/pdf). Handler bodies moved
 // verbatim; channel names unchanged.
 
-import { ipcMain, BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import {
   listChatSessions,
   loadChatSession,
@@ -13,27 +13,28 @@ import {
   deleteChatSession,
 } from '../chatIO.js';
 import { chatToMarkdown, chatToText, chatToPrintHtml, chatToJson, chatExportFilename, type ChatExportEntry, type ChatExportOptions } from '../../../../lib/chat/chatExportFormatters.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export function registerChatHandlers(): void {
-  ipcMain.handle('list-chat-sessions', () => {
+  trustedHandle('list-chat-sessions', () => {
     return listChatSessions();
   });
 
-  ipcMain.handle('load-chat-session', (_event, id: string) => {
+  trustedHandle('load-chat-session', (_event, id: string) => {
     return loadChatSession(id);
   });
 
-  ipcMain.handle('save-chat-session', (_event, session: unknown) => {
+  trustedHandle('save-chat-session', (_event, session: unknown) => {
     saveChatSession(session);
   });
 
-  ipcMain.handle('delete-chat-session', (_event, id: string) => {
+  trustedHandle('delete-chat-session', (_event, id: string) => {
     deleteChatSession(id);
   });
 
   // Chat export (t/1485) — mirrors export-debate-to-file. Formatters live in lib/chat
   // (main-safe, like lib/debate); PDF is print-to-PDF via an offscreen window like debateToPdf.
-  ipcMain.handle('export-chat-to-file', async (event, entries: ChatExportEntry[], format: 'markdown' | 'text' | 'pdf' | 'json', options: ChatExportOptions) => {
+  trustedHandle('export-chat-to-file', async (event, entries: ChatExportEntry[], format: 'markdown' | 'text' | 'pdf' | 'json', options: ChatExportOptions) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return { cancelled: true };
 
