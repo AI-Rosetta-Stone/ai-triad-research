@@ -22,6 +22,8 @@ import { AnonReadOnlyNotice, anonReadOnlyDescribedBy, anyDisabled, useAnonReadOn
 import { triggerManualDump } from '../../lib/flightRecorderInit';
 import { bandColor, BUDGET_BANDS } from '../../lib/bandColor';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
+import { ExportMenuButton } from './ExportMenuButton';
 import './DebateActionBar.css';
 
 export function ProgressIndicator() {
@@ -388,14 +390,31 @@ function DebateErrorBanner({
   disableAnalysis,
   onRetry,
   onDismiss,
+  onExport,
 }: {
   debateError: string;
   dailyLimitPaused: boolean;
   disableAnalysis: boolean;
   onRetry: () => void;
   onDismiss: () => void;
+  onExport?: (format: string) => void;
 }) {
   const openSettings = useSettingsDialog(s => s.open);
+  // t/1013: an anonymous visitor whose save was refused has no key or account to check; they can export or sign in.
+  if (debateError === ANON_SAVE_FAILED_LINE && !dailyLimitPaused) {
+    return (
+      <div className="debate-error debate-error-anon" role="alert">
+        <span className="debate-error-text">{debateError}</span>
+        <div className="debate-error-actions">
+          <button className="debate-error-retry" onClick={onRetry} disabled={disableAnalysis}>Retry</button>
+          {onExport && <ExportMenuButton onExport={onExport} menuUp className="debate-error-retry" />}
+          <a href="/api/auth/fresh-login/github" className="debate-error-link">Sign in with GitHub</a>
+          <a href="/api/auth/fresh-login/google" className="debate-error-link">Sign in with Google</a>
+        </div>
+        <button className="debate-error-dismiss" onClick={onDismiss} title="Dismiss" aria-label="Dismiss">&times;</button>
+      </div>
+    );
+  }
   return (
     <div className={dailyLimitPaused ? 'debate-daily-limit' : 'debate-error'}>
       <span className={dailyLimitPaused ? 'debate-daily-limit-text' : 'debate-error-text'}>{debateError}</span>
@@ -814,7 +833,7 @@ function DebateModals({
   );
 }
 
-export function DebateActions({ showParamHistory, setShowParamHistory, showEvaluation, setShowEvaluation }: { showParamHistory: boolean; setShowParamHistory: (v: boolean) => void; showEvaluation: boolean; setShowEvaluation: (v: boolean) => void }) {
+export function DebateActions({ showParamHistory, setShowParamHistory, showEvaluation, setShowEvaluation, onExport }: { showParamHistory: boolean; setShowParamHistory: (v: boolean) => void; showEvaluation: boolean; setShowEvaluation: (v: boolean) => void; onExport?: (format: string) => void }) {
   const { activeDebate, debateGenerating, debateError, debateRetryAction, dailyLimitPaused, askQuestion, crossRespond, runUnderDebateLease, requestSynthesis, requestProbingQuestions, requestReflections, toggleStepMode, setDebatePhase, setError, audience, setAudience, explorationSummary, extractAndSeedFromDebate } = useDebateStore(
     useShallow(s => ({ activeDebate: s.activeDebate, debateGenerating: s.debateGenerating, debateError: s.debateError, debateRetryAction: s.debateRetryAction, dailyLimitPaused: s.dailyLimitPaused, askQuestion: s.askQuestion, crossRespond: s.crossRespond, runUnderDebateLease: s.runUnderDebateLease, requestSynthesis: s.requestSynthesis, requestProbingQuestions: s.requestProbingQuestions, requestReflections: s.requestReflections, toggleStepMode: s.toggleStepMode, setDebatePhase: s.setDebatePhase, setError: s.setError, audience: s.audience, setAudience: s.setAudience, explorationSummary: s.explorationSummary, extractAndSeedFromDebate: s.extractAndSeedFromDebate }))
   );
@@ -955,6 +974,7 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
           disableAnalysis={disableAnalysis}
           onRetry={handleRetry}
           onDismiss={() => setError(null)}
+          onExport={onExport}
         />
       )}
       <TokenBudgetIndicator />
