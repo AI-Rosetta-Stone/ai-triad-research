@@ -246,7 +246,8 @@ jobs:
 
       - name: Stop here unless apply=true
         if: ${{ inputs.apply != 'true' }}
-        run: echo "apply=false: the what-if and the verdict passed and nothing was applied. Dispatch again with apply=true, with the PI's go on t/957."
+        run: |
+          echo "apply=false: the what-if and the verdict passed and nothing was applied. Dispatch again with apply=true, with the PI's go on t/957."
 
       - name: Refuse a deploy that started since the early check (last guard before the apply)
         if: ${{ inputs.apply == 'true' }}

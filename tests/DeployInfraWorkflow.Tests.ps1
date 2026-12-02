@@ -179,3 +179,39 @@ Describe 'the recorded-go step refuses or passes (TL, PR #5801)' {
         $r.Summary | Should -Match $script:Sha
     }
 }
+
+# t/957 (found live 12-02): the workflow MERGED with a YAML error (a plain `run: echo "...: ..."` scalar holding a
+# colon and a space), so GitHub refused it as a workflow file ("does not have a workflow_dispatch trigger", every push
+# run failed with 0 jobs). Neither this file's text checks nor workflow-lint parse YAML, so nothing saw it. This
+# Describe parses the real file with a real YAML parser, and its failing arm restores the exact mistake.
+Describe 'deploy-infra.yml is valid YAML that GitHub can load (t/957)' -Tag 'devops' {
+    BeforeAll {
+        $script:Py = (Get-Command python3, python -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        # Returns @{ Ok; Message; Keys } from PyYAML. A missing python or PyYAML is a FAILURE, never a pass.
+        function Test-WorkflowYaml([string]$Text) {
+            if (-not $script:Py) { throw 'No python3 or python on PATH: the workflow cannot be parsed, so it is not verified. Install Python with PyYAML.' }
+            $tmp = Join-Path ([IO.Path]::GetTempPath()) ("wf-" + [guid]::NewGuid().ToString('N') + '.yml')
+            try {
+                [IO.File]::WriteAllText($tmp, $Text, [Text.UTF8Encoding]::new($false))
+                $code = 'import sys,yaml,json; d=yaml.safe_load(open(sys.argv[1],encoding="utf-8")); on=d.get("on", d.get(True)); print(json.dumps({"dispatch": isinstance(on,dict) and "workflow_dispatch" in on, "steps": len(d["jobs"]["infra"]["steps"])}))'
+                $out = & $script:Py -I -c $code $tmp 2>&1
+                if ($LASTEXITCODE -ne 0) { return @{ Ok = $false; Message = ($out -join ' ') } }
+                $j = ($out -join '') | ConvertFrom-Json
+                return @{ Ok = $true; Dispatch = [bool]$j.dispatch; Steps = [int]$j.steps; Message = '' }
+            } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    It 'parses, keeps workflow_dispatch, and has its steps' {
+        $r = Test-WorkflowYaml $script:Wf
+        $r.Ok | Should -BeTrue -Because $r.Message
+        $r.Dispatch | Should -BeTrue
+        $r.Steps | Should -BeGreaterThan 10
+    }
+    It 'fails to parse when the colon-in-a-plain-scalar mistake is put back (the failing arm)' {
+        $text = $script:Wf -replace "`r`n", "`n"
+        $good = "        run: |`n          echo `"apply=false: the what-if"
+        $text.Contains($good) | Should -BeTrue -Because 'the fixture anchor must exist'
+        $bad = $text.Replace($good, "        run: echo `"apply=false: the what-if")
+        (Test-WorkflowYaml $bad).Ok | Should -BeFalse
+    }
+}
