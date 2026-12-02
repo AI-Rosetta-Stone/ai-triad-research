@@ -82,3 +82,40 @@ describe('every system handler refuses an untrusted sender (t/969)', () => {
     expect(src).not.toMatch(/ipcMain\.handle\(/);
   });
 });
+
+// t/995 (Security p/129#21): every channel in the main process goes through the guard. A raw
+// `ipcMain.handle(` or `ipcMain.on(` anywhere but the wrapper fails here, so a new handler written
+// the old way is caught.
+const MAIN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function sources(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return e.name === '__tests__' || e.name === 'node_modules' ? [] : sources(p);
+    return /\.(ts|cts)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [p] : [];
+  });
+}
+
+describe('no raw ipcMain registration outside the wrapper (t/995, static scan of src/main)', () => {
+  const files = sources(MAIN_DIR).filter(f => path.basename(f) !== 'trustedHandle.ts');
+
+  it('scans the main-process sources (guard against an empty scan)', () => {
+    expect(files.length).toBeGreaterThan(30);
+    expect(files.some(f => f.endsWith(`${path.sep}systemHandlers.ts`))).toBe(true);
+    expect(files.some(f => f.endsWith(`${path.sep}taxonomyHandlers.ts`))).toBe(true);
+  });
+
+  it('has no ipcMain.handle( or ipcMain.on( in any of them', () => {
+    const offenders = files
+      .filter(f => /\bipcMain\.(handle|on)\(/.test(fs.readFileSync(f, 'utf8')))
+      .map(f => path.relative(MAIN_DIR, f));
+    expect(offenders).toEqual([]);
+  });
+
+  it('uses ipcMain.once only in the flight recorder dump reply (a one-shot reply channel, same-window checked)', () => {
+    const users = files
+      .filter(f => /\bipcMain\.once\(/.test(fs.readFileSync(f, 'utf8')))
+      .map(f => path.relative(MAIN_DIR, f).split(path.sep).join('/'));
+    expect(users).toEqual(['ipc/flightRecorderHandlers.ts']);
+  });
+});
