@@ -44,3 +44,16 @@ export function trustedHandle(channel: string, listener: Listener): void {
     return listener(event, ...args);
   });
 }
+
+/** `ipcMain.on` (fire-and-forget) with the same check. An untrusted sender is dropped, not answered. */
+export function trustedOn(channel: string, listener: (event: Electron.IpcMainEvent, ...args: any[]) => void): void {
+  ipcMain.on(channel, (event, ...args) => {
+    try {
+      assertTrustedSender(event, channel);
+    } catch {
+      /* telemetry — silent by design; the refusal is already recorded by assertTrustedSender and a one-way message has no caller to throw to */
+      return;
+    }
+    listener(event, ...args);
+  });
+}

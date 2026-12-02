@@ -4,10 +4,11 @@
 // Uses node-pty for a real pseudo-terminal on Windows (ConPTY) and Unix (PTY).
 // Lazy-imports node-pty to avoid conpty_console_list_agent crash at startup.
 
-import { ipcMain, BrowserWindow } from 'electron';
+import { BrowserWindow } from 'electron';
 import path from 'path';
 import { PROJECT_ROOT } from './fileIO.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { trustedHandle } from './ipc/trustedHandle.js';
 
 type IPty = import('node-pty').IPty;
 
@@ -37,7 +38,7 @@ function sendTerminalFailure(getWindow: () => BrowserWindow | null, dataMessage:
 }
 
 export function registerTerminalHandlers(getWindow: () => BrowserWindow | null): void {
-  ipcMain.handle('terminal:spawn', async () => {
+  trustedHandle('terminal:spawn', async () => {
     if (ptyProcess) return;
 
     const shell = findShell();
@@ -121,13 +122,13 @@ export function registerTerminalHandlers(getWindow: () => BrowserWindow | null):
     ptyProcess.write(`Write-Host '${LOCKDOWN_SENTINEL}'\r`);
   });
 
-  ipcMain.handle('terminal:write', (_event, data: string) => {
+  trustedHandle('terminal:write', (_event, data: string) => {
     if (ptyProcess && lockdownApplied) {
       ptyProcess.write(data);
     }
   });
 
-  ipcMain.handle('terminal:resize', (_event, cols: number, rows: number) => {
+  trustedHandle('terminal:resize', (_event, cols: number, rows: number) => {
     if (ptyProcess) {
       try {
         ptyProcess.resize(cols, rows);
@@ -135,7 +136,7 @@ export function registerTerminalHandlers(getWindow: () => BrowserWindow | null):
     }
   });
 
-  ipcMain.handle('terminal:kill', () => {
+  trustedHandle('terminal:kill', () => {
     if (ptyProcess) {
       ptyProcess.kill();
       ptyProcess = null;
