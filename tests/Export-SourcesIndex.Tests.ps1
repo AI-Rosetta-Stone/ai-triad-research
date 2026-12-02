@@ -165,4 +165,16 @@ Describe 'Export-SourcesIndex (t/4334#18)' -Tag 'sources-index' {
         $by['eta-2026'].PSObject.Properties['title'] | Should -BeNullOrEmpty
         $by['theta-2026'].PSObject.Properties['title'] | Should -BeNullOrEmpty -Because 'only the leading header comment counts'
     }
+
+    It 'the header Title must start its line and sit inside the leading comment (t/974)' {
+        $sub = "<!--`n  AI Triad Research Project`n  Series Title : Not the title`n  Source     : x`n-->`n`n# H`n`n$script:Long`n"
+        $after = "<!--`n  AI Triad Research Project`n  Source     : x`n-->`n`nTitle      : After the comment closed`n`n$script:Long`n"
+        New-Doc $script:Src 'iota-2026' $null $sub
+        New-Doc $script:Src 'kappa-2026' $null $after
+        Export-SourcesIndex -SourcesDir $script:Src -OutputPath $script:Out 3>$null | Out-Null
+        $idx = Get-Content $script:Out -Raw | ConvertFrom-Json
+        $by = @{}; foreach ($d in $idx.docs) { $by[$d.id] = $d }
+        $by['iota-2026'].PSObject.Properties['title'] | Should -BeNullOrEmpty -Because 'Series Title is not Title'
+        $by['kappa-2026'].PSObject.Properties['title'] | Should -BeNullOrEmpty -Because 'a Title line after the comment closed is body text'
+    }
 }

@@ -1445,4 +1445,20 @@ Describe 'the drop WARN carries the full quote and the first mismatch position (
         $M.PrefixLetters | Should -Be $M.QuoteLetters
         $M.SuffixLetters | Should -Be $M.QuoteLetters
     }
+
+    It 'Format-VerbatimMismatch: a quote whose letters all occur in order says it failed another check (t/974)' {
+        $Out = InModuleScope AITriad -Parameters @{ S = $script:Snap991 } { param($S)
+            $Src = Get-VerbatimSource -Text $S
+            Format-VerbatimMismatch -Source $Src -Quote 'individual citizens may have a hard time finding out who they should turn to'
+        }
+        $Out | Should -Match 'all \d+ letters occur in the snapshot in order, so it failed another check'
+        $Out | Should -Not -Match 'first mismatch at character'
+    }
+
+    It 'Format-VerbatimMismatch: a failure while computing is reported in the text, never thrown (t/974)' {
+        $Out = InModuleScope AITriad {
+            Format-VerbatimMismatch -Source ([pscustomobject]@{ NotASource = 1 }) -Quote 'Some quote that cannot be located anywhere'
+        }
+        $Out | Should -Match 'first mismatch not computed: '
+    }
 }
