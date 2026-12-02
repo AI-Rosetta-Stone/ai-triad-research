@@ -24,10 +24,10 @@
 .debate-error-retry {
   font-size: var(--text-xs);
   padding: 2px 10px;
-  border: 1px solid var(--danger);
+  border: 1px solid var(--error-text);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--danger);
+  color: var(--error-text); /* t/1013: the line's own colour (the old red token was 4.11:1 on the banner in harvard) */
   cursor: pointer;
   white-space: nowrap;
 }
@@ -890,4 +890,24 @@
   .debate-audience-select {
     max-width: 100%;
   }
+}
+
+/* t/1013: the anonymous save-failed banner. The line, then Retry / Export / the two sign-in links; at 390 the actions
+   wrap under the line and nothing clips. The links are underlined, so the action does not rest on colour alone. */
+.debate-error-anon { flex-wrap: wrap; }
+.debate-error-anon .debate-error-text { flex: 1 1 14rem; min-width: 0; }
+.debate-error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.debate-error-link { color: var(--error-text); font-size: var(--text-xs); font-weight: 600; text-decoration: underline; white-space: nowrap; }
+@media (max-width: 480px) {
+  .debate-error-anon .debate-error-text { flex-basis: 100%; }
+}
+
+/* t/1013: touch targets. Under a coarse pointer every action in the anonymous banner has a 44px hit area (design-system.md);
+   the visual size of the buttons stays, the links and the x gain padding. The actions wrap, so the banner grows by a row. */
+@media (pointer: coarse) {
+  .debate-error-anon .debate-error-retry,
+  .debate-error-anon .export-menu-wrap > button { min-height: 44px; min-width: 44px; }
+  .debate-error-anon .debate-error-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
+  .debate-error-anon .debate-error-dismiss { min-width: 44px; min-height: 44px; }
+  .debate-error-anon .debate-error-actions { gap: 4px 8px; }
 }

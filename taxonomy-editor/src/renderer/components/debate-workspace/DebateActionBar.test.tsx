@@ -6,6 +6,9 @@ import { useRef } from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { ProgressIndicator, PhaseProgressBar, DebaterToggles, TokenBudgetIndicator, DebateActions } from './DebateActionBar';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
 
 // ── Mocks ────────────────────────────────────────────────────
 
@@ -503,6 +506,42 @@ describe('DebateActions — exhaustion error banner', () => {
     fireEvent.click(addKey);
     expect(useSettingsDialog.getState().isOpen).toBe(true);
     useSettingsDialog.setState({ isOpen: false });
+  });
+  // t/1013: an anonymous visitor's refused save gets Design's line, then Retry, Export and the two sign-in links.
+  it('the anonymous save-failed line shows Retry, an Export menu and both sign-in links, as an alert', () => {
+    mockStore.debateError = ANON_SAVE_FAILED_LINE;
+    const onExport = vi.fn();
+    render(<DebateActions {...actionsProps} onExport={onExport} />);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain(ANON_SAVE_FAILED_LINE);
+    expect(alert.textContent).not.toMatch(/API key|HTTP|Settings/);
+    const labels = [...alert.querySelectorAll('button, a')].map(e => e.textContent?.replace(/\s+/g, ' ').trim());
+    expect(labels).toEqual(['Retry', 'Export ▾', 'Sign in with GitHub', 'Sign in with Google', '×']);
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toHaveAttribute('href', '/api/auth/fresh-login/github');
+    expect(screen.getByRole('link', { name: 'Sign in with Google' })).toHaveAttribute('href', '/api/auth/fresh-login/google');
+    fireEvent.click(screen.getByRole('button', { name: /^Export/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
+    expect(onExport).toHaveBeenCalledWith('markdown');
+  });
+
+  // t/1013 (Design p/25#406): the banner's actions share the line's own colour token; --danger was 4.11:1 in harvard.
+  it('Retry (and the Export button that shares its class) take the banner text colour, not --danger; coarse pointers get 44px targets', () => {
+    const css = readFileSync(join(__dirname, 'DebateActionBar.css'), 'utf8');
+    const retry = css.match(/\.debate-error-retry \{[^}]*\}/)![0];
+    expect(retry).toMatch(/border: 1px solid var\(--error-text\)/);
+    expect(retry).toMatch(/color: var\(--error-text\)/);
+    expect(retry).not.toMatch(/--danger/);
+    const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
+    expect(coarse.match(/min-height: 44px/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('any other error keeps the existing banner: no Export, no sign-in links', () => {
+    mockStore.debateError = 'Save failed: the server rejected this save (HTTP 403). Check your API key and account status in Settings.';
+    render(<DebateActions {...actionsProps} onExport={vi.fn()} />);
+    expect(screen.getByText(/Check your API key/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Export/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
   });
 });
 

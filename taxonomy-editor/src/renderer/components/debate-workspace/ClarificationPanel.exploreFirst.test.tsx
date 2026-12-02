@@ -7,9 +7,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ off: false, createDebate: vi.fn(), beginDebate: vi.fn(), runOpeningStatements: vi.fn() }));
+const h = vi.hoisted(() => ({ off: false, createDebate: vi.fn(), beginDebate: vi.fn(), runOpeningStatements: vi.fn(), record: vi.fn() }));
 
-vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: h.record }) }));
 vi.mock('../../hooks/useAnonDebatesOff', () => ({ useAnonDebatesOff: () => h.off }));
 vi.mock('react-markdown', () => ({ default: ({ children }: { children: string }) => <div>{children}</div> }));
 vi.mock('remark-gfm', () => ({ default: {} }));
@@ -77,5 +77,52 @@ describe('Explore first with anonymous debates OFF (t/968)', () => {
     fireEvent.click(exploreBtn());
     expect(await screen.findByText(LINE)).toBeTruthy();
     expect(screen.queryByText(/SERVER SENTENCE/)).toBeNull();
+  });
+});
+
+describe('Explore first failure paths (t/968 survivors)', () => {
+  const refusal403 = () => Object.assign(new Error('SERVER SENTENCE'), {
+    httpStatus: 403,
+    problem: `PUT /api/debates failed with HTTP 403: ${JSON.stringify({ error: 'SERVER SENTENCE', reason: 'anon_debates_disabled', retryable: false })}`,
+  });
+
+  it('a non-403 failure is recorded as system.error, shows no refusal line, and is rethrown (not swallowed)', async () => {
+    const boom = new Error('network down');
+    h.createDebate.mockRejectedValue(boom);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    const saved = process.listeners('unhandledRejection');
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      render(<ClarificationActions />);
+      fireEvent.click(exploreBtn());
+      await waitFor(() => expect(unhandled).toContain(boom));
+    } finally {
+      process.removeListener('unhandledRejection', onUnhandled);
+      for (const l of saved) process.on('unhandledRejection', l as (...a: unknown[]) => void);
+    }
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'clarification-panel', message: 'Explore first failed' }));
+  });
+
+  it('a refusal is recorded as system.error too, before it is shown', async () => {
+    h.createDebate.mockRejectedValue(refusal403());
+    render(<ClarificationActions />);
+    fireEvent.click(exploreBtn());
+    expect(await screen.findByText(LINE)).toBeTruthy();
+    expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'clarification-panel' }));
+  });
+
+  it('a new press clears the previous refusal line before trying again', async () => {
+    h.createDebate.mockRejectedValueOnce(refusal403());
+    let release: (v: string) => void = () => {};
+    h.createDebate.mockImplementationOnce(() => new Promise<string>(r => { release = r; }));
+    render(<ClarificationActions />);
+    fireEvent.click(exploreBtn());
+    expect(await screen.findByText(LINE)).toBeTruthy();
+    fireEvent.click(exploreBtn());
+    await waitFor(() => expect(screen.queryByText(LINE)).toBeNull()); // cleared while the second attempt is still pending
+    release('d2');
   });
 });

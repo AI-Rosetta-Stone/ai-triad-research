@@ -1,0 +1,4 @@
+/* The toolbar's Export button pushes itself to the end of its row; the banner's does not. */
+.export-menu-wrap { position: relative; display: inline-block; }
+.export-menu-wrap-end { margin-left: auto; }
+.export-format-menu-up { top: auto; bottom: 100%; margin-top: 0; margin-bottom: 2px; }
