@@ -38,6 +38,62 @@ function leafPaths(schema: unknown, prefix = ''): string[] {
   return [prefix];
 }
 
+/** Every record-like field in the schema, with the key schema's enum options when the key is an enum (else null).
+ *  Same unwrapping as leafPaths; only records (def.keyType + def.valueType) and the objects/arrays above them are walked. */
+function recordFields(schema: unknown, prefix = ''): { path: string; keys: string[] | null }[] {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let s: any = schema;
+  while (s?._def?.innerType) s = s._def.innerType;
+  const def = s?._def ?? {};
+  const shape = typeof s?.shape === 'function' ? s.shape() : s?.shape;
+  if (shape && typeof shape === 'object' && !Array.isArray(shape)) {
+    return Object.keys(shape).flatMap((k) => recordFields(shape[k], prefix ? `${prefix}.${k}` : k));
+  }
+  const element = def.element ?? (def.type && typeof def.type !== 'string' && def.type?._def ? def.type : undefined);
+  if (element?._def) return recordFields(element, prefix);
+  if (def.valueType?._def) {
+    const options = def.keyType?.options;
+    const here = { path: prefix, keys: Array.isArray(options) ? options.map(String) : null };
+    return [here, ...recordFields(def.valueType, prefix)];
+  }
+  return [];
+}
+
+// The camp-keyed record fields of InquiryResultSchema (z.partialRecord(CampSchema, …)). The server projection
+// (taxonomy-editor/src/server/community/inquiryProjection.ts, CAMP_KEYED_FIELDS) collapses the camp key so the
+// camp-less matrix path matches. lib cannot import the server, so the list is repeated here; if a third
+// enum-keyed record is added to the schema, this test fails until BOTH lists name it (t/999).
+const CAMP_KEYED_FIELDS = ['grounding.campCoverage', 'grounding.nodesByCamp'];
+
+describe('fieldClassification — camp-keyed record fields (t/999)', () => {
+  const records = recordFields(InquiryResultSchema);
+  const enumKeyed = records.filter((r) => r.keys !== null);
+  const matrixPaths = new Set(Object.keys(CLASSIFICATION));
+
+  it('the enum-keyed record fields of the schema are exactly the camp-keyed list (a third one must be added to both lists)', () => {
+    expect(enumKeyed.map((r) => r.path).sort()).toEqual([...CAMP_KEYED_FIELDS].sort());
+  });
+
+  it('every camp-keyed field is keyed by the four camps', () => {
+    for (const r of enumKeyed) expect([...(r.keys ?? [])].sort(), r.path).toEqual(['acc', 'cc', 'saf', 'skp']);
+  });
+
+  it('every leaf under a camp key has a camp-less matrix path, and the camp-keyed path is not in the matrix', () => {
+    const leaves = leafPaths(InquiryResultSchema);
+    for (const field of CAMP_KEYED_FIELDS) {
+      const under = leaves.filter((p) => p === field || p.startsWith(`${field}.`));
+      expect(under.length, `${field} has no leaf paths`).toBeGreaterThan(0);
+      for (const p of under) {
+        expect(matrixPaths.has(p), `${p} has no camp-less matrix path`).toBe(true);
+        for (const camp of ['acc', 'saf', 'skp', 'cc']) {
+          const campPath = p.replace(field, `${field}.${camp}`);
+          expect(matrixPaths.has(campPath), `${campPath} must not be a matrix key (the projection collapses the camp key)`).toBe(false);
+        }
+      }
+    }
+  });
+});
+
 describe('fieldClassification — CI exhaustiveness gate (t/3648)', () => {
   const schemaPaths = new Set(leafPaths(InquiryResultSchema));
   const matrixPaths = new Set(Object.keys(CLASSIFICATION));
