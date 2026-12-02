@@ -97,6 +97,7 @@ BeforeAll {
                 $list = @($W.Runs.Values | Where-Object { $_.Workflow -eq $wf } | ForEach-Object { $_.Run })
                 if ($q -match 'status=(\w+)') { $s = $Matches[1]; $list = @($list | Where-Object { $_.status -eq $s -or ($s -eq 'success' -and $_.conclusion -eq 'success') }) }
                 if ($q -match 'event=(\w+)') { $e = $Matches[1]; $list = @($list | Where-Object { $_.event -eq $e }) }
+                if ($q -match 'created=%3E%3D(\S+?)(&|$)') { $c0 = [datetime]::Parse([uri]::UnescapeDataString($Matches[1]), [cultureinfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal); $list = @($list | Where-Object { $_.PSObject.Properties['created_at'] -and [datetime]::Parse([string]$_.created_at, [cultureinfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal) -ge $c0 }) }
                 $list = @($list | Sort-Object { [datetime]$_.created_at } -Descending)
                 return (New-RelApi -Body @{ workflow_runs = $list })
             }
@@ -351,6 +352,86 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 20) { $global:RelFake.Runs['272'].Run.display_title = "Container Image (sha-$global:RelSha) (push=true)" } }
             InModuleScope AITriad {
                 (Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null).id | Should -Be 272
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        # Wrong-run guards (t/974, Quality p/43#218): each unnamed run below must NOT be attached, so the dispatch stops as Transient.
+        It 'D2 (t/946#36) wrong-run guard: the printed run is not attached when its event is not workflow_dispatch' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 280 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued' -Event 'push'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/280"
+            }
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36) wrong-run guard: the printed run is not attached when another actor created it' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 281 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                $global:RelFake.Runs['281'].Run.actor.login = 'someone-else'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/281"
+            }
+            InModuleScope AITriad {
+                $script:TestCtx.Login = 'shared-fleet-login'
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36) wrong-run guard: the printed run is not attached when it was created before the dispatch' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 282 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-10)
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/282"
+            }
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36) wrong-run guard: the printed run is not attached when it has no created_at' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 283 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                $global:RelFake.Runs['283'].Run.PSObject.Properties.Remove('created_at')
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/283"
+            }
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36) wrong-run guard: with no run URL, one unnamed run is not attached while another fresh dispatch is named for a different commit' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 284 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                New-RelRun -Id 285 -Workflow 'container.yml' -Title 'Container Image (sha-1111111111111111111111111111111111111111) (push=true)' -Status 'queued'
+                New-RelOut -Out ''
+            }
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36) wrong-run guard: with no run URL, two unnamed runs are ambiguous and neither is attached' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 286 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                New-RelRun -Id 287 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                New-RelOut -Out ''
+            }
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36) wrong-run guard: re-attach does not adopt an older run of the same commit that predates the dispatch' {
+            New-RelRun -Id 288 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'completed' -Conclusion 'success' -Created $global:RelFake.Now.AddMinutes(-20)
+            $global:RelFake.OnDispatch = { param($wf, $args2) New-RelOut -Out '' }
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
             }
             $global:RelFake.Dispatches.Count | Should -Be 1
         }
