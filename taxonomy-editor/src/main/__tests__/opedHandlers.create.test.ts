@@ -7,6 +7,7 @@
 //   Stage-A source prep hoist, queued event sequence, event targeting, cancel no-op,
 //   and fail-fast on unreadable source (TL cond 3).
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 import { ipcMain } from 'electron';

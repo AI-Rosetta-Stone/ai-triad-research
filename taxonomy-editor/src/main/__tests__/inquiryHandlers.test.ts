@@ -10,6 +10,7 @@
 // Persistence assertions are real file round-trips against a temp userData dir (mirrors
 // briefExportHandlers.test.ts), not a mocked fs — the whole point of t/3683 is the disk store.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
