@@ -240,6 +240,16 @@ function Find-ReleaseExistingRun {
     }
 }
 
+function Test-ReleaseRunIsFreshDispatch {
+    # True when a run was created at or after $After by a workflow_dispatch of this actor (a run read by id, or a list entry).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)]$Run, [Parameter(Mandatory)][datetime]$After)
+    if ($Run.PSObject.Properties['event'] -and $Run.event -and $Run.event -ne 'workflow_dispatch') { return $false }
+    if ($Run.PSObject.Properties['actor'] -and $Run.actor -and $Ctx.Login -and $Run.actor.login -ne $Ctx.Login) { return $false }
+    if (-not $Run.PSObject.Properties['created_at'] -or -not $Run.created_at) { return $false }
+    return ((ConvertTo-ReleaseUtc $Run.created_at) -ge (ConvertTo-ReleaseUtc $After))
+}
+
 function Find-ReleaseDispatchedRun {
     <#
     .SYNOPSIS
@@ -257,6 +267,15 @@ function Find-ReleaseDispatchedRun {
             if ($resp.Status -ne 404) {
                 $hinted = $resp.Body
                 if ($hinted -and (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $hinted.display_title -Sha $Sha -Workflow $Workflow)) { return $hinted }
+                # Deploy H (t/946#36): GitHub shows a run as its bare workflow name ('Deploy to Azure') until the run-name
+                # expression is evaluated, which can take minutes (a run queued behind an environment gate stays unnamed).
+                # The run URL gh printed for THIS dispatch, created at or after the dispatch time by this actor, via
+                # workflow_dispatch, whose name carries NO commit yet, is the run we dispatched. A name that carries a
+                # DIFFERENT commit is not ours and falls through to the name search.
+                if ($hinted -and (Test-ReleaseRunIsFreshDispatch -Ctx $Ctx -Run $hinted -After ($DispatchedAt.AddSeconds(-30))) -and -not (Get-ReleaseRunNameSha -Ctx $Ctx -RunName $hinted.display_title)) {
+                    Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "run $RunIdHint (printed by gh for this dispatch, created $($hinted.created_at), still named '$($hinted.display_title)') is attached by dispatch time; its run-name has not settled yet" -Warn
+                    return $hinted
+                }
                 Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "gh printed run $RunIdHint but its name '$($hinted.display_title)' does not carry sha-$Sha; searching by name instead" -Warn
                 break
             }
@@ -274,7 +293,17 @@ function Find-ReleaseDispatchedRun {
                 Where-Object { -not $Ctx.Login -or -not $_.PSObject.Properties['actor'] -or $_.actor.login -eq $Ctx.Login } |
                 Sort-Object created_at) | Select-Object -First 1
         if ($hit) { return $hit }
-        if ($final) { return $null }
+        if ($final) {
+            # No run carries the commit yet. When exactly one run was created by this actor via workflow_dispatch after the
+            # dispatch and none of them has a commit in its name, that run is ours (an unsettled run-name, t/946#36).
+            $fresh = @($runs | Where-Object { (Test-ReleaseRunIsFreshDispatch -Ctx $Ctx -Run $_ -After $after) -and -not (Get-ReleaseRunNameSha -Ctx $Ctx -RunName $_.display_title) })
+            $other = @($runs | Where-Object { (Test-ReleaseRunIsFreshDispatch -Ctx $Ctx -Run $_ -After $after) -and (Get-ReleaseRunNameSha -Ctx $Ctx -RunName $_.display_title) })
+            if ($fresh.Count -eq 1 -and $other.Count -eq 0) {
+                Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "run $($fresh[0].id) is the only dispatch of $Workflow since $($after.ToString('o')) and its run-name has not settled ('$($fresh[0].display_title)'); attached by dispatch time" -Warn
+                return $fresh[0]
+            }
+            return $null
+        }
         if (((Get-ReleaseUtcNow) - $start).TotalSeconds -ge $window) { $final = $true; Start-ReleaseSleep -Seconds $poll; continue }
         Start-ReleaseSleep -Seconds $poll
     }
@@ -321,9 +350,22 @@ function Invoke-ReleaseDispatch {
     if ($x.TimedOut) { Write-ReleaseLog -Ctx $Ctx -Event 'dispatch-timeout' -Detail "the dispatch call timed out; looking for the run before anything else (D5, lesson #185)" -Warn }
     $run = Find-ReleaseDispatchedRun -Ctx $Ctx -Workflow $Workflow -Sha $Sha -DispatchedAt $now -RunIdHint $hint
     if (-not $run) {
-        throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal "Identify the $Workflow run" `
-                -Problem "No run named for sha-$Sha appeared within the identification window after the dispatch$(if ($x.TimedOut) { ' (the dispatch call timed out)' })." `
-                -NextSteps @("Look by hand: gh run list -R $($Ctx.Repo) --workflow $Workflow --limit 5", 'If a run exists, re-run with -Resume: it is adopted, never dispatched again', 'Do not dispatch by hand: a second dispatch is a second deploy (D1)') -RowId 'D2')
+        # The dispatch is confirmed (gh exited 0 or the call timed out and is recorded), so a miss here is "not named yet",
+        # never "no run". Re-attach the way -Resume does, within a longer bounded window: adopt a run of this commit, or
+        # identify by dispatch time again. Only then stop, and as Transient: -Resume re-attaches, never dispatches again
+        # (t/946#36; Deploy H exited Unknown on a run that was deploying).
+        $rounds = [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'dispatchReattachRounds' -Default 3)
+        for ($r = 1; $r -le $rounds -and -not $run; $r++) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "no run identified after the dispatch of $Workflow for sha-$Sha; re-attaching (round $r of $rounds), as -Resume would" -Warn
+            $adopt = @((Find-ReleaseExistingRun -Ctx $Ctx -Workflow $Workflow -Sha $Sha -LookbackHours 1).Adoptable | Where-Object { (ConvertTo-ReleaseUtc $_.created_at) -ge (ConvertTo-ReleaseUtc $now.AddSeconds(-30)) }) | Select-Object -First 1
+            if ($adopt) { $run = $adopt; break }
+            $run = Find-ReleaseDispatchedRun -Ctx $Ctx -Workflow $Workflow -Sha $Sha -DispatchedAt $now -RunIdHint $hint
+        }
+    }
+    if (-not $run) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Transient -Goal "Identify the $Workflow run" `
+                -Problem "The dispatch of $Workflow for sha-$Sha succeeded but no run could be attached to it after $([int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'dispatchReattachRounds' -Default 3)) re-attach rounds$(if ($x.TimedOut) { ' (the dispatch call timed out)' })." `
+                -NextSteps @("Look by hand: gh run list -R $($Ctx.Repo) --workflow $Workflow --limit 5", 'Re-run with -Resume: the recorded dispatch is re-attached, never dispatched again', 'Do not dispatch by hand: a second dispatch is a second deploy (D1)') -RowId 'D2')
     }
     return $run
 }

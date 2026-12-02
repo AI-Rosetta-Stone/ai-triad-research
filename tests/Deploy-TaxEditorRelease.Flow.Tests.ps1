@@ -307,9 +307,61 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             }
             $global:RelFake.Dispatches.Count | Should -Be 1
         }
-        It 'D2: no matching run within the window fails closed (Unknown) and never re-dispatches blind' {
+        It 'D2: no run at all after a confirmed dispatch re-attaches, then stops as Transient (not Unknown) and never re-dispatches blind (t/946#36)' {
             InModuleScope AITriad {
-                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha") -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') } | Should -Throw '*identification window*'
+                $err = $null
+                try { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha") -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } catch { $err = $_ }
+                $err | Should -Not -BeNullOrEmpty
+                "$err" | Should -Match 'could be attached'
+                "$err" | Should -Match 'Transient'
+                "$err" | Should -Not -Match 'Unknown'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36): the run gh printed, still named with the bare workflow name, is attached by dispatch time; one dispatch' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 270 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/270"
+            }
+            InModuleScope AITriad {
+                (Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null).id | Should -Be 270
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36) other arm: the printed run is named for ANOTHER commit, so it is not ours and is not attached' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 271 -Workflow 'container.yml' -Title 'Container Image (sha-1111111111111111111111111111111111111111) (push=true)' -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/271"
+            }
+            InModuleScope AITriad {
+                { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null } | Should -Throw '*could be attached*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36): a run whose name changes after creation (no run URL) is found once the name settles, within the re-attach window' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 272 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                New-RelRun -Id 273 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                New-RelOut -Out ''
+            }
+            # two unnamed dispatches are ambiguous (not attached by time); the name of ours settles late
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 20) { $global:RelFake.Runs['272'].Run.display_title = "Container Image (sha-$global:RelSha) (push=true)" } }
+            InModuleScope AITriad {
+                (Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null).id | Should -Be 272
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
+        It 'D2 (t/946#36): one unnamed dispatch and no run URL is attached by dispatch time at the end of the window; two are not' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 274 -Workflow 'container.yml' -Title 'Container Image' -Status 'queued'
+                New-RelOut -Out ''
+            }
+            InModuleScope AITriad {
+                (Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -Inputs @("sha=$global:RelSha", 'push=true') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') 3>$null).id | Should -Be 274
             }
             $global:RelFake.Dispatches.Count | Should -Be 1
         }
