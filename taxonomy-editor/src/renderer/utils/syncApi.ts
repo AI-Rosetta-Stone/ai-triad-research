@@ -16,6 +16,7 @@
 
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { withClientBuild } from '../bridge/clientBuild';
 
 export interface SyncStatus {
   enabled: boolean;
@@ -113,7 +114,7 @@ export interface UnsyncedFile {
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(path);
+  const res = await fetch(path, withClientBuild({}));
   if (!res.ok) throw new ActionableError({
     goal: 'Fetch data from sync server',
     problem: `GET ${path} failed with HTTP ${res.status}`,
@@ -133,12 +134,12 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function postJson<T>(path: string, body: unknown, opts?: { timeoutMs?: number }): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(path, withClientBuild({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     ...(opts?.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
-  });
+  }));
   if (!res.ok) {
     const text = await res.text();
     throw new ActionableError({
