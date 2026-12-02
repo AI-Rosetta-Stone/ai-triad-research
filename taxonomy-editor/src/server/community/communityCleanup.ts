@@ -96,6 +96,9 @@ export function cleanedBytes(type: CommunityType, raw: string, mode: CleanupMode
   return { post: JSON.stringify(clean, null, 2), removed, nested, idempotent: stable(projectStoredForRead(type, clean)) === stable(clean) };
 }
 
+/** The shape of a stored pseudonym: the fixed word, alone or with the 8 hex of the keyed form. */
+const ALREADY_PSEUDONYM = /^Contributor(-[0-9a-f]{8})?$/;
+
 /**
  * t/1002: an item published before t/693 has no `owner_storage_id` and its `submitted_by_display` is the storage id.
  * Post: the id moves to `owner_storage_id` (the server-only owner key, stripped on every read) and the display becomes
@@ -110,6 +113,9 @@ export function ownerRewrittenBytes(raw: string): { post: string; removed: strin
   const m = meta as Record<string, unknown>;
   if (typeof m.owner_storage_id === 'string' && m.owner_storage_id !== '') return null;
   if (typeof m.submitted_by_display !== 'string' || m.submitted_by_display === '') return null;
+  // SO condition 1 (t/1002#7): a display that is already a pseudonym (a post-t/693 item that lacks the owner key, or one
+  // published keyless as the fixed word) is not a storage id; moving it into owner_storage_id would corrupt the owner key.
+  if (ALREADY_PSEUDONYM.test(m.submitted_by_display)) return null;
   const before = keylessFallbackCount();
   const pseudonym = communityPseudonym(m.submitted_by_display);
   if (keylessFallbackCount() !== before) {
