@@ -1,0 +1,16 @@
+# t/1003 fixture for run-actionlint.sh --self-test: a clean workflow. Not a real workflow (it is not under .github/workflows).
+name: fixture-ok
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - name: A comment in a run script that names no expression marker
+        env:
+          WHO: ${{ github.actor }}
+        run: |
+          # Inputs reach the shell only through the environment.
+          echo "hello $WHO"

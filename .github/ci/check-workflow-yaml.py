@@ -29,6 +29,7 @@ Usage:
 """
 import glob
 import os
+import re
 import sys
 
 try:
@@ -103,7 +104,48 @@ def check_file(path):
         return [(1, 1, "no `on:` trigger: GitHub would show 'no workflow_dispatch trigger' / 'workflow file issue' (the #5801 failure)")]
     if trigger is None or trigger == "" or trigger == [] or trigger == {}:
         return [(1, 1, "the `on:` trigger is empty: GitHub would refuse or never run this workflow")]
-    return []
+    return _empty_expressions(text)
+
+
+_EMPTY_EXPRESSION = re.compile(r"\$\{\{\s*\}\}")
+_EMPTY_MESSAGE = ("an empty expression marker inside a value (a run script's comment counts): GitHub refuses the workflow "
+                  "at dispatch ('workflow file issue'); the #5807 failure")
+
+
+def _scalar_nodes(node):
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        if isinstance(n, yaml.ScalarNode):
+            yield n
+        elif isinstance(n, yaml.SequenceNode):
+            stack.extend(n.value)
+        elif isinstance(n, yaml.MappingNode):
+            for key_node, value_node in n.value:
+                stack.append(key_node)
+                stack.append(value_node)
+
+
+def _empty_expressions(text):
+    """t/1003 (#5807): an EMPTY expression marker inside a scalar VALUE (a run script's comment included) is refused by
+    GitHub at dispatch while PyYAML parses the file fine. A marker in a real YAML comment (outside every value) is not part
+    of any value and is ignored, as GitHub ignores it. A cheap, parse-aware complement to the pinned actionlint, so the
+    pre-push hook (which does not run actionlint) catches this class too. Reported at the first line at or after the
+    scalar's start that holds the marker."""
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    lines = text.splitlines()
+    found = []
+    for node in _scalar_nodes(root):
+        if not _EMPTY_EXPRESSION.search(node.value):
+            continue
+        for number in range(node.start_mark.line, len(lines)):
+            match = _EMPTY_EXPRESSION.search(lines[number])
+            if match:
+                found.append((number + 1, match.start() + 1, _EMPTY_MESSAGE))
+                break
+        else:
+            found.append((node.start_mark.line + 1, 1, _EMPTY_MESSAGE))
+    return found
 
 
 def _workflow_files(root):

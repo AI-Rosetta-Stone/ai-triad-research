@@ -3412,6 +3412,25 @@ jobs:
           done
       - name: Parse every workflow file as YAML (t/1003)
         run: python -I .github/ci/check-workflow-yaml.py
+      # t/1003 (TL p/9#1082): the parse above accepts a file GitHub still refuses at dispatch (#5807: an EMPTY expression
+      # marker inside a comment of a run script). A pinned actionlint is the second check. Pin = exact version + the sha256 of
+      # the linux_amd64 tarball, copied from the release's own actionlint_<version>_checksums.txt; the install verifies the
+      # download against BOTH, retries, and fails closed (see .github/ci/run-actionlint.sh for the flags and what they leave out).
+      - name: Install actionlint (pinned version and sha256, verified; t/1003)
+        env:
+          ACTIONLINT_VERSION: '1.7.12'
+          ACTIONLINT_SHA256: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'  # actionlint_1.7.12_linux_amd64.tar.gz
+        run: bash .github/ci/run-actionlint.sh --install
+      - name: actionlint self-test (an empty marker in a run-script comment must FAIL, a clean fixture must pass; t/1003)
+        env:
+          ACTIONLINT_VERSION: '1.7.12'
+          ACTIONLINT_SHA256: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'  # actionlint_1.7.12_linux_amd64.tar.gz
+        run: bash .github/ci/run-actionlint.sh --self-test
+      - name: actionlint over every workflow file (t/1003)
+        env:
+          ACTIONLINT_VERSION: '1.7.12'
+          ACTIONLINT_SHA256: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'  # actionlint_1.7.12_linux_amd64.tar.gz
+        run: bash .github/ci/run-actionlint.sh
       - name: Lint workflow YAML files
         run: python3 .github/ci/workflow-lint.py
       # t/4567 TL e/392#11: workflow-lint.py's own self-test (the R4 narrow-exemption
