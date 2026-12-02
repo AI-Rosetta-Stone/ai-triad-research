@@ -66,6 +66,7 @@ vi.mock('../config.js', () => ({
 vi.mock('../ai/proxyTiers.js', () => ({
   resolveTier: vi.fn(() => ({ level: 'platform', limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 } })),
   LOCAL_EMBED_RPM_PER_IP: 120,
+  LOCAL_EMBED_RPM_PER_USER: 300,
   getTierKey: vi.fn(() => 'platform'),
 }));
 

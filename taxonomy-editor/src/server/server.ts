@@ -70,7 +70,7 @@ import { getErrorSummaryCached, type ErrorEntry } from './errorAggregation.js';
 import { isCaseStatus } from './support/types.js';
 import * as organizations from './organizations.js';
 import { isPov } from './organizations.js';
-import { json, error, param, query, limiterKeyIp, createRouter, withEndpointTimeout, normalizedRequestPath, type Handler } from './httpKit.js';
+import { json, error, param, query, createRouter, withEndpointTimeout, normalizedRequestPath, type Handler } from './httpKit.js';
 import { computeIsPublicPath } from './publicPaths.js';
 import { resolveAllowedOrigins, corsOriginFor, resolveBindHost, isNonLoopbackDevBind, enforceCrossOriginMutationGuard, isWebSocketOriginAllowed } from './networkSecurity.js';
 import { parseCookies } from './httpCookies.js';
@@ -95,7 +95,7 @@ import { getConfig, getConfigState, writeConfig, forceReload as reloadRuntimeCon
 import { setRuntimeCredentials, clearRuntimeCredentials, getCredentials } from './security/githubAppAuth.js';
 import { validateStagingBootGuard, validateStagingBranchPrefix } from './security/stagingBootGuard.js';
 import * as proxyTiers from './ai/proxyTiers.js';
-import * as rateLimiter from './security/rateLimiter.js';
+import { enforceWriteLimit } from './writeRateLimit.js';
 import * as analytics from './community/analytics.js';
 import { FlightRecorder } from '../../../lib/flight-recorder/flightRecorder.js';
 import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
@@ -765,21 +765,9 @@ async function resolveRequestUserContext(req: http.IncomingMessage, res: http.Se
   return { principalName: effectivePrincipal, idp: effectiveIdp, branchName: sessionBranch, storageUserId, isAnonymous: isAnon, anonymousSessionId, stableId: isAnon ? undefined : getRequestStableId(req) };
 }
 
-/** M7: per-IP rate limit on API write methods (100/min). Returns true when 429-limited. */
+/** M7 / t/1026: the generic API write limiter (100/min). Routes with their own limiter are exempt, signed-in callers are counted per principal and anonymous callers per IP; see writeRateLimit.ts. Returns true when 429-limited. */
 function enforceWriteRateLimit(req: http.IncomingMessage, res: http.ServerResponse, route: ReturnType<typeof matchRoute>, reqPath: string): boolean {
-  // M7: per-IP rate limit on API write methods (100/min) — basic DoS/abuse guard.
-  if (route && (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE') && reqPath.startsWith('/api/')) {
-    const wr = rateLimiter.checkRate(`write:${limiterKeyIp(req)}`, 100, 60_000);
-    if (!wr.allowed) {
-      const retryAfter = Math.max(1, Math.ceil((wr.retryAfterMs ?? 60_000) / 1000));
-      // t/925: write-rate 429s were silent — log so abuse/DoS spikes are visible.
-      log.server.warn({ component: 'rate-limiter', type: 'write_per_minute', method: req.method, path: reqPath, retryAfter }, 'API write rate-limited');
-      res.setHeader('Retry-After', String(retryAfter));
-      json(res, { error: 'rate_limited', message: 'Too many requests', retryAfter }, 429);
-      return true;
-    }
-  }
-  return false;
+  return enforceWriteLimit(req, res, route, reqPath, json);
 }
 
 /** Dispatch a matched route: param validation, body read, handler, error mapping. */

@@ -63,6 +63,7 @@ vi.mock('../config.js', () => ({
 vi.mock('../ai/proxyTiers.js', () => ({
   resolveTier: vi.fn(() => ({ level: 'platform', limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 } })),
   LOCAL_EMBED_RPM_PER_IP: 120,
+  LOCAL_EMBED_RPM_PER_USER: 300,
   getTierKey: vi.fn(() => 'platform'),
 }));
 
@@ -233,6 +234,19 @@ describe('POST /api/embeddings/compute — batch cap + typed-timeout 503 (t/3074
     await computeHandler({} as IncomingMessage, res, { texts });
     expect(res._statusCode).not.toBe(413);
     expect(res._body).toMatchObject({ vectors });
+  });
+
+  it('t/1026 — a non-free caller is bounded per principal (embed:user bucket) now that the route left the write limiter', async () => {
+    const rl = await import('../security/rateLimiter.js');
+    (rl.checkRate as ReturnType<typeof vi.fn>).mockClear();
+    computeEmbeddings.mockResolvedValueOnce({ vectors: [[0.1]], cacheHits: 0, cacheMisses: 1 });
+    await computeHandler({} as IncomingMessage, fakeRes(), { texts: ['a'] });
+    expect(rl.checkRate).toHaveBeenCalledWith('embed:user:aad:testuser', 300, 60_000);
+    (rl.checkRate as ReturnType<typeof vi.fn>).mockReturnValueOnce({ allowed: false, retryAfterMs: 1000, limit: 300, current: 300 });
+    const res = fakeRes();
+    await computeHandler({} as IncomingMessage, res, { texts: ['a'] });
+    expect(res._statusCode).toBe(429);
+    expect(res._body).toMatchObject({ rate_limit_source: 'per_user_rpm', limitType: 'embed_requests_per_minute' });
   });
 
   it('arm 3 — 503 retryable when load-shed mode is block', async () => {
