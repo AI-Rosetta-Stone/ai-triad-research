@@ -477,7 +477,7 @@ jobs:
                 Write-Host "::error::t/4194 guard: the older-than-running check was INCONCLUSIVE ($($Verdict.Detail)), so it could not show that $Requested is not older than what prod runs (revision '$ProdRev'), and the deploy is refused (fail-closed, t/1004). This is a failed read, not a finding about the commit: re-run the deploy. If the read keeps failing and this is a deliberate forward deploy, dispatch again with skip_age_guard=true and go_ref set to the ticket comment that records the go (t/N#M) plus the full sha $Requested.$why"
                 exit 1
               }
-              $files =if ($Containment -and @($Containment.Files).Count) { " Changes not present in the requested commit: $(@($Containment.Files) -join ', ')." } else { '' }
+              $files = if ($Containment -and @($Containment.Files).Count) { " Changes not present in the requested commit: $(@($Containment.Files) -join ', ')." } else { '' }
               $detail = if ($Verdict.Detail) { " ($($Verdict.Detail))" } else { '' }
               Write-Host "::error::t/4194 guard: refusing to deploy $Requested — it is NOT a descendant of the commit already running in prod (revision '$ProdRev', short SHA $($Verdict.RunningShort)), and the running commit's changes are not all contained in it$detail.$files Deploying it would roll prod backward. If this is a deliberate rollback, use the rollback procedure (docs/runbooks), not a forward deploy."
               exit 1
