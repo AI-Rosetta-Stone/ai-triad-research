@@ -17,12 +17,16 @@ const sources = new WeakMap<object, KeySource>();
 
 /** Record how this request's key was chosen. A no-op outside a request context. */
 export function noteKeySource(source: KeySource): void {
-  const ctx = getCurrentUser();
-  if (ctx) sources.set(ctx, source);
+  try {
+    const ctx = getCurrentUser();
+    if (ctx) sources.set(ctx, source);
+  } catch { /* telemetry: silent by design. A log field must never fail a generation request. */ }
 }
 
 /** The key source noted for the current request, or undefined when none was noted or there is no context. */
 export function currentKeySource(): KeySource | undefined {
-  const ctx = getCurrentUser();
-  return ctx ? sources.get(ctx) : undefined;
+  try {
+    const ctx = getCurrentUser();
+    return ctx ? sources.get(ctx) : undefined;
+  } catch { return undefined; /* telemetry: silent by design (a log field never fails a generation) */ }
 }
