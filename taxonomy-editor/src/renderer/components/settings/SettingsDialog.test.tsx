@@ -457,6 +457,25 @@ describe('SettingsDialog', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('after Escape the confirmation is gone and the key row is back with its remove button', async () => {
+      const user = await openKeys();
+      await user.click(await screen.findByRole('button', { name: 'Remove key ••••tu1g' }));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Remove key ••••tu1g' })).toBeInTheDocument();
+    });
+
+    it('Escape alone resets the delete-all confirmation without closing the dialog', async () => {
+      const user = await openKeys();
+      await user.click(await screen.findByRole('button', { name: 'Delete all stored API keys' }));
+      expect(screen.getByText(/Delete all API keys\?/)).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByText(/Delete all API keys\?/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Delete all stored API keys' })).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('the verify result is announced politely (role=status)', async () => {
       mockApi.verifyStoredKeys.mockRejectedValue(Object.assign(new Error('x'), { httpStatus: 429, retryAfterS: 60 }));
       const user = await openKeys();
@@ -476,6 +495,17 @@ describe('SettingsDialog', () => {
       await user.click(await screen.findByRole('button', { name: 'Test Keys' }));
       expect(await screen.findByText('Rate limited, retry in 12 s')).toBeInTheDocument();
       expect(screen.queryByText('Verification failed')).toBeNull();
+    });
+
+    it('the Test Keys results container is announced politely (role=status)', async () => {
+      mockApi.hasApiKey.mockImplementation(async (b: string) => b === 'gemini');
+      mockApi.verifyStoredKeys.mockRejectedValue(Object.assign(new Error('x'), { httpStatus: 429, retryAfterS: 12 }));
+      const user = userEvent.setup();
+      render(<SettingsDialog onClose={onClose} />);
+      await user.click(screen.getByRole('tab', { name: 'API Keys' }));
+      await user.click(await screen.findByRole('button', { name: 'Test Keys' }));
+      const line = await screen.findByText('Rate limited, retry in 12 s');
+      expect(line.closest('[role="status"]')).toHaveAttribute('aria-live', 'polite');
     });
   });
 
