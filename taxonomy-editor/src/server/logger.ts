@@ -26,6 +26,7 @@ export interface RequestContext {
   method?: string;
   path?: string;
   userId?: string;
+  clientBuild?: string; // t/590: X-Client-Build, ALREADY reduced to [A-Za-z0-9._-] x 40 (sanitizeClientBuild); informational, never a decision input
   debateId?: string; // t/966: set by /api/ai/generate so debate sessions are filterable in logs
 }
 

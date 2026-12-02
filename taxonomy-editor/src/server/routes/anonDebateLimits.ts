@@ -70,7 +70,7 @@ export function _resetAnonDebateLimitsWarnForTest(): void { limitsWarned = false
 function saveSizeViolation(session: unknown): AnonDebateViolation | null {
   const max = anonDebateLimitsConfig().saveMaxBytes;
   const bytes = Buffer.byteLength(JSON.stringify(session) ?? '', 'utf8');
-  return bytes > max ? { code: 'anon_debate_turns', detail: 'bytes', limit: max } : null;
+  return bytes > max ? { code: 'anon_debate_turns', detail: 'bytes', limit: max, measured: bytes } : null;
 }
 
 /** True for the only callers these limits apply to. Synchronous, so a route can skip the async checks (and their
@@ -80,7 +80,8 @@ export function anonDebateLimitsApply(): boolean {
 }
 
 export type AnonDebateLimitCode = 'anon_debate_kind' | 'anon_debate_turns' | 'anon_debate_unsaved' | 'anon_oped_voices' | 'anon_debate_budget' | 'anon_debate_daily';
-export interface AnonDebateViolation { code: AnonDebateLimitCode; detail: string; limit?: number }
+/** `measured` (t/723, Diagnostics p/324#19) is the figure that crossed `limit` (bytes, or an entry count). It goes to the log line only, never into the 403 body. */
+export interface AnonDebateViolation { code: AnonDebateLimitCode; detail: string; limit?: number; measured?: number }
 
 const MESSAGES: Record<AnonDebateLimitCode, string> = {
   anon_debate_kind: 'Without an account you can run Quick Take debates. Sign in to use Deep dive and Socratic.',
@@ -123,7 +124,7 @@ function transcriptViolation(session: Record<string, unknown>, debaters: string[
   const transcript = session.transcript ?? [];
   if (!Array.isArray(transcript)) return kind('transcript_not_array');
   const maxDebaterEntries = anonDebateMaxDebaterEntries(debaters.length);
-  if (transcript.length > ANON_DEBATE_MAX_TOTAL_ENTRIES) return { code: 'anon_debate_turns', detail: 'total_entries', limit: ANON_DEBATE_MAX_TOTAL_ENTRIES };
+  if (transcript.length > ANON_DEBATE_MAX_TOTAL_ENTRIES) return { code: 'anon_debate_turns', detail: 'total_entries', limit: ANON_DEBATE_MAX_TOTAL_ENTRIES, measured: transcript.length };
   let debaterEntries = 0;
   for (const entry of transcript as Array<{ type?: unknown; speaker?: unknown }>) {
     if (!entry || typeof entry !== 'object') return kind('entry_not_object');
@@ -134,7 +135,7 @@ function transcriptViolation(session: Record<string, unknown>, debaters: string[
     if (debaters.includes(speaker)) debaterEntries++;
     else if (!NON_DEBATER_SPEAKERS.has(speaker)) return kind('entry_speaker');
   }
-  if (debaterEntries > maxDebaterEntries) return { code: 'anon_debate_turns', detail: 'debater_entries', limit: maxDebaterEntries };
+  if (debaterEntries > maxDebaterEntries) return { code: 'anon_debate_turns', detail: 'debater_entries', limit: maxDebaterEntries, measured: debaterEntries };
   return null;
 }
 
@@ -154,7 +155,7 @@ export function anonDebateShapeViolation(session: unknown): AnonDebateViolation 
 /** Writes the one refusal shape for an anonymous limit (t/724 rev 2 code table). The log line carries the code and a
  *  fixed route pattern, never the raw path (it holds a debate id). */
 export function refuseAnonLimit(res: ServerResponse, routePattern: string, v: AnonDebateViolation): true {
-  log.api.warn({ component: 'anon-limits', route: routePattern, code: v.code, detail: v.detail }, 'Anonymous request refused: over the anonymous limits (t/723)');
+  log.api.warn({ component: 'anon-limits', route: routePattern, code: v.code, detail: v.detail, limit: v.limit ?? null, measured: v.measured ?? null }, 'Anonymous request refused: over the anonymous limits (t/723)');
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'anon-limits', level: 'warn',
     message: `Anonymous request refused: ${v.code}`, data: { route: routePattern, code: v.code, detail: v.detail },

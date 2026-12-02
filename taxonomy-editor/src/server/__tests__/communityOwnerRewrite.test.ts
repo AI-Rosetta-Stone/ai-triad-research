@@ -57,6 +57,16 @@ describe('ownerRewrittenBytes (t/1002)', () => {
     expect(ownerRewrittenBytes(JSON.stringify({ id: 'e' }))).toBeNull();
   });
 
+  it('skips an item whose display is already a pseudonym, and still rewrites a storage id (SO condition 1)', () => {
+    for (const d of ['Contributor', 'Contributor-0a1b2c3d', communityPseudonym('x@example.com')]) {
+      expect(ownerRewrittenBytes(JSON.stringify({ community_metadata: { submitted_by_display: d } })), d).toBeNull();
+    }
+    // a storage id that merely starts with the word is still an id
+    for (const d of ['Contributor@example.com', 'Contributor-zz', 'contributor', 'Contributor-0a1b2c3d4']) {
+      expect(ownerRewrittenBytes(JSON.stringify({ community_metadata: { submitted_by_display: d } })), d).not.toBeNull();
+    }
+  });
+
   it('refuses without the pseudonym key instead of storing the fixed word', () => {
     clearAnonSessionSecret();
     expect(() => ownerRewrittenBytes(JSON.stringify(legacy('a', 'alice@example.com')))).toThrow();

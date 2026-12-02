@@ -51,6 +51,7 @@ import { initAzureBlobBackends } from './storage/blobBackendInit.js';
 import { flushOverlaysWithDeadline, shutdownGates, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
 import { logRequestMetrics, REQUEST_METRICS_LOG_DELAY_MS } from './requestMetricsLog.js';
 import { runWithUser, getCurrentUserId, getSessionBranchName, setSessionBranchName, deriveStorageUserId, type UserContext } from './security/userContext.js';
+import { sanitizeClientBuild } from './security/anonGetAllowlist.js';
 import { isAuthDisabledAllowed, isPathWithinDir, isTerminalAccessAllowed, isAnonAllowedRoute, invalidRouteParam, missingApiKeyError, resolveTestPersonaOverride } from './security/accessControl.js';
 import { sanitizeUserText } from './security/contentSanitizer.js';
 import { anonRouteDecision } from './anonAiRoutes.js';
@@ -499,7 +500,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   const urlPath = req.url?.split('?')[0] || '';
 
   return runWithRequestContext(
-    { requestId, method: req.method, path: urlPath },
+    { requestId, method: req.method, path: urlPath, clientBuild: sanitizeClientBuild(req.headers['x-client-build']) ?? undefined },
     () => handleRequestInner(req, res, requestId, requestStart),
   );
 }
