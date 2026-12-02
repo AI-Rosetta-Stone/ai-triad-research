@@ -149,8 +149,9 @@ describe('runPropositionalGate: AN nodes without embeddings', () => {
     expect(gate(nodes(true)).anchor_source).toBe('dynamic_an');
   });
 
-  // Note: checkDynamicANAnchors is private and guards twice (its own filters, then getTop3NodeIds skipping an entry with no
-  // vector), so removing one guard is not observable here; this pins the observable contract, whichever guard does the work.
+  // Note: checkDynamicANAnchors is private and has three redundant guards on a node with no vector (its embedding filter, its
+  // null return, and getTop3NodeIds skipping an entry with no vector). Removing any one, or the first two together, is not
+  // observable here; only removing all three is (Quality, p/132#124). This pins the observable contract, whichever guard does the work.
   it('without embeddings: does not throw; checkDynamicANAnchors returns null, so the taxonomy result stands (no anchor source, downgraded to check)', () => {
     expect(() => gate(nodes(false))).not.toThrow();
     const r = gate(nodes(false));
