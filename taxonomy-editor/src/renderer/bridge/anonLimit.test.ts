@@ -9,6 +9,7 @@ import {
   type AnonLimitCode,
 } from './anonLimit';
 import { preStreamFreePoolCode } from './opedFreePool';
+import { ActionableError } from '@lib/debate/errors';
 
 const CODES: AnonLimitCode[] = ['anon_oped_voices', 'anon_debate_kind', 'anon_debate_turns', 'anon_debate_unsaved', 'anon_debate_budget', 'anon_debate_daily'];
 
@@ -126,5 +127,36 @@ describe('op-ed create: anon_oped_voices (preStreamFreePoolCode)', () => {
   it('does not map the sentence alone, or another code', () => {
     expect(preStreamFreePoolCode(403, { error: 'anon_oped_voices' })).toBeNull();
     expect(preStreamFreePoolCode(403, { reason: 'anon_limit', code: 'anon_debate_kind' })).toBeNull();
+  });
+});
+
+describe('anonRefusalOf on the real bridge error (t/1013)', () => {
+  // The bridge throws an ActionableError whose `message` is a multi-line block that REPEATS the `problem` text,
+  // JSON body included. Joining the two texts made the first-'{' to last-'}' slice span two objects, which does not
+  // parse, so a recognised refusal came back null and the debate bar said 'Check your API key' (staging 03:08Z).
+  function bridgeError(status: number, body: unknown) {
+    const err = new ActionableError({
+      goal: 'Incrementally save debate session',
+      problem: `PATCH /api/debates/d1 failed with HTTP ${status}: ${JSON.stringify(body)}`,
+      location: 'web-bridge.patchDebateDelta',
+      nextSteps: ['Sign in to keep your debates'],
+    });
+    (err as ActionableError & { httpStatus: number }).httpStatus = status;
+    return err;
+  }
+
+  it('recognises a length-limit refusal carried by an ActionableError', () => {
+    const err = bridgeError(403, { reason: 'anon_limit', code: 'anon_debate_turns', retryable: false, signInRequired: true });
+    expect(err.message).toContain(err.problem); // the duplication this test guards against
+    expect(anonRefusalOf(err)).toEqual({ kind: 'limit', code: 'anon_debate_turns' });
+  });
+
+  it('recognises no_session and debates_disabled the same way', () => {
+    expect(anonRefusalOf(bridgeError(401, { reason: 'no_session' }))).toEqual({ kind: 'no_session' });
+    expect(anonRefusalOf(bridgeError(403, { reason: 'anon_debates_disabled' }))).toEqual({ kind: 'debates_disabled' });
+  });
+
+  it('still null for an unrelated 403', () => {
+    expect(anonRefusalOf(bridgeError(403, { reason: 'anon_route_blocked' }))).toBeNull();
   });
 });

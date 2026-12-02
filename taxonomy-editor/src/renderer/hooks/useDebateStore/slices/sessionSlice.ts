@@ -19,7 +19,7 @@ import type {
 import { POVER_INFO, AI_POVERS, POV_KEYS, normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
 import { api, setActiveDebateId, isElectronMode } from '@bridge';
 import { persistRename } from '../shared/renameSave';
-import { anonRefusalOf, anonRefusalLine, isRetryableFailureOf, RETRYABLE_FAILURE_LINE } from '../../../bridge/anonLimit';
+import { anonRefusalOf, anonRefusalLine, isRetryableFailureOf, RETRYABLE_FAILURE_LINE, ANON_SAVE_FAILED_LINE } from '../../../bridge/anonLimit';
 import { isCircuitOpenError, getCircuitCooldownMs } from '../../../bridge/resilience';
 import { buildDebateDelta } from './buildDebateDelta';
 import { getDocTitles } from '../shared/docTitles';
@@ -384,10 +384,25 @@ function anonSaveErrorText(err: unknown): string | undefined {
   return isRetryableFailureOf(err) ? RETRYABLE_FAILURE_LINE : undefined;
 }
 
-function computeSaveErrorState(err: unknown, activeDebate: DebateSession): { isDurableSaveLoss: boolean; isBreakerBlocked: boolean; atRiskTurns: number; debateError: string } {
+function computeSaveErrorState(err: unknown, activeDebate: DebateSession, anonymous = false): { isDurableSaveLoss: boolean; isBreakerBlocked: boolean; atRiskTurns: number; debateError: string } {
   const state = baseSaveErrorState(err, activeDebate);
   const anonText = anonSaveErrorText(err);
-  return anonText ? { ...state, debateError: anonText } : state;
+  if (anonText) return { ...state, debateError: anonText };
+  // t/1013: the generic auth/quota line tells the visitor to check an API key and account they do not have.
+  return anonymous && state.isDurableSaveLoss && !state.isBreakerBlocked && isAuthQuotaStatus(err)
+    ? { ...state, debateError: ANON_SAVE_FAILED_LINE }
+    : state;
+}
+
+function isAuthQuotaStatus(err: unknown): boolean {
+  const s = (err as { httpStatus?: number }).httpStatus;
+  return s === 401 || s === 402 || s === 403;
+}
+
+/** Whether the visitor is anonymous, for the save-failure wording. The bridge check is memoised and resolves
+ *  false (signed in) when it fails, so a signed-in user never gets the anonymous line by mistake. */
+async function isAnonymousVisitor(): Promise<boolean> {
+  try { return await api.checkAnonymousSession(); } catch { /* silent by design: unknown means keep the signed-in line */ return false; }
 }
 
 function baseSaveErrorState(err: unknown, activeDebate: DebateSession): { isDurableSaveLoss: boolean; isBreakerBlocked: boolean; atRiskTurns: number; debateError: string } {
@@ -1378,7 +1393,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
         // Distinguish durable-save loss, breaker-blocked (recoverable), and ordinary errors
         // (t/1639, t/3073) so the user is told their debate is at risk — see
         // computeSaveErrorState. record() stays inline here per ADR-003.
-        const { isDurableSaveLoss, isBreakerBlocked, atRiskTurns, debateError } = computeSaveErrorState(err, activeDebate);
+        const { isDurableSaveLoss, isBreakerBlocked, atRiskTurns, debateError } = computeSaveErrorState(err, activeDebate, await isAnonymousVisitor());
         if (isBreakerBlocked) {
           // Save never reached the server (save circuit OPEN). Flag degraded + queue a
           // cooldown retry — never a silent drop (t/3073).

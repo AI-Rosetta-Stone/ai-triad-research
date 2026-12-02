@@ -24,6 +24,7 @@ const { mockApi, mockTaxonomyState, mockPromptConfigState } = vi.hoisted(() => {
     listDebateSessionsMeta: vi.fn().mockResolvedValue([]),
     loadDebateSession: vi.fn().mockResolvedValue({}),
     saveDebateSession: vi.fn().mockResolvedValue(undefined),
+    checkAnonymousSession: vi.fn().mockResolvedValue(false), // t/1013: the save-failure wording asks whether the visitor is anonymous
     deleteDebateSession: vi.fn().mockResolvedValue(undefined),
     setDebateTemperature: vi.fn().mockResolvedValue(undefined),
     sendDiagnosticsState: vi.fn(),
