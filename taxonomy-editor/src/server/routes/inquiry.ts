@@ -86,6 +86,81 @@ function enforceInquiryRateLimit(req: IncomingMessage, res: ServerResponse, mode
   return false;
 }
 
+/** Extracted handler for POST /api/inquiry */
+async function handlePostInquiry(req: IncomingMessage, res: ServerResponse, body: unknown): Promise<void> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, 'Authentication required to run an inquiry', 401); return; }
+  try {
+    const parsed = InquiryRequestSchema.safeParse(body);
+    if (!parsed.success) { error(res, 'Invalid inquiry request: ' + parsed.error.message, 400); return; }
+    const request: InquiryRequest = parsed.data;
+
+    if (rejectUnregisteredModel(res, request)) return;
+    if (enforceInquiryRateLimit(req, res, request.models?.debaters)) return;
+
+    const userId = getStorageUserId();
+    const idempotencyKey = idempotencyKeyOf(req);
+
+    const result = await createInquiryJobIfAdmitted(userId, request, idempotencyKey, res);
+    if (result === null) return;
+
+    json(res, { jobId: result }, 202);
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'POST /api/inquiry failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    error(res, String(err), 500, err);
+  }
+}
+
+/** Try to create an inquiry job if the user is admitted. Returns the jobId if created, null if rate-limited. */
+async function createInquiryJobIfAdmitted(
+  userId: string,
+  request: InquiryRequest,
+  idempotencyKey: string | undefined,
+  res: ServerResponse,
+): Promise<string | null> {
+  const admitted = await withSubmissionLock(userId, 'inquiry', async () => {
+    const local = findIdempotentInquiryJob(userId, idempotencyKey);
+    if (local) return { status: 202 as const, jobId: local.jobId };
+    const byKey = await findRunningJobByIdempotencyKey(
+      userId, 'inquiry', idempotencyKey, undefined, rec => !isTerminalStatus(rec.status),
+    );
+    if (byKey) return { status: 202 as const, jobId: byKey.jobId };
+
+    const jobId = randomUUID();
+    const slot = await claimJobSlot({
+      backend: getUserContentBackend(), jobsDir: getInquiryJobsDir(userId), cap: MAX_CONCURRENT_INQUIRY_JOBS,
+      jobId, isLive: slotHolderLiveness('inquiry'),
+    });
+    if (slot === null) return { status: 429 as const };
+
+    let job: InquiryJob;
+    try {
+      job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline() });
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      await releaseJobSlot(getUserContentBackend(), slot);
+      throw err;
+    }
+    getGlobalRecorder()?.record({
+      type: 'inquiry.created', component: 'inquiry', level: 'info',
+      message: `Inquiry job created: ${job.jobId}`,
+      data: { jobId: job.jobId, fidelity: request.fidelity, hasIdempotencyKey: !!idempotencyKey },
+    });
+    return { status: 202 as const, jobId: job.jobId };
+  });
+  if (admitted.status === 429) {
+    error(res, 'An inquiry is already running — wait for it to finish before starting another', 429);
+    return null;
+  }
+  return admitted.jobId;
+}
+
 /** Reject a path-traversal-unsafe `:jobId` with a 400 before any store call (defense-in-depth;
  *  the store's loadInquiryResult also asserts, but a route-level guard returns a clean 400 not a 500). */
 function rejectUnsafeJobId(res: ServerResponse, jobId: string): boolean {
@@ -93,77 +168,198 @@ function rejectUnsafeJobId(res: ServerResponse, jobId: string): boolean {
   return false;
 }
 
+/** Extracted handler for GET /api/inquiry */
+async function handleGetInquiries(_req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
+  try {
+    json(res, await listInquiryResults());
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'GET /api/inquiry failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    error(res, String(err), 500, err);
+  }
+}
+
+/** Extracted handler for GET /api/inquiry/:jobId */
+async function handleGetInquiryJob(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
+  try {
+    const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
+    const userId = getStorageUserId();
+
+    const job = getInquiryJob(jobId, userId);
+    if (job) {
+      // Tier 1: in-memory job (this process).
+      const view = buildPollView(jobProjection(job));
+      if ((job.status === 'done' || job.status === 'done_truncated') && job.resultId) {
+        const result = await loadInquiryResult(job.resultId);
+        json(res, { ...view, result });
+      } else {
+        json(res, view);
+      }
+      return;
+    }
+
+    // Not in this process's map. Fall back to durable result or return 404.
+    const response = await getInquiryJobFallbackResponse(jobId);
+    if (response) {
+      json(res, response);
+    } else {
+      error(res, 'Inquiry not found', 404);
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'GET /api/inquiry/:jobId failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    error(res, String(err), 500, err);
+  }
+}
+
+/** Get response for missing in-memory job: tier 2 (durable result) or tier 3 (durable job record). */
+async function getInquiryJobFallbackResponse(jobId: string): Promise<Record<string, unknown> | null> {
+  // Tier 2: completed result (cross-restart durability).
+  const result: InquiryResult | null = await loadInquiryResult(jobId);
+  if (result) {
+    const { truncated, terminationReason } = deriveTruncation(result);
+    return {
+      ...buildPollView({ jobId, status: truncated ? 'done_truncated' : 'done', resultId: jobId, error: null, debateId: null, terminationReason: terminationReason ?? null }),
+      result,
+    };
+  }
+  // Tier 3 (t/3728): check for a durable job record.
+  const tier3 = await markJobFailedIfStale(jobId);
+  if (tier3 === null) {
+    getGlobalRecorder()?.record({
+      type: 'inquiry.not_found', component: 'inquiry', level: 'warn',
+      message: 'Inquiry not found: not in Map and no persisted result',
+      data: { jobId, fallback_attempted: true, fallback_outcome: 'no_persisted_result' },
+    });
+    return null;
+  }
+  if (tier3.verdict === 'failed') {
+    return buildPollView({ jobId, status: 'failed', resultId: null, error: tier3.error.message, debateId: null, terminationReason: null });
+  }
+  if (tier3.verdict === 'live') {
+    return buildPollView({ jobId, status: tier3.record.status, resultId: tier3.record.resultId, error: null, debateId: tier3.record.debateId, terminationReason: null, stageTimings: tier3.record.stageTimings });
+  }
+  return null;
+}
+
+/** Extracted handler for PATCH /api/inquiry/:jobId */
+async function handlePatchInquiryJob(req: IncomingMessage, res: ServerResponse, body: unknown): Promise<void> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
+  try {
+    const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
+    if (rejectUnsafeJobId(res, jobId)) return;
+    const title = (body as Record<string, unknown> | undefined)?.title;
+    // t/4897 (Quality review t/4897#4): check the TRIMMED length, matching the store's own
+    // check — a 199-char title with surrounding whitespace was being rejected here even
+    // though renameInquiryResult would have accepted it.
+    if (typeof title !== 'string' || title.trim().length === 0 || title.trim().length > 200) {
+      error(res, 'Invalid title: must be a non-empty string of at most 200 characters', 400);
+      return;
+    }
+
+    const existing = await loadInquiryResult(jobId);
+    if (!existing) { error(res, 'Inquiry not found', 404); return; }
+
+    await renameInquiryResult(jobId, title);
+    json(res, { jobId, title: title.trim() });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'PATCH /api/inquiry/:jobId failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    // t/4897 (Quality review t/4897#4): pass the store's own status code through (404 on a
+    // delete race, 400 on validation) instead of flattening every ActionableError to 500.
+    error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500, err);
+  }
+}
+
+/** Extracted handler for DELETE /api/inquiry/:jobId */
+async function handleDeleteInquiryJob(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
+  try {
+    const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
+    if (rejectUnsafeJobId(res, jobId)) return;
+    const userId = getStorageUserId();
+
+    const job = getInquiryJob(jobId, userId);
+    if (job && !isTerminalStatus(job.status)) {
+      error(res, 'Inquiry is still running — wait for it to finish before deleting', 409);
+      return;
+    }
+
+    const existing = await loadInquiryResult(jobId);
+    if (!existing) { error(res, 'Inquiry not found', 404); return; }
+
+    await deleteInquiryResult(jobId);
+    dropInquiryJob(jobId);
+    json(res, { jobId, deleted: true });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'DELETE /api/inquiry/:jobId failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    // t/4897 (Quality review t/4897#4): pass the store's own status code through (404 on a
+    // delete race) instead of flattening every ActionableError to 500.
+    error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500, err);
+  }
+}
+
+/** Extracted handler for POST /api/inquiry/:jobId/share */
+async function handlePostInquiryShare(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
+  const jobId = param(req, 'jobId', '/api/inquiry/:jobId/share');
+  if (rejectUnsafeJobId(res, jobId)) return;
+  // Modest per-user write rate guard — this writes to a public container.
+  if (!rateLimiter.checkRate(`inquiry-share-write:${getStorageUserId()}`, 20, 60_000).allowed) {
+    json(res, { error: 'rate_limited' }, 429); return;
+  }
+  try {
+    const result = await publishInquiryShare(jobId);
+    if (!result) { error(res, 'Inquiry not found', 404); return; }
+    json(res, { shareId: result.shareId, url: `/inquiries/${result.shareId}` });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'Failed to publish inquiry share',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    error(res, String(err), 500, err);
+  }
+}
+
+/** Extracted handler for DELETE /api/inquiry/:jobId/share */
+async function handleDeleteInquiryShare(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
+  const jobId = param(req, 'jobId', '/api/inquiry/:jobId/share');
+  if (rejectUnsafeJobId(res, jobId)) return;
+  try {
+    const existed = await unpublishInquiryShare(jobId);
+    json(res, { ok: existed }); // idempotent: revoking a never-shared inquiry is a no-op { ok: false }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'Failed to unpublish inquiry share',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    error(res, String(err), 500, err);
+  }
+}
+
 export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
   const { get, post, del, patch } = r;
 
   // POST /api/inquiry — start an inquiry job. NB: string-literal path so extractRoutes.ts sees it.
-  post('/api/inquiry', async (req, res, body) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required to run an inquiry', 401); return; }
-    try {
-      // Strict validation (rejects unknown keys) — a mistyped field fails loudly rather than running
-      // a subtly different inquiry (TL t/3574#2). Idempotency rides a header, not the body.
-      const parsed = InquiryRequestSchema.safeParse(body);
-      if (!parsed.success) { error(res, 'Invalid inquiry request: ' + parsed.error.message, 400); return; }
-      const request: InquiryRequest = parsed.data;
-
-      // Model override validated against ai-models.json at the boundary (t/3563; not a baked enum).
-      if (rejectUnregisteredModel(res, request)) return;
-      // Rate limit (debate/brief-class tier; authenticated, never the light chat tier) — Server Auth p/601#11.
-      if (enforceInquiryRateLimit(req, res, request.models?.debaters)) return;
-
-      const userId = getStorageUserId();
-      const idempotencyKey = idempotencyKeyOf(req);
-
-      // Check-and-create is serialized per user (concurrent POSTs queue, each counting the records its
-      // predecessors wrote). Idempotency + cap read the shared records (cross-replica); the Map is the fast path.
-      const admitted = await withSubmissionLock(userId, 'inquiry', async () => {
-        const local = findIdempotentInquiryJob(userId, idempotencyKey);
-        if (local) return { status: 202 as const, jobId: local.jobId };
-        const byKey = await findRunningJobByIdempotencyKey(
-          userId, 'inquiry', idempotencyKey, undefined, rec => !isTerminalStatus(rec.status),
-        );
-        if (byKey) return { status: 202 as const, jobId: byKey.jobId };
-
-        // The slot claim is the cross-replica gate (t/400): a free slot is taken with an atomic create-only write.
-        const jobId = randomUUID();
-        const slot = await claimJobSlot({
-          backend: getUserContentBackend(), jobsDir: getInquiryJobsDir(userId), cap: MAX_CONCURRENT_INQUIRY_JOBS,
-          jobId, isLive: slotHolderLiveness('inquiry'),
-        });
-        if (slot === null) return { status: 429 as const };
-
-        let job: InquiryJob;
-        try {
-          job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline() });
-        } catch (err) {
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',
-            error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-          });
-          await releaseJobSlot(getUserContentBackend(), slot);
-          throw err;
-        }
-        getGlobalRecorder()?.record({
-          type: 'inquiry.created', component: 'inquiry', level: 'info',
-          message: `Inquiry job created: ${job.jobId}`,
-          data: { jobId: job.jobId, fidelity: request.fidelity, hasIdempotencyKey: !!idempotencyKey },
-        });
-        return { status: 202 as const, jobId: job.jobId };
-      });
-      if (admitted.status === 429) {
-        error(res, 'An inquiry is already running — wait for it to finish before starting another', 429);
-        return;
-      }
-      json(res, { jobId: admitted.jobId }, 202);
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'POST /api/inquiry failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      error(res, String(err), 500, err);
-    }
-  });
+  post('/api/inquiry', handlePostInquiry);
 
   // GET /api/inquiry — list the authenticated user's past inquiries (the "My Questions" surface, t/3619).
   // Bare `InquiryResultSummary[]`, mirroring the /api/debates + /api/chats list shape (t/3619 asks to mirror
@@ -171,201 +367,28 @@ export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
   // and the one-segment :jobId path don't unify, but list-before-detail matches the debates.ts convention.
   // Authenticated-only like the rest of this group (ADR-0002 #8): we fail closed at the gate even though
   // listInquiryResults is already per-user (anon → []) as defense in depth.
-  get('/api/inquiry', async (_req, res) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
-    try {
-      json(res, await listInquiryResults());
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'GET /api/inquiry failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      error(res, String(err), 500, err);
-    }
-  });
+  get('/api/inquiry', handleGetInquiries);
 
   // GET /api/inquiry/:jobId — poll job state; include the InquiryResult on a terminal job, and fall
   // back to the persisted result when the in-memory job is gone (cross-restart / post-sweep).
-  get('/api/inquiry/:jobId', async (req, res) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
-    try {
-      const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
-      const userId = getStorageUserId();
-
-      const job = getInquiryJob(jobId, userId);
-      if (job) {
-        // Tier 1: in-memory job (this process).
-        const view = buildPollView(jobProjection(job));
-        if ((job.status === 'done' || job.status === 'done_truncated') && job.resultId) {
-          const result = await loadInquiryResult(job.resultId);
-          json(res, { ...view, result });
-        } else {
-          json(res, view);
-        }
-        return;
-      }
-
-      // Not in this process's map. If it's genuinely absent here (not just owned by another user),
-      // serve the durable result — loadInquiryResult is scoped to the caller's own collection, so a
-      // result owned by a different user returns null (no cross-user leak). Cross-restart durability
-      // (not cross-replica — maxReplicas: 1). Tier 2: completed result. Tier 3 (t/3728): in-flight
-      // jobs lost to restart → honest failed or live state via inquiryJobStore.
-      if (!hasInquiryJob(jobId)) {
-        // Tier 2: completed result (cross-restart durability — result was persisted before the terminal flip).
-        const result: InquiryResult | null = await loadInquiryResult(jobId);
-        if (result) {
-          const { truncated, terminationReason } = deriveTruncation(result);
-          json(res, {
-            ...buildPollView({ jobId, status: truncated ? 'done_truncated' : 'done', resultId: jobId, error: null, debateId: null, terminationReason: terminationReason ?? null }),
-            result,
-          });
-          return;
-        }
-        // Tier 3 (t/3728): check for a durable job record. Three verdicts from markJobFailedIfStale:
-        //   failed  → serve the stored error descriptor (idempotent-content write made it durable — second poll gets same desc).
-        //   live    → fresh heartbeat: another process owns this job (deploy overlap); serve "still running".
-        //   null    → no record or past retention window → fall through to 404.
-        // Response is independent of write outcome per SO condition 4.
-        const tier3 = await markJobFailedIfStale(jobId);
-        if (tier3?.verdict === 'failed') {
-          json(res, buildPollView({ jobId, status: 'failed', resultId: null, error: tier3.error.message, debateId: null, terminationReason: null }));
-          return;
-        }
-        if (tier3?.verdict === 'live') {
-          // Fresh heartbeat — another process is still running this job (e.g. deploy overlap).
-          json(res, buildPollView({ jobId, status: tier3.record.status, resultId: tier3.record.resultId, error: null, debateId: tier3.record.debateId, terminationReason: null, stageTimings: tier3.record.stageTimings }));
-          return;
-        }
-        // t/3724: only on this branch — !hasInquiryJob(jobId) is genuine absence, not the
-        // owned-by-other-user case (that skips this whole block and falls straight to the 404
-        // below without a jobId in the event, since it's a different failure entirely).
-        getGlobalRecorder()?.record({
-          type: 'inquiry.not_found', component: 'inquiry', level: 'warn',
-          message: 'Inquiry not found: not in Map and no persisted result',
-          data: { jobId, fallback_attempted: true, fallback_outcome: tier3 ? 'stale_durable_record_expired' : 'no_persisted_result' },
-        });
-      }
-      error(res, 'Inquiry not found', 404);
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'GET /api/inquiry/:jobId failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      error(res, String(err), 500, err);
-    }
-  });
+  get('/api/inquiry/:jobId', handleGetInquiryJob);
 
   // PATCH /api/inquiry/:jobId {title} — rename a stored inquiry result (t/4897/t/4885-C).
   // Ownership is inherent: loadInquiryResult/renameInquiryResult read from the caller's own
   // storage scope, so another user's jobId reads as absent — same precedent as GET's 404.
-  patch('/api/inquiry/:jobId', async (req, res, body) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
-    try {
-      const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
-      if (rejectUnsafeJobId(res, jobId)) return;
-      const title = (body as Record<string, unknown> | undefined)?.title;
-      // t/4897 (Quality review t/4897#4): check the TRIMMED length, matching the store's own
-      // check — a 199-char title with surrounding whitespace was being rejected here even
-      // though renameInquiryResult would have accepted it.
-      if (typeof title !== 'string' || title.trim().length === 0 || title.trim().length > 200) {
-        error(res, 'Invalid title: must be a non-empty string of at most 200 characters', 400);
-        return;
-      }
-
-      const existing = await loadInquiryResult(jobId);
-      if (!existing) { error(res, 'Inquiry not found', 404); return; }
-
-      await renameInquiryResult(jobId, title);
-      json(res, { jobId, title: title.trim() });
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'PATCH /api/inquiry/:jobId failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      // t/4897 (Quality review t/4897#4): pass the store's own status code through (404 on a
-      // delete race, 400 on validation) instead of flattening every ActionableError to 500.
-      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500, err);
-    }
-  });
+  patch('/api/inquiry/:jobId', handlePatchInquiryJob);
 
   // DELETE /api/inquiry/:jobId — delete a stored inquiry result and drop any in-memory job
   // entry (t/4897/t/4885-C). 409 while the job is still running; ownership is inherent (same
   // as PATCH above).
-  del('/api/inquiry/:jobId', async (req, res) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
-    try {
-      const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
-      if (rejectUnsafeJobId(res, jobId)) return;
-      const userId = getStorageUserId();
-
-      const job = getInquiryJob(jobId, userId);
-      if (job && !isTerminalStatus(job.status)) {
-        error(res, 'Inquiry is still running — wait for it to finish before deleting', 409);
-        return;
-      }
-
-      const existing = await loadInquiryResult(jobId);
-      if (!existing) { error(res, 'Inquiry not found', 404); return; }
-
-      await deleteInquiryResult(jobId);
-      dropInquiryJob(jobId);
-      json(res, { jobId, deleted: true });
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'DELETE /api/inquiry/:jobId failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      // t/4897 (Quality review t/4897#4): pass the store's own status code through (404 on a
-      // delete race) instead of flattening every ActionableError to 500.
-      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500, err);
-    }
-  });
+  del('/api/inquiry/:jobId', handleDeleteInquiryJob);
 
   // ── t/3626: owner-authed public-share mint/revoke for an inquiry result. Mirrors the oped pair
   // (routes/oped.ts /api/oped-sets/:setId/share POST+DELETE). publishInquiryShare is owner-scoped
   // (reads via the caller's getStorageUserId), so a non-owner or absent job is an indistinguishable
   // 404 — never leaks existence. The public read is GET /api/public/inquiry/:shareId
   // (routes/inquiryShare.ts, t/3653). 4-segment paths → no collision with the :jobId wildcard. ──
-  post('/api/inquiry/:jobId/share', async (req, res) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
-    const jobId = param(req, 'jobId', '/api/inquiry/:jobId/share');
-    if (rejectUnsafeJobId(res, jobId)) return;
-    // Modest per-user write rate guard — this writes to a public container.
-    if (!rateLimiter.checkRate(`inquiry-share-write:${getStorageUserId()}`, 20, 60_000).allowed) {
-      json(res, { error: 'rate_limited' }, 429); return;
-    }
-    try {
-      const result = await publishInquiryShare(jobId);
-      if (!result) { error(res, 'Inquiry not found', 404); return; }
-      json(res, { shareId: result.shareId, url: `/inquiries/${result.shareId}` });
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'Failed to publish inquiry share',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      error(res, String(err), 500, err);
-    }
-  });
+  post('/api/inquiry/:jobId/share', handlePostInquiryShare);
 
-  del('/api/inquiry/:jobId/share', async (req, res) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
-    const jobId = param(req, 'jobId', '/api/inquiry/:jobId/share');
-    if (rejectUnsafeJobId(res, jobId)) return;
-    try {
-      const existed = await unpublishInquiryShare(jobId);
-      json(res, { ok: existed }); // idempotent: revoking a never-shared inquiry is a no-op { ok: false }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'Failed to unpublish inquiry share',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      error(res, String(err), 500, err);
-    }
-  });
+  del('/api/inquiry/:jobId/share', handleDeleteInquiryShare);
 }
