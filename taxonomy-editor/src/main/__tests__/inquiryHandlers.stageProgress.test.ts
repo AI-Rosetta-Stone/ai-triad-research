@@ -8,6 +8,7 @@
 // actually drives deps.onStage/onDebateProgress (rather than black-boxing it) so the real
 // runJob wiring under test executes.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

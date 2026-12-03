@@ -7,6 +7,7 @@
 // flag gate itself is exercised, not just "the handler calls the writer" — mirrors the
 // temp-dir pattern noted in AGENTS.md for modules that pull in electron.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';

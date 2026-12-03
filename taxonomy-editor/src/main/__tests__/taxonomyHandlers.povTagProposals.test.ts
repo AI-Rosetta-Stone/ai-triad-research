@@ -13,6 +13,7 @@
 //   - review returns { file, item } on success, { refused, problems } as a VALUE on refusal
 //     (never thrown) — nothing is written on refusal.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({

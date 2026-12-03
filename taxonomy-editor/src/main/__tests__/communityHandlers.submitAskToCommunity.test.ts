@@ -7,6 +7,7 @@
 // handler in the same file (same CORS-bypass rationale, same SSRF guard, same
 // never-swallow-errors contract), with its own (stricter) payload schema (t/4743).
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const fetchMock = vi.fn();

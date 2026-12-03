@@ -11,6 +11,7 @@
  * blob as-is. Missing file stays the distinct `null` case (regression guard).
  */
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import os from 'os';
 import fs from 'fs';

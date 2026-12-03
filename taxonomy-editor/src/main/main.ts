@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 console.log('[main] === STARTUP BEGIN ===');
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
@@ -24,6 +24,7 @@ console.log('[main] embeddings import OK');
 import { PROJECT_ROOT, validateDataRoot } from './fileIO.js';
 console.log('[main] fileIO import OK');
 import { registerChatWindowHandlers } from './ipc/chatWindowHandlers.js';
+import { trustedHandle, trustedOn } from './ipc/trustedHandle.js';
 
 let mainWindow: BrowserWindow | null = null;
 let diagWindow: BrowserWindow | null = null;
@@ -108,20 +109,20 @@ function startFocusServer(): void {
 }
 
 function registerWindowHandlers(): void {
-  ipcMain.handle('grow-window', (_event, deltaWidth: number) => {
+  trustedHandle('grow-window', (_event, deltaWidth: number) => {
     if (!mainWindow) return;
     const [w, h] = mainWindow.getSize();
     mainWindow.setSize(w + deltaWidth, h, true);
   });
 
-  ipcMain.handle('shrink-window', (_event, deltaWidth: number) => {
+  trustedHandle('shrink-window', (_event, deltaWidth: number) => {
     if (!mainWindow) return;
     const [w, h] = mainWindow.getSize();
     const newW = Math.max(900, w - deltaWidth);
     mainWindow.setSize(newW, h, true);
   });
 
-  ipcMain.handle('is-maximized', () => {
+  trustedHandle('is-maximized', () => {
     if (!mainWindow) return false;
     return mainWindow.isMaximized() || mainWindow.isFullScreen();
   });
@@ -266,7 +267,7 @@ function createWindow(): void {
   // t/4775: the renderer pushes its computed unload reason here whenever it changes (not
   // computed-at-unload-time) — crossing the IPC boundary from inside a beforeunload handler
   // would race will-prevent-unload with no guarantee the value lands first (p/546#82).
-  ipcMain.on('set-unload-reason', (_event, reason: UnloadReason) => {
+  trustedOn('set-unload-reason', (_event, reason: UnloadReason) => {
     unloadReason = reason;
   });
 
@@ -435,7 +436,7 @@ void app.whenReady().then(() => {
   if (diagFileArg) {
     const filePath = diagFileArg.split('=')[1];
     console.log('[main] Opening diagnostics file:', filePath);
-    ipcMain.handle('get-cli-file-arg', () => {
+    trustedHandle('get-cli-file-arg', () => {
       try {
         const content = fs.readFileSync(filePath, 'utf-8');
         return { type: 'diagnostics', path: filePath, data: JSON.parse(content) };
@@ -454,7 +455,7 @@ void app.whenReady().then(() => {
   } else if (harvestFileArg) {
     const filePath = harvestFileArg.split('=')[1];
     console.log('[main] Opening harvest file:', filePath);
-    ipcMain.handle('get-cli-file-arg', () => {
+    trustedHandle('get-cli-file-arg', () => {
       try {
         const content = fs.readFileSync(filePath, 'utf-8');
         return { type: 'harvest', path: filePath, data: JSON.parse(content) };
@@ -471,7 +472,7 @@ void app.whenReady().then(() => {
       }
     });
   } else {
-    ipcMain.handle('get-cli-file-arg', () => null);
+    trustedHandle('get-cli-file-arg', () => null);
   }
 
   createWindow();
@@ -480,7 +481,7 @@ void app.whenReady().then(() => {
   let _lastDiagnosticsState: unknown = null;
 
   // Diagnostics popout window
-  ipcMain.handle('open-diagnostics-window', () => {
+  trustedHandle('open-diagnostics-window', () => {
     if (diagWindow && !diagWindow.isDestroyed()) {
       if (diagWindow.isMinimized()) diagWindow.restore();
       diagWindow.show();
@@ -535,7 +536,7 @@ void app.whenReady().then(() => {
     });
   });
 
-  ipcMain.handle('close-diagnostics-window', () => {
+  trustedHandle('close-diagnostics-window', () => {
     if (diagWindow && !diagWindow.isDestroyed()) {
       diagWindow.close();
     }
@@ -544,7 +545,7 @@ void app.whenReady().then(() => {
   // t/4642/t/4663: bring an already-open diagnostics popout to the front on a repeat card
   // click (open-diagnostics-window's show/focus lines, without the create-if-absent branch —
   // the 'inline' arm for narrow windows is decided in electron-bridge.ts before this ever fires).
-  ipcMain.handle('focus-diagnostics-window', (): 'focused' | 'not-open' => {
+  trustedHandle('focus-diagnostics-window', (): 'focused' | 'not-open' => {
     if (diagWindow && !diagWindow.isDestroyed()) {
       if (diagWindow.isMinimized()) diagWindow.restore();
       diagWindow.show();
@@ -557,7 +558,7 @@ void app.whenReady().then(() => {
   registerChatWindowHandlers(path.join(__dirname, 'preload.cjs'), () => mainWindow, hardenWindow);
 
   // Prompt Diff popout window
-  ipcMain.handle('open-prompt-diff-window', (_event, debateId: string, entryId: string) => {
+  trustedHandle('open-prompt-diff-window', (_event, debateId: string, entryId: string) => {
     if (promptDiffWindow && !promptDiffWindow.isDestroyed()) {
       // Update context and refocus
       promptDiffWindow.webContents.send('prompt-diff-context', { debateId, entryId });
@@ -593,7 +594,7 @@ void app.whenReady().then(() => {
   });
 
   // Data file diff popout window
-  ipcMain.handle('open-diff-window', (_event, filePath: string) => {
+  trustedHandle('open-diff-window', (_event, filePath: string) => {
     if (diffWindow && !diffWindow.isDestroyed()) {
       const hash = `diff-window?file=${encodeURIComponent(filePath)}`;
       const isDev = !app.isPackaged;
@@ -634,7 +635,7 @@ void app.whenReady().then(() => {
   });
 
   // Relay diagnostics state from main window to diag window AND pov-progression window
-  ipcMain.on('diagnostics-state-update', (_event, state) => {
+  trustedOn('diagnostics-state-update', (_event, state) => {
     _lastDiagnosticsState = state;
     if (diagWindow && !diagWindow.isDestroyed()) {
       diagWindow.webContents.send('diagnostics-state-update', state);
@@ -645,7 +646,7 @@ void app.whenReady().then(() => {
   });
 
   // POV Progression popout window
-  ipcMain.handle('open-pov-progression-window', () => {
+  trustedHandle('open-pov-progression-window', () => {
     if (povProgWindow && !povProgWindow.isDestroyed()) {
       if (povProgWindow.isMinimized()) povProgWindow.restore();
       povProgWindow.show();
@@ -685,7 +686,7 @@ void app.whenReady().then(() => {
   });
 
   // Debate popout windows (Map-based, up to 5 simultaneous)
-  ipcMain.handle('open-debate-window', (_event, debateId: string, source?: string) => {
+  trustedHandle('open-debate-window', (_event, debateId: string, source?: string) => {
     getGlobalRecorder()?.record({ type: 'user.action', component: 'openDebateWindow', level: 'info', message: 'open-debate-window', data: { debateId, source: source ?? 'personal' } });
     // Per-id dedup: focus existing window for this debateId (never counts against cap)
     const existing = debateWindows.get(debateId);
@@ -742,11 +743,11 @@ void app.whenReady().then(() => {
   });
 
   // Navigate main window to a taxonomy node (called from popout windows)
-  ipcMain.on('focus-node-in-main', (_event, nodeId: string) => {
+  trustedOn('focus-node-in-main', (_event, nodeId: string) => {
     sendFocusNode(nodeId);
   });
 
-  ipcMain.handle('close-debate-window', (_event, debateId: string) => {
+  trustedHandle('close-debate-window', (_event, debateId: string) => {
     const win = debateWindows.get(debateId);
     if (win && !win.isDestroyed()) {
       win.close();

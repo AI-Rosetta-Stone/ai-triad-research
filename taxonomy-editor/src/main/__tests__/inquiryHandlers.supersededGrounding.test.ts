@@ -10,6 +10,7 @@
  * (lib/debate/supersession.js) is NOT mocked, since that's exactly what's under test.
  */
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

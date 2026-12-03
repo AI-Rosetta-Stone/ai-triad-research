@@ -6,7 +6,7 @@
 // Stage B: lib/oped generate.ts in-process core — parallel voice fan-out via AIAdapter.
 // Partial-set contract: failed/cancelled members persisted; whole-set Markdown export.
 
-import { ipcMain, dialog, BrowserWindow } from 'electron';
+import { dialog, BrowserWindow } from 'electron';
 import { spawn } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -28,6 +28,7 @@ import { makeElectronAIAdapter } from '../electronAIAdapter.js';
 import { assertCreateOpEdPayload } from './opedValidation.js';
 import { sourceProvenance } from './opedProvenance.js';
 import { parseShimLine, decodeB64Fields, buildConvertStdin, parseShimError } from './opedShimTransport.js';
+import { trustedHandle } from './trustedHandle.js';
 
 // Shared prompts dir: op-ed-*.prompt artifacts (relocated to lib/oped/prompts by t/2609).
 const PROMPTS_DIR = path.join(PROJECT_ROOT, 'lib', 'oped', 'prompts');
@@ -257,7 +258,7 @@ function renderOpEdSetMarkdown(set: OpEdSet): string {
 // ── Handler registration ──────────────────────────────────────────────────────
 
 export function registerOpEdHandlers(): void {
-  ipcMain.handle('create-oped-set', async (event, payload: {
+  trustedHandle('create-oped-set', async (event, payload: {
     topic: string;
     url?: string;   // if provided, Get-OpEdSource is hoisted once (Stage A) before generation
     documentSource?: { text: string; name: string };  // t/275: desktop document upload path
@@ -431,28 +432,28 @@ export function registerOpEdHandlers(): void {
     return { set_id: setId };
   });
 
-  ipcMain.handle('cancel-oped-set', (_event, setId: string) => {
+  trustedHandle('cancel-oped-set', (_event, setId: string) => {
     activeOpEdRuns.get(setId)?.abort();
   });
 
-  ipcMain.handle('list-oped-sets', () => listOpEdSets());
+  trustedHandle('list-oped-sets', () => listOpEdSets());
 
-  ipcMain.handle('load-oped-set', (_event, setId: string) => {
+  trustedHandle('load-oped-set', (_event, setId: string) => {
     assertSafeId(setId, 'oped set id');
     return loadOpEdSet(setId);
   });
 
-  ipcMain.handle('delete-oped-set', (_event, setId: string) => {
+  trustedHandle('delete-oped-set', (_event, setId: string) => {
     assertSafeId(setId, 'oped set id');
     deleteOpEdSet(setId);
   });
 
-  ipcMain.handle('save-oped-set', (_event, set: OpEdSet) => {
+  trustedHandle('save-oped-set', (_event, set: OpEdSet) => {
     assertSafeId(set.set_id, 'oped set id');
     saveOpEdSet(set);
   });
 
-  ipcMain.handle('export-oped-set', async (event, setId: string) => {
+  trustedHandle('export-oped-set', async (event, setId: string) => {
     assertSafeId(setId, 'oped set id');
 
     const win = BrowserWindow.fromWebContents(event.sender);

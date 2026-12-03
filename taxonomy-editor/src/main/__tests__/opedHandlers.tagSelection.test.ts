@@ -7,6 +7,7 @@
 // Mirrors opedHandlers.create.test.ts's mock scaffold exactly — only parseOpEdRequest/the real
 // pov-tags registry are left unmocked, since the point is to exercise the live validation boundary.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ipcMain } from 'electron';
 import type { OpEdSet } from '../../../../lib/oped/types.js';

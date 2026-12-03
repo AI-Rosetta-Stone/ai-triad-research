@@ -5,6 +5,7 @@
 // Exercises: map cleanup on success, failure, and cancel; unknown-id no-op;
 // no-requestId calls unchanged.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ipcMain } from 'electron';
 

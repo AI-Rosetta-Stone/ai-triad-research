@@ -7,7 +7,7 @@
 // The evidence-index / doc-title caches move here as module-level state — they
 // were function-scoped closures inside registerIpcHandlers before the split.
 
-import { ipcMain } from 'electron';
+
 import fs from 'fs';
 import path from 'path';
 import {
@@ -21,6 +21,7 @@ import {
 } from '../fileIO.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
+import { trustedHandle } from './trustedHandle.js';
 
 /** Build a doc-title map entry from one source's parsed metadata.json, or null when it
  *  has no title. Extracted verbatim from loadDocTitles (t/1914 complexity split). */
@@ -40,13 +41,13 @@ function buildDocMeta(docId: string, meta: { title?: string; resolved_url?: stri
 
 export function registerSourceHandlers(): void {
   // Summaries & Sources
-  ipcMain.handle('discover-sources', () => discoverSources());
-  ipcMain.handle('load-summary', (_event, docId: string) => loadSummary(docId));
-  ipcMain.handle('load-snapshot', (_event, sourceId: string) => {
+  trustedHandle('discover-sources', () => discoverSources());
+  trustedHandle('load-summary', (_event, docId: string) => loadSummary(docId));
+  trustedHandle('load-snapshot', (_event, sourceId: string) => {
     const content = loadSnapshot(sourceId);
     return content ? { content } : null;
   });
-  ipcMain.handle('source-documents:resolve', (_event, docId: string) =>
+  trustedHandle('source-documents:resolve', (_event, docId: string) =>
     resolveSourceDocument(docId),
   );
 
@@ -111,8 +112,8 @@ export function registerSourceHandlers(): void {
     }
   }
 
-  ipcMain.handle('load-source-evidence-index', () => loadEvidenceIndex());
-  ipcMain.handle('load-doc-titles', () => loadDocTitles());
+  trustedHandle('load-source-evidence-index', () => loadEvidenceIndex());
+  trustedHandle('load-doc-titles', () => loadDocTitles());
 
   // greatest-hits exclusion list (t/1998) — reads the same static calibration file the debate
   // engine reads (lib/debate/debateEngine/taxonomyContext.ts) so desktop and engine exclude
@@ -121,7 +122,7 @@ export function registerSourceHandlers(): void {
   // load-doc-titles / load-source-evidence-index read pattern. Read per call (not cached):
   // called once per debate build, and t/1999 may generate the file mid-session, so a cached
   // null would go stale.
-  ipcMain.handle('load-greatest-hits', (): { node_ids: string[] } | null => {
+  trustedHandle('load-greatest-hits', (): { node_ids: string[] } | null => {
     try {
       const filePath = path.join(getDataRootPath(), 'calibration', 'greatest-hits.json');
       if (!fs.existsSync(filePath)) return null;
@@ -150,7 +151,7 @@ export function registerSourceHandlers(): void {
     }
   });
 
-  ipcMain.handle('get-source-evidence', async (_event, nodeIds: string[], pov: string) => {
+  trustedHandle('get-source-evidence', async (_event, nodeIds: string[], pov: string) => {
     const emptyResult = { facts: [], keyPoints: [], formattedBlock: '', nodesCovered: [], totalCandidates: 0 };
     const index = loadEvidenceIndex();
     if (!index) return emptyResult;

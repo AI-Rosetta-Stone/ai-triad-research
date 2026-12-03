@@ -191,6 +191,17 @@ describe('ArgumentNetworkTab', () => {
     expect(options).toContain('Attributed only');
   });
 
+  // Design p/25#416: the hint is reader-facing, so it names no ticket, and it says the stored refs are capped.
+  it('node-id filter hint explains the stored-refs cap without naming a ticket', () => {
+    render(<ArgumentNetworkTab {...makeProps()} />);
+
+    const hint = screen.getByPlaceholderText('Filter by node ID…').getAttribute('title') ?? '';
+    expect(hint).toBe(
+      'Matches the primary ref and the stored secondary refs only. Newer debates keep just the top 10 secondary refs per claim, so a lower-ranked ref will not match.',
+    );
+    expect(hint).not.toMatch(/\bt\/\d+/);
+  });
+
   // Regression: community/older debates may have argument_network.edges = null
   it('renders without crash when an.edges is null (community debate format)', () => {
     const nodes = [makeNode('n1', 'e1', 'Community claim')];

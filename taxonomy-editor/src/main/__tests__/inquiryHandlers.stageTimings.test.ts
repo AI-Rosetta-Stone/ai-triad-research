@@ -5,6 +5,7 @@
 // (via lib's advanceStageTimings) and jobView/get-inquiry expose them. Mock scaffold mirrors
 // inquiryHandlers.stageProgress.test.ts; Date.now is pinned per stage so the timestamps are exact.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

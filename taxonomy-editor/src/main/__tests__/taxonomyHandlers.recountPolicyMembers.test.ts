@@ -9,6 +9,7 @@
 // PI ruling e/264#29 (option a): the editor's recount never refuses on an uncommitted registry —
 // `refused` means only `'locked'` (the 60s policy_actions.lock wait timed out).
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({

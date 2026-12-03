@@ -6,24 +6,25 @@
 // update detection (check/pull/changed-files/diff). Handler bodies moved
 // verbatim; channel names unchanged.
 
-import { app, ipcMain } from 'electron';
+import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { isDataAvailable, getDataRootPath, setDataRootPath } from '../fileIO.js';
 import { checkForDataUpdates, pullDataUpdates, getChangedFiles, getFileDiff } from '../dataUpdateChecker.js';
 import { SafePath } from '../ipcSchemas.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export function registerDataRepoHandlers(): void {
-  ipcMain.handle('is-data-available', () => {
+  trustedHandle('is-data-available', () => {
     return isDataAvailable();
   });
 
-  ipcMain.handle('get-data-root', () => {
+  trustedHandle('get-data-root', () => {
     return getDataRootPath();
   });
 
-  ipcMain.handle('set-data-root', (_event, newRoot: string) => {
+  trustedHandle('set-data-root', (_event, newRoot: string) => {
     SafePath.parse(newRoot);
     setDataRootPath(path.resolve(newRoot));
     // Relaunch so module-level cached paths are re-derived from the updated config
@@ -31,7 +32,7 @@ export function registerDataRepoHandlers(): void {
     app.quit();
   });
 
-  ipcMain.handle('clone-data-repo', async (_event, targetPath: string) => {
+  trustedHandle('clone-data-repo', async (_event, targetPath: string) => {
     // Validate target path is within user's home directory
     const resolved = path.resolve(targetPath);
     const home = app.getPath('home');
@@ -54,19 +55,19 @@ export function registerDataRepoHandlers(): void {
     });
   });
 
-  ipcMain.handle('check-data-updates', async () => {
+  trustedHandle('check-data-updates', async () => {
     return checkForDataUpdates();
   });
 
-  ipcMain.handle('pull-data-updates', async () => {
+  trustedHandle('pull-data-updates', async () => {
     return pullDataUpdates();
   });
 
-  ipcMain.handle('get-changed-files', async () => {
+  trustedHandle('get-changed-files', async () => {
     return getChangedFiles();
   });
 
-  ipcMain.handle('get-file-diff', async (_event, filePath: string) => {
+  trustedHandle('get-file-diff', async (_event, filePath: string) => {
     return getFileDiff(filePath);
   });
 }

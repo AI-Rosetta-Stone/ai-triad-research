@@ -5,6 +5,7 @@
 // Verifies: per-chatId dedup, cap enforcement, MRU focus-at-cap, cascade offset,
 // closed-event cleanup, main-window notification, and destroyed-window pruning.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ipcMain } from 'electron';
 

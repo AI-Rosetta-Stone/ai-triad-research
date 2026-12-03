@@ -5,6 +5,7 @@
 // Exercises: URL extraction, URL-capable gate, ephemeral system injection,
 // app-fetch metadata shape, honest-fail fallback, 3-URL cap.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ipcMain } from 'electron';
 

@@ -10,6 +10,7 @@
 // or supplied accept. Supersedes t/4161's old "no opts == plain refresh" behavior,
 // which let an omitted payload silently perform a live write.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ipcMain } from 'electron';
 

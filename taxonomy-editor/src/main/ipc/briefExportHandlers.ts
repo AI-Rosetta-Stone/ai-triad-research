@@ -13,7 +13,7 @@
 // renderer's "Save as PDF" path (#1305) stays reachable on desktop. brief.html is always among the
 // persisted artifacts so the PDF button is never invisible.
 
-import { ipcMain, app } from 'electron';
+import { app } from 'electron';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -33,6 +33,7 @@ import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js'
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { makeElectronAIAdapter } from '../electronAIAdapter.js';
 import { loadDebateSession } from '../debateIO.js';
+import { trustedHandle } from './trustedHandle.js';
 
 // Mirrors the server's constant — recorded in the audit manifest.
 const TOOL_VERSIONS: Record<string, string> = { node: process.version, brief: '1.0' };
@@ -283,7 +284,7 @@ function persistRecord(
 // ── IPC registration ──
 
 export function registerBriefExportHandlers(): void {
-  ipcMain.handle('create-brief-export', (_event, debateId: string, body: BriefExportRequestBody) => {
+  trustedHandle('create-brief-export', (_event, debateId: string, body: BriefExportRequestBody) => {
     if (!body?.preset) {
       throw new ActionableError({
         goal: 'Start a brief export (desktop)',
@@ -296,7 +297,7 @@ export function registerBriefExportHandlers(): void {
     return { jobId: job.jobId };
   });
 
-  ipcMain.handle('get-brief-export-job', (_event, jobId: string) => {
+  trustedHandle('get-brief-export-job', (_event, jobId: string) => {
     const job = jobs.get(jobId);
     if (!job) {
       throw new ActionableError({
@@ -316,15 +317,15 @@ export function registerBriefExportHandlers(): void {
     };
   });
 
-  ipcMain.handle('list-brief-exports', (_event, debateId: string) => listExports(debateId));
+  trustedHandle('list-brief-exports', (_event, debateId: string) => listExports(debateId));
 
-  ipcMain.handle('download-brief-artifact', (_event, exportId: string, name: BriefArtifactName) => {
+  trustedHandle('download-brief-artifact', (_event, exportId: string, name: BriefArtifactName) => {
     // Returns raw bytes; the renderer/electron-bridge wraps them into a Blob (Blob-returning AppAPI
     // in both builds — TL ruling #2). null → the bridge surfaces a not-found error.
     return loadArtifact(exportId, name);
   });
 
-  ipcMain.handle('delete-brief-export', (_event, exportId: string) => {
+  trustedHandle('delete-brief-export', (_event, exportId: string) => {
     deleteExport(exportId);
   });
 }

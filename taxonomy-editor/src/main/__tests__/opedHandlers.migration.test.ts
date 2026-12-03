@@ -8,6 +8,7 @@
 //   (c) partial-set finalization on abort
 //   (d) STOPGAP helpers (normalizePov / normalizeGrounding) are gone
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 import type { IpcMainInvokeEvent } from 'electron';

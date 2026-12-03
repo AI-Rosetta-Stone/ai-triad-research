@@ -10,7 +10,7 @@
 // main-process fileIO/organizations equivalents (sync) rather than the server's
 // async storage layer.
 
-import { ipcMain } from 'electron';
+
 import fs from 'fs';
 import path from 'path';
 import { readTaxonomyFile, readPolicyRegistry, getDataRootPath, readEntities, loadDuplicateOfLookup } from '../fileIO.js';
@@ -24,6 +24,7 @@ import type { PolicyAction } from '../../../../lib/policy/types.js';
 import type { ColloquialTerm } from '../../../../lib/dictionary/types.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { trustedHandle } from './trustedHandle.js';
 
 // ── Helpers mirroring server/routes/entity.ts (keep in sync with that route) ──
 
@@ -170,7 +171,7 @@ function resolveEntityRef(ref: EntityRef): EntityDetail {
 export function registerEntityHandlers(): void {
   // entity-resolve — desktop mirror of GET /api/entity/:ref. Resolves a raw ref
   // token to its record, returning the EntityDetail union (miss → not_found).
-  ipcMain.handle('entity-resolve', (_event, raw: string): EntityDetail => {
+  trustedHandle('entity-resolve', (_event, raw: string): EntityDetail => {
     const ref = parseEntityRef(raw);
     // Malformed / unrecognized token = a client bug (an unbuildable ref should
     // never be requested). The web route answers 400; here we throw so getEntity
@@ -207,7 +208,7 @@ export function registerEntityHandlers(): void {
   // later is a same-contract change. readEntities returns [] when entities.json is
   // absent or malformed, so this never crashes (ADR-001 graceful-degrade). Keep the
   // row shape identical to the server route's map so web and desktop agree.
-  ipcMain.handle('list-entities', (_event, _query?: EntityListQuery): EntitySummary[] => {
+  trustedHandle('list-entities', (_event, _query?: EntityListQuery): EntitySummary[] => {
     return readEntities().map((e): EntitySummary => ({
       id: e.id,
       name: e.name,

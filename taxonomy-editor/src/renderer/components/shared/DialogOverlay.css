@@ -9,7 +9,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  /* t/992 (Design p/25#412): above the rail's account and More wrappers (z-index 201), or their buttons draw on
+     top of an open dialog and take its taps at phone width. Still below popups and toasts (1000+). */
+  z-index: 202;
   animation: dialog-fade-in 150ms ease;
 }
 

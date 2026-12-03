@@ -5,6 +5,7 @@
 // handlers (t/2531): harvest-create-conflict, harvest-add-verdict,
 // harvest-save-manifest all construct paths from user-supplied IDs.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ipcMain } from 'electron';
 

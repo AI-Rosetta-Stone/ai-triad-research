@@ -6,23 +6,24 @@
 // server/organizations.ts with graceful degradation to []. Handler bodies moved
 // verbatim; channel names unchanged.
 
-import { ipcMain } from 'electron';
+
 import { listOrganizations, getOrganizationById, organizationsByPov, organizationsByTopic, organizationsByPolicy, organizationEdges, isPov } from '../organizations.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export function registerOrganizationHandlers(): void {
-  ipcMain.handle('list-organizations', (_event, filters?: { type?: string; pov?: string }) =>
+  trustedHandle('list-organizations', (_event, filters?: { type?: string; pov?: string }) =>
     listOrganizations(filters ?? {}));
-  ipcMain.handle('get-organization', (_event, id: string) => {
+  trustedHandle('get-organization', (_event, id: string) => {
     const org = getOrganizationById(id);
     if (!org) throw new Error(`Organization not found: ${id}`);
     return org;
   });
-  ipcMain.handle('get-organizations-by-pov', (_event, pov: string) =>
+  trustedHandle('get-organizations-by-pov', (_event, pov: string) =>
     isPov(pov) ? organizationsByPov(pov) : []);
-  ipcMain.handle('get-organizations-by-topic', (_event, topicRef: string) =>
+  trustedHandle('get-organizations-by-topic', (_event, topicRef: string) =>
     organizationsByTopic(topicRef));
-  ipcMain.handle('get-organizations-by-policy', (_event, policyId: string) =>
+  trustedHandle('get-organizations-by-policy', (_event, policyId: string) =>
     organizationsByPolicy(policyId));
-  ipcMain.handle('get-organization-edges', (_event, orgId: string) =>
+  trustedHandle('get-organization-edges', (_event, orgId: string) =>
     organizationEdges(orgId));
 }
