@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, verifyPacket } from './verify.mjs';
+import { findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
@@ -174,6 +174,22 @@ test('a hanging test command is killed and reported as tests=timeout', needEslin
     const res = await V(r, packet({ testCommand: 'node hang.mjs' }), { timeoutMs: 1500 });
     assert.equal(res.line, 'FAIL cc=7/10 tests=timeout lint=ok');
     assert.ok(res.detail.some((l) => /ran over 2s and was stopped|ran over 1s|was stopped/.test(l)));
+  } finally { done(); }
+});
+
+test('t/1078 item 6 (POSIX): a timed-out command takes its whole process group, including an orphaned descendant', { skip: process.platform === 'win32' && 'POSIX process groups only (Windows uses taskkill /T)' }, async () => {
+  const { r, done } = scratch();
+  try {
+    const pidFile = path.join(r, 'orphan.pid');
+    const t0 = Date.now();
+    const res = await runShell(`(sleep 120 & echo $! > '${pidFile}'); sleep 120`, { cwd: r, timeoutMs: 1500 });
+    assert.equal(res.timedOut, true);
+    assert.ok(Date.now() - t0 < 15000, 'returned promptly: without the group kill the orphan holds the output pipe open for its full 120 s');
+    const orphan = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    let alive = true;
+    try { process.kill(orphan, 0); } catch { alive = false; }
+    assert.equal(alive, false, 'the orphaned sleep was killed with the group');
   } finally { done(); }
 });
 

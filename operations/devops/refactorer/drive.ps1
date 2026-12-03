@@ -141,6 +141,9 @@ function Stop-DriveTree {
     # Kills a process and everything it started.
     param([int]$ProcessId)
     if ($IsWindows) { $null = & taskkill.exe /PID $ProcessId /T /F 2>&1; return }
+    # t/1078 item 6: a process started through setsid (Invoke-DriveProcess) leads its own process group, so one signal to the negative
+    # pid reaches every descendant, including ones that detached from their parent. The walk below is the fallback (and a second pass).
+    $null = & kill -KILL -- "-$ProcessId" 2>&1
     $kids = @(& pgrep -P $ProcessId 2>$null)
     foreach ($k in $kids) { Stop-DriveTree -ProcessId ([int]$k) }
     $null = & kill -KILL $ProcessId 2>&1
@@ -149,7 +152,15 @@ function Stop-DriveTree {
 function Invoke-DriveProcess {
     # Runs a command line with `pwsh -Command` in $Dir, output to $LogPath, bounded; past the bound its whole tree is killed.
     param([string]$CommandLine, [string]$Dir, [string]$LogPath, [double]$TimeoutMinutes)
-    $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $CommandLine) -WorkingDirectory $Dir `
+    $file = (Get-Process -Id $PID).Path
+    $psArgs = @('-NoProfile', '-NonInteractive', '-Command', $CommandLine)
+    if (-not $IsWindows) {
+        # t/1078 item 6: setsid makes the child a process-group leader (its pgid is its pid), so Stop-DriveTree can signal the whole group.
+        $setsid = Get-Command setsid -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($setsid) { $psArgs = @($file) + $psArgs; $file = [string]$setsid.Source }
+        else { Write-Warning 'drive.ps1: setsid is not available; a timed-out session is stopped by walking its child processes (descendants that detached may survive)' }
+    }
+    $p = Start-Process -FilePath $file -ArgumentList $psArgs -WorkingDirectory $Dir `
         -PassThru -NoNewWindow -RedirectStandardOutput $LogPath -RedirectStandardError "$LogPath.err"
     $timed = $false
     if (-not $p.WaitForExit([int][math]::Ceiling($TimeoutMinutes * 60000))) {

@@ -319,6 +319,28 @@ process.exit(1);
         Get-Process -Id $modelPid -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'the killed session must not keep running'
     }
 
+    It 't/1078 item 6: a timed-out session''s DESCENDANTS are killed too (a real process group on POSIX, taskkill /T on Windows)' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $gcFile = (Join-Path $s.Repo 'grandchild.pid') -replace '\\', '/'
+        $model = "`$gc = Start-Process (Get-Process -Id `$PID).Path -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 120' -PassThru; Set-Content '$gcFile' `$gc.Id; Start-Sleep -Seconds 120"
+        $r = Invoke-Drive $s $model @{ CapMinutes = 0.1 }
+        $r.Results[0].result | Should -Be 'TIMEOUT' -Because $r.Out
+        $gcPid = [int](Get-Content $gcFile)
+        Start-Sleep -Milliseconds 500
+        Get-Process -Id $gcPid -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'the grandchild must die with the session'
+    }
+
+    It 't/1078 item 6 (POSIX): a descendant the session ORPHANED (reparented away from the tree) dies with the session, because it is in the session''s process group' -Skip:($IsWindows -or -not $hasNode) {
+        $s = New-Scratch
+        $orphanFile = Join-Path $s.Repo 'orphan.pid'
+        $model = "sh -c '(sleep 120 & echo `$! > $orphanFile)'; Start-Sleep -Seconds 120"
+        $r = Invoke-Drive $s $model @{ CapMinutes = 0.1 }
+        $r.Results[0].result | Should -Be 'TIMEOUT' -Because $r.Out
+        $orphan = [int](Get-Content $orphanFile)
+        Start-Sleep -Milliseconds 500
+        Get-Process -Id $orphan -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'pgrep -P cannot see an orphan; only the process group reaches it'
+    }
+
     It 'refuses with an actionable error and no results line when there is no model command' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $r = Invoke-Drive $s ''
