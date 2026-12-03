@@ -226,9 +226,16 @@ jobs:
       - name: Run @slow tests
         working-directory: taxonomy-editor
         # t/1048: --if-present passed silently with no test:slow script (it ran nothing). Say so; run it and fail on its failure when present.
+        # t/1074 B5: an unreadable or unparsable package.json is NOT "script absent": the probe exits 2 for it (a throw would exit 1,
+        # the same as absent, and turn a broken file into a green notice), and the step fails.
         run: |
-          if node -e "process.exit(require('./package.json').scripts?.['test:slow'] ? 0 : 1)"; then
+          rc=0
+          node -e "try { const s = require('./package.json').scripts; process.exit(s && s['test:slow'] ? 0 : 1); } catch (e) { console.error(e.message); process.exit(2); }" || rc=$?
+          if [ "$rc" -eq 0 ]; then
             pnpm run test:slow
-          else
+          elif [ "$rc" -eq 1 ]; then
             echo "::notice::@slow tests: taxonomy-editor has no test:slow script, nothing run"
+          else
+            echo "::error::@slow tests: taxonomy-editor/package.json could not be read or parsed (probe exit $rc), so the test:slow script cannot be told from absent"
+            exit 2
           fi

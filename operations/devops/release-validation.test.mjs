@@ -193,10 +193,10 @@ export function slowStepScript(text) {
   return m ? m[1].replace(/^ {10}/gm, '') : null;
 }
 
-function runSlowStep(script, { slowScript, pnpmRc = 0 }) {
+function runSlowStep(script, { slowScript, pnpmRc = 0, rawPackage = null, noPackage = false }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1048-'));
   try {
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: slowScript ? { 'test:slow': slowScript } : { test: 'x' } }));
+    if (!noPackage) fs.writeFileSync(path.join(dir, 'package.json'), rawPackage ?? JSON.stringify({ scripts: slowScript ? { 'test:slow': slowScript } : { test: 'x' } }));
     const bin = path.join(dir, 'bin'); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "pnpm $*" >> "${dir.replace(/\\/g, '/')}/calls.txt"\nexit ${pnpmRc}\n`, { mode: 0o755 });
     const sh = ['sh', 'C:\\Program Files\\Git\\bin\\sh.exe'].find((c) => spawnSync(c, ['-c', 'exit 0']).status === 0);
@@ -224,6 +224,19 @@ export function slowStepProblems(text) {
   if (present.out.includes('::notice::')) out.push('present script: a notice was printed');
   const failing = runSlowStep(script, { slowScript: 'exit 1', pnpmRc: 1 });
   if (failing.status === 0) out.push('present script that fails: the step passed');
+  // t/1074 B5: a package.json that is missing or unparsable is NOT 'script absent': exit 2, an ::error::, no notice, pnpm never called.
+  for (const [what, opts] of [['missing', { noPackage: true }], ['unparsable', { rawPackage: '{ not json' }], ['empty', { rawPackage: '' }]]) {
+    const bad = runSlowStep(script, opts);
+    if (bad.status !== 2) out.push(`${what} package.json: exit ${bad.status}, want 2`);
+    if (bad.out.includes('::notice::')) out.push(`${what} package.json: reported as 'script absent' (a notice)`);
+    if (!/::error::@slow tests: taxonomy-editor\/package\.json could not be read or parsed/.test(bad.out)) out.push(`${what} package.json: no ::error:: annotation`);
+    if (bad.calls) out.push(`${what} package.json: pnpm was called`);
+  }
+  // No scripts key, or scripts: null, is simply 'script absent' (the notice, exit 0), not a read error.
+  for (const raw of ['{}', '{"scripts":null}']) {
+    const none = runSlowStep(script, { rawPackage: raw });
+    if (none.status !== 0 || !none.out.includes(NOTICE)) out.push(`package.json ${raw}: want the notice and exit 0, got ${none.status}`);
+  }
   return out;
 }
 
@@ -234,10 +247,15 @@ test('t/1048: the real @slow step notices an absent script, and runs a present o
 test('t/1048: each arm fails on a mutated copy of the step', () => {
   const cases = [
     ['no notice', (t) => t.replace('echo "::notice::@slow tests: taxonomy-editor has no test:slow script, nothing run"', 'true')],
-    ['back to --if-present', (t) => t.replace(/ {8}run: \|\n {10}if node[\s\S]*?\n {10}fi\n/, '        run: pnpm run --if-present test:slow\n')],
+    ['back to --if-present', (t) => t.replace(/ {8}run: \|\n {10}rc=0[\s\S]*?\n {10}fi\n/, '        run: pnpm run --if-present test:slow\n')],
     ['failure swallowed', (t) => t.replace('            pnpm run test:slow', '            pnpm run test:slow || true')],
     ['always notices', (t) => t.replace("then\n            pnpm run test:slow", "then\n            echo \"::notice::@slow tests: taxonomy-editor has no test:slow script, nothing run\"\n            pnpm run test:slow")],
-    ['runs pnpm when absent', (t) => t.replace('process.exit(require(\'./package.json\').scripts?.[\'test:slow\'] ? 0 : 1)', 'process.exit(0)')],
+    ['runs pnpm when absent', (t) => t.replace("process.exit(s && s['test:slow'] ? 0 : 1); }", 'process.exit(0); }')],
+    // t/1074 B5: the unreadable-package.json arm.
+    ['a throw exits 1, the same as absent', (t) => t.replace('process.exit(2); }" || rc=$?', 'process.exit(1); }" || rc=$?')],
+    ['unreadable does not fail the step', (t) => t.replace('            exit 2\n', '            exit 0\n')],
+    ['probe has no try/catch', (t) => t.replace("try { const s = require('./package.json').scripts; process.exit(s && s['test:slow'] ? 0 : 1); } catch (e) { console.error(e.message); process.exit(2); }", "const s = require('./package.json').scripts; process.exit(s && s['test:slow'] ? 0 : 1);")],
+    ['unreadable gets the notice', (t) => t.replace('::error::@slow tests: taxonomy-editor/package.json could not be read', '::notice::@slow tests: taxonomy-editor/package.json could not be read')],
   ];
   for (const [name, mutate] of cases) {
     const mutated = mutate(RV);
