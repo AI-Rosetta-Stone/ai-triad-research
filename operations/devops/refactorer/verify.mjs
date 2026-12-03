@@ -16,6 +16,11 @@
 // part (writing it is the model's first job): tests=skipped, lint still counts.
 // Exit 0 only on PASS; 1 on a FAIL; 2 when verify itself could not run (an unreadable packet and so on: an actionable error).
 //
+// String literals (t/1081): for TS/JS packets the MULTISET of string and template-literal text in the packet file must equal the one at
+// HEAD of the worktree (`git show HEAD:<file>`), reported as `strings=ok|changed`; a refactor does not edit, add or drop a message. Known cost:
+// moving a literal into a constant keeps the text and passes, but splitting or joining a literal fails (a false FAIL; the Refactorer reruns).
+// PowerShell packets are not checked (no field) until a PS version exists; --baseline does not check it.
+//
 // Rules:
 //  - cc must be <= the packet's targetCc.
 //  - tests=ok needs the command to exit 0 AND to have run at least one test. Exit 0 with zero tests run is tests=none and FAIL.
@@ -32,7 +37,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { actionableError, isPsFile, isTsFile, measureFile } from './measure.mjs';
+import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals } from './measure.mjs';
 import { importsFile, namesPsFunction } from './packets.mjs';
 
 export const DETAIL_MAX = 20;
@@ -150,7 +155,7 @@ const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim(
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
  * itself cannot run. `run` and `lint` are injectable for tests.
  */
-export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false }) {
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true }) {
   const abs = path.resolve(repoRoot, packet.file);
   // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
@@ -220,9 +225,25 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     else { lintStatus = 'failed'; detail.push(...lastLines(r.out, 8)); }
   } finally { if (listFile) fs.rmSync(path.dirname(listFile), { recursive: true, force: true }); }
 
-  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok';
+  // t/1081 change 7: the multiset of string literals in the packet file must equal the one at HEAD (a behaviour-preserving refactor does not
+  // edit, add or drop a message). TS/JS only; the baseline has nothing changed yet; `checkStrings: false` is for unit tests without a git repo.
+  let strings = null;
+  if (!baseline && checkStrings && isTsFile(packet.file)) {
+    const head = spawnSync('git', ['-C', repoRoot, 'show', `HEAD:${packet.file.split(path.sep).join('/')}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (head.status !== 0) {
+      throw actionableError({ goal: `Compare the string literals of ${packet.file}`, problem: `git could not read the file at HEAD: ${(head.stderr || head.error?.message || '').trim().slice(0, 200)}`, location: repoRoot, nextSteps: ['Run verify in the packet worktree (a git checkout that has the file at HEAD)'] });
+    }
+    const was = await stringLiterals(repoRoot, packet.file, head.stdout, measureOpts);
+    const now = await stringLiterals(repoRoot, packet.file, fs.readFileSync(abs, 'utf8'), measureOpts);
+    const changed = diffStringLiterals(was, now);
+    strings = changed.length ? 'changed' : 'ok';
+    const show = (t) => JSON.stringify(t.length > 60 ? `${t.slice(0, 57)}...` : t);
+    for (const c of changed.slice(0, 5)) detail.push(`String literal ${show(c.text)}: ${c.before} at HEAD, ${c.after} now.`);
+    if (changed.length > 5) detail.push(`... ${changed.length - 5} more changed literal(s) not shown`);
+  }
+  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
 }
 
 export function parseArgs(argv) {

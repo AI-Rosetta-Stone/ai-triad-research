@@ -13,6 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { diffStringLiterals } from './measure.mjs';
 import { findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -52,7 +54,8 @@ const packet = (over = {}) => ({
 });
 const LINT_OK = 'node -e "process.exit(0)"';
 const LINT_BAD = 'node -e "console.log(\'  1:1  error  no-undef  x is not defined\'); process.exit(1)"';
-const V = (r, p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, measureOpts: { toolsRoot: TOOLS_ROOT }, ...o });
+// checkStrings: false here: these scratch folders are not git repos (the string-literal check has its own tests, in a git fixture).
+const V = (r, p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, measureOpts: { toolsRoot: TOOLS_ROOT }, checkStrings: false, ...o });
 
 test('parseTestCounts: Vitest and Pester summaries; nothing recognisable is null', () => {
   assert.deepEqual(parseTestCounts('      Tests  7 passed (7)'), { passed: 7, failed: 0 });
@@ -181,6 +184,43 @@ test('t/1081 --baseline: judges ONLY tests and lint on untouched code (cc and fi
   } finally { done(); }
 });
 
+test('t/1081 change 7: strings=ok|changed compares the multiset of string literals against HEAD (git fixture)', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    const git = (...a) => execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) });
+    const ifs = Array.from({ length: 6 }, (_, i) => '  if (x === ' + i + ') { r += ' + i + '; }').join('\n');
+    const src = (body) => 'export function big(x: number): number {\n  let r = 0;\n' + ifs + '\n' + body + '  return r;\n}\n';
+    const head = src("  log('processing started');\n  const t = `row ${'x'} done`;\n  void t;\n");
+    git('init', '-q'); put('taxonomy-editor/src/a.ts', head); git('add', '-A'); git('commit', '-q', '-m', 'base');
+    const check = async (text) => { put('taxonomy-editor/src/a.ts', text); return V(r, packet({ testCommand: 'node stub.mjs pass' }), { checkStrings: true }); };
+    const same = await check(head);
+    assert.equal(same.line, 'PASS cc=7/10 tests=ok lint=ok strings=ok', 'unchanged literals pass');
+    const edited = await check(head.replace('processing started', 'processing begun'));
+    assert.equal(edited.pass, false);
+    assert.match(edited.line, /strings=changed/);
+    assert.ok(edited.detail.some((l) => /"processing (begun|started)"/.test(l)), 'the detail names the literal');
+    const LOGLINE = "  log('processing started');\n";
+    const added = await check(head.replace('  return r;', "  log('a brand new message');\n  return r;"));
+    assert.match(added.line, /strings=changed/, 'an added log message fails');
+    const dropped = await check(head.replace(LOGLINE, ''));
+    assert.match(dropped.line, /strings=changed/, 'a removed literal fails');
+    const moved = await check(head.replace(LOGLINE, '  log(MSG);\n').replace('export function big', "const MSG = 'processing started';\nexport function big"));
+    const tpl = await check(head.replace('row ${', 'rows ${'));
+    assert.match(tpl.line, /strings=changed/, "a template literal's static text counts");
+    const split = await check(head.replace("'processing started'", "'processing ' + 'started'"));
+    assert.match(split.line, /strings=changed/, 'splitting a literal is a (documented) false FAIL');
+    // The baseline does not check it, and a PowerShell packet has no field.
+    const base = await V(r, packet({ fileBaseline: undefined }), { baseline: true, checkStrings: true });
+    assert.doesNotMatch(base.line, /strings=/);
+  } finally { done(); }
+});
+
+test('diffStringLiterals (pure): counts differ -> listed, equal -> empty', () => {
+  const m = (o) => new Map(Object.entries(o));
+  assert.deepEqual(diffStringLiterals(m({ a: 1, b: 2 }), m({ a: 1, b: 2 })), []);
+  assert.deepEqual(diffStringLiterals(m({ a: 1 }), m({ a: 2, c: 1 })), [{ text: 'a', before: 1, after: 2 }, { text: 'c', before: 0, after: 1 }]);
+});
+
 test('the detail is cut at 20 lines, with a note that says how many were cut', needEslint, async () => {
   const { r, put, done } = scratch();
   try {
@@ -298,11 +338,12 @@ test('main: prints the summary line then the detail, and exits 0 only on PASS', 
   try {
     put('taxonomy-editor/src/a.ts', tsFn('big', 13));
     put('packet.json', JSON.stringify(packet()));
+    for (const args of [['init', '-q'], ['add', 'taxonomy-editor/src/a.ts'], ['commit', '-q', '-m', 'base']]) execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...args], { env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) }); // the strings check reads HEAD
     const lines = [];
     // The real lint command (pnpm eslint in taxonomy-editor) is not available in a scratch repo; a lint that cannot start is reported, not passed.
     const code = await main([path.join(r, 'packet.json'), '--repo', r], { log: (l) => lines.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT } });
     assert.equal(code, 1);
-    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error)$/);
+    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error) strings=ok$/);
   } finally { done(); }
 });
 

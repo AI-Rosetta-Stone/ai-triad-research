@@ -157,6 +157,44 @@ export async function measureTs(repoRoot, file, { toolsRoot = repoRoot } = {}) {
   return out.sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
 }
 
+/**
+ * t/1081 change 7. The text of every string literal in a TS/JS source, as a MULTISET: a Map text -> count. Literal nodes with a string value
+ * (import and export sources included) and the cooked text of template elements; the same typescript-eslint parser measureTs uses.
+ * Moving a literal into a constant keeps the text and so the multiset; splitting or joining a literal changes it.
+ */
+export async function stringLiterals(repoRoot, file, text, { toolsRoot = repoRoot } = {}) {
+  const { parser } = await loadEslint(toolsRoot);
+  let ast;
+  try {
+    ast = parser.parseForESLint(text, { filePath: path.resolve(repoRoot, file), ecmaFeatures: { jsx: true }, sourceType: 'module' }).ast;
+  } catch (err) {
+    throw actionableError({ goal: `Read the string literals of ${file}`, problem: `the file does not parse: ${err.message}`, location: file, nextSteps: ['Fix the syntax error first'] });
+  }
+  const counts = new Map();
+  const add = (v) => counts.set(v, (counts.get(v) ?? 0) + 1);
+  const skip = new Set(['parent', 'loc', 'range', 'tokens', 'comments']);
+  const walk = (n) => {
+    if (Array.isArray(n)) { for (const c of n) walk(c); return; }
+    if (!n || typeof n.type !== 'string') return;
+    if (n.type === 'Literal' && typeof n.value === 'string') add(n.value);
+    if (n.type === 'TemplateElement') add(n.value.cooked ?? n.value.raw);
+    for (const k of Object.keys(n)) if (!skip.has(k)) walk(n[k]);
+  };
+  walk(ast);
+  return counts;
+}
+
+/** PURE. The literals whose count differs between two multisets, as { text, before, after }, in a stable order. */
+export function diffStringLiterals(before, after) {
+  const out = [];
+  for (const k of new Set([...before.keys(), ...after.keys()])) {
+    const b = before.get(k) ?? 0;
+    const a = after.get(k) ?? 0;
+    if (a !== b) out.push({ text: k, before: b, after: a });
+  }
+  return out.sort((x, y) => (x.text < y.text ? -1 : x.text > y.text ? 1 : 0));
+}
+
 const PS_SCRIPT = String.raw`
 param([string]$RepoRoot, [string]$File)
 $ErrorActionPreference = 'Stop'
