@@ -6,7 +6,7 @@
 // renderer CORS) and the Azure-backed admin review queue/stats/detail/actions.
 // Handler bodies moved verbatim; channel names unchanged.
 
-import { ipcMain, net } from 'electron';
+import { net } from 'electron';
 import { z } from 'zod';
 import {
   isAzureReviewConfigured,
@@ -22,6 +22,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { communitySubmitPayloadSchema } from './communitySubmitSchema.js';
 import { inquiryPayloadSchema } from '../../../../lib/inquiry/index.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export function registerCommunityHandlers(): void {
   // Submit a debate/chat to the remote Community Library.
@@ -29,7 +30,7 @@ export function registerCommunityHandlers(): void {
   // the renderer origin (http://localhost:5173 in dev, file:// when packaged) is
   // never in the server's CORS allowlist, so a renderer fetch is blocked with
   // "Failed to fetch". Main-process requests are not subject to browser CORS.
-  ipcMain.handle(
+  trustedHandle(
     'community-submit',
     async (_event, baseUrl: unknown, payload: unknown) => {
       // Validate untrusted IPC input at the boundary (TS types are erased at runtime).
@@ -72,7 +73,7 @@ export function registerCommunityHandlers(): void {
   // t/4611), for human moderation. Distinct from 'community-submit' above: separate endpoint,
   // separate (stricter) payload schema, no submissionId — a draft link + id instead.
   // Same main-process net.fetch CORS-bypass rationale as 'community-submit'.
-  ipcMain.handle(
+  trustedHandle(
     'submit-ask-to-community',
     async (_event, baseUrl: unknown, result: unknown, note: unknown) => {
       // Validate untrusted IPC input at the boundary (TS types are erased at runtime).
@@ -132,11 +133,11 @@ export function registerCommunityHandlers(): void {
 
   // ── Community Review (Azure Blob) ──
 
-  ipcMain.handle('admin-review-configured', () => {
+  trustedHandle('admin-review-configured', () => {
     return isAzureReviewConfigured();
   });
 
-  ipcMain.handle('admin-review-queue', async () => {
+  trustedHandle('admin-review-queue', async () => {
     // Read — degrade gracefully when Azure isn't configured or the call fails (t/1088).
     if (!isAzureReviewConfigured()) return { items: [] };
     try {
@@ -153,7 +154,7 @@ export function registerCommunityHandlers(): void {
     }
   });
 
-  ipcMain.handle('admin-review-stats', async () => {
+  trustedHandle('admin-review-stats', async () => {
     // Polled by the renderer Toolbar. Degrade gracefully when Azure isn't configured
     // or the stats call fails — return empty rather than throwing on every poll (t/1088).
     if (!isAzureReviewConfigured()) return { total: 0, byDomain: {} };
@@ -171,7 +172,7 @@ export function registerCommunityHandlers(): void {
     }
   });
 
-  ipcMain.handle('admin-review-detail', async (_event, groupId: string) => {
+  trustedHandle('admin-review-detail', async (_event, groupId: string) => {
     // Read — degrade gracefully (null) when Azure isn't configured or the call fails.
     if (!isAzureReviewConfigured()) return null;
     try {
@@ -188,7 +189,7 @@ export function registerCommunityHandlers(): void {
     }
   });
 
-  ipcMain.handle('admin-review-action', async (_event, action: {
+  trustedHandle('admin-review-action', async (_event, action: {
     groupId: string;
     action: 'promote' | 'reject';
     itemIds: string[];
@@ -225,7 +226,7 @@ export function registerCommunityHandlers(): void {
     }
   });
 
-  ipcMain.handle('admin-remove-community-item', async (_event, type: CommunityType, id: string, reason?: string) => {
+  trustedHandle('admin-remove-community-item', async (_event, type: CommunityType, id: string, reason?: string) => {
     // Mutation — surface failures to the user (ADR-001), don't swallow.
     if (!isAzureReviewConfigured()) throw new ActionableError({
       goal: 'Remove a community item',
@@ -254,7 +255,7 @@ export function registerCommunityHandlers(): void {
   });
 
   // t/4895/t/4894: admin rename with an audit record, all 4 community types.
-  ipcMain.handle('admin-rename-community-item', async (_event, type: CommunityType, id: string, title: string, reason?: string) => {
+  trustedHandle('admin-rename-community-item', async (_event, type: CommunityType, id: string, title: string, reason?: string) => {
     // Mutation — surface failures to the user (ADR-001), don't swallow.
     if (!isAzureReviewConfigured()) throw new ActionableError({
       goal: 'Rename a community item',

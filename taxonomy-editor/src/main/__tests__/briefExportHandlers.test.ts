@@ -5,6 +5,7 @@
 // and drives the 5 IPC handlers against a real temp userData dir, so the persistence assertions
 // (brief.html present, manifest-always, partial-persist-on-throw) are real file round-trips.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as os from 'os';
 import * as fs from 'fs';

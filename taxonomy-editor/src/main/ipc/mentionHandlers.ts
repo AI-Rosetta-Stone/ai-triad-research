@@ -8,9 +8,10 @@
 // The bridge (T1, Taxonomy Editor) delegates to window.electronAPI.getContainerMentions;
 // once this preload exposure lands, that delegation resolves instead of failing loud.
 
-import { ipcMain } from 'electron';
+
 import { readContainerMentions } from '../fileIO.js';
 import type { ContainerMentions } from '../../../../lib/entities/mentionTypes.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export function registerMentionHandlers(): void {
   // get-container-mentions — desktop mirror of the server mention read path. Returns the
@@ -18,7 +19,7 @@ export function registerMentionHandlers(): void {
   // is a derived, rebuildable artifact — an absent file/container is not an error).
   // readContainerMentions never throws (it degrades to null + flight-recorder on a bad file),
   // so no catch is needed here.
-  ipcMain.handle('get-container-mentions', (_event, containerId: string): ContainerMentions | null => {
+  trustedHandle('get-container-mentions', (_event, containerId: string): ContainerMentions | null => {
     return readContainerMentions(containerId);
   });
 }

@@ -248,6 +248,7 @@ function Invoke-ReleaseProdPreflightStep {
             throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'The release touches deploy/env wiring and the env baseline was not confirmed.' `
                     -NextSteps @('Have the Azure owner take the baseline, then re-run with -EnvBaselineTaken'))
         }
+        $Ctx.Attestations.Add('env-baseline: the Azure owner took the container env baseline for both apps before this deploy (guide §5.1)')
         Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail "env baseline confirmed for a release touching: $(($bicepHits | Select-Object -First 5) -join ', ')"
     }
     if ($serialHits.Count -gt 0) {
@@ -256,6 +257,7 @@ function Invoke-ReleaseProdPreflightStep {
             throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'The release touches the serialize path and the serialize canary was not confirmed.' `
                     -NextSteps @('Run deploy/azure/runbooks/serialize-canary.md on staging, then re-run with -SerializeCanaryPassed'))
         }
+        $Ctx.Attestations.Add('serialize-canary: the serialize canary passed on staging for this SHA (serialize-canary.md)')
     }
 
     # P12 baseline: staging's template before the prod apply.
@@ -307,6 +309,8 @@ function Invoke-ReleaseProdStep {
         }
         $run = Invoke-ReleaseDispatch -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -Inputs @('environment=production', 'auth_mode=optional', "sha=$Sha") -StepState $StepState
     }
+    # The run may have been attached by dispatch time while still unnamed: wait for its name before judging it (Deploy H, Deploy I).
+    $run = Wait-ReleaseRunNameSettled -Ctx $Ctx -Run $run -Sha $Sha -Workflow 'deploy-azure.yml'
     if (-not (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $run.display_title -Sha $Sha -Workflow 'deploy-azure.yml')) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Production deploy' -Problem "Run $($run.id) is named '$($run.display_title)', which does not show sha-$Sha." -NextSteps @("Inspect: $($run.html_url)") -RunId "$($run.id)" -RowId 'D2')
     }

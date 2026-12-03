@@ -9,9 +9,10 @@
 // Web build: openChatWindow opens a new browser tab on every click; no cap is
 // enforced there — the browser handles tab management natively.
 
-import { ipcMain, BrowserWindow, screen, app } from 'electron';
+import { BrowserWindow, screen, app } from 'electron';
 import path from 'path';
 import { PROJECT_ROOT } from '../fileIO.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export const MAX_CHAT_WINDOWS = 5;
 
@@ -24,7 +25,7 @@ export function registerChatWindowHandlers(
   getMainWindow: () => BrowserWindow | null,
   hardenWindow: (win: BrowserWindow) => void,
 ): void {
-  ipcMain.handle('open-chat-window', (_event, chatId: string, source?: 'my' | 'community') => {
+  trustedHandle('open-chat-window', (_event, chatId: string, source?: 'my' | 'community') => {
     // Prune any windows destroyed without firing 'closed' (defensive).
     for (const [id, win] of chatWindows) {
       if (win.isDestroyed()) chatWindows.delete(id);

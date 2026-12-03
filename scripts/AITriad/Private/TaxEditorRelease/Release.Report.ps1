@@ -26,6 +26,7 @@ function New-ReleaseResult {
         ApprovedBy         = if ($Ctx.Go) { $Ctx.Go.ApprovedBy } else { $null }
         GoRef              = if ($Ctx.Go) { $Ctx.Go.Ref } else { $null }
         InfraGate          = $Ctx.InfraGate
+        Attestations       = @($Ctx.Attestations)
         RetryAfter         = $RetryAfter
         Warnings           = @($Ctx.Warnings)
         ResumeCommand      = $resume
@@ -50,6 +51,7 @@ function Write-ReleaseReport {
     if ($Result.StagingSmoke) { $lines += "  Staging smoke   : $($Result.StagingSmoke) (run $($Result.StagingRunId))" }
     if ($Result.InfraGate) { $lines += "  Infra gate      : $($Result.InfraGate.Result)$(if ($Result.InfraGate.GeneratedAt) { " (what-if verdict generated $($Result.InfraGate.GeneratedAt), author $($Result.InfraGate.Author))" })" }
     if ($Result.GoRef) { $lines += "  Production go   : '$($Result.GoRef)', approved by $($Result.ApprovedBy)" }
+    foreach ($a in $Result.Attestations) { $lines += "  Attested        : $a" }
     foreach ($w in $Result.Warnings) { $lines += "  WARN: $w" }
     if ($Result.Outcome -ne 'Succeeded') {
         $live = @()
@@ -85,6 +87,7 @@ function Write-ReleaseReport {
         $body = @("Deploy-TaxEditorRelease $($Result.Outcome): sha $($Result.Sha) -> $($Result.Target).")
         if ($Ctx.Go) { $body += "Production go: '$($Ctx.Go.Ref)', approved by $($Ctx.Go.ApprovedBy) at $($Ctx.Go.At) on sha $($Ctx.Go.Sha)." }
         $body += @($Result.Steps | ForEach-Object { "- $($_.Name): $($_.Result)$(if ($_.RunUrl) { " ($($_.RunUrl))" })" })
+        foreach ($a in @($Ctx.Attestations)) { $body += "Attested: $a." }
         if ($Result.DeployedRevision) { $body += "Revision: $($Result.DeployedRevision); rollback target: $($Result.RollbackTarget)." }
         $tp = [System.IO.Path]::ChangeExtension($Ctx.LogPath, '.ticket-comment.md')
         try {

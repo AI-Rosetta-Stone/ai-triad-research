@@ -6,7 +6,7 @@
 // source-index builders, edges, and synthetic corpus/embeddings. Behavior is
 // unchanged — handler bodies are moved verbatim behind the same channel names.
 
-import { ipcMain, BrowserWindow } from 'electron';
+import { BrowserWindow } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -75,6 +75,7 @@ import {
   type PolicyPovFiles,
   type RecountPolicyMembersResult,
 } from '../../../../lib/policy/registryRecount.js';
+import { trustedHandle } from './trustedHandle.js';
 
 // Recorder-backed sink for the rationale re-merge's "baseline twin matched no incoming edge"
 // case: a real rationale isn't written, logged so a systematic tie-break mismatch is
@@ -274,23 +275,23 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
 }
 
 export function registerTaxonomyHandlers(): void {
-  ipcMain.handle('get-taxonomy-dirs', () => {
+  trustedHandle('get-taxonomy-dirs', () => {
     return getTaxonomyDirs();
   });
 
-  ipcMain.handle('get-active-taxonomy-dir', () => {
+  trustedHandle('get-active-taxonomy-dir', () => {
     return getActiveTaxonomyDirName();
   });
 
-  ipcMain.handle('set-taxonomy-dir', (_event, dirName: string) => {
+  trustedHandle('set-taxonomy-dir', (_event, dirName: string) => {
     setActiveTaxonomyDir(dirName);
   });
 
-  ipcMain.handle('load-taxonomy-file', (_event, pov: string) => {
+  trustedHandle('load-taxonomy-file', (_event, pov: string) => {
     return readTaxonomyFile(pov);
   });
 
-  ipcMain.handle('save-taxonomy-file', (event, pov: string, data: unknown) => {
+  trustedHandle('save-taxonomy-file', (event, pov: string, data: unknown) => {
     const parsed = VALID_POV.safeParse(pov);
     if (!parsed.success) throw new ActionableError({ goal: 'Save taxonomy file', problem: `Invalid POV: ${pov}`, location: 'ipcHandlers:save-taxonomy-file', nextSteps: ['Use a valid POV name'] });
     // Stamp _edit_meta / _edit_history before writing so desktop edits record
@@ -321,7 +322,7 @@ export function registerTaxonomyHandlers(): void {
     }
   });
 
-  ipcMain.handle('load-policy-registry', () => {
+  trustedHandle('load-policy-registry', () => {
     return readPolicyRegistry();
   });
 
@@ -329,7 +330,7 @@ export function registerTaxonomyHandlers(): void {
   // absent) — never parsePovTagProposals's { ok, file } wrapper (Rosetta Stone, p/546#62). A parse
   // failure is a genuine error (the file exists and is broken), so it throws rather than returning
   // null, which is reserved for "no file yet".
-  ipcMain.handle('load-pov-tag-proposals', () => {
+  trustedHandle('load-pov-tag-proposals', () => {
     const raw = readPovTagProposals();
     if (raw === null) return null;
     const parsed = parsePovTagProposals(raw);
@@ -348,7 +349,7 @@ export function registerTaxonomyHandlers(): void {
   // the p/546#62 contract; nothing is written on refusal. reviewedBy is the local desktop user
   // (os.userInfo, mirrors nodeDeleteLog.ts's local-identity fallback) — there is no server-side
   // authenticated identity on Electron.
-  ipcMain.handle('review-pov-tag-proposal', (_event, nodeId: string, decision: ProposalDecision, expectedStatus: ProposalStatus) => {
+  trustedHandle('review-pov-tag-proposal', (_event, nodeId: string, decision: ProposalDecision, expectedStatus: ProposalStatus) => {
     const raw = readPovTagProposals();
     if (raw === null) {
       throw new ActionableError({
@@ -381,7 +382,7 @@ export function registerTaxonomyHandlers(): void {
   // — only the lock can refuse. Flow (t/4038#4, minus the dropped dirty-tree step): acquire
   // policy_actions.lock -> read registry + 4 POV files -> recountPolicyMembers -> `unchanged`
   // before any write -> write via the one serializer -> release the lock in `finally`.
-  ipcMain.handle('recount-policy-members', async (_event, ids: string[]): Promise<RecountPolicyMembersResult> => {
+  trustedHandle('recount-policy-members', async (_event, ids: string[]): Promise<RecountPolicyMembersResult> => {
     const handle = await acquirePolicyRegistryLock();
     if (!handle) {
       return { status: 'refused', reason: 'locked', updated: [] };
@@ -415,28 +416,28 @@ export function registerTaxonomyHandlers(): void {
     }
   });
 
-  ipcMain.handle('load-lineage-categories', () => {
+  trustedHandle('load-lineage-categories', () => {
     return readLineageCategories();
   });
 
-  ipcMain.handle('load-lineage-info', () => {
+  trustedHandle('load-lineage-info', () => {
     return readLineageEnrichments();
   });
 
-  ipcMain.handle('load-conflict-files', () => {
+  trustedHandle('load-conflict-files', () => {
     return readAllConflictFiles();
   });
 
-  ipcMain.handle('load-conflict-clusters', () => {
+  trustedHandle('load-conflict-clusters', () => {
     return readConflictClusters();
   });
 
-  ipcMain.handle('load-aggregated-cruxes', () => {
+  trustedHandle('load-aggregated-cruxes', () => {
     return readAggregatedCruxes();
   });
 
   // Dictionary
-  ipcMain.handle('load-dictionary', () => {
+  trustedHandle('load-dictionary', () => {
     try {
       const dictDir = path.join(getDataRootPath(), 'dictionary');
       const stdDir = path.join(dictDir, 'standardized');
@@ -497,20 +498,20 @@ export function registerTaxonomyHandlers(): void {
     }
   });
 
-  ipcMain.handle('save-conflict-file', (_event, claimId: string, data: unknown) => {
+  trustedHandle('save-conflict-file', (_event, claimId: string, data: unknown) => {
     writeConflictFile(claimId, data);
   });
 
-  ipcMain.handle('create-conflict-file', (_event, claimId: string, data: unknown) => {
+  trustedHandle('create-conflict-file', (_event, claimId: string, data: unknown) => {
     createConflictFile(claimId, data);
   });
 
-  ipcMain.handle('delete-conflict-file', (_event, claimId: string) => {
+  trustedHandle('delete-conflict-file', (_event, claimId: string) => {
     deleteConflictFile(claimId);
   });
 
   // Taxonomy proposal files (for batch approve UI)
-  ipcMain.handle('list-proposals', () => {
+  trustedHandle('list-proposals', () => {
     const proposalDir = path.join(getDataRootPath(), loadDataConfig().taxonomy_dir, 'proposals');
     if (!fs.existsSync(proposalDir)) return [];
     return fs.readdirSync(proposalDir)
@@ -534,7 +535,7 @@ export function registerTaxonomyHandlers(): void {
       });
   });
 
-  ipcMain.handle('save-proposal', (_event, filename: string, data: unknown) => {
+  trustedHandle('save-proposal', (_event, filename: string, data: unknown) => {
     const proposalDir = path.join(getDataRootPath(), loadDataConfig().taxonomy_dir, 'proposals');
     if (!fs.existsSync(proposalDir)) fs.mkdirSync(proposalDir, { recursive: true });
     if (!/^proposal-[\d-]+\.json$/.test(filename)) {
@@ -547,21 +548,21 @@ export function registerTaxonomyHandlers(): void {
     return { saved: true };
   });
 
-  ipcMain.handle('build-node-source-index', () => {
+  trustedHandle('build-node-source-index', () => {
     return buildNodeSourceIndex();
   });
 
-  ipcMain.handle('build-policy-source-index', () => {
+  trustedHandle('build-policy-source-index', () => {
     return buildPolicySourceIndex();
   });
 
   // t/4342 — Electron leg of the per-node source-index transport trio (t/4335).
   // Matches the server's GET /api/node-source-index/:nodeId (ServerAPI, PR #3512).
-  ipcMain.handle('get-node-sources', (_event, nodeId: string) => {
+  trustedHandle('get-node-sources', (_event, nodeId: string) => {
     return getNodeSources(nodeId);
   });
 
-  ipcMain.handle('load-edges', () => {
+  trustedHandle('load-edges', () => {
     // t/2949 defense-in-depth: return the FULL edges (rationale included) so the renderer's
     // in-memory set is COMPLETE — a whole-file save physically cannot drop what it never lost.
     // (The write-side re-merge in save-edges stays the primary, durable guard.) The former inline
@@ -571,7 +572,7 @@ export function registerTaxonomyHandlers(): void {
     return readEdgesFile();
   });
 
-  ipcMain.handle('load-edge-detail', (_event, index: number) => {
+  trustedHandle('load-edge-detail', (_event, index: number) => {
     const data = readEdgesFile() as { edges: Record<string, unknown>[] } | null;
     if (!data?.edges) throw new ActionableError({
       goal: 'Load edge detail with rationale',
@@ -591,7 +592,7 @@ export function registerTaxonomyHandlers(): void {
     return data.edges[index];
   });
 
-  ipcMain.handle('update-edge-status', (_event, index: number, status: string) => {
+  trustedHandle('update-edge-status', (_event, index: number, status: string) => {
     const data = readEdgesFile() as Record<string, unknown>;
     if (!data) throw new ActionableError({
       goal: 'Update the status of a taxonomy edge',
@@ -620,7 +621,7 @@ export function registerTaxonomyHandlers(): void {
     return { index, status };
   });
 
-  ipcMain.handle('swap-edge-direction', (_event, index: number) => {
+  trustedHandle('swap-edge-direction', (_event, index: number) => {
     const data = readEdgesFile() as Record<string, unknown>;
     if (!data) throw new ActionableError({
       goal: 'Swap the direction of a taxonomy edge',
@@ -650,7 +651,7 @@ export function registerTaxonomyHandlers(): void {
     return { index, source: edge['source'], target: edge['target'] };
   });
 
-  ipcMain.handle('bulk-update-edges', (_event, indices: number[], status: string) => {
+  trustedHandle('bulk-update-edges', (_event, indices: number[], status: string) => {
     const data = readEdgesFile() as Record<string, unknown>;
     if (!data) throw new ActionableError({
       goal: 'Bulk-update the status of taxonomy edges',
@@ -681,7 +682,7 @@ export function registerTaxonomyHandlers(): void {
   // payload is rejected rather than written over edges.json, mirroring the server
   // transport's PUT /api/edges 400 body guard (t/1821) so desktop and web behave
   // identically. writeEdgesFile is atomic (temp→rename).
-  ipcMain.handle('save-edges', (_event, data: unknown) => {
+  trustedHandle('save-edges', (_event, data: unknown) => {
     if (!data || typeof data !== 'object' || !Array.isArray((data as { edges?: unknown }).edges)) {
       // Client bug (400-equivalent) — thrown before the recording catch, so a bad
       // payload doesn't flood the flight recorder (mirrors the server's 400 path).
@@ -733,15 +734,15 @@ export function registerTaxonomyHandlers(): void {
     }
   });
 
-  ipcMain.handle('load-synthetic-corpus', (_event, pov: string) => {
+  trustedHandle('load-synthetic-corpus', (_event, pov: string) => {
     return loadSyntheticCorpus(pov);
   });
 
-  ipcMain.handle('load-synthetic-embeddings', () => {
+  trustedHandle('load-synthetic-embeddings', () => {
     return loadSyntheticEmbeddings();
   });
 
-  ipcMain.handle('update-synthetic-embeddings', (_event, nodeId: string, pov: string, vectors: number[][]) => {
+  trustedHandle('update-synthetic-embeddings', (_event, nodeId: string, pov: string, vectors: number[][]) => {
     updateSyntheticEmbeddings(nodeId, pov, vectors);
   });
 
@@ -749,7 +750,7 @@ export function registerTaxonomyHandlers(): void {
   // Packaged Electron runs no embedded API server; the renderer reaches relevance selection via IPC.
   // Logic is field-for-field identical to the server route (parity by construction — both invoke
   // the same shared-lib assembleNodeEmbeddings + selectRelevantTaxonomy with ONNX embed cbs).
-  ipcMain.handle('fetch-relevant-nodes', async (_event, payload: unknown) => {
+  trustedHandle('fetch-relevant-nodes', async (_event, payload: unknown) => {
     const POV_FILE_KEYS = new Set(['accelerationist', 'safetyist', 'skeptic']);
     const b = (payload ?? {}) as {
       pov: string;
@@ -829,7 +830,7 @@ export function registerTaxonomyHandlers(): void {
 
   // t/348: chat-synthetic-statements — read-only. Returns one statement text (or null) per node,
   // never vectors or corpus. Pure logic lives in ../chatSyntheticStatements.ts.
-  ipcMain.handle('chat-synthetic-statements', async (_event, payload: unknown) => {
+  trustedHandle('chat-synthetic-statements', async (_event, payload: unknown) => {
     const b = (payload ?? {}) as { pov: string; queryText: string; nodeIds: string[] };
     if (!Object.prototype.hasOwnProperty.call(SYNTHETIC_POV_PREFIX, b.pov)) {
       throw new Error(`Invalid or missing pov (expected accelerationist|safetyist|skeptic), got: ${String(b.pov)}`);
@@ -868,7 +869,7 @@ export function registerTaxonomyHandlers(): void {
   // t/3322: compute-attribution — main-process mirror of server routes/attribution.ts.
   // Same pure fn (computeClaimTaxonomyAttribution), same ONNX embed cbs, local corpus
   // read (readTaxonomyFile) matching fetch-relevant-nodes — both desktop-local paths stay coherent.
-  ipcMain.handle('compute-attribution', async (_event, payload: unknown) => {
+  trustedHandle('compute-attribution', async (_event, payload: unknown) => {
     const POV_FILE_KEYS = new Set(['accelerationist', 'safetyist', 'skeptic']);
     interface AttributionClaim {
       id: string;
@@ -932,7 +933,7 @@ export function registerTaxonomyHandlers(): void {
   // Validated at the IPC boundary (structural only — see NodeDeleteLogEntrySchema) rather than
   // trusting the renderer-supplied shape; a malformed payload is WARN-recorded and dropped, not
   // written as a corrupt record (this writer has no other caller, so the renderer IS the boundary).
-  ipcMain.handle('log-node-deletion', (_event, entry: unknown) => {
+  trustedHandle('log-node-deletion', (_event, entry: unknown) => {
     const parsed = NodeDeleteLogEntrySchema.safeParse(entry);
     if (!parsed.success) {
       getGlobalRecorder()?.record({

@@ -8,6 +8,11 @@
   min-width: min(360px, calc(100vw - 2rem));
   max-width: min(560px, calc(100vw - 2rem));
   width: min(560px, calc(100vw - 2rem));
+  /* t/992 (Design p/25#412): with Show Keys open the dialog was 842px of an 844px phone viewport, touching both edges.
+     Keep a margin and scroll inside. */
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
 }
 
 .settings-row {

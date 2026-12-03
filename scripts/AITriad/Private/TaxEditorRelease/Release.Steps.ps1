@@ -53,7 +53,16 @@ function Invoke-ReleaseStep {
         return $st['data']
     }
     $st['status'] = 'Running'
-    if (-not $st['started']) { $st['started'] = (Get-ReleaseUtcNow).ToString('o') }
+    # A step re-entered while still 'Running' was interrupted (a crash, a closed laptop): bank the time up to
+    # its last heartbeat and start a new active segment, so the duration is active time only.
+    $nowUtc = Get-ReleaseUtcNow
+    if (-not $st['activeSec']) { $st['activeSec'] = 0.0 }
+    if ($st['status'] -eq 'Running' -and $st['segmentStart']) {
+        $last = if ($st['lastActive']) { ConvertTo-ReleaseUtc $st['lastActive'] } else { ConvertTo-ReleaseUtc $st['segmentStart'] }
+        $st['activeSec'] = [double]$st['activeSec'] + [math]::Max(0, ($last - (ConvertTo-ReleaseUtc $st['segmentStart'])).TotalSeconds)
+    }
+    $st['segmentStart'] = $nowUtc.ToString('o')
+    if (-not $st['started']) { $st['started'] = $nowUtc.ToString('o') }
     Save-ReleaseState -Ctx $Ctx
     Update-ReleaseOverallProgress -Ctx $Ctx -CurrentElapsedSec 0
     Write-ReleaseLog -Ctx $Ctx -Event 'step-start' -Detail $label
@@ -61,11 +70,12 @@ function Invoke-ReleaseStep {
         $data = & $Body $st
         $st['status'] = 'Completed'
         $st['ended'] = (Get-ReleaseUtcNow).ToString('o')
+        $st['activeSec'] = [double]$st['activeSec'] + [math]::Max(0, ((ConvertTo-ReleaseUtc $st['ended']) - (ConvertTo-ReleaseUtc $st['segmentStart'])).TotalSeconds)
         if (-not $st['result']) { $st['result'] = 'ok' }
         $st['data'] = $data
         Save-ReleaseState -Ctx $Ctx
         Add-ReleaseStepRecord -Ctx $Ctx -Key $Key -State $st
-        $dur = ((ConvertTo-ReleaseUtc $st['ended']) - (ConvertTo-ReleaseUtc $st['started'])).TotalSeconds
+        $dur = [double]$st['activeSec']
         Write-Information -MessageData ("[{0}/{1}] {2}: {3} ({4})" -f $idx, $Ctx.StepCount, $label, $st['result'], (Format-ReleaseDuration $dur)) -Tags 'Milestone'
         Update-ReleaseProgress -Ctx $Ctx -Level 2 -Completed
         return $data
@@ -74,6 +84,7 @@ function Invoke-ReleaseStep {
         $info = Get-ReleaseStopInfo -ErrorRecord $_
         $st['status'] = 'Failed'
         $st['ended'] = (Get-ReleaseUtcNow).ToString('o')
+        $st['activeSec'] = [double]$st['activeSec'] + [math]::Max(0, ((ConvertTo-ReleaseUtc $st['ended']) - (ConvertTo-ReleaseUtc $st['segmentStart'])).TotalSeconds)
         $st['result'] = if ($info) { "$($info.ReleaseClass): $($info.Problem)" } else { "error: $($_.Exception.Message)" }
         Save-ReleaseState -Ctx $Ctx
         Add-ReleaseStepRecord -Ctx $Ctx -Key $Key -State $st
@@ -93,7 +104,7 @@ function Add-ReleaseStepRecord {
             Name       = $script:ReleaseStepLabels[$Key]
             Started    = $started
             Ended      = $ended
-            Duration   = if ($started -and $ended) { $ended - $started } else { $null }
+            Duration   = if ($State['activeSec'] -and $ended) { [timespan]::FromSeconds([double]$State['activeSec']) } elseif ($started -and $ended) { $ended - $started } else { $null }
             Attempts   = [int]$State['attempts']
             RunId      = $State['runId']
             RunUrl     = $State['runUrl']
@@ -320,10 +331,64 @@ function Invoke-ReleasePullRequestStep {
 
 # ── Step 2 ─────────────────────────────────────────────────────────────────────────────────────────
 
+function Find-ReleaseLastGreenCommit {
+    <#
+    .SYNOPSIS
+        t/946 decision 4 (docs-only tip): when no -Sha was given, walk back from main's tip to the newest commit
+        whose trusted ci-gate check-run concluded success, and say why each skipped commit was skipped. Data
+        driven on purpose: a copied paths-ignore list drifts, and the trap is that ci-gate is not green on the
+        tip (no ci.yml run, or test-container skipped), whatever the reason. A commit whose ci-gate is still
+        running is NOT skipped: it is selected, and the CI step waits for it. An explicit -Sha never comes
+        through here. Bounded by policy.ciWalkbackLimit (default 25 commits). Returns @{Sha; Skipped=@(...)} or throws.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Tip)
+    $limit = [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'ciWalkbackLimit' -Default 25)
+    $commits = @((Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/commits?sha=$Tip&per_page=$limit" -Goal 'List main''s recent commits').Body | ForEach-Object { $_.sha })
+    $skipped = @()
+    foreach ($c in $commits) {
+        $runs = @((Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/workflows/ci.yml/runs?head_sha=$c&per_page=100" -Goal 'List CI runs').Body.workflow_runs)
+        $byId = @{}
+        foreach ($r in $runs) { $byId["$($r.id)"] = $r }
+        $checks = @(Invoke-ReleaseGhApiPaged -Ctx $Ctx -Path "repos/$($Ctx.Repo)/commits/$c/check-runs?check_name=ci-gate&per_page=100" -ItemsProperty 'check_runs' -Goal 'Read the ci-gate check-run')
+        $trusted = @()
+        foreach ($cr in $checks) {
+            if ($cr.name -ne 'ci-gate') { continue }
+            $rid = $null
+            if ($cr.PSObject.Properties['details_url'] -and $cr.details_url -match '/actions/runs/(\d+)') { $rid = $Matches[1] }
+            if (-not $rid -or -not $byId.ContainsKey($rid)) { continue }
+            if (-not (Test-ReleaseTrustedEvent -Event $byId[$rid].event -HeadBranch $byId[$rid].head_branch)) { continue }
+            $trusted += $cr
+        }
+        $ok = @($trusted | Where-Object { $_.status -eq 'completed' -and $_.conclusion -eq 'success' })
+        $pending = @($trusted | Where-Object { $_.status -ne 'completed' })
+        if ($ok.Count -gt 0 -or $pending.Count -gt 0) { return [pscustomobject]@{ Sha = $c; Skipped = $skipped } }
+        $why = if ($trusted.Count -eq 0) { 'no trusted ci-gate check-run (ci.yml did not run for it)' }
+        else {
+            $t = $trusted | Sort-Object { $_.started_at } -Descending | Select-Object -First 1
+            $title = if ($t.PSObject.Properties['output'] -and $t.output -and $t.output.PSObject.Properties['title'] -and $t.output.title) { ": $($t.output.title)" } else { '' }
+            "ci-gate concluded '$($t.conclusion)'$title"
+        }
+        $skipped += "$($c.Substring(0, 9)) $why"
+    }
+    throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Resolve the target SHA' -Problem "None of main's newest $($commits.Count) commits has a trusted, successful ci-gate (skipped: $(($skipped | Select-Object -First 5) -join '; '))." `
+            -NextSteps @('Look at CI on main: gh run list -R ' + $Ctx.Repo + ' --workflow ci.yml --branch main --limit 10', 'Or pass an explicit -Sha whose CI you have checked') -RowId 'C3')
+}
+
 function Invoke-ReleaseResolveStep {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [string]$RequestedSha, [string[]]$MergeCommits = @(), [string]$Target, [switch]$Force)
-    $sha = if ($RequestedSha) { Resolve-ReleaseSha -Ctx $Ctx -Ref $RequestedSha } else { Resolve-ReleaseSha -Ctx $Ctx -Ref 'main' }
+    if ($RequestedSha) { $sha = Resolve-ReleaseSha -Ctx $Ctx -Ref $RequestedSha }
+    else {
+        $tip = Resolve-ReleaseSha -Ctx $Ctx -Ref 'main'
+        $pick = Find-ReleaseLastGreenCommit -Ctx $Ctx -Tip $tip
+        $sha = $pick.Sha
+        if ($sha -ne $tip) {
+            $msg = "main's tip $($tip.Substring(0, 9)) has no successful ci-gate, so the newest commit that has one is selected instead: $($sha.Substring(0, 9)). Skipped: $(($pick.Skipped | Select-Object -First 5) -join '; ')."
+            $Ctx.Warnings.Add($msg)
+            Write-ReleaseLog -Ctx $Ctx -Event 'resolve' -Detail $msg -Warn
+        }
+    }
     if ($RequestedSha -and $RequestedSha -ne $sha) { Write-ReleaseLog -Ctx $Ctx -Event 'resolve' -Detail "resolved '$RequestedSha' to $sha" }
     foreach ($mc in $MergeCommits) {
         if (-not (Test-ReleaseIsAncestor -Ctx $Ctx -Ancestor $mc -Descendant $sha)) {

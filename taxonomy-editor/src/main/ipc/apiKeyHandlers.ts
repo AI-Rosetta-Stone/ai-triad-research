@@ -6,19 +6,20 @@
 // sharing. Raw keys never cross the IPC boundary to the renderer. Handler
 // bodies moved verbatim; channel names unchanged.
 
-import { ipcMain } from 'electron';
+
 import { storeApiKey, hasApiKey, getApiKeySummary, exportKeysForSharing, importKeysFromSharing, deleteApiKey, deleteAllApiKeys, removeApiKey, getMaskedKeys, loadApiKeys } from '../apiKeyStore.js';
 import type { KeySharePayload } from '../apiKeyStore.js';
 import type { ApiKeyBackend } from '../../../../lib/ai-client/types.js';
 import { probeApiKey, isSupportedProbeBackend } from '../keyProbe.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export function registerApiKeyHandlers(): void {
-  ipcMain.handle('set-api-key', (_event, key: string, backend?: string) => {
+  trustedHandle('set-api-key', (_event, key: string, backend?: string) => {
     storeApiKey(key, backend as ApiKeyBackend | undefined);
   });
 
-  ipcMain.handle('validate-api-key', async (_event, key: string, backend: string): Promise<{ valid: boolean; error?: string }> => {
+  trustedHandle('validate-api-key', async (_event, key: string, backend: string): Promise<{ valid: boolean; error?: string }> => {
     if (!isSupportedProbeBackend(backend)) return { valid: false, error: `Unsupported backend: ${backend}` };
     try {
       const valid = await probeApiKey(backend, key);
@@ -34,7 +35,7 @@ export function registerApiKeyHandlers(): void {
     }
   });
 
-  ipcMain.handle('verify-stored-keys', async (_event, backend: string): Promise<{ results: { index: number; masked: string; valid: boolean; error?: string }[] }> => {
+  trustedHandle('verify-stored-keys', async (_event, backend: string): Promise<{ results: { index: number; masked: string; valid: boolean; error?: string }[] }> => {
     const keys = loadApiKeys(backend as Parameters<typeof loadApiKeys>[0]);
     const masked = getMaskedKeys(backend as Parameters<typeof getMaskedKeys>[0]);
     if (!isSupportedProbeBackend(backend)) {
@@ -56,20 +57,20 @@ export function registerApiKeyHandlers(): void {
     return { results };
   });
 
-  ipcMain.handle('has-api-key', (_event, backend?: string) => {
+  trustedHandle('has-api-key', (_event, backend?: string) => {
     if (backend === 'ollama') return true;
     return hasApiKey(backend as ApiKeyBackend | undefined);
   });
 
-  ipcMain.handle('get-api-key-summary', () => {
+  trustedHandle('get-api-key-summary', () => {
     return getApiKeySummary();
   });
 
-  ipcMain.handle('delete-api-key', (_event, backend?: string) => {
+  trustedHandle('delete-api-key', (_event, backend?: string) => {
     deleteApiKey(backend as Parameters<typeof deleteApiKey>[0]);
   });
 
-  ipcMain.handle('delete-all-api-keys', () => {
+  trustedHandle('delete-all-api-keys', () => {
     deleteAllApiKeys();
   });
 
@@ -77,20 +78,20 @@ export function registerApiKeyHandlers(): void {
   // MASKED keys only — raw keys never cross the IPC boundary to the renderer.
   // 'add-api-key' now REPLACES the backend's key (no append); channel name kept so the
   // Settings ticket (t/1427) can repoint/rename the UI at its own pace. Returns 1.
-  ipcMain.handle('add-api-key', (_event, key: string, backend?: string) => {
+  trustedHandle('add-api-key', (_event, key: string, backend?: string) => {
     storeApiKey(key, backend as Parameters<typeof storeApiKey>[1]);
     return 1;
   });
 
-  ipcMain.handle('remove-api-key', (_event, index: number, backend?: string) => {
+  trustedHandle('remove-api-key', (_event, index: number, backend?: string) => {
     removeApiKey(index, backend as Parameters<typeof removeApiKey>[1]);
   });
 
-  ipcMain.handle('get-api-keys', (_event, backend?: string) => {
+  trustedHandle('get-api-keys', (_event, backend?: string) => {
     return getMaskedKeys(backend as Parameters<typeof getMaskedKeys>[0]);
   });
 
-  ipcMain.handle('export-keys-for-sharing', async (_event, passphrase: string) => {
+  trustedHandle('export-keys-for-sharing', async (_event, passphrase: string) => {
     const payload = exportKeysForSharing(passphrase);
     const payloadStr = JSON.stringify(payload);
     const QRCode = await import('qrcode');
@@ -98,7 +99,7 @@ export function registerApiKeyHandlers(): void {
     return { dataUrl, payloadText: payloadStr };
   });
 
-  ipcMain.handle('import-keys-from-sharing', (_event, payload: KeySharePayload, passphrase: string) => {
+  trustedHandle('import-keys-from-sharing', (_event, payload: KeySharePayload, passphrase: string) => {
     return importKeysFromSharing(payload, passphrase);
   });
 }

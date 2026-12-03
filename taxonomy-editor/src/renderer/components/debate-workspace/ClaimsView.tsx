@@ -53,6 +53,12 @@ function UnattributedBadge({ reason }: { reason: string }) {
   return <span className="claims-badge" title={reasonTip}><span className="claims-dot claims-dot-red">●</span>{reasonLabel}</span>;
 }
 
+/** "3 secondary refs", or "top 10 of 264 secondary refs" when the stored list was capped (t/1014 keeps the true count in secondary_refs_total). */
+export function secondaryRefsHeading(shown: number, total: number | undefined): string {
+  if (total !== undefined && total > shown) return `top ${shown} of ${total} secondary refs`;
+  return `${shown} secondary ref${shown !== 1 ? 's' : ''}`;
+}
+
 function AttributedBadge({ attr }: { attr: ClaimAttribution }) {
   const conf = attr.attribution_confidence;
   const confColor = computeBandColor(conf, [
@@ -69,7 +75,7 @@ function AttributedBadge({ attr }: { attr: ClaimAttribution }) {
   const groundingLine = attr.grounding_statement
     ? `\n\nBest-matching statement: "${attr.grounding_statement}"`
     : '';
-  const attrTip = `Attributed to ${attr.primary_ref} (confidence: ${conf.toFixed(2)})\n${getNodeLabel(attr.primary_ref)}${groundingLine}${secCount > 0 ? `\n\n${secCount} secondary ref${secCount !== 1 ? 's' : ''}: ${attr.secondary_refs!.map((s: { node_id: string; similarity: number }) => `${s.node_id} (${s.similarity.toFixed(2)})`).join(', ')}` : ''}`;
+  const attrTip = `Attributed to ${attr.primary_ref} (confidence: ${conf.toFixed(2)})\n${getNodeLabel(attr.primary_ref)}${groundingLine}${secCount > 0 ? `\n\n${secondaryRefsHeading(secCount, attr.secondary_refs_total)}: ${attr.secondary_refs!.map((s: { node_id: string; similarity: number }) => `${s.node_id} (${s.similarity.toFixed(2)})`).join(', ')}` : ''}`;
   return (
     <span className="claims-badge" title={attrTip}>
       {/* eslint-disable-next-line local/no-inline-style -- dynamic confidence color */}

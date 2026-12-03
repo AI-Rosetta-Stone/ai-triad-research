@@ -337,6 +337,38 @@ describe('INodeRow', () => {
     expect(screen.getByText(/0.82/)).toBeInTheDocument();
   });
 
+  // t/1017: the stored secondary_refs are capped at the top 10 (t/1014); the tooltip must say "top N of M".
+  it.each([
+    [{ secondary_refs_total: 14 }, 'top 2 of 14 secondary refs'],
+    [{}, '2 secondary refs'],
+  ])('secondary-refs tooltip heading for %j', async (extra, heading) => {
+    const INodeRow = await getINodeRow();
+    const { container } = render(
+      <INodeRow
+        node={makeNode({
+          claim_taxonomy_attribution: {
+            primary_ref: 'saf-B-001',
+            attribution_confidence: 0.82,
+            secondary_refs: [
+              { node_id: 'acc-B-002', similarity: 0.7 },
+              { node_id: 'skp-B-003', similarity: 0.6 },
+            ],
+            ...extra,
+          },
+        })}
+        attacks={[]}
+        supports={[]}
+        allNodes={[makeNode()]}
+        allEdges={[]}
+        isSource={false}
+        strengthMap={new Map()}
+        onUpdateSubScore={vi.fn()}
+      />,
+    );
+    const title = container.querySelector('.inr-attr-badge')?.getAttribute('title') ?? '';
+    expect(title).toContain(`${heading}: `);
+  });
+
   it('has sliders for belief sub-scores when expanded', async () => {
     const INodeRow = await getINodeRow();
     const onUpdate = vi.fn();

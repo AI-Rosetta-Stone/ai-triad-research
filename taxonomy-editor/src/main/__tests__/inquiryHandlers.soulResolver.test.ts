@@ -9,6 +9,7 @@
 // but `runInquiryPipeline`'s mock actually invokes `deps.runDebate` (rather than black-boxing it)
 // so the real lambda under test runs and its call into `runHeadlessDebate` can be inspected.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

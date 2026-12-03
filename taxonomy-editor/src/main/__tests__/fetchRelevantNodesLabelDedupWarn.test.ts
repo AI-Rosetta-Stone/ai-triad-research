@@ -10,6 +10,7 @@
  * a manual diff. Mirrors the scaffold in fetchRelevantNodesDoctrinalBoundaries.test.ts.
  */
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({

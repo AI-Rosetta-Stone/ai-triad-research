@@ -4,6 +4,7 @@
 // Unit tests for list/load/delete/save-oped-set IPC handlers (t/2591).
 // Mirrors debate-session read-path coverage: safeId rejection + happy path.
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ipcMain } from 'electron';
 

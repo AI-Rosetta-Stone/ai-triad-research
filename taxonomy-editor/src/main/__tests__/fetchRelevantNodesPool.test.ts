@@ -5,6 +5,7 @@
  * t/424: pool-sizing pass-through (minPerCategory, maxTotal) for the relevant-nodes handler.
  */
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 

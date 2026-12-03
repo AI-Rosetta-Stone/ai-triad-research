@@ -6,7 +6,7 @@
 // debate export (md/txt/pdf/zip), and the harvest write-back handlers.
 // Handler bodies moved verbatim; channel names unchanged.
 
-import { ipcMain, BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
@@ -35,34 +35,35 @@ import type * as NewsReportModule from '../../../../lib/debate/newsReport.js';
 import type * as PromptsModule from '../../../../lib/debate/prompts.js';
 import { VALID_POV, NodeId } from '../ipcSchemas.js';
 import { assertSafeId } from '../../../../lib/electron-shared/safeId.js';
+import { trustedHandle } from './trustedHandle.js';
 
 export function registerDebateHandlers(): void {
   // ── Debate session handlers ────────────────────────────
-  ipcMain.handle('list-debate-sessions', () => {
+  trustedHandle('list-debate-sessions', () => {
     return listDebateSessions();
   });
 
-  ipcMain.handle('load-debate-session', (_event, id: string) => {
+  trustedHandle('load-debate-session', (_event, id: string) => {
     return loadDebateSession(id);
   });
 
-  ipcMain.handle('save-debate-session', async (_event, session: unknown, caller: string) => {
+  trustedHandle('save-debate-session', async (_event, session: unknown, caller: string) => {
     await saveDebateSession(session, caller);
   });
 
-  ipcMain.handle('delete-debate-session', (_event, id: string) => {
+  trustedHandle('delete-debate-session', (_event, id: string) => {
     deleteDebateSession(id);
   });
 
-  ipcMain.handle('load-debate-comments', (_event, debateId: string) => {
+  trustedHandle('load-debate-comments', (_event, debateId: string) => {
     return loadDebateComments(debateId);
   });
 
-  ipcMain.handle('save-debate-comments', (_event, debateId: string, data: unknown) => {
+  trustedHandle('save-debate-comments', (_event, debateId: string, data: unknown) => {
     saveDebateComments(debateId, data);
   });
 
-  ipcMain.handle('generate-news-report', async (_event, debateId: string) => {
+  trustedHandle('generate-news-report', async (_event, debateId: string) => {
     const session = await loadDebateSession(debateId) as Record<string, unknown>;
     const transcript = (session.transcript ?? []) as Array<{ type: string; content: string; speaker: string }>;
     const hasSynthesis = transcript.some(e => e.type === 'synthesis' || e.type === 'concluding');
@@ -96,7 +97,7 @@ export function registerDebateHandlers(): void {
   });
 
   // ── Evidence QBAF (runs full pipeline in main process) ──
-  ipcMain.handle('run-evidence-qbaf', async (_event, claimText: string, claimId: string, model?: string) => {
+  trustedHandle('run-evidence-qbaf', async (_event, claimText: string, claimId: string, model?: string) => {
     const sourcesDir = getSourcesDir();
     if (!sourcesDir || !fs.existsSync(sourcesDir)) return null;
 
@@ -136,7 +137,7 @@ export function registerDebateHandlers(): void {
     }
   });
 
-  ipcMain.handle('export-debate-to-file', async (event, session: unknown, format?: string, exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => {
+  trustedHandle('export-debate-to-file', async (event, session: unknown, format?: string, exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return { cancelled: true };
 
@@ -218,7 +219,7 @@ export function registerDebateHandlers(): void {
 
   // ── Brief HTML → PDF (t/2852) ────────────────────────────
   // Render brief.html to PDF via an offscreen BrowserWindow, mirroring debateToPdf.
-  ipcMain.handle('brief:html-to-pdf', async (_event, html: string) => {
+  trustedHandle('brief:html-to-pdf', async (_event, html: string) => {
     const { canceled, filePath } = await dialog.showSaveDialog({
       title: 'Save brief as PDF',
       defaultPath: 'brief.pdf',
@@ -244,7 +245,7 @@ export function registerDebateHandlers(): void {
 
   // ── Harvest IPC handlers ──────────────────────────────────
 
-  ipcMain.handle('harvest-create-conflict', async (_event, conflict: Record<string, unknown>) => {
+  trustedHandle('harvest-create-conflict', async (_event, conflict: Record<string, unknown>) => {
     const conflictId = assertSafeId(conflict.claim_id as string, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
     if (!fs.existsSync(conflictsDir)) fs.mkdirSync(conflictsDir, { recursive: true });
@@ -256,7 +257,7 @@ export function registerDebateHandlers(): void {
     return { created: true, path: filePath };
   });
 
-  ipcMain.handle('harvest-add-debate-ref', async (_event, nodeId: string, debateId: string) => {
+  trustedHandle('harvest-add-debate-ref', async (_event, nodeId: string, debateId: string) => {
     NodeId.parse(nodeId);
     z.string().min(1).parse(debateId);
     const config = loadDataConfig();
@@ -281,7 +282,7 @@ export function registerDebateHandlers(): void {
     return { updated: false, error: `Node ${nodeId} not found` };
   });
 
-  ipcMain.handle('harvest-update-steelman', async (_event, nodeId: string, attackerPov: string, newText: string) => {
+  trustedHandle('harvest-update-steelman', async (_event, nodeId: string, attackerPov: string, newText: string) => {
     NodeId.parse(nodeId);
     VALID_POV.parse(attackerPov);
     z.string().min(1).parse(newText);
@@ -312,7 +313,7 @@ export function registerDebateHandlers(): void {
     return { updated: false, error: `Node ${nodeId} not found` };
   });
 
-  ipcMain.handle('harvest-add-verdict', async (_event, conflictId: string, verdict: Record<string, unknown>) => {
+  trustedHandle('harvest-add-verdict', async (_event, conflictId: string, verdict: Record<string, unknown>) => {
     assertSafeId(conflictId, 'conflict id');
     const conflictsDir = path.join(getDataRootPath(), 'conflicts');
     const filePath = path.join(conflictsDir, `${conflictId}.json`);
@@ -326,7 +327,7 @@ export function registerDebateHandlers(): void {
     return { updated: true };
   });
 
-  ipcMain.handle('harvest-queue-concept', async (_event, concept: Record<string, unknown>) => {
+  trustedHandle('harvest-queue-concept', async (_event, concept: Record<string, unknown>) => {
     const queuePath = path.join(getDataRootPath(), 'harvest-queue.json');
     let queue: { queued_at: string; items: Record<string, unknown>[] } = { queued_at: new Date().toISOString(), items: [] };
     if (fs.existsSync(queuePath)) {
@@ -341,7 +342,7 @@ export function registerDebateHandlers(): void {
     return { queued: true };
   });
 
-  ipcMain.handle('harvest-save-manifest', async (_event, manifest: Record<string, unknown>) => {
+  trustedHandle('harvest-save-manifest', async (_event, manifest: Record<string, unknown>) => {
     const harvestsDir = path.join(getDataRootPath(), 'harvests');
     if (!fs.existsSync(harvestsDir)) fs.mkdirSync(harvestsDir, { recursive: true });
     const debateId = assertSafeId(manifest.debate_id as string, 'debate id');

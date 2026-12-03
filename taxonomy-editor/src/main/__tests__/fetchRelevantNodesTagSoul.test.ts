@@ -12,6 +12,7 @@
  * scaffold (t/3966), which this file leaves untouched for the untagged/fallback path.
  */
 
+vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
