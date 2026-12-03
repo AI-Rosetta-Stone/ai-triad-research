@@ -43,6 +43,12 @@
     The verify command. Default operations/devops/refactorer/verify.mjs next to this script.
 .PARAMETER ToolsRoot
     A tree whose taxonomy-editor/node_modules holds ESLint, passed to verify as REFACTOR_TOOLS_ROOT. Default: the repo root.
+.PARAMETER SkipInstall
+    Do not install taxonomy-editor's dependencies in a fresh worktree (tests, or a tree that already has them).
+.PARAMETER InstallCommand
+    The install command line. Default: pnpm install --frozen-lockfile --filter taxonomy-editor.
+.PARAMETER InstallTimeoutMinutes
+    The bound on each install attempt. Default 10. The install is OUTSIDE the model session's -CapMinutes.
 .PARAMETER BaseRef
     What -Branch is created from when it does not exist. Default origin/main (WARN and HEAD when that ref is missing).
 .EXAMPLE
@@ -58,7 +64,10 @@ param(
     [string]$WorktreePath,
     [string]$VerifyScript,
     [string]$ToolsRoot,
-    [string]$BaseRef = 'origin/main'
+    [string]$BaseRef = 'origin/main',
+    [switch]$SkipInstall,
+    [string]$InstallCommand = 'pnpm install --frozen-lockfile --filter taxonomy-editor',
+    [double]$InstallTimeoutMinutes = 10
 )
 
 Set-StrictMode -Version Latest
@@ -105,6 +114,20 @@ function Stop-DriveTree {
     $kids = @(& pgrep -P $ProcessId 2>$null)
     foreach ($k in $kids) { Stop-DriveTree -ProcessId ([int]$k) }
     $null = & kill -KILL $ProcessId 2>&1
+}
+
+function Invoke-DriveProcess {
+    # Runs a command line with `pwsh -Command` in $Dir, output to $LogPath, bounded; past the bound its whole tree is killed.
+    param([string]$CommandLine, [string]$Dir, [string]$LogPath, [double]$TimeoutMinutes)
+    $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $CommandLine) -WorkingDirectory $Dir `
+        -PassThru -NoNewWindow -RedirectStandardOutput $LogPath -RedirectStandardError "$LogPath.err"
+    $timed = $false
+    if (-not $p.WaitForExit([int][math]::Ceiling($TimeoutMinutes * 60000))) {
+        $timed = $true
+        Stop-DriveTree -ProcessId $p.Id
+        $null = $p.WaitForExit(10000)
+    }
+    [pscustomobject]@{ TimedOut = $timed; ExitCode = $(if ($timed) { $null } else { $p.ExitCode }); ProcessId = $p.Id }
 }
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -163,7 +186,7 @@ try {
     $tipSha = $tip.Out.Trim()
     $listing = (Invoke-DriveGit -Dir $RepoRoot -Arguments @('worktree', 'list', '--porcelain')).Out
     if ($listing -match "(?m)^branch $([regex]::Escape($ref))\s*$") {
-        Stop-Drive -Goal "Drive packet $id" -Problem "branch $Branch is checked out in a worktree, so the driver cannot move it safely" -Location $RepoRoot -NextSteps @("Check out something else there, or pass -Branch with a branch that no worktree has")
+        Stop-Drive -Goal "Drive packet $id" -Problem "branch $Branch is checked out in a worktree, so the driver cannot move it safely. A Refactorer worktree that has $Branch checked out will cause exactly this: the driver makes its own detached worktree per packet and advances the branch itself." -Location $RepoRoot -NextSteps @("Switch that worktree off $Branch (check out another branch or detach it), then run again", "Or pass -Branch with a branch that no worktree has")
     }
 
     # --- Worktree: create detached at the tip, or reuse a clean one ------------------------------------------------------------
@@ -187,22 +210,34 @@ try {
     # From here on this is a RUN: whatever happens is recorded in results.jsonl. A refusal above is not a run and writes no line.
     $resultsPath = Join-Path $queueDir 'results.jsonl'
 
-    # --- Model session, capped -------------------------------------------------------------------------------------------------
     $logDir = Join-Path $queueDir 'logs'
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $log = Join-Path $logDir "$id.log"
+
+    # --- Dependencies: TS packets in a worktree with no taxonomy-editor/node_modules (verify's lint and Vitest need them) --------
+    # Outside the model session's cap. A failed install is an ERROR, never a FAIL: the model has not been given a fair run yet.
+    $isTs = ([string]$pkt.file) -match '\.(ts|tsx|js|jsx|mjs|cjs)$'
+    if (-not $SkipInstall -and $isTs -and -not (Test-Path -LiteralPath (Join-Path $wt 'taxonomy-editor/node_modules'))) {
+        $why = ''
+        $installed = $false
+        for ($attempt = 1; $attempt -le 2 -and -not $installed; $attempt++) {
+            $r = Invoke-DriveProcess -CommandLine $InstallCommand -Dir $wt -LogPath (Join-Path $logDir "$id.install.log") -TimeoutMinutes $InstallTimeoutMinutes
+            if (-not $r.TimedOut -and $r.ExitCode -eq 0) { $installed = $true; break }
+            $why = if ($r.TimedOut) { "it ran past the $InstallTimeoutMinutes minute bound and was killed" } else { "it exited $($r.ExitCode)" }
+            if ($attempt -lt 2) { Write-Warning "drive.ps1: dependency install attempt $attempt failed ($why); retrying once." }
+        }
+        if (-not $installed) {
+            $verifyLine = "install failed after 2 attempts: $why"
+            Stop-Drive -Goal "Install taxonomy-editor's dependencies for packet $id" -Problem "install failed after 2 attempts ($why); the model session was not started and the result is ERROR, not FAIL" -Location "$wt (log: $(Join-Path $logDir "$id.install.log"))" -NextSteps @("Run it by hand in the worktree: $InstallCommand", 'Then run the packet again (or pass -SkipInstall when the tree already has its dependencies)')
+        }
+    }
+
+    # --- Model session, capped -------------------------------------------------------------------------------------------------
     $env:REFACTOR_PACKET = [System.IO.Path]::GetFullPath($Packet)
     $env:REFACTOR_WORKTREE = $wt
-    $pwsh = (Get-Process -Id $PID).Path
-    $timedOut = $false
-    $proc = Start-Process -FilePath $pwsh -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $ModelCommand) -WorkingDirectory $wt `
-        -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
-    if (-not $proc.WaitForExit([int][math]::Ceiling($CapMinutes * 60000))) {
-        $timedOut = $true
-        Write-Warning "drive.ps1: the model session ran past the $CapMinutes minute cap; killing its process tree (pid $($proc.Id))."
-        Stop-DriveTree -ProcessId $proc.Id
-        $null = $proc.WaitForExit(10000)
-    }
+    $session = Invoke-DriveProcess -CommandLine $ModelCommand -Dir $wt -LogPath $log -TimeoutMinutes $CapMinutes
+    $timedOut = $session.TimedOut
+    if ($timedOut) { Write-Warning "drive.ps1: the model session ran past the $CapMinutes minute cap; killed its process tree (pid $($session.ProcessId))." }
     Remove-Item Env:REFACTOR_PACKET, Env:REFACTOR_WORKTREE -ErrorAction SilentlyContinue
 
     # --- Verify ----------------------------------------------------------------------------------------------------------------

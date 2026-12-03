@@ -62,6 +62,7 @@ process.exit(1);
             New-Item -ItemType Directory -Path (Join-Path $r 'taxonomy-editor/src') -Force | Out-Null
             Set-Content -LiteralPath (Join-Path $r 'taxonomy-editor/src/a.ts') -Value '// ORIGINAL'
             Set-Content -LiteralPath (Join-Path $r 'other.txt') -Value 'untouched'
+            Set-Content -LiteralPath (Join-Path $r '.gitignore') -Value 'node_modules/'   # as the real repo: an installed node_modules is not "dirty"
             $null = Invoke-TestGit $r @('add', '-A')
             $null = Invoke-TestGit $r @('commit', '-q', '-m', 'base')
             $packet = Join-Path $r 'p1.json'
@@ -73,9 +74,10 @@ process.exit(1);
         }
 
         # Runs drive.ps1 as a child process. Returns Code, Out (stdout + stderr) and the parsed results lines.
-        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null) {
+        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall) {
             $argsList = @('-NoProfile', '-NonInteractive', '-File', $script:Drive, $(if ($PacketPath) { $PacketPath } else { $S.Packet }),
                 '-RepoRoot', $S.Repo, '-VerifyScript', $script:StubVerify, '-ToolsRoot', $S.Repo, '-BaseRef', 'main')
+            if (-not $WithInstall) { $argsList += '-SkipInstall' }   # the install step has its own tests; the real pnpm never runs here
             if ($Model) { $argsList += @('-ModelCommand', $Model) }
             foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
             $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
@@ -206,6 +208,8 @@ process.exit(1);
         $r2 = Invoke-Drive $s "x"
         $r2.Code | Should -Be 2
         $r2.Out | Should -Match 'is checked out in a worktree'
+        $r2.Out | Should -Match 'A Refactorer worktree that has feat/t1031 checked out will cause exactly this'
+        $r2.Out | Should -Match 'Switch that worktree off feat/t1031'
         $r2.Results.Count | Should -Be 0
     }
 
@@ -244,6 +248,68 @@ process.exit(1);
         $r.Out | Should -Match 'Error:\s+feat/t1031 is no longer at'
         (Invoke-TestGit $s.Repo @('log', '-1', '--format=%s', 'feat/t1031')).Out | Should -Be 'other' -Because 'the branch was not overwritten'
         (Invoke-TestGit $s.Wt @('log', '-1', '--format=%s', 'HEAD')).Out | Should -Be 't/1032: big CC 20->7'
+    }
+
+    It 'install: a TS packet in a worktree with no taxonomy-editor/node_modules installs once before the model runs; not again when it is there, not for other file types, not with -SkipInstall' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $count = ($s.Repo -replace '\\', '/') + '/install.count'
+        $install = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force taxonomy-editor/node_modules | Out-Null"
+        # The model records whether the install had already happened when it started.
+        $model = "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content ('$count' + '.seen') (Test-Path taxonomy-editor/node_modules)"
+        $r = Invoke-Drive $s $model @{ InstallCommand = $install } -WithInstall
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        (Get-Content $count).Count | Should -Be 1
+        (Get-Content "$count.seen") | Should -Be 'True' -Because 'the install ran BEFORE the model session'
+        Test-Path (Join-Path $s.Wt 'taxonomy-editor/node_modules') | Should -BeTrue
+        # The SAME packet again reuses its worktree, which now has node_modules: no second install.
+        $again = Invoke-Drive $s "Add-Content taxonomy-editor/src/a.ts '// GOOD two'" @{ InstallCommand = $install } -WithInstall
+        $again.Results[1].result | Should -Be 'PASS' -Because $again.Out
+        (Get-Content $count).Count | Should -Be 1
+        # A DIFFERENT packet id has its own fresh worktree, so it installs again (each packet has its own worktree).
+        $p2 = Join-Path $s.Repo 'p2.json'
+        (Get-Content $s.Packet -Raw | ConvertFrom-Json | ForEach-Object { $_.id = 'aaaaaaaaaaaa'; $_.function = 'second'; $_ } | ConvertTo-Json) | Set-Content $p2
+        $two = Invoke-Drive $s "Add-Content taxonomy-editor/src/a.ts '// GOOD three'" @{ InstallCommand = $install } $p2 -WithInstall
+        $two.Results[2].result | Should -Be 'PASS' -Because $two.Out
+        (Get-Content $count).Count | Should -Be 2
+
+        # A packet for a file that is not TypeScript/JavaScript never installs, even in a fresh worktree.
+        $s2 = New-Scratch
+        $count2 = ($s2.Repo -replace '\\', '/') + '/install.count'
+        $p3 = Join-Path $s2.Repo 'p3.json'
+        (Get-Content $s2.Packet -Raw | ConvertFrom-Json | ForEach-Object { $_.file = 'other.txt'; $_ } | ConvertTo-Json) | Set-Content $p3
+        $three = Invoke-Drive $s2 "Set-Content other.txt 'GOOD'" @{ InstallCommand = "Add-Content '$count2' 'x'" } $p3 -WithInstall
+        $three.Results[0].result | Should -Be 'PASS' -Because $three.Out
+        Test-Path $count2 | Should -BeFalse
+        # -SkipInstall (the default in these tests) never installs.
+        $s3 = New-Scratch
+        $count3 = ($s3.Repo -replace '\\', '/') + '/install.count'
+        $four = Invoke-Drive $s3 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count3' 'x'" }
+        $four.Results[0].result | Should -Be 'PASS' -Because $four.Out
+        Test-Path $count3 | Should -BeFalse
+    }
+
+    It 'install: a failing or hanging install is retried once, then the result is ERROR (not FAIL), the model never runs, nothing moves' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $count = ($s.Repo -replace '\\', '/') + '/install.count'
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count' 'x'; exit 1" } -WithInstall
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results.Count | Should -Be 1
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Be 'install failed after 2 attempts: it exited 1'
+        $r.Out | Should -Match 'dependency install attempt 1 failed \(it exited 1\); retrying once'
+        $r.Out | Should -Match 'the model session was not started and the result is ERROR, not FAIL'
+        (Get-Content $count).Count | Should -Be 2 -Because 'one retry'
+        Test-Path $ran | Should -BeFalse -Because 'the model session was not started'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        # An install past its bound is killed (its tree) and counts as a failed attempt.
+        $s2 = New-Scratch
+        $count2 = ($s2.Repo -replace '\\', '/') + '/install.count'
+        $h = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count2' 'x'; Start-Sleep -Seconds 60"; InstallTimeoutMinutes = 0.04 } -WithInstall
+        $h.Results[0].result | Should -Be 'ERROR'
+        $h.Results[0].verify | Should -Match 'install failed after 2 attempts: it ran past the 0.04 minute bound and was killed'
+        (Get-Content $count2).Count | Should -Be 2
+        $h.Results[0].minutes | Should -BeLessThan 0.4
     }
 
     It 'never pushes, opens PRs, comments or sends chat (source pin)' {
