@@ -225,4 +225,4 @@ jobs:
 
       - name: Run @slow tests
         working-directory: taxonomy-editor
-        run: pnpm run test:slow --if-present
+        run: pnpm run --if-present test:slow
