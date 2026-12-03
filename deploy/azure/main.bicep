@@ -801,8 +801,8 @@ var anonDebateCounterLifecycleRules = concat(
 // blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
 // versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
 // Appended AFTER the existing rules so their array positions don't move (the what-if shows only these rules).
-// Not covered (not in the approved proposal): user-content/support-cases/, user-content/preferences/ and
-// user-content/anon-oped-spend/. oped-runs, oped-sets, inquiry-results and the oped-shares.json registry live under
+// support-cases/ and preferences/ joined the 30-day rule on 2026-12-02 (PI decision C3, TL p/45#546, t/838#43 first-run read clean).
+// Not covered (not in the approved proposal): user-content/anon-oped-spend/ (counter-like, no content). oped-runs, oped-sets, inquiry-results and the oped-shares.json registry live under
 // users/{sid}/, so the 30-day users/ rule covers them. anon-oped/ and anon-debate-counter/ have their own rules.
 func versionRetentionRules(env string, days int, prefixes string[]) object[] => [
   {
@@ -826,6 +826,8 @@ var versionRetentionRulesStaging = versionRetentionStagingEnabled
         'staging-user-content/users/'
         'staging-community/'
         'staging-brief-exports/'
+        'staging-user-content/support-cases/'
+        'staging-user-content/preferences/'
       ]),
       versionRetentionRules('staging', 7, [
         'staging-user-content/_system/'
@@ -844,6 +846,8 @@ var versionRetentionRulesProd = versionRetentionProdEnabled
         'user-content/users/'
         'community/'
         'brief-exports/'
+        'user-content/support-cases/'
+        'user-content/preferences/'
       ]),
       versionRetentionRules('prod', 7, [
         'user-content/_system/'
