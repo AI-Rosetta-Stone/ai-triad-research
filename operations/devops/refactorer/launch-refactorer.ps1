@@ -105,7 +105,7 @@ if (-not $section) {
 # pi: the TL's install path, else PATH (WARN).
 $pi = $PiCommand
 if (-not (Test-Path -LiteralPath $pi)) {
-    $onPath = Get-Command pi -ErrorAction SilentlyContinue | Select-Object -First 1
+    $onPath = Get-Command pi -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $onPath) {
         New-ActionableError -Goal 'Launch the Refactorer session' -Problem "pi was not found at $PiCommand or on PATH" -Location 'launch-refactorer.ps1 -PiCommand' -NextSteps @('Pass -PiCommand with the path of pi(.cmd)') -Throw
     }
