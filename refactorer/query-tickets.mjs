@@ -1,96 +1,117 @@
-// Query the tickets database for Refactorer tickets
+// Query specific tickets from SQLite database by parsing the raw database
 import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 
-const REFACTORER_ID = 'c6d57a8d-7f49-4f1a-a53f-6685e12ebee0';
+const ticketsPath = 'C:/Users/jsnov/.interweave-daemon/app-data/tickets/tickets.db';
+const targetTicketIds = [615, 578, 581, 587];
 
-// Parse SQLite B-Tree page to extract ticket data
-function parseTicketsDb(filePath) {
+function parseTicketsDB(filePath) {
   const buf = readFileSync(filePath);
+  const text = buf.toString('utf8', 0, Math.min(buf.length, 10000000)); // First 10MB
   
-  // SQLite header is 100 bytes
-  const pageSize = buf.readUInt16BE(16);
-  console.log(`Page size: ${pageSize}`);
-  
-  // The database contains tables in B-Tree format
+  // The SQLite database contains tickets in a structured format
+  // Tickets are separated by null bytes and other control characters
   // We need to parse the B-Tree pages to extract the data
   
-  // For simplicity, let's use a different approach - search for the text pattern
-  // in the raw file since we already saw the ticket data is embedded
-  
-  const text = buf.toString('utf8', 0, Math.min(buf.length, 1000000)); // First 1MB
-  
-  // Find ticket patterns
-  // Ticket structure from schema: id, title, status, assignee, author, parent_id, created_at, updated_at, updated_by, last_change
-  // We can see tickets in the file with format:
-  // "Open" or "InProgress" followed by UUID assignee
+  // From earlier examination, we saw tickets in this format:
+  // "Ticket TitleOpen/InProgress/Cancelled/Don UUID"
+  // Where UUID is the assignee
   
   const tickets = [];
+  const targetSet = new Set(targetTicketIds);
   
-  // Use a regex to find ticket entries
-  // Looking for status followed by assignee UUID
-  const statusPattern = /(Open|InProgress|Done|Cancelled)/g;
-  const uuidPattern = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/g;
+  // Split by common delimiters to find ticket entries
+  // Look for patterns that match our target ticket IDs
   
-  // Let's try a simpler approach - search for the Refactorer UUID in the file
-  const refactorerPos = text.indexOf(REFACTORER_ID);
-  console.log(`Found Refactorer UUID at position: ${refactorerPos}`);
+  const lines = text.split(/[\x00-\x1F]+/); // Split on control characters
   
-  // Extract ticket data around that position
-  if (refactorerPos > 0) {
-    // Go back to find the start of the ticket
-    const contextStart = Math.max(0, refactorerPos - 500);
-    const contextEnd = Math.min(text.length, refactorerPos + 500);
-    const context = text.slice(contextStart, contextEnd);
-    console.log('Context around Refactorer:', context.replace(/\n/g, '\\n').replace(/\r/g, '\\r').slice(0, 500));
-  }
+  let currentTicket = null;
   
-  // Let's try to find all tickets by looking for status patterns
-  const ticketPattern = /([A-Za-z0-9\s,]+?)\s*(Open|InProgress|Done|Cancelled)\s*([a-f0-9-]{36})/gi;
-  let match;
-  while ((match = ticketPattern.exec(text)) !== null) {
-    const title = match[1].trim();
-    const status = match[2];
-    const assignee = match[3];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
     
-    if (assignee === REFACTORER_ID) {
-      tickets.push({ title, status, assignee });
+    // Check if this line contains a ticket ID we're looking for
+    for (const id of targetSet) {
+      const ticketRef = `t/${id}`;
+      if (line.includes(ticketRef)) {
+        // This might be the start of a ticket entry
+        // Look backwards to find ticket details
+        const contextStart = Math.max(0, i - 10);
+        const contextLines = lines.slice(contextStart, i);
+        
+        // Extract ticket details from context
+        const ticketInfo = extractTicketFromContext(contextLines, id, ticketRef);
+        if (ticketInfo) {
+          tickets.push(ticketInfo);
+        }
+        break;
+      }
     }
   }
   
   return tickets;
 }
 
-// More robust approach: use the SQLite file structure
-// Since we know it's a valid SQLite file, let's try to extract the data
-function extractTickets(filePath) {
+function extractTicketFromContext(lines, id, ticketRef) {
+  // Look for ticket structure in the context lines
+  let title = '';
+  let status = '';
+  let assignee = '';
+  let description = '';
+  
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i].trim();
+    
+    // Look for status in brackets
+    const statusMatch = line.match(/\[(Open|InProgress|Done|Cancelled)\]/);
+    if (statusMatch) {
+      status = statusMatch[1];
+    }
+    
+    // Look for assignee UUID
+    const assigneeMatch = line.match(/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})/);
+    if (assigneeMatch) {
+      assignee = assigneeMatch[1];
+    }
+    
+    // Look for title (the line right before the ticket ID line)
+    if (i > 0 && lines[i-1].trim().length > 0 && lines[i-1].trim().length < 500) {
+      title = lines[i-1].trim();
+    }
+  }
+  
+  return {
+    id,
+    title: title || '(no title found)',
+    status: status || '(no status found)',
+    assignee: assignee || '(no assignee found)',
+    description: description.replace(/\s+/g, ' ').trim() || '(no description found)'
+  };
+}
+
+// More robust approach: search for the raw ticket data directly
+function extractTicketsDirect(filePath) {
   const buf = readFileSync(filePath);
-  const text = buf.toString('utf8');
+  const text = buf.toString('utf8', 0, Math.min(buf.length, 15000000)); // First 15MB
   
   const tickets = [];
+  const targetSet = new Set(targetTicketIds);
   
-  // The file contains tickets in a structured format
-  // We can see patterns like:
-  // "TitleOpenUUID" or "TitleInProgressUUID"
-  
-  // Let's try to extract all tickets by finding status markers
-  const statusPattern = /([^\u0000-\u001F]{10,})\s*(Open|InProgress|Done|Cancelled)\s*([a-f0-9-]{36})/g;
-  
-  let match;
-  while ((match = statusPattern.exec(text)) !== null) {
-    const title = match[1].trim();
-    const status = match[2];
-    const assignee = match[3];
+  // Search for each target ticket ID in the text
+  for (const id of targetSet) {
+    const ticketRef = `t/${id}`;
+    const pos = text.indexOf(ticketRef);
     
-    // Clean up the title (remove extra whitespace, control chars)
-    const cleanTitle = title.replace(/[\u0000-\u001F]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (pos === -1) continue;
     
-    if (cleanTitle.length > 0 && cleanTitle.length < 500) {
-      tickets.push({
-        title: cleanTitle,
-        status,
-        assignee
-      });
+    // Extract context around this ticket (5000 chars before and after)
+    const contextStart = Math.max(0, pos - 5000);
+    const contextEnd = Math.min(text.length, pos + 5000);
+    const context = text.slice(contextStart, contextEnd);
+    
+    // Extract ticket details from context
+    const ticketInfo = extractTicketFromContext(context.split(/\r?\n/), id, ticketRef);
+    if (ticketInfo) {
+      tickets.push(ticketInfo);
     }
   }
   
@@ -98,36 +119,29 @@ function extractTickets(filePath) {
 }
 
 // Main execution
-const ticketsPath = 'C:/Users/jsnov/.interweave-daemon/app-data/tickets/tickets.db';
-
 console.log('Extracting tickets from:', ticketsPath);
-console.log('Looking for tickets assigned to:', REFACTORER_ID);
+console.log('Looking for tickets:', targetTicketIds);
 console.log('');
 
-const tickets = extractTickets(ticketsPath);
+const tickets = extractTicketsDirect(ticketsPath);
 
-// Filter for Open and In Progress
-const activeTickets = tickets.filter(t => 
-  t.status === 'Open' || t.status === 'InProgress'
-);
+console.log(`Found ${tickets.length} tickets:\n`);
 
-console.log(`Total tickets found: ${tickets.length}`);
-console.log(`Active (Open/InProgress) tickets assigned to Refactorer: ${activeTickets.length}`);
-console.log('');
+for (const ticket of tickets) {
+  console.log(`Ticket: t/${ticket.id}`);
+  console.log(`Title: ${ticket.title}`);
+  console.log(`Status: ${ticket.status}`);
+  console.log(`Assignee: ${ticket.assignee}`);
+  console.log(`Description: ${ticket.description}`);
+  console.log('');
+}
 
-if (activeTickets.length === 0) {
-  console.log('No active tickets found. Let me try a more comprehensive search...');
+if (tickets.length === 0) {
+  console.log('No tickets found. Let me check the raw database structure...');
   
-  // Let's print all tickets to understand the format better
-  console.log('All tickets (first 20):');
-  tickets.slice(0, 20).forEach((t, i) => {
-    console.log(`${i + 1}. [${t.status}] ${t.title} (assignee: ${t.assignee.slice(0, 20)}...)`);
-  });
-} else {
-  console.log('Active tickets:');
-  activeTickets.forEach(t => {
-    console.log(`- [${t.status}] ${t.title}`);
-    console.log(`  Assignee: ${t.assignee}`);
-    console.log('');
-  });
+  // Print some sample content to understand the format better
+  const buf = readFileSync(ticketsPath);
+  const text = buf.toString('utf8', 0, Math.min(buf.length, 50000));
+  console.log('\nSample database content (first 50KB):');
+  console.log(text.replace(/\x00/g, ' [NULL] ').replace(/\r?\n/g, '\n'));
 }
