@@ -98,7 +98,10 @@ vi.mock('../edge-browser/EdgeDetailPanel', () => ({ EdgeDetailPanel: () => null 
 vi.mock('../policy/SourcesPanel', () => ({ SourcesPanel: () => null }));
 vi.mock('../policy/PhrasesPanel', () => ({ PhrasesPanel: () => null }));
 vi.mock('../analysis/FactsPanel', () => ({
-  FactsPanel: () => null,
+  // t/678: a button stands in for a fact row so the tests can select one.
+  FactsPanel: ({ onSelectFact }: { onSelectFact: (f: unknown) => void }) => (
+    <button onClick={() => onSelectFact({ doc_id: 'doc-1', claim: 'c' })}>pick fact</button>
+  ),
   getFactCount: () => 0,
   preloadFactsIndex: vi.fn(),
 }));
@@ -776,5 +779,36 @@ describe('NodeDetail — issue-type chips (t/4834)', () => {
     const node: PovNode = { ...mockNode, graph_attributes: { issue_types: [] } as never };
     render(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.queryByText('No issue type')).not.toBeInTheDocument();
+  });
+});
+
+// t/678: Design found on prod that an anonymous visitor saw 'Source document not available' instead of the sign-in prompt,
+// because the server answers { available: false, type: null, signInRequired: true } and the viewer only mounted for available.
+describe('NodeDetail Facts tab: source document viewer states (t/678)', () => {
+  beforeEach(() => {
+    mockPrefsState.nodeDetailTabGroup = 'how';
+    vi.clearAllMocks();
+  });
+
+  async function pickFactWith(resolution: Record<string, unknown>) {
+    const { api } = await import('@bridge');
+    vi.mocked(api.resolveSourceDocument).mockResolvedValueOnce(resolution as never);
+    render(
+      <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /facts/i }));
+    fireEvent.click(screen.getByText('pick fact'));
+  }
+
+  it('shows the sign-in prompt for an anonymous resolution that is not available', async () => {
+    await pickFactWith({ available: false, type: null, signInRequired: true });
+    await screen.findByText(/Sign in to read the full text of this source/);
+    expect(screen.queryByText('Source document not available for this fact.')).toBeNull();
+  });
+
+  it('still says unavailable when the document is missing and no sign-in is required', async () => {
+    await pickFactWith({ available: false, type: null });
+    await screen.findByText('Source document not available for this fact.');
+    expect(screen.queryByText(/Sign in to read the full text/)).toBeNull();
   });
 });

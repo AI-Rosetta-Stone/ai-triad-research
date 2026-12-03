@@ -1076,12 +1076,14 @@ function NodeDetailFactsTab({ node, selectedFact, setSelectedFact, sourceDoc, so
   // it FactsPanel gates to plain text per the t/1977 co-mount rule. The store setter
   // is global, so this reads it directly rather than threading a prop from the parent.
   const setSelectedRef = useDebateStore((s) => s.setSelectedRef);
+  // t/678: an anonymous caller gets { available: false, signInRequired: true }; show the viewer (which renders the sign-in prompt) for it too.
+  const showDocViewer = !!sourceDoc && (sourceDoc.available || sourceDoc.signInRequired === true);
   return (
     <div className="facts-split-container" ref={factSplitRef}>
       <div
         className="facts-split-list nd-split-height"
         /* eslint-disable-next-line local/no-inline-style -- height is a user-dragged split percentage, passed as a CSS custom property */
-        style={sourceDoc?.available ? { '--nd-split-height': `${factSplitPct}%` } as React.CSSProperties : undefined}
+        style={showDocViewer ? { '--nd-split-height': `${factSplitPct}%` } as React.CSSProperties : undefined}
       >
         <FactsPanel nodeId={node.id} onSelectFact={setSelectedFact} onSelectRef={setSelectedRef} />
       </div>
@@ -1091,7 +1093,7 @@ function NodeDetailFactsTab({ node, selectedFact, setSelectedFact, sourceDoc, so
           Resolving source document...
         </div>
       )}
-      {sourceDoc?.available && (
+      {showDocViewer && (
         <>
           <div className="resize-handle resize-handle-horizontal" onMouseDown={handleFactSplitMouseDown} />
           <div
@@ -1108,7 +1110,7 @@ function NodeDetailFactsTab({ node, selectedFact, setSelectedFact, sourceDoc, so
           </div>
         </>
       )}
-      {sourceDoc && !sourceDoc.available && !sourceDocLoading && (
+      {sourceDoc && !showDocViewer && !sourceDocLoading && (
         <div className="facts-doc-unavailable">Source document not available for this fact.</div>
       )}
     </div>
