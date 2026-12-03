@@ -23,6 +23,7 @@ Rulings by the TL (p/7#131, recorded on t/220). To change a row, get a TL ruling
 | `.github/workflows/` (all of it, this repo's own workflows) | DevOps & Release | | CI and gate workflows; DevOps owns the trains and gates (TL ruling p/9#553, consistent with t/514#2). Rows above still override for their paths. |
 | `.githooks/` | DevOps & Release | | Git hooks, including `post-checkout` and `pre-push`; DevOps owns them (TL ruling p/9#553, consistent with t/514#2) |
 | `ai-triad-data` repo: `.github/workflows/*` (and `.github/scripts/*`) | DevOps Lead | | CI for the data repo, the same owner as this repo's workflows. `resolve-owner` has no answer outside this repo (TL ruling t/514#2, 2026-11-24) |
+| `PRDoctor` repo (`jpsnover/PRDoctor`, local `C:\Users\jsnov\repos\PRDoctor`) | DevOps Lead | PI merges | The PR-diagnosis tool is the PI's personal repo; changes reach it as patches the PI merges, and no agent pushes to it. `resolve-owner` has no answer outside this repo (PI decision 2026-12-03, t/1062#2 and t/1062#4) |
 
 **Everything else** under `.github/workflows/` with no row here stays with the team root, whatever
 `resolve-owner` answers, until a role claims it through a TL ruling recorded here.
