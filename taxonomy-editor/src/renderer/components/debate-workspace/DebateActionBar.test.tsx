@@ -8,6 +8,7 @@ import { ProgressIndicator, PhaseProgressBar, DebaterToggles, TokenBudgetIndicat
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ExportMenuButton } from './ExportMenuButton';
 import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -533,6 +534,27 @@ describe('DebateActions — exhaustion error banner', () => {
     expect(retry).not.toMatch(/--danger/);
     const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
     expect(coarse.match(/min-height: 44px/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // t/1030 (Quality's #5813 survivors).
+  it('the anonymous line during the daily-limit pause shows the daily-limit banner, not the anonymous actions', () => {
+    mockStore.debateError = ANON_SAVE_FAILED_LINE;
+    mockStore.dailyLimitPaused = true;
+    render(<DebateActions {...actionsProps} onExport={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Add API key' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Export/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
+  });
+
+  it('the banner Export menu opens upward and the default (toolbar) one does not', () => {
+    mockStore.debateError = ANON_SAVE_FAILED_LINE;
+    const { unmount } = render(<DebateActions {...actionsProps} onExport={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Export/ }));
+    expect(document.querySelector('.export-format-menu')?.classList.contains('export-format-menu-up')).toBe(true);
+    unmount();
+    render(<ExportMenuButton onExport={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Export/ }));
+    expect(document.querySelector('.export-format-menu')?.classList.contains('export-format-menu-up')).toBe(false);
   });
 
   it('any other error keeps the existing banner: no Export, no sign-in links', () => {
