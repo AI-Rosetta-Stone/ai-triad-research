@@ -42,6 +42,14 @@ if ($i -ge 0) {
 exit ([int]($env:STUB_PI_EXIT ?? 0))
 '@
 
+    function ConvertTo-FlatText([string]$Text) {
+        # PowerShell's error renderer decorates and line-wraps a message (ANSI colour, a ` | ` gutter, a width that differs between a
+        # Windows terminal and a Linux runner), so an assertion on a phrase breaks when the wrap falls inside it. Match on flat text.
+        $t = $Text -replace "`e\[[0-9;]*m", ''
+        $t = $t -replace '(?m)^[ \t]*\|[ \t]?', ''
+        ($t -replace '\s+', ' ').Trim()
+    }
+
     function New-Run {
         # A packet file and a worktree folder (not a git repo unless the test makes it one).
         $d = New-Temp 'launch-run'
@@ -66,7 +74,7 @@ exit ([int]($env:STUB_PI_EXIT ?? 0))
             $code = $LASTEXITCODE
         }
         finally { foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
-        [pscustomobject]@{ Code = $code; Out = (@($out) -join "`n") }
+        [pscustomobject]@{ Code = $code; Out = (ConvertTo-FlatText (@($out) -join "`n")) }
     }
 }
 
@@ -163,6 +171,6 @@ Describe 'launch-refactorer.ps1 (t/1081)' -Tag 'devops' {
         $env:REFACTOR_PACKET = $null
         $out = & $script:Pwsh -NoProfile -NonInteractive -File $script:Launcher -PiCommand $script:StubPi 2>&1
         $LASTEXITCODE | Should -Not -Be 0
-        (@($out) -join "`n") | Should -Match 'REFACTOR_PACKET is not set'
+        (ConvertTo-FlatText (@($out) -join "`n")) | Should -Match 'REFACTOR_PACKET is not set'
     }
 }

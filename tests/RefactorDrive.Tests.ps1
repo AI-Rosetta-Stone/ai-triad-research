@@ -35,6 +35,13 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
             $script:Temps.Add($d)
             $d
         }
+        function ConvertTo-FlatText([string]$Text) {
+            # PowerShell's error renderer decorates and line-wraps a message (ANSI colour, a ` | ` gutter, a width that differs between a
+            # Windows terminal and a Linux runner), so an assertion on a phrase breaks when the wrap falls inside it. Match on flat text.
+            $t = $Text -replace "`e\[[0-9;]*m", ''
+            $t = $t -replace '(?m)^[ \t]*\|[ \t]?', ''
+            ($t -replace '\s+', ' ').Trim()
+        }
         function Invoke-TestGit([string]$Dir, [string[]]$GitArgs) {
             $env:GIT_CONFIG_GLOBAL = $null
             $out = & git -C $Dir -c user.email=t@example.invalid -c user.name=t -c core.autocrlf=false @GitArgs 2>&1
@@ -96,7 +103,7 @@ process.exit(1);
             foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
             $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
             $savedPath = $env:PATH
-            if ($NoSh) {   # t/1081 change 5: the driver's pwsh child as the pilot ran it, with no sh anywhere on PATH
+            if ($NoSh -and $IsWindows) {   # t/1081 change 5: the pilot's pwsh child had no sh on PATH. Windows only: on POSIX /bin and /usr/bin hold sh AND node/git, and Node's shell is /bin/sh by absolute path anyway.
                 $sep = [IO.Path]::PathSeparator
                 $env:PATH = (($env:PATH -split [regex]::Escape($sep)) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh')) -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh.exe')) }) -join $sep
             }
@@ -104,7 +111,7 @@ process.exit(1);
             try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null; $env:PATH = $savedPath }
             $rp = Join-Path $S.Repo '.refactor-queue/results.jsonl'
             $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
-            [pscustomobject]@{ Code = $code; Out = (@($out) -join "`n"); Results = $results }
+            [pscustomobject]@{ Code = $code; Out = (ConvertTo-FlatText (@($out) -join "`n")); Results = $results }
         }
     }
 
