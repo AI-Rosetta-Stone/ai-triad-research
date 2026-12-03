@@ -106,7 +106,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ github.event_name != 'pull_request' && format('{0}/{1}:latest,{0}/{1}:{2}', env.REGISTRY, env.IMAGE_NAME, steps.date_tag.outputs.tag) || 'ai-triad-base:test' }}
-          # CACHE_BUST invalidates the npm@latest + apt-get upgrade layers so security
+          # CACHE_BUST invalidates the npm-strip + apt-get upgrade layers so security
           # upgrades genuinely re-run instead of restoring a stale cached layer (t/3137).
           # Date-tag granularity busts on the real rebuild cadence (weekly cron / new-day
           # dispatch); the in-image version tripwires catch any residual same-day no-op.
@@ -130,9 +130,9 @@ jobs:
             echo "=== Node.js HTTPS ==="
             node -e "const https = require(\"https\"); https.get(\"https://nodejs.org\", () => process.exit(0)).on(\"error\", e => { console.error(e); process.exit(1); })" || { echo "✗ Node.js HTTPS failed"; exit 1; }
             echo "✓ Node.js HTTPS works"
-            echo "=== npm ==="
-            npm --version | grep -E "^[0-9]" || { echo "✗ npm version check failed"; exit 1; }
-            echo "✓ npm works"
+            echo "=== npm absent (t/1047) ==="
+            if command -v npm >/dev/null 2>&1 || command -v npx >/dev/null 2>&1 || [ -e /usr/local/lib/node_modules/npm ]; then echo "✗ npm or npx is present in the base image"; exit 1; fi
+            echo "✓ npm absent"
             echo "=== git ==="
             git ls-remote https://github.com/AI-Rosetta-Stone/ai-triad-data HEAD >/dev/null || { echo "✗ git ls-remote failed"; exit 1; }
             echo "✓ git works"
@@ -196,7 +196,7 @@ jobs:
           
           ### Next steps
           - Check the run log for the failed step
-          - Verify base-image dependencies (Debian, npm, git, Python)
+          - Verify base-image dependencies (Debian, git, Python; npm is stripped on purpose, t/1047)
           - Investigate Dockerfile.base or re-run"
           
           # Find existing open issue with this label
