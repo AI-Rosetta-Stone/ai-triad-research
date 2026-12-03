@@ -88,15 +88,20 @@ process.exit(1);
         }
 
         # Runs drive.ps1 as a child process. Returns Code, Out (stdout + stderr) and the parsed results lines.
-        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall) {
+        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall, [switch]$RealVerify, [switch]$NoSh) {
             $argsList = @('-NoProfile', '-NonInteractive', '-File', $script:Drive, $(if ($PacketPath) { $PacketPath } else { $S.Packet }),
-                '-RepoRoot', $S.Repo, '-VerifyScript', $script:StubVerify, '-ToolsRoot', $S.Repo, '-BaseRef', 'main')
+                '-RepoRoot', $S.Repo, '-VerifyScript', $(if ($RealVerify) { Join-Path $script:Src 'operations/devops/refactorer/verify.mjs' } else { $script:StubVerify }), '-ToolsRoot', $(if ($RealVerify) { $script:Src } else { $S.Repo }), '-BaseRef', 'main')
             if (-not $WithInstall) { $argsList += '-SkipInstall' }   # the install step has its own tests; the real pnpm never runs here
             if ($Model) { $argsList += @('-ModelCommand', $Model) }
             foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
             $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
+            $savedPath = $env:PATH
+            if ($NoSh) {   # t/1081 change 5: the driver's pwsh child as the pilot ran it, with no sh anywhere on PATH
+                $sep = [IO.Path]::PathSeparator
+                $env:PATH = (($env:PATH -split [regex]::Escape($sep)) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh')) -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh.exe')) }) -join $sep
+            }
             $env:STUB_ARGLOG = Join-Path $S.Repo 'verify.args'
-            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null }
+            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null; $env:PATH = $savedPath }
             $rp = Join-Path $S.Repo '.refactor-queue/results.jsonl'
             $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
             [pscustomobject]@{ Code = $code; Out = (@($out) -join "`n"); Results = $results }
@@ -463,6 +468,25 @@ process.exit(1);
         $four = Invoke-Drive $s3 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count3' 'x'" }
         $four.Results[0].result | Should -Be 'PASS' -Because $four.Out
         Test-Path $count3 | Should -BeFalse
+    }
+
+    It 't/1081 change 5: the REAL verify.mjs, run by the driver in a child with NO sh on PATH, reaches a PASS verdict (baseline and post-session) and the packet is committed' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        # A PowerShell packet, so the real measure and the real lint (Test-PowerShellSyntax.ps1, committed into the scratch repo) run.
+        New-Item -ItemType Directory -Path (Join-Path $s.Repo 'scripts/x'), (Join-Path $s.Repo 'operations/devops') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $s.Repo 'scripts/x/Get-Small.ps1') -Value ('function Get-Small {', '    param([int]$X)', '    return $X', '}')
+        Copy-Item -LiteralPath (Join-Path $script:Src 'operations/devops/Test-PowerShellSyntax.ps1') -Destination (Join-Path $s.Repo 'operations/devops/Test-PowerShellSyntax.ps1')
+        Set-Content -LiteralPath (Join-Path $s.Repo 't.mjs') -Value "console.log('Tests Passed: 1, Failed: 0, Skipped: 0');"
+        $null = Invoke-TestGit $s.Repo @('add', '-A')
+        $null = Invoke-TestGit $s.Repo @('commit', '-q', '-m', 'ps fixture')
+        $pk = Get-Content $s.Packet -Raw | ConvertFrom-Json
+        $pk.file = 'scripts/x/Get-Small.ps1'; $pk.function = 'Get-Small'; $pk.startLine = 1; $pk.endLine = 4; $pk.cc = 2; $pk.targetCc = 10; $pk.testCommand = 'node t.mjs'
+        $pk | Add-Member -NotePropertyName fileBaseline -NotePropertyValue @([pscustomobject]@{ function = 'Get-Small'; startLine = 1; cc = 1 }) -Force
+        $pk | ConvertTo-Json -Depth 5 | Set-Content $s.Packet
+        $r = Invoke-Drive $s "Add-Content scripts/x/Get-Small.ps1 '# touched'" -RealVerify -NoSh
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        $r.Results[0].verify | Should -Match '^PASS cc=\d+/10 tests=ok lint=ok'
+        $r.Out | Should -Not -Match 'ENOENT'
     }
 
     It 't/1081 baseline: tests that fail on the UNTOUCHED worktree are an ERROR, the model is never called, nothing is committed; lint likewise; a passing baseline lets the session run' -Skip:(-not $hasNode) {
