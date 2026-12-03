@@ -6,8 +6,11 @@
 //
 // TypeScript/JavaScript: ESLint's built-in `complexity` rule, applied through the ESLint Node API with `max: 0` so that the
 // rule reports EVERY function with its complexity (the rule only reports a function above its max). That is the same rule
-// t/1031's numbers came from (the Refactorer's refactorer/measure-cc.mjs, which is not on main; see the t/1068 thread for how
-// this file was checked against it). ESLint and the TypeScript parser come from taxonomy-editor's own node_modules.
+// t/1031's numbers came from (the Refactorer's refactorer/measure-cc.mjs, which is not on main). Checked against it on
+// 2026-12-03 (DevOps Lead, t/1068; and by this file's own run over the 11 issues): on taxonomy-editor/src/server/routes/inquiry.ts
+// both give the same four top functions, line:cc = 190:20, 263:13, 100:11, 297:11. That comparison is recorded here, not tested:
+// the source file keeps changing, and the Refactorer's script is untracked. ESLint and the TypeScript parser come from
+// taxonomy-editor's own node_modules.
 //
 // PowerShell: the repo's Measure-CodeComplexity (the one the complexity ratchet uses), run in pwsh over a one-file temp
 // folder, plus an AST pass for each function's end line.

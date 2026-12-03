@@ -4,12 +4,12 @@
 
 // t/1068 (t/1064 step 1): one JSON work packet per over-limit function, written to .refactor-queue/<id>.json.
 //
-//   node operations/devops/refactorer/packets.mjs [--issue N]... [--ticket t/103x] [--limit 15] [--repo DIR] [--out DIR] [--map FILE]
+//   node operations/devops/refactorer/packets.mjs [--issue N]... [--ticket t/103x] [--limit 10] [--repo DIR] [--out DIR] [--map FILE]
 //
 // Reads the complexity:refactor issues named in issue-ticket-map.json (the TL's 11 issues, p/9#1140; --issue narrows the set),
 // takes each issue's FILE from its title ("Complexity: refactor <file>"), measures that file with measure.mjs (the same
-// measure verify.mjs uses), and writes a packet for every function whose complexity is OVER the limit (default 15, the
-// budget threshold the issues use; a function exactly at the limit is not emitted). A packet's own goal is targetCc 10.
+// measure verify.mjs uses), and writes a packet for every function whose complexity is OVER the limit (default 10 = the packet target, TL p/9#1143; the
+// 11-15 band is included; a function exactly at the limit is not emitted). A packet's own goal is targetCc 10.
 //
 // A packet is { id, file, function, startLine, endLine, cc, targetCc, testCommand, characterizationTest, ticket, issue }:
 //   id                   stable: the first 12 hex digits of sha1(file + NUL + function), so a rerun overwrites, never duplicates.
@@ -31,7 +31,7 @@ import { actionableError, isPsFile, isTsFile, measureFile } from './measure.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const TARGET_CC = 10;
-export const DEFAULT_LIMIT = 15;
+export const DEFAULT_LIMIT = 10;
 
 /** PURE. Stable packet id. */
 export const packetId = (file, fn) => crypto.createHash('sha1').update(`${file}\0${fn}`).digest('hex').slice(0, 12);
@@ -182,7 +182,7 @@ export function parseArgs(argv) {
     else if (k === '--map') a.map = v();
     else throw actionableError({ goal: 'Read the arguments', problem: `unknown argument ${k}`, location: 'packets.mjs', nextSteps: ['See the usage at the top of packets.mjs'] });
   }
-  if (!Number.isFinite(a.limit) || a.limit < 1) throw actionableError({ goal: 'Read the arguments', problem: `--limit ${a.limit} is not a positive number`, location: 'packets.mjs', nextSteps: ['Pass a whole number such as 15'] });
+  if (!Number.isFinite(a.limit) || a.limit < 1) throw actionableError({ goal: 'Read the arguments', problem: `--limit ${a.limit} is not a positive number`, location: 'packets.mjs', nextSteps: ['Pass a whole number such as 10'] });
   return a;
 }
 

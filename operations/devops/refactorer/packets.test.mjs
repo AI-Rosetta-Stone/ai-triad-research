@@ -107,14 +107,14 @@ test('measurePs: the repo measure (Measure-CodeComplexity) gives the complexity 
 test('a function exactly at the limit is NOT emitted; one over is; the packet has exactly the agreed fields', needEslint, async () => {
   const { r, put, done } = scratchRepo();
   try {
-    put('taxonomy-editor/src/a.ts', `${tsFn('atLimit', 15)}${tsFn('overLimit', 16)}`);
+    put('taxonomy-editor/src/a.ts', `${tsFn('atLimit', 10)}${tsFn('overLimit', 11)}`);
     const measured = await measureFile(r, 'taxonomy-editor/src/a.ts', TOOLS);
     const packets = packetsFor({ repoRoot: r, file: 'taxonomy-editor/src/a.ts', measured, ticket: 't/1032', issue: 5065 });
     assert.deepEqual(packets.map((p) => p.function), ['overLimit']);
     assert.deepEqual(Object.keys(packets[0]), ['id', 'file', 'function', 'startLine', 'endLine', 'cc', 'targetCc', 'testCommand', 'characterizationTest', 'ticket', 'issue']);
-    assert.equal(packets[0].cc, 16);
+    assert.equal(packets[0].cc, 11);
     assert.equal(packets[0].targetCc, 10);
-    assert.equal(packetsFor({ repoRoot: r, file: 'taxonomy-editor/src/a.ts', measured, ticket: 't/1', issue: 1, limit: 14 }).length, 2, '--limit 14 emits the one at 15 too');
+    assert.equal(packetsFor({ repoRoot: r, file: 'taxonomy-editor/src/a.ts', measured, ticket: 't/1', issue: 1, limit: 9 }).length, 2, '--limit 9 emits the one at 10 too');
   } finally { done(); }
 });
 
@@ -153,7 +153,7 @@ test('testPlan (PowerShell): Pester files that name the function cover it; with 
 test('main: reads the map, writes one packet per over-limit function, --ticket overrides, rerun is idempotent, queue dir is git-ignored', needEslint, async () => {
   const { r, put, done } = scratchRepo();
   try {
-    put('taxonomy-editor/src/a.ts', `${tsFn('atLimit', 15)}${tsFn('overLimit', 18)}`);
+    put('taxonomy-editor/src/a.ts', `${tsFn('atLimit', 10)}${tsFn('band', 12)}${tsFn('overLimit', 18)}`);
     const issues = ISSUES({ 100: { title: 'Complexity: refactor taxonomy-editor/src/a.ts', state: 'OPEN' } });
     const map = MAP({ 100: 't/1032' });
     const argv = ['--repo', r, '--map', map];
@@ -161,11 +161,11 @@ test('main: reads the map, writes one packet per over-limit function, --ticket o
     assert.equal(first.code, 0, first.err);
     const dir = path.join(r, '.refactor-queue');
     const files = fs.readdirSync(dir);
-    assert.equal(files.length, 1);
-    const p = JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8'));
+    const all = files.map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
+    assert.deepEqual(all.map((x) => x.function).sort(), ['band', 'overLimit'], 'a bare run emits the 11-15 band too (TL p/9#1143: the cut is 10); a function at exactly 10 is not emitted');
+    const p = all.find((x) => x.function === 'overLimit');
     assert.equal(p.ticket, 't/1032');
     assert.equal(p.issue, 100);
-    assert.equal(p.function, 'overLimit');
     assert.match(fs.readFileSync(path.join(r, '.gitignore'), 'utf8'), /^\.refactor-queue\/$/m, 'the queue dir was added to .gitignore');
     const before = fs.readFileSync(path.join(dir, files[0]), 'utf8');
     const second = await runMain(argv, { REFACTOR_ISSUES_JSON: issues });
