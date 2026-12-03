@@ -213,6 +213,10 @@ function Get-ReleaseRunNameSha {
     # parenthesis, so the shared parser (which wants '(sha-<hex>)', written for container.yml) never reads it. Without this the
     # name of a real prod run could never match, and Deploy H and Deploy I both stopped Unknown on a correct run (t/946).
     # Only that exact shape: anything else still returns nothing (fail closed).
+    # Why this is not in the shared parser (DevOps Lead, p/98#53): Get-BuiltShaFromRunName.ps1 reads the commit a CONTAINER
+    # IMAGE run built, and deploy-staging.yml gates on it. If it also accepted ', sha-<hex>)', a Deploy to Azure run name
+    # could satisfy a gate that means 'Container Image built this', which weakens its fail-closed rule for no staging gain.
+    # Its tests (tests/Get-BuiltShaFromRunName.Tests.ps1) stay as they are.
     $m = [regex]::Match([string]$RunName, '^Deploy to Azure \((?:production|staging), sha-([0-9a-fA-F]{7,40})\)$')
     if ($m.Success) { return $m.Groups[1].Value.ToLowerInvariant() }
     return $null
