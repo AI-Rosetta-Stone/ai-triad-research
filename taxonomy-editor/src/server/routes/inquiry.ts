@@ -204,11 +204,18 @@ async function handleGetInquiryJob(req: IncomingMessage, res: ServerResponse): P
       return;
     }
 
-    // Not in this process's map. Fall back to durable result or return 404.
-    const response = await getInquiryJobFallbackResponse(jobId);
-    if (response) {
-      json(res, response);
+    // Not in this process's map. If it's genuinely absent here (not just owned by another user),
+    // serve the durable result. owned-by-other-user case is handled by getInquiryJob returning null
+    // while hasInquiryJob returns true, so we skip the fallback entirely.
+    if (!hasInquiryJob(jobId)) {
+      const response = await getInquiryJobFallbackResponse(jobId);
+      if (response) {
+        json(res, response);
+      } else {
+        error(res, 'Inquiry not found', 404);
+      }
     } else {
+      // Job exists but owned by another user — return 404 without logging inquiry.not_found
       error(res, 'Inquiry not found', 404);
     }
   } catch (err) {
@@ -220,7 +227,8 @@ async function handleGetInquiryJob(req: IncomingMessage, res: ServerResponse): P
   }
 }
 
-/** Get response for missing in-memory job: tier 2 (durable result) or tier 3 (durable job record). */
+/** Get response for missing in-memory job: tier 2 (durable result) or tier 3 (durable job record).
+ *  Returns null if the job is genuinely absent (no persisted result, no durable job record). */
 async function getInquiryJobFallbackResponse(jobId: string): Promise<Record<string, unknown> | null> {
   // Tier 2: completed result (cross-restart durability).
   const result: InquiryResult | null = await loadInquiryResult(jobId);
