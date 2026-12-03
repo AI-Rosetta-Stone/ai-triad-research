@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { assertUniqueIds, fileFromTitle, importsFile, main, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
+import { assertUniqueIds, fileFromTitle, importsFile, main, namesPsFunction, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
 import { measureFile, measurePs, measureTs, parseComplexityMessage } from './measure.mjs';
 
 const REAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -98,6 +98,40 @@ test('measureFile: an unparsable file and a missing file each fail with an actio
   } finally { done(); }
 });
 
+test('t/1078 items 1, 2: methods, accessors and static blocks get their real end line; a const-bound arrow is named after its binding', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    const body = (pad) => `${pad}if (x) { return 1; }\n${pad}if (x > 1) { return 2; }\n${pad}return 3;\n`;
+    put('taxonomy-editor/src/m.ts', [
+      'const cx = (x: number) => {', body('  ').trimEnd(), '};',                                // lines 1-5: arrow bound to a const
+      'export class K {',                                                                       // 6
+      '  public static async run(', '    x: number,', '  ): Promise<number> {', body('    ').trimEnd(), '  }',   // 7-13: modifiers + multi-line head
+      '  get g(): number {', body('    ').trimEnd(), '  }',                                    // 14-18: accessor
+      '  static {', '    if (cx(1)) { cx(2); }', '    if (cx(3)) { cx(4); }', '  }',          // 19-22: static block
+      '}',
+    ].join('\n').replace(/\n+/g, '\n') + '\n');
+    const m = await measureTs(r, 'taxonomy-editor/src/m.ts', TOOLS);
+    const by = Object.fromEntries(m.map((f) => [f.function, f]));
+    assert.equal(by.cx.startLine, 1, 'item 2: named cx, not <anonymous@1>');
+    assert.equal(by.cx.endLine, 5);
+    assert.equal(by.run.startLine, 7);
+    assert.equal(by.run.endLine, 13, 'item 1: a method spans modifiers, head and body');
+    assert.equal(by.g.endLine, 18, 'item 1: an accessor too');
+    const sb = m.find((f) => f.startLine === 19);
+    assert.equal(sb.endLine, 22, 'item 1: a static block too');
+    assert.match(sb.function, /^<anonymous@19>$/, 'a static block keeps its line-based name');
+  } finally { done(); }
+});
+
+test('t/1078 item 5: a file ESLint ignores (under node_modules) is an actionable error, not a TypeError', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/node_modules/pkg/ignored.ts', tsFn('f', 3));
+    await assert.rejects(measureTs(r, 'taxonomy-editor/node_modules/pkg/ignored.ts', TOOLS),
+      (e) => !(e instanceof TypeError) && /Goal: Measure[\s\S]*Problem: ESLint returned no result[\s\S]*ignore pattern[\s\S]*Next Steps/.test(e.message));
+  } finally { done(); }
+});
+
 test('measurePs: the repo measure (Measure-CodeComplexity) gives the complexity and the end line', needPwsh, () => {
   const { r, put, done } = scratchRepo();
   try {
@@ -161,6 +195,23 @@ test('testPlan (PowerShell): Pester files that name the function cover it; with 
     const has = testPlan(r, 'scripts/x/Get-Big.ps1', 'Get-Big');
     assert.equal(has.characterizationTest, null);
     assert.match(has.testCommand, /Invoke-Pester -Path tests\/Get-Big\.Tests\.ps1/);
+  } finally { done(); }
+});
+
+test('t/1078 item 7: a Pester file that only CONTAINS the name inside a longer one does not cover the function; an exact call or Describe does', () => {
+  assert.equal(namesPsFunction("Describe 'Get-FooBar' { Get-FooBar }", 'Get-Foo'), false, 'Get-Foo is a prefix of Get-FooBar');
+  assert.equal(namesPsFunction('My-Get-Foo', 'Get-Foo'), false, 'and a suffix of My-Get-Foo');
+  assert.equal(namesPsFunction("Describe 'Get-Foo' { It 'x' { Get-Foo -A 1 } }", 'Get-Foo'), true);
+  assert.equal(namesPsFunction('& Get-Foo', 'get-foo'), true, 'PowerShell names are case-insensitive');
+  const { r, put, done } = scratchRepo();
+  try {
+    put('scripts/x/Get-Foo.ps1', 'function Get-Foo { }\n');
+    put('tests/Other.Tests.ps1', "Describe 'Get-FooBar' { }\n");
+    assert.ok(testPlan(r, 'scripts/x/Get-Foo.ps1', 'Get-Foo').characterizationTest, 'only Get-FooBar is tested: Get-Foo still needs its characterization test');
+    put('tests/Get-Foo.Tests.ps1', "Describe 'Get-Foo' { }\n");
+    const plan = testPlan(r, 'scripts/x/Get-Foo.ps1', 'Get-Foo');
+    assert.equal(plan.characterizationTest, null);
+    assert.ok(!/Other\.Tests/.test(plan.testCommand), 'the Get-FooBar file is not run for Get-Foo');
   } finally { done(); }
 });
 

@@ -35,6 +35,13 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
             $script:Temps.Add($d)
             $d
         }
+        function ConvertTo-FlatText([string]$Text) {
+            # PowerShell's error renderer decorates and line-wraps a message (ANSI colour, a ` | ` gutter, a width that differs between a
+            # Windows terminal and a Linux runner), so an assertion on a phrase breaks when the wrap falls inside it. Match on flat text.
+            $t = $Text -replace "`e\[[0-9;]*m", ''
+            $t = $t -replace '(?m)^[ \t]*\|[ \t]?', ''
+            ($t -replace '\s+', ' ').Trim()
+        }
         function Invoke-TestGit([string]$Dir, [string[]]$GitArgs) {
             $env:GIT_CONFIG_GLOBAL = $null
             $out = & git -C $Dir -c user.email=t@example.invalid -c user.name=t -c core.autocrlf=false @GitArgs 2>&1
@@ -47,9 +54,18 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
 import fs from 'node:fs';
 import path from 'node:path';
 const [packetPath, , repo] = process.argv.slice(2);
+if (process.argv.includes('--baseline')) {   // t/1081: the pre-session baseline of the untouched worktree
+  if (process.env.STUB_BASELOG) fs.appendFileSync(process.env.STUB_BASELOG, 'baseline\n');
+  const t = fs.readFileSync(path.join(repo, JSON.parse(fs.readFileSync(packetPath, 'utf8')).file), 'utf8');
+  if (t.includes('BASETESTS')) { console.log('FAIL baseline tests=3 failed lint=ok'); console.log('detail: 3 suites cannot load'); process.exit(1); }
+  if (t.includes('BASELINT')) { console.log('FAIL baseline tests=ok lint=failed'); process.exit(1); }
+  console.log('PASS baseline tests=ok lint=ok'); process.exit(0);
+}
 if (process.env.STUB_ARGLOG) fs.appendFileSync(process.env.STUB_ARGLOG, packetPath + '\n');   // which packet file verify was handed
 const p = JSON.parse(fs.readFileSync(packetPath, 'utf8'));
+if (!fs.existsSync(path.join(repo, p.file))) { console.log('FAIL file not found: ' + p.file); process.exit(1); }   // as verify.mjs: a deleted packet file is a FAIL verdict
 const text = fs.readFileSync(path.join(repo, p.file), 'utf8');
+if (text.includes('CRASH')) { console.error('ERROR: verify could not run'); process.exit(2); }   // verify.mjs's own crash shape (t/1078 item 4)
 if (text.includes('GOOD')) { console.log('PASS cc=7/10 tests=ok lint=ok'); process.exit(0); }
 console.log('FAIL cc=13/10 tests=2 failed lint=ok');
 console.log('detail line');
@@ -58,13 +74,14 @@ process.exit(1);
 
         # A scratch repo: branch main with one commit holding taxonomy-editor/src/a.ts, plus a packet for it.
         function New-Scratch {
+            param([string]$Original = '// ORIGINAL')
             $r = New-Temp 't1070-repo'
             & git -C $r init -q -b main
             # A repo-local identity (shared by its worktrees), so drive.ps1's own commit works on a runner with no global git identity.
             & git -C $r config user.email 't@example.invalid'
             & git -C $r config user.name 't'
             New-Item -ItemType Directory -Path (Join-Path $r 'taxonomy-editor/src') -Force | Out-Null
-            Set-Content -LiteralPath (Join-Path $r 'taxonomy-editor/src/a.ts') -Value '// ORIGINAL'
+            Set-Content -LiteralPath (Join-Path $r 'taxonomy-editor/src/a.ts') -Value $Original
             Set-Content -LiteralPath (Join-Path $r 'other.txt') -Value 'untouched'
             Set-Content -LiteralPath (Join-Path $r '.gitignore') -Value 'node_modules/'   # as the real repo: an installed node_modules is not "dirty"
             $null = Invoke-TestGit $r @('add', '-A')
@@ -78,18 +95,23 @@ process.exit(1);
         }
 
         # Runs drive.ps1 as a child process. Returns Code, Out (stdout + stderr) and the parsed results lines.
-        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall) {
+        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall, [switch]$RealVerify, [switch]$NoSh) {
             $argsList = @('-NoProfile', '-NonInteractive', '-File', $script:Drive, $(if ($PacketPath) { $PacketPath } else { $S.Packet }),
-                '-RepoRoot', $S.Repo, '-VerifyScript', $script:StubVerify, '-ToolsRoot', $S.Repo, '-BaseRef', 'main')
+                '-RepoRoot', $S.Repo, '-VerifyScript', $(if ($RealVerify) { Join-Path $script:Src 'operations/devops/refactorer/verify.mjs' } else { $script:StubVerify }), '-ToolsRoot', $(if ($RealVerify) { $script:Src } else { $S.Repo }), '-BaseRef', 'main')
             if (-not $WithInstall) { $argsList += '-SkipInstall' }   # the install step has its own tests; the real pnpm never runs here
             if ($Model) { $argsList += @('-ModelCommand', $Model) }
             foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
             $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
+            $savedPath = $env:PATH
+            if ($NoSh -and $IsWindows) {   # t/1081 change 5: the pilot's pwsh child had no sh on PATH. Windows only: on POSIX /bin and /usr/bin hold sh AND node/git, and Node's shell is /bin/sh by absolute path anyway.
+                $sep = [IO.Path]::PathSeparator
+                $env:PATH = (($env:PATH -split [regex]::Escape($sep)) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh')) -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh.exe')) }) -join $sep
+            }
             $env:STUB_ARGLOG = Join-Path $S.Repo 'verify.args'
-            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null }
+            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null; $env:PATH = $savedPath }
             $rp = Join-Path $S.Repo '.refactor-queue/results.jsonl'
             $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
-            [pscustomobject]@{ Code = $code; Out = (@($out) -join "`n"); Results = $results }
+            [pscustomobject]@{ Code = $code; Out = (ConvertTo-FlatText (@($out) -join "`n")); Results = $results }
         }
     }
 
@@ -257,6 +279,16 @@ process.exit(1);
         (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
     }
 
+    It 't/1078 item 4: a verify that crashes (exit 2, no verdict line) is an ERROR and the changes are KEPT, not discarded as a FAIL' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// CRASH'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match 'verify could not run'
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// CRASH' -Because 'an unjudged refactor is not thrown away'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
     It 'FAIL: the packet paths are restored, nothing is committed, the branch does not move, one FAIL line' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
@@ -306,6 +338,28 @@ process.exit(1);
         (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
         $modelPid = [int](Get-Content $pidFile)
         Get-Process -Id $modelPid -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'the killed session must not keep running'
+    }
+
+    It 't/1078 item 6: a timed-out session''s DESCENDANTS are killed too (a real process group on POSIX, taskkill /T on Windows)' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $gcFile = (Join-Path $s.Repo 'grandchild.pid') -replace '\\', '/'
+        $model = "`$gc = Start-Process (Get-Process -Id `$PID).Path -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 120' -PassThru; Set-Content '$gcFile' `$gc.Id; Start-Sleep -Seconds 120"
+        $r = Invoke-Drive $s $model @{ CapMinutes = 0.1 }
+        $r.Results[0].result | Should -Be 'TIMEOUT' -Because $r.Out
+        $gcPid = [int](Get-Content $gcFile)
+        Start-Sleep -Milliseconds 500
+        Get-Process -Id $gcPid -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'the grandchild must die with the session'
+    }
+
+    It 't/1078 item 6 (POSIX): a descendant the session ORPHANED (reparented away from the tree) dies with the session, because it is in the session''s process group' -Skip:($IsWindows -or -not $hasNode) {
+        $s = New-Scratch
+        $orphanFile = Join-Path $s.Repo 'orphan.pid'
+        $model = "sh -c '(sleep 120 & echo `$! > $orphanFile)'; Start-Sleep -Seconds 120"
+        $r = Invoke-Drive $s $model @{ CapMinutes = 0.1 }
+        $r.Results[0].result | Should -Be 'TIMEOUT' -Because $r.Out
+        $orphan = [int](Get-Content $orphanFile)
+        Start-Sleep -Milliseconds 500
+        Get-Process -Id $orphan -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'pgrep -P cannot see an orphan; only the process group reaches it'
     }
 
     It 'refuses with an actionable error and no results line when there is no model command' -Skip:(-not $hasNode) {
@@ -388,7 +442,7 @@ process.exit(1);
     It 'install: a TS packet in a worktree with no taxonomy-editor/node_modules installs once before the model runs; not again when it is there, not for other file types, not with -SkipInstall' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $count = ($s.Repo -replace '\\', '/') + '/install.count'
-        $install = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force taxonomy-editor/node_modules | Out-Null"
+        $install = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force node_modules, taxonomy-editor/node_modules, lib/node_modules | Out-Null"
         # The model records whether the install had already happened when it started.
         $model = "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content ('$count' + '.seen') (Test-Path taxonomy-editor/node_modules)"
         $r = Invoke-Drive $s $model @{ InstallCommand = $install } -WithInstall
@@ -421,6 +475,112 @@ process.exit(1);
         $four = Invoke-Drive $s3 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count3' 'x'" }
         $four.Results[0].result | Should -Be 'PASS' -Because $four.Out
         Test-Path $count3 | Should -BeFalse
+    }
+
+    It 't/1081 change 5: the REAL verify.mjs, run by the driver in a child with NO sh on PATH, reaches a PASS verdict (baseline and post-session) and the packet is committed' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        # A PowerShell packet, so the real measure and the real lint (Test-PowerShellSyntax.ps1, committed into the scratch repo) run.
+        New-Item -ItemType Directory -Path (Join-Path $s.Repo 'scripts/x'), (Join-Path $s.Repo 'operations/devops') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $s.Repo 'scripts/x/Get-Small.ps1') -Value ('function Get-Small {', '    param([int]$X)', '    return $X', '}')
+        Copy-Item -LiteralPath (Join-Path $script:Src 'operations/devops/Test-PowerShellSyntax.ps1') -Destination (Join-Path $s.Repo 'operations/devops/Test-PowerShellSyntax.ps1')
+        Set-Content -LiteralPath (Join-Path $s.Repo 't.mjs') -Value "console.log('Tests Passed: 1, Failed: 0, Skipped: 0');"
+        $null = Invoke-TestGit $s.Repo @('add', '-A')
+        $null = Invoke-TestGit $s.Repo @('commit', '-q', '-m', 'ps fixture')
+        $pk = Get-Content $s.Packet -Raw | ConvertFrom-Json
+        $pk.file = 'scripts/x/Get-Small.ps1'; $pk.function = 'Get-Small'; $pk.startLine = 1; $pk.endLine = 4; $pk.cc = 2; $pk.targetCc = 10; $pk.testCommand = 'node t.mjs'
+        $pk | Add-Member -NotePropertyName fileBaseline -NotePropertyValue @([pscustomobject]@{ function = 'Get-Small'; startLine = 1; cc = 1 }) -Force
+        $pk | ConvertTo-Json -Depth 5 | Set-Content $s.Packet
+        $r = Invoke-Drive $s "Add-Content scripts/x/Get-Small.ps1 '# touched'" -RealVerify -NoSh
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        $r.Results[0].verify | Should -Match '^PASS cc=\d+/10 tests=ok lint=ok'
+        $r.Out | Should -Not -Match 'ENOENT'
+    }
+
+    It 't/1081 change 6: the commit is made on a per-packet branch so a hook that refuses a DETACHED HEAD lets it through; the temp branch is gone afterwards and the worktree is detached at the new commit' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $hook = Join-Path $s.Repo '.git/hooks/pre-commit'
+        # The repo's t/2009-style guard: a commit with no branch (detached HEAD) is refused.
+        Set-Content -LiteralPath $hook -Value "#!/bin/sh`nif ! git symbolic-ref -q HEAD >/dev/null; then echo 'commit on a DETACHED HEAD inside a worktree is refused'; exit 1; fi`nexit 0`n" -NoNewline
+        if (-not $IsWindows) { & chmod +x $hook }
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '1' -Because 'exactly one commit reachable from the target branch'
+        (Invoke-TestGit $s.Repo @('branch', '--list', 'refactor/*')).Out | Should -BeNullOrEmpty -Because 'the temp branch is deleted'
+        (Invoke-TestGit $s.Wt @('symbolic-ref', '-q', 'HEAD')).Code | Should -Not -Be 0 -Because 'the worktree is detached again'
+        (Invoke-TestGit $s.Wt @('rev-parse', 'HEAD')).Out | Should -Be (Invoke-TestGit $s.Repo @('rev-parse', 'feat/t1031')).Out -Because 'detached at the new commit'
+    }
+
+    It 't/1081 change 6: a leftover refactor/<id> branch is refused (never overwritten), before the model runs' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $null = Invoke-TestGit $s.Repo @('branch', 'refactor/9b18718e5d4b', 'main')
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match 'refactor/9b18718e5d4b from an earlier run still exists'
+        Test-Path $ran | Should -BeFalse
+        (Invoke-TestGit $s.Repo @('rev-parse', 'refactor/9b18718e5d4b')).Out | Should -Be (Invoke-TestGit $s.Repo @('rev-parse', 'main')).Out -Because 'untouched'
+    }
+
+    It 't/1081 change 6: a hook that refuses the commit is an ERROR; the temp branch and worktree are kept and the target branch does not move' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $hook = Join-Path $s.Repo '.git/hooks/pre-commit'
+        Set-Content -LiteralPath $hook -Value "#!/bin/sh`necho 'hook says no'; exit 1`n" -NoNewline
+        if (-not $IsWindows) { & chmod +x $hook }
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match 'commit failed: .*temp branch refactor/9b18718e5d4b kept; feat/t1031 not moved'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        (Invoke-TestGit $s.Repo @('branch', '--list', 'refactor/*')).Out | Should -Match 'refactor/9b18718e5d4b'
+        (Invoke-TestGit $s.Wt @('symbolic-ref', '--short', 'HEAD')).Out | Should -Be 'refactor/9b18718e5d4b'
+    }
+
+    It 't/1081 baseline: tests that fail on the UNTOUCHED worktree are an ERROR, the model is never called, nothing is committed; lint likewise; a passing baseline lets the session run' -Skip:(-not $hasNode) {
+        $ran = { param($S) ($S.Repo -replace '\\', '/') + '/model.ran' }
+        # Baseline tests fail on unchanged code -> ERROR, no session.
+        $s = New-Scratch -Original '// BASETESTS'
+        $r = Invoke-Drive $s "Set-Content '$(& $ran $s)' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Be 'environment broken: FAIL baseline tests=3 failed lint=ok'
+        Test-Path (& $ran $s) | Should -BeFalse -Because 'the model session never started'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        Get-Content (Join-Path $s.Repo '.refactor-queue/logs/9b18718e5d4b.baseline.log') -Raw | Should -Match '3 suites cannot load' -Because 'the detail is saved'
+        # Lint-only failure -> ERROR too.
+        $s2 = New-Scratch -Original '// BASELINT'
+        $r2 = Invoke-Drive $s2 "Set-Content '$(& $ran $s2)' 'yes'"
+        $r2.Results[0].result | Should -Be 'ERROR'
+        $r2.Results[0].verify | Should -Be 'environment broken: FAIL baseline tests=ok lint=failed'
+        Test-Path (& $ran $s2) | Should -BeFalse
+        # A healthy baseline: the session runs and the packet goes through.
+        $s3 = New-Scratch
+        $r3 = Invoke-Drive $s3 "Set-Content '$(& $ran $s3)' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r3.Results[0].result | Should -Be 'PASS' -Because $r3.Out
+        Test-Path (& $ran $s3) | Should -BeTrue
+    }
+
+    It 't/1081 install: the default installs the WHOLE workspace at the worktree root (no --filter); a partial node_modules still triggers it' -Skip:(-not $hasNode) {
+        # The default, read from the script's own param block.
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Drive, [ref]$null, [ref]$null)
+        $param = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'InstallCommand' }
+        $param.DefaultValue.Value | Should -Be 'pnpm install --frozen-lockfile'
+        $param.DefaultValue.Value | Should -Not -Match '--filter' -Because 'a taxonomy-editor-only install skips lib''s dependencies'
+        # Run at the worktree root; the stub records where it ran.
+        $s = New-Scratch
+        $where = ($s.Repo -replace '\\', '/') + '/install.cwd'
+        $cmd = "(Get-Location).Path | Set-Content '$where'; New-Item -ItemType Directory -Force node_modules, taxonomy-editor/node_modules, lib/node_modules | Out-Null"
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = $cmd } -WithInstall
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        [IO.Path]::GetFullPath((Get-Content $where).Trim()) | Should -Be ([IO.Path]::GetFullPath($s.Wt)) -Because 'the install runs at the worktree root'
+        # A worktree with ONLY taxonomy-editor/node_modules (the old check's "installed") is partial: the install runs.
+        $s2 = New-Scratch
+        $count = ($s2.Repo -replace '\\', '/') + '/install.count'
+        $null = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// BROKEN'"   # makes the worktree
+        New-Item -ItemType Directory -Force (Join-Path $s2.Wt 'taxonomy-editor/node_modules') | Out-Null
+        $r2 = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force node_modules, lib/node_modules | Out-Null" } -WithInstall
+        $r2.Results[-1].result | Should -Be 'PASS' -Because $r2.Out
+        (Get-Content $count).Count | Should -Be 1 -Because 'a partial install is installed again'
     }
 
     It 'install: a failing or hanging install is retried once, then the result is ERROR (not FAIL), the model never runs, nothing moves' -Skip:(-not $hasNode) {

@@ -2521,7 +2521,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
     env:
-      GEMINI_API_KEY: ${{ secrets.FREE_TIER_GEMINI_KEY }}
+      GEMINI_API_KEY: ${{ secrets.CI_GEMINI_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         continue-on-error: true

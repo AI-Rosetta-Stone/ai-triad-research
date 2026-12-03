@@ -13,7 +13,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, verifyPacket } from './verify.mjs';
+import { execFileSync } from 'node:child_process';
+import { diffStringLiterals } from './measure.mjs';
+import { findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
@@ -52,7 +54,8 @@ const packet = (over = {}) => ({
 });
 const LINT_OK = 'node -e "process.exit(0)"';
 const LINT_BAD = 'node -e "console.log(\'  1:1  error  no-undef  x is not defined\'); process.exit(1)"';
-const V = (r, p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, measureOpts: { toolsRoot: TOOLS_ROOT }, ...o });
+// checkStrings: false here: these scratch folders are not git repos (the string-literal check has its own tests, in a git fixture).
+const V = (r, p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, measureOpts: { toolsRoot: TOOLS_ROOT }, checkStrings: false, ...o });
 
 test('parseTestCounts: Vitest and Pester summaries; nothing recognisable is null', () => {
   assert.deepEqual(parseTestCounts('      Tests  7 passed (7)'), { passed: 7, failed: 0 });
@@ -141,12 +144,81 @@ test('no covering test: exit 0 with zero tests run is tests=none and FAIL; so is
     const missing = await V(r, packet({ characterizationTest: ct }));
     assert.equal(missing.line, 'FAIL cc=7/10 tests=none lint=ok');
     assert.ok(missing.detail.some((l) => /characterization test .* was not written/.test(l)));
+    // t/1078 item 3: a file that exists but imports nothing of the packet's file characterizes nothing.
     put(ct.path, 'it("x", () => {});\n');
+    const importsNothing = await V(r, packet({ characterizationTest: ct }));
+    assert.equal(importsNothing.line, 'FAIL cc=7/10 tests=none lint=ok');
+    assert.ok(importsNothing.detail.some((l) => /does not import taxonomy-editor\/src\/a\.ts/.test(l)));
+    put(ct.path, 'import { big } from "./a";\nit("x", () => { big(1); });\n');
     const written = await V(r, packet({ characterizationTest: ct }));
     assert.equal(written.pass, true, 'the test file exists and ran: ok');
     const writtenButZero = await V(r, packet({ characterizationTest: ct, testCommand: 'node stub.mjs zero' }));
     assert.equal(writtenButZero.pass, false, 'a characterization file that ran nothing is still none');
   } finally { done(); }
+});
+
+test('t/1081 --baseline: judges ONLY tests and lint on untouched code (cc and fileBaseline are not looked at); a not-yet-written characterization test is exempt from the tests part', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', 'export const x = 1;\n'); // no function at all: a cc check would say "function not found"
+    const B = (p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, baseline: true, ...o });
+    const ok = await B(packet({ fileBaseline: undefined }));
+    assert.equal(ok.line, 'PASS baseline tests=ok lint=ok', 'no measure, no cc, no fileBaseline needed');
+    assert.equal(ok.pass, true);
+    const failing = await B(packet({ testCommand: 'node stub.mjs fail' }));
+    assert.equal(failing.pass, false);
+    assert.match(failing.line, /^FAIL baseline tests=2 failed lint=ok$/);
+    const lintBad = await B(packet(), { lint: LINT_BAD });
+    assert.match(lintBad.line, /^FAIL baseline tests=ok lint=failed$/);
+    const ct = { path: 'taxonomy-editor/src/a.characterization.test.ts', note: 'write first' };
+    const exempt = await B(packet({ characterizationTest: ct, testCommand: 'node stub.mjs fail' }));
+    assert.equal(exempt.line, 'PASS baseline tests=skipped lint=ok', 'the missing characterization test is the model\'s first job');
+    const exemptLint = await B(packet({ characterizationTest: ct }), { lint: LINT_BAD });
+    assert.match(exemptLint.line, /^FAIL baseline tests=skipped lint=failed$/, 'but the lint baseline still applies');
+    // The CLI flag reaches it, and the normal mode is unchanged.
+    assert.equal(parseArgs(['p.json', '--baseline']).baseline, true);
+    assert.equal(parseArgs(['p.json']).baseline, false);
+    if (!HAS_ESLINT) return;
+    const normal = await V(r, packet({ fileBaseline: [] }));
+    assert.match(normal.line, /^FAIL function not found/, 'without --baseline the cc path still runs');
+  } finally { done(); }
+});
+
+test('t/1081 change 7: strings=ok|changed compares the multiset of string literals against HEAD (git fixture)', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    const git = (...a) => execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) });
+    const ifs = Array.from({ length: 6 }, (_, i) => '  if (x === ' + i + ') { r += ' + i + '; }').join('\n');
+    const src = (body) => 'export function big(x: number): number {\n  let r = 0;\n' + ifs + '\n' + body + '  return r;\n}\n';
+    const head = src("  log('processing started');\n  const t = `row ${'x'} done`;\n  void t;\n");
+    git('init', '-q'); put('taxonomy-editor/src/a.ts', head); git('add', '-A'); git('commit', '-q', '-m', 'base');
+    const check = async (text) => { put('taxonomy-editor/src/a.ts', text); return V(r, packet({ testCommand: 'node stub.mjs pass' }), { checkStrings: true }); };
+    const same = await check(head);
+    assert.equal(same.line, 'PASS cc=7/10 tests=ok lint=ok strings=ok', 'unchanged literals pass');
+    const edited = await check(head.replace('processing started', 'processing begun'));
+    assert.equal(edited.pass, false);
+    assert.match(edited.line, /strings=changed/);
+    assert.ok(edited.detail.some((l) => /"processing (begun|started)"/.test(l)), 'the detail names the literal');
+    const LOGLINE = "  log('processing started');\n";
+    const added = await check(head.replace('  return r;', "  log('a brand new message');\n  return r;"));
+    assert.match(added.line, /strings=changed/, 'an added log message fails');
+    const dropped = await check(head.replace(LOGLINE, ''));
+    assert.match(dropped.line, /strings=changed/, 'a removed literal fails');
+    const moved = await check(head.replace(LOGLINE, '  log(MSG);\n').replace('export function big', "const MSG = 'processing started';\nexport function big"));
+    const tpl = await check(head.replace('row ${', 'rows ${'));
+    assert.match(tpl.line, /strings=changed/, "a template literal's static text counts");
+    const split = await check(head.replace("'processing started'", "'processing ' + 'started'"));
+    assert.match(split.line, /strings=changed/, 'splitting a literal is a (documented) false FAIL');
+    // The baseline does not check it, and a PowerShell packet has no field.
+    const base = await V(r, packet({ fileBaseline: undefined }), { baseline: true, checkStrings: true });
+    assert.doesNotMatch(base.line, /strings=/);
+  } finally { done(); }
+});
+
+test('diffStringLiterals (pure): counts differ -> listed, equal -> empty', () => {
+  const m = (o) => new Map(Object.entries(o));
+  assert.deepEqual(diffStringLiterals(m({ a: 1, b: 2 }), m({ a: 1, b: 2 })), []);
+  assert.deepEqual(diffStringLiterals(m({ a: 1 }), m({ a: 2, c: 1 })), [{ text: 'a', before: 1, after: 2 }, { text: 'c', before: 0, after: 1 }]);
 });
 
 test('the detail is cut at 20 lines, with a note that says how many were cut', needEslint, async () => {
@@ -172,6 +244,75 @@ test('a hanging test command is killed and reported as tests=timeout', needEslin
   } finally { done(); }
 });
 
+test('t/1078 item 6 (POSIX): a timed-out command takes its whole process group, including an orphaned descendant', { skip: process.platform === 'win32' && 'POSIX process groups only (Windows uses taskkill /T)' }, async () => {
+  const { r, done } = scratch();
+  try {
+    const pidFile = path.join(r, 'orphan.pid');
+    const t0 = Date.now();
+    const res = await runShell(`(sleep 120 & echo $! > '${pidFile}'); sleep 120`, { cwd: r, timeoutMs: 1500 });
+    assert.equal(res.timedOut, true);
+    assert.ok(Date.now() - t0 < 15000, 'returned promptly: without the group kill the orphan holds the output pipe open for its full 120 s');
+    const orphan = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    let alive = true;
+    try { process.kill(orphan, 0); } catch { alive = false; }
+    assert.equal(alive, false, 'the orphaned sleep was killed with the group');
+  } finally { done(); }
+});
+
+/** Runs fn with PATH reduced to node's own folder (no sh, no Git usr/bin) and REFACTOR_SH unset, then restores both. */
+async function withoutShOnPath(fn) {
+  const saved = { PATH: process.env.PATH, Path: process.env.Path, SH: process.env.REFACTOR_SH };
+  const only = path.dirname(process.execPath);
+  process.env.PATH = only;
+  if (process.platform === 'win32') process.env.Path = only;
+  delete process.env.REFACTOR_SH;
+  try { return await fn(); } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.Path !== undefined) process.env.Path = saved.Path;
+    if (saved.SH !== undefined) process.env.REFACTOR_SH = saved.SH;
+  }
+}
+
+test('t/1081 change 5: verify does not need sh on PATH: the test command and the lint command still run and the verdict is PASS (the baseline uses the same runner)', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', 'export const x = 1;\n');
+    const res = await withoutShOnPath(() => verifyPacket(packet({ fileBaseline: undefined }), { repoRoot: r, lint: LINT_OK, baseline: true }));
+    assert.equal(res.line, 'PASS baseline tests=ok lint=ok', `spawn must not need sh: ${res.detail.join(' | ')}`);
+    // And a failing command is still a FAIL, not a spawn error.
+    const bad = await withoutShOnPath(() => verifyPacket(packet({ fileBaseline: undefined, testCommand: 'node stub.mjs fail' }), { repoRoot: r, lint: LINT_BAD, baseline: true }));
+    assert.match(bad.line, /^FAIL baseline tests=2 failed lint=failed$/);
+  } finally { done(); }
+});
+
+test('t/1081 change 5: a command with `&&`, a quoted path and an inner directory runs the same through the default shell', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('sub/in.mjs', 'console.log("ran in " + process.cwd().split(/[\\\\/]/).pop());\n');
+    const out = await withoutShOnPath(() => runShell('cd sub && node "in.mjs"', { cwd: r, timeoutMs: 20000 }));
+    assert.equal(out.status, 0, out.out);
+    assert.match(out.out, /ran in sub/);
+  } finally { done(); }
+});
+
+test('t/1081 change 5: a timeout still kills the command and its child (taskkill /T on Windows, the process group on POSIX)', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('pidhang.mjs', `import fs from 'node:fs'; fs.writeFileSync(process.argv[2], String(process.pid)); setTimeout(() => {}, 120000);\n`);
+    const pidFile = path.join(r, 'child.pid');
+    const t0 = Date.now();
+    const res = await withoutShOnPath(() => runShell(`node pidhang.mjs "${pidFile}"`, { cwd: r, timeoutMs: 2500 }));
+    assert.equal(res.timedOut, true);
+    assert.ok(Date.now() - t0 < 20000, 'returned promptly');
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    let alive = true;
+    try { process.kill(pid, 0); } catch { alive = false; }
+    assert.equal(alive, false, 'the command\'s node process was killed with its shell');
+  } finally { done(); }
+});
+
 test('every failure path is an actionable error: unreadable packet, missing field, missing file, unknown extension, bad arguments', async () => {
   const { r, put, done } = scratch();
   try {
@@ -180,7 +321,9 @@ test('every failure path is an actionable error: unreadable packet, missing fiel
     assert.throws(() => readPacket(path.join(r, 'bad.json')), /not readable JSON/);
     put('thin.json', JSON.stringify({ id: 'x', file: 'a.ts' }));
     assert.throws(() => readPacket(path.join(r, 'thin.json')), /lacks function, startLine, cc, targetCc, testCommand, fileBaseline/);
-    await assert.rejects(verifyPacket(packet({ file: 'taxonomy-editor/src/none.ts' }), { repoRoot: r, lint: LINT_OK }), /the file does not exist in this worktree/);
+    const gone = await verifyPacket(packet({ file: 'taxonomy-editor/src/none.ts' }), { repoRoot: r, lint: LINT_OK });
+    assert.equal(gone.pass, false);
+    assert.equal(gone.line, 'FAIL file not found: taxonomy-editor/src/none.ts', 'a deleted packet file is a FAIL verdict (t/1078 item 4), not a crash');
     put('notes.md', 'x');
     await assert.rejects(verifyPacket(packet({ file: 'notes.md' }), { repoRoot: r, lint: LINT_OK }), /the file type is not supported/);
     assert.throws(() => parseArgs([]), /no packet path/);
@@ -195,11 +338,12 @@ test('main: prints the summary line then the detail, and exits 0 only on PASS', 
   try {
     put('taxonomy-editor/src/a.ts', tsFn('big', 13));
     put('packet.json', JSON.stringify(packet()));
+    for (const args of [['init', '-q'], ['add', 'taxonomy-editor/src/a.ts'], ['commit', '-q', '-m', 'base']]) execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...args], { env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) }); // the strings check reads HEAD
     const lines = [];
     // The real lint command (pnpm eslint in taxonomy-editor) is not available in a scratch repo; a lint that cannot start is reported, not passed.
     const code = await main([path.join(r, 'packet.json'), '--repo', r], { log: (l) => lines.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT } });
     assert.equal(code, 1);
-    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error)$/);
+    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error) strings=ok$/);
   } finally { done(); }
 });
 

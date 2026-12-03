@@ -1522,6 +1522,7 @@ jobs:
         env:
           RESTORED: ${{ steps.current_revision.outputs.revision }}
           APP_URL: ${{ steps.deploy.outputs.appUrl }}
+          CONTAINER_APP_ENV: cae-aitriad   # t/964: the managed environment whose defaultDomain validates the fallback host
         run: |
           . ./operations/devops/Get-RestoredRevisionVerdict.ps1
           $Active = $null; $Weight = $null; $HealthOk = $null
@@ -1540,8 +1541,30 @@ jobs:
           }
           try {
             Import-Module ./scripts/AITriad/AITriad.psm1 -Force
-            if ([string]::IsNullOrWhiteSpace($env:APP_URL)) { throw 'app URL unknown (the Bicep apply output is empty)' }
-            $HealthOk = [bool](Test-TaxEditorHealth -BaseUrl $env:APP_URL -TimeoutSec 15 -MaxAttempts 4 -RetryIntervalSec 15).Healthy
+            $AppUrl = $env:APP_URL
+            if ([string]::IsNullOrWhiteSpace($AppUrl)) {
+              # t/964: the Bicep apply output is empty when the apply itself failed (the rollback still ran, correctly), so the
+              # host comes from the app's own ingress FQDN. Read ONLY that property (DeployAzure, t/964#3: other template fields
+              # can read oddly mid-deploy). It is trusted only if it is exactly '<app>.<environment defaultDomain>' (the
+              # environment's default domain is read live from the managed environment, never hard-coded); anything else
+              # leaves the URL unknown, so the throw below fires, HealthOk stays null and the verdict is Bad (pages).
+              # /health stays the verdict: the FQDN only supplies the host. The apply-succeeded path never reaches this block.
+              $Fqdn = ([string](az containerapp show --name '${{ env.CONTAINER_APP_NAME }}' -g '${{ env.RESOURCE_GROUP }}' `
+                --query properties.configuration.ingress.fqdn -o tsv 2>$null)).Trim()
+              $FqdnRc = $LASTEXITCODE
+              $Domain = ([string](az containerapp env show --name $env:CONTAINER_APP_ENV -g '${{ env.RESOURCE_GROUP }}' `
+                --query properties.defaultDomain -o tsv 2>$null)).Trim()
+              $DomainRc = $LASTEXITCODE
+              if ($FqdnRc -eq 0 -and $DomainRc -eq 0 -and $Domain -match '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' -and
+                  $Fqdn -ceq ('${{ env.CONTAINER_APP_NAME }}.' + $Domain)) {
+                $AppUrl = "https://$Fqdn"
+                Write-Host "t/964: app URL taken from the ingress FQDN ($Fqdn): the Bicep apply output is empty"
+              } else {
+                Write-Host "::warning::t/964: ingress FQDN not usable (fqdn read rc=$FqdnRc value '$Fqdn'; default-domain read rc=$DomainRc value '$Domain'); fallback: URL unknown, so NOT healthy"
+              }
+            }
+            if ([string]::IsNullOrWhiteSpace($AppUrl)) { throw 'app URL unknown (the Bicep apply output is empty and the ingress FQDN could not be validated)' }
+            $HealthOk = [bool](Test-TaxEditorHealth -BaseUrl $AppUrl -TimeoutSec 15 -MaxAttempts 4 -RetryIntervalSec 15).Healthy
           } catch {
             Write-Host "::warning::t/353: /health check could not run: $($_.Exception.Message)"
           }

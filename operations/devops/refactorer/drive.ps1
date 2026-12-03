@@ -13,6 +13,8 @@
          moves -Branch to that commit with a compare-and-swap `update-ref`, so packets accumulate on the branch, one after another,
          and a branch that moved meanwhile is an ERROR, never overwritten. The worktree path is asserted to be
          <repo>/.worktrees/refactor-*; the shared checkout is never used. A reused worktree must be clean, or the run refuses.
+      1b. Baseline (t/1081). `node verify.mjs <packet> --repo <worktree> --baseline` judges the tests and lint of the UNTOUCHED worktree
+         before the model runs. A failure is an ERROR ('environment broken: ...'), no session, no commit; detail in logs/<id>.baseline.log.
       2. Model session. -ModelCommand (or $env:REFACTOR_MODEL_COMMAND; absent is an error) is a command line run by `pwsh -Command`
          in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the packet path) and $env:REFACTOR_WORKTREE.
          The real local-model launcher is wired by the TL / Refactorer; tests use a stub.
@@ -49,7 +51,8 @@
 .PARAMETER SkipInstall
     Do not install taxonomy-editor's dependencies in a fresh worktree (tests, or a tree that already has them).
 .PARAMETER InstallCommand
-    The install command line. Default: pnpm install --frozen-lockfile --filter taxonomy-editor.
+    The install command line, run at the worktree root. Default: pnpm install --frozen-lockfile (the WHOLE workspace: a --filter taxonomy-editor install
+    skips lib's dependencies, so server suites that import lib cannot load on unchanged code; t/1081).
 .PARAMETER InstallTimeoutMinutes
     The bound on each install attempt. Default 10. The install is OUTSIDE the model session's -CapMinutes.
 .PARAMETER BaseRef
@@ -70,7 +73,7 @@ param(
     [string]$BaseRef = 'origin/main',
     [string]$CoAuthor = '',
     [switch]$SkipInstall,
-    [string]$InstallCommand = 'pnpm install --frozen-lockfile --filter taxonomy-editor',
+    [string]$InstallCommand = 'pnpm install --frozen-lockfile',
     [double]$InstallTimeoutMinutes = 10
 )
 
@@ -141,15 +144,36 @@ function Stop-DriveTree {
     # Kills a process and everything it started.
     param([int]$ProcessId)
     if ($IsWindows) { $null = & taskkill.exe /PID $ProcessId /T /F 2>&1; return }
+    # t/1078 item 6: a process started through setsid (Invoke-DriveProcess) leads its own process group, so one signal to the negative
+    # pid reaches every descendant, including ones that detached from their parent. The walk below is the fallback (and a second pass).
+    $null = & kill -KILL -- "-$ProcessId" 2>&1
     $kids = @(& pgrep -P $ProcessId 2>$null)
     foreach ($k in $kids) { Stop-DriveTree -ProcessId ([int]$k) }
     $null = & kill -KILL $ProcessId 2>&1
 }
 
+function Test-WorkspaceInstalled {
+    # t/1081: the workspace is installed only when the root AND the two packages verify's tests load from have a node_modules; a partial
+    # install (taxonomy-editor only, say) is NOT installed, so the install runs.
+    param([string]$Root)
+    foreach ($rel in @('node_modules', 'taxonomy-editor/node_modules', 'lib/node_modules')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Root $rel))) { return $false }
+    }
+    $true
+}
+
 function Invoke-DriveProcess {
     # Runs a command line with `pwsh -Command` in $Dir, output to $LogPath, bounded; past the bound its whole tree is killed.
     param([string]$CommandLine, [string]$Dir, [string]$LogPath, [double]$TimeoutMinutes)
-    $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $CommandLine) -WorkingDirectory $Dir `
+    $file = (Get-Process -Id $PID).Path
+    $psArgs = @('-NoProfile', '-NonInteractive', '-Command', $CommandLine)
+    if (-not $IsWindows) {
+        # t/1078 item 6: setsid makes the child a process-group leader (its pgid is its pid), so Stop-DriveTree can signal the whole group.
+        $setsid = Get-Command setsid -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($setsid) { $psArgs = @($file) + $psArgs; $file = [string]$setsid.Source }
+        else { Write-Warning 'drive.ps1: setsid is not available; a timed-out session is stopped by walking its child processes (descendants that detached may survive)' }
+    }
+    $p = Start-Process -FilePath $file -ArgumentList $psArgs -WorkingDirectory $Dir `
         -PassThru -NoNewWindow -RedirectStandardOutput $LogPath -RedirectStandardError "$LogPath.err"
     $timed = $false
     if (-not $p.WaitForExit([int][math]::Ceiling($TimeoutMinutes * 60000))) {
@@ -245,10 +269,10 @@ try {
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $log = Join-Path $logDir "$id.log"
 
-    # --- Dependencies: TS packets in a worktree with no taxonomy-editor/node_modules (verify's lint and Vitest need them) --------
+    # --- Dependencies: TS packets in a worktree missing any workspace node_modules (verify's lint and Vitest need them) -----------
     # Outside the model session's cap. A failed install is an ERROR, never a FAIL: the model has not been given a fair run yet.
     $isTs = ([string]$pkt.file) -match '\.(ts|tsx|js|jsx|mjs|cjs)$'
-    if (-not $SkipInstall -and $isTs -and -not (Test-Path -LiteralPath (Join-Path $wt 'taxonomy-editor/node_modules'))) {
+    if (-not $SkipInstall -and $isTs -and -not (Test-WorkspaceInstalled -Root $wt)) {
         $why = ''
         $installed = $false
         for ($attempt = 1; $attempt -le 2 -and -not $installed; $attempt++) {
@@ -270,6 +294,28 @@ try {
     $packetCopy = Join-Path ([System.IO.Path]::GetTempPath()) "refactor-packet-$id-$([guid]::NewGuid().ToString('N')).json"
     Copy-Item -LiteralPath $packetFull -Destination $packetCopy
     $packetHash = (Get-FileHash -LiteralPath $packetCopy -Algorithm SHA256).Hash
+
+    # t/1081 change 6: the per-packet commit branch. A leftover from an earlier run is refused, never overwritten.
+    $tmpBranch = "refactor/$id"
+    if ((Invoke-DriveGit -Dir $RepoRoot -Arguments @('rev-parse', '--verify', '--quiet', "refs/heads/$tmpBranch")).Code -eq 0) {
+        $verifyLine = "a branch $tmpBranch from an earlier run still exists; delete it (git branch -D $tmpBranch) and run again"
+        Stop-Drive -Goal "Drive packet $id" -Problem "the temp branch $tmpBranch already exists, so a leftover of an earlier run could be overwritten" -Location $RepoRoot -NextSteps @("Look at it: git log $tmpBranch", "Then delete it: git branch -D $tmpBranch")
+    }
+
+    # --- Baseline (t/1081): the tests and lint of the UNTOUCHED worktree, before the model is given a turn --------------------------
+    # Tests or lint that fail on unchanged code mean the environment is broken (a missing dependency, say), and a session run on it could
+    # only end in a FAIL that blames the model. That is an ERROR: no session, no commit. verify.mjs --baseline is the one implementation.
+    $env:REFACTOR_TOOLS_ROOT = if ($ToolsRoot) { $ToolsRoot } else { $RepoRoot }
+    $bOut = @(& node $verify $packetCopy --repo $wt --baseline 2>&1)
+    $bCode = $LASTEXITCODE
+    Remove-Item Env:REFACTOR_TOOLS_ROOT -ErrorAction SilentlyContinue
+    $bFirst = if ($bOut.Count -gt 0) { [string]$bOut[0] } else { '' }
+    if ($bCode -ne 0 -or $bFirst -notmatch '^PASS ') {
+        $baselineLog = Join-Path $logDir "$id.baseline.log"
+        Set-Content -LiteralPath $baselineLog -Value (@($bOut | ForEach-Object { [string]$_ }) -join "`n") -Encoding utf8
+        $verifyLine = "environment broken: $(if ($bFirst) { $bFirst } else { "verify --baseline exited $bCode with no output" })"
+        Stop-Drive -Goal "Baseline packet $id" -Problem "the tests or lint fail on the UNTOUCHED worktree, so the environment is broken, not the refactor: $bFirst" -Location "$wt (detail: $baselineLog)" -NextSteps @('Fix the environment (dependencies, a broken test), then run the packet again', 'The model session was not started and nothing was committed')
+    }
 
     # --- Model session, capped -------------------------------------------------------------------------------------------------
     $env:REFACTOR_PACKET = [System.IO.Path]::GetFullPath($Packet)
@@ -304,6 +350,12 @@ try {
     $verifyLine = if ($vOut.Count -gt 0) { [string]$vOut[0] } else { '' }
     if ($verifyLine -match '^(PASS|FAIL) cc=(\d+)/') { $ccAfter = [int]$Matches[2] }
     $verdictPass = ($vCode -eq 0 -and $verifyLine -match '^PASS ')
+    # t/1078 item 4: only exit 0 (PASS) and 1 (FAIL) with a PASS/FAIL first line are verdicts. A verify that crashed (exit 2, an
+    # ActionableError, no PASS/FAIL line) is an ERROR: the refactor was never judged, so its changes are kept, not discarded as a FAIL.
+    if (-not $timedOut -and ($vCode -notin 0, 1 -or $verifyLine -notmatch '^(PASS|FAIL) ')) {
+        if (-not $verifyLine) { $verifyLine = "verify exited $vCode with no output" }
+        Stop-Drive -Goal "Verify packet $id" -Problem "verify.mjs did not return a verdict (exit $vCode): $verifyLine" -Location $wt -NextSteps @("The packet's changes are kept in $wt (not committed, not discarded)", 'Fix what verify reports, then run the packet again')
+    }
 
     # --- Commit or discard, inside the worktree only ---------------------------------------------------------------------------
     $paths = @([string]$pkt.file)
@@ -338,21 +390,39 @@ try {
             $verifyLine = 'verify passed but none of the packet paths exists in the worktree, so there is nothing to commit'
             Stop-Drive -Goal "Commit packet $id" -Problem $verifyLine -Location $wt -NextSteps @('Look at the worktree by hand')
         }
+        # t/1081 change 6: the commit is made on a per-packet BRANCH, not on the detached HEAD: the repo's commit hooks refuse a commit on a
+        # detached HEAD inside a worktree (t/2009), and the driver's commits go through them like any other. Plumbing (commit-tree) would
+        # bypass a guard that was added on purpose. A stale refactor/<id> was refused before the session; after the commit it is the
+        # compare-and-swap onto -Branch, then back to detached at the new commit, and the temp branch is deleted. On ANY failure from the
+        # switch on, the worktree and the temp branch are left exactly as they are and the results line names both.
+        $swBranch = Invoke-DriveGit -Dir $wt -Arguments @('switch', '-c', $tmpBranch)
+        if ($swBranch.Code -ne 0) {
+            $result = 'ERROR'
+            $verifyLine = "could not create the temp branch ${tmpBranch}: $($swBranch.Out.Split("`n")[0]) (worktree $wt unchanged)"
+            Stop-Drive -Goal "Commit packet $id" -Problem $swBranch.Out -Location $wt -NextSteps @('Look at the worktree by hand')
+        }
         $null = Invoke-DriveGitChecked -Dir $wt -Arguments (@('add', '--') + $existing)   # t/1074 B3: no exit code is swallowed
         $msg = "$($pkt.ticket): $($pkt.function) CC $ccBefore->$ccAfter"
         if ($CoAuthor.Trim()) { $msg += "`n`nCo-Authored-By: $($CoAuthor.Trim())" }   # t/1074 S4: only when the caller names one
         $c = Invoke-DriveGit -Dir $wt -Arguments (@('commit', '-q', '-m', $msg, '--') + $existing)
         if ($c.Code -ne 0) {
             $result = 'ERROR'
-            $verifyLine = "commit failed: $($c.Out.Split("`n")[0])"
-            Stop-Drive -Goal "Commit packet $id" -Problem $c.Out -Location $wt -NextSteps @('The verify line was PASS but nothing changed in the packet paths, or git refused the commit; look at the worktree')
+            $verifyLine = "commit failed: $($c.Out.Split("`n")[0]) (worktree $wt and temp branch $tmpBranch kept; $Branch not moved)"
+            Stop-Drive -Goal "Commit packet $id" -Problem $c.Out -Location $wt -NextSteps @("The verify line was PASS but git (or a hook) refused the commit; the worktree is on $tmpBranch, as it was left", "Fix the cause, then delete $tmpBranch and run the packet again")
         }
         $newSha = (Invoke-DriveGitChecked -Dir $wt -Arguments @('rev-parse', 'HEAD')).Out.Trim()
         $cas = Invoke-DriveGit -Dir $RepoRoot -Arguments @('update-ref', $ref, $newSha, $tipSha)
         if ($cas.Code -ne 0) {
             $result = 'ERROR'
-            $verifyLine = "branch $Branch moved while the packet ran; the commit $newSha is kept in the worktree only"
+            $verifyLine = "branch $Branch moved while the packet ran; the commit $newSha is kept in the worktree only (temp branch $tmpBranch kept)"
             Stop-Drive -Goal "Record packet $id on $Branch" -Problem "$Branch is no longer at $tipSha ($($cas.Out))" -Location $RepoRoot -NextSteps @("The commit is $newSha in $wt; cherry-pick it onto $Branch by hand, or run the packet again")
+        }
+        $back = Invoke-DriveGit -Dir $wt -Arguments @('switch', '--detach', $newSha)
+        $del = if ($back.Code -eq 0) { Invoke-DriveGit -Dir $wt -Arguments @('branch', '-D', $tmpBranch) } else { $back }
+        if ($back.Code -ne 0 -or $del.Code -ne 0) {
+            $result = 'ERROR'
+            $verifyLine = "the commit $newSha is on $Branch, but cleaning up failed: $((@($back, $del) | Where-Object { $_.Code -ne 0 } | Select-Object -First 1).Out.Split("`n")[0]) (worktree $wt and temp branch $tmpBranch kept)"
+            Stop-Drive -Goal "Finish packet $id" -Problem $verifyLine -Location $wt -NextSteps @("The commit is recorded on $Branch; in $wt run: git switch --detach $newSha; git branch -D $tmpBranch")
         }
     }
     else {

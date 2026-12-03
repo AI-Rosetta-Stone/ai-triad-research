@@ -42,8 +42,28 @@ const EXTENT_PLUGIN = {
     fn: {
       meta: { type: 'problem', schema: [] },
       create(ctx) {
-        const rep = (n) => ctx.report({ node: n, message: JSON.stringify({ sl: n.loc.start.line, sc: n.loc.start.column, el: n.loc.end.line }) });
-        return { FunctionDeclaration: rep, FunctionExpression: rep, ArrowFunctionExpression: rep };
+        // t/1078 items 1, 2: `ps` is the PARENT's start for a method, class property or object property (ESLint's complexity rule reports
+        // such a function at its parent's start, not its own, so that is the location a complexity message is joined on); `name` is the
+        // name the binding or key gives the function, for the forms ESLint leaves unnamed (`const f = () => {}`).
+        const keyName = (k, computed) => (!computed && k?.type === 'Identifier' ? k.name : (k?.type === 'Literal' ? String(k.value) : null));
+        const nameOf = (n) => {
+          const p = n.parent;
+          if (!p) return null;
+          if (p.type === 'VariableDeclarator' && p.init === n && p.id.type === 'Identifier') return p.id.name;
+          if (p.type === 'AssignmentExpression' && p.right === n && p.left.type === 'Identifier') return p.left.name;
+          if (['Property', 'MethodDefinition', 'PropertyDefinition'].includes(p.type) && p.value === n) return keyName(p.key, p.computed);
+          return null;
+        };
+        const rep = (n) => {
+          const p = n.parent;
+          const viaParent = p && ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(p.type) && p.value === n;
+          ctx.report({ node: n, message: JSON.stringify({
+            sl: n.loc.start.line, sc: n.loc.start.column, el: n.loc.end.line,
+            ...(viaParent ? { pl: p.loc.start.line, pc: p.loc.start.column } : {}),
+            ...(nameOf(n) ? { name: nameOf(n) } : {}),
+          }) });
+        };
+        return { FunctionDeclaration: rep, FunctionExpression: rep, ArrowFunctionExpression: rep, StaticBlock: rep };
       },
     },
   },
@@ -99,6 +119,10 @@ export async function measureTs(repoRoot, file, { toolsRoot = repoRoot } = {}) {
     warnIgnored: false,
   });
   const [res] = await eslint.lintFiles([abs]);
+  // t/1078 item 5: ESLint returns NO result for a file an ignore pattern covers (node_modules, .git, ...): say so, never a TypeError.
+  if (!res) {
+    throw actionableError({ goal: `Measure the complexity of ${file}`, problem: 'ESLint returned no result for it: the file is covered by an ignore pattern (for example it is under node_modules/ or .git/)', location: abs, nextSteps: ['Measure a source file that ESLint does not ignore', 'Check the file path in the issue or the packet'] });
+  }
   const fatal = res.messages.find((m) => m.fatal);
   if (fatal) {
     throw actionableError({ goal: `Measure the complexity of ${file}`, problem: `the file does not parse: ${fatal.message}`, location: `${file}:${fatal.line}:${fatal.column}`, nextSteps: ['Fix the syntax error first'] });
@@ -106,11 +130,17 @@ export async function measureTs(repoRoot, file, { toolsRoot = repoRoot } = {}) {
   // The complexity rule reports a function's HEAD location, so its endLine is the head's. The extent rule records each function
   // node's real span; a complexity message is matched to the innermost function node that starts at or before its head.
   const extents = res.messages.filter((m) => m.ruleId === 'extent/fn').map((m) => JSON.parse(m.message));
-  const endOf = (line, col) => {
-    const c = extents.filter((e) => (e.sl < line || (e.sl === line && e.sc <= col - 1)) && e.el >= line)
+  // t/1078 items 1, 2: first try the function whose own start, or whose method/property parent's start, IS the message's location (a
+  // method's head is at its key or modifiers, before the inner FunctionExpression starts); only then fall back to the innermost node
+  // that starts at or before the head.
+  const extentFor = (line, col) => {
+    const exact = extents.filter((e) => (e.sl === line && e.sc === col - 1) || (e.pl === line && e.pc === col - 1))
+      .sort((a, b) => (a.el - a.sl) - (b.el - b.sl))[0];
+    if (exact) return exact;
+    return extents.filter((e) => (e.sl < line || (e.sl === line && e.sc <= col - 1)) && e.el >= line)
       .sort((a, b) => b.sl - a.sl || b.sc - a.sc)[0];
-    return c ? c.el : line;
   };
+  const endOf = (line, col) => extentFor(line, col)?.el ?? line;
   const out = [];
   for (const m of res.messages) {
     if (m.ruleId !== 'complexity') continue;
@@ -118,9 +148,51 @@ export async function measureTs(repoRoot, file, { toolsRoot = repoRoot } = {}) {
     if (!p) {
       throw actionableError({ goal: `Measure the complexity of ${file}`, problem: `unrecognised complexity message: ${m.message}`, location: `${file}:${m.line}`, nextSteps: ['ESLint changed its message format: update parseComplexityMessage and its test'] });
     }
-    out.push({ function: p.name ?? `<anonymous@${m.line}>`, startLine: m.line, endLine: endOf(m.line, m.column), cc: p.cc });
+    const ext = extentFor(m.line, m.column);
+    // Name from ESLint, else from the binding or key (item 2): never for a class field initializer or static block, which are not the
+    // function their parent names. (ESLint reports an arrow at its `=>`, so the extent found is the innermost one around that token.)
+    const own = ext && !/initializer|static block/i.test(p.kind) ? ext.name : undefined;
+    out.push({ function: p.name ?? own ?? `<anonymous@${m.line}>`, startLine: m.line, endLine: ext?.el ?? m.line, cc: p.cc });
   }
   return out.sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
+}
+
+/**
+ * t/1081 change 7. The text of every string literal in a TS/JS source, as a MULTISET: a Map text -> count. Literal nodes with a string value
+ * (import and export sources included) and the cooked text of template elements; the same typescript-eslint parser measureTs uses.
+ * Moving a literal into a constant keeps the text and so the multiset; splitting or joining a literal changes it.
+ */
+export async function stringLiterals(repoRoot, file, text, { toolsRoot = repoRoot } = {}) {
+  const { parser } = await loadEslint(toolsRoot);
+  let ast;
+  try {
+    ast = parser.parseForESLint(text, { filePath: path.resolve(repoRoot, file), ecmaFeatures: { jsx: true }, sourceType: 'module' }).ast;
+  } catch (err) {
+    throw actionableError({ goal: `Read the string literals of ${file}`, problem: `the file does not parse: ${err.message}`, location: file, nextSteps: ['Fix the syntax error first'] });
+  }
+  const counts = new Map();
+  const add = (v) => counts.set(v, (counts.get(v) ?? 0) + 1);
+  const skip = new Set(['parent', 'loc', 'range', 'tokens', 'comments']);
+  const walk = (n) => {
+    if (Array.isArray(n)) { for (const c of n) walk(c); return; }
+    if (!n || typeof n.type !== 'string') return;
+    if (n.type === 'Literal' && typeof n.value === 'string') add(n.value);
+    if (n.type === 'TemplateElement') add(n.value.cooked ?? n.value.raw);
+    for (const k of Object.keys(n)) if (!skip.has(k)) walk(n[k]);
+  };
+  walk(ast);
+  return counts;
+}
+
+/** PURE. The literals whose count differs between two multisets, as { text, before, after }, in a stable order. */
+export function diffStringLiterals(before, after) {
+  const out = [];
+  for (const k of new Set([...before.keys(), ...after.keys()])) {
+    const b = before.get(k) ?? 0;
+    const a = after.get(k) ?? 0;
+    if (a !== b) out.push({ text: k, before: b, after: a });
+  }
+  return out.sort((x, y) => (x.text < y.text ? -1 : x.text > y.text ? 1 : 0));
 }
 
 const PS_SCRIPT = String.raw`

@@ -4,14 +4,22 @@
 
 // t/1069 (t/1064 step 2): verify one refactor packet.
 //
-//   node operations/devops/refactorer/verify.mjs <packet.json> [--repo DIR] [--timeout-min 10]
+//   node operations/devops/refactorer/verify.mjs <packet.json> [--repo DIR] [--timeout-min 10] [--baseline]
 //
 // Re-measures the packet's ONE function with measure.mjs (the same measure packets.mjs used), runs the packet's testCommand and
 // the file's linter, and prints exactly one summary line, then at most 20 lines of failure detail:
 //   PASS cc=7/10 tests=ok lint=ok
 //   FAIL cc=13/10 tests=2 failed lint=ok
 //   FAIL function not found: <name> in <file>        (then the functions the file has now)
+// --baseline (t/1081): the UNTOUCHED worktree, before the model session. Skips the cc and fileBaseline checks and judges only the tests
+// and lint, with the same code: `PASS baseline tests=ok lint=ok`. A characterization test that does not exist yet is exempt from the tests
+// part (writing it is the model's first job): tests=skipped, lint still counts.
 // Exit 0 only on PASS; 1 on a FAIL; 2 when verify itself could not run (an unreadable packet and so on: an actionable error).
+//
+// String literals (t/1081): for TS/JS packets the MULTISET of string and template-literal text in the packet file must equal the one at
+// HEAD of the worktree (`git show HEAD:<file>`), reported as `strings=ok|changed`; a refactor does not edit, add or drop a message. Known cost:
+// moving a literal into a constant keeps the text and passes, but splitting or joining a literal fails (a false FAIL; the Refactorer reruns).
+// PowerShell packets are not checked (no field) until a PS version exists; --baseline does not check it.
 //
 // Rules:
 //  - cc must be <= the packet's targetCc.
@@ -29,7 +37,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { actionableError, isPsFile, isTsFile, measureFile } from './measure.mjs';
+import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals } from './measure.mjs';
+import { importsFile, namesPsFunction } from './packets.mjs';
 
 export const DETAIL_MAX = 20;
 export const DEFAULT_TIMEOUT_MIN = 10;
@@ -95,17 +104,23 @@ export function parseTestCounts(text) {
   return null;
 }
 
-/** Runs a shell command line with `sh -c`, bounded. Returns { status, out, timedOut }. */
-export function runShell(command, { cwd, timeoutMs, env = process.env, sh = process.env.REFACTOR_SH || 'sh' }) {
+/**
+ * Runs a command line, bounded. Returns { status, out, timedOut }. t/1081: it must NOT depend on `sh` being on PATH (the driver's pwsh child
+ * has none on Windows, so `spawn sh ENOENT` made every packet's final verify read tests=error lint=error). By default Node's own shell runs it:
+ * cmd.exe (COMSPEC) on Windows, /bin/sh on POSIX; `&&`, quoted paths and `-File x -PathsFile "y"` all work in both. REFACTOR_SH (or `sh`) names an
+ * explicit shell that is run as `<sh> -c <command>`.
+ */
+export function runShell(command, { cwd, timeoutMs, env = process.env, sh = process.env.REFACTOR_SH || '' }) {
   return new Promise((resolve) => {
     let out = '';
     let timedOut = false;
     let settled = false;
     // detached on POSIX so the whole process group can be killed; on Windows taskkill /T takes the tree.
-    const child = spawn(sh, ['-c', command], { cwd, env, detached: process.platform !== 'win32', windowsHide: true });
+    const opts = { cwd, env, detached: process.platform !== 'win32', windowsHide: true };
+    const child = sh ? spawn(sh, ['-c', command], opts) : spawn(command, { ...opts, shell: true });
     const done = (r) => { if (settled) return; settled = true; clearTimeout(timer); resolve({ out, timedOut, ...r }); };
     const killTree = () => {
-      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      if (process.platform === 'win32') spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
       else { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
     };
     const timer = setTimeout(() => { timedOut = true; killTree(); }, timeoutMs);
@@ -126,22 +141,31 @@ export function lintCommandFor(file, listFile) {
   return null;
 }
 
+/** t/1078 item 3. True when the characterization test (relative to repoRoot) imports the packet's TS/JS file, or names its PowerShell function. */
+export function characterizationCoversFile(repoRoot, ctPath, packet) {
+  const abs = path.resolve(repoRoot, ctPath);
+  let text;
+  try { text = fs.readFileSync(abs, 'utf8'); } catch { return false; }
+  return isPsFile(packet.file) ? namesPsFunction(text, packet.function) : importsFile(abs, text, path.resolve(repoRoot, packet.file));
+}
+
 const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim()).slice(-n);
 
 /**
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
  * itself cannot run. `run` and `lint` are injectable for tests.
  */
-export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {} }) {
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true }) {
   const abs = path.resolve(repoRoot, packet.file);
+  // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
-    throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the file does not exist in this worktree', location: abs, nextSteps: ['Run verify from the worktree that holds the refactor', 'Check the packet\'s file path'] });
+    return { pass: false, line: `FAIL file not found: ${packet.file}`, detail: ['The packet file does not exist in this worktree: the model deleted or moved it.'] };
   }
   if (!isTsFile(packet.file) && !isPsFile(packet.file)) {
     throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the file type is not supported', location: packet.file, nextSteps: ['Only .ts .tsx .js .jsx .mjs .cjs .ps1 .psm1 files can be verified'] });
   }
-  const measured = await measure(repoRoot, packet.file, measureOpts);
-  const fn = findFunction(measured, packet);
+  const measured = baseline ? [] : await measure(repoRoot, packet.file, measureOpts);
+  const fn = baseline ? { cc: 0, startLine: 0, endLine: 0 } : findFunction(measured, packet);
   if (!fn) {
     const now = measured.slice().sort((a, b) => a.startLine - b.startLine).map((f) => `${f.function} (cc ${f.cc}, lines ${f.startLine}-${f.endLine})`);
     const detail = ['The function may have been renamed, split or deleted. The file now has:', ...now];
@@ -150,21 +174,27 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
   }
   const detail = [];
   const target = packet.targetCc;
-  const ccOk = fn.cc <= target;
+  const ccOk = baseline || fn.cc <= target;
   if (!ccOk) detail.push(`${packet.function} is at cc ${fn.cc}, the target is ${target} or less (lines ${fn.startLine}-${fn.endLine}).`);
   // t/1074 S1: no other function may now be over the target that was not over it when the packet was made.
-  if (!Array.isArray(packet.fileBaseline)) {
+  if (!baseline && !Array.isArray(packet.fileBaseline)) {
     throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the packet has no fileBaseline list, so complexity moved into another function could not be detected', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs (it records fileBaseline)'] });
   }
-  const added = newOverLimit(measured, packet);
+  const added = baseline ? [] : newOverLimit(measured, packet);
   for (const f of added) detail.push(`${f.function} is now at cc ${f.cc} (lines ${f.startLine}-${f.endLine}), over the target ${target}, and was not over it when the packet was made: complexity moved, not removed.`);
 
   // Tests.
   let tests;
   const ct = packet.characterizationTest;
-  if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
+  if (baseline && ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
+    tests = 'skipped'; // t/1081: the characterization test is the model's first job; the tests part of the baseline does not apply
+  } else if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
     tests = 'none';
     detail.push(`The characterization test ${ct.path} was not written; it must exist and pass before the function is judged.`);
+  } else if (ct && !characterizationCoversFile(repoRoot, ct.path, packet)) {
+    // t/1078 item 3: a characterization test that never imports the packet's file characterizes nothing: it counts as not written.
+    tests = 'none';
+    detail.push(`The characterization test ${ct.path} exists but does not ${isPsFile(packet.file) ? `name ${packet.function}` : `import ${packet.file}`}, so it characterizes nothing; it must exercise the function before the function is judged.`);
   } else {
     const r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
     if (r.timedOut) { tests = 'timeout'; detail.push(`The test command ran over ${Math.round(timeoutMs / 1000)}s and was stopped.`, ...lastLines(r.out, 5)); }
@@ -195,16 +225,33 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     else { lintStatus = 'failed'; detail.push(...lastLines(r.out, 8)); }
   } finally { if (listFile) fs.rmSync(path.dirname(listFile), { recursive: true, force: true }); }
 
-  const pass = ccOk && added.length === 0 && tests === 'ok' && lintStatus === 'ok';
+  // t/1081 change 7: the multiset of string literals in the packet file must equal the one at HEAD (a behaviour-preserving refactor does not
+  // edit, add or drop a message). TS/JS only; the baseline has nothing changed yet; `checkStrings: false` is for unit tests without a git repo.
+  let strings = null;
+  if (!baseline && checkStrings && isTsFile(packet.file)) {
+    const head = spawnSync('git', ['-C', repoRoot, 'show', `HEAD:${packet.file.split(path.sep).join('/')}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (head.status !== 0) {
+      throw actionableError({ goal: `Compare the string literals of ${packet.file}`, problem: `git could not read the file at HEAD: ${(head.stderr || head.error?.message || '').trim().slice(0, 200)}`, location: repoRoot, nextSteps: ['Run verify in the packet worktree (a git checkout that has the file at HEAD)'] });
+    }
+    const was = await stringLiterals(repoRoot, packet.file, head.stdout, measureOpts);
+    const now = await stringLiterals(repoRoot, packet.file, fs.readFileSync(abs, 'utf8'), measureOpts);
+    const changed = diffStringLiterals(was, now);
+    strings = changed.length ? 'changed' : 'ok';
+    const show = (t) => JSON.stringify(t.length > 60 ? `${t.slice(0, 57)}...` : t);
+    for (const c of changed.slice(0, 5)) detail.push(`String literal ${show(c.text)}: ${c.before} at HEAD, ${c.after} now.`);
+    if (changed.length > 5) detail.push(`... ${changed.length - 5} more changed literal(s) not shown`);
+  }
+  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} cc=${fn.cc}/${target} tests=${tests} lint=${lintStatus}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
 }
 
 export function parseArgs(argv) {
-  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN };
+  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--repo') a.repo = argv[++i];
+    else if (k === '--baseline') a.baseline = true;
     else if (k === '--timeout-min') a.timeoutMin = Number(argv[++i]);
     else if (k.startsWith('--')) throw actionableError({ goal: 'Read the arguments', problem: `unknown argument ${k}`, location: 'verify.mjs', nextSteps: ['See the usage at the top of verify.mjs'] });
     else if (!a.packet) a.packet = k;
@@ -220,7 +267,7 @@ export async function main(argv, { log = console.log, env = process.env } = {}) 
   const packet = readPacket(a.packet);
   const repoRoot = path.resolve(a.repo ?? spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim());
   const toolsRoot = env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot;
-  const res = await verifyPacket(packet, { repoRoot, timeoutMs: a.timeoutMin * 60000, measureOpts: { toolsRoot } });
+  const res = await verifyPacket(packet, { repoRoot, timeoutMs: a.timeoutMin * 60000, measureOpts: { toolsRoot }, baseline: a.baseline });
   log(res.line);
   for (const l of res.detail) log(l);
   return res.pass ? 0 : 1;
