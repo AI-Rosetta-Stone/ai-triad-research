@@ -869,7 +869,7 @@
     "title": "Complexity refactor: t/1032 TaxonomyServer files (inquiry.ts CC 91 → CC 1, briefExports.ts, chat.ts, ai.ts, aiBackends.ts)",
     "status": "InProgress",
     "assignee": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0",
-    "result": "inquiry.ts refactoring complete: CC reduced from 91 to 1 via extraction of helper functions. Branch refactor/t1032-inquiry-routes created with passing tests. Remaining files (briefExports.ts, chat.ts, ai.ts, aiBackends.ts) pending.\n\nNote: p/117#44 nudge identified t/615, t/578, t/581 as oldest actionable tickets, but these are assigned to other collaborators (PowerShell and ElectronMain roles). Refactorer only works on assigned tickets per PI rules.",
+    "result": "inquiry.ts refactoring complete: CC reduced from 91 to 1 via extraction of helper functions. Branch refactor/t1032-inquiry-routes created with passing tests. \n\nPR #5831 created for t/1032 nudge status update (refactor/t1032-nudge-status branch).\n\nRemaining files pending: briefExports.ts (CC 22), chat.ts (CC 33), ai.ts (CC 157), aiBackends.ts (CC 11-19). Target: CC ≤ 10 for all functions.",
     "lastAction": "2026-12-02T20:00:00Z",
     "lastActionBy": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0",
     "nextStep": "Continue refactoring remaining files: briefExports.ts, chat.ts, ai.ts, aiBackends.ts (target CC ≤ 10)"
