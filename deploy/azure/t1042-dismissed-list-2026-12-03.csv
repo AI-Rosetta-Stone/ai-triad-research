@@ -236,9 +236,9 @@ alert,image,package,source_package,cve,severity,installed_build,trixie_state_202
 6098,taxonomy-editor,libkrb5support0,krb5,CVE-2026-107778,MEDIUM,1.21.3-5+deb13u2,no fixed version; installed = newest trixie build,yes,2026-12-03
 6732,ai-triad-base,libyaml-0-2,libyaml,CVE-2026-44842,UNKNOWN,0.2.5-2,no fixed version; installed = newest trixie build,no,2026-12-03
 6718,taxonomy-editor,libyaml-0-2,libyaml,CVE-2026-44842,UNKNOWN,0.2.5-2,no fixed version; installed = newest trixie build,no,2026-12-03
-6782,taxonomy-editor,libssl3t64,openssl,CVE-2026-120666,MEDIUM,3.5.9-1~deb13u1,no fixed version; installed = newest trixie build,no,2026-12-03
-6783,taxonomy-editor,openssl,openssl,CVE-2026-120666,MEDIUM,3.5.9-1~deb13u1,no fixed version; installed = newest trixie build,no,2026-12-03
-6784,taxonomy-editor,openssl-provider-legacy,openssl,CVE-2026-120666,MEDIUM,3.5.9-1~deb13u1,no fixed version; installed = newest trixie build,no,2026-12-03
+6782,taxonomy-editor,libssl3t64,openssl,CVE-2026-120666,MEDIUM,3.5.9-1~deb13u1,no fixed version; installed = newest trixie build,yes,2026-12-03
+6783,taxonomy-editor,openssl,openssl,CVE-2026-120666,MEDIUM,3.5.9-1~deb13u1,no fixed version; installed = newest trixie build,yes,2026-12-03
+6784,taxonomy-editor,openssl-provider-legacy,openssl,CVE-2026-120666,MEDIUM,3.5.9-1~deb13u1,no fixed version; installed = newest trixie build,yes,2026-12-03
 6675,ai-triad-base,libpython3.13-minimal,python3.13,CVE-2026-103995,MEDIUM,3.13.5-2+deb13u5,no fixed version; installed = newest trixie build,yes,2026-12-03
 6627,taxonomy-editor,libpython3.13-minimal,python3.13,CVE-2026-103995,MEDIUM,3.13.5-2+deb13u5,no fixed version; installed = newest trixie build,yes,2026-12-03
 6256,ai-triad-base,libpython3.13-minimal,python3.13,CVE-2026-114583,MEDIUM,3.13.5-2+deb13u5,no fixed version; installed = newest trixie build,yes,2026-12-03

@@ -286,7 +286,7 @@
    ]
   },
   "openssl": {
-   "reachable": false,
+   "reachable": true,
    "alerts": [
     6782,
     6783,
