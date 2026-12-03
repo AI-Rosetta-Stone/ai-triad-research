@@ -15,6 +15,16 @@
   overflow-y: auto;
 }
 
+/* t/992 (Design p/25#412): when the dialog scrolls (Show Keys at phone height) the Close button stays in view. The
+   dialog's 24px padding is cancelled at the bottom so the bar sits flush with the dialog's edge. */
+.settings-dialog > .dialog-actions {
+  position: sticky;
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding-bottom: 24px;
+  background: var(--bg-secondary);
+}
+
 .settings-row {
   display: flex;
   align-items: center;
