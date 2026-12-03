@@ -2540,6 +2540,13 @@ jobs:
         continue-on-error: true
         run: node evals/run.mjs
 
+      # t/1085: the golden step's CLI resolves the data root (.aitriad.json data_root '../ai-triad-data') and died with
+      # "Data root ... does not exist" because this job never checked the data repo out. Same composite as the other jobs.
+      - name: Checkout data repo (cached, t/4841; t/1085)
+        if: env.GEMINI_API_KEY != ''
+        uses: ./.github/actions/checkout-ai-triad-data
+        continue-on-error: true
+
       - name: Install debate engine dependencies (Tier 2)
         if: env.GEMINI_API_KEY != ''
         # Annotation-only by design — never flips (t/1329). EVERY step in this
@@ -2565,10 +2572,30 @@ jobs:
           done
 
       - name: Run golden debate evals (Tier 2)
+        id: golden
         if: env.GEMINI_API_KEY != ''
         continue-on-error: true
         timeout-minutes: 10
-        run: pnpm exec tsx lib/debate/cli.ts --ci-golden
+        # tee keeps the output for the next step: continue-on-error makes a dead step read "success", so the reason must be re-surfaced.
+        run: |
+          set -o pipefail
+          pnpm exec tsx lib/debate/cli.ts --ci-golden 2>&1 | tee "$RUNNER_TEMP/golden.log"
+
+      # t/1085 (TL p/9#1190): continue-on-error turns a dead golden step green, which is a gate that cannot fail. The job stays green by
+      # decision (annotation-only); this step makes the failure and its reason visible: a ::warning:: and a job-summary line.
+      - name: Say why the golden step failed (t/1085)
+        if: always() && steps.golden.outcome == 'failure'
+        continue-on-error: true
+        env:
+          GOLDEN_OUTCOME: ${{ steps.golden.outcome }}
+          GOLDEN_LOG: ${{ runner.temp }}/golden.log
+        run: |
+          [ "$GOLDEN_OUTCOME" = "failure" ] || exit 0
+          reason=$(grep -m1 -E 'FATAL|Error:' "$GOLDEN_LOG" 2>/dev/null | tr -d '\015' | cut -c1-300)
+          [ -n "$reason" ] || reason='no FATAL or Error: line in the step output (see the golden step log)'
+          msg="debate-eval Tier 2 (golden) FAILED: $reason; the job stays green by decision (annotation-only), this line is the signal"
+          echo "::warning::$msg"
+          [ -z "$GITHUB_STEP_SUMMARY" ] || echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
   # ── Schema validation (t/1338) ──
   # Validates taxonomy data files against JSON Schemas using ajv.
