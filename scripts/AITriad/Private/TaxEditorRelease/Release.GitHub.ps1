@@ -207,7 +207,15 @@ function Get-ReleaseRunNameSha {
         $path = Join-Path $Ctx.RepoRoot 'operations' 'devops' 'Get-BuiltShaFromRunName.ps1'
         $script:ReleaseBuiltShaParser = & { . $path; ${function:Get-BuiltShaFromRunName} }
     }
-    return (& $script:ReleaseBuiltShaParser -RunName $RunName)
+    $named = (& $script:ReleaseBuiltShaParser -RunName $RunName)
+    if ($named) { return $named }
+    # deploy-azure.yml names its runs 'Deploy to Azure (production, sha-<hex>)': the commit follows a comma, not an opening
+    # parenthesis, so the shared parser (which wants '(sha-<hex>)', written for container.yml) never reads it. Without this the
+    # name of a real prod run could never match, and Deploy H and Deploy I both stopped Unknown on a correct run (t/946).
+    # Only that exact shape: anything else still returns nothing (fail closed).
+    $m = [regex]::Match([string]$RunName, '^Deploy to Azure \((?:production|staging), sha-([0-9a-fA-F]{7,40})\)$')
+    if ($m.Success) { return $m.Groups[1].Value.ToLowerInvariant() }
+    return $null
 }
 
 function Test-ReleaseRunNameMatches {
@@ -305,6 +313,34 @@ function Find-ReleaseDispatchedRun {
             return $null
         }
         if (((Get-ReleaseUtcNow) - $start).TotalSeconds -ge $window) { $final = $true; Start-ReleaseSleep -Seconds $poll; continue }
+        Start-ReleaseSleep -Seconds $poll
+    }
+}
+
+function Wait-ReleaseRunNameSettled {
+    <#
+    .SYNOPSIS
+        A run attached by dispatch time (t/946#36) can still carry its bare workflow name ('Deploy to Azure'): the run-name
+        expression is evaluated later, sometimes minutes later. Deploy I exited Unknown on exactly that, with the right
+        run attached. Returns the run as read now: unchanged when its name already carries a commit (the caller compares
+        it), re-read until the name carries one when it does not, bounded by policy runNameSettleWindowSec (default 300).
+        A name that settles to a DIFFERENT commit is returned for the caller to refuse; a name that never settles within the
+        window is returned unsettled, and the caller refuses it.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)]$Run, [Parameter(Mandatory)][string]$Sha, [string]$Workflow)
+    if (Get-ReleaseRunNameSha -Ctx $Ctx -RunName $Run.display_title) { return $Run }
+    $window = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'runNameSettleWindowSec' -Default 300)
+    $poll = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'runNameSettlePollSec' -Default 10)
+    $start = Get-ReleaseUtcNow
+    Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "run $($Run.id) is still named '$($Run.display_title)'; waiting up to $(Format-ReleaseDuration $window) for its run-name to carry a commit" -RunId "$($Run.id)" -Warn
+    while ($true) {
+        $fresh = Get-ReleaseRun -Ctx $Ctx -RunId "$($Run.id)"
+        if ($fresh -and (Get-ReleaseRunNameSha -Ctx $Ctx -RunName $fresh.display_title)) { return $fresh }
+        if (((Get-ReleaseUtcNow) - $start).TotalSeconds -ge $window) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "run $($Run.id)'s name did not settle within $(Format-ReleaseDuration $window)" -RunId "$($Run.id)" -Warn
+            return $(if ($fresh) { $fresh } else { $Run })
+        }
         Start-ReleaseSleep -Seconds $poll
     }
 }

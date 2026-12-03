@@ -307,6 +307,8 @@ function Invoke-ReleaseProdStep {
         }
         $run = Invoke-ReleaseDispatch -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -Inputs @('environment=production', 'auth_mode=optional', "sha=$Sha") -StepState $StepState
     }
+    # The run may have been attached by dispatch time while still unnamed: wait for its name before judging it (Deploy H, Deploy I).
+    $run = Wait-ReleaseRunNameSettled -Ctx $Ctx -Run $run -Sha $Sha -Workflow 'deploy-azure.yml'
     if (-not (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $run.display_title -Sha $Sha -Workflow 'deploy-azure.yml')) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Production deploy' -Problem "Run $($run.id) is named '$($run.display_title)', which does not show sha-$Sha." -NextSteps @("Inspect: $($run.html_url)") -RunId "$($run.id)" -RowId 'D2')
     }

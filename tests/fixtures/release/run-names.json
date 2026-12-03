@@ -1,0 +1,51 @@
+{
+  "_comment": "Run names exactly as GitHub reports them (gh run list --json displayTitle,event,name,databaseId), one row per distinct shape, captured 2026-12-03 from AI-Rosetta-Stone/ai-triad-research (t/946: Deploy H and I). Not hand-written. A new shape belongs here.",
+  "deploy-azure.yml": [
+    {
+      "displayTitle": "Deploy to Azure (production, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e)",
+      "event": "workflow_dispatch",
+      "workflowName": "Deploy to Azure (production, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e)",
+      "runId": 47002668000
+    },
+    {
+      "displayTitle": "Deploy to Azure (production, sha-229da2706)",
+      "event": "workflow_dispatch",
+      "workflowName": "Deploy to Azure (production, sha-229da2706)",
+      "runId": 42546180680
+    },
+    {
+      "displayTitle": "Deploy to Azure",
+      "event": "workflow_dispatch",
+      "workflowName": "Deploy to Azure",
+      "runId": 39512377749
+    }
+  ],
+  "container.yml": [
+    {
+      "displayTitle": "Container Image (sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e) (push=true)",
+      "event": "workflow_dispatch",
+      "workflowName": "Container Image (sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e) (push=true)",
+      "runId": 46999206662
+    },
+    {
+      "displayTitle": "Container Image (sha-365a233310c8eaa112cea46b88235ea78ca5ba1c) (push=false)",
+      "event": "workflow_dispatch",
+      "workflowName": "Container Image (sha-365a233310c8eaa112cea46b88235ea78ca5ba1c) (push=false)",
+      "runId": 46064564819
+    },
+    {
+      "displayTitle": "Container Image (sha-08b6681820707abc49e56ffa973ed1a1d1a7cfdd)",
+      "event": "workflow_dispatch",
+      "workflowName": "Container Image (sha-08b6681820707abc49e56ffa973ed1a1d1a7cfdd)",
+      "runId": 42627076983
+    }
+  ],
+  "deploy-staging.yml": [
+    {
+      "displayTitle": "Auto-Deploy to Staging",
+      "event": "workflow_run",
+      "workflowName": "Auto-Deploy to Staging",
+      "runId": 46999964568
+    }
+  ]
+}
