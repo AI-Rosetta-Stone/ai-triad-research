@@ -485,7 +485,11 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
         }
         It 'Get-ReleaseRunNameSha reads the real deploy-azure run name (comma before sha-), and only that shape (Deploy H and I root cause)' {
             InModuleScope AITriad {
-                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Deploy to Azure (production, sha-E02DC99B2EEB4F3974C218158A6FC05F8BF4519E)' | Should -Be 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e'
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Deploy to Azure (production, sha-E02DC99B2EEB4F3974C218158A6FC05F8BF4519E)' | Should -BeExactly 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e'
+                # one anchor at a time, and no other environment name (Quality p/43#224)
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'X Deploy to Azure (production, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e)' | Should -BeNullOrEmpty -Because 'text before the name'
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Deploy to Azure (production, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e) later' | Should -BeNullOrEmpty -Because 'text after the name'
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Deploy to Azure (canary, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e)' | Should -BeNullOrEmpty -Because 'only production and staging are known environments'
                 Test-ReleaseRunNameMatches -Ctx $script:TestCtx -RunName 'Deploy to Azure (production, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e)' -Sha 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e' -Workflow 'deploy-azure.yml' | Should -BeTrue
                 # other arms: bare name, another commit, an unrelated title that merely contains the text, container form still works
                 Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Deploy to Azure' | Should -BeNullOrEmpty
@@ -1058,6 +1062,15 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                     $p.Skipped[0] | Should -Match "concluded 'failure'"
                 }
             }
+            It 'a ci-gate that passed on an UNTRUSTED event (a pull_request run) does not count as green; the parent is selected (t/974)' {
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { param($a, $m) if ($m[1] -eq $global:RelTipSha) { New-RelApi -Body @{ workflow_runs = @(@{ id = 905; event = 'pull_request'; head_branch = 'topic'; status = 'completed'; conclusion = 'success' }) } } } })
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits/(\w+)/check-runs\?check_name=ci-gate'; Do = { param($a, $m) if ($m[1] -eq $global:RelTipSha) { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/905/job/1' }) } } } })
+                InModuleScope AITriad {
+                    $p = Find-ReleaseLastGreenCommit -Ctx $script:TestCtx -Tip $global:RelTipSha
+                    $p.Sha | Should -Be $global:RelParentSha
+                    $p.Skipped[0] | Should -Match 'no trusted ci-gate'
+                }
+            }
             It 'no successful ci-gate within the walkback limit refuses with the reasons' {
                 $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits/(\w+)/check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @() } } })
                 InModuleScope AITriad { { Find-ReleaseLastGreenCommit -Ctx $script:TestCtx -Tip $global:RelTipSha } | Should -Throw '*None of main''s newest 2 commits*' }
@@ -1085,6 +1098,36 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '512' -Workflow 'deploy-staging.yml' -StepKey 'staging' -Policy Staging -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'staging') 3>$null } | Should -Throw '*hard budget*'
                 $events = @(Get-Content -LiteralPath $script:TestCtx.LogPath | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'S3' })
                 $events.Count | Should -Be 1
+            }
+        }
+        It 'Save-ReleaseState stamps lastActive on the running step only (the heartbeat that active time reads)' {
+            InModuleScope AITriad {
+                $ctx = $script:TestCtx
+                $ctx.StatePath = Join-Path $global:RelTmp 'hb.json'
+                $run = Get-ReleaseStepState -Ctx $ctx -Key 'ci'; $run['status'] = 'Running'
+                $done = Get-ReleaseStepState -Ctx $ctx -Key 'image'; $done['status'] = 'Completed'
+                $ctx.CurrentStep = 'ci'
+                $global:RelFake.Now = $global:RelFake.Now.AddSeconds(42)
+                Save-ReleaseState -Ctx $ctx
+                $run['lastActive'] | Should -Be $ctx.State['updatedAt']
+                $done.ContainsKey('lastActive') | Should -BeFalse
+                $ctx.CurrentStep = 'image'
+                $global:RelFake.Now = $global:RelFake.Now.AddSeconds(60)
+                Save-ReleaseState -Ctx $ctx
+                $done.ContainsKey('lastActive') | Should -BeFalse -Because 'a completed step is not heartbeated'
+            }
+        }
+        It 'attestations are printed in the report and in the ticket comment (t/953 d)' {
+            InModuleScope AITriad {
+                $ctx = $script:TestCtx
+                $ctx.Attestations.Add('env-baseline: test attestation')
+                $ctx.Ticket = 't/946'; $ctx.LogPath = Join-Path $global:RelTmp 'att.jsonl'
+                $ctx.Sha = $global:RelSha; $ctx.Target = 'Production'
+                $r = New-ReleaseResult -Ctx $ctx -Outcome 'Succeeded' -Started $global:RelFake.Now
+                $r.Attestations | Should -Contain 'env-baseline: test attestation'
+                $out = @(Write-ReleaseReport -Ctx $ctx -Result $r 6>&1 3>$null | ForEach-Object { "$_" }) -join "`n"
+                $out | Should -Match 'Attested\s*: env-baseline: test attestation'
+                (Get-Content -Raw -LiteralPath (Join-Path $global:RelTmp 'att.ticket-comment.md')) | Should -Match 'Attested: env-baseline: test attestation\.'
             }
         }
         It 'a resumed step counts only its active time, not the time it was interrupted' {

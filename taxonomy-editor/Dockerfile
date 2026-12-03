@@ -25,6 +25,8 @@ RUN npm install -g pnpm@11.20.0
 # pnpm-workspace.yaml + root pnpm-lock.yaml establish the workspace root at /build so
 # allowBuilds applies; root package.json carries @types/node (needed by build:container tsc).
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+# patches/ holds the pnpm patchedDependencies files (node-gyp tar 8, t/1041); the frozen install reads them.
+COPY patches/ ./patches/
 COPY taxonomy-editor/package.json taxonomy-editor/pnpm-lock.yaml ./taxonomy-editor/
 COPY lib/ ./lib/
 
@@ -146,6 +148,7 @@ COPY taxonomy-editor/package.json taxonomy-editor/pnpm-lock.yaml ./
 # node-pty builds via node-gyp and the --prod install exits 0. electron (a devDep) is
 # absent, so the electron-rebuild postinstall no-ops (|| exit 0) without failing.
 COPY pnpm-workspace.yaml ./
+COPY patches/ ./patches/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --prod --frozen-lockfile
 
 # ── Stage 3: Runtime ──
@@ -182,8 +185,8 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --prod 
 # Bumped to :2026-11-10 (t/156, under t/155) — clears zlib1g CVE-2026-76844 (#6350), which the
 # deployed-image scan still reports for prod. DeployAzure verified the digest carries zlib1g
 # 1:...-1+deb13u1 (t/155#2). npm's bundled-undici alerts don't apply here: step 8 strips npm.
-# Bumped to :2026-12-01 (t/970) — node 26.13.0 -> 26.13.1 (NODE_VERSION in the image config, read from GHCR), so the runtime matches the three build stages that #5766 moved. Same Node 26 major, so the undici major-version invariant is unchanged. Gate on staging /healthz and the 31-endpoint smoke. Re-pinned to :2026-12-02 (t/1020): glob 14.0.6 and minimatch 11.0.5 in the base npm bundle (t/222, Base Image run 46803731812).
-FROM ghcr.io/ai-rosetta-stone/ai-triad-base:2026-12-02@sha256:d5b0e1c1f4746916614c0a73608f04aa7f58996f44b645ca2a522a5fcaa2d5b2 AS runtime
+# Bumped to :2026-12-01 (t/970) — node 26.13.0 -> 26.13.1 (NODE_VERSION in the image config, read from GHCR), so the runtime matches the three build stages that #5766 moved. Same Node 26 major, so the undici major-version invariant is unchanged. Gate on staging /healthz and the 31-endpoint smoke. Re-pinned to :2026-12-02 (t/1020): glob 14.0.6 and minimatch 11.0.5 in the base npm bundle (t/222, Base Image run 46803731812). Re-pinned to :2026-12-03 (t/1042): shadow 1:4.17.4-2+deb13u1, Base Image run 47019567572.
+FROM ghcr.io/ai-rosetta-stone/ai-triad-base:2026-12-03@sha256:3f22400c70e466201981282e3f2ee5ee81c5f33675767574f876e4f18b81ced3 AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/AI-Rosetta-Stone/ai-triad-research"
 LABEL org.opencontainers.image.description="AI Triad Taxonomy Editor"

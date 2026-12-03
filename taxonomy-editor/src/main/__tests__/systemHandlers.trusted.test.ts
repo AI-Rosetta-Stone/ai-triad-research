@@ -38,7 +38,7 @@ vi.mock('../fileIO.js', () => ({
 
 import { registerSystemHandlers } from '../ipc/systemHandlers.js';
 import { trustTestPages, trustedEvent } from './trustedTestUtil.js';
-import { awaitTrustedReply } from '../ipc/trustedHandle.js';
+import { awaitTrustedReply, trustedOn } from '../ipc/trustedHandle.js';
 
 const untrusted = [
   { name: 'a web page', event: { senderFrame: { url: 'https://evil.example/', parent: null } } },
@@ -104,6 +104,30 @@ function sources(dir: string): string[] {
   });
 }
 
+/** True if the source uses the identifier ipcMain anywhere except on import lines. */
+function usesIpcMain(src: string): boolean {
+  return /\bipcMain\b/.test(src.split('\n').filter(l => !/^\s*import\b/.test(l)).join('\n'));
+}
+
+describe('the static scan predicate (t/1039)', () => {
+  it.each([
+    ["ipcMain.addListener('c', fn);"],
+    ["ipcMain.handleOnce('c', fn);"],
+    ["ipcMain.removeHandler('c');"],
+    ["ipcMain.once('c', fn);"],
+    ["ipcMain.prependListener('c', fn);"],
+    ["const { handle } = ipcMain;"],
+    ["const reg = ipcMain; reg.handle('c', fn);"],
+  ])('flags %s', (line) => {
+    expect(usesIpcMain(`import { ipcMain } from 'electron';\n${line}\n`)).toBe(true);
+  });
+
+  it('does not flag a bare import, or the guarded wrappers', () => {
+    expect(usesIpcMain("import { ipcMain, app } from 'electron';\n")).toBe(false);
+    expect(usesIpcMain("trustedHandle('c', fn);\ntrustedOn('c', fn);\n")).toBe(false);
+  });
+});
+
 describe('no raw ipcMain registration outside the wrapper (t/995, static scan of src/main)', () => {
   const files = sources(MAIN_DIR).filter(f => path.basename(f) !== 'trustedHandle.ts');
 
@@ -115,9 +139,47 @@ describe('no raw ipcMain registration outside the wrapper (t/995, static scan of
 
   it('does not use ipcMain at all outside the wrapper, apart from the import (handle, on, once, addListener, aliases)', () => {
     const offenders = files
-      .filter(f => /\bipcMain\b/.test(fs.readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*import\b/.test(l)).join('\n')))
+      .filter(f => usesIpcMain(fs.readFileSync(f, 'utf8')))
       .map(f => path.relative(MAIN_DIR, f).split(path.sep).join('/'));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('trustedOn: the one-way channels drop an untrusted sender (t/1039, Quality p/240#54)', () => {
+  // forward-flight-event, request-re-extract-claims, set-unload-reason, diagnostics-state-update and
+  // focus-node-in-main all register through trustedOn; this drives the wrapper they share.
+  const register = (): { listener: () => void; calls: unknown[][] } => {
+    h.listeners.clear();
+    const calls: unknown[][] = [];
+    trustedOn('one-way-test', (...a: unknown[]) => { calls.push(a); });
+    const listener = [...h.listeners.get('one-way-test')!][0] as () => void;
+    return { listener, calls };
+  };
+
+  beforeEach(() => { trustTestPages(); });
+
+  it('runs the listener for a trusted sender and passes the payload through', () => {
+    const { listener, calls } = register();
+    (listener as unknown as (e: unknown, p: unknown) => void)(trustedEvent(), { x: 1 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toEqual({ x: 1 });
+  });
+
+  it.each(untrusted)('drops a message from $name without running the listener', ({ event }) => {
+    const { listener, calls } = register();
+    expect(() => (listener as unknown as (e: unknown, p: unknown) => void)(event, { x: 1 })).not.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('drops everything when trusted pages were never configured', async () => {
+    vi.resetModules();
+    const fresh = await import('../ipc/trustedHandle.js');
+    const calls: unknown[] = [];
+    h.listeners.clear();
+    fresh.trustedOn('one-way-test', () => { calls.push(1); });
+    const listener = [...h.listeners.get('one-way-test')!][0] as unknown as (e: unknown) => void;
+    listener(trustedEvent());
+    expect(calls).toHaveLength(0);
   });
 });
 
