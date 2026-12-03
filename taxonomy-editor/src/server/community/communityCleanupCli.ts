@@ -7,11 +7,12 @@
  * only with `--apply`, and only after `--go <record hash>` matches the frozen record.
  *
  *   cd taxonomy-editor
- *   npx tsx src/server/community/communityCleanupCli.ts plan   --account-url URL --out record.json [--mode t693-owner --vault-url KV_URL]
+ *   npx tsx src/server/community/communityCleanupCli.ts plan   --account-url URL --out record.json [--mode t693-owner (--vault-url KV_URL | --secret-env VAR)] [--print-record]
  *   npx tsx src/server/community/communityCleanupCli.ts apply  --account-url URL --record record.json --go <hash> [--apply]
  *   npx tsx src/server/community/communityCleanupCli.ts verify --account-url URL --record record.json
  *   npx tsx src/server/community/communityCleanupCli.ts prune  --account-url URL --record record.json --go <hash> [--apply]
  *
+ * In a headless job, add `--secret-env VAR` (apply too, t693-owner) and `--record-env VAR` instead of `--record FILE`.
  * Output is counts, the record hash, and (plan) key NAMES and counts. No blob content is printed. The record holds
  * blob names, which are public community item ids, and hashes.
  */
@@ -75,15 +76,26 @@ function azureStore(container: ContainerClient): CleanupStore {
   };
 }
 
+/** The frozen record: from `--record FILE`, or from the environment variable named by `--record-env` (a headless job). */
 function loadRecord(): CleanupRecord {
-  return JSON.parse(fs.readFileSync(need('record'), 'utf8')) as CleanupRecord;
+  const envName = arg('record-env');
+  const text = envName ? process.env[envName] : fs.readFileSync(need('record'), 'utf8');
+  if (!text) {
+    throw new ActionableError({ goal: 'Load the frozen record', problem: `--record-env ${envName} is not set or empty`, location: 'communityCleanupCli', nextSteps: ['Pass the record JSON in that variable, or use --record FILE'] });
+  }
+  return JSON.parse(text) as CleanupRecord;
 }
 
 /** t/1002: the t693-owner plan and apply compute the pseudonym, which needs the same anon-session-hmac the server uses. */
 async function installPseudonymKey(): Promise<void> {
-  const ok = await loadAnonSessionSecret({ CONTAINER_APP_NAME: 'communityCleanupCli', AZURE_KEYVAULT_URL: need('vault-url') } as NodeJS.ProcessEnv);
+  // Headless job: `--secret-env NAME` reads the secret from that environment variable (Container Apps injects the
+  // version-pinned Key Vault reference there), decoded exactly as the server decodes it. Otherwise `--vault-url`.
+  const secretEnv = arg('secret-env');
+  const readVault = secretEnv ? async () => process.env[secretEnv] ?? null : undefined;
+  const vaultUrl = secretEnv ? 'env' : need('vault-url');
+  const ok = await loadAnonSessionSecret({ CONTAINER_APP_NAME: 'communityCleanupCli', AZURE_KEYVAULT_URL: vaultUrl } as NodeJS.ProcessEnv, readVault);
   if (!ok) {
-    throw new ActionableError({ goal: 'Install the pseudonym key', problem: 'anon-session-hmac could not be read from the vault', location: 'communityCleanupCli', nextSteps: ['Check --vault-url and that your sign-in can read the secret'] });
+    throw new ActionableError({ goal: 'Install the pseudonym key', problem: 'anon-session-hmac could not be read', location: 'communityCleanupCli', nextSteps: ['Check --secret-env (the variable is set and non-empty) or --vault-url and read access'] });
   }
 }
 
@@ -96,7 +108,9 @@ async function main(): Promise<void> {
     const cleanMode = arg('mode') === 't693-owner' ? 't693-owner' : 't940'; // t/1002: --mode t693-owner
     if (cleanMode === 't693-owner') await installPseudonymKey();
     const record = await planCleanup(store, cleanMode);
-    fs.writeFileSync(need('out'), JSON.stringify(record, null, 2), 'utf8');
+    if (arg('out')) fs.writeFileSync(need('out'), JSON.stringify(record, null, 2), 'utf8');
+    // A headless job keeps no file: the record (blob names, hashes, key names; no values) goes to the log on one line.
+    if (flag('print-record')) console.log(`RECORD ${JSON.stringify(record)}`);
     console.log(JSON.stringify({ recordSha256: record.sha256, counts: record.counts, removedKeyCounts: record.removedKeyCounts }, null, 2));
   } else if (mode === 'apply') {
     const record = loadRecord();
