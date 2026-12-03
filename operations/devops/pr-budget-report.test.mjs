@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/656: the batching monitor (tickets per PR). No PR-count threshold anywhere (TL p/9#630), the
-// alerts (single-ticket non-incident merges today; a 7-day median under 3), the TL-only message, and
+// alerts (single-ticket non-incident merges today; a 7-day median under 6, the PI's t/1021 target), the TL-only message, and
 // the dry-run default. Run: node --test operations/devops/pr-budget-report.test.mjs
 
 import { test } from 'node:test';
@@ -34,14 +34,14 @@ test('vehicleOf: Dependabot, automated, incident, train, feature, other', () => 
 
 test('analyze: today and 7-day medians and single-ticket shares; Dependabot and automated excluded', () => {
   const prs = [
-    mk({ headRefName: 'train/devops-20261126', body: table(['t/1', 't/2', 't/3', 't/4']) }),
-    mk({ headRefName: 'train/server-20261126', body: table(['t/5', 't/6', 't/7']) }),
+    mk({ headRefName: 'train/devops-20261126', body: table(['t/1', 't/2', 't/3', 't/4', 't/5', 't/6', 't/7', 't/8']) }),
+    mk({ headRefName: 'train/server-20261126', body: table(['t/9', 't/10', 't/11', 't/12', 't/13', 't/14']) }),
     mk({ author: 'app/dependabot', headRefName: 'dependabot/npm/x' }),
     mk({ headRefName: 'docker/base-repin-x', title: 'fix(docker): re-pin' }),
     mk({ createdAt: `${TODAY}T02:00:00Z`, mergedAt: null, state: 'OPEN', headRefName: 'train/renderer-20261126' }),
   ];
   const r = analyze(prs, NOW);
-  assert.equal(r.day.prs, 2); assert.equal(r.day.medianTickets, 3.5); assert.equal(r.day.singleShare, 0);
+  assert.equal(r.day.prs, 2); assert.equal(r.day.medianTickets, 7); assert.equal(r.day.singleShare, 0);
   assert.equal(r.openedToday, 5); assert.equal(r.mergedToday, 4);
   assert.equal(r.alert, false);
 });
@@ -62,8 +62,20 @@ test('alerts: a 7-day median under the floor alerts; at the floor it does not', 
   const past = (d, tickets) => mk({ createdAt: `2026-11-${d}T01:00:00Z`, mergedAt: `2026-11-${d}T10:00:00Z`, headRefName: `train/devops-202611${d}`, body: table(tickets) });
   const low = analyze([past('21', ['t/1', 't/2']), past('22', ['t/3', 't/4']), past('23', ['t/5', 't/6', 't/7'])], NOW);
   assert.equal(low.week.medianTickets, 2); assert.equal(low.medianAlert, true);
-  const ok = analyze([past('21', ['t/1', 't/2', 't/3']), past('22', ['t/4', 't/5', 't/6'])], NOW);
+  // t/1021: the floor is 6 (PI 2026-12-02). Pinned to the literal, so a silent change of the constant fails here.
+  assert.equal(MEDIAN_FLOOR, 6);
+  // The boundary: a median of 5 alerts; a median of 6 does not; the old target of 3 no longer passes.
+  const five = analyze([past('21', ['t/1', 't/2', 't/3', 't/4', 't/5']), past('22', ['t/6', 't/7', 't/8', 't/9', 't/10'])], NOW);
+  assert.equal(five.week.medianTickets, 5); assert.equal(five.medianAlert, true);
+  assert.equal(five.medianFloor, 6);
+  const three = analyze([past('21', ['t/1', 't/2', 't/3']), past('22', ['t/4', 't/5', 't/6'])], NOW);
+  assert.equal(three.week.medianTickets, 3); assert.equal(three.medianAlert, true, 'a median of 3 was the old target and now alerts');
+  const ok = analyze([past('21', ['t/1', 't/2', 't/3', 't/4', 't/5', 't/6']), past('22', ['t/7', 't/8', 't/9', 't/10', 't/11', 't/12'])], NOW);
   assert.equal(ok.week.medianTickets, MEDIAN_FLOOR); assert.equal(ok.medianAlert, false);
+  const more = analyze([past('21', ['t/1', 't/2', 't/3', 't/4', 't/5', 't/6', 't/7']), past('22', ['t/8', 't/9', 't/10', 't/11', 't/12', 't/13', 't/14', 't/15'])], NOW);
+  assert.equal(more.medianAlert, false);
+  // The alert text names the new floor.
+  assert.match(formatText(five), /median is 5 ticket\(s\) per PR, under 6/);
   // Outside the 7-day window: not counted.
   assert.equal(analyze([past('18', ['t/1'])], NOW).week.prs, 0);
 });
@@ -75,8 +87,8 @@ test('TL p/9#638: every feature PR merged today is named with its tickets, so a 
   assert.match(formatText(r), new RegExp(`Feature PRs merged today[^\\n]*\\(1\\):\\n  #${f.number}: 3 ticket\\(s\\) \\(t/1, t/2, t/3\\)`));
 });
 
-test('no PR-count threshold: 60 PRs opened today, all three-ticket trains, raise no alert', () => {
-  const prs = Array.from({ length: 60 }, (_, i) => mk({ headRefName: `train/devops-20261126${String.fromCharCode(97 + (i % 26))}`, body: table(['t/1', 't/2', 't/3']) }));
+test('no PR-count threshold: 60 PRs opened today, all six-ticket trains (the t/1021 target), raise no alert', () => {
+  const prs = Array.from({ length: 60 }, (_, i) => mk({ headRefName: `train/devops-20261126${String.fromCharCode(97 + (i % 26))}`, body: table(['t/1', 't/2', 't/3', 't/4', 't/5', 't/6']) }));
   const r = analyze(prs, NOW);
   assert.equal(r.openedToday, 60); assert.equal(r.alert, false);
   assert.doesNotMatch(formatText(r), /budget|refused|over\b/i);

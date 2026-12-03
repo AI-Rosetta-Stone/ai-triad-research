@@ -9,7 +9,7 @@
 //     the t/<N> refs in its title and branch);
 //   - the median tickets per PR and the share of single-ticket PRs, today and over the last 7 days;
 //   - ALERTS to the Tech Lead: every single-ticket PR merged today that is not an incident, Dependabot
-//     or automated PR; and a 7-day median under MEDIAN_FLOOR (3);
+//     or automated PR; and a 7-day median under MEDIAN_FLOOR (6, the PI's target of t/1021, 2026-12-02; it was 3);
 //   - PRs opened and merged today, for context only (no threshold).
 // t/889 (TL ruling p/9#951): ONE open train per area at a time (train/<area>-YYYYMMDD, tickets added until it closes). The report also groups the OPEN
 // train PRs by area (a trailing letter suffix such as 20261130b is the same area) and names every area with 2 or more, as a **Train alert** in the same
@@ -28,7 +28,9 @@ import { addDays, fetchPrsCreated, isDependabotAuthor, readPrFacts, utcDay } fro
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 import { classifyBranch, ticketTableFacts, TRAIN_RE } from './landing-vehicle.mjs';
 
-export const MEDIAN_FLOOR = 3;
+// t/1021 (PI decision 2026-12-02): the tickets-per-PR target is 6 or more (was 3, t/567 and t/655). Report-only, as before. This is the
+// TARGET only; the feature-PR entry rule (3+ tickets or 2+ owners) is landing-vehicle.mjs FEATURE_MIN_TICKETS and is unchanged.
+export const MEDIAN_FLOOR = 6;
 export const WINDOW_DAYS = 7;
 export const LOOKBACK_DAYS = 21; // PRs merged in the window may have been opened up to this long before
 
