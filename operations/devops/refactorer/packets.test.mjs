@@ -98,6 +98,15 @@ test('measureFile: an unparsable file and a missing file each fail with an actio
   } finally { done(); }
 });
 
+test('t/1078 item 5: a file ESLint ignores (under node_modules) is an actionable error, not a TypeError', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/node_modules/pkg/ignored.ts', tsFn('f', 3));
+    await assert.rejects(measureTs(r, 'taxonomy-editor/node_modules/pkg/ignored.ts', TOOLS),
+      (e) => !(e instanceof TypeError) && /Goal: Measure[\s\S]*Problem: ESLint returned no result[\s\S]*ignore pattern[\s\S]*Next Steps/.test(e.message));
+  } finally { done(); }
+});
+
 test('measurePs: the repo measure (Measure-CodeComplexity) gives the complexity and the end line', needPwsh, () => {
   const { r, put, done } = scratchRepo();
   try {

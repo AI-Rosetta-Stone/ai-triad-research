@@ -99,6 +99,10 @@ export async function measureTs(repoRoot, file, { toolsRoot = repoRoot } = {}) {
     warnIgnored: false,
   });
   const [res] = await eslint.lintFiles([abs]);
+  // t/1078 item 5: ESLint returns NO result for a file an ignore pattern covers (node_modules, .git, ...): say so, never a TypeError.
+  if (!res) {
+    throw actionableError({ goal: `Measure the complexity of ${file}`, problem: 'ESLint returned no result for it: the file is covered by an ignore pattern (for example it is under node_modules/ or .git/)', location: abs, nextSteps: ['Measure a source file that ESLint does not ignore', 'Check the file path in the issue or the packet'] });
+  }
   const fatal = res.messages.find((m) => m.fatal);
   if (fatal) {
     throw actionableError({ goal: `Measure the complexity of ${file}`, problem: `the file does not parse: ${fatal.message}`, location: `${file}:${fatal.line}:${fatal.column}`, nextSteps: ['Fix the syntax error first'] });
