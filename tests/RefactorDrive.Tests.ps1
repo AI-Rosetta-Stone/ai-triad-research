@@ -159,6 +159,41 @@ process.exit(1);
         $to.Results[0].result | Should -Be 'TIMEOUT' -Because 'a killed session is a TIMEOUT, not a stray-file FAIL'
     }
 
+    It 'B3: a characterization test the model STAGED is unstaged and removed too; a packet file the model DELETED is restored' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $p = Get-Content $s.Packet -Raw | ConvertFrom-Json
+        $p.characterizationTest = [pscustomobject]@{ path = 'taxonomy-editor/src/a.characterization.test.ts'; note = 'write first' }
+        $p | ConvertTo-Json | Set-Content $s.Packet
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.characterization.test.ts 'it()'; git add taxonomy-editor/src/a.characterization.test.ts; Remove-Item taxonomy-editor/src/a.ts"
+        $r.Results[0].result | Should -Be 'FAIL' -Because $r.Out
+        Test-Path (Join-Path $s.Wt 'taxonomy-editor/src/a.characterization.test.ts') | Should -BeFalse
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL' -Because 'a deleted packet file is restored'
+        (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -BeNullOrEmpty -Because 'nothing staged or modified is left behind'
+    }
+
+    It 'B3: a discard that git refuses is an ERROR naming the command and git''s message, never a quiet leftover' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        # The model leaves index.lock behind, so the driver''s `git restore` cannot run.
+        $model = "Set-Content taxonomy-editor/src/a.ts '// BROKEN'; New-Item -ItemType File (Join-Path (git rev-parse --absolute-git-dir) 'index.lock') | Out-Null"
+        $r = Invoke-Drive $s $model
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match '^git restore --source=HEAD --staged --worktree -- taxonomy-editor/src/a\.ts exited \d+: .*\(verify said: FAIL cc=13/10'
+        $r.Results[0].verify | Should -Match 'index.lock'
+        $r.Out | Should -Match 'Goal:\s+Run git restore in the worktree'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
+    It 'B3: a `git add` that git refuses is an ERROR naming that command (not a later commit failure), and nothing moves' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $model = "Set-Content taxonomy-editor/src/a.ts '// GOOD'; New-Item -ItemType File (Join-Path (git rev-parse --absolute-git-dir) 'index.lock') | Out-Null"
+        $r = Invoke-Drive $s $model
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match '^git add -- taxonomy-editor/src/a\.ts exited \d+: .*\(verify said: PASS cc=7/10'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
     It 'B1: verify is handed a PRIVATE COPY of the packet, not the live file the model can edit' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
@@ -226,7 +261,10 @@ process.exit(1);
         $p | ConvertTo-Json | Set-Content $s.Packet
         $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// BROKEN'; Set-Content taxonomy-editor/src/a.characterization.test.ts 'it()'; Set-Content stray.txt 'x'"
         $r.Results[0].result | Should -Be 'FAIL'
+        # B3 (t/1074): the NEW untracked characterization test is removed AND the tracked packet file is restored to HEAD. (A restore whose
+        # pathspec included the untracked test used to fail as a whole, and the broken packet file stayed.)
         Test-Path (Join-Path $s.Wt 'taxonomy-editor/src/a.characterization.test.ts') | Should -BeFalse
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
         Test-Path (Join-Path $s.Wt 'stray.txt') | Should -BeTrue
     }
 

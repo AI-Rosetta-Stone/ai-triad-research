@@ -98,6 +98,7 @@ function Invoke-DriveGitChecked {
     param([string]$Dir, [string[]]$Arguments)
     $r = Invoke-DriveGit -Dir $Dir -Arguments $Arguments
     if ($r.Code -ne 0) {
+        $script:DriveGitError = "git $($Arguments -join ' ') exited $($r.Code): $(($r.Out -split "`n")[0])"   # the results line says which command failed
         Stop-Drive -Goal "Run git $($Arguments[0]) in the worktree" -Problem "``git $($Arguments -join ' ')`` exited $($r.Code): $($r.Out)" -Location $Dir -NextSteps @('Look at the worktree by hand; the packet result is ERROR, not a verdict on the refactor')
     }
     $r
@@ -157,6 +158,7 @@ function Invoke-DriveProcess {
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $script:DriveExit = 2
+$script:DriveGitError = $null
 $result = 'ERROR'; $ccBefore = $null; $ccAfter = $null; $verifyLine = ''; $id = ''
 $queueDir = $null; $resultsPath = $null; $packetCopy = $null
 
@@ -171,7 +173,7 @@ try {
     if ($CapMinutes -le 0) {
         Stop-Drive -Goal "Run the model session for packet $id" -Problem "-CapMinutes $CapMinutes is not positive" -Location 'drive.ps1 -CapMinutes' -NextSteps @('Pass a number of minutes such as 60')
     }
-    if (-not $RepoRoot) { $RepoRoot = (Invoke-DriveGit -Dir $PSScriptRoot -Arguments @('rev-parse', '--show-toplevel')).Out.Trim() }
+    if (-not $RepoRoot) { $RepoRoot = (Invoke-DriveGitChecked -Dir $PSScriptRoot -Arguments @('rev-parse', '--show-toplevel')).Out.Trim() }
     $RepoRoot = [System.IO.Path]::GetFullPath($RepoRoot)
     if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.git'))) {
         Stop-Drive -Goal "Drive packet $id" -Problem "$RepoRoot is not a git repository root" -Location 'drive.ps1 -RepoRoot' -NextSteps @('Pass the repository root')
@@ -206,21 +208,21 @@ try {
         $made = Invoke-DriveGit -Dir $RepoRoot -Arguments @('update-ref', $ref, $base.Out.Trim())
         if ($made.Code -ne 0) { Stop-Drive -Goal "Create branch $Branch" -Problem $made.Out -Location $RepoRoot -NextSteps @('Check the branch name') }
         Write-Warning "drive.ps1: branch $Branch did not exist; created it at $from."
-        $tip = Invoke-DriveGit -Dir $RepoRoot -Arguments @('rev-parse', $ref)
+        $tip = Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('rev-parse', $ref)
     }
     $tipSha = $tip.Out.Trim()
-    $listing = (Invoke-DriveGit -Dir $RepoRoot -Arguments @('worktree', 'list', '--porcelain')).Out
+    $listing = (Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('worktree', 'list', '--porcelain')).Out
     if ($listing -match "(?m)^branch $([regex]::Escape($ref))\s*$") {
         Stop-Drive -Goal "Drive packet $id" -Problem "branch $Branch is checked out in a worktree, so the driver cannot move it safely. A Refactorer worktree that has $Branch checked out will cause exactly this: the driver makes its own detached worktree per packet and advances the branch itself." -Location $RepoRoot -NextSteps @("Switch that worktree off $Branch (check out another branch or detach it), then run again", "Or pass -Branch with a branch that no worktree has")
     }
 
     # --- Worktree: create detached at the tip, or reuse a clean one ------------------------------------------------------------
     if (Test-Path -LiteralPath $wt) {
-        $top = (Invoke-DriveGit -Dir $wt -Arguments @('rev-parse', '--show-toplevel')).Out.Trim()
+        $top = (Invoke-DriveGitChecked -Dir $wt -Arguments @('rev-parse', '--show-toplevel')).Out.Trim()
         if ([System.IO.Path]::GetFullPath($top) -ne $wt) {
             Stop-Drive -Goal "Reuse worktree $wt" -Problem "it exists but is not a git worktree root (git says $top)" -Location $wt -NextSteps @('Remove the folder, or pick another -WorktreePath')
         }
-        $dirty = (Invoke-DriveGit -Dir $wt -Arguments @('status', '--porcelain')).Out
+        $dirty = (Invoke-DriveGitChecked -Dir $wt -Arguments @('status', '--porcelain')).Out
         if ($dirty.Trim()) {
             Stop-Drive -Goal "Reuse worktree $wt" -Problem "it has uncommitted changes, which the driver will not discard because it did not make them:`n$dirty" -Location $wt -NextSteps @('Commit or discard them by hand, then run again')
         }
@@ -282,9 +284,9 @@ try {
 
     # t/1074 B4: the session must leave HEAD exactly where it started. A commit (or a reset, or a checkout) made by the model is not the
     # driver's commit: it is never published, the worktree is kept as it is, and the line names the extra commits.
-    $headNow = (Invoke-DriveGit -Dir $wt -Arguments @('rev-parse', 'HEAD')).Out.Trim()
+    $headNow = (Invoke-DriveGitChecked -Dir $wt -Arguments @('rev-parse', 'HEAD')).Out.Trim()
     if ($headNow -ne $tipSha) {
-        $extra = @((Invoke-DriveGit -Dir $wt -Arguments @('log', '--oneline', "$tipSha..HEAD")).Out -split "`n" | Where-Object { $_.Trim() })
+        $extra = @((Invoke-DriveGitChecked -Dir $wt -Arguments @('log', '--oneline', "$tipSha..HEAD")).Out -split "`n" | Where-Object { $_.Trim() })
         $what = if ($extra.Count -gt 0) { "the model made $($extra.Count) commit(s) in the worktree: $($extra -join '; ')" } else { "the model moved HEAD from $tipSha to $headNow" }
         $verifyLine = "$what (not published; the worktree is kept)"
         Stop-Drive -Goal "Verify packet $id" -Problem "HEAD is no longer the commit the worktree started at ($tipSha): $what" -Location $wt -NextSteps @("Look at the worktree: $wt (nothing was committed to $Branch, nothing was discarded)", 'Only the driver commits, after verify passes; run the packet again once the worktree is reset by hand')
@@ -304,7 +306,7 @@ try {
     if ($pkt.PSObject.Properties['characterizationTest'] -and $pkt.characterizationTest -and $pkt.characterizationTest.PSObject.Properties['path']) {
         $paths += [string]$pkt.characterizationTest.path
     }
-    $top = (Invoke-DriveGit -Dir $wt -Arguments @('rev-parse', '--show-toplevel')).Out.Trim()
+    $top = (Invoke-DriveGitChecked -Dir $wt -Arguments @('rev-parse', '--show-toplevel')).Out.Trim()
     if ([System.IO.Path]::GetFullPath($top) -ne $wt) {
         Stop-Drive -Goal "Finish packet $id" -Problem "the worktree is not where it should be (git says $top, expected $wt); nothing was committed or discarded" -Location $wt -NextSteps @('Look at the worktree by hand')
     }
@@ -328,7 +330,11 @@ try {
 
     if ($result -eq 'PASS') {
         $existing = @($paths | Where-Object { Test-Path -LiteralPath (Join-Path $wt $_) })
-        $null = Invoke-DriveGit -Dir $wt -Arguments (@('add', '--') + $existing)
+        if ($existing.Count -eq 0) {
+            $verifyLine = 'verify passed but none of the packet paths exists in the worktree, so there is nothing to commit'
+            Stop-Drive -Goal "Commit packet $id" -Problem $verifyLine -Location $wt -NextSteps @('Look at the worktree by hand')
+        }
+        $null = Invoke-DriveGitChecked -Dir $wt -Arguments (@('add', '--') + $existing)   # t/1074 B3: no exit code is swallowed
         $msg = "$($pkt.ticket): $($pkt.function) CC $ccBefore->$ccAfter`n`nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
         $c = Invoke-DriveGit -Dir $wt -Arguments (@('commit', '-q', '-m', $msg, '--') + $existing)
         if ($c.Code -ne 0) {
@@ -336,7 +342,7 @@ try {
             $verifyLine = "commit failed: $($c.Out.Split("`n")[0])"
             Stop-Drive -Goal "Commit packet $id" -Problem $c.Out -Location $wt -NextSteps @('The verify line was PASS but nothing changed in the packet paths, or git refused the commit; look at the worktree')
         }
-        $newSha = (Invoke-DriveGit -Dir $wt -Arguments @('rev-parse', 'HEAD')).Out.Trim()
+        $newSha = (Invoke-DriveGitChecked -Dir $wt -Arguments @('rev-parse', 'HEAD')).Out.Trim()
         $cas = Invoke-DriveGit -Dir $RepoRoot -Arguments @('update-ref', $ref, $newSha, $tipSha)
         if ($cas.Code -ne 0) {
             $result = 'ERROR'
@@ -345,15 +351,30 @@ try {
         }
     }
     else {
-        $null = Invoke-DriveGit -Dir $wt -Arguments (@('restore', '--source=HEAD', '--staged', '--worktree', '--') + $paths)
-        $null = Invoke-DriveGit -Dir $wt -Arguments (@('clean', '-fd', '--') + $paths)
+        # t/1074 B3: `git restore` takes ONLY paths tracked at HEAD (one untracked path in its pathspec fails the WHOLE command, and the broken
+        # packet file used to stay), `git clean` ONLY the others, and every exit code is checked: a failed discard is an ERROR that names the
+        # command and git's own message, never a quiet leftover.
+        $trackedPaths = [System.Collections.Generic.List[string]]::new()
+        $untrackedPaths = [System.Collections.Generic.List[string]]::new()
+        foreach ($p in $paths) {
+            $atHead = (Invoke-DriveGitChecked -Dir $wt -Arguments @('ls-tree', '--name-only', 'HEAD', '--', $p)).Out.Trim()
+            if ($atHead) { $trackedPaths.Add($p) } else { $untrackedPaths.Add($p) }
+        }
+        if ($trackedPaths.Count -gt 0) {
+            $null = Invoke-DriveGitChecked -Dir $wt -Arguments (@('restore', '--source=HEAD', '--staged', '--worktree', '--') + @($trackedPaths))
+        }
+        if ($untrackedPaths.Count -gt 0) {
+            $null = Invoke-DriveGitChecked -Dir $wt -Arguments (@('reset', '-q', '--') + @($untrackedPaths))   # unstage a file the model added
+            $null = Invoke-DriveGitChecked -Dir $wt -Arguments (@('clean', '-fd', '--') + @($untrackedPaths))
+        }
     }
     if ($stray.Count -gt 0) { Write-Warning "drive.ps1: the session changed paths outside the packet's (left in the worktree, not committed, not discarded): $($stray -join ', ')" }
     $script:DriveExit = switch ($result) { 'PASS' { 0 } default { 1 } }
 }
 catch {
     if ($result -ne 'TIMEOUT') { $result = 'ERROR' }
-    if (-not $verifyLine) { $verifyLine = $_.Exception.Message.Split("`n")[0] }
+    if ($script:DriveGitError) { $verifyLine = "$($script:DriveGitError) (verify said: $verifyLine)" }
+    elseif (-not $verifyLine) { $verifyLine = $_.Exception.Message.Split("`n")[0] }
     $script:DriveExit = 2
     Write-Error -ErrorAction Continue $_
 }
