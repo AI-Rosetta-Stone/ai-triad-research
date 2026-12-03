@@ -320,7 +320,7 @@ Statement-level attribution is the norm in argument mining. Claim extraction pip
 
 ### Our Approach
 
-After claims are extracted and embedded (384-dim, already computed during AN construction), each claim's embedding is compared against all same-POV Belief nodes -- approximately 300 dot products per claim. The result is a `ClaimTaxonomyAttribution` record: `primary_ref` (highest-similarity node), `attribution_confidence` (cosine similarity score), and optional `secondary_refs` (nodes above 0.40). Claims below 0.35 are classified as unattributed with a reason: `novel_argument` or `no_embedding`. A debate-level `unattributed_claim_ratio` metric flags systemic problems when over 50% of claims are unattributed.
+After claims are extracted and embedded (384-dim, already computed during AN construction), each claim's embedding is compared against all same-POV Belief nodes -- approximately 300 dot products per claim. The result is a `ClaimTaxonomyAttribution` record: `primary_ref` (highest-similarity node), `attribution_confidence` (cosine similarity score), and optional `secondary_refs` (nodes above 0.40; the stored list is the top 10 by similarity plus any situation or cross-cutting ref, and `secondary_refs_total` records the true count when the cap dropped some, t/1014). Claims below 0.35 are classified as unattributed with a reason: `novel_argument` or `no_embedding`. A debate-level `unattributed_claim_ratio` metric flags systemic problems when over 50% of claims are unattributed.
 
 ### Significance
 
