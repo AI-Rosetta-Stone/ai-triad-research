@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { findFunction, lintCommandFor, main, parseArgs, parseTestCounts, readPacket, verifyPacket } from './verify.mjs';
+import { findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
@@ -47,7 +47,8 @@ process.exit({ pass: 0, zero: 0, pester: 0, fail: 1, nofiles: 1, pesterfail: 1, 
 
 const packet = (over = {}) => ({
   id: 'abc123abc123', file: 'taxonomy-editor/src/a.ts', function: 'big', startLine: 1, endLine: 30, cc: 20, targetCc: 10,
-  testCommand: 'node stub.mjs pass', characterizationTest: null, ticket: 't/1032', issue: 1, ...over,
+  testCommand: 'node stub.mjs pass', characterizationTest: null, ticket: 't/1032', issue: 1,
+  fileBaseline: [{ function: 'big', startLine: 1, cc: 20 }], ...over,
 });
 const LINT_OK = 'node -e "process.exit(0)"';
 const LINT_BAD = 'node -e "console.log(\'  1:1  error  no-undef  x is not defined\'); process.exit(1)"';
@@ -178,7 +179,7 @@ test('every failure path is an actionable error: unreadable packet, missing fiel
     put('bad.json', '{not json');
     assert.throws(() => readPacket(path.join(r, 'bad.json')), /not readable JSON/);
     put('thin.json', JSON.stringify({ id: 'x', file: 'a.ts' }));
-    assert.throws(() => readPacket(path.join(r, 'thin.json')), /lacks function, startLine, cc, targetCc, testCommand/);
+    assert.throws(() => readPacket(path.join(r, 'thin.json')), /lacks function, startLine, cc, targetCc, testCommand, fileBaseline/);
     await assert.rejects(verifyPacket(packet({ file: 'taxonomy-editor/src/none.ts' }), { repoRoot: r, lint: LINT_OK }), /the file does not exist in this worktree/);
     put('notes.md', 'x');
     await assert.rejects(verifyPacket(packet({ file: 'notes.md' }), { repoRoot: r, lint: LINT_OK }), /the file type is not supported/);
@@ -200,4 +201,43 @@ test('main: prints the summary line then the detail, and exits 0 only on PASS', 
     assert.equal(code, 1);
     assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error)$/);
   } finally { done(); }
+});
+
+test('S1 (t/1074): complexity moved into a NEW helper fails even though the measured function got small; a baseline function still over is not "new"', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    // big went from 20 to 7, but a new helper took the branches and is itself at 12.
+    put('taxonomy-editor/src/a.ts', `${tsFn('big', 7)}${tsFn('extractedHelper', 12)}`);
+    const moved = await V(r, packet());
+    assert.equal(moved.pass, false);
+    assert.equal(moved.line, 'FAIL cc=7/10 tests=ok lint=ok new-over=1');
+    assert.ok(moved.detail.some((l) => /extractedHelper is now at cc 12 .* over the target 10, and was not over it when the packet was made: complexity moved, not removed/.test(l)), moved.detail.join('\n'));
+    // The helper was ALREADY over the target when the packet was made (it is in the baseline): the same file is a PASS.
+    const known = await V(r, packet({ fileBaseline: [{ function: 'big', startLine: 1, cc: 20 }, { function: 'extractedHelper', startLine: 40, cc: 12 }] }));
+    assert.equal(known.line, 'PASS cc=7/10 tests=ok lint=ok');
+    // A helper UNDER the target is fine, and so is a second function that merely keeps its baseline place.
+    put('taxonomy-editor/src/a.ts', `${tsFn('big', 7)}${tsFn('smallHelper', 9)}`);
+    assert.equal((await V(r, packet())).pass, true);
+  } finally { done(); }
+});
+
+test('S1: a packet with no fileBaseline cannot be verified (actionable error, never a pass)', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 7));
+    const p = packet(); delete p.fileBaseline;
+    await assert.rejects(V(r, p), /Goal: Verify big[\s\S]*no fileBaseline list[\s\S]*Regenerate the packet/);
+  } finally { done(); }
+});
+
+test('newOverLimit (pure): named by name and count, unnamed by count only', () => {
+  const m = (function_, cc, startLine = 1) => ({ function: function_, cc, startLine, endLine: startLine + 5 });
+  const packetWith = (fileBaseline) => ({ targetCc: 10, fileBaseline });
+  assert.deepEqual(newOverLimit([m('a', 9), m('b', 10)], packetWith([])), [], 'at or under the target is never new');
+  assert.deepEqual(newOverLimit([m('a', 11)], packetWith([{ function: 'a', startLine: 1, cc: 20 }])).length, 0, 'in the baseline');
+  assert.deepEqual(newOverLimit([m('a', 11), m('b', 12)], packetWith([{ function: 'a', startLine: 1, cc: 20 }])).map((f) => f.function), ['b']);
+  assert.deepEqual(newOverLimit([m('run', 11, 1), m('run', 12, 50)], packetWith([{ function: 'run', startLine: 1, cc: 11 }])).map((f) => f.startLine), [50], 'a second function with a baseline name is new');
+  // Unnamed: the name carries the line, which moves, so only the COUNT is compared.
+  assert.equal(newOverLimit([m('<anonymous@77>', 15, 77)], packetWith([{ function: '<anonymous@19>', startLine: 19, cc: 20 }])).length, 0, 'the same unnamed function, moved');
+  assert.equal(newOverLimit([m('<anonymous@77>', 15, 77), m('<anonymous@99>', 13, 99)], packetWith([{ function: '<anonymous@19>', startLine: 19, cc: 20 }])).length, 1, 'one more unnamed function over the target than before');
 });

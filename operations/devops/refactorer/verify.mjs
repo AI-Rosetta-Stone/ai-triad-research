@@ -34,7 +34,7 @@ import { actionableError, isPsFile, isTsFile, measureFile } from './measure.mjs'
 export const DETAIL_MAX = 20;
 export const DEFAULT_TIMEOUT_MIN = 10;
 
-const PACKET_FIELDS = ['id', 'file', 'function', 'startLine', 'cc', 'targetCc', 'testCommand'];
+const PACKET_FIELDS = ['id', 'file', 'function', 'startLine', 'cc', 'targetCc', 'testCommand', 'fileBaseline'];
 
 /** Reads and checks a packet file. Throws an actionable error for anything unreadable. */
 export function readPacket(file) {
@@ -54,6 +54,31 @@ export function findFunction(measured, packet) {
   const same = measured.filter((f) => f.function === packet.function);
   if (!same.length) return null;
   return same.sort((a, b) => Math.abs(a.startLine - packet.startLine) - Math.abs(b.startLine - packet.startLine))[0];
+}
+
+/**
+ * PURE (t/1074 S1). Functions in the file that are over targetCc NOW but were not over it when the packet was made, judged against the
+ * packet's fileBaseline: complexity moved into a new helper must fail, not pass because the one measured function got smaller. Named
+ * functions are compared by name and count (a second function with a baseline name over the target is new); unnamed ones
+ * (<anonymous@LINE>, whose name moves with the line) by count only.
+ */
+export function newOverLimit(measured, packet) {
+  const target = packet.targetCc;
+  const isAnon = (n) => /^<anonymous@/.test(n);
+  const baseNamed = new Map();
+  let baseAnon = 0;
+  for (const b of packet.fileBaseline) { if (isAnon(b.function)) baseAnon++; else baseNamed.set(b.function, (baseNamed.get(b.function) ?? 0) + 1); }
+  const seen = new Map();
+  const out = [];
+  const anon = [];
+  for (const f of measured.filter((m) => m.cc > target).sort((a, b) => a.startLine - b.startLine)) {
+    if (isAnon(f.function)) { anon.push(f); continue; }
+    const n = (seen.get(f.function) ?? 0) + 1;
+    seen.set(f.function, n);
+    if (n > (baseNamed.get(f.function) ?? 0)) out.push(f);
+  }
+  if (anon.length > baseAnon) out.push(...anon.slice(baseAnon));
+  return out;
 }
 
 /** PURE. { passed, failed } test counts from Vitest or Pester output, or null when neither summary is present. */
@@ -127,6 +152,12 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
   const target = packet.targetCc;
   const ccOk = fn.cc <= target;
   if (!ccOk) detail.push(`${packet.function} is at cc ${fn.cc}, the target is ${target} or less (lines ${fn.startLine}-${fn.endLine}).`);
+  // t/1074 S1: no other function may now be over the target that was not over it when the packet was made.
+  if (!Array.isArray(packet.fileBaseline)) {
+    throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the packet has no fileBaseline list, so complexity moved into another function could not be detected', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs (it records fileBaseline)'] });
+  }
+  const added = newOverLimit(measured, packet);
+  for (const f of added) detail.push(`${f.function} is now at cc ${f.cc} (lines ${f.startLine}-${f.endLine}), over the target ${target}, and was not over it when the packet was made: complexity moved, not removed.`);
 
   // Tests.
   let tests;
@@ -164,9 +195,9 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     else { lintStatus = 'failed'; detail.push(...lastLines(r.out, 8)); }
   } finally { if (listFile) fs.rmSync(path.dirname(listFile), { recursive: true, force: true }); }
 
-  const pass = ccOk && tests === 'ok' && lintStatus === 'ok';
+  const pass = ccOk && added.length === 0 && tests === 'ok' && lintStatus === 'ok';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} cc=${fn.cc}/${target} tests=${tests} lint=${lintStatus}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} cc=${fn.cc}/${target} tests=${tests} lint=${lintStatus}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
 }
 
 export function parseArgs(argv) {
