@@ -290,6 +290,25 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             }
             $global:RelFake.Dispatches.Count | Should -Be 1
         }
+        It 't/974 item 3: a run URL that 404s on every read warns before the name search is used; one that settles within the retries does not' {
+            New-RelRun -Id 262 -Workflow 'container.yml' -Title "Container Image (sha-$global:RelSha) (push=true)" -Status 'queued'
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'actions/runs/262$'; Do = { New-RelApi -Status 404 -Body @{ message = 'Not Found' } } })
+            InModuleScope AITriad {
+                $w = @(Find-ReleaseDispatchedRun -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -DispatchedAt $global:RelFake.Now -RunIdHint '262' 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+                ($w.Message -join ' ') | Should -Match 'still returned 404 after 4 reads; searching by name'
+            }
+            # clean arm: readable on the second read, so there is no fallback and no such warning
+            $global:RelFake.Handlers.Clear()
+            $global:RelFake.Sleeps = 0
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'actions/runs/262$'; Do = {
+                        if ($global:RelFake.Sleeps -lt 1) { return (New-RelApi -Status 404 -Body @{ message = 'Not Found' }) }
+                        $null } })
+            InModuleScope AITriad {
+                $out = @(Find-ReleaseDispatchedRun -Ctx $script:TestCtx -Workflow 'container.yml' -Sha $global:RelSha -DispatchedAt $global:RelFake.Now -RunIdHint '262' 3>&1)
+                @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 0
+                @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0].id | Should -Be 262
+            }
+        }
         It 'D3: refuses to dispatch without a full 40-character SHA' {
             InModuleScope AITriad {
                 { Invoke-ReleaseDispatch -Ctx $script:TestCtx -Workflow 'container.yml' -Sha 'abc1234' -Inputs @('sha=abc1234') -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image') } | Should -Throw '*40-character*'
@@ -738,6 +757,31 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 710; event = 'pull_request'; head_branch = 'feature'; status = 'completed'; conclusion = 'success' }) } } })
             $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = "https://github.com/x/actions/runs/710/job/1" }) } } })
             InModuleScope AITriad { (Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha).Verdict | Should -Be 'None' }
+        }
+        It 't/974 item 3: C3 (no CI on the tip, docs-only since the judged ancestor) warns that it judged the ancestor; a tip with its own CI does not' {
+            $anc = ('f2' * 20)
+            $global:RelAnc = $anc
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits\?sha='; Do = { New-RelApi -Body @(@{ sha = $global:RelSha }, @{ sha = $global:RelAnc }) } })
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(@{ filename = 'docs/notes.md' }); commits = @() } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { param($a, $m) if ($m[1] -eq $global:RelAnc) { New-RelApi -Body @{ workflow_runs = @(@{ id = 730; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } else { New-RelApi -Body @{ workflow_runs = @() } } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/730/job/1' }) } } })
+            New-RelRun -Id 730 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'success' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-container'))
+            InModuleScope AITriad {
+                $out = @(Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha 3>&1)
+                $w = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+                ($w.Message -join ' ') | Should -Match 'docs-only .*\(C3\)'
+                @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0].JudgedSha | Should -Be $global:RelAnc
+            }
+        }
+        It 't/974 item 3: C3 clean arm: a tip that has its own CI run takes no fallback and prints no C3 warning' {
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 731; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/731/job/1' }) } } })
+            New-RelRun -Id 731 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'success' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-container'))
+            InModuleScope AITriad {
+                $out = @(Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha 3>&1)
+                @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 0
+                @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0].Verdict | Should -Be 'Pass'
+            }
         }
         It 'C7: a real ci-gate failure stops Precondition and is not re-run' {
             $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 720; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'failure' }) } } })

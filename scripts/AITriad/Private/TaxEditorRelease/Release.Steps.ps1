@@ -461,7 +461,7 @@ function Get-ReleaseCiState {
         if (-not $docs.DocsOnly) {
             return [pscustomobject]@{ Verdict = 'None'; RunId = $null; JudgedSha = $judged; Reason = "no CI on $Sha, and the commits since $judged change files CI does not ignore: $(($docs.CodeFiles | Select-Object -First 5) -join ', ')"; FailedJobs = @() }
         }
-        Write-ReleaseLog -Ctx $Ctx -Event 'ci' -Detail "$Sha has no CI run; the $($cmp.FileCount) file(s) since $judged are docs-only (ci.yml paths-ignore), judging $judged (C3)"
+        Write-ReleaseLog -Ctx $Ctx -Event 'ci' -Detail "$Sha has no CI run; the $($cmp.FileCount) file(s) since $judged are docs-only (ci.yml paths-ignore), judging $judged (C3)" -Warn
     }
     $byId = @{}
     foreach ($r in $runs) { $byId["$($r.id)"] = $r }
