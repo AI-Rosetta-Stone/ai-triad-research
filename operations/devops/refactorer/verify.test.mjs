@@ -141,7 +141,12 @@ test('no covering test: exit 0 with zero tests run is tests=none and FAIL; so is
     const missing = await V(r, packet({ characterizationTest: ct }));
     assert.equal(missing.line, 'FAIL cc=7/10 tests=none lint=ok');
     assert.ok(missing.detail.some((l) => /characterization test .* was not written/.test(l)));
+    // t/1078 item 3: a file that exists but imports nothing of the packet's file characterizes nothing.
     put(ct.path, 'it("x", () => {});\n');
+    const importsNothing = await V(r, packet({ characterizationTest: ct }));
+    assert.equal(importsNothing.line, 'FAIL cc=7/10 tests=none lint=ok');
+    assert.ok(importsNothing.detail.some((l) => /does not import taxonomy-editor\/src\/a\.ts/.test(l)));
+    put(ct.path, 'import { big } from "./a";\nit("x", () => { big(1); });\n');
     const written = await V(r, packet({ characterizationTest: ct }));
     assert.equal(written.pass, true, 'the test file exists and ran: ok');
     const writtenButZero = await V(r, packet({ characterizationTest: ct, testCommand: 'node stub.mjs zero' }));

@@ -94,6 +94,12 @@ export function coveringTsTests(repoRoot, file) {
   return [...found].sort();
 }
 
+/** PURE (t/1078 items 3, 7). True when `text` names the PowerShell function `fn` as a whole word: Get-Foo does not match Get-FooBar or My-Get-Foo. */
+export function namesPsFunction(text, fn) {
+  const esc = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w-])${esc}(?![\\w-])`, 'i').test(text);
+}
+
 /** The Pester test files that name the function. Paths relative to the repo root. */
 export function coveringPsTests(repoRoot, fn) {
   const found = [];

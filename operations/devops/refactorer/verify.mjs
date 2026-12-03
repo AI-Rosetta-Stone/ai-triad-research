@@ -30,6 +30,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { actionableError, isPsFile, isTsFile, measureFile } from './measure.mjs';
+import { importsFile, namesPsFunction } from './packets.mjs';
 
 export const DETAIL_MAX = 20;
 export const DEFAULT_TIMEOUT_MIN = 10;
@@ -126,7 +127,15 @@ export function lintCommandFor(file, listFile) {
   return null;
 }
 
-const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim()).slice(-n);
+/** t/1078 item 3. True when the characterization test (relative to repoRoot) imports the packet's TS/JS file, or names its PowerShell function. */
+export function characterizationCoversFile(repoRoot, ctPath, packet) {
+  const abs = path.resolve(repoRoot, ctPath);
+  let text;
+  try { text = fs.readFileSync(abs, 'utf8'); } catch { return false; }
+  return isPsFile(packet.file) ? namesPsFunction(text, packet.function) : importsFile(abs, text, path.resolve(repoRoot, packet.file));
+}
+
+const lastLines =(text, n) => String(text).split(/\r?\n/).filter((l) => l.trim()).slice(-n);
 
 /**
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
@@ -165,6 +174,10 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
   if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
     tests = 'none';
     detail.push(`The characterization test ${ct.path} was not written; it must exist and pass before the function is judged.`);
+  } else if (ct && !characterizationCoversFile(repoRoot, ct.path, packet)) {
+    // t/1078 item 3: a characterization test that never imports the packet's file characterizes nothing: it counts as not written.
+    tests = 'none';
+    detail.push(`The characterization test ${ct.path} exists but does not ${isPsFile(packet.file) ? `name ${packet.function}` : `import ${packet.file}`}, so it characterizes nothing; it must exercise the function before the function is judged.`);
   } else {
     const r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
     if (r.timedOut) { tests = 'timeout'; detail.push(`The test command ran over ${Math.round(timeoutMs / 1000)}s and was stopped.`, ...lastLines(r.out, 5)); }
