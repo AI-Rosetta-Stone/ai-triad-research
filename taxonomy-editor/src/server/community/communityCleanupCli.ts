@@ -10,7 +10,7 @@
  *   npx tsx src/server/community/communityCleanupCli.ts plan   --account-url URL --out record.json [--mode t693-owner (--vault-url KV_URL | --secret-env VAR)] [--print-record]
  *   npx tsx src/server/community/communityCleanupCli.ts apply  --account-url URL --record record.json --go <hash> [--apply]
  *   npx tsx src/server/community/communityCleanupCli.ts verify --account-url URL --record record.json
- *   npx tsx src/server/community/communityCleanupCli.ts prune  --account-url URL --record record.json --go <hash> [--apply]
+ *   npx tsx src/server/community/communityCleanupCli.ts prune  --account-url URL --record record.json --go <hash> [--print-plan] [--plan-sha <hash> --apply]
  *
  * In a headless job, add `--secret-env VAR` (apply too, t693-owner) and `--record-env VAR` instead of `--record FILE`.
  * Output is counts, the record hash, and (plan) key NAMES and counts. No blob content is printed. The record holds
@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   } else if (mode === 'verify') {
     console.log(JSON.stringify(await verifyCleanup(store, loadRecord()), null, 2));
   } else if (mode === 'prune') {
-    console.log(JSON.stringify(await pruneVersions(store, loadRecord(), { go: need('go'), apply: flag('apply') }), null, 2));
+    console.log(JSON.stringify(await pruneVersions(store, loadRecord(), { go: need('go'), apply: flag('apply'), printPlan: flag('print-plan'), planSha: arg('plan-sha') }), null, 2));
   } else {
     throw new ActionableError({ goal: 'Run the t/940 community cleanup', problem: 'Unknown mode', location: 'communityCleanupCli', nextSteps: ['Use plan, apply, verify or prune'] });
   }

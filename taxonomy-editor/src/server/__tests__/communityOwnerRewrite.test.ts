@@ -102,10 +102,38 @@ describe('plan, apply, verify, prune in t693-owner mode (t/1002)', () => {
       expect(meta.owner_storage_id).toMatch(/@example\.com$/);
     }
     expect(blobs.get('community/opeds/oped-d.json')!.text).toContain('dan@example.com'); // untouched
-    const p = await pruneVersions(store, r, { go: r.sha256, apply: true });
+    const planSha = (await pruneVersions(store, r, { go: r.sha256, apply: false })).planSha256;
+    const p = await pruneVersions(store, r, { go: r.sha256, apply: true, planSha });
     expect(p).toMatchObject({ deleted: 6, skippedBadListing: 0 }); // v0 plus the version the apply pushed, per target
     expect(deletedVersions.filter(d => d.endsWith('@v0')).sort()).toEqual(r.targets.map(t => `${t.blob}@v0`).sort());
     expect((await planCleanup(store, 't693-owner')).targets).toEqual([]); // a second plan finds nothing
+  });
+
+  it('prune plan (t/1002): the dry run freezes the versions per blob; apply needs that plan hash and deletes exactly it', async () => {
+    const r = await planCleanup(store, 't693-owner');
+    await applyCleanup(store, r, { go: r.sha256, apply: true });
+    const dry = await pruneVersions(store, r, { go: r.sha256, apply: false, printPlan: true });
+    expect(dry.planSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(dry.perBlob).toEqual({ 'community/chats/chat-b.json': 2, 'community/debates/debate-a.json': 2, 'community/inquiries/inquiry-c.json': 2 });
+    expect(dry.plan?.map(p => p.blob)).toEqual(r.targets.map(t => t.blob));
+    expect(JSON.stringify(dry)).not.toMatch(/example\.com/);
+    expect(deletedVersions).toEqual([]);
+    expect((await pruneVersions(store, r, { go: r.sha256, apply: false })).planSha256).toBe(dry.planSha256); // stable
+    expect((await pruneVersions(store, r, { go: r.sha256, apply: false })).plan).toBeUndefined(); // ids only on request
+
+    // no plan hash, or the wrong one: refused, nothing deleted
+    await expect(pruneVersions(store, r, { go: r.sha256, apply: true })).rejects.toThrow(/plan hash/);
+    await expect(pruneVersions(store, r, { go: r.sha256, apply: true, planSha: 'f'.repeat(64) })).rejects.toThrow(/plan hash/);
+    expect(deletedVersions).toEqual([]);
+
+    // a blob gained a version after the plan was reviewed: the old hash no longer matches
+    blobs.get('community/chats/chat-b.json')!.versions.push({ id: 'vnew', text: 'x' });
+    await expect(pruneVersions(store, r, { go: r.sha256, apply: true, planSha: dry.planSha256 })).rejects.toThrow(/plan hash/);
+    expect(deletedVersions).toEqual([]);
+    blobs.get('community/chats/chat-b.json')!.versions.pop();
+
+    const res = await pruneVersions(store, r, { go: r.sha256, apply: true, planSha: dry.planSha256 });
+    expect(res).toMatchObject({ deleted: 6, skippedBadListing: 0, nonCurrentAfter: 0 });
   });
 
   it('refuses a go that is not the record hash', async () => {
