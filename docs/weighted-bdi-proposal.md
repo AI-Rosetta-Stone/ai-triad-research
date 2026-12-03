@@ -149,7 +149,7 @@ interface ClaimTaxonomyAttribution {
 2. Compare against **all same-POV Belief nodes** (not just the parent statement's taxonomy refs). The parent statement's refs are too narrow — the claim may instantiate a Belief that wasn't explicitly cited. With ~300 nodes per POV and 384-dim vectors, this is ~300 dot products per claim — trivial. *(Per Technical Lead review, p/35.)*
 3. Compute cosine similarity between the claim and each candidate node.
 4. Assign `primary_ref` = highest-similarity node. Record `attribution_confidence` = that similarity score.
-5. Any additional nodes with similarity > 0.40 become `secondary_refs`.
+5. Any additional nodes with similarity > 0.40 become `secondary_refs`, stored as the top 10 by similarity plus any situation or cross-cutting (`sit-`/`cc-`) ref; `secondary_refs_total` holds the true count when the cap dropped some (t/1014).
 6. If no node exceeds 0.35 similarity, the claim is **unattributed**. Record the reason:
    - `"novel_argument"` — the claim represents a genuinely new argument not grounded in any taxonomy node
    - `"no_embedding"` — the claim or candidate nodes are missing embeddings (data issue, not semantic)

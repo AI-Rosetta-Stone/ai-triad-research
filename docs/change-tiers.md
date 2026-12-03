@@ -29,4 +29,11 @@ The full rules behind root `AGENTS.md` → "Change Tiers and Decision Rights". T
 
 Everything else is decided by the owning role, or the TL if roles disagree, and recorded on the ticket.
 
-**Asks to the PI** go in one daily TL digest. Each ask carries a recommendation and a default that takes effect by a stated time. **Defaults never apply to T2 approvals, anything on the PI-only list, or active security incidents.** Those wait for an explicit answer and are re-raised in each digest until answered.
+**Asks to the PI** go in one daily TL digest. Agents send each ask to the TL as one `PI-ASK:` message per ticket (t/1057). Every ask and every digest item has four parts, and the TL returns an ask that is missing one:
+1. **What's needed:** the decision, precisely and concisely, in plain words.
+2. **The top 2-3 choices,** each with its pros and cons.
+3. **A recommendation** with its reason.
+4. **The default** if the PI doesn't answer, or "no default" for T2, PI-only and incident items. A default takes effect by a stated time.
+
+Example (digest 2026-12-03, item 3):
+> **Raise the anonymous-debate caps on staging and prod (t/723).** *Needed:* set `sessions.anonDebateSaveMaxBytes` to 3145728 and `sessions.anonDebateCallCeiling` to 250 in the Runtime Config panel, because a full Quick Take can exceed today's caps and lose the debate. *Choices:* (a) raise both: finished Quick Takes stop failing; costs somewhat more storage per anonymous session (swept within 24 h) and slightly more free-tier AI calls. (b) leave the caps: no extra cost; some anonymous Quick Takes fail to save. *Recommendation:* (a), since the 24 h sweeper condition is met. *Default:* (b), the caps stay as they are. **Defaults never apply to T2 approvals, anything on the PI-only list, or active security incidents.** Those wait for an explicit answer and are re-raised in each digest until answered.
