@@ -154,6 +154,33 @@ test('no covering test: exit 0 with zero tests run is tests=none and FAIL; so is
   } finally { done(); }
 });
 
+test('t/1081 --baseline: judges ONLY tests and lint on untouched code (cc and fileBaseline are not looked at); a not-yet-written characterization test is exempt from the tests part', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', 'export const x = 1;\n'); // no function at all: a cc check would say "function not found"
+    const B = (p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, baseline: true, ...o });
+    const ok = await B(packet({ fileBaseline: undefined }));
+    assert.equal(ok.line, 'PASS baseline tests=ok lint=ok', 'no measure, no cc, no fileBaseline needed');
+    assert.equal(ok.pass, true);
+    const failing = await B(packet({ testCommand: 'node stub.mjs fail' }));
+    assert.equal(failing.pass, false);
+    assert.match(failing.line, /^FAIL baseline tests=2 failed lint=ok$/);
+    const lintBad = await B(packet(), { lint: LINT_BAD });
+    assert.match(lintBad.line, /^FAIL baseline tests=ok lint=failed$/);
+    const ct = { path: 'taxonomy-editor/src/a.characterization.test.ts', note: 'write first' };
+    const exempt = await B(packet({ characterizationTest: ct, testCommand: 'node stub.mjs fail' }));
+    assert.equal(exempt.line, 'PASS baseline tests=skipped lint=ok', 'the missing characterization test is the model\'s first job');
+    const exemptLint = await B(packet({ characterizationTest: ct }), { lint: LINT_BAD });
+    assert.match(exemptLint.line, /^FAIL baseline tests=skipped lint=failed$/, 'but the lint baseline still applies');
+    // The CLI flag reaches it, and the normal mode is unchanged.
+    assert.equal(parseArgs(['p.json', '--baseline']).baseline, true);
+    assert.equal(parseArgs(['p.json']).baseline, false);
+    if (!HAS_ESLINT) return;
+    const normal = await V(r, packet({ fileBaseline: [] }));
+    assert.match(normal.line, /^FAIL function not found/, 'without --baseline the cc path still runs');
+  } finally { done(); }
+});
+
 test('the detail is cut at 20 lines, with a note that says how many were cut', needEslint, async () => {
   const { r, put, done } = scratch();
   try {

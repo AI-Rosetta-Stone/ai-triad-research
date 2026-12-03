@@ -4,13 +4,16 @@
 
 // t/1069 (t/1064 step 2): verify one refactor packet.
 //
-//   node operations/devops/refactorer/verify.mjs <packet.json> [--repo DIR] [--timeout-min 10]
+//   node operations/devops/refactorer/verify.mjs <packet.json> [--repo DIR] [--timeout-min 10] [--baseline]
 //
 // Re-measures the packet's ONE function with measure.mjs (the same measure packets.mjs used), runs the packet's testCommand and
 // the file's linter, and prints exactly one summary line, then at most 20 lines of failure detail:
 //   PASS cc=7/10 tests=ok lint=ok
 //   FAIL cc=13/10 tests=2 failed lint=ok
 //   FAIL function not found: <name> in <file>        (then the functions the file has now)
+// --baseline (t/1081): the UNTOUCHED worktree, before the model session. Skips the cc and fileBaseline checks and judges only the tests
+// and lint, with the same code: `PASS baseline tests=ok lint=ok`. A characterization test that does not exist yet is exempt from the tests
+// part (writing it is the model's first job): tests=skipped, lint still counts.
 // Exit 0 only on PASS; 1 on a FAIL; 2 when verify itself could not run (an unreadable packet and so on: an actionable error).
 //
 // Rules:
@@ -141,7 +144,7 @@ const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim(
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
  * itself cannot run. `run` and `lint` are injectable for tests.
  */
-export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {} }) {
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false }) {
   const abs = path.resolve(repoRoot, packet.file);
   // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
@@ -150,8 +153,8 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
   if (!isTsFile(packet.file) && !isPsFile(packet.file)) {
     throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the file type is not supported', location: packet.file, nextSteps: ['Only .ts .tsx .js .jsx .mjs .cjs .ps1 .psm1 files can be verified'] });
   }
-  const measured = await measure(repoRoot, packet.file, measureOpts);
-  const fn = findFunction(measured, packet);
+  const measured = baseline ? [] : await measure(repoRoot, packet.file, measureOpts);
+  const fn = baseline ? { cc: 0, startLine: 0, endLine: 0 } : findFunction(measured, packet);
   if (!fn) {
     const now = measured.slice().sort((a, b) => a.startLine - b.startLine).map((f) => `${f.function} (cc ${f.cc}, lines ${f.startLine}-${f.endLine})`);
     const detail = ['The function may have been renamed, split or deleted. The file now has:', ...now];
@@ -160,19 +163,21 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
   }
   const detail = [];
   const target = packet.targetCc;
-  const ccOk = fn.cc <= target;
+  const ccOk = baseline || fn.cc <= target;
   if (!ccOk) detail.push(`${packet.function} is at cc ${fn.cc}, the target is ${target} or less (lines ${fn.startLine}-${fn.endLine}).`);
   // t/1074 S1: no other function may now be over the target that was not over it when the packet was made.
-  if (!Array.isArray(packet.fileBaseline)) {
+  if (!baseline && !Array.isArray(packet.fileBaseline)) {
     throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the packet has no fileBaseline list, so complexity moved into another function could not be detected', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs (it records fileBaseline)'] });
   }
-  const added = newOverLimit(measured, packet);
+  const added = baseline ? [] : newOverLimit(measured, packet);
   for (const f of added) detail.push(`${f.function} is now at cc ${f.cc} (lines ${f.startLine}-${f.endLine}), over the target ${target}, and was not over it when the packet was made: complexity moved, not removed.`);
 
   // Tests.
   let tests;
   const ct = packet.characterizationTest;
-  if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
+  if (baseline && ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
+    tests = 'skipped'; // t/1081: the characterization test is the model's first job; the tests part of the baseline does not apply
+  } else if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
     tests = 'none';
     detail.push(`The characterization test ${ct.path} was not written; it must exist and pass before the function is judged.`);
   } else if (ct && !characterizationCoversFile(repoRoot, ct.path, packet)) {
@@ -209,16 +214,17 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     else { lintStatus = 'failed'; detail.push(...lastLines(r.out, 8)); }
   } finally { if (listFile) fs.rmSync(path.dirname(listFile), { recursive: true, force: true }); }
 
-  const pass = ccOk && added.length === 0 && tests === 'ok' && lintStatus === 'ok';
+  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} cc=${fn.cc}/${target} tests=${tests} lint=${lintStatus}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
 }
 
 export function parseArgs(argv) {
-  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN };
+  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--repo') a.repo = argv[++i];
+    else if (k === '--baseline') a.baseline = true;
     else if (k === '--timeout-min') a.timeoutMin = Number(argv[++i]);
     else if (k.startsWith('--')) throw actionableError({ goal: 'Read the arguments', problem: `unknown argument ${k}`, location: 'verify.mjs', nextSteps: ['See the usage at the top of verify.mjs'] });
     else if (!a.packet) a.packet = k;
@@ -234,7 +240,7 @@ export async function main(argv, { log = console.log, env = process.env } = {}) 
   const packet = readPacket(a.packet);
   const repoRoot = path.resolve(a.repo ?? spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim());
   const toolsRoot = env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot;
-  const res = await verifyPacket(packet, { repoRoot, timeoutMs: a.timeoutMin * 60000, measureOpts: { toolsRoot } });
+  const res = await verifyPacket(packet, { repoRoot, timeoutMs: a.timeoutMin * 60000, measureOpts: { toolsRoot }, baseline: a.baseline });
   log(res.line);
   for (const l of res.detail) log(l);
   return res.pass ? 0 : 1;
