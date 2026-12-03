@@ -66,9 +66,12 @@ function Deploy-TaxEditorRelease {
         so it guards against mistakes (a stale or wrong what-if), not against a hostile caller.
     .PARAMETER EnvBaselineTaken
         Confirms the guide §5.1 container env baseline was taken (needed when the release touches
-        deploy/env wiring and the host is non-interactive).
+        deploy/env wiring and the host is non-interactive). This is an ATTESTATION by a person (guide §5.1), not
+        something the cmdlet checks: it is recorded in the result (`Attestations`), the printed report and the
+        ticket comment.
     .PARAMETER SerializeCanaryPassed
         Confirms the serialize canary passed on staging (needed when the release touches the serialize path).
+        An attestation by a person, recorded the same way as -EnvBaselineTaken.
     .PARAMETER Progress
         Show two-level progress (step, then what is happening inside it). Off by default.
     .PARAMETER Resume

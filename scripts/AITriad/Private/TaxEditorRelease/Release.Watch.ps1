@@ -107,6 +107,7 @@ function Wait-ReleaseRun {
     $warned = $false
     $s1Extended = $false
     $s4Alerted = $false
+    $s3Logged = $false
     $stallAttempts = if ($StepState -and $StepState.ContainsKey('stallAttempts')) { [int]$StepState['stallAttempts'] } else { 0 }
     $maxStall = if ($Policy -eq 'Idempotent') { [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'maxStallRestarts' -Default 2) } else { 1 }
     $hardSec = $budget.HardSec
@@ -233,7 +234,11 @@ function Wait-ReleaseRun {
                     else {
                         $jobTimeout = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'stagingJobTimeoutSec' -Default 1800)
                         $jobEnd = if ($cur -and $cur.JobStarted) { $cur.JobStarted.AddSeconds($jobTimeout + 300) } else { $now.AddSeconds($jobTimeout) }
-                        Write-ReleaseLog -Ctx $Ctx -Event 'S3' -Detail ("staging deploy hung at {0}: NOT cancelling (during/after the traffic steps, or already restarted). Waiting for the job's own timeout-minutes, until {1:HH:mm}Z. The workflow keeps the prior revision serving on failure." -f $where, $jobEnd) -RunId $RunId -Warn
+                        # Once per stall: the same line every no-progress period until the job times out was log spam.
+                        if (-not $s3Logged) {
+                            Write-ReleaseLog -Ctx $Ctx -Event 'S3' -Detail ("staging deploy hung at {0}: NOT cancelling (during/after the traffic steps, or already restarted). Waiting for the job's own timeout-minutes, until {1:HH:mm}Z. The workflow keeps the prior revision serving on failure." -f $where, $jobEnd) -RunId $RunId -Warn
+                            $s3Logged = $true
+                        }
                         $hardSec = [math]::Max($hardSec, ($jobEnd - $start).TotalSeconds)
                         $lastProgress = $now
                     }

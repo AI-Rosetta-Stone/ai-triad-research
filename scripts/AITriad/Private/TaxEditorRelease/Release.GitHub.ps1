@@ -454,6 +454,11 @@ function Get-ReleaseOrgRunningCount {
     # S1 / lesson #388: count in-progress runs across the org's repos before naming a cause.
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx)
+    # Cached per invocation for a few minutes: every S1 stall used to list every org repo again. A short TTL
+    # (not forever) because a stale 0 would misname the stall as a platform outage.
+    $ttl = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'orgRunCountTtlSec' -Default 300)
+    $cache = $Ctx.OrgRunningCache
+    if ($cache -and (((Get-ReleaseUtcNow) - $cache.At).TotalSeconds -lt $ttl)) { return $cache.Value }
     $org = ($Ctx.Repo -split '/')[0]
     $total = 0; $per = @()
     $list = (Invoke-ReleaseGhApi -Ctx $Ctx -Path "orgs/$org/repos?per_page=100&sort=pushed" -Goal 'List org repos').Body
@@ -463,7 +468,9 @@ function Get-ReleaseOrgRunningCount {
         $total += $n
         if ($n -gt 0) { $per += "$($r.name)=$n" }
     }
-    [pscustomobject]@{ Total = $total; PerRepo = $per }
+    $value = [pscustomobject]@{ Total = $total; PerRepo = $per }
+    $Ctx.OrgRunningCache = @{ At = (Get-ReleaseUtcNow); Value = $value }
+    return $value
 }
 
 function Get-ReleasePullRequestState {
