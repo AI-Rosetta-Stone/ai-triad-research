@@ -159,4 +159,11 @@ describe('anonRefusalOf on the real bridge error (t/1013)', () => {
   it('still null for an unrelated 403', () => {
     expect(anonRefusalOf(bridgeError(403, { reason: 'anon_route_blocked' }))).toBeNull();
   });
+
+  it('reads the body from `message` when `problem` carries none (the message-only leg)', () => {
+    const err = Object.assign(new Error('POST /api/x failed with HTTP 403: ' + JSON.stringify({ reason: 'anon_limit', code: 'anon_debate_budget' })), { httpStatus: 403 });
+    expect(anonRefusalOf(err)).toEqual({ kind: 'limit', code: 'anon_debate_budget' });
+    // and a message-only error with no JSON is not a refusal
+    expect(anonRefusalOf(Object.assign(new Error('plain failure'), { httpStatus: 403 }))).toBeNull();
+  });
 });
