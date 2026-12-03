@@ -133,7 +133,7 @@ function Invoke-DriveProcess {
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $script:DriveExit = 2
 $result = 'ERROR'; $ccBefore = $null; $ccAfter = $null; $verifyLine = ''; $id = ''
-$queueDir = $null; $resultsPath = $null
+$queueDir = $null; $resultsPath = $null; $packetCopy = $null
 
 try {
     # --- Refuse before touching anything ---------------------------------------------------------------------------------------
@@ -232,6 +232,14 @@ try {
         }
     }
 
+    # t/1074 B1: verify judges a PRIVATE COPY of the packet, made before the session. The model's task includes the packet file, so a
+    # session that edited targetCc, testCommand or file in the live packet would otherwise change what verify checks. The live packet is
+    # hashed too: if it differs after the session the run is an ERROR.
+    $packetFull = [System.IO.Path]::GetFullPath($Packet)
+    $packetCopy = Join-Path ([System.IO.Path]::GetTempPath()) "refactor-packet-$id-$([guid]::NewGuid().ToString('N')).json"
+    Copy-Item -LiteralPath $packetFull -Destination $packetCopy
+    $packetHash = (Get-FileHash -LiteralPath $packetCopy -Algorithm SHA256).Hash
+
     # --- Model session, capped -------------------------------------------------------------------------------------------------
     $env:REFACTOR_PACKET = [System.IO.Path]::GetFullPath($Packet)
     $env:REFACTOR_WORKTREE = $wt
@@ -240,9 +248,16 @@ try {
     if ($timedOut) { Write-Warning "drive.ps1: the model session ran past the $CapMinutes minute cap; killed its process tree (pid $($session.ProcessId))." }
     Remove-Item Env:REFACTOR_PACKET, Env:REFACTOR_WORKTREE -ErrorAction SilentlyContinue
 
+    # t/1074 B1: the live packet must be what it was. (A packet that vanished or cannot be read counts as changed.)
+    $liveHash = try { (Get-FileHash -LiteralPath $packetFull -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' }
+    if ($liveHash -ne $packetHash) {
+        $verifyLine = 'the model changed or removed the packet file; its work was not verified or committed'
+        Stop-Drive -Goal "Verify packet $id" -Problem "the packet file $packetFull changed during the model session (sha256 $packetHash before, '$liveHash' after), so the session may have tried to change what verify checks" -Location $packetFull -NextSteps @("Look at what the session did in $wt (nothing was committed or discarded)", 'Regenerate the packet with packets.mjs, and run it again')
+    }
+
     # --- Verify ----------------------------------------------------------------------------------------------------------------
     $env:REFACTOR_TOOLS_ROOT = if ($ToolsRoot) { $ToolsRoot } else { $RepoRoot }
-    $vOut = @(& node $verify ([System.IO.Path]::GetFullPath($Packet)) --repo $wt 2>&1)
+    $vOut = @(& node $verify $packetCopy --repo $wt 2>&1)
     $vCode = $LASTEXITCODE
     Remove-Item Env:REFACTOR_TOOLS_ROOT -ErrorAction SilentlyContinue
     $verifyLine = if ($vOut.Count -gt 0) { [string]$vOut[0] } else { '' }
@@ -303,6 +318,7 @@ catch {
 finally {
     $sw.Stop()
     Remove-Item Env:REFACTOR_PACKET, Env:REFACTOR_WORKTREE, Env:REFACTOR_TOOLS_ROOT -ErrorAction SilentlyContinue
+    if ($packetCopy) { Remove-Item -LiteralPath $packetCopy -Force -ErrorAction SilentlyContinue }
     # A run that was refused before it started (no queue folder, no id) writes no results line: it was never a run.
     if ($resultsPath -and $id) {
         $line = [ordered]@{ id = $id; result = $result; minutes = [math]::Round($sw.Elapsed.TotalMinutes, 2); ccBefore = $ccBefore; ccAfter = $ccAfter; verify = $verifyLine }

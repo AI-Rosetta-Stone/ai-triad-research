@@ -47,6 +47,7 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
 import fs from 'node:fs';
 import path from 'node:path';
 const [packetPath, , repo] = process.argv.slice(2);
+if (process.env.STUB_ARGLOG) fs.appendFileSync(process.env.STUB_ARGLOG, packetPath + '\n');   // which packet file verify was handed
 const p = JSON.parse(fs.readFileSync(packetPath, 'utf8'));
 const text = fs.readFileSync(path.join(repo, p.file), 'utf8');
 if (text.includes('GOOD')) { console.log('PASS cc=7/10 tests=ok lint=ok'); process.exit(0); }
@@ -81,7 +82,8 @@ process.exit(1);
             if ($Model) { $argsList += @('-ModelCommand', $Model) }
             foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
             $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
-            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved }
+            $env:STUB_ARGLOG = Join-Path $S.Repo 'verify.args'
+            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null }
             $rp = Join-Path $S.Repo '.refactor-queue/results.jsonl'
             $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
             [pscustomobject]@{ Code = $code; Out = (@($out) -join "`n"); Results = $results }
@@ -123,6 +125,34 @@ process.exit(1);
         (Invoke-TestGit $s.Repo @('branch', '--show-current')).Out | Should -Be 'main'
         (Get-Content (Join-Path $s.Repo 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
         (Invoke-TestGit $s.Repo @('remote')).Out | Should -BeNullOrEmpty
+    }
+
+    It 'B1: verify is handed a PRIVATE COPY of the packet, not the live file the model can edit' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        $handed = @(Get-Content (Join-Path $s.Repo 'verify.args'))[0]
+        [IO.Path]::GetFullPath($handed) | Should -Not -Be ([IO.Path]::GetFullPath($s.Packet))
+        $handed | Should -Match 'refactor-packet-9b18718e5d4b-[0-9a-f]{32}.json$'
+        Test-Path -LiteralPath $handed | Should -BeFalse -Because 'the private copy is removed afterwards'
+    }
+
+    It 'B1: a model that edits the packet (targetCc, file, testCommand) cannot change the verdict: the run is an ERROR, nothing is committed' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        # The live packet is rewritten to point at other.txt, which says GOOD; the real file is left broken. Judged by the live packet this would PASS.
+        $model = "`$p = Get-Content `$env:REFACTOR_PACKET -Raw | ConvertFrom-Json; `$p.file = 'other.txt'; `$p.targetCc = 99; `$p.testCommand = 'true'; `$p | ConvertTo-Json | Set-Content `$env:REFACTOR_PACKET; Set-Content other.txt 'GOOD'; Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
+        $r = Invoke-Drive $s $model
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Be 'the model changed or removed the packet file; its work was not verified or committed'
+        $r.Out | Should -Match 'changed during the model session'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        Test-Path (Join-Path $s.Repo 'verify.args') | Should -BeFalse -Because 'verify never ran on a tampered packet'
+        # A packet the model DELETED counts as changed too.
+        $s2 = New-Scratch
+        $r2 = Invoke-Drive $s2 "Remove-Item `$env:REFACTOR_PACKET; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r2.Results[0].result | Should -Be 'ERROR'
+        (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
     }
 
     It 'FAIL: the packet paths are restored, nothing is committed, the branch does not move, one FAIL line' -Skip:(-not $hasNode) {
