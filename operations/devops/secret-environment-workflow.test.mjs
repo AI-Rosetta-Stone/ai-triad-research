@@ -29,8 +29,9 @@ export const SECRET_ENV = Object.freeze({
 
 /** Reads that stay as they are, by decision (t/908#1). Keyed `file:job`; each lists the secrets it may read. */
 export const EXEMPT = Object.freeze({
-  // The PI's step-6 decision on debate-eval is pending: FREE_TIER_GEMINI_KEY stays at repo level for it.
-  'ci.yml:debate-eval': ['FREE_TIER_GEMINI_KEY'],
+  // t/1000 (PI decision t/853 step 6, option a): debate-eval reads a separate low-quota CI-only key kept at repo level, not the
+  // prod free-pool key. A pull_request job on a branch cannot read environment secrets, so this one stays at repo level.
+  'ci.yml:debate-eval': ['CI_GEMINI_KEY'],
 });
 
 const unquote = (v) => v.replace(/^['"]|['"]$/g, '');
