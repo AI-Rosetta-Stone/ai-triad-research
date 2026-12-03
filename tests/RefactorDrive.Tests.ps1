@@ -155,6 +155,26 @@ process.exit(1);
         (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
     }
 
+    It 'B4: a model that commits (or moves HEAD) in the worktree makes the run an ERROR; its commits are never published and the worktree is kept' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $model = "Set-Content taxonomy-editor/src/a.ts '// GOOD'; git add taxonomy-editor/src/a.ts; git -c user.email=m@e.invalid -c user.name=model commit -q -m 'the model commits by itself'"
+        $r = Invoke-Drive $s $model
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match '^the model made 1 commit\(s\) in the worktree: [0-9a-f]+ the model commits by itself \(not published; the worktree is kept\)$'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0' -Because 'the model''s own commit was not published'
+        (Invoke-TestGit $s.Wt @('log', '-1', '--format=%s')).Out | Should -Be 'the model commits by itself' -Because 'the worktree is kept as the model left it'
+        Test-Path (Join-Path $s.Repo 'verify.args') | Should -BeFalse -Because 'verify never ran'
+        # A model that switches HEAD elsewhere (no new commit) is caught too.
+        $s2 = New-Scratch
+        $null = Invoke-TestGit $s2.Repo @('checkout', '-q', '-b', 'side')
+        $null = Invoke-TestGit $s2.Repo @('commit', '-q', '--allow-empty', '-m', 'a commit the model switches to')
+        $null = Invoke-TestGit $s2.Repo @('checkout', '-q', 'main')
+        $r2 = Invoke-Drive $s2 "git checkout -q --detach side; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r2.Results[0].result | Should -Be 'ERROR'
+        (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
     It 'FAIL: the packet paths are restored, nothing is committed, the branch does not move, one FAIL line' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// BROKEN'"

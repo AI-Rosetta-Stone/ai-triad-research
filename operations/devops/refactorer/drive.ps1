@@ -255,6 +255,16 @@ try {
         Stop-Drive -Goal "Verify packet $id" -Problem "the packet file $packetFull changed during the model session (sha256 $packetHash before, '$liveHash' after), so the session may have tried to change what verify checks" -Location $packetFull -NextSteps @("Look at what the session did in $wt (nothing was committed or discarded)", 'Regenerate the packet with packets.mjs, and run it again')
     }
 
+    # t/1074 B4: the session must leave HEAD exactly where it started. A commit (or a reset, or a checkout) made by the model is not the
+    # driver's commit: it is never published, the worktree is kept as it is, and the line names the extra commits.
+    $headNow = (Invoke-DriveGit -Dir $wt -Arguments @('rev-parse', 'HEAD')).Out.Trim()
+    if ($headNow -ne $tipSha) {
+        $extra = @((Invoke-DriveGit -Dir $wt -Arguments @('log', '--oneline', "$tipSha..HEAD")).Out -split "`n" | Where-Object { $_.Trim() })
+        $what = if ($extra.Count -gt 0) { "the model made $($extra.Count) commit(s) in the worktree: $($extra -join '; ')" } else { "the model moved HEAD from $tipSha to $headNow" }
+        $verifyLine = "$what (not published; the worktree is kept)"
+        Stop-Drive -Goal "Verify packet $id" -Problem "HEAD is no longer the commit the worktree started at ($tipSha): $what" -Location $wt -NextSteps @("Look at the worktree: $wt (nothing was committed to $Branch, nothing was discarded)", 'Only the driver commits, after verify passes; run the packet again once the worktree is reset by hand')
+    }
+
     # --- Verify ----------------------------------------------------------------------------------------------------------------
     $env:REFACTOR_TOOLS_ROOT = if ($ToolsRoot) { $ToolsRoot } else { $RepoRoot }
     $vOut = @(& node $verify $packetCopy --repo $wt 2>&1)
