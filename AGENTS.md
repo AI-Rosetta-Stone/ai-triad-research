@@ -33,6 +33,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 
 - **Claim before you implement:** first check for a peer's claim, an open PR or a recent commit. Ticket → **In Progress** when you start, and **Done** when it merges.
 - **Refactoring is Refactorer's** (PI decision 2026-12-02, t/1036). Refactorer (`c6d57a8d-7f49-4f1a-a53f-6685e12ebee0`) does every behaviour-preserving refactor and edits the owner's files to do it; the owner reviews. Don't refactor beyond what your own change needs: file a ticket for Refactorer. See `docs/ownership-exceptions.md`.
+- **Times are local** (PI, 2026-12-02, t/1053). Anything a person reads gives times in US Eastern, labelled `EST`/`EDT` (`2026-12-02 19:06 EST`). Add UTC in brackets only when it's needed for lookup (`19:06 EST (00:06Z)`). Machine fields (JSON, logs, code) stay UTC. Train closes are 01:00 and 13:00 EST.
 - **Find your PRs** with `node operations/devops/my-prs.mjs --agent <your collaborator id>`. Every PR's GitHub author is the one shared login, so `gh pr list --author @me` lists everyone's.
 - **Verify against the authoritative source:** `origin/main` (not the shared checkout), the cloud API (not the workflow YAML), and the failing arm of a gate. A file that *configures* Y is not evidence that Y happens.
 - **Errors:** use `New-ActionableError` / `ActionableError` (Goal / Problem / Location / Next Steps), never a bare `throw`. **Log every fallback with a `WARN`** saying it was taken and why. See `docs/error-handling.md`.
@@ -44,7 +45,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 
 - **Ownership:** for `.github/workflows/*` and other paths `resolve-owner` can't express, `docs/ownership-exceptions.md` wins.
 - **Landing code:** see `docs/pr-landing.md`.
-  - Land in a vehicle: your area train (`train/<area>-YYYYMMDD`, closing 06:00Z and 18:00Z), a feature PR (`feat/t<N>`, for 2+ owners or 3+ tickets), or an incident PR (`incident/t<N>-<slug>`, for an open INCIDENT ticket). Security fixes ride `train/security-YYYYMMDD`. No own PRs otherwise. The PR count is monitored, not gated (`docs/pr-landing.md`).
+  - Land in a vehicle: your area train (`train/<area>-YYYYMMDD`, closing 01:00 EST (06:00Z) and 13:00 EST (18:00Z)), a feature PR (`feat/t<N>`, for 2+ owners or 3+ tickets), or an incident PR (`incident/t<N>-<slug>`, for an open INCIDENT ticket). Security fixes ride `train/security-YYYYMMDD`. No own PRs otherwise. The PR count is monitored, not gated (`docs/pr-landing.md`).
   - Merge through a PR to `main` via the merge queue.
   - Enqueue only pinned, with `node operations/devops/enqueue-pr.mjs <owner>/<repo> <N>`. If it refuses, stop and escalate; never fall back to the raw `enablePullRequestAutoMerge` mutation, and never run `gh pr merge` in any form (with or without `--auto`): on a merge-queue branch even a plain `gh pr merge` arms auto-merge and enters the queue, skipping the approval guard (this rule is for ai-triad-research only; the data repo's exception is in `docs/pr-landing.md`) (PI-approved 2026-11-09, t/4939; t/537).
   - **Never push to a queued PR.**
