@@ -10,7 +10,7 @@
 // regenerates the root pnpm-lock.yaml — this script handles the standalone one.
 // (Three PRs rediscovered this the hard way: #478, #480, #485 — t/2185, t/2184.)
 
-import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, rmSync, cpSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, rmSync, cpSync, existsSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { join, resolve, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -52,6 +52,9 @@ const tmpDir = mkdtempSync(join(tmpdir(), 'lockfile-sync-'))
 
 try {
   writeFileSync(join(tmpDir, 'pnpm-workspace.yaml'), patchedBlock ? `${overridesBlock}\n${patchedBlock}` : overridesBlock)
+  if (patchedBlock && !existsSync(join(repoRoot, 'patches'))) {
+    throw new Error('Goal: sync taxonomy-editor/pnpm-lock.yaml. Problem: pnpm-workspace.yaml has patchedDependencies but the patches/ directory is missing at the repo root. Location: ' + join(repoRoot, 'patches') + '. Next steps: restore patches/ (git checkout -- patches) or remove the patchedDependencies entry.')
+  }
   if (patchedBlock) cpSync(join(repoRoot, 'patches'), join(tmpDir, 'patches'), { recursive: true })
   copyFileSync(join(repoRoot, 'taxonomy-editor', 'package.json'), join(tmpDir, 'package.json'))
   copyFileSync(join(repoRoot, 'taxonomy-editor', 'pnpm-lock.yaml'), join(tmpDir, 'pnpm-lock.yaml'))
