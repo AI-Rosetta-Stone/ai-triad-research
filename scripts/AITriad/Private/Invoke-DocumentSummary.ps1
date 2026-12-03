@@ -10,7 +10,7 @@
     current taxonomy, and calls the AI API to produce a structured JSON summary
     containing per-POV key_points, factual_claims, and unmapped_concepts.
 
-    Documents under ~20,000 estimated tokens use a single API call with density
+    Documents up to -ChunkThresholdTokens (default 12,000) estimated tokens use a single API call with density
     validation and one retry.  Larger documents are automatically split into
     semantically coherent chunks (via Split-DocumentChunks), each chunk is
     summarized independently, and results are merged (via Merge-ChunkSummaries)
@@ -75,14 +75,22 @@ function Invoke-DocumentSummary {
         # observe cycle (121 deberta false-positives caught, 0 bad flips on a real
         # sample). It was default-OFF under t/2896 while deberta over-flagged solo.
         # Kill switch: pass -EnablePolarityGate:$false to disable.
-        [bool]$EnablePolarityGate = $true
+        [bool]$EnablePolarityGate = $true,
+
+        # Documents whose estimated tokens (snapshot Length / 4) exceed this are chunked. The default
+        # is STIPULATED, not calibrated: a round number just below the lowest chunk-affected document
+        # (13.9k est tokens). It is not derived from any quality measure. Why it was lowered from
+        # 20,000 (t/1076): the PyMuPDF snapshots are much shorter than the old converter text, so
+        # documents of 14k to 19k est tokens that used to be chunked ran as one call and lost
+        # tagged-camp key_points. Not declared by Invoke-ChunkedSummary; Get-ChunkedSummaryParameters
+        # drops it.
+        [int]$ChunkThresholdTokens = 12000
     )
 
     Set-StrictMode -Version Latest
 
     $ThisDocId = $Doc.DocId
     $Meta      = $Doc.Meta
-    $ChunkThresholdTokens = 20000   # Documents above this get chunked
 
     # Tag every downstream [AI] log line in this runspace with the doc id so that
     # in a parallel batch (one worker runspace per doc) an interleaved backend
@@ -168,6 +176,8 @@ function Get-ChunkedSummaryParameters {
     param([Parameter(Mandatory)][System.Collections.IDictionary]$BoundParameters)
     $Params = @{}
     foreach ($Key in $BoundParameters.Keys) { $Params[$Key] = $BoundParameters[$Key] }
+    # -ChunkThresholdTokens only chooses the path; Invoke-ChunkedSummary does not declare it. Dropped silently.
+    $Params.Remove('ChunkThresholdTokens')
     foreach ($Name in 'IterativeExtraction', 'AutoFire') {
         if (-not $Params.ContainsKey($Name)) { continue }
         if ($Params[$Name]) {
@@ -827,9 +837,27 @@ function Finalize-Summary {
         -FactualCount $FactualCount -TotalPoints $TotalPoints -UnmappedCount $UnmappedCount `
         -ContextRot $ContextRotObj -ContextRotStages $ContextRotStages
 
+    # -- Zero key_points across all three camps (t/1076) -----------------------
+    # Counted after every drop above, from what was written. Nothing on disk changes: the summary is
+    # still saved, but the outcome says so instead of reporting a silent success. A doc with no camp
+    # tag (none of accelerationist/safetyist/skeptic) can legitimately end here.
+    $ZeroKpNote = $null
+    # Not wrapped in @(): the helper returns the array with a unary comma, so @() would count 1.
+    $FinalKeyPoints = Get-SummaryCampKeyPoints -SummaryObject $SummaryObject
+    if ($FinalKeyPoints.Count -eq 0) {
+        $TagList = @($DocPovTags) -join ', '
+        $KnownCamps = @($DocPovTags | Where-Object { $_ -in $script:AITriadPovCamps })
+        if ($KnownCamps.Count -eq 0) {
+            $ZeroKpNote = "0 key_points: all camps untagged (pov_tags: $TagList)"
+        } else {
+            $ZeroKpNote = "0 key_points (pov_tags: $TagList)"
+        }
+        Write-Warning "Finalize-Summary: $ThisDocId : $ZeroKpNote"
+    }
+
     Write-Host "  └─ ✓ Done: summaries/$ThisDocId.json" -ForegroundColor Green
 
-    return @{
+    $Outcome = @{
         Success       = $true
         DocId         = $ThisDocId
         TotalPoints   = $TotalPoints
@@ -839,4 +867,6 @@ function Finalize-Summary {
         ElapsedSecs   = [int]$Elapsed.TotalSeconds
         ChunkCount    = $ChunkCount
     }
+    if ($ZeroKpNote) { $Outcome['Warning'] = $ZeroKpNote }
+    return $Outcome
 }

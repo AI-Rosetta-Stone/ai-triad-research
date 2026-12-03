@@ -7,6 +7,7 @@
     "[warning] Finalize-Summary: doc-1 : no snapshot text available; numeric-grounding guard skipped (t/375)",
     "[warning] Finalize-Summary: doc-1 : no snapshot text available; verbatim-grounding guard skipped (t/389)",
     "[Gray]   │  points: 0 (0 unmapped)  factual: 0  new_concepts: 3",
+    "[warning] Finalize-Summary: doc-1 : 0 key_points: all camps untagged (pov_tags: )",
     "[Green]   └─ ✓ Done: summaries/doc-1.json"
   ],
   "error": null,
@@ -19,7 +20,8 @@
       "NullNodes": 0,
       "Success": true,
       "TotalPoints": 0,
-      "UnmappedCount": 3
+      "UnmappedCount": 3,
+      "Warning": "0 key_points: all camps untagged (pov_tags: )"
     }
   ],
   "calls": [
