@@ -81,7 +81,10 @@ Describe 'Test-CampBridgeConstruction (t/4600#6 regex family)' -Tag 'unit' {
                 'The authors describe a systematic failure of AI evaluation, which skeptics view as a systematic failure of AI progress claims.',
                 'Accelerationists favor deploying frontier models early.',
                 'Safetyist principles demand pre-deployment testing.',
-                'Skeptics see little evidence of recursive self-improvement in the data.')) {
+                'Skeptics see little evidence of recursive self-improvement in the data.',
+                'Skeptics warn that the benchmarks overstate progress.',
+                'Safetyists fear that models will deceive evaluators.',
+                'Skeptics see that the results are weak.')) {
                 Test-CampBridgeConstruction -Text $Text | Should -BeNullOrEmpty -Because $Text
             }
         }
