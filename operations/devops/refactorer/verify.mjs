@@ -42,6 +42,27 @@ import { importsFile, namesPsFunction } from './packets.mjs';
 
 export const DETAIL_MAX = 20;
 export const DEFAULT_TIMEOUT_MIN = 10;
+/** cmd.exe (Node's default shell on Windows) refuses a command line over 8191 characters; stay under it with room for its own wrapper. */
+export const WINDOWS_COMMAND_LIMIT = 8000;
+
+/** The longest command line this machine's shell can take: the cmd.exe limit on Windows with Node's default shell, otherwise unbounded here. */
+export function defaultMaxCommandChars(platform = process.platform, env = process.env) {
+  return platform === 'win32' && !env.REFACTOR_SH ? WINDOWS_COMMAND_LIMIT : Infinity;
+}
+
+/**
+ * t/1084. A command line too long for the shell would fail to start and be read as a test failure, which blames the model. Say what it is
+ * instead: an actionable error (verify exits 2, the driver records ERROR) naming the packet and the length.
+ */
+export function assertCommandFits(command, packet, maxChars) {
+  if (command.length <= maxChars) return;
+  throw actionableError({
+    goal: `Run the test command of packet ${packet.id}`,
+    problem: `the command line is ${command.length} characters, over the ${maxChars} this shell takes (cmd.exe stops at 8191); it would fail to start and look like a test failure`,
+    location: `packet ${packet.id} (${packet.file}), field testCommand`,
+    nextSteps: ['Narrow the packet: regenerate it with fewer covering test files, or edit testCommand to a shorter command', 'Or run verify from a shell that has sh and set REFACTOR_SH (a POSIX shell takes a much longer line)'],
+  });
+}
 
 const PACKET_FIELDS = ['id', 'file', 'function', 'startLine', 'cc', 'targetCc', 'testCommand', 'fileBaseline'];
 
@@ -155,7 +176,7 @@ const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim(
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
  * itself cannot run. `run` and `lint` are injectable for tests.
  */
-export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true }) {
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true, maxCommandChars = defaultMaxCommandChars() }) {
   const abs = path.resolve(repoRoot, packet.file);
   // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
@@ -196,6 +217,7 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     tests = 'none';
     detail.push(`The characterization test ${ct.path} exists but does not ${isPsFile(packet.file) ? `name ${packet.function}` : `import ${packet.file}`}, so it characterizes nothing; it must exercise the function before the function is judged.`);
   } else {
+    assertCommandFits(packet.testCommand, packet, maxCommandChars);   // t/1084: before the run, in the baseline too (same runner)
     const r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
     if (r.timedOut) { tests = 'timeout'; detail.push(`The test command ran over ${Math.round(timeoutMs / 1000)}s and was stopped.`, ...lastLines(r.out, 5)); }
     else if (r.spawnError) { tests = 'error'; detail.push(`The test command could not start: ${r.spawnError.message}`); }
