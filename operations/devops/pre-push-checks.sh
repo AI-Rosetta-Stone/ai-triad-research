@@ -218,6 +218,51 @@ run_clean() {
   )
 }
 
+# t/1009: a file list passed as arguments must stay under Windows' command-line limit (8191 chars through the
+# pnpm .cmd shim; a branch of ~66 ABSOLUTE vitest paths at ~120 chars each hit it and blocked the push whatever the
+# commits were). for_batches <fn> <file>... runs <fn> once per batch of files, each batch's total argument length
+# (each file counts its length + 3 for quotes and a space) at most PREPUSH_ARG_BUDGET (default 6000, leaving room
+# for the fixed arguments); a single file longer than the budget gets a batch of its own. Every file lands in exactly
+# one batch, in order. FAIL CLOSED: the first failing batch fails the whole step (its status is returned), and an
+# empty list fails (a step is only planned when files are due, so none means something is wrong). The files are
+# split on TAB, as the step loop does.
+PREPUSH_ARG_BUDGET=${AITRIAD_PREPUSH_ARG_BUDGET:-6000}
+case "$PREPUSH_ARG_BUDGET" in ''|*[!0-9]*) PREPUSH_ARG_BUDGET=6000 ;; esac
+_call_batch() {
+  _cb_fn=$1; _cb_files=$2; _cb_old=$IFS
+  set -f; IFS=$TAB; set -- $_cb_files; IFS=$_cb_old; set +f
+  "$_cb_fn" "$@"
+}
+for_batches() {
+  _fb_fn=$1; shift
+  if [ "$#" -eq 0 ]; then
+    echo "pre-push: BLOCKED a check was due for files but its list is empty (t/1009); refusing to pass it." >&2
+    return 1
+  fi
+  _fb_batch=""; _fb_len=0; _fb_n=0
+  for _fb_f in "$@"; do
+    _fb_l=$(( ${#_fb_f} + 3 ))
+    if [ -n "$_fb_batch" ] && [ $(( _fb_len + _fb_l )) -gt "$PREPUSH_ARG_BUDGET" ]; then
+      _fb_n=$(( _fb_n + 1 ))
+      _call_batch "$_fb_fn" "$_fb_batch" || return $?
+      _fb_batch=""; _fb_len=0
+    fi
+    _fb_batch="$_fb_batch$TAB$_fb_f"; _fb_len=$(( _fb_len + _fb_l ))
+  done
+  _fb_n=$(( _fb_n + 1 ))
+  [ "$_fb_n" -gt 1 ] && echo "pre-push: $_fb_n batches (Windows command-line limit, t/1009)" >&2
+  _call_batch "$_fb_fn" "$_fb_batch"
+}
+
+# Batch bodies (t/1009). They read $pkg, $tmp, $pybin, $CHECKYAML and $VITEST_WORKERS from the step loop.
+eslint_batch() { ( cd "$ROOT/$pkg" && run_clean pnpm exec eslint --no-warn-ignored "$@" ); }
+vitest_batch() { ( cd "$ROOT/$pkg" && run_clean pnpm exec vitest related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" "$@" ); }
+pycompile_batch() { ( cd "$tmp" && run_clean "$pybin" -I -m py_compile "$@" ); }
+wfparse_batch() {
+  git archive "$HEAD" -- "$@" | ( cd "$tmp" && tar -xf - ) &&
+    ( cd "$tmp" && run_clean "$pybin" -I "$CHECKYAML" --root "$tmp" "$@" >&2 )
+}
+
 find_python() {
   for py in python3 python; do
     # The Windows Store "python" stub exists on PATH but cannot run code, so probe it.
@@ -342,7 +387,7 @@ for step in $PLAN; do
   start=$(date +%s)
   exact=""; tmp=""
   case "$kind" in
-    eslint)         label="$pkg: eslint (changed files)"; ( cd "$ROOT/$pkg" && run_clean pnpm exec eslint --no-warn-ignored "$@" ) ;;
+    eslint)         label="$pkg: eslint (changed files)"; for_batches eslint_batch "$@" ;;
     tsc)            label="$pkg: tsc -p $arg";            ( cd "$ROOT/$pkg" && run_clean pnpm exec tsc --noEmit -p "$arg" ) ;;
     script)         label="$pkg: pnpm run $arg";          ( cd "$ROOT/$pkg" && run_clean pnpm run --silent "$arg" ) ;;
     vitest-related)
@@ -352,7 +397,8 @@ for step in $PLAN; do
 '
         continue
       fi
-      ( cd "$ROOT/$pkg" && run_clean pnpm exec vitest related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" "$@" )
+      # t/1009: the machine-wide lock is held across ALL batches, released once after the last.
+      for_batches vitest_batch "$@"
       rc=$?
       release_vitest_lock
       ( exit $rc ) ;;
@@ -431,7 +477,7 @@ $LINT_DIRTY" >&2
       # without it the scratch dir is sys.path[0], so a pushed top-level file named like a stdlib
       # module (py_compile.py, importlib/...) would run instead of it and could fake a pass.
       tmp=$(mktemp -d) && extract_pushed "$tmp" "$@" &&
-        ( cd "$tmp" && run_clean "$pybin" -I -m py_compile "$@" ) ;;
+        for_batches pycompile_batch "$@" ;;
     workflow-parse)
       # t/1003: the pushed workflow blobs must load as YAML and carry an `on:` trigger. A missing python, a missing
       # script or a missing PyYAML is a FAILURE here (the script exits 2 without PyYAML), never a skip.
@@ -447,8 +493,7 @@ $LINT_DIRTY" >&2
         # The pushed blobs go to a scratch dir; the script runs isolated (-I) so a pushed yaml.py cannot fake a pass.
         # One `git archive | tar` (two processes) instead of extract_pushed's one `git cat-file` per file: a push that
         # touches many workflows stayed under a second on Linux but took ~0.4s per file under Git for Windows.
-        tmp=$(mktemp -d) && git archive "$HEAD" -- "$@" | ( cd "$tmp" && tar -xf - ) &&
-          ( cd "$tmp" && run_clean "$pybin" -I "$CHECKYAML" --root "$tmp" "$@" >&2 )
+        tmp=$(mktemp -d) && for_batches wfparse_batch "$@"
       fi ;;
   esac
   rc=$?
