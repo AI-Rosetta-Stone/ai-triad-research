@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { assertUniqueIds, fileFromTitle, importsFile, main, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
+import { assertUniqueIds, fileFromTitle, importsFile, main, namesPsFunction, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
 import { measureFile, measurePs, measureTs, parseComplexityMessage } from './measure.mjs';
 
 const REAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -195,6 +195,23 @@ test('testPlan (PowerShell): Pester files that name the function cover it; with 
     const has = testPlan(r, 'scripts/x/Get-Big.ps1', 'Get-Big');
     assert.equal(has.characterizationTest, null);
     assert.match(has.testCommand, /Invoke-Pester -Path tests\/Get-Big\.Tests\.ps1/);
+  } finally { done(); }
+});
+
+test('t/1078 item 7: a Pester file that only CONTAINS the name inside a longer one does not cover the function; an exact call or Describe does', () => {
+  assert.equal(namesPsFunction("Describe 'Get-FooBar' { Get-FooBar }", 'Get-Foo'), false, 'Get-Foo is a prefix of Get-FooBar');
+  assert.equal(namesPsFunction('My-Get-Foo', 'Get-Foo'), false, 'and a suffix of My-Get-Foo');
+  assert.equal(namesPsFunction("Describe 'Get-Foo' { It 'x' { Get-Foo -A 1 } }", 'Get-Foo'), true);
+  assert.equal(namesPsFunction('& Get-Foo', 'get-foo'), true, 'PowerShell names are case-insensitive');
+  const { r, put, done } = scratchRepo();
+  try {
+    put('scripts/x/Get-Foo.ps1', 'function Get-Foo { }\n');
+    put('tests/Other.Tests.ps1', "Describe 'Get-FooBar' { }\n");
+    assert.ok(testPlan(r, 'scripts/x/Get-Foo.ps1', 'Get-Foo').characterizationTest, 'only Get-FooBar is tested: Get-Foo still needs its characterization test');
+    put('tests/Get-Foo.Tests.ps1', "Describe 'Get-Foo' { }\n");
+    const plan = testPlan(r, 'scripts/x/Get-Foo.ps1', 'Get-Foo');
+    assert.equal(plan.characterizationTest, null);
+    assert.ok(!/Other\.Tests/.test(plan.testCommand), 'the Get-FooBar file is not run for Get-Foo');
   } finally { done(); }
 });
 

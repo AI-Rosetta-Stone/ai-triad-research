@@ -104,7 +104,7 @@ export function namesPsFunction(text, fn) {
 export function coveringPsTests(repoRoot, fn) {
   const found = [];
   for (const t of walk(path.join(repoRoot, 'tests'), (n) => /\.Tests\.ps1$/i.test(n))) {
-    try { if (fs.readFileSync(t, 'utf8').includes(fn)) found.push(posix(path.relative(repoRoot, t))); } catch { /* unreadable */ }
+    try { if (namesPsFunction(fs.readFileSync(t, 'utf8'), fn)) found.push(posix(path.relative(repoRoot, t))); } catch { /* unreadable */ }
   }
   return found.sort();
 }
