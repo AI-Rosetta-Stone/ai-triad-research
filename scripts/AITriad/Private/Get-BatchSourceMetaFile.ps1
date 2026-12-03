@@ -15,7 +15,8 @@ function Get-BatchSourceMetaFile {
     param(
         [Parameter(Mandatory)][string]$SourcesDir,
         [switch]$ImportedToday,
-        [Nullable[datetime]]$ImportedSince
+        [Nullable[datetime]]$ImportedSince,
+        [string[]]$DocIdFilter = @()
     )
 
     $AllMetaFiles = @(Get-ChildItem -Path $SourcesDir -Filter 'metadata.json' -Recurse |
@@ -24,6 +25,18 @@ function Get-BatchSourceMetaFile {
     $Resolution = Get-SourceResolution -SourcesDir $SourcesDir
     if ($Resolution.Marked.Count -gt 0) {
         $Before = $AllMetaFiles.Count
+        # t/1059: each skipped copy is named with its canonical, so a skip is never silent. A copy that was NAMED in
+        # -DocId gets a warning, because the run will not summarize it (summarize the canonical instead).
+        $Skipped = @($AllMetaFiles | Where-Object { -not (Test-SourceSelectable -Resolution $Resolution -Id $_.Directory.Name) })
+        foreach ($f in $Skipped) {
+            $Id = $f.Directory.Name
+            $Canonical = if ($Resolution.Marked.Contains($Id)) { Resolve-SourceId -Resolution $Resolution -Id $Id } else { 'its base document (a listed legacy chunk)' }
+            if ($Id -in $DocIdFilter) {
+                Write-Warn "duplicate_of: $Id was named but is a marked copy of $Canonical; it is not summarized. Summarize $Canonical instead."
+            } else {
+                Write-Info "duplicate_of: skipped $Id (copy of $Canonical)"
+            }
+        }
         $AllMetaFiles = @($AllMetaFiles | Where-Object { Test-SourceSelectable -Resolution $Resolution -Id $_.Directory.Name })
         Write-Info "duplicate_of: skipped $($Before - $AllMetaFiles.Count) marked duplicate document(s)"
     }

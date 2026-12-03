@@ -23,7 +23,12 @@ function Invoke-POVSummaryReExtract {
     # duplicate_of (t/4337 C1): a marked copy is never re-extracted.
     $Resolution = Get-SourceResolution -SourcesDir $SourcesDir
     foreach ($DocDir in (Get-ChildItem -Path $SourcesDir -Directory)) {
-        if (-not (Test-SourceSelectable -Resolution $Resolution -Id $DocDir.Name)) { continue }
+        if (-not (Test-SourceSelectable -Resolution $Resolution -Id $DocDir.Name)) {
+            # t/1059: a skipped copy is named with its canonical, never silently.
+            $Canon = if ($Resolution.Marked.Contains($DocDir.Name)) { Resolve-SourceId -Resolution $Resolution -Id $DocDir.Name } else { 'its base document (a listed legacy chunk)' }
+            Write-Info "duplicate_of: skipped $($DocDir.Name) (copy of $Canon); re-extract the canonical instead"
+            continue
+        }
         $MetaPath = Join-Path $DocDir.FullName 'metadata.json'
         if (-not (Test-Path $MetaPath)) { continue }
         $Meta = Get-Content $MetaPath -Raw | ConvertFrom-Json

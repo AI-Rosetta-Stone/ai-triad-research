@@ -192,7 +192,7 @@ function Invoke-BatchSummary {
     # -- STEP 3 — Collect and triage source documents -------------------------
     Write-Step "Triaging source documents"
 
-    $AllMetaFiles = @(Get-BatchSourceMetaFile -SourcesDir $SourcesDir -ImportedToday:$ImportedToday -ImportedSince $ImportedSinceFilter)
+    $AllMetaFiles = @(Get-BatchSourceMetaFile -SourcesDir $SourcesDir -ImportedToday:$ImportedToday -ImportedSince $ImportedSinceFilter -DocIdFilter $DocIdFilter)
     if ($AllMetaFiles.Count -eq 0) {
         Write-Warn "No source documents found in $SourcesDir"
         return
