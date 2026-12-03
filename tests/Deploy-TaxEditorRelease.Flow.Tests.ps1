@@ -1322,6 +1322,32 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 (@($script:ReleaseClassOutcome.Values | Sort-Object -Unique | Where-Object { -not $script:ReleaseExitCodes.ContainsKey($_) })).Count | Should -Be 0
             }
         }
+        It 't/974 item 1: an error no rule covers reaches the catch fallback as Outcome Unknown with exit 1; a ruled stop is not Unknown' {
+            $global:RelCompare.files = @('src/app.ts')
+            Mock Invoke-ReleaseSoakStep -ModuleName AITriad { throw 'kaboom: nobody wrote a rule for this' }
+            $r = & $script:run
+            $r.Outcome | Should -Be 'Unknown'
+            $r.ExitCode | Should -Be 1
+            $r.FailureClass | Should -Be 'Unknown'
+            $r.Problem | Should -Match 'kaboom'
+            $LASTEXITCODE | Should -Be 1
+            # clean arm: an error the rules do cover keeps its own class and exit code
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = { New-RelOut -Exit 1 -Out '| branch-policy | **FAIL** | not main |' } })
+            $p = & $script:run
+            $p.Outcome | Should -Be 'PreconditionFailed'
+            $p.ExitCode | Should -Be 5
+        }
+        It 't/974 item 2: the Transient route-check stop passes the reason through Get-ReleaseRedactedText (a token in a 502 reason is redacted)' {
+            $global:RelCompare.files = @('src/app.ts')
+            $tok = 'ghp_' + ('A1b2' * 6)
+            $global:RelFix = (Get-Content -Raw (Join-Path $script:Fx 'route-check.ci-unknown-502.txt')) -replace 'HTTP 502', "HTTP 502 with token $tok"
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'pwsh'; Pattern = 'Test-DeployRoute'; Do = { New-RelOut -Exit 1 -Out $global:RelFix } })
+            $r = & $script:run
+            $r.Outcome | Should -Be 'Transient'
+            $r.Problem | Should -Match 'Bad Gateway \(HTTP 502'
+            $r.Problem | Should -Not -Match 'ghp_'
+            $r.Problem | Should -Match 'redacted'
+        }
         It 'Test-ReleaseTransientText: 5xx, timeouts and resets are transient; auth, 4xx and run ids are not' {
             InModuleScope AITriad {
                 foreach ($t in 'gh: Bad Gateway (HTTP 502)', 'HTTP 503', 'Service Unavailable', 'Gateway Timeout', 'the operation timed out', 'connection reset by peer') { Test-ReleaseTransientText -Text $t | Should -BeTrue -Because $t }
