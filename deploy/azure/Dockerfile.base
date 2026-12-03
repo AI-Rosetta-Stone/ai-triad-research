@@ -33,124 +33,35 @@ LABEL org.opencontainers.image.description="AI Triad Research — base image wit
 LABEL org.opencontainers.image.licenses="MIT"
 
 # ── Cache-bust for security rebuilds (t/3137) ──
-# The `npm install -g npm@latest` and `apt-get upgrade -y` RUN layers below are
-# BYTE-IDENTICAL build-to-build, so with `cache-from: type=gha` they are CACHE HITS:
-# a monthly-cron or workflow_dispatch "rebuild" restores the OLD layers and silently
-# upgrades NOTHING. That is why image CVEs (openssl, npm's bundled tar, perl, …)
-# persisted across the 2026-08-24 rebuild + the monthly cron despite `apt-get upgrade`
-# already being present — a green rebuild that did nothing (the "assumed baseline is
-# the bug" class, t/3135/t/3137). base-image.yml passes CACHE_BUST=<date-tag> on every
-# build; a changing value invalidates the referencing RUN (the npm layer) and every
-# layer below it, so the npm + apt security upgrades genuinely re-run. The version
-# tripwires further down (bundled-tar / openssl-family) print the ACTUALLY-INSTALLED
-# versions to the build log, so any residual same-day cache-hit no-op stays detectable
-# (prevention-per-incident: a silent no-op must never recur).
+# The `apt-get upgrade -y` RUN layer below is BYTE-IDENTICAL build-to-build, so with
+# `cache-from: type=gha` it is a CACHE HIT: a weekly-cron or workflow_dispatch "rebuild" restores
+# the OLD layer and silently upgrades NOTHING (a green rebuild that did nothing: the "assumed
+# baseline is the bug" class, t/3135/t/3137). base-image.yml passes CACHE_BUST=<date-tag> on every
+# build; a changing value invalidates the RUN that references it and every layer below it, so the
+# apt security upgrade genuinely re-runs. The openssl-family tripwire further down prints the
+# ACTUALLY-INSTALLED versions to the build log, so a residual same-day cache-hit no-op stays
+# detectable. The RUN that references CACHE_BUST is the npm strip below: it MUST stay above the
+# apt layer.
 ARG CACHE_BUST=dev
 
-# Upgrade bundled npm to pull in security fixes for CVEs in npm's own deps
-# (tar CRITICAL CVE-2026-59873/59874, brace-expansion CVE-2026-69152/14257/13149,
-# ip-address CVE-2026-69192, sigstore CVE-2026-48815). Node 22 ships npm 10.x;
-# npm 11.x bundles patched versions of all these. Not pinned to exact patch to allow
-# CI Trivy scan to confirm clearance — pin after first successful scan. (t/2174)
-# Referencing ${CACHE_BUST} makes a changing build-arg value invalidate this layer
-# (and every layer below), forcing npm@latest to actually re-fetch — otherwise the
-# monthly rebuild cache-hits and the whole security chain silently no-ops (t/3137).
-# Tripwire: log npm's DEFAULT bundled-tar version here (npm@latest 12.0.2 still ships
-# tar 7.5.19 — it does NOT bundle the CVE-2026-73566 fix, so the explicit override
-# below is required; do not remove it expecting npm@latest to carry 7.5.21).
-# hadolint ignore=DL3016
-RUN echo "[t/3137] CACHE_BUST=${CACHE_BUST}; forcing npm/apt security re-run" \
-    && npm install -g npm@latest \
-    && echo "[t/3137 tripwire] npm=$(npm --version) npm-default-bundled-tar=$(node -p 'require("/usr/local/lib/node_modules/npm/node_modules/tar/package.json").version')"
-# ip-address 10.7.1 fixes CVE-2026-69192 (HIGH, t/2177), CVE-2026-101910/101913 (MEDIUM,
-# code-scanning #5916/#5917) and CVE-2026-101911/101912 (MEDIUM, code-scanning #5948/#5949,
-# t/3904). Upgrade explicitly within npm's own bundle until npm ships 10.7.1+ (npm's `socks`
-# depends on ip-address ^10, so 10.7.1 is in range).
-# Use npm pack + direct extraction instead of `npm install` inside the npm package
-# dir — the latter triggers resolution of @npmcli/docs@^1.0.0 (non-existent on
-# the registry), causing a 404 build failure. npm pack fetches only the tarball.
-# t/508: raised 10.7.1 -> 10.7.5 for CVE-2026-111997 (MEDIUM, code-scanning #6265, fixed in 10.7.4).
-# npm 12.2.3 already bundles 10.7.5, so the old 10.7.1 pin was DOWNGRADING it to a vulnerable build.
-# Never pin this below what npm@latest bundles.
-RUN npm pack ip-address@10.7.5 --pack-destination /tmp \
-    && rm -rf /usr/local/lib/node_modules/npm/node_modules/ip-address \
-    && mkdir -p /usr/local/lib/node_modules/npm/node_modules/ip-address \
-    && tar -xzf /tmp/ip-address-10.7.5.tgz --strip-components=1 \
-         -C /usr/local/lib/node_modules/npm/node_modules/ip-address \
-    && rm /tmp/ip-address-10.7.5.tgz
-# brace-expansion 5.0.12 fixes CVE-2026-69152 (HIGH, t/2173) and GHSA-q2hr-2g5m-vwhr (MEDIUM, quadratic
-# `{a},b}` rewrite; same advisory as Dependabot #376). npm@latest bundles 5.0.7;
-# same npm pack + direct extraction pattern as ip-address above. (t/2173)
-RUN npm pack brace-expansion@5.0.12 --pack-destination /tmp \
-    && rm -rf /usr/local/lib/node_modules/npm/node_modules/brace-expansion \
-    && mkdir -p /usr/local/lib/node_modules/npm/node_modules/brace-expansion \
-    && tar -xzf /tmp/brace-expansion-5.0.12.tgz --strip-components=1 \
-         -C /usr/local/lib/node_modules/npm/node_modules/brace-expansion \
-    && rm /tmp/brace-expansion-5.0.12.tgz
-# undici 6.29.1 fixes CVE-2026-109383, CVE-2026-109869 and CVE-2026-87018 (HIGH, t/155), on top of
-# 6.28.1's CVE-2026-85024 (MEDIUM, #5918). npm@latest (12.2.2) still bundles 6.28.1; same npm pack
-# + direct extraction pattern as ip-address above. Drop once npm@latest bundles >= 6.29.1. The prod
-# app image strips npm entirely (taxonomy-editor/Dockerfile step 8), so this only clears the base scan.
-RUN npm pack undici@6.29.1 --pack-destination /tmp \
-    && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
-    && mkdir -p /usr/local/lib/node_modules/npm/node_modules/undici \
-    && tar -xzf /tmp/undici-6.29.1.tgz --strip-components=1 \
-         -C /usr/local/lib/node_modules/npm/node_modules/undici \
-    && rm /tmp/undici-6.29.1.tgz \
-    && echo "[tripwire] npm bundled undici=$(node -p 'require("/usr/local/lib/node_modules/npm/node_modules/undici/package.json").version') ip-address=$(node -p 'require("/usr/local/lib/node_modules/npm/node_modules/ip-address/package.json").version') (expect 6.29.1 / 10.7.5)"
-# glob 14.0.6 fixes CVE-2026-137196 (MEDIUM, #6781; t/222) and CVE-2026-118773 (#6288), and minimatch 11.0.5 fixes CVE-2026-118764 (MEDIUM,
-# #6289) and satisfies glob 14.0.6's minimatch ^11.0.5 (t/508). npm 12.2.3 declares glob ^13.0.6 and minimatch ^10.2.5, and no patched 13.x or 10.x
-# exists, so this is a MAJOR bump inside npm's bundle. The new majors bring two dependencies npm does not
-# bundle at those versions: glob 14 needs path-scurry ^3 (npm bundles 2.x), and minimatch 11 needs
-# @isaacs/nonrecursive-glob-match ^1. Their other deps (minipass ^7, lru-cache ^11, brace-expansion
-# ^5.0.12 above) are already satisfied. Same npm pack + direct extraction pattern as ip-address above.
-# The functional smoke right after this layer fails the build if npm can no longer glob.
-# Drop all four once npm@latest bundles patched glob and minimatch. The prod app image strips npm.
-RUN set -e; NM=/usr/local/lib/node_modules/npm/node_modules; \
-    for spec in glob@14.0.6 minimatch@11.0.5 path-scurry@3.0.0 @isaacs/nonrecursive-glob-match@1.1.0; do \
-      npm pack "$spec" --pack-destination /tmp; \
-    done; \
-    rm -rf "$NM/glob" "$NM/minimatch" "$NM/path-scurry" "$NM/@isaacs/nonrecursive-glob-match"; \
-    mkdir -p "$NM/glob" "$NM/minimatch" "$NM/path-scurry" "$NM/@isaacs/nonrecursive-glob-match"; \
-    tar -xzf /tmp/glob-14.0.6.tgz --strip-components=1 -C "$NM/glob"; \
-    tar -xzf /tmp/minimatch-11.0.5.tgz --strip-components=1 -C "$NM/minimatch"; \
-    tar -xzf /tmp/path-scurry-3.0.0.tgz --strip-components=1 -C "$NM/path-scurry"; \
-    tar -xzf /tmp/isaacs-nonrecursive-glob-match-1.1.0.tgz --strip-components=1 -C "$NM/@isaacs/nonrecursive-glob-match"; \
-    rm /tmp/glob-14.0.6.tgz /tmp/minimatch-11.0.5.tgz /tmp/path-scurry-3.0.0.tgz /tmp/isaacs-nonrecursive-glob-match-1.1.0.tgz; \
-    echo "[tripwire t/508] npm bundled glob=$(node -p "require('$NM/glob/package.json').version") minimatch=$(node -p "require('$NM/minimatch/package.json').version") path-scurry=$(node -p "require('$NM/path-scurry/package.json').version") (expect 14.0.6 / 11.0.5 / 3.0.0)"
-# t/508 functional smoke: `npm --version` alone does not load glob or minimatch. `npm pack --dry-run`
-# resolves the files globs, including a negation, through both; the build fails unless exactly the
-# expected two files are packed. npm 12 keys the --json output by package name; older npm returned an array.
-RUN set -e; mkdir -p /tmp/t508/src && cd /tmp/t508 \
-    && printf '{"name":"t508probe","version":"1.0.0","files":["src/**/*.js","!src/**/*.test.js"]}\n' > package.json \
-    && echo 'module.exports=1' > src/a.js && echo t > src/a.test.js \
-    && npm pack --dry-run --json > /tmp/t508.json \
-    && node -e 'const j=require("/tmp/t508.json"),r=Array.isArray(j)?j[0]:j.t508probe,f=r.files.map(x=>x.path).sort().join(",");if(f!=="package.json,src/a.js"){console.error("[t/508 smoke] FAIL npm pack files="+f);process.exit(1)}console.log("[t/508 smoke] npm pack globbing OK: "+f)' \
-    && cd / && rm -rf /tmp/t508 /tmp/t508.json
-# tar 7.5.21 fixes CVE-2026-73566 (HIGH). npm@latest (12.0.2) still bundles tar 7.5.19,
-# so — confirmed by the tripwire above — a cache-busted npm re-install alone does NOT
-# clear this CVE; override explicitly within npm's own bundle, same npm pack + direct
-# extraction pattern as ip-address / brace-expansion above. Re-check on npm bumps: drop
-# this block once npm@latest bundles tar >= 7.5.21. (t/3137). `tar -xzf` uses the OS tar,
-# not npm's bundled copy, so this is safe to run while replacing npm's tar.
-RUN npm pack tar@7.5.21 --pack-destination /tmp \
-    && rm -rf /usr/local/lib/node_modules/npm/node_modules/tar \
-    && mkdir -p /usr/local/lib/node_modules/npm/node_modules/tar \
-    && tar -xzf /tmp/tar-7.5.21.tgz --strip-components=1 \
-         -C /usr/local/lib/node_modules/npm/node_modules/tar \
-    && rm /tmp/tar-7.5.21.tgz \
-    && echo "[t/3137 tripwire] npm bundled-tar after override=$(node -p 'require("/usr/local/lib/node_modules/npm/node_modules/tar/package.json").version') (expect 7.5.21)"
-# http-cache-semantics 4.3.0 fixes GHSA-ch52-4w7c-c8xp / CVE-2026-93748 (HIGH, max-stale
-# cross-user cache disclosure, vulnerable <=4.2.0; code-scanning #5982, t/3903). npm bundles
-# 4.2.0 inside its own node_modules, which the lockfile override (#2776) cannot reach. Same npm
-# pack + direct extraction pattern as above. Drop once npm@latest bundles >= 4.3.0.
-RUN npm pack http-cache-semantics@4.3.0 --pack-destination /tmp \
-    && rm -rf /usr/local/lib/node_modules/npm/node_modules/http-cache-semantics \
-    && mkdir -p /usr/local/lib/node_modules/npm/node_modules/http-cache-semantics \
-    && tar -xzf /tmp/http-cache-semantics-4.3.0.tgz --strip-components=1 \
-         -C /usr/local/lib/node_modules/npm/node_modules/http-cache-semantics \
-    && rm /tmp/http-cache-semantics-4.3.0.tgz \
-    && echo "[t/3903 tripwire] npm bundled http-cache-semantics=$(node -p 'require("/usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/package.json").version') (expect 4.3.0)"
+# Strip npm, npx and npm's bundled node_modules from the base (t/1047, TL p/45#568, option C).
+# The only consumer of this image is the taxonomy-editor runtime stage (taxonomy-editor/Dockerfile
+# `FROM ai-triad-base`; its builder, onnx and prod-deps stages are FROM node:), and that stage runs
+# no npm or npx before its own strip (step 8, t/3135), so npm in this base reached no running image.
+# Keeping it meant patching npm's bundle forever (ip-address, brace-expansion, undici, tar, minimatch,
+# http-cache-semantics: t/508, t/2173, t/3137, t/3903, t/222) and 19+ npm-bundle Trivy alerts, some HIGH
+# with a fix only in tar 8, which breaks npm 12.2.3 (npm pack: source.once is not a function, t/1047#3).
+# Same strip-then-guard shape as t/3135; the guard fails the build if npm survives or comes back.
+# corepack is left in place (nothing here uses it, and it carries no open alert). Nothing below this
+# line may run npm or npx. base-image.yml asserts npm is absent in its smoke (Docker, t/1047).
+RUN echo "[t/3137] CACHE_BUST=${CACHE_BUST}; forcing apt security re-run" \
+    && rm -rf /usr/local/lib/node_modules/npm \
+              /usr/local/bin/npm \
+              /usr/local/bin/npx \
+    && if command -v npm >/dev/null 2>&1 || command -v npx >/dev/null 2>&1 || [ -e /usr/local/lib/node_modules/npm ]; then \
+         echo "[t/1047] ERROR: npm or npx still present after strip" && exit 1; \
+       fi \
+    && echo "[t/1047] npm/npx stripped from the base image"
 
 # System dependencies (runtime only — build tools like make/g++ live in the app
 # Dockerfile's builder stage, not here). No python3-pip / python3-venv (t/155):
