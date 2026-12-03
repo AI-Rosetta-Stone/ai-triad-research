@@ -14,6 +14,11 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
+// t/1029: every case runs real git (clones, commits, a pull). Under a loaded machine (the whole
+// src/main suite in parallel, or CI) the 5 s test / 10 s hook defaults are too tight: 20 copies of
+// this file at once timed out at 5000 ms. 60 s, as lib/ tests get (lib-timeout-setup.ts, t/419).
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const hoisted = vi.hoisted(() => ({ dataRoot: '' }));
 
 vi.mock('electron', () => ({ net: { fetch: async () => ({ ok: true, status: 200 }) } }));
