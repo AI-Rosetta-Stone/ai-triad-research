@@ -60,6 +60,9 @@ process.exit(1);
         function New-Scratch {
             $r = New-Temp 't1070-repo'
             & git -C $r init -q -b main
+            # A repo-local identity (shared by its worktrees), so drive.ps1's own commit works on a runner with no global git identity.
+            & git -C $r config user.email 't@example.invalid'
+            & git -C $r config user.name 't'
             New-Item -ItemType Directory -Path (Join-Path $r 'taxonomy-editor/src') -Force | Out-Null
             Set-Content -LiteralPath (Join-Path $r 'taxonomy-editor/src/a.ts') -Value '// ORIGINAL'
             Set-Content -LiteralPath (Join-Path $r 'other.txt') -Value 'untouched'
