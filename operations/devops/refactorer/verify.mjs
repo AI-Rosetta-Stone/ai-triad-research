@@ -135,7 +135,7 @@ export function characterizationCoversFile(repoRoot, ctPath, packet) {
   return isPsFile(packet.file) ? namesPsFunction(text, packet.function) : importsFile(abs, text, path.resolve(repoRoot, packet.file));
 }
 
-const lastLines =(text, n) => String(text).split(/\r?\n/).filter((l) => l.trim()).slice(-n);
+const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim()).slice(-n);
 
 /**
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
@@ -143,8 +143,9 @@ const lastLines =(text, n) => String(text).split(/\r?\n/).filter((l) => l.trim()
  */
 export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {} }) {
   const abs = path.resolve(repoRoot, packet.file);
+  // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
-    throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the file does not exist in this worktree', location: abs, nextSteps: ['Run verify from the worktree that holds the refactor', 'Check the packet\'s file path'] });
+    return { pass: false, line: `FAIL file not found: ${packet.file}`, detail: ['The packet file does not exist in this worktree: the model deleted or moved it.'] };
   }
   if (!isTsFile(packet.file) && !isPsFile(packet.file)) {
     throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the file type is not supported', location: packet.file, nextSteps: ['Only .ts .tsx .js .jsx .mjs .cjs .ps1 .psm1 files can be verified'] });

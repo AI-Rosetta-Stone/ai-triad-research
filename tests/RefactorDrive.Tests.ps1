@@ -49,6 +49,7 @@ import path from 'node:path';
 const [packetPath, , repo] = process.argv.slice(2);
 if (process.env.STUB_ARGLOG) fs.appendFileSync(process.env.STUB_ARGLOG, packetPath + '\n');   // which packet file verify was handed
 const p = JSON.parse(fs.readFileSync(packetPath, 'utf8'));
+if (!fs.existsSync(path.join(repo, p.file))) { console.log('FAIL file not found: ' + p.file); process.exit(1); }   // as verify.mjs: a deleted packet file is a FAIL verdict
 const text = fs.readFileSync(path.join(repo, p.file), 'utf8');
 if (text.includes('CRASH')) { console.error('ERROR: verify could not run'); process.exit(2); }   // verify.mjs's own crash shape (t/1078 item 4)
 if (text.includes('GOOD')) { console.log('PASS cc=7/10 tests=ok lint=ok'); process.exit(0); }

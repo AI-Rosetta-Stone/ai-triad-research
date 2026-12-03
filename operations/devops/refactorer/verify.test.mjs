@@ -201,7 +201,9 @@ test('every failure path is an actionable error: unreadable packet, missing fiel
     assert.throws(() => readPacket(path.join(r, 'bad.json')), /not readable JSON/);
     put('thin.json', JSON.stringify({ id: 'x', file: 'a.ts' }));
     assert.throws(() => readPacket(path.join(r, 'thin.json')), /lacks function, startLine, cc, targetCc, testCommand, fileBaseline/);
-    await assert.rejects(verifyPacket(packet({ file: 'taxonomy-editor/src/none.ts' }), { repoRoot: r, lint: LINT_OK }), /the file does not exist in this worktree/);
+    const gone = await verifyPacket(packet({ file: 'taxonomy-editor/src/none.ts' }), { repoRoot: r, lint: LINT_OK });
+    assert.equal(gone.pass, false);
+    assert.equal(gone.line, 'FAIL file not found: taxonomy-editor/src/none.ts', 'a deleted packet file is a FAIL verdict (t/1078 item 4), not a crash');
     put('notes.md', 'x');
     await assert.rejects(verifyPacket(packet({ file: 'notes.md' }), { repoRoot: r, lint: LINT_OK }), /the file type is not supported/);
     assert.throws(() => parseArgs([]), /no packet path/);
