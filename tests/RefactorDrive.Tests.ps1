@@ -47,6 +47,13 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
 import fs from 'node:fs';
 import path from 'node:path';
 const [packetPath, , repo] = process.argv.slice(2);
+if (process.argv.includes('--baseline')) {   // t/1081: the pre-session baseline of the untouched worktree
+  if (process.env.STUB_BASELOG) fs.appendFileSync(process.env.STUB_BASELOG, 'baseline\n');
+  const t = fs.readFileSync(path.join(repo, JSON.parse(fs.readFileSync(packetPath, 'utf8')).file), 'utf8');
+  if (t.includes('BASETESTS')) { console.log('FAIL baseline tests=3 failed lint=ok'); console.log('detail: 3 suites cannot load'); process.exit(1); }
+  if (t.includes('BASELINT')) { console.log('FAIL baseline tests=ok lint=failed'); process.exit(1); }
+  console.log('PASS baseline tests=ok lint=ok'); process.exit(0);
+}
 if (process.env.STUB_ARGLOG) fs.appendFileSync(process.env.STUB_ARGLOG, packetPath + '\n');   // which packet file verify was handed
 const p = JSON.parse(fs.readFileSync(packetPath, 'utf8'));
 if (!fs.existsSync(path.join(repo, p.file))) { console.log('FAIL file not found: ' + p.file); process.exit(1); }   // as verify.mjs: a deleted packet file is a FAIL verdict
@@ -60,13 +67,14 @@ process.exit(1);
 
         # A scratch repo: branch main with one commit holding taxonomy-editor/src/a.ts, plus a packet for it.
         function New-Scratch {
+            param([string]$Original = '// ORIGINAL')
             $r = New-Temp 't1070-repo'
             & git -C $r init -q -b main
             # A repo-local identity (shared by its worktrees), so drive.ps1's own commit works on a runner with no global git identity.
             & git -C $r config user.email 't@example.invalid'
             & git -C $r config user.name 't'
             New-Item -ItemType Directory -Path (Join-Path $r 'taxonomy-editor/src') -Force | Out-Null
-            Set-Content -LiteralPath (Join-Path $r 'taxonomy-editor/src/a.ts') -Value '// ORIGINAL'
+            Set-Content -LiteralPath (Join-Path $r 'taxonomy-editor/src/a.ts') -Value $Original
             Set-Content -LiteralPath (Join-Path $r 'other.txt') -Value 'untouched'
             Set-Content -LiteralPath (Join-Path $r '.gitignore') -Value 'node_modules/'   # as the real repo: an installed node_modules is not "dirty"
             $null = Invoke-TestGit $r @('add', '-A')
@@ -455,6 +463,30 @@ process.exit(1);
         $four = Invoke-Drive $s3 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count3' 'x'" }
         $four.Results[0].result | Should -Be 'PASS' -Because $four.Out
         Test-Path $count3 | Should -BeFalse
+    }
+
+    It 't/1081 baseline: tests that fail on the UNTOUCHED worktree are an ERROR, the model is never called, nothing is committed; lint likewise; a passing baseline lets the session run' -Skip:(-not $hasNode) {
+        $ran = { param($S) ($S.Repo -replace '\\', '/') + '/model.ran' }
+        # Baseline tests fail on unchanged code -> ERROR, no session.
+        $s = New-Scratch -Original '// BASETESTS'
+        $r = Invoke-Drive $s "Set-Content '$(& $ran $s)' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Be 'environment broken: FAIL baseline tests=3 failed lint=ok'
+        Test-Path (& $ran $s) | Should -BeFalse -Because 'the model session never started'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        Get-Content (Join-Path $s.Repo '.refactor-queue/logs/9b18718e5d4b.baseline.log') -Raw | Should -Match '3 suites cannot load' -Because 'the detail is saved'
+        # Lint-only failure -> ERROR too.
+        $s2 = New-Scratch -Original '// BASELINT'
+        $r2 = Invoke-Drive $s2 "Set-Content '$(& $ran $s2)' 'yes'"
+        $r2.Results[0].result | Should -Be 'ERROR'
+        $r2.Results[0].verify | Should -Be 'environment broken: FAIL baseline tests=ok lint=failed'
+        Test-Path (& $ran $s2) | Should -BeFalse
+        # A healthy baseline: the session runs and the packet goes through.
+        $s3 = New-Scratch
+        $r3 = Invoke-Drive $s3 "Set-Content '$(& $ran $s3)' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r3.Results[0].result | Should -Be 'PASS' -Because $r3.Out
+        Test-Path (& $ran $s3) | Should -BeTrue
     }
 
     It 't/1081 install: the default installs the WHOLE workspace at the worktree root (no --filter); a partial node_modules still triggers it' -Skip:(-not $hasNode) {

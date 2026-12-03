@@ -13,6 +13,8 @@
          moves -Branch to that commit with a compare-and-swap `update-ref`, so packets accumulate on the branch, one after another,
          and a branch that moved meanwhile is an ERROR, never overwritten. The worktree path is asserted to be
          <repo>/.worktrees/refactor-*; the shared checkout is never used. A reused worktree must be clean, or the run refuses.
+      1b. Baseline (t/1081). `node verify.mjs <packet> --repo <worktree> --baseline` judges the tests and lint of the UNTOUCHED worktree
+         before the model runs. A failure is an ERROR ('environment broken: ...'), no session, no commit; detail in logs/<id>.baseline.log.
       2. Model session. -ModelCommand (or $env:REFACTOR_MODEL_COMMAND; absent is an error) is a command line run by `pwsh -Command`
          in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the packet path) and $env:REFACTOR_WORKTREE.
          The real local-model launcher is wired by the TL / Refactorer; tests use a stub.
@@ -292,6 +294,21 @@ try {
     $packetCopy = Join-Path ([System.IO.Path]::GetTempPath()) "refactor-packet-$id-$([guid]::NewGuid().ToString('N')).json"
     Copy-Item -LiteralPath $packetFull -Destination $packetCopy
     $packetHash = (Get-FileHash -LiteralPath $packetCopy -Algorithm SHA256).Hash
+
+    # --- Baseline (t/1081): the tests and lint of the UNTOUCHED worktree, before the model is given a turn --------------------------
+    # Tests or lint that fail on unchanged code mean the environment is broken (a missing dependency, say), and a session run on it could
+    # only end in a FAIL that blames the model. That is an ERROR: no session, no commit. verify.mjs --baseline is the one implementation.
+    $env:REFACTOR_TOOLS_ROOT = if ($ToolsRoot) { $ToolsRoot } else { $RepoRoot }
+    $bOut = @(& node $verify $packetCopy --repo $wt --baseline 2>&1)
+    $bCode = $LASTEXITCODE
+    Remove-Item Env:REFACTOR_TOOLS_ROOT -ErrorAction SilentlyContinue
+    $bFirst = if ($bOut.Count -gt 0) { [string]$bOut[0] } else { '' }
+    if ($bCode -ne 0 -or $bFirst -notmatch '^PASS ') {
+        $baselineLog = Join-Path $logDir "$id.baseline.log"
+        Set-Content -LiteralPath $baselineLog -Value (@($bOut | ForEach-Object { [string]$_ }) -join "`n") -Encoding utf8
+        $verifyLine = "environment broken: $(if ($bFirst) { $bFirst } else { "verify --baseline exited $bCode with no output" })"
+        Stop-Drive -Goal "Baseline packet $id" -Problem "the tests or lint fail on the UNTOUCHED worktree, so the environment is broken, not the refactor: $bFirst" -Location "$wt (detail: $baselineLog)" -NextSteps @('Fix the environment (dependencies, a broken test), then run the packet again', 'The model session was not started and nothing was committed')
+    }
 
     # --- Model session, capped -------------------------------------------------------------------------------------------------
     $env:REFACTOR_PACKET = [System.IO.Path]::GetFullPath($Packet)
