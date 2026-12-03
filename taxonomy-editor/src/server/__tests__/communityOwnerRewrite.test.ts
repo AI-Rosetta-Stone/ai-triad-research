@@ -134,6 +134,12 @@ describe('plan, apply, verify, prune in t693-owner mode (t/1002)', () => {
 
     const res = await pruneVersions(store, r, { go: r.sha256, apply: true, planSha: dry.planSha256 });
     expect(res).toMatchObject({ deleted: 6, skippedBadListing: 0, nonCurrentAfter: 0 });
+    // nothing outside the plan: the deletes are exactly the frozen (blob, version) pairs, never a current version,
+    // never a blob outside the record (the already-owned op-ed and the no-metadata debate keep their history)
+    const planned = (dry.plan ?? []).flatMap(p => p.versionIds.map(id => `${p.blob}@${id}`)).sort();
+    expect([...deletedVersions].sort()).toEqual(planned);
+    expect(deletedVersions.some(d => d.endsWith('@cur'))).toBe(false);
+    expect(deletedVersions.some(d => d.includes('oped-d') || d.includes('debate-e'))).toBe(false);
   });
 
   it('refuses a go that is not the record hash', async () => {
