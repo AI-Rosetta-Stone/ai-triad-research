@@ -1,0 +1,255 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+<#
+.SYNOPSIS
+    t/1070: operations/devops/refactorer/drive.ps1 against scratch git repos, a stub model and a stub verify script.
+
+.DESCRIPTION
+    Nothing here touches the real repo or a real model. Each test builds a scratch repo (a `main` commit holding one fixture file),
+    writes a packet for it, and runs the REAL drive.ps1 as a child `pwsh -File` with:
+      - a stub model command (what the model "does" to the file),
+      - a stub verify script (PASS when the file still says OK, FAIL otherwise).
+    Covered: PASS (one commit, pathspec only, branch moved, results line, other changes left alone), FAIL (tree restored, no commit),
+    TIMEOUT (process killed), a missing model command, a wrong worktree path, a branch checked out elsewhere, a dirty reused
+    worktree, a branch that moved during the run, a second packet that builds on the first.
+#>
+
+BeforeDiscovery {
+    # Evaluated at discovery, before BeforeAll runs: decides which tests are skipped (the stub verify script runs under node).
+    $hasNode = [bool](Get-Command node -ErrorAction SilentlyContinue)
+}
+
+Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
+
+    BeforeAll {
+        $script:Src = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
+        $script:Drive = Join-Path $script:Src 'operations/devops/refactorer/drive.ps1'
+        $script:Pwsh = (Get-Process -Id $PID).Path
+        $script:Node = (Get-Command node -ErrorAction SilentlyContinue)
+        $script:Temps = [System.Collections.Generic.List[string]]::new()
+
+        function New-Temp([string]$Prefix) {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "$Prefix-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+            New-Item -ItemType Directory -Path $d | Out-Null
+            $script:Temps.Add($d)
+            $d
+        }
+        function Invoke-TestGit([string]$Dir, [string[]]$GitArgs) {
+            $env:GIT_CONFIG_GLOBAL = $null
+            $out = & git -C $Dir -c user.email=t@example.invalid -c user.name=t -c core.autocrlf=false @GitArgs 2>&1
+            [pscustomobject]@{ Out = (@($out) -join "`n").Trim(); Code = $LASTEXITCODE }
+        }
+
+        # Stub verify: PASS when the packet's file says OK, FAIL when not. Prints the same first-line shape as verify.mjs.
+        $script:StubVerify = Join-Path (New-Temp 't1070-stub') 'verify-stub.mjs'
+        Set-Content -LiteralPath $script:StubVerify -Value @'
+import fs from 'node:fs';
+import path from 'node:path';
+const [packetPath, , repo] = process.argv.slice(2);
+const p = JSON.parse(fs.readFileSync(packetPath, 'utf8'));
+const text = fs.readFileSync(path.join(repo, p.file), 'utf8');
+if (text.includes('GOOD')) { console.log('PASS cc=7/10 tests=ok lint=ok'); process.exit(0); }
+console.log('FAIL cc=13/10 tests=2 failed lint=ok');
+console.log('detail line');
+process.exit(1);
+'@
+
+        # A scratch repo: branch main with one commit holding taxonomy-editor/src/a.ts, plus a packet for it.
+        function New-Scratch {
+            $r = New-Temp 't1070-repo'
+            & git -C $r init -q -b main
+            New-Item -ItemType Directory -Path (Join-Path $r 'taxonomy-editor/src') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $r 'taxonomy-editor/src/a.ts') -Value '// ORIGINAL'
+            Set-Content -LiteralPath (Join-Path $r 'other.txt') -Value 'untouched'
+            $null = Invoke-TestGit $r @('add', '-A')
+            $null = Invoke-TestGit $r @('commit', '-q', '-m', 'base')
+            $packet = Join-Path $r 'p1.json'
+            [ordered]@{
+                id = '9b18718e5d4b'; file = 'taxonomy-editor/src/a.ts'; function = 'big'; startLine = 1; endLine = 30; cc = 20; targetCc = 10
+                testCommand = 'x'; characterizationTest = $null; ticket = 't/1032'; issue = 5065
+            } | ConvertTo-Json | Set-Content -LiteralPath $packet
+            [pscustomobject]@{ Repo = $r; Packet = $packet; Wt = (Join-Path $r '.worktrees/refactor-9b18718e5d4b') }
+        }
+
+        # Runs drive.ps1 as a child process. Returns Code, Out (stdout + stderr) and the parsed results lines.
+        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null) {
+            $argsList = @('-NoProfile', '-NonInteractive', '-File', $script:Drive, $(if ($PacketPath) { $PacketPath } else { $S.Packet }),
+                '-RepoRoot', $S.Repo, '-VerifyScript', $script:StubVerify, '-ToolsRoot', $S.Repo, '-BaseRef', 'main')
+            if ($Model) { $argsList += @('-ModelCommand', $Model) }
+            foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
+            $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
+            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved }
+            $rp = Join-Path $S.Repo '.refactor-queue/results.jsonl'
+            $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
+            [pscustomobject]@{ Code = $code; Out = (@($out) -join "`n"); Results = $results }
+        }
+    }
+
+    AfterAll {
+        foreach ($d in @($script:Temps)) {
+            if ($d) {
+                & git -C $d worktree prune 2>$null
+                Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    It 'PASS: one commit on the branch with a pathspec, the branch moved, one results line, other changes left alone and WARNed' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content stray.txt 'not mine'; Set-Content other.txt 'tracked but not the packet''s'"
+        $r.Code | Should -Be 0 -Because $r.Out
+        $r.Results.Count | Should -Be 1
+        $r.Results[0].id | Should -Be '9b18718e5d4b'
+        $r.Results[0].result | Should -Be 'PASS'
+        $r.Results[0].ccBefore | Should -Be 20
+        $r.Results[0].ccAfter | Should -Be 7
+        $r.Results[0].verify | Should -Be 'PASS cc=7/10 tests=ok lint=ok'
+        $r.Results[0].minutes | Should -BeOfType ([double])
+        # The branch (default feat/t1031) was created from main and moved by exactly one commit that touches ONLY the packet's file.
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '1'
+        (Invoke-TestGit $s.Repo @('log', '-1', '--format=%s', 'feat/t1031')).Out | Should -Be 't/1032: big CC 20->7'
+        (Invoke-TestGit $s.Repo @('show', '--name-only', '--format=', 'feat/t1031')).Out | Should -Be 'taxonomy-editor/src/a.ts'
+        (Invoke-TestGit $s.Repo @('log', '-1', '--format=%B', 'feat/t1031')).Out | Should -Match 'Co-Authored-By: Claude'
+        # The stray file was neither committed nor deleted.
+        Test-Path (Join-Path $s.Wt 'stray.txt') | Should -BeTrue
+        # A TRACKED file outside the packet's paths, edited by the model, is not swept into the commit either (that is what `commit -a` would do).
+        (Get-Content (Join-Path $s.Wt 'other.txt')) | Should -Be 'tracked but not the packet''s'
+        (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -Match 'other.txt'
+        $r.Out | Should -Match 'changes outside the packet''s paths were left alone'
+        # Nothing was pushed, and the shared checkout (the scratch repo root) stayed on main with its file untouched.
+        (Invoke-TestGit $s.Repo @('branch', '--show-current')).Out | Should -Be 'main'
+        (Get-Content (Join-Path $s.Repo 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
+        (Invoke-TestGit $s.Repo @('remote')).Out | Should -BeNullOrEmpty
+    }
+
+    It 'FAIL: the packet paths are restored, nothing is committed, the branch does not move, one FAIL line' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
+        $r.Code | Should -Be 1 -Because $r.Out
+        $r.Results[0].result | Should -Be 'FAIL'
+        $r.Results[0].ccAfter | Should -Be 13
+        $r.Results[0].verify | Should -Be 'FAIL cc=13/10 tests=2 failed lint=ok'
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
+        (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -BeNullOrEmpty
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
+    It 'FAIL also removes an untracked characterization test at the packet''s path, but only that path' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $p = Get-Content $s.Packet -Raw | ConvertFrom-Json
+        $p.characterizationTest = [pscustomobject]@{ path = 'taxonomy-editor/src/a.characterization.test.ts'; note = 'write first' }
+        $p | ConvertTo-Json | Set-Content $s.Packet
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// BROKEN'; Set-Content taxonomy-editor/src/a.characterization.test.ts 'it()'; Set-Content stray.txt 'x'"
+        $r.Results[0].result | Should -Be 'FAIL'
+        Test-Path (Join-Path $s.Wt 'taxonomy-editor/src/a.characterization.test.ts') | Should -BeFalse
+        Test-Path (Join-Path $s.Wt 'stray.txt') | Should -BeTrue
+    }
+
+    It 'PASS with a characterization test commits the file and the test together, nothing else' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $p = Get-Content $s.Packet -Raw | ConvertFrom-Json
+        $p.characterizationTest = [pscustomobject]@{ path = 'taxonomy-editor/src/a.characterization.test.ts'; note = 'write first' }
+        $p | ConvertTo-Json | Set-Content $s.Packet
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content taxonomy-editor/src/a.characterization.test.ts 'it()'; Set-Content stray.txt 'x'"
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        ((Invoke-TestGit $s.Repo @('show', '--name-only', '--format=', 'feat/t1031')).Out -split "`n" | Sort-Object) -join ',' | Should -Be 'taxonomy-editor/src/a.characterization.test.ts,taxonomy-editor/src/a.ts'
+    }
+
+    It 'TIMEOUT: a session past the cap is killed (its process tree), the changes are discarded even though verify would pass, one TIMEOUT line' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $pidFile = Join-Path $s.Repo 'model.pid'
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content '$($pidFile -replace '\\', '/')' `$PID; Start-Sleep -Seconds 60" @{ CapMinutes = 0.05 }
+        $r.Code | Should -Be 1 -Because $r.Out
+        $r.Results[0].result | Should -Be 'TIMEOUT'
+        $r.Out | Should -Match 'ran past the 0.05 minute cap'
+        # 3 s cap plus a few seconds of start-up. Without the kill the driver would wait out its 10 s grace period too (and the session would run on).
+        $r.Results[0].minutes | Should -BeLessThan 0.15
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        $modelPid = [int](Get-Content $pidFile)
+        Get-Process -Id $modelPid -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'the killed session must not keep running'
+    }
+
+    It 'refuses with an actionable error and no results line when there is no model command' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s ''
+        $r.Code | Should -Be 2
+        $r.Out | Should -Match 'Goal:\s+Run the model session for packet 9b18718e5d4b'
+        $r.Out | Should -Match 'Error:\s+no model command'
+        $r.Out | Should -Match 'REFACTOR_MODEL_COMMAND'
+        $r.Results.Count | Should -Be 0
+        Test-Path $s.Wt | Should -BeFalse -Because 'nothing was created before the refusal'
+    }
+
+    It 'refuses a worktree path that is not <repo>/.worktrees/refactor-*: the shared checkout and other folders are never used' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        foreach ($bad in @($s.Repo, (Join-Path $s.Repo 'taxonomy-editor'), (Join-Path $s.Repo '.worktrees/other-name'), (New-Temp 't1070-elsewhere'))) {
+            $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ WorktreePath = $bad }
+            $r.Code | Should -Be 2 -Because "path $bad"
+            $r.Out | Should -Match 'is not .*refactor-\*'
+        }
+        (Get-Content (Join-Path $s.Repo 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Not -Be '1'
+    }
+
+    It 'refuses an unreadable or incomplete packet, and a branch that is checked out in a worktree' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        Set-Content (Join-Path $s.Repo 'bad.json') '{not json'
+        $r = Invoke-Drive $s "x" @{} (Join-Path $s.Repo 'bad.json')
+        $r.Code | Should -Be 2
+        $r.Out | Should -Match 'Goal:\s+Read the work packet'
+        Set-Content (Join-Path $s.Repo 'thin.json') '{"id":"9b18718e5d4b"}'
+        (Invoke-Drive $s "x" @{} (Join-Path $s.Repo 'thin.json')).Out | Should -Match 'it lacks file, function, cc, ticket'
+        # feat/t1031 checked out in the repo root itself: the driver must not move a checked-out branch.
+        $null = Invoke-TestGit $s.Repo @('checkout', '-q', '-b', 'feat/t1031')
+        $r2 = Invoke-Drive $s "x"
+        $r2.Code | Should -Be 2
+        $r2.Out | Should -Match 'is checked out in a worktree'
+        $r2.Results.Count | Should -Be 0
+    }
+
+    It 'refuses to reuse a dirty worktree it did not make dirty, and does not discard anything in it' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $first = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
+        $first.Results[0].result | Should -Be 'FAIL'
+        Set-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts') '// SOMEONE ELSES WORK'
+        $second = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $second.Code | Should -Be 2
+        $second.Out | Should -Match 'uncommitted changes, which the driver will not discard'
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// SOMEONE ELSES WORK'
+    }
+
+    It 'a second packet builds on the first: the worktree is reused and the branch accumulates both commits' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $one = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD one'"
+        $one.Results[0].result | Should -Be 'PASS' -Because $one.Out
+        $p2 = Join-Path $s.Repo 'p2.json'
+        (Get-Content $s.Packet -Raw | ConvertFrom-Json | ForEach-Object { $_.id = 'aaaaaaaaaaaa'; $_.function = 'second'; $_ } | ConvertTo-Json) | Set-Content $p2
+        $two = Invoke-Drive $s "Add-Content taxonomy-editor/src/a.ts '// GOOD two'" @{} $p2
+        $two.Results[1].result | Should -Be 'PASS' -Because $two.Out
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '2'
+        (Invoke-TestGit $s.Repo @('show', 'feat/t1031:taxonomy-editor/src/a.ts')).Out | Should -Match 'GOOD one[\s\S]*GOOD two'
+    }
+
+    It 'ERROR: a branch that moves while the packet runs is never overwritten (compare-and-swap); the commit is kept in the worktree and the line says so' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $repo = $s.Repo -replace '\\', '/'
+        # The "model" edits the file well AND moves feat/t1031 in the main repo, as a second driver run would.
+        $model = "Set-Content taxonomy-editor/src/a.ts '// GOOD'; `$env:GIT_AUTHOR_NAME='t'; `$env:GIT_AUTHOR_EMAIL='t@e.invalid'; `$env:GIT_COMMITTER_NAME='t'; `$env:GIT_COMMITTER_EMAIL='t@e.invalid'; `$n = git -C '$repo' commit-tree -p main -m other 'main^{tree}'; git -C '$repo' update-ref refs/heads/feat/t1031 `$n"
+        $r = Invoke-Drive $s $model
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match 'moved while the packet ran; the commit [0-9a-f]{40} is kept in the worktree only'
+        $r.Out | Should -Match 'Error:\s+feat/t1031 is no longer at'
+        (Invoke-TestGit $s.Repo @('log', '-1', '--format=%s', 'feat/t1031')).Out | Should -Be 'other' -Because 'the branch was not overwritten'
+        (Invoke-TestGit $s.Wt @('log', '-1', '--format=%s', 'HEAD')).Out | Should -Be 't/1032: big CC 20->7'
+    }
+
+    It 'never pushes, opens PRs, comments or sends chat (source pin)' {
+        $src = Get-Content -LiteralPath $script:Drive -Raw
+        # Comments and the help text may name these words; no git/gh command may be built from them.
+        $code = ($src -split "`n" | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+        $code | Should -Not -Match "'push'|'pr'|'comment'|gh\s|app_run|--force|'add',\s*'-A'|'-a'\b"
+    }
+}
