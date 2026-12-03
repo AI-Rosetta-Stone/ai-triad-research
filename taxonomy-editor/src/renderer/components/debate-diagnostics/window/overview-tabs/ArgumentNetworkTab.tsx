@@ -163,6 +163,7 @@ export function ArgumentNetworkTab({
         <input
           type="text"
           placeholder="Filter by node ID…"
+          title="Matches the primary ref and the stored secondary refs only. Debates saved after t/1014 keep just the top 10 secondary refs per claim, so a lower-ranked ref will not match."
           value={anFilterNodeId}
           onChange={e => setAnFilterNodeId(e.target.value)}
           className="ant-filter-input"

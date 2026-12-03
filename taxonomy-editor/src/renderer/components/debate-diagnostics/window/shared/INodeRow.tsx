@@ -218,11 +218,16 @@ function TaxonomyAttributionCell({ node, nodeLabels }: { node: ArgumentNetworkNo
   const conf = attr.attribution_confidence;
   const confColor = conf >= 0.7 ? 'var(--success)' : conf >= 0.5 ? 'var(--text-muted)' : 'var(--warning)';
   const secCount = attr.secondary_refs?.length ?? 0;
+  // t/1014 caps stored secondary_refs at the top 10; secondary_refs_total is the true count when some were dropped.
+  const secTotal = attr.secondary_refs_total ?? secCount;
+  const secHeading = secTotal > secCount
+    ? `top ${secCount} of ${secTotal} secondary refs`
+    : `${secCount} secondary ref${secCount !== 1 ? 's' : ''}`;
   const primaryLabel = nodeLabels?.get(attr.primary_ref);
   const primaryTitle = primaryLabel ? `${primaryLabel} (${attr.primary_ref})` : attr.primary_ref;
   return (
     <span
-      title={`Attributed to ${primaryTitle} (confidence: ${conf.toFixed(2)})${secCount > 0 ? `\n${secCount} secondary ref${secCount !== 1 ? 's' : ''}: ${attr.secondary_refs!.map(s => { const l = nodeLabels?.get(s.node_id); return `${l ? `${l} (${s.node_id})` : s.node_id} (${s.similarity.toFixed(2)})`; }).join(', ')}` : ''}`}
+      title={`Attributed to ${primaryTitle} (confidence: ${conf.toFixed(2)})${secCount > 0 ? `\n${secHeading}: ${attr.secondary_refs!.map(s => { const l = nodeLabels?.get(s.node_id); return `${l ? `${l} (${s.node_id})` : s.node_id} (${s.similarity.toFixed(2)})`; }).join(', ')}` : ''}`}
       className="inr-attr-badge"
     >
       {/* eslint-disable-next-line local/no-inline-style -- confidence-driven dot color */}
