@@ -6,13 +6,13 @@
 // retention, and the standalone viewer launcher. Handler bodies moved verbatim;
 // channel names unchanged.
 
-import { app, ipcMain, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, shell } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { PROJECT_ROOT } from '../fileIO.js';
 import { redactDumpText } from '../../../../lib/flight-recorder/flightRecorderRedact.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { trustedHandle, trustedOn } from './trustedHandle.js';
+import { trustedHandle, trustedOn, awaitTrustedReply } from './trustedHandle.js';
 
 export function registerFlightRecorderHandlers(): void {
   // ── Flight recorder: forward events from popup windows to main ──
@@ -36,26 +36,15 @@ export function registerFlightRecorderHandlers(): void {
 
   // ── Flight recorder: popup requests main window to dump ──
   trustedHandle('trigger-main-dump', (event) => {
-    return new Promise<{ filePath: string }>((resolve, reject) => {
-      // Find the main window (any window that isn't the sender)
-      const mainWin = BrowserWindow.getAllWindows().find(w => w.webContents !== event.sender);
-      if (!mainWin || mainWin.isDestroyed()) {
-        reject(new Error('Main window not available'));
-        return;
-      }
-      // One-time listener for the dump result from the main window
-      let timeout: ReturnType<typeof setTimeout>;
-      const handler = (_e: Electron.IpcMainEvent, result: { filePath: string }) => {
-        clearTimeout(timeout);
-        resolve(result);
-      };
-      timeout = setTimeout(() => {
-        ipcMain.removeListener('dump-result', handler);
-        reject(new Error('Dump request timed out'));
-      }, 10_000);
-      ipcMain.once('dump-result', handler);
-      mainWin.webContents.send('trigger-dump');
-    });
+    // Find the main window (any window that isn't the sender)
+    const mainWin = BrowserWindow.getAllWindows().find(w => w.webContents !== event.sender);
+    if (!mainWin || mainWin.isDestroyed()) {
+      return Promise.reject(new Error('Main window not available'));
+    }
+    // One reply from that window, through the sender guard (t/995). Registered before the request is sent.
+    const reply = awaitTrustedReply<{ filePath: string }>('dump-result', mainWin.webContents, 10_000, 'Dump request timed out');
+    mainWin.webContents.send('trigger-dump');
+    return reply;
   });
 
   // ── Flight recorder dump ──

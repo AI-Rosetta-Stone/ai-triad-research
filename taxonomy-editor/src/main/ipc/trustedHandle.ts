@@ -57,3 +57,32 @@ export function trustedOn(channel: string, listener: (event: Electron.IpcMainEve
     listener(event, ...args);
   });
 }
+
+/**
+ * Wait for ONE reply on `channel` from a specific window, with a timeout (the flight recorder's
+ * dump-result). The listener is registered here so it is guarded like every other channel: a reply
+ * from another window, or from a frame that is not the app's own top frame, is ignored and the wait
+ * continues (so a stray frame cannot consume the one-shot or answer in the window).
+ */
+export function awaitTrustedReply<T>(channel: string, from: Electron.WebContents, timeoutMs: number, timeoutMessage: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onReply = (event: Electron.IpcMainEvent, payload: T): void => {
+      if (event.sender !== from) return;
+      try {
+        assertTrustedSender(event, channel);
+      } catch {
+        /* telemetry — silent by design; assertTrustedSender already recorded the refusal, and we keep waiting for the real reply */
+        return;
+      }
+      clearTimeout(timer);
+      ipcMain.removeListener(channel, onReply);
+      resolve(payload);
+    };
+    timer = setTimeout(() => {
+      ipcMain.removeListener(channel, onReply);
+      reject(new Error(timeoutMessage));
+    }, timeoutMs);
+    ipcMain.on(channel, onReply);
+  });
+}

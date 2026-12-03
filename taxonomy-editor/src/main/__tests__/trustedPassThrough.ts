@@ -19,3 +19,5 @@ export const trustedHandle = (channel: string, listener: (...a: never[]) => unkn
 export const trustedOn = (channel: string, listener: (...a: never[]) => void): void => {
   (ipcMain.on as (c: string, l: unknown) => void)(channel, listener);
 };
+export const awaitTrustedReply = <T>(channel: string, _from: unknown, _timeoutMs: number, _msg: string): Promise<T> =>
+  new Promise<T>(resolve => { (ipcMain.once as (c: string, l: unknown) => void)(channel, (_e: unknown, payload: T) => resolve(payload)); });
