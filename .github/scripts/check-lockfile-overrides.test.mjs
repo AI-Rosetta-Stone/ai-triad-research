@@ -9,7 +9,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseOverrides, diffOverrides } from './check-lockfile-overrides.mjs'
+import { parseOverrides, diffOverrides, parsePatchedKeys } from './check-lockfile-overrides.mjs'
 
 test('t/3445: colon-space comment inside overrides: is NOT parsed as an entry', () => {
   const yaml = [
@@ -65,4 +65,12 @@ test('quoted keys/values are stripped and match unquoted', () => {
   const lf = parseOverrides('overrides:\n  sharp: 0.35.4\n', 'lf')
   const { mismatches } = diffOverrides(ws, lf)
   assert.equal(mismatches.length, 0)
+})
+
+test('t/1041: parsePatchedKeys reads workspace paths and lockfile hashes by key, and an absent block is empty', () => {
+  const ws = ['overrides:', '  tar: ">=8"', '', 'patchedDependencies:', '  node-gyp@12.4.0: patches/node-gyp@12.4.0.patch', '  "@x/y@1.0.0": patches/y.patch', '', 'allowBuilds:', '  esbuild: true'].join('\n')
+  const lf = ['lockfileVersion: 9', 'patchedDependencies:', '  node-gyp@12.4.0: baf0', "  '@x/y@1.0.0': 99ab", '', 'importers:', '  .: {}'].join('\n')
+  assert.deepEqual(parsePatchedKeys(ws), ['@x/y@1.0.0', 'node-gyp@12.4.0'])
+  assert.deepEqual(parsePatchedKeys(lf), ['@x/y@1.0.0', 'node-gyp@12.4.0'])
+  assert.deepEqual(parsePatchedKeys('overrides:\n  a: 1\n'), [])
 })

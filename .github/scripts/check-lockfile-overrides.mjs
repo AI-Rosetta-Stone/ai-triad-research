@@ -32,6 +32,23 @@ export function parseOverrides(content, label) {
   return overrides
 }
 
+// t/1041: the keys of a top-level patchedDependencies: block (workspace maps key to a patch path, the lockfile maps
+// key to a hash, so only the keys can be compared). An absent block is an empty list.
+export function parsePatchedKeys(content) {
+  const keys = []
+  let inBlock = false
+  for (const line of content.split('\n')) {
+    if (/^patchedDependencies:\s*$/.test(line)) { inBlock = true; continue }
+    if (inBlock) {
+      if (line.length > 0 && !/^\s/.test(line)) break
+      if (!line.trim() || line.trim().startsWith('#')) continue
+      const m = line.match(/^\s+(.+?)\s*:\s+\S/)
+      if (m) keys.push(stripQuotes(m[1].trim()))
+    }
+  }
+  return keys.sort()
+}
+
 // Compare the two override maps; returns an array of mismatch descriptors.
 export function diffOverrides(wsOverrides, lfOverrides) {
   const allKeys = new Set([...Object.keys(wsOverrides), ...Object.keys(lfOverrides)])
@@ -59,6 +76,15 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('.github/scr
 
   const { mismatches, keyCount } = diffOverrides(wsOverrides, lfOverrides)
 
+  const wsPatched = parsePatchedKeys(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'))
+  const lfPatched = parsePatchedKeys(readFileSync(join(root, 'taxonomy-editor', 'pnpm-lock.yaml'), 'utf8'))
+  if (wsPatched.join('\n') !== lfPatched.join('\n')) {
+    console.error('FAIL: pnpm-workspace.yaml patchedDependencies != taxonomy-editor/pnpm-lock.yaml patchedDependencies')
+    console.error('Fix:  node scripts/sync-standalone-lockfile.mjs')
+    console.error(`  workspace=[${wsPatched.join(', ')}]  lockfile=[${lfPatched.join(', ')}]`)
+    process.exit(1)
+  }
+
   if (mismatches.length > 0) {
     console.error('FAIL: pnpm-workspace.yaml overrides != taxonomy-editor/pnpm-lock.yaml overrides')
     console.error('Fix:  node scripts/sync-standalone-lockfile.mjs')
@@ -68,5 +94,5 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('.github/scr
     process.exit(1)
   }
 
-  console.log(`OK: overrides in sync (${keyCount} entries)`)
+  console.log(`OK: overrides in sync (${keyCount} entries, ${wsPatched.length} patched)`)
 }
