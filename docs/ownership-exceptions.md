@@ -26,3 +26,7 @@ Rulings by the TL (p/7#131, recorded on t/220). To change a row, get a TL ruling
 
 **Everything else** under `.github/workflows/` with no row here stays with the team root, whatever
 `resolve-owner` answers, until a role claims it through a TL ruling recorded here.
+
+## Refactoring exception (PI decision 2026-12-02, t/1036)
+
+Refactorer may edit any role's source files, but only for behaviour-preserving refactors (complexity, duplication, structure, naming, dead code). Ownership doesn't move: `resolve-owner` still names the owner, and the owner is a required reviewer on every Refactorer PR that touches their files. A change in behaviour, contract or schema is not a refactor and stays with the owner. Other roles don't do standalone refactors; they file a ticket for Refactorer.

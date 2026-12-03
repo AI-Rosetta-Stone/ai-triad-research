@@ -32,6 +32,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 ## Working Rules
 
 - **Claim before you implement:** first check for a peer's claim, an open PR or a recent commit. Ticket → **In Progress** when you start, and **Done** when it merges.
+- **Refactoring is Refactorer's** (PI decision 2026-12-02, t/1036). Refactorer (`c6d57a8d-7f49-4f1a-a53f-6685e12ebee0`) does every behaviour-preserving refactor and edits the owner's files to do it; the owner reviews. Don't refactor beyond what your own change needs: file a ticket for Refactorer. See `docs/ownership-exceptions.md`.
 - **Find your PRs** with `node operations/devops/my-prs.mjs --agent <your collaborator id>`. Every PR's GitHub author is the one shared login, so `gh pr list --author @me` lists everyone's.
 - **Verify against the authoritative source:** `origin/main` (not the shared checkout), the cloud API (not the workflow YAML), and the failing arm of a gate. A file that *configures* Y is not evidence that Y happens.
 - **Errors:** use `New-ActionableError` / `ActionableError` (Goal / Problem / Location / Next Steps), never a bare `throw`. **Log every fallback with a `WARN`** saying it was taken and why. See `docs/error-handling.md`.
