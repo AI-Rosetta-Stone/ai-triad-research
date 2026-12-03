@@ -327,6 +327,23 @@ Describe 'Selection sites skip a marked copy (C1)' -Tag 'source-identity' {
         }
     }
 
+    It 'the batch skip message for a listed legacy chunk says so instead of naming a canonical (t/974)' {
+        InModuleScope AITriad -Parameters @{ F = $script:F } {
+            $script:InfoLines = [System.Collections.Generic.List[string]]::new(); $script:WarnLines = [System.Collections.Generic.List[string]]::new()
+            Mock Write-Info { $script:InfoLines.Add($M) }
+            Mock Write-Warn { $script:WarnLines.Add($M) }
+            Mock Get-EvidenceLegacyChunkManifest { @{ 'other-2026' = 'report-2026' } }
+            $files = @(Get-BatchSourceMetaFile -SourcesDir $F.Src 3>$null)
+            ($script:InfoLines -join "`n") | Should -Match 'skipped other-2026 \(copy of its base document \(a listed legacy chunk\)\)'
+            # the marked copy still names its canonical id, not the chunk wording
+            ($script:InfoLines -join "`n") | Should -Match 'skipped report-2026-1 \(copy of report-2026\)'
+            @($files | ForEach-Object { $_.Directory.Name }) | Should -Be @('report-2026')
+            $script:WarnLines.Count | Should -Be 0
+            $null = Get-BatchSourceMetaFile -SourcesDir $F.Src -DocIdFilter @('other-2026') 3>$null
+            ($script:WarnLines -join "`n") | Should -Match 'other-2026 was named but is a marked copy of its base document \(a listed legacy chunk\)'
+        }
+    }
+
     It 'the re-extract scan names a skipped copy with its canonical (t/1059)' {
         $old = $env:AI_TRIAD_SOURCES_ROOT
         try {

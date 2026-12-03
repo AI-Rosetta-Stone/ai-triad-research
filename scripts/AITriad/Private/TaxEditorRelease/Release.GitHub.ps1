@@ -274,9 +274,11 @@ function Find-ReleaseDispatchedRun {
         # gh prints the run URL immediately, but the runs API can 404 it for a second or two (seen live:
         # eventual consistency). A 404 here is "not readable yet", never a failure: retry briefly, then fall
         # back to the name search below.
+        $hintReadable = $false
         for ($i = 0; $i -lt 4; $i++) {
             $resp = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunIdHint" -AllowNotFound -Goal "Read run $RunIdHint"
             if ($resp.Status -ne 404) {
+                $hintReadable = $true
                 $hinted = $resp.Body
                 if ($hinted -and (Test-ReleaseRunNameMatches -Ctx $Ctx -RunName $hinted.display_title -Sha $Sha -Workflow $Workflow)) { return $hinted }
                 # Deploy H (t/946#36): GitHub shows a run as its bare workflow name ('Deploy to Azure') until the run-name
@@ -292,6 +294,9 @@ function Find-ReleaseDispatchedRun {
                 break
             }
             Start-ReleaseSleep -Seconds 3
+        }
+        if (-not $hintReadable) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'identify' -Detail "gh printed run $RunIdHint but the runs API still returned 404 after 4 reads; searching by name instead" -Warn
         }
     }
     $window = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'dispatchIdentifyWindowSec' -Default 120)
