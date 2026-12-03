@@ -90,6 +90,13 @@ Describe 'the workflow wiring (t/1073)' -Tag 'devops' {
         $script:Staging | Should -Match "vars\.STAGING_NODE_INDEX_MODE \|\| 'warn'"
         $script:Staging | Should -Match '-Mode \$env:NODE_INDEX_MODE'
     }
+    It 'base_url reaches the script through an env var, never spliced into the pwsh text' {
+        $i = $script:Staging.IndexOf('Test-StagingNodeIndex.ps1')
+        $line = ($script:Staging.Substring($i) -split "`n")[0]
+        $line | Should -Match '-BaseUrl \$env:NODE_INDEX_BASE_URL'
+        $line | Should -Not -Match '\$\{\{' -Because 'no expression is expanded into the script text'
+        $script:Staging | Should -Match 'NODE_INDEX_BASE_URL: \$\{\{ steps\.smoke\.outputs\.base_url \}\}'
+    }
     It 'prod (deploy-azure.yml) does not run it: the check is staging-only' {
         $script:Prod | Should -Not -Match 'Test-StagingNodeIndex|STAGING_NODE_INDEX_MODE'
     }
