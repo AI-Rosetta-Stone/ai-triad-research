@@ -39,8 +39,9 @@ function scratchRepo({ ignoreQueue = true } = {}) {
   return { r, put, done: () => fs.rmSync(r, { recursive: true, force: true }) };
 }
 
-const ISSUES = (map) => { const f = path.join(os.tmpdir(), `t1068-issues-${process.pid}-${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(map)); return f; };
-const MAP = (m) => { const f = path.join(os.tmpdir(), `t1068-map-${process.pid}-${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(m)); return f; };
+const privateFile = (name) => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't1068-')), name); // private 0700 dir: no predictable temp path (CodeQL js/insecure-temporary-file)
+const ISSUES = (map) => { const f = privateFile('issues.json'); fs.writeFileSync(f, JSON.stringify(map)); return f; };
+const MAP = (m) => { const f = privateFile('map.json'); fs.writeFileSync(f, JSON.stringify(m)); return f; };
 
 async function runMain(argv, env) {
   const out = [], errs = [];
@@ -202,10 +203,10 @@ test('S2 (t/1074): a queue folder that git does not ignore stops the run with an
     assert.equal(fs.existsSync(path.join(r, '.refactor-queue')), false, 'nothing was written');
     assert.equal(fs.readFileSync(path.join(r, '.gitignore'), 'utf8'), 'node_modules/\n', '.gitignore was not touched');
     // An --out folder OUTSIDE the repo needs no ignore entry.
-    const out = path.join(os.tmpdir(), `t1074-out-${process.pid}`);
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't1074-out-')), 'queue');
     const ok = await runMain(['--repo', r, '--map', MAP({ 100: 't/1032' }), '--out', out], { REFACTOR_ISSUES_JSON: issues });
     assert.equal(ok.code, 0, ok.err);
-    fs.rmSync(out, { recursive: true, force: true });
+    fs.rmSync(path.dirname(out), { recursive: true, force: true });
   } finally { done(); }
 });
 
