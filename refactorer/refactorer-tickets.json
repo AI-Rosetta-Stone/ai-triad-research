@@ -1,0 +1,876 @@
+[
+  {
+    "title": "\\debate-step view (raw sense IDs shown)",
+    "status": "Open",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "Debate step Vocabulary: show quote + this POV's sense + other POVs' senses per term",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Dependabot PR B: minimatch/glob majors, OTel instrumentations, deepmerge accept",
+    "status": "InProgress",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "Dependabot remediation, 2026-11-09",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Phase 2: Deploy code to production via deploy-azure.yml",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "Phase 3: SLO Alerts Configuration",
+    "status": "Open",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "Phase 0.5: ORCA Overlay Repo Audit & Update",
+    "status": "Open",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "Phase -2.3: On-Call Rotation & SRE Sign-Off",
+    "status": "Open",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "Phase -2.2: Runbook Creation & Testing",
+    "status": "Open",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "Phase -2.1: Instrumentation & Observability Setup",
+    "status": "InProgress",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "OPhase 0: Worktree Cleanup",
+    "status": "InProgress",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "Dark theme: --color-skp is 4.37:1 on the debate ambiguous block, under AA for small camp labels",
+    "status": "Open",
+    "assignee": "b3036a9f-409f-454c-9d90-42b3bffeb192"
+  },
+  {
+    "title": "canProduceStableId: flag github:<login> and aad:<oid>-only ADMIN_USERS entries as unreachable",
+    "status": "Open",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "UODevOps top-10 backlog (from DevOps Lead's instructions, 2026-11-09)",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "ODevOps top-10 backlog (from DevOps Lead's instructions, 2026-11-09)",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "debateEngine: calibration catch WARN should say calibration was skipped",
+    "status": "InProgress",
+    "assignee": "0529ba14-3572-4349-b481-faaa3c8eba2d"
+  },
+  {
+    "title": "DevOps top-10 backlog (from DevOps Lead's instructions, 2026-11-09)",
+    "status": "InProgress",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "Step 2 (T2): offender inventory across packages, route fixes, then dataRootGuard mode: 'block'",
+    "status": "Open",
+    "assignee": "e51f8b91-a0bf-4ad8-8a15-78f685498b4b"
+  },
+  {
+    "title": "dataRootGuard: surface vitest hits now, then Phase 2 block mode (T2)",
+    "status": "InProgress",
+    "assignee": "e51f8b91-a0bf-4ad8-8a15-78f685498b4b"
+  },
+  {
+    "title": "UQTask 8 (Orca t/4709, T2, decision first): infra-only (Bicep-only) apply path",
+    "status": "InProgress",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "UOTask 5 (Orca t/4416, T2, design first): t1-approval-guard reuses approval on unchanged patch-id",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "UQTask 4 (Orca t/4935, T2, deploy wf): env-var snapshot diff around deploys",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "UOTask 2 (Orca t/4966, T1, deploy wf): find and stop what removes the known-good GHCR tag",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "UQRetire pinned-* GHCR tags once no active revision references the digest",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "ServerAPI open tickets (from C:\\tmp\\c\\serverapi-open-tickets-instructions.md)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Every new agent still reports 'gh not logged in': fix at machine level",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "QServerAPI open tickets (from C:\\tmp\\c\\serverapi-open-tickets-instructions.md)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Backlog: 10 robustness/security items (TL instructions 2026-11-09)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQSECURITY: staging managed identity over-privileged on shared Key Vault (Secrets Officer) and whole storage account",
+    "status": "InProgress",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "USTint migration: Rosetta Stone files to the semantic tint tokens (242 findings)",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "USCode scanning: fix or disposition all 324 open alerts (2026-11-10)",
+    "status": "InProgress",
+    "assignee": "f76282c8-cab4-442b-8e99-cc75b188af2e"
+  },
+  {
+    "title": "USTrivy medium/low/note alerts (292) in ai-triad-base and taxonomy-editor images",
+    "status": "Open",
+    "assignee": "d5e8998c-084e-4e10-85d5-04e7fa7ee3af"
+  },
+  {
+    "title": "Code scanning: fix or disposition all 324 open alerts (2026-11-10)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USTask 5 (Orca t/4745, T2): community draft-submit HTTP endpoints — BLOCKED on Community's draft store",
+    "status": "Open",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "USCommunity draft store (Orca t/4744): DraftStore interface for anonymous draft submissions (blocks Task 5)",
+    "status": "Open",
+    "assignee": "970126e0-eb9b-4da3-a1ba-bd236d98f8bb"
+  },
+  {
+    "title": "Community draft store (Orca t/4744): DraftStore interface for anonymous draft submissions (blocks Task 5)",
+    "status": "InProgress",
+    "assignee": "970126e0-eb9b-4da3-a1ba-bd236d98f8bb"
+  },
+  {
+    "title": "Process gap: review changes made but never reach the PR (wrong-branch push), and nothing flags a stalled changes-requested PR",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USAzure: verify November log-alert cost is at or under ~$16/mo (Orca t/4248 AC5), early December",
+    "status": "Open",
+    "assignee": "1423f0fa-651e-4aab-b2bd-63f45591f67c"
+  },
+  {
+    "title": "USAzure (T2): prod maxReplicas 3 + rewrite the in-memory job-store scale guard (Orca t/4181)",
+    "status": "Open",
+    "assignee": "1423f0fa-651e-4aab-b2bd-63f45591f67c"
+  },
+  {
+    "title": "Azure open work (Orca t/4844, t/4248, t/4249, t/4732, t/4181, t/4261)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Make Copilot-provider agents finish their work (PI p/6#35: keep Copilot)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USDeferred: staging-only infra changes force a prod revision (Orca t/4261)",
+    "status": "Open",
+    "assignee": "1423f0fa-651e-4aab-b2bd-63f45591f67c"
+  },
+  {
+    "title": "USPR CI failure rate: why so many PRs go red, and the fixes (PI request 2026-11-10)",
+    "status": "InProgress",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQAsk a Question: debates must answer the user's actual question and stay on it",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQWaiting on the PI: every open PI decision or action (one child each, assigned to Human)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Ask a Question: show per-stage timers (how long each stage took / has been running) (PI request)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "CL: is the merged summarizer under-extracting? A fresh merged summary kept 4 facts vs 19 distinct facts in the legacy chunk summaries",
+    "status": "InProgress",
+    "assignee": "498c2ebf-98d4-4c1e-b4dd-25416cc415d5"
+  },
+  {
+    "title": "UQInterweave restart app: graceful shutdown (wait for quiet), relaunch, and auto-resume interrupted agents (PI request)",
+    "status": "InProgress",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "USSweep legacy -N chunk summaries with no source dir: archive 16, list 3 no-base for TL, builder ignores/refuses -N chunk files",
+    "status": "InProgress",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "USCL: is the merged summarizer under-extracting? A fresh merged summary kept 4 facts vs 19 distinct facts in the legacy chunk summaries",
+    "status": "InProgress",
+    "assignee": "498c2ebf-98d4-4c1e-b4dd-25416cc415d5"
+  },
+  {
+    "title": "USCL: is the merged summarizer under-extracting? A fresh merged summary kept 4 facts vs 19 distinct facts in the legacy chunk summaries",
+    "status": "InProgress",
+    "assignee": "498c2ebf-98d4-4c1e-b4dd-25416cc415d5"
+  },
+  {
+    "title": "USAzure (T2): deploy never verifies the RESTORED revision after a gate rollback (AC2 skipped by Rollback's exit 1); fix + correct t/265 rationale",
+    "status": "Open",
+    "assignee": "1423f0fa-651e-4aab-b2bd-63f45591f67c"
+  },
+  {
+    "title": "UGSummaries fabricate numbers where the source text has none: numeric-grounding guard on factual_claims + flag numerically-lossy PDF snapshots",
+    "status": "Open",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "TL: report review rounds per PR by agent and provider (Copilot vs Claude), due 2026-11-14, with switch recommendations (t/343)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USSummaries fabricate numbers where the source text has none: numeric-grounding guard on factual_claims + flag numerically-lossy PDF snapshots",
+    "status": "Open",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "USAuto re-arm PRs ejected from the merge queue by an infra failure (rate limit, apt/DNS, runner loss); never silently leave approved green PRs unarmed",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "PR throughput failure (PI, 2026-11-11): 55 open PRs, 0 merges since ~13:50Z. Diagnosis and fixes",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UUSummaries: quote-grounding guard for key_points[].verbatim (snap to source span or drop the quote)",
+    "status": "InProgress",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "Role consolidation step 1 (PI: roles now): 6 renderer component roles -> Rosetta Stone (Renderer UI); ServerStorage -> TaxonomyServer (Server)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USt/422#20 split: merge-queue ejected batches exit 3, and the sweep skips them",
+    "status": "Open",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "USLocal gate practice while GitHub is down: rule and reconcile ledger",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "UQconsult-hold-guard checks only the label, not that a Second Opinion round happened",
+    "status": "InProgress",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQOne vertical owner per feature: proposal (t/448 item 1)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USProcess: cut coordination overhead per feature (review of t/348)",
+    "status": "InProgress",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Handoff 2026-11-18: approve and enqueue #5177, #5113, #5193; record open-PR owners",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Ticket and rollup as the handoff, not pings (t/448 item 3)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Frozen spec before work starts (t/448 item 2)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USAnonymous users can create op-eds using the free Gemini key pool (PI request)",
+    "status": "InProgress",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Open-PR owner decisions from the handoff table (no PR changed by TL)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "PR #5113 (t/387 landing tooling): Tech Lead delta re-stamp at d1735c9e5, queued",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "PR #5177 (CI stall fixes): Tech Lead approved at 24a997933, queued",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USOrg UI shows rejected/proposed organization edges as if approved (no status filter)",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "SECURITY: desktop admin review can publish op-ed stages (full prompts incl. user source material) to public Community",
+    "status": "InProgress",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "Org UI shows rejected/proposed organization edges as if approved (no status filter)",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "Two source_evidence_index.json copies: debateEngine.ts and build_training_corpus.py read the stale taxonomy/ copy, not taxonomy/Origin/",
+    "status": "InProgress",
+    "assignee": "0529ba14-3572-4349-b481-faaa3c8eba2d"
+  },
+  {
+    "title": "USchat-stream: ask Gemini for JSON output and surface a MAX_TOKENS finish reason",
+    "status": "InProgress",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "UQt/475 follow-up: anonymous DELETE of one's own op-ed (PI decision, T2 auth surface)",
+    "status": "Open",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "UQSources data: 13 documents have an arXiv number for a title, and 20 have no title",
+    "status": "InProgress",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "UQRemove Orca from agent docs, skills and config; Interweave is the system (human request 2026-11-24)",
+    "status": "InProgress",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQLifecycle backstop on community/_drafts/ (24h expiry), review date required before the t/447 route ships",
+    "status": "Open",
+    "assignee": "d5e8998c-084e-4e10-85d5-04e7fa7ee3af"
+  },
+  {
+    "title": "USTurn on the GitHub poll lease (Orca t/4179) and prove it on staging at two replicas",
+    "status": "Open",
+    "assignee": "7ac0bb25-908a-489c-9ea5-4d79c42d2960"
+  },
+  {
+    "title": "USCross-replica commit lock for the session overlay (the commit-path half of Orca t/4311): what t/262 is waiting on",
+    "status": "InProgress",
+    "assignee": "7ac0bb25-908a-489c-9ea5-4d79c42d2960"
+  },
+  {
+    "title": "UQFollow-up: convert px font sizes to rem + warn-only lint against new px font-size",
+    "status": "Open",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "t/4383 item 2: re-extract org stance claims under the #4897 prompt (T2 corpus write, PI-gated)",
+    "status": "Open",
+    "assignee": "498c2ebf-98d4-4c1e-b4dd-25416cc415d5"
+  },
+  {
+    "title": "Audit Phase 2 \"V2\" modules (#4668): incorporate or delete",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQAudit Phase 2 \"V2\" modules (#4668): incorporate or delete",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQt/517 routes half: routes/sync.ts and routes/corpusAssemblyCache.ts use BASE_BRANCH_REF; decide sync.ts:66; add routes/ to the noLiteralBaseRef guard",
+    "status": "InProgress",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "U[T1 approval guard: keep the review, remove the friction (PI decision 2026-11-24, supersedes t/455)",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "UQDesign (T2): move .orca*, .orca-git and ogit to Interweave names; then per-owner implementation tickets",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQt/579 Prevention: deny-by-default for anonymous GETs plus a route-auth drift test (every route classified)",
+    "status": "Open",
+    "assignee": "f76282c8-cab4-442b-8e99-cc75b188af2e"
+  },
+  {
+    "title": "SPS complexity sweep — batch 1 (20 files, scripts/AITriad/Private)",
+    "status": "InProgress",
+    "assignee": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0"
+  },
+  {
+    "title": "QComplexity refactor: Get-SummaryLinkedNodes below CC 15 (gh#5377)",
+    "status": "InProgress",
+    "assignee": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0"
+  },
+  {
+    "title": "USDesign (T2): anonymous GETs deny-by-default in isAnonAllowedRoute, with an explicit allowlist",
+    "status": "InProgress",
+    "assignee": "f76282c8-cab4-442b-8e99-cc75b188af2e"
+  },
+  {
+    "title": "USINCIDENT (provisional, high, confidentiality): prod serves server flight-recorder dumps (server logs) to anonymous visitors",
+    "status": "InProgress",
+    "assignee": "f76282c8-cab4-442b-8e99-cc75b188af2e"
+  },
+  {
+    "title": "QComplexity refactor: Get-T4405MarkPlan below CC 15 (gh#5379)",
+    "status": "InProgress",
+    "assignee": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0"
+  },
+  {
+    "title": "USFewer, bigger PRs: every ticket lands in a feature PR or an area train (PI-approved 2026-11-25)",
+    "status": "InProgress",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USAnonymous limits (PI decision 2026-11-26): debates are Quick Take only; op-eds are one voice only",
+    "status": "Open",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "USAnonymous limits (PI decision 2026-11-26): debates are Quick Take only; op-eds are one voice only",
+    "status": "InProgress",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "U[A commit pushed onto an armed Dependabot branch is enqueued and merged with no review: nothing re-checks the commits",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "UQTest: desktop Ask upload posts no t/285 gated keys (questionDrift.warning, answeredLiteralQuestion, answerNote)",
+    "status": "InProgress",
+    "assignee": "0ade18ea-5854-4059-a27f-911b2fadcfa1"
+  },
+  {
+    "title": "U[INCIDENT (gate): a T1 PR merged on a Design approval alone; the T1 approval check accepts any non-owner reviewer-App approval (#5553)",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "UQOp-ed create: a pool refusal is lost when the stream ends without a 'complete' frame",
+    "status": "Open",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "UQt/579 prevention: why the prod fix took ~10 hours to deploy, and the process changes so it doesn't recur",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USPS complexity sweep — batch 2 (20 files, scripts/AITriad)",
+    "status": "InProgress",
+    "assignee": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0"
+  },
+  {
+    "title": "USt/579 prevention: why the prod fix took ~10 hours to deploy, and the process changes so it doesn't recur",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USINCIDENT (provisional, high): a Gemini API key is committed in the PUBLIC data repo (flight-recorder dumps, since 2026-06-16)",
+    "status": "InProgress",
+    "assignee": "f76282c8-cab4-442b-8e99-cc75b188af2e"
+  },
+  {
+    "title": "USBuild and deploy main's head to Azure: staging, then prod (PI go 2026-11-25, TL p/45#281)",
+    "status": "InProgress",
+    "assignee": "d5e8998c-084e-4e10-85d5-04e7fa7ee3af"
+  },
+  {
+    "title": "USDo deploys sign every user out? EasyAuth encryptionSettings empty, no token store",
+    "status": "InProgress",
+    "assignee": "d5e8998c-084e-4e10-85d5-04e7fa7ee3af"
+  },
+  {
+    "title": "USBatching report: time from ticket-done to landed",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "U[Fix: the PR budget became a throttle, not a batching mechanism (PI, 2026-11-25)",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "USSecurity train: train/security-YYYYMMDD for non-incident security fixes",
+    "status": "InProgress",
+    "assignee": "f76282c8-cab4-442b-8e99-cc75b188af2e"
+  },
+  {
+    "title": "UQt/503 SO condition: a shared entry already on the branch (landed, not cleared) counts as committed and is cleared, not a conflict",
+    "status": "InProgress",
+    "assignee": "7ac0bb25-908a-489c-9ea5-4d79c42d2960"
+  },
+  {
+    "title": "UQcomplexity-tickets and contrast-check's auto-close: move off GraphQL-backed gh issue calls to REST",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "U1deploy-azure.yml: a deploy refused before any change must not run the rollback or Sev-1 steps (false Sev-1 #5552)",
+    "status": "InProgress",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "USt/574 §5: renderer handles anonymous-GET denials quietly before enforcement (brief exports, templates, calibration, proposals, analytics)",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "SDeploy gates for #5538 (t/500 anonymous op-ed storage): anon-session-hmac per vault, anonSessionSigning check",
+    "status": "InProgress",
+    "assignee": "d5e8998c-084e-4e10-85d5-04e7fa7ee3af"
+  },
+  {
+    "title": "USPRIVACY: Community items show the author's storage id (a full email address for Google/Entra sign-ins) to anonymous visitors",
+    "status": "InProgress",
+    "assignee": "970126e0-eb9b-4da3-a1ba-bd236d98f8bb"
+  },
+  {
+    "title": "U1PRIVACY: Community items show the author's storage id (a full email address for Google/Entra sign-ins) to anonymous visitors",
+    "status": "InProgress",
+    "assignee": "970126e0-eb9b-4da3-a1ba-bd236d98f8bb"
+  },
+  {
+    "title": "USSecurity: dependabot-lockfile-heal.yml holds DEPENDABOT_HEAL_PAT (a classic, repo-wide PAT) and runs from the PR merge ref",
+    "status": "Open",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "USGuard quota frequency: five required guards failed on the Actions token's rate limit around 17:50Z 2026-11-26; count the calls and decide what to cut",
+    "status": "InProgress",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "USt/811 store: ensureFreePoolBudgetBooted reads FREE_POOL_DAILY_TOKENS_CAP and passes tokensCap to the free-pool budget",
+    "status": "InProgress",
+    "assignee": "7ac0bb25-908a-489c-9ea5-4d79c42d2960"
+  },
+  {
+    "title": "USt/811 call sites: free-pool reservations use the call's real worst-case token estimate instead of a flat 2,000",
+    "status": "Open",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "USDebate synthesis panel v2: sponsor briefing (bottom line, disputes with verdicts, next moves)",
+    "status": "InProgress",
+    "assignee": "b3036a9f-409f-454c-9d90-42b3bffeb192"
+  },
+  {
+    "title": "USSecurity: dependabot-lockfile-heal.yml holds DEPENDABOT_HEAL_PAT (a classic, repo-wide PAT) and runs from the PR merge ref",
+    "status": "Open",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "SDebate synthesis panel v2: sponsor briefing (bottom line, disputes with verdicts, next moves)",
+    "status": "InProgress",
+    "assignee": "b3036a9f-409f-454c-9d90-42b3bffeb192"
+  },
+  {
+    "title": "USPer-statement Why panel: no BDI group headings, label beside the id, expand/collapse all explanations",
+    "status": "InProgress",
+    "assignee": "bbcc866f-607f-4053-973a-b592cbc57e7d"
+  },
+  {
+    "title": "USt/731 call sites: reserve the daily token hold before each provider call and settle after; measure prompt sizes and parallelism on staging",
+    "status": "Open",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "UQDebate this question: carry the source debate's audience into the New debate dialog",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "USValidate gemini-4-hydrogen as the directional/polarity judge (frozen set, human-agreement check) before any move off gemini-3.1-pro-preview",
+    "status": "Open",
+    "assignee": "498c2ebf-98d4-4c1e-b4dd-25416cc415d5"
+  },
+  {
+    "title": "USLifecycle rules follow-up (from t/671 and t/817): first observed staging deletion with listing, then the prod-rule decision",
+    "status": "InProgress",
+    "assignee": "d5e8998c-084e-4e10-85d5-04e7fa7ee3af"
+  },
+  {
+    "title": "UQDebate list on wide screens: evaluate two panes from ~1024 px (follow-up to t/843, not gating)",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "USPester 6.2.0 fails every test on the dev machine: pin 5.7.1 in dev tooling, and pin the three unpinned workflows",
+    "status": "InProgress",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "USenqueue-sweep: an expected refusal (gate_files_no_override) fails the whole run, and the sweep retries the same head every run",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "USDebates on a paid Gemini key fail with 429: our server's BYOK cap is 30 req/min, a debate bursts ~45/min, and the turn isn't retried",
+    "status": "InProgress",
+    "assignee": "b5c6482e-eb37-46dc-afd3-06bb46be2285"
+  },
+  {
+    "title": "UQComplexity refactor: GET /api/inquiry/:jobId handler below CC 15 (inquiry.ts, CC 20)",
+    "status": "Done",
+    "assignee": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0",
+    "result": "Refactoring complete. Handler CC reduced from 20 to 5 via extraction of sendInMemoryJobView, sendAbsentJobView, and sendStaleJobVerdict helpers. Worktree branch refactor/t913-inquiry-poll-cc has uncommitted changes ready for commit."
+  },
+  {
+    "title": "USrelease-validation.yml has never passed: 50 Pester failures (whole tests/ tree, no ci.yml exclude paths or tsx) and the electron verify job fails; fix it or retire it",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "USDamaged PDF snapshots drop every quote: navigating-regulatory-storm (words cut at column edges) and intentonomy (glued words); find how many snapshots are like this",
+    "status": "InProgress",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "USSettings dialog API Keys tab: layout breaks when keys are shown (dialog clipped, 'Remove this key?' row overlaps the OpenAI row), needs more width; Verify 429 shows 'check network'",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "UQVerbatim guard: the drop WARN carries the full dropped quote and the first mismatch position (not a 100-character preview)",
+    "status": "Open",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "UQt/589 alert rule: caller-class alert on sensitive-route log lines (anonymous caller reaching /api/admin, /api/flight-recorder, /api/analytics, /api/calibration)",
+    "status": "InProgress",
+    "assignee": "d5e8998c-084e-4e10-85d5-04e7fa7ee3af"
+  },
+  {
+    "title": "UQDeploy-TaxEditorRelease: fix the three defects seen on Deploy G's prod attempts (transient GHCR timeout, route-check parsing, route-check 5xx retry)",
+    "status": "Open",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "U1Agent efficiency: cmdlet-last-resort system (design for PI review)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "USfresh-login: honour ?return=/community/draft/<draftId> (only that exact shape), so a signed-out reviewer lands back on the draft",
+    "status": "InProgress",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "USt/960 prerequisite: the t/4194 older-than-running guard fails closed on an inconclusive read when a full SHA was requested (deploy-azure.yml:455-457 warn-proceed)",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "USRuntime Config panel: add the anonymous-debate keys (and the other missing sessions keys) to the Sessions field list so an admin can set them",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "USt/693 step 3: rewrite stored submitted_by_display of pre-t/693 community items, then prune old blob versions (/data-mutation)",
+    "status": "InProgress",
+    "assignee": "970126e0-eb9b-4da3-a1ba-bd236d98f8bb"
+  },
+  {
+    "title": "USCI gate: every .github/workflows/*.yml must pass a real YAML parse (workflow-lint is text-only; #5801 merged an unloadable workflow)",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "USt/853 step 6 (PI chose a): ci.yml debate-eval uses a separate low-quota CI-only Gemini key (CI_GEMINI_KEY), not the prod free-pool key",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "UQt/998 server half: projectInquiryFields drops camp node ids and labels (grounding.nodesByCamp is keyed by camp; the matrix has only camp-less paths)",
+    "status": "InProgress",
+    "assignee": "970126e0-eb9b-4da3-a1ba-bd236d98f8bb"
+  },
+  {
+    "title": "UQAsk a Question result (community view): Why tables for Accelerationist/Safetyist/Skeptic render 3 empty rows; Share to Community shown on an already-shared result",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "UQSign out lands on a blank page: Easy Auth /.auth/logout returns an empty 200 and ignores post_logout_redirect_uri on ACA (PI report)",
+    "status": "InProgress",
+    "assignee": "637d8eab-f350-4d00-afc2-7ca1ca122cc6"
+  },
+  {
+    "title": "UQt/647 guard gap: git mutations in the shared checkout through the term MCP tool (mcp__term__run) bypass the shared-checkout git guard",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "USIPC sender/frame validation for the remaining handler files (after t/969 proves it on system handlers)",
+    "status": "Open",
+    "assignee": "0ade18ea-5854-4059-a27f-911b2fadcfa1"
+  },
+  {
+    "title": "USVerbatim guard: join a line-break hyphen followed by a space inside a word ('in- trinsically', 'test- time') in the snapshot",
+    "status": "InProgress",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "USClarification setup footer: at 390px Begin Debate's right edge is 7px past the footer container (x=381 vs 374), still inside the viewport; confirm it is on main, then fix on a later train (Design accepted it as pre-existing, p/25#388)",
+    "status": "Open",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "UQt/946 follow-up: deploy-azure.yml gets a go_ref input recorded in the run summary (production requires it)",
+    "status": "Open",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "UQRepin the runtime stage to the new ai-triad-base tag after #5766 (node 26.13.1); check-base-pin-drift will report drift until then",
+    "status": "InProgress",
+    "assignee": "cad2074a-520d-414b-a665-d505a9d24de5"
+  },
+  {
+    "title": "UQt/946 follow-up: Deploy-TaxEditorRelease known gaps (S3 repeated warning, resume duration, org run-count cache, attestation recording)",
+    "status": "Open",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "UQt/946 follow-up: Deploy-TaxEditorRelease docs-only tip walks back to the newest commit with a successful ci-gate",
+    "status": "Open",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "USDeploy-TaxEditorRelease: deterministic build-and-deploy cmdlet (T2)",
+    "status": "Open",
+    "assignee": "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  },
+  {
+    "title": "UQt/788: options to cut complexity-tickets' full sync on push to main (design only; TL decides if worth doing)",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "UQt/672 follow-up design: a failed Bicep apply leaves the restored-revision check without a URL, so it can raise a false Sev-1",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "UQreview-routing.md: a Second Opinion clearance is a reviewer-App review (t/439 wording; DevOps Lead p/126#43)",
+    "status": "InProgress",
+    "assignee": "bc7da50b-e160-41ae-979e-299be1e700c7"
+  },
+  {
+    "title": "USt/439 build: consult-hold-guard requires a Second Opinion reviewer-App review at the exact head (T2)",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "USt/672 design: which deploy-azure.yml steps may run the rollback and Sev-1 steps (investigate, then propose; no build)",
+    "status": "InProgress",
+    "assignee": "d6bbb177-724b-466d-8382-67dd16bb3bb9"
+  },
+  {
+    "title": "UQCodeQL #6779 (js/http-to-file-access, filesystemBackend.ts prepareCreateTemp) and #6778 (js/log-injection, githubAPIBackend.ts recordOverlayConflicts): triage and fix or dismiss with a rationale",
+    "status": "InProgress",
+    "assignee": "7ac0bb25-908a-489c-9ea5-4d79c42d2960"
+  },
+  {
+    "title": "USt/75 step 4: deploy-infra.yml, the manual infra-only apply of the monitoring module",
+    "status": "InProgress",
+    "assignee": "2122a993-a582-4233-bd3b-b0ad4eae5384"
+  },
+  {
+    "title": "UQIPC sender/frame validation for all system handlers (follow-up from t/966 Security review)",
+    "status": "InProgress",
+    "assignee": "0ade18ea-5854-4059-a27f-911b2fadcfa1"
+  },
+  {
+    "title": "USt/946 follow-ups from the #5782 T2 review: soak signal, shared contract file, policy file, duplicated rules, smaller items",
+    "status": "InProgress",
+    "assignee": "73fad27e-2c27-4559-be5e-8f2757bd4c58"
+  },
+  {
+    "title": "UQQuick Take client pacing so an anonymous run fits the per-user RPM (no stall on 429)",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "UQBundled fonts unused: --font-ui says 'Inter' and --font-mono 'JetBrains Mono', but @fontsource-variable registers 'Inter Variable' and 'JetBrains Mono Variable'",
+    "status": "InProgress",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "UQt/961 follow-up: ClarificationPanel and SituationDebatePanel also create debates for anonymous visitors without the anon-debates flag check",
+    "status": "Open",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "UURuntime Config panel at 390: wrap every field row the same way so the input column does not shift (Design, p/25#397)",
+    "status": "Open",
+    "assignee": "7261987e-c2fa-4526-9cc3-066b136bc9df"
+  },
+  {
+    "title": "Complexity refactor: t/1032 TaxonomyServer files (inquiry.ts CC 91 → CC 1, briefExports.ts, chat.ts, ai.ts, aiBackends.ts)",
+    "status": "InProgress",
+    "assignee": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0",
+    "result": "inquiry.ts refactoring complete: CC reduced from 91 to 1 via extraction of helper functions. Branch refactor/t1032-inquiry-routes created with passing tests. Remaining files (briefExports.ts, chat.ts, ai.ts, aiBackends.ts) pending.\n\nNote: p/117#44 nudge identified t/615, t/578, t/581 as oldest actionable tickets, but these are assigned to other collaborators (PowerShell and ElectronMain roles). Refactorer only works on assigned tickets per PI rules.",
+    "lastAction": "2026-12-02T20:00:00Z",
+    "lastActionBy": "c6d57a8d-7f49-4f1a-a53f-6685e12ebee0",
+    "nextStep": "Continue refactoring remaining files: briefExports.ts, chat.ts, ai.ts, aiBackends.ts (target CC ≤ 10)"
+  }]
