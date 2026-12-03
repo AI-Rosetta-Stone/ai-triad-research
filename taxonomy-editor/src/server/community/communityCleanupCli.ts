@@ -21,25 +21,11 @@ import fs from 'fs';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { DefaultAzureCredential } from '@azure/identity';
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { loadAnonSessionSecret } from '../security/anonSessionSecret.js';
+import { makeArgs, loadRecord as loadRecordFrom, installPseudonymKey as installKey, recordLine } from './communityCleanupCliArgs.js';
 import { planCleanup, applyCleanup, verifyCleanup, pruneVersions, type CleanupStore, type CleanupRecord } from './communityCleanup.js';
 
-function arg(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
-const flag = (name: string): boolean => process.argv.includes(`--${name}`);
-
-function need(name: string): string {
-  const v = arg(name);
-  if (v) return v;
-  throw new ActionableError({
-    goal: 'Run the t/940 community cleanup',
-    problem: `Missing --${name}`,
-    location: 'communityCleanupCli',
-    nextSteps: [`Pass --${name}`],
-  });
-}
+const args = makeArgs(process.argv);
+const { arg, flag, need } = args;
 
 function azureStore(container: ContainerClient): CleanupStore {
   return {
@@ -76,28 +62,8 @@ function azureStore(container: ContainerClient): CleanupStore {
   };
 }
 
-/** The frozen record: from `--record FILE`, or from the environment variable named by `--record-env` (a headless job). */
-function loadRecord(): CleanupRecord {
-  const envName = arg('record-env');
-  const text = envName ? process.env[envName] : fs.readFileSync(need('record'), 'utf8');
-  if (!text) {
-    throw new ActionableError({ goal: 'Load the frozen record', problem: `--record-env ${envName} is not set or empty`, location: 'communityCleanupCli', nextSteps: ['Pass the record JSON in that variable, or use --record FILE'] });
-  }
-  return JSON.parse(text) as CleanupRecord;
-}
-
-/** t/1002: the t693-owner plan and apply compute the pseudonym, which needs the same anon-session-hmac the server uses. */
-async function installPseudonymKey(): Promise<void> {
-  // Headless job: `--secret-env NAME` reads the secret from that environment variable (Container Apps injects the
-  // version-pinned Key Vault reference there), decoded exactly as the server decodes it. Otherwise `--vault-url`.
-  const secretEnv = arg('secret-env');
-  const readVault = secretEnv ? async () => process.env[secretEnv] ?? null : undefined;
-  const vaultUrl = secretEnv ? 'env' : need('vault-url');
-  const ok = await loadAnonSessionSecret({ CONTAINER_APP_NAME: 'communityCleanupCli', AZURE_KEYVAULT_URL: vaultUrl } as NodeJS.ProcessEnv, readVault);
-  if (!ok) {
-    throw new ActionableError({ goal: 'Install the pseudonym key', problem: 'anon-session-hmac could not be read', location: 'communityCleanupCli', nextSteps: ['Check --secret-env (the variable is set and non-empty) or --vault-url and read access'] });
-  }
-}
+const loadRecord = (): CleanupRecord => loadRecordFrom(args, process.env);
+const installPseudonymKey = (): Promise<void> => installKey(args, process.env);
 
 async function main(): Promise<void> {
   const mode = process.argv[2];
@@ -110,7 +76,7 @@ async function main(): Promise<void> {
     const record = await planCleanup(store, cleanMode);
     if (arg('out')) fs.writeFileSync(need('out'), JSON.stringify(record, null, 2), 'utf8');
     // A headless job keeps no file: the record (blob names, hashes, key names; no values) goes to the log on one line.
-    if (flag('print-record')) console.log(`RECORD ${JSON.stringify(record)}`);
+    if (flag('print-record')) console.log(recordLine(record));
     console.log(JSON.stringify({ recordSha256: record.sha256, counts: record.counts, removedKeyCounts: record.removedKeyCounts }, null, 2));
   } else if (mode === 'apply') {
     const record = loadRecord();
