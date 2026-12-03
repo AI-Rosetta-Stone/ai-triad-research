@@ -496,6 +496,46 @@ process.exit(1);
         $r.Out | Should -Not -Match 'ENOENT'
     }
 
+    It 't/1081 change 6: the commit is made on a per-packet branch so a hook that refuses a DETACHED HEAD lets it through; the temp branch is gone afterwards and the worktree is detached at the new commit' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $hook = Join-Path $s.Repo '.git/hooks/pre-commit'
+        # The repo's t/2009-style guard: a commit with no branch (detached HEAD) is refused.
+        Set-Content -LiteralPath $hook -Value "#!/bin/sh`nif ! git symbolic-ref -q HEAD >/dev/null; then echo 'commit on a DETACHED HEAD inside a worktree is refused'; exit 1; fi`nexit 0`n" -NoNewline
+        if (-not $IsWindows) { & chmod +x $hook }
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '1' -Because 'exactly one commit reachable from the target branch'
+        (Invoke-TestGit $s.Repo @('branch', '--list', 'refactor/*')).Out | Should -BeNullOrEmpty -Because 'the temp branch is deleted'
+        (Invoke-TestGit $s.Wt @('symbolic-ref', '-q', 'HEAD')).Code | Should -Not -Be 0 -Because 'the worktree is detached again'
+        (Invoke-TestGit $s.Wt @('rev-parse', 'HEAD')).Out | Should -Be (Invoke-TestGit $s.Repo @('rev-parse', 'feat/t1031')).Out -Because 'detached at the new commit'
+    }
+
+    It 't/1081 change 6: a leftover refactor/<id> branch is refused (never overwritten), before the model runs' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $null = Invoke-TestGit $s.Repo @('branch', 'refactor/9b18718e5d4b', 'main')
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match 'refactor/9b18718e5d4b from an earlier run still exists'
+        Test-Path $ran | Should -BeFalse
+        (Invoke-TestGit $s.Repo @('rev-parse', 'refactor/9b18718e5d4b')).Out | Should -Be (Invoke-TestGit $s.Repo @('rev-parse', 'main')).Out -Because 'untouched'
+    }
+
+    It 't/1081 change 6: a hook that refuses the commit is an ERROR; the temp branch and worktree are kept and the target branch does not move' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $hook = Join-Path $s.Repo '.git/hooks/pre-commit'
+        Set-Content -LiteralPath $hook -Value "#!/bin/sh`necho 'hook says no'; exit 1`n" -NoNewline
+        if (-not $IsWindows) { & chmod +x $hook }
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match 'commit failed: .*temp branch refactor/9b18718e5d4b kept; feat/t1031 not moved'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        (Invoke-TestGit $s.Repo @('branch', '--list', 'refactor/*')).Out | Should -Match 'refactor/9b18718e5d4b'
+        (Invoke-TestGit $s.Wt @('symbolic-ref', '--short', 'HEAD')).Out | Should -Be 'refactor/9b18718e5d4b'
+    }
+
     It 't/1081 baseline: tests that fail on the UNTOUCHED worktree are an ERROR, the model is never called, nothing is committed; lint likewise; a passing baseline lets the session run' -Skip:(-not $hasNode) {
         $ran = { param($S) ($S.Repo -replace '\\', '/') + '/model.ran' }
         # Baseline tests fail on unchanged code -> ERROR, no session.

@@ -295,6 +295,13 @@ try {
     Copy-Item -LiteralPath $packetFull -Destination $packetCopy
     $packetHash = (Get-FileHash -LiteralPath $packetCopy -Algorithm SHA256).Hash
 
+    # t/1081 change 6: the per-packet commit branch. A leftover from an earlier run is refused, never overwritten.
+    $tmpBranch = "refactor/$id"
+    if ((Invoke-DriveGit -Dir $RepoRoot -Arguments @('rev-parse', '--verify', '--quiet', "refs/heads/$tmpBranch")).Code -eq 0) {
+        $verifyLine = "a branch $tmpBranch from an earlier run still exists; delete it (git branch -D $tmpBranch) and run again"
+        Stop-Drive -Goal "Drive packet $id" -Problem "the temp branch $tmpBranch already exists, so a leftover of an earlier run could be overwritten" -Location $RepoRoot -NextSteps @("Look at it: git log $tmpBranch", "Then delete it: git branch -D $tmpBranch")
+    }
+
     # --- Baseline (t/1081): the tests and lint of the UNTOUCHED worktree, before the model is given a turn --------------------------
     # Tests or lint that fail on unchanged code mean the environment is broken (a missing dependency, say), and a session run on it could
     # only end in a FAIL that blames the model. That is an ERROR: no session, no commit. verify.mjs --baseline is the one implementation.
@@ -383,21 +390,39 @@ try {
             $verifyLine = 'verify passed but none of the packet paths exists in the worktree, so there is nothing to commit'
             Stop-Drive -Goal "Commit packet $id" -Problem $verifyLine -Location $wt -NextSteps @('Look at the worktree by hand')
         }
+        # t/1081 change 6: the commit is made on a per-packet BRANCH, not on the detached HEAD: the repo's commit hooks refuse a commit on a
+        # detached HEAD inside a worktree (t/2009), and the driver's commits go through them like any other. Plumbing (commit-tree) would
+        # bypass a guard that was added on purpose. A stale refactor/<id> was refused before the session; after the commit it is the
+        # compare-and-swap onto -Branch, then back to detached at the new commit, and the temp branch is deleted. On ANY failure from the
+        # switch on, the worktree and the temp branch are left exactly as they are and the results line names both.
+        $swBranch = Invoke-DriveGit -Dir $wt -Arguments @('switch', '-c', $tmpBranch)
+        if ($swBranch.Code -ne 0) {
+            $result = 'ERROR'
+            $verifyLine = "could not create the temp branch ${tmpBranch}: $($swBranch.Out.Split("`n")[0]) (worktree $wt unchanged)"
+            Stop-Drive -Goal "Commit packet $id" -Problem $swBranch.Out -Location $wt -NextSteps @('Look at the worktree by hand')
+        }
         $null = Invoke-DriveGitChecked -Dir $wt -Arguments (@('add', '--') + $existing)   # t/1074 B3: no exit code is swallowed
         $msg = "$($pkt.ticket): $($pkt.function) CC $ccBefore->$ccAfter"
         if ($CoAuthor.Trim()) { $msg += "`n`nCo-Authored-By: $($CoAuthor.Trim())" }   # t/1074 S4: only when the caller names one
         $c = Invoke-DriveGit -Dir $wt -Arguments (@('commit', '-q', '-m', $msg, '--') + $existing)
         if ($c.Code -ne 0) {
             $result = 'ERROR'
-            $verifyLine = "commit failed: $($c.Out.Split("`n")[0])"
-            Stop-Drive -Goal "Commit packet $id" -Problem $c.Out -Location $wt -NextSteps @('The verify line was PASS but nothing changed in the packet paths, or git refused the commit; look at the worktree')
+            $verifyLine = "commit failed: $($c.Out.Split("`n")[0]) (worktree $wt and temp branch $tmpBranch kept; $Branch not moved)"
+            Stop-Drive -Goal "Commit packet $id" -Problem $c.Out -Location $wt -NextSteps @("The verify line was PASS but git (or a hook) refused the commit; the worktree is on $tmpBranch, as it was left", "Fix the cause, then delete $tmpBranch and run the packet again")
         }
         $newSha = (Invoke-DriveGitChecked -Dir $wt -Arguments @('rev-parse', 'HEAD')).Out.Trim()
         $cas = Invoke-DriveGit -Dir $RepoRoot -Arguments @('update-ref', $ref, $newSha, $tipSha)
         if ($cas.Code -ne 0) {
             $result = 'ERROR'
-            $verifyLine = "branch $Branch moved while the packet ran; the commit $newSha is kept in the worktree only"
+            $verifyLine = "branch $Branch moved while the packet ran; the commit $newSha is kept in the worktree only (temp branch $tmpBranch kept)"
             Stop-Drive -Goal "Record packet $id on $Branch" -Problem "$Branch is no longer at $tipSha ($($cas.Out))" -Location $RepoRoot -NextSteps @("The commit is $newSha in $wt; cherry-pick it onto $Branch by hand, or run the packet again")
+        }
+        $back = Invoke-DriveGit -Dir $wt -Arguments @('switch', '--detach', $newSha)
+        $del = if ($back.Code -eq 0) { Invoke-DriveGit -Dir $wt -Arguments @('branch', '-D', $tmpBranch) } else { $back }
+        if ($back.Code -ne 0 -or $del.Code -ne 0) {
+            $result = 'ERROR'
+            $verifyLine = "the commit $newSha is on $Branch, but cleaning up failed: $((@($back, $del) | Where-Object { $_.Code -ne 0 } | Select-Object -First 1).Out.Split("`n")[0]) (worktree $wt and temp branch $tmpBranch kept)"
+            Stop-Drive -Goal "Finish packet $id" -Problem $verifyLine -Location $wt -NextSteps @("The commit is recorded on $Branch; in $wt run: git switch --detach $newSha; git branch -D $tmpBranch")
         }
     }
     else {
