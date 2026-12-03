@@ -563,6 +563,14 @@ $script:CampBridgePatterns = @(
     "(accelerationists?|safetyists?|skeptics?)\s+(believe|counter|argue|contend|hold|maintain|claim|would)"
     # 6. "does not engage with/propose/discuss/address <camp>" -- the degenerate non-point
     "does not (engage with|propose|discuss|address)\s+(accelerationists?|safetyists?|skeptics?)"
+    # 7. "<camp>('s) <verb> (for) these/this/such/those/the findings|results|document|paper|study|text" -- the deictic
+    #    translate-this-content-into-the-camp's-language form ("Skeptics point to these limitations"). t/1082:
+    #    STIPULATED, not calibrated: CL's labelled corpus gives 0 false positives of 35 genuine off-tag points and
+    #    5 of 6 deictic stretched points in the t/1080 pilot (n = 6, one rater). Do NOT widen the verb list or drop
+    #    `that` is deliberately NOT in the list: it also matches the complementizer ("Skeptics warn that ..."), which the
+    #    validation does not cover (the corpus has 4 "<camp> <verb> that" cases, all the noun phrase "the <camp> view that").
+    #    the deictic: the wide form had 1 false positive of 35 ("which skeptics view as a systematic failure").
+    "(accelerationists?|safetyists?|skeptics?)('s)?\s+(view|regard|see|point to|can cite|cite|favou?r|advocate|demand|prefer|emphasi[sz]e|warn|fear|worry|insist|stress|treat|read)\s+(for\s+)?(these|this|such|those|the\s+(findings|results|document|paper|study|text))\b"
 )
 
 function Test-CampBridgeConstruction {

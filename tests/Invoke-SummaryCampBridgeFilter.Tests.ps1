@@ -61,6 +61,35 @@ Describe 'Test-CampBridgeConstruction (t/4600#6 regex family)' -Tag 'unit' {
         }
     }
 
+    It 'catches the deictic camp-verb form (t/1082): <camp> <verb> these/this/such/the findings' {
+        InModuleScope AITriad {
+            foreach ($Text in @(
+                'Skeptics point to these limitations as evidence that the benchmarks overstate progress.',
+                'Accelerationists view these hurdles as temporary engineering problems.',
+                'Safetyists can cite these findings when arguing for evaluation requirements.',
+                "Skeptic's regard for this study is low because the sample is small.",
+                'Accelerationists advocate for such flexibility in deployment rules.',
+                'Safetyists stress these results in public statements.')) {
+                Test-CampBridgeConstruction -Text $Text | Should -Not -BeNullOrEmpty -Because $Text
+            }
+        }
+    }
+
+    It 'does not catch a document-attributed sentence that names a camp with the same verbs but no deictic (t/1082 negative arms)' {
+        InModuleScope AITriad {
+            foreach ($Text in @(
+                'The authors describe a systematic failure of AI evaluation, which skeptics view as a systematic failure of AI progress claims.',
+                'Accelerationists favor deploying frontier models early.',
+                'Safetyist principles demand pre-deployment testing.',
+                'Skeptics see little evidence of recursive self-improvement in the data.',
+                'Skeptics warn that the benchmarks overstate progress.',
+                'Safetyists fear that models will deceive evaluators.',
+                'Skeptics see that the results are weak.')) {
+                Test-CampBridgeConstruction -Text $Text | Should -BeNullOrEmpty -Because $Text
+            }
+        }
+    }
+
     It 'returns null for empty or whitespace text' {
         InModuleScope AITriad {
             Test-CampBridgeConstruction -Text '' | Should -BeNullOrEmpty
