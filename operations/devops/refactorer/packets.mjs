@@ -11,9 +11,14 @@
 // measure verify.mjs uses), and writes a packet for every function whose complexity is OVER the limit (default 10 = the packet target, TL p/9#1143; the
 // 11-15 band is included; a function exactly at the limit is not emitted). A packet's own goal is targetCc 10.
 //
-// A packet is { id, file, function, startLine, endLine, cc, targetCc, testCommand, characterizationTest, ticket, issue }:
-//   id                   stable: the first 12 hex digits of sha1(file + NUL + function), so a rerun overwrites, never duplicates.
-//                        (An unnamed function is called <anonymous@LINE>, so its id changes when the function moves.)
+// A packet is { id, file, function, startLine, endLine, cc, targetCc, testCommand, characterizationTest, ticket, issue, fileBaseline }:
+//   id                   the first 12 hex digits of sha1(file NUL function NUL startLine): a rerun on an unchanged file overwrites, never
+//                        duplicates, and two same-named functions in one file (two classes' run() methods) get different ids (t/1074 S3).
+//                        NOTE: the id therefore CHANGES when a function moves to another line; a packet from before an edit above it
+//                        is a different packet from the one made after. If two packets in one run still share an id, the run fails.
+//   fileBaseline         [{ function, startLine, cc }] for EVERY function in the file over targetCc when the packet was made; verify.mjs
+//                        fails a refactor that leaves another function over the target that was not over it before (complexity moved
+//                        into a new helper), t/1074 S1.
 //   testCommand          the narrowest command covering the file, run from the repo root. TS: Vitest on the test files that
 //                        sit beside the file or import it. PowerShell: Pester on the test files that name the function.
 //   characterizationTest null when a test covers the file; otherwise { path, note }: where the model writes a test first.
@@ -33,8 +38,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const TARGET_CC = 10;
 export const DEFAULT_LIMIT = 10;
 
-/** PURE. Stable packet id. */
-export const packetId = (file, fn) => crypto.createHash('sha1').update(`${file}\0${fn}`).digest('hex').slice(0, 12);
+/** PURE. Packet id: sha1(file NUL function NUL startLine), 12 hex digits. Changes when the function moves (t/1074 S3). */
+export const packetId = (file, fn, startLine) => crypto.createHash('sha1').update(`${file}\0${fn}\0${startLine}`).digest('hex').slice(0, 12);
 
 /** PURE. The file named in a complexity:refactor issue title, or null. */
 export function fileFromTitle(title) {
@@ -123,16 +128,36 @@ export function testPlan(repoRoot, file, fn) {
 
 /** Packets for one measured file. `measured` is measureFile()'s result. */
 export function packetsFor({ repoRoot, file, measured, ticket, issue, limit = DEFAULT_LIMIT }) {
-  return measured
+  const fileBaseline = measured.filter((f) => f.cc > TARGET_CC).sort((a, b) => a.startLine - b.startLine).map((f) => ({ function: f.function, startLine: f.startLine, cc: f.cc }));
+  const packets = measured
     .filter((f) => f.cc > limit)
     .sort((a, b) => b.cc - a.cc || a.startLine - b.startLine)
     .map((f) => {
       const plan = testPlan(repoRoot, file, f.function);
       return {
-        id: packetId(file, f.function), file, function: f.function, startLine: f.startLine, endLine: f.endLine, cc: f.cc,
-        targetCc: TARGET_CC, testCommand: plan.testCommand, characterizationTest: plan.characterizationTest, ticket, issue,
+        id: packetId(file, f.function, f.startLine), file, function: f.function, startLine: f.startLine, endLine: f.endLine, cc: f.cc,
+        targetCc: TARGET_CC, testCommand: plan.testCommand, characterizationTest: plan.characterizationTest, ticket, issue, fileBaseline,
       };
     });
+  assertUniqueIds(packets);
+  return packets;
+}
+
+/** Throws an actionable error when two packets share an id (they would overwrite each other's file). */
+export function assertUniqueIds(packets) {
+  const seen = new Map();
+  for (const p of packets) {
+    const other = seen.get(p.id);
+    if (other) {
+      throw actionableError({
+        goal: 'Write one packet per over-limit function',
+        problem: `packets for ${other.file}:${other.startLine} (${other.function}) and ${p.file}:${p.startLine} (${p.function}) have the same id ${p.id}, so the second would overwrite the first`,
+        location: 'operations/devops/refactorer/packets.mjs assertUniqueIds',
+        nextSteps: ['This should not happen (the id hashes file, function and start line); report it with the two functions named above'],
+      });
+    }
+    seen.set(p.id, p);
+  }
 }
 
 /** The issue as { title, state }, from gh, or from REFACTOR_ISSUES_JSON ({ "<n>": { title, state } }) for tests and offline runs. */
@@ -159,14 +184,19 @@ export function writePackets(outDir, packets) {
   });
 }
 
-/** Adds .refactor-queue/ to the repo's .gitignore only when git does not already ignore it. Returns true when it added. */
-export function ensureQueueIgnored(repoRoot, queueDirName = '.refactor-queue') {
+/**
+ * A CHECK, never a write (t/1074 S2): throws an actionable error when git does not ignore the queue folder, so a packet run cannot
+ * leave untracked packet files that someone then commits. The ignore entry is committed in the repo's .gitignore, not added at runtime.
+ */
+export function assertQueueIgnored(repoRoot, queueDirName = '.refactor-queue') {
   const r = spawnSync('git', ['-C', repoRoot, 'check-ignore', '-q', `${queueDirName}/x.json`], { encoding: 'utf8' });
-  if (r.status === 0) return false;
-  const gi = path.join(repoRoot, '.gitignore');
-  const cur = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
-  fs.writeFileSync(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${queueDirName}/\n`);
-  return true;
+  if (r.status === 0) return;
+  throw actionableError({
+    goal: `Write packets under ${queueDirName}/`,
+    problem: `git does not ignore ${queueDirName}/ in ${repoRoot} (check-ignore exit ${r.status}), and packets.mjs never edits a tracked file such as .gitignore`,
+    location: path.join(repoRoot, '.gitignore'),
+    nextSteps: [`Commit the line ${queueDirName}/ to .gitignore (it ships with the refactorer tooling), or run from a checkout that has it`],
+  });
 }
 
 export function parseArgs(argv) {
@@ -195,6 +225,10 @@ export async function main(argv, { log = console.log, err = console.error, env =
     throw actionableError({ goal: 'Read the issue to ticket map', problem: e.message, location: args.map, nextSteps: ['Check that issue-ticket-map.json exists and is valid JSON'] });
   }
   const issues = args.issues.length ? args.issues : Object.keys(map);
+  // t/1074 S2: a check, not a write: packets must land in a git-ignored folder, or the run stops before writing anything.
+  const rel = path.relative(repoRoot, outDir);
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) assertQueueIgnored(repoRoot, rel.split(path.sep).join('/'));
+  const all = [];
   let failed = 0, written = 0;
   for (const n of issues) {
     try {
@@ -207,6 +241,8 @@ export async function main(argv, { log = console.log, err = console.error, env =
       if (!isTsFile(file) && !isPsFile(file)) throw actionableError({ goal: `Emit packets for issue #${n}`, problem: `${file} is not a TypeScript, JavaScript or PowerShell file`, location: `issue #${n}`, nextSteps: ['Only those file types can be measured'] });
       const measured = await measureFile(repoRoot, file, { toolsRoot: env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot });
       const packets = packetsFor({ repoRoot, file, measured, ticket, issue: Number(n), limit: args.limit });
+      assertUniqueIds([...all, ...packets]);   // across files in this run too: nothing is written for a colliding set
+      all.push(...packets);
       writePackets(outDir, packets);
       written += packets.length;
       log(`#${n} ${file}: ${measured.length} function(s) measured, ${packets.length} over ${args.limit} -> ${packets.map((p) => `${p.id} ${p.function} cc=${p.cc}`).join('; ') || 'none'}`);
@@ -214,10 +250,6 @@ export async function main(argv, { log = console.log, err = console.error, env =
       failed++;
       err(`ERROR issue #${n}: ${e.message}`);
     }
-  }
-  const rel = path.relative(repoRoot, outDir);
-  if ((written || !failed) && rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
-    if (ensureQueueIgnored(repoRoot, rel.split(path.sep).join('/'))) err('WARN .refactor-queue was not git-ignored; added it to .gitignore');
   }
   log(`${written} packet(s) written to ${outDir}; ${failed} issue(s) failed`);
   return failed ? 1 : 0;

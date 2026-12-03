@@ -199,3 +199,6 @@ operations/devops/coverage.xml
 # Local runtime state, not committed.
 operations/devops/drift-dedup-state.json
 operations/devops/drift-dedup-telemetry.jsonl
+
+# Refactorer work packets (t/1068, t/1074 S2): written by operations/devops/refactorer/packets.mjs, never committed.
+.refactor-queue/
