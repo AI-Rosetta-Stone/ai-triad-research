@@ -223,9 +223,23 @@ export async function verifyCleanup(store: CleanupStore, record: CleanupRecord):
   return out;
 }
 
-export interface PruneCounts { targets: number; versionsBefore: number; nonCurrentBefore: number; deleted: number; nonCurrentAfter: number; skippedBadListing: number; applied: boolean }
+export interface PrunePlanEntry { blob: string; versionIds: string[] }
+export interface PruneCounts {
+  targets: number; versionsBefore: number; nonCurrentBefore: number; deleted: number; nonCurrentAfter: number; skippedBadListing: number; applied: boolean;
+  /** sha256 of the sorted (blob, versionIds) list of what would be deleted: the frozen prune plan (t/1002) */
+  planSha256: string;
+  /** per blob: how many old versions would be deleted (counts only, no ids) */
+  perBlob: Record<string, number>;
+  /** the full plan, only when `printPlan` is set (version ids are not secret) */
+  plan?: PrunePlanEntry[];
+}
 
-export async function pruneVersions(store: CleanupStore, record: CleanupRecord, opts: { go: string; apply: boolean }): Promise<PruneCounts> {
+function prunePlanHash(plan: PrunePlanEntry[]): string {
+  const sorted = [...plan].sort((a, b) => a.blob.localeCompare(b.blob)).map(p => [p.blob, [...p.versionIds].sort()]);
+  return sha(JSON.stringify(sorted));
+}
+
+export async function pruneVersions(store: CleanupStore, record: CleanupRecord, opts: { go: string; apply: boolean; printPlan?: boolean; planSha?: string }): Promise<PruneCounts> {
   requireGo(record, opts.go, 'communityCleanup.pruneVersions');
   const v = await verifyCleanup(store, record);
   if (v.matchPost !== v.targets) {
@@ -236,7 +250,9 @@ export async function pruneVersions(store: CleanupStore, record: CleanupRecord, 
       nextSteps: ['Run verify and fix the mismatching blobs first', 'Old versions are deleted only after a clean read-back'],
     });
   }
-  const out: PruneCounts = { targets: record.targets.length, versionsBefore: 0, nonCurrentBefore: 0, deleted: 0, nonCurrentAfter: 0, skippedBadListing: 0, applied: opts.apply };
+  const out: PruneCounts = { targets: record.targets.length, versionsBefore: 0, nonCurrentBefore: 0, deleted: 0, nonCurrentAfter: 0, skippedBadListing: 0, applied: opts.apply, planSha256: '', perBlob: {} };
+  // Pass 1 (read-only): list every target and freeze what would be deleted.
+  const plan: (PrunePlanEntry & { currentId: string })[] = [];
   for (const t of record.targets) {
     const versions = await store.listVersions(t.blob);
     const current = versions.filter(x => x.isCurrent);
@@ -251,11 +267,27 @@ export async function pruneVersions(store: CleanupStore, record: CleanupRecord, 
     const old = versions.filter(x => !x.isCurrent && x.versionId !== currentId);
     out.versionsBefore += versions.length;
     out.nonCurrentBefore += old.length;
-    if (!opts.apply) continue;
-    for (const o of old) { await store.deleteVersion(t.blob, o.versionId); out.deleted++; }
-    const after = await store.listVersions(t.blob);
+    out.perBlob[t.blob] = old.length;
+    plan.push({ blob: t.blob, versionIds: old.map(o => o.versionId), currentId });
+  }
+  out.planSha256 = prunePlanHash(plan);
+  if (opts.printPlan) out.plan = plan.map(p => ({ blob: p.blob, versionIds: p.versionIds }));
+  if (!opts.apply) { out.nonCurrentAfter = out.nonCurrentBefore; return out; }
+  // t/1002: an owner-rewrite prune deletes only what the frozen, reviewed plan listed.
+  if (record.mode === 't693-owner' && opts.planSha !== out.planSha256) {
+    throw new ActionableError({
+      goal: 'Delete the old versions of the cleaned community blobs',
+      problem: 'The prune plan hash does not match the reviewed plan (or none was given); nothing was deleted',
+      location: 'communityCleanup.pruneVersions',
+      nextSteps: ['Re-run the dry run, have the new plan hash reviewed, and pass it as --plan-sha', 'A blob gained or lost versions since the plan was frozen'],
+    });
+  }
+  // Pass 2: delete.
+  for (const p of plan) {
+    for (const id of p.versionIds) { await store.deleteVersion(p.blob, id); out.deleted++; }
+    const after = await store.listVersions(p.blob);
     out.nonCurrentAfter += after.filter(x => !x.isCurrent).length;
-    if (after.filter(x => x.isCurrent).length !== 1 || after.find(x => x.isCurrent)?.versionId !== currentId) {
+    if (after.filter(x => x.isCurrent).length !== 1 || after.find(x => x.isCurrent)?.versionId !== p.currentId) {
       throw new ActionableError({
         goal: 'Delete the old versions of the cleaned community blobs',
         problem: 'The current version changed or went missing during the prune',
@@ -264,6 +296,5 @@ export async function pruneVersions(store: CleanupStore, record: CleanupRecord, 
       });
     }
   }
-  if (!opts.apply) out.nonCurrentAfter = out.nonCurrentBefore;
   return out;
 }
