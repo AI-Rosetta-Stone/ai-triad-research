@@ -49,7 +49,8 @@
 .PARAMETER SkipInstall
     Do not install taxonomy-editor's dependencies in a fresh worktree (tests, or a tree that already has them).
 .PARAMETER InstallCommand
-    The install command line. Default: pnpm install --frozen-lockfile --filter taxonomy-editor.
+    The install command line, run at the worktree root. Default: pnpm install --frozen-lockfile (the WHOLE workspace: a --filter taxonomy-editor install
+    skips lib's dependencies, so server suites that import lib cannot load on unchanged code; t/1081).
 .PARAMETER InstallTimeoutMinutes
     The bound on each install attempt. Default 10. The install is OUTSIDE the model session's -CapMinutes.
 .PARAMETER BaseRef
@@ -70,7 +71,7 @@ param(
     [string]$BaseRef = 'origin/main',
     [string]$CoAuthor = '',
     [switch]$SkipInstall,
-    [string]$InstallCommand = 'pnpm install --frozen-lockfile --filter taxonomy-editor',
+    [string]$InstallCommand = 'pnpm install --frozen-lockfile',
     [double]$InstallTimeoutMinutes = 10
 )
 
@@ -147,6 +148,16 @@ function Stop-DriveTree {
     $kids = @(& pgrep -P $ProcessId 2>$null)
     foreach ($k in $kids) { Stop-DriveTree -ProcessId ([int]$k) }
     $null = & kill -KILL $ProcessId 2>&1
+}
+
+function Test-WorkspaceInstalled {
+    # t/1081: the workspace is installed only when the root AND the two packages verify's tests load from have a node_modules; a partial
+    # install (taxonomy-editor only, say) is NOT installed, so the install runs.
+    param([string]$Root)
+    foreach ($rel in @('node_modules', 'taxonomy-editor/node_modules', 'lib/node_modules')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Root $rel))) { return $false }
+    }
+    $true
 }
 
 function Invoke-DriveProcess {
@@ -256,10 +267,10 @@ try {
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $log = Join-Path $logDir "$id.log"
 
-    # --- Dependencies: TS packets in a worktree with no taxonomy-editor/node_modules (verify's lint and Vitest need them) --------
+    # --- Dependencies: TS packets in a worktree missing any workspace node_modules (verify's lint and Vitest need them) -----------
     # Outside the model session's cap. A failed install is an ERROR, never a FAIL: the model has not been given a fair run yet.
     $isTs = ([string]$pkt.file) -match '\.(ts|tsx|js|jsx|mjs|cjs)$'
-    if (-not $SkipInstall -and $isTs -and -not (Test-Path -LiteralPath (Join-Path $wt 'taxonomy-editor/node_modules'))) {
+    if (-not $SkipInstall -and $isTs -and -not (Test-WorkspaceInstalled -Root $wt)) {
         $why = ''
         $installed = $false
         for ($attempt = 1; $attempt -le 2 -and -not $installed; $attempt++) {

@@ -422,7 +422,7 @@ process.exit(1);
     It 'install: a TS packet in a worktree with no taxonomy-editor/node_modules installs once before the model runs; not again when it is there, not for other file types, not with -SkipInstall' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $count = ($s.Repo -replace '\\', '/') + '/install.count'
-        $install = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force taxonomy-editor/node_modules | Out-Null"
+        $install = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force node_modules, taxonomy-editor/node_modules, lib/node_modules | Out-Null"
         # The model records whether the install had already happened when it started.
         $model = "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content ('$count' + '.seen') (Test-Path taxonomy-editor/node_modules)"
         $r = Invoke-Drive $s $model @{ InstallCommand = $install } -WithInstall
@@ -455,6 +455,29 @@ process.exit(1);
         $four = Invoke-Drive $s3 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count3' 'x'" }
         $four.Results[0].result | Should -Be 'PASS' -Because $four.Out
         Test-Path $count3 | Should -BeFalse
+    }
+
+    It 't/1081 install: the default installs the WHOLE workspace at the worktree root (no --filter); a partial node_modules still triggers it' -Skip:(-not $hasNode) {
+        # The default, read from the script's own param block.
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Drive, [ref]$null, [ref]$null)
+        $param = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'InstallCommand' }
+        $param.DefaultValue.Value | Should -Be 'pnpm install --frozen-lockfile'
+        $param.DefaultValue.Value | Should -Not -Match '--filter' -Because 'a taxonomy-editor-only install skips lib''s dependencies'
+        # Run at the worktree root; the stub records where it ran.
+        $s = New-Scratch
+        $where = ($s.Repo -replace '\\', '/') + '/install.cwd'
+        $cmd = "(Get-Location).Path | Set-Content '$where'; New-Item -ItemType Directory -Force node_modules, taxonomy-editor/node_modules, lib/node_modules | Out-Null"
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = $cmd } -WithInstall
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        [IO.Path]::GetFullPath((Get-Content $where).Trim()) | Should -Be ([IO.Path]::GetFullPath($s.Wt)) -Because 'the install runs at the worktree root'
+        # A worktree with ONLY taxonomy-editor/node_modules (the old check's "installed") is partial: the install runs.
+        $s2 = New-Scratch
+        $count = ($s2.Repo -replace '\\', '/') + '/install.count'
+        $null = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// BROKEN'"   # makes the worktree
+        New-Item -ItemType Directory -Force (Join-Path $s2.Wt 'taxonomy-editor/node_modules') | Out-Null
+        $r2 = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force node_modules, lib/node_modules | Out-Null" } -WithInstall
+        $r2.Results[-1].result | Should -Be 'PASS' -Because $r2.Out
+        (Get-Content $count).Count | Should -Be 1 -Because 'a partial install is installed again'
     }
 
     It 'install: a failing or hanging install is retried once, then the result is ERROR (not FAIL), the model never runs, nothing moves' -Skip:(-not $hasNode) {
