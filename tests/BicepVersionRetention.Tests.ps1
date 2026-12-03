@@ -40,10 +40,10 @@ BeforeAll {
     }
 
     $script:Expected = @{
-        'prod/30'    = @('user-content/users/', 'community/', 'brief-exports/')
+        'prod/30'    = @('user-content/users/', 'community/', 'brief-exports/', 'user-content/support-cases/', 'user-content/preferences/')
         'prod/7'     = @('user-content/_system/', 'user-content/public/', 'user-content/mnt/', 'user-content/admin/')
         'prod/90'    = @('analytics/')
-        'staging/30' = @('staging-user-content/users/', 'staging-community/', 'staging-brief-exports/')
+        'staging/30' = @('staging-user-content/users/', 'staging-community/', 'staging-brief-exports/', 'staging-user-content/support-cases/', 'staging-user-content/preferences/')
         'staging/7'  = @('staging-user-content/_system/', 'staging-user-content/public/', 'staging-user-content/mnt/', 'staging-user-content/admin/')
         'staging/90' = @('staging-analytics/')
     }
@@ -90,9 +90,9 @@ Describe 'non-current version retention rules (t/838)' {
         }
     }
 
-    It 'no rule reaches the anonymous prefixes or the uncovered user-content prefixes' {
+    It 'no rule reaches the anonymous prefixes (support-cases/ and preferences/ joined the 30-day rule, PI C3)' {
         $all = (Get-RetentionCalls).Prefixes
-        foreach ($kept in 'anon-oped/x/_index.json', 'anon-oped-spend/day.json', 'anon-debate-counter/2026-11-30/a.json', 'support-cases/u/c/case.json', 'preferences/u.json') {
+        foreach ($kept in 'anon-oped/x/_index.json', 'anon-oped-spend/day.json', 'anon-debate-counter/2026-11-30/a.json') {
             foreach ($container in 'user-content', 'staging-user-content') {
                 foreach ($p in $all) {
                     "$container/$kept".StartsWith($p, [StringComparison]::Ordinal) | Should -BeFalse -Because "$p must not match $container/$kept"
