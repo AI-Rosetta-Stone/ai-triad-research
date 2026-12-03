@@ -119,3 +119,5 @@ allowBuilds:
   protobufjs: true
   sharp: true
 
+patchedDependencies:
+  node-gyp@12.4.0: patches/node-gyp@12.4.0.patch

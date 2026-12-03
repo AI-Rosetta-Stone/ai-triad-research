@@ -41,6 +41,9 @@ overrides:
   tar: '>=8.0.2 <9'
   terser: '>=5.51.3 <6'
 
+patchedDependencies:
+  node-gyp@12.4.0: baf0bad4cdeee15ffb1505998301e08f8bd8529b83b22d42b684e8d638bdd1f1
+
 importers:
 
   .:
@@ -7609,7 +7612,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       node-abi: 4.40.0
       node-api-version: 0.2.1
-      node-gyp: 12.4.0
+      node-gyp: 12.4.0(patch_hash=baf0bad4cdeee15ffb1505998301e08f8bd8529b83b22d42b684e8d638bdd1f1)
       read-binary-file-arch: 1.0.6(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -11697,7 +11700,7 @@ snapshots:
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
 
-  node-gyp@12.4.0:
+  node-gyp@12.4.0(patch_hash=baf0bad4cdeee15ffb1505998301e08f8bd8529b83b22d42b684e8d638bdd1f1):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3

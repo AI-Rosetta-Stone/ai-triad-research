@@ -10,7 +10,7 @@
 // regenerates the root pnpm-lock.yaml — this script handles the standalone one.
 // (Three PRs rediscovered this the hard way: #478, #480, #485 — t/2185, t/2184.)
 
-import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, rmSync, cpSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { join, resolve, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -19,30 +19,40 @@ import { fileURLToPath } from 'node:url'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const workspaceContent = readFileSync(join(repoRoot, 'pnpm-workspace.yaml'), 'utf8')
 
-function extractOverridesBlock(yaml) {
+// Top-level `key:` block of pnpm-workspace.yaml, including its indented lines. null when absent.
+function extractBlock(yaml, key) {
   const lines = yaml.split('\n')
   const result = []
-  let inOverrides = false
+  let inBlock = false
   for (const line of lines) {
-    if (/^overrides:\s*$/.test(line)) {
-      inOverrides = true
+    if (line.trimEnd() === `${key}:`) {
+      inBlock = true
       result.push(line)
       continue
     }
-    if (inOverrides) {
+    if (inBlock) {
       if (line.length > 0 && !/^\s/.test(line)) break
       result.push(line)
     }
   }
-  if (!inOverrides) throw new Error('No overrides: block found in pnpm-workspace.yaml')
-  return result.join('\n').trimEnd() + '\n'
+  return inBlock ? result.join('\n').trimEnd() + '\n' : null
+}
+
+function extractOverridesBlock(yaml) {
+  const block = extractBlock(yaml, 'overrides')
+  if (!block) throw new Error('No overrides: block found in pnpm-workspace.yaml')
+  return block
 }
 
 const overridesBlock = extractOverridesBlock(workspaceContent)
+// t/1041: patchedDependencies (for example the node-gyp tar 8 patch) must reach the standalone lockfile too, or the
+// Dockerfile prod-deps frozen install fails with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH. The patch files are copied beside it.
+const patchedBlock = extractBlock(workspaceContent, 'patchedDependencies')
 const tmpDir = mkdtempSync(join(tmpdir(), 'lockfile-sync-'))
 
 try {
-  writeFileSync(join(tmpDir, 'pnpm-workspace.yaml'), overridesBlock)
+  writeFileSync(join(tmpDir, 'pnpm-workspace.yaml'), patchedBlock ? `${overridesBlock}\n${patchedBlock}` : overridesBlock)
+  if (patchedBlock) cpSync(join(repoRoot, 'patches'), join(tmpDir, 'patches'), { recursive: true })
   copyFileSync(join(repoRoot, 'taxonomy-editor', 'package.json'), join(tmpDir, 'package.json'))
   copyFileSync(join(repoRoot, 'taxonomy-editor', 'pnpm-lock.yaml'), join(tmpDir, 'pnpm-lock.yaml'))
   execSync('pnpm install --lockfile-only', { cwd: tmpDir, stdio: 'inherit' })

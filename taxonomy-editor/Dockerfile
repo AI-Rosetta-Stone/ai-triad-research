@@ -25,6 +25,8 @@ RUN npm install -g pnpm@11.20.0
 # pnpm-workspace.yaml + root pnpm-lock.yaml establish the workspace root at /build so
 # allowBuilds applies; root package.json carries @types/node (needed by build:container tsc).
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+# patches/ holds the pnpm patchedDependencies files (node-gyp tar 8, t/1041); the frozen install reads them.
+COPY patches/ ./patches/
 COPY taxonomy-editor/package.json taxonomy-editor/pnpm-lock.yaml ./taxonomy-editor/
 COPY lib/ ./lib/
 
@@ -146,6 +148,7 @@ COPY taxonomy-editor/package.json taxonomy-editor/pnpm-lock.yaml ./
 # node-pty builds via node-gyp and the --prod install exits 0. electron (a devDep) is
 # absent, so the electron-rebuild postinstall no-ops (|| exit 0) without failing.
 COPY pnpm-workspace.yaml ./
+COPY patches/ ./patches/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --prod --frozen-lockfile
 
 # ── Stage 3: Runtime ──
