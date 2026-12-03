@@ -19,7 +19,7 @@
       3. Cap. -CapMinutes (default 60). Past it the session's whole process tree is killed and the result is TIMEOUT.
       4. Verify. `node verify.mjs <packet> --repo <worktree>` runs when the session ends or is killed; its first line is recorded.
       5. PASS: commit with a PATHSPEC (the packet's file, plus its characterization test when it has one; never -a, never add -A),
-         message `<ticket>: <function> CC <before>-><after>`. FAIL, TIMEOUT or ERROR: discard, with `git restore` and `git clean`
+         message `<ticket>: <function> CC <before>-><after>` (plus a Co-Authored-By trailer only when -CoAuthor is given). FAIL, TIMEOUT or ERROR: discard, with `git restore` and `git clean`
          limited to those same paths, after confirming the worktree is the expected one. TIMEOUT always discards (the session did not
          finish), whatever verify says. Changes OUTSIDE the packet's paths are never committed and never discarded: they are WARNed.
       6. One JSON line is appended to <repo>/.refactor-queue/results.jsonl:
@@ -43,6 +43,9 @@
     The verify command. Default operations/devops/refactorer/verify.mjs next to this script.
 .PARAMETER ToolsRoot
     A tree whose taxonomy-editor/node_modules holds ESLint, passed to verify as REFACTOR_TOOLS_ROOT. Default: the repo root.
+.PARAMETER CoAuthor
+    The Co-Authored-By trailer value (e.g. 'Name <email>') for the commit. Default: none, and then the commit has NO trailer: the model is
+    the local one, not Claude, so a trailer naming an author is something the caller asks for, never a default (t/1074 S4).
 .PARAMETER SkipInstall
     Do not install taxonomy-editor's dependencies in a fresh worktree (tests, or a tree that already has them).
 .PARAMETER InstallCommand
@@ -65,6 +68,7 @@ param(
     [string]$VerifyScript,
     [string]$ToolsRoot,
     [string]$BaseRef = 'origin/main',
+    [string]$CoAuthor = '',
     [switch]$SkipInstall,
     [string]$InstallCommand = 'pnpm install --frozen-lockfile --filter taxonomy-editor',
     [double]$InstallTimeoutMinutes = 10
@@ -335,7 +339,8 @@ try {
             Stop-Drive -Goal "Commit packet $id" -Problem $verifyLine -Location $wt -NextSteps @('Look at the worktree by hand')
         }
         $null = Invoke-DriveGitChecked -Dir $wt -Arguments (@('add', '--') + $existing)   # t/1074 B3: no exit code is swallowed
-        $msg = "$($pkt.ticket): $($pkt.function) CC $ccBefore->$ccAfter`n`nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+        $msg = "$($pkt.ticket): $($pkt.function) CC $ccBefore->$ccAfter"
+        if ($CoAuthor.Trim()) { $msg += "`n`nCo-Authored-By: $($CoAuthor.Trim())" }   # t/1074 S4: only when the caller names one
         $c = Invoke-DriveGit -Dir $wt -Arguments (@('commit', '-q', '-m', $msg, '--') + $existing)
         if ($c.Code -ne 0) {
             $result = 'ERROR'

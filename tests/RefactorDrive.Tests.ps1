@@ -114,7 +114,9 @@ process.exit(1);
         (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '1'
         (Invoke-TestGit $s.Repo @('log', '-1', '--format=%s', 'feat/t1031')).Out | Should -Be 't/1032: big CC 20->7'
         (Invoke-TestGit $s.Repo @('show', '--name-only', '--format=', 'feat/t1031')).Out | Should -Be 'taxonomy-editor/src/a.ts'
-        (Invoke-TestGit $s.Repo @('log', '-1', '--format=%B', 'feat/t1031')).Out | Should -Match 'Co-Authored-By: Claude'
+        # S4 (t/1074): no -CoAuthor means NO trailer (the model is the local one, not Claude).
+        (Invoke-TestGit $s.Repo @('log', '-1', '--format=%B', 'feat/t1031')).Out | Should -Be 't/1032: big CC 20->7'
+        (Invoke-TestGit $s.Repo @('log', '-1', '--format=%B', 'feat/t1031')).Out | Should -Not -Match 'Co-Authored-By'
         (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -BeNullOrEmpty -Because 'the worktree is clean after the commit'
         # Nothing was pushed, and the shared checkout (the scratch repo root) stayed on main with its file untouched.
         (Invoke-TestGit $s.Repo @('branch', '--show-current')).Out | Should -Be 'main'
@@ -182,6 +184,16 @@ process.exit(1);
         $r.Results[0].verify | Should -Match 'index.lock'
         $r.Out | Should -Match 'Goal:\s+Run git restore in the worktree'
         (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
+    It 'S4: -CoAuthor adds exactly the trailer the caller names; blank adds none' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ CoAuthor = 'Qwen Local <qwen@example.invalid>' }
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        (Invoke-TestGit $s.Repo @('log', '-1', '--format=%B', 'feat/t1031')).Out | Should -Be "t/1032: big CC 20->7`n`nCo-Authored-By: Qwen Local <qwen@example.invalid>"
+        $s2 = New-Scratch
+        $r2 = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ CoAuthor = '   ' }
+        (Invoke-TestGit $s2.Repo @('log', '-1', '--format=%B', 'feat/t1031')).Out | Should -Be 't/1032: big CC 20->7'
     }
 
     It 'B3: a `git add` that git refuses is an ERROR naming that command (not a later commit failure), and nothing moves' -Skip:(-not $hasNode) {
