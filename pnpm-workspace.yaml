@@ -90,10 +90,10 @@ overrides:
   # minimatch closes #472/#473 (GHSA-g3hv-75wg-m249, globparts DoS, vulnerable >=7.0.0 <11.0.1). SELECTOR
   # override so the 3.x and 5.x lines (outside the range) keep their own majors; the 9.x copy
   # (@electron/universal) and the 10.x copies (eslint, typescript-estree, app-builder-lib) move to 11.
-  "minimatch@>=7.0.0 <11.0.1": ">=11.0.1 <12"
+  "minimatch@>=7.0.0 <11.0.8": ">=11.0.8 <12"
   # glob closes #465 (GHSA-3g3m-2fjr-6pw4, AbortSignal bypass, vulnerable >=9.0.0 <=14.0.1). Selector so
   # glob 7.x stays put; the 11.x copy under workbox-build moves to 14.
-  "glob@>=9.0.0 <14.0.2": ">=14.0.2 <15"
+  "glob@>=9.0.0 <14.0.6": ">=14.0.6 <15"
   # @azure/monitor-opentelemetry 1.21 pins instrumentation-pg ^0.73 and instrumentation-mysql ^0.67,
   # closing #410/#411/#415/#416 (GHSA-qqmp-wf37-98f9). Arrives via azurite then applicationinsights
   # (which asks ^1.19.0, so this stays inside its range).
@@ -102,6 +102,13 @@ overrides:
   # 4.33.0, whose ABI registry predates Electron 45, so `npm run pack` failed at native rebuild with
   # "Could not detect abi for version 45.2.2". 4.35.0 is the first release that knows Electron 45.
   node-abi: ">=4.35.0 <5"
+  # t/1041 (Dependabot #485-#527, 2026-12-03). All transitive (pnpm why). cross-spawn 7.1.0 closes #487/#488 (CRITICAL,
+  # GHSA-ghv9-86vm-4v8m). tar 8.0.2 closes the 16 tar advisories on the 8 line (#492 and #495-#527), a major over the 7.x
+  # copies that node-gyp and the electron rebuild chain asked for. terser 5.51.3 closes #491/#494. minimatch 11.0.8 closes
+  # #490/#493 and glob 14.0.6 closes #485/#486 (the two selectors above were raised to those floors). Colon-space-free per t/3440.
+  cross-spawn: ">=7.1.0 <8"
+  tar: ">=8.0.2 <9"
+  terser: ">=5.51.3 <6"
 
 allowBuilds:
   '@google/genai': true
