@@ -361,4 +361,19 @@ describe('ClaimNodeRow', () => {
     expect(tip).toContain('Label for acc-beliefs-001');
     expect(tip).not.toContain('Best-matching statement');
   });
+  // t/1016: t/1014 caps the stored list at 10 and keeps the true count in secondary_refs_total.
+  it('says "top N of M secondary refs" when the stored list was capped, and the plain count when it was not', () => {
+    const refs = (n: number) => Array.from({ length: n }, (_, i) => ({ node_id: `acc-beliefs-${100 + i}`, similarity: 0.5 }));
+    const tipOf = (attr: object) => {
+      const node = makeNode({ claim_taxonomy_attribution: { primary_ref: 'acc-beliefs-001', attribution_confidence: 0.72, ...attr } });
+      const { unmount } = render(<ClaimNodeRow node={node} attacks={[]} supports={[]} allNodes={[node]} strengthMap={new Map()} />);
+      const tip = screen.getByText('acc-beliefs-001', { exact: false }).closest('.claims-badge')!.getAttribute('title') ?? '';
+      unmount();
+      return tip;
+    };
+    expect(tipOf({ secondary_refs: refs(10), secondary_refs_total: 264 })).toContain('top 10 of 264 secondary refs:');
+    expect(tipOf({ secondary_refs: refs(3) })).toContain('3 secondary refs:');
+    expect(tipOf({ secondary_refs: refs(1) })).toContain('1 secondary ref:');
+    expect(tipOf({ secondary_refs: refs(10), secondary_refs_total: 10 })).toContain('10 secondary refs:'); // not larger: no 'top'
+  });
 });
