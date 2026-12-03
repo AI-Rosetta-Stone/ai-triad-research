@@ -837,9 +837,27 @@ function Finalize-Summary {
         -FactualCount $FactualCount -TotalPoints $TotalPoints -UnmappedCount $UnmappedCount `
         -ContextRot $ContextRotObj -ContextRotStages $ContextRotStages
 
+    # -- Zero key_points across all three camps (t/1076) -----------------------
+    # Counted after every drop above, from what was written. Nothing on disk changes: the summary is
+    # still saved, but the outcome says so instead of reporting a silent success. A doc with no camp
+    # tag (none of accelerationist/safetyist/skeptic) can legitimately end here.
+    $ZeroKpNote = $null
+    # Not wrapped in @(): the helper returns the array with a unary comma, so @() would count 1.
+    $FinalKeyPoints = Get-SummaryCampKeyPoints -SummaryObject $SummaryObject
+    if ($FinalKeyPoints.Count -eq 0) {
+        $TagList = @($DocPovTags) -join ', '
+        $KnownCamps = @($DocPovTags | Where-Object { $_ -in $script:AITriadPovCamps })
+        if ($KnownCamps.Count -eq 0) {
+            $ZeroKpNote = "0 key_points: all camps untagged (pov_tags: $TagList)"
+        } else {
+            $ZeroKpNote = "0 key_points (pov_tags: $TagList)"
+        }
+        Write-Warning "Finalize-Summary: $ThisDocId : $ZeroKpNote"
+    }
+
     Write-Host "  └─ ✓ Done: summaries/$ThisDocId.json" -ForegroundColor Green
 
-    return @{
+    $Outcome = @{
         Success       = $true
         DocId         = $ThisDocId
         TotalPoints   = $TotalPoints
@@ -849,4 +867,6 @@ function Finalize-Summary {
         ElapsedSecs   = [int]$Elapsed.TotalSeconds
         ChunkCount    = $ChunkCount
     }
+    if ($ZeroKpNote) { $Outcome['Warning'] = $ZeroKpNote }
+    return $Outcome
 }
