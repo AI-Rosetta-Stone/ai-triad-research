@@ -2294,6 +2294,28 @@ jobs:
             fi
           done
 
+      # t/1069 (Lead p/233#541): the refactorer tooling's tests (operations/devops/refactorer/) measure TypeScript with
+      # ESLint and typescript-eslint from taxonomy-editor's node_modules; without them 8 of the 23 tests skip. Same pnpm
+      # version and bounded, retried install as the other jobs that need taxonomy-editor's deps (test-powershell).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+      - name: Install taxonomy-editor dependencies for the refactorer tests (t/1069)
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --filter taxonomy-editor && break
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "::warning::pnpm install attempt $i hung and was killed after 4 minutes"
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts, so the refactorer tests would skip their ESLint cases (t/1069)"
+              exit 1
+            fi
+          done
+
       # t/315: Dependabot docker auto-merge arms only on digest-only diffs (Docker's predicate +
       # the fail-closed gate around it + dependabot-auto-merge.yml's wiring).
       - name: Dependabot docker digest-only gate suites
@@ -2404,6 +2426,14 @@ jobs:
           GH_TOKEN: ''
           GITHUB_TOKEN: ''
         run: node --test operations/devops/*.test.mjs
+
+      # t/1069: the glob above does not reach subfolders. These run with taxonomy-editor's deps installed above, so the
+      # ESLint-based measure tests RUN here instead of skipping.
+      - name: refactorer tooling suites (t/1068, t/1069)
+        env:
+          GH_TOKEN: ''
+          GITHUB_TOKEN: ''
+        run: node --test operations/devops/refactorer/packets.test.mjs operations/devops/refactorer/verify.test.mjs
 
       # t/420: brace balance in every tracked .css file (nothing else in the gate parses CSS).
       # BLOCKING since t/420's T2 flip, after clean runs on main (CI 45519299663 and later: PASS,
