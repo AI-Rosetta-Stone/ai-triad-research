@@ -186,7 +186,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --prod 
 # deployed-image scan still reports for prod. DeployAzure verified the digest carries zlib1g
 # 1:...-1+deb13u1 (t/155#2). npm's bundled-undici alerts don't apply here: step 8 strips npm.
 # Bumped to :2026-12-01 (t/970) — node 26.13.0 -> 26.13.1 (NODE_VERSION in the image config, read from GHCR), so the runtime matches the three build stages that #5766 moved. Same Node 26 major, so the undici major-version invariant is unchanged. Gate on staging /healthz and the 31-endpoint smoke. Re-pinned to :2026-12-02 (t/1020): glob 14.0.6 and minimatch 11.0.5 in the base npm bundle (t/222, Base Image run 46803731812). Re-pinned to :2026-12-03 (t/1042): shadow 1:4.17.4-2+deb13u1, Base Image run 47019567572.
-FROM ghcr.io/ai-rosetta-stone/ai-triad-base:2026-12-03@sha256:3f22400c70e466201981282e3f2ee5ee81c5f33675767574f876e4f18b81ced3 AS runtime
+FROM ghcr.io/ai-rosetta-stone/ai-triad-base:2026-12-03@sha256:bc9650f6e078b30f5d92cb002d499787e026a6dfd7d16606fac9057fa63d569f AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/AI-Rosetta-Stone/ai-triad-research"
 LABEL org.opencontainers.image.description="AI Triad Taxonomy Editor"
