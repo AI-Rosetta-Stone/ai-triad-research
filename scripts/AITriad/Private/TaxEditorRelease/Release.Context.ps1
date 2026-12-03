@@ -255,6 +255,11 @@ function Save-ReleaseState {
     param([Parameter(Mandatory)]$Ctx)
     if (-not $Ctx.StatePath -or $Ctx.WhatIfMode) { return }
     $Ctx.State['updatedAt'] = (Get-ReleaseUtcNow).ToString('o')
+    # Heartbeat for the running step: a resumed step counts only the time it was active, not the time the
+    # process was interrupted (its first `started` stays for the record).
+    if ($Ctx.CurrentStep -and $Ctx.State.ContainsKey('steps') -and $Ctx.State['steps'].ContainsKey($Ctx.CurrentStep) -and $Ctx.State['steps'][$Ctx.CurrentStep]['status'] -eq 'Running') {
+        $Ctx.State['steps'][$Ctx.CurrentStep]['lastActive'] = $Ctx.State['updatedAt']
+    }
     try {
         $dir = Split-Path -Parent $Ctx.StatePath
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force -WhatIf:$false }
@@ -442,7 +447,7 @@ function New-ReleaseContext {
         OnMain = $true; AlreadyServing = $false; StagingShaBefore = $null; ProdShaBefore = $null
         StagingEvidence = $null; StagingTemplateBefore = $null; RollbackTarget = $null; DeployedRevision = $null
         ProdRunStarted = $null; Go = $null; Diagnostics = $null
-        ToolingSha = $null; InfraGate = $null
+        ToolingSha = $null; InfraGate = $null; Attestations = [System.Collections.Generic.List[string]]::new(); OrgRunningCache = $null
     }
 }
 

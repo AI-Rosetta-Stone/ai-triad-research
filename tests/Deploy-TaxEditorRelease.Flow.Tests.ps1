@@ -1029,6 +1029,91 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             (Get-Command Deploy-TaxEditorRelease).Parameters.ContainsKey('WhatIfJsonPath') | Should -BeFalse
             (Get-Command Deploy-TaxEditorRelease).Parameters.ContainsKey('VerdictPath') | Should -BeTrue
         }
+        Context 'docs-only tip: walk back to the newest commit with a successful ci-gate (explicit -Sha is never substituted)' {
+            BeforeEach {
+                $global:RelTipSha = ('f1' * 20); $global:RelParentSha = ('f2' * 20)
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'commits/main$'; Do = { New-RelApi -Body @{ sha = $global:RelTipSha } } })
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'commits\?sha='; Do = { New-RelApi -Body @(@{ sha = $global:RelTipSha }, @{ sha = $global:RelParentSha }) } })
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { param($a, $m) if ($m[1] -eq $global:RelParentSha) { New-RelApi -Body @{ workflow_runs = @(@{ id = 900; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } else { New-RelApi -Body @{ workflow_runs = @() } } } })
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'commits/(\w+)/check-runs\?check_name=ci-gate'; Do = { param($a, $m) if ($m[1] -eq $global:RelParentSha) { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/900/job/1' }) } } else { New-RelApi -Body @{ check_runs = @() } } } })
+            }
+            It 'a tip with no ci-gate selects its parent and says why in a warning' {
+                InModuleScope AITriad {
+                    $p = Find-ReleaseLastGreenCommit -Ctx $script:TestCtx -Tip $global:RelTipSha
+                    $p.Sha | Should -Be $global:RelParentSha
+                    $p.Skipped[0] | Should -Match 'no trusted ci-gate'
+                }
+            }
+            It 'a tip whose ci-gate is still running is selected (CI waits), not skipped' {
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 901; event = 'push'; head_branch = 'main'; status = 'in_progress'; conclusion = $null }) } } })
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits/(\w+)/check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'in_progress'; conclusion = $null; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/901/job/1' }) } } })
+                InModuleScope AITriad { (Find-ReleaseLastGreenCommit -Ctx $script:TestCtx -Tip $global:RelTipSha).Sha | Should -Be $global:RelTipSha }
+            }
+            It 'a failed ci-gate on the tip is skipped with the conclusion as the reason' {
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { param($a, $m) if ($m[1] -eq $global:RelTipSha) { New-RelApi -Body @{ workflow_runs = @(@{ id = 902; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'failure' }) } } } })
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits/(\w+)/check-runs\?check_name=ci-gate'; Do = { param($a, $m) if ($m[1] -eq $global:RelTipSha) { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'failure'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/902/job/1' }) } } } })
+                InModuleScope AITriad {
+                    $p = Find-ReleaseLastGreenCommit -Ctx $script:TestCtx -Tip $global:RelTipSha
+                    $p.Sha | Should -Be $global:RelParentSha
+                    $p.Skipped[0] | Should -Match "concluded 'failure'"
+                }
+            }
+            It 'no successful ci-gate within the walkback limit refuses with the reasons' {
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits/(\w+)/check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @() } } })
+                InModuleScope AITriad { { Find-ReleaseLastGreenCommit -Ctx $script:TestCtx -Tip $global:RelTipSha } | Should -Throw '*None of main''s newest 2 commits*' }
+            }
+            It 'resolve with no -Sha uses the walkback and warns; an explicit -Sha is used as given' {
+                $global:RelFake.StagingSha = $global:RelOld
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(); commits = @() } } })
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = "commits/$($global:RelTipSha)$"; Do = { New-RelApi -Body @{ sha = $global:RelTipSha } } })
+                $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = "commits/$($global:RelSha)$"; Do = { New-RelApi -Body @{ sha = $global:RelSha } } })
+                InModuleScope AITriad {
+                    $r = Invoke-ReleaseResolveStep -Ctx $script:TestCtx -Target 'Staging' 3>$null
+                    $r.Sha | Should -Be $global:RelParentSha
+                    ($script:TestCtx.Warnings -join ' ') | Should -Match 'no successful ci-gate'
+                    $script:TestCtx.Warnings.Clear()
+                    $r2 = Invoke-ReleaseResolveStep -Ctx $script:TestCtx -RequestedSha $global:RelSha -Target 'Staging' 3>$null
+                    $r2.Sha | Should -Be $global:RelSha
+                    $script:TestCtx.Warnings.Count | Should -Be 0
+                }
+            }
+        }
+        It 'S3: the same NOT-cancelling warning is logged once per stall, not every no-progress period' {
+            New-RelRun -Id 512 -Workflow 'deploy-staging.yml' -Title 'Auto-Deploy to Staging' -Status 'in_progress' -Event 'workflow_run' `
+                -Jobs @((New-RelJob -Id 1 -Name 'deploy-staging' -Status 'in_progress' -Steps @('Smoke test new revision (pre-traffic gate)', 'Promote traffic to new revision', 'Post-deploy verification') -Current 1))
+            InModuleScope AITriad {
+                { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '512' -Workflow 'deploy-staging.yml' -StepKey 'staging' -Policy Staging -StepState (Get-ReleaseStepState -Ctx $script:TestCtx -Key 'staging') 3>$null } | Should -Throw '*hard budget*'
+                $events = @(Get-Content -LiteralPath $script:TestCtx.LogPath | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'S3' })
+                $events.Count | Should -Be 1
+            }
+        }
+        It 'a resumed step counts only its active time, not the time it was interrupted' {
+            InModuleScope AITriad {
+                $ctx = $script:TestCtx
+                $t0 = $global:RelFake.Now
+                $ctx.Plan = @([pscustomobject]@{ Key = 'ci'; Label = 'Trusted, green CI' }); $ctx.StepCount = 1
+                $st = Get-ReleaseStepState -Ctx $ctx -Key 'ci'
+                # first attempt: runs 100 s, then the process dies (state says Running, last heartbeat at +100 s)
+                $st['status'] = 'Running'; $st['started'] = $t0.ToString('o'); $st['segmentStart'] = $t0.ToString('o'); $st['lastActive'] = $t0.AddSeconds(100).ToString('o'); $st['activeSec'] = 0.0
+                # resumed 2 hours later; the step then takes 50 s
+                $global:RelFake.Now = $t0.AddHours(2)
+                $null = Invoke-ReleaseStep -Ctx $ctx -Key 'ci' -Body { param($s) $global:RelFake.Now = $global:RelFake.Now.AddSeconds(50); $null }
+                $rec = $ctx.StepRecords | Where-Object Name -eq 'Trusted, green CI'
+                [math]::Round($rec.Duration.TotalSeconds) | Should -Be 150
+            }
+        }
+        It 'the org-wide run count is cached, so a second S1 stall does not list every repo again' {
+            InModuleScope AITriad {
+                $a = Get-ReleaseOrgRunningCount -Ctx $script:TestCtx
+                $before = @($global:RelFake.Calls | Where-Object { $_.Args -match 'orgs/' }).Count
+                $b = Get-ReleaseOrgRunningCount -Ctx $script:TestCtx
+                @($global:RelFake.Calls | Where-Object { $_.Args -match 'orgs/' }).Count | Should -Be $before
+                $b.Total | Should -Be $a.Total
+                $global:RelFake.Now = $global:RelFake.Now.AddSeconds(400)
+                $null = Get-ReleaseOrgRunningCount -Ctx $script:TestCtx
+                @($global:RelFake.Calls | Where-Object { $_.Args -match 'orgs/' }).Count | Should -BeGreaterThan $before
+            }
+        }
         It 'the route check passes on branch-policy and ci rows alone (it runs with -SkipWhatIf) and fails closed on a missing row' {
             InModuleScope AITriad {
                 Mock Invoke-ReleaseCommand {
@@ -1082,6 +1167,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $r = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json') }
             $r.Outcome | Should -Be 'Succeeded'
             $r.InfraGate.Result | Should -Be 'no infra change'
+            @($r.Attestations).Count | Should -Be 0 -Because 'nothing was attested when no gate applied (t/953 d)'
             Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
         }
         It 'P6: one deploy-wiring hit needs the baseline attestation and a clean verdict (both arms)' {
@@ -1094,6 +1180,8 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $yes.Outcome | Should -Be 'Succeeded'
             $yes.InfraGate.Result | Should -Be 'PASS'
             Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+            @($yes.Attestations) | Should -HaveCount 1
+            $yes.Attestations[0] | Should -Match '^env-baseline:'
         }
         It 'P6: one serialize-path hit needs the canary attestation (both arms)' {
             $global:RelCompare.files = @('taxonomy-editor/src/server/httpKit.ts')
@@ -1101,6 +1189,8 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $no.Problem | Should -Match 'serialize canary was not confirmed'
             $yes = & $script:run @{ SerializeCanaryPassed = $true }
             $yes.Outcome | Should -Be 'Succeeded'
+            @($yes.Attestations) | Should -HaveCount 1
+            $yes.Attestations[0] | Should -Match '^serialize-canary:'
         }
         It 'a production run with infra changes and no verdict dispatches nothing; with a valid verdict it does' {
             $global:RelCompare.files = @('deploy/azure/main.bicep')

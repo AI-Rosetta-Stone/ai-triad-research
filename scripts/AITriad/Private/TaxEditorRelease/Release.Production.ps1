@@ -248,6 +248,7 @@ function Invoke-ReleaseProdPreflightStep {
             throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'The release touches deploy/env wiring and the env baseline was not confirmed.' `
                     -NextSteps @('Have the Azure owner take the baseline, then re-run with -EnvBaselineTaken'))
         }
+        $Ctx.Attestations.Add('env-baseline: the Azure owner took the container env baseline for both apps before this deploy (guide §5.1)')
         Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail "env baseline confirmed for a release touching: $(($bicepHits | Select-Object -First 5) -join ', ')"
     }
     if ($serialHits.Count -gt 0) {
@@ -256,6 +257,7 @@ function Invoke-ReleaseProdPreflightStep {
             throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'The release touches the serialize path and the serialize canary was not confirmed.' `
                     -NextSteps @('Run deploy/azure/runbooks/serialize-canary.md on staging, then re-run with -SerializeCanaryPassed'))
         }
+        $Ctx.Attestations.Add('serialize-canary: the serialize canary passed on staging for this SHA (serialize-canary.md)')
     }
 
     # P12 baseline: staging's template before the prod apply.
