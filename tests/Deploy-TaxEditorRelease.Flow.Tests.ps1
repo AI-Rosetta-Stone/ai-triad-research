@@ -483,6 +483,92 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             }
             $global:RelFake.Dispatches.Count | Should -Be 0
         }
+        It 'Get-ReleaseRunNameSha reads the real deploy-azure run name (comma before sha-), and only that shape (Deploy H and I root cause)' {
+            InModuleScope AITriad {
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Deploy to Azure (production, sha-E02DC99B2EEB4F3974C218158A6FC05F8BF4519E)' | Should -Be 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e'
+                Test-ReleaseRunNameMatches -Ctx $script:TestCtx -RunName 'Deploy to Azure (production, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e)' -Sha 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e' -Workflow 'deploy-azure.yml' | Should -BeTrue
+                # other arms: bare name, another commit, an unrelated title that merely contains the text, container form still works
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Deploy to Azure' | Should -BeNullOrEmpty
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Notes: Deploy to Azure (production, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e) later' | Should -BeNullOrEmpty
+                Test-ReleaseRunNameMatches -Ctx $script:TestCtx -RunName 'Deploy to Azure (production, sha-1111111111111111111111111111111111111111)' -Sha 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e' -Workflow 'deploy-azure.yml' | Should -BeFalse
+                Test-ReleaseRunNameMatches -Ctx $script:TestCtx -RunName 'Deploy to Azure (staging, sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e)' -Sha 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e' -Workflow 'deploy-azure.yml' | Should -BeFalse -Because 'a staging run is not the production deploy'
+                Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName 'Container Image (sha-e02dc99b2eeb4f3974c218158a6fc05f8bf4519e) (push=true)' | Should -Be 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e'
+            }
+        }
+        It 'every run name GitHub really reports (captured with gh, tests/fixtures/release/run-names.json) parses to its commit, or to nothing when it carries none' {
+            $fx = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'fixtures' 'release' 'run-names.json') | ConvertFrom-Json
+            $checked = 0
+            foreach ($wf in 'deploy-azure.yml', 'container.yml', 'deploy-staging.yml') {
+                foreach ($row in $fx.$wf) {
+                    $expected = if ($row.displayTitle -match 'sha-([0-9a-fA-F]{7,40})') { $Matches[1].ToLowerInvariant() } else { $null }
+                    $got = InModuleScope AITriad -Parameters @{ T = $row.displayTitle } { param($T) Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName $T }
+                    $got | Should -Be $expected -Because "$wf run name '$($row.displayTitle)'"
+                    $checked++
+                }
+            }
+            $checked | Should -BeGreaterThan 6
+        }
+        It 'the parser reads the run-name: template of each workflow as it is committed, so a template change fails here' {
+            $root = Split-Path $PSScriptRoot -Parent
+            $sha = 'e02dc99b2eeb4f3974c218158a6fc05f8bf4519e'
+            $subst = @{ '${{ inputs.environment }}' = 'production'; '${{ inputs.sha }}' = $sha; '${{ inputs.sha || github.sha }}' = $sha
+                '${{ github.event_name == ''push'' || format(''{0}'', inputs.push) == ''true'' }}' = 'true' }
+            foreach ($wf in 'deploy-azure.yml', 'container.yml') {
+                $line = @(Get-Content -LiteralPath (Join-Path $root '.github' 'workflows' $wf) | Where-Object { $_ -match '^run-name:' })
+                $line.Count | Should -Be 1 -Because "$wf has one run-name:"
+                $name = ($line[0] -replace '^run-name:\s*', '')
+                foreach ($e in @([regex]::Matches($name, '\$\{\{.*?\}\}') | ForEach-Object Value)) {
+                    $subst.ContainsKey($e) | Should -BeTrue -Because "$wf run-name uses an expression this test does not know: $e (update the parser and this map together)"
+                    $name = $name.Replace($e, $subst[$e])
+                }
+                $got = InModuleScope AITriad -Parameters @{ T = $name } { param($T) Get-ReleaseRunNameSha -Ctx $script:TestCtx -RunName $T }
+                $got | Should -Be $sha -Because "$wf renders '$name'"
+            }
+        }
+        # Deploy H and Deploy I (t/946): a run attached by dispatch time is still named 'Deploy to Azure' when the prod step judges its name.
+        It 'prod step: a run still named with the bare workflow name that settles to the RIGHT commit passes the name check' {
+            New-RelRun -Id 600 -Workflow 'deploy-azure.yml' -Title 'Deploy to Azure' -Status 'queued'
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 3) { $global:RelFake.Runs['600'].Run.display_title = "Deploy to Azure (production, sha-$global:RelSha)" } }
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'; $st['runId'] = '600'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*REACHED_WAIT*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 'prod step: a run that settles to a DIFFERENT commit stops (Unknown) before anything waits on it' {
+            New-RelRun -Id 601 -Workflow 'deploy-azure.yml' -Title 'Deploy to Azure' -Status 'queued'
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 3) { $global:RelFake.Runs['601'].Run.display_title = 'Deploy to Azure (production, sha-1111111111111111111111111111111111111111)' } }
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'; $st['runId'] = '601'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*does not show sha-*'
+            }
+        }
+        It 'prod step: a name that never settles within the bounded window stops (Unknown), after waiting, not at once' {
+            New-RelRun -Id 602 -Workflow 'deploy-azure.yml' -Title 'Deploy to Azure' -Status 'queued'
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'; $st['runId'] = '602'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*does not show sha-*'
+            }
+            $global:RelFake.Sleeps | Should -BeGreaterThan 5
+        }
+        It 'prod step (Deploy I path): dispatch attaches an unnamed run by time, its name settles later, and the step goes on to wait for it' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 603 -Workflow 'deploy-azure.yml' -Title 'Deploy to Azure' -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/603"
+            }
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 4 -and $global:RelFake.Runs.ContainsKey('603')) { $global:RelFake.Runs['603'].Run.display_title = "Deploy to Azure (production, sha-$global:RelSha)" } }
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI' }
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*REACHED_WAIT*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+        }
         It 'the state file is written after a transition and survives a reload' {
             InModuleScope AITriad {
                 $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'image'
