@@ -304,6 +304,12 @@ try {
     $verifyLine = if ($vOut.Count -gt 0) { [string]$vOut[0] } else { '' }
     if ($verifyLine -match '^(PASS|FAIL) cc=(\d+)/') { $ccAfter = [int]$Matches[2] }
     $verdictPass = ($vCode -eq 0 -and $verifyLine -match '^PASS ')
+    # t/1078 item 4: only exit 0 (PASS) and 1 (FAIL) with a PASS/FAIL first line are verdicts. A verify that crashed (exit 2, an
+    # ActionableError, no PASS/FAIL line) is an ERROR: the refactor was never judged, so its changes are kept, not discarded as a FAIL.
+    if (-not $timedOut -and ($vCode -notin 0, 1 -or $verifyLine -notmatch '^(PASS|FAIL) ')) {
+        if (-not $verifyLine) { $verifyLine = "verify exited $vCode with no output" }
+        Stop-Drive -Goal "Verify packet $id" -Problem "verify.mjs did not return a verdict (exit $vCode): $verifyLine" -Location $wt -NextSteps @("The packet's changes are kept in $wt (not committed, not discarded)", 'Fix what verify reports, then run the packet again')
+    }
 
     # --- Commit or discard, inside the worktree only ---------------------------------------------------------------------------
     $paths = @([string]$pkt.file)

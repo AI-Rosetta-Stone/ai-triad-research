@@ -50,6 +50,7 @@ const [packetPath, , repo] = process.argv.slice(2);
 if (process.env.STUB_ARGLOG) fs.appendFileSync(process.env.STUB_ARGLOG, packetPath + '\n');   // which packet file verify was handed
 const p = JSON.parse(fs.readFileSync(packetPath, 'utf8'));
 const text = fs.readFileSync(path.join(repo, p.file), 'utf8');
+if (text.includes('CRASH')) { console.error('ERROR: verify could not run'); process.exit(2); }   // verify.mjs's own crash shape (t/1078 item 4)
 if (text.includes('GOOD')) { console.log('PASS cc=7/10 tests=ok lint=ok'); process.exit(0); }
 console.log('FAIL cc=13/10 tests=2 failed lint=ok');
 console.log('detail line');
@@ -255,6 +256,16 @@ process.exit(1);
         $r2 = Invoke-Drive $s2 "git checkout -q --detach side; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
         $r2.Results[0].result | Should -Be 'ERROR'
         (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
+    It 't/1078 item 4: a verify that crashes (exit 2, no verdict line) is an ERROR and the changes are KEPT, not discarded as a FAIL' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// CRASH'"
+        $r.Code | Should -Be 2 -Because $r.Out
+        $r.Results[0].result | Should -Be 'ERROR'
+        $r.Results[0].verify | Should -Match 'verify could not run'
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// CRASH' -Because 'an unjudged refactor is not thrown away'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
     }
 
     It 'FAIL: the packet paths are restored, nothing is committed, the branch does not move, one FAIL line' -Skip:(-not $hasNode) {
