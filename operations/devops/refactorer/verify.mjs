@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1069 (t/1064 step 2): verify one refactor packet.
+//
+//   node operations/devops/refactorer/verify.mjs <packet.json> [--repo DIR] [--timeout-min 10]
+//
+// Re-measures the packet's ONE function with measure.mjs (the same measure packets.mjs used), runs the packet's testCommand and
+// the file's linter, and prints exactly one summary line, then at most 20 lines of failure detail:
+//   PASS cc=7/10 tests=ok lint=ok
+//   FAIL cc=13/10 tests=2 failed lint=ok
+//   FAIL function not found: <name> in <file>        (then the functions the file has now)
+// Exit 0 only on PASS; 1 on a FAIL; 2 when verify itself could not run (an unreadable packet and so on: an actionable error).
+//
+// Rules:
+//  - cc must be <= the packet's targetCc.
+//  - tests=ok needs the command to exit 0 AND to have run at least one test. Exit 0 with zero tests run is tests=none and FAIL.
+//    A packet whose characterizationTest file does not exist is tests=none and FAIL too: the model was to write it first.
+//  - A command that runs over the timeout is killed and reported as tests=timeout (lint=timeout).
+//  - Lint is the pre-push's own: ESLint from taxonomy-editor for TS/JS, Test-PowerShellSyntax.ps1 for PowerShell.
+//  - A function that cannot be found by name (renamed, split, deleted) is never a pass. When the name occurs more than once the
+//    one nearest the packet's startLine is judged. An unnamed function (<anonymous@LINE>) is named after its ORIGINAL line, so
+//    after a refactor it is looked up by that name and, failing that, reported not found.
+// Never pushes, commits, comments or edits a file.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { actionableError, isPsFile, isTsFile, measureFile } from './measure.mjs';
+
+export const DETAIL_MAX = 20;
+export const DEFAULT_TIMEOUT_MIN = 10;
+
+const PACKET_FIELDS = ['id', 'file', 'function', 'startLine', 'cc', 'targetCc', 'testCommand'];
+
+/** Reads and checks a packet file. Throws an actionable error for anything unreadable. */
+export function readPacket(file) {
+  let p;
+  try { p = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
+    throw actionableError({ goal: 'Read the work packet', problem: `${e.code === 'ENOENT' ? 'the file does not exist' : `it is not readable JSON (${e.message})`}`, location: file, nextSteps: ['Pass the path of a packet written by packets.mjs'] });
+  }
+  const missing = PACKET_FIELDS.filter((k) => p?.[k] === undefined || p[k] === null || p[k] === '');
+  if (missing.length) {
+    throw actionableError({ goal: 'Read the work packet', problem: `it lacks ${missing.join(', ')}`, location: file, nextSteps: ['Regenerate it with packets.mjs'] });
+  }
+  return p;
+}
+
+/** PURE. The measured function the packet means: same name, nearest the packet's startLine. null when there is none. */
+export function findFunction(measured, packet) {
+  const same = measured.filter((f) => f.function === packet.function);
+  if (!same.length) return null;
+  return same.sort((a, b) => Math.abs(a.startLine - packet.startLine) - Math.abs(b.startLine - packet.startLine))[0];
+}
+
+/** PURE. { passed, failed } test counts from Vitest or Pester output, or null when neither summary is present. */
+export function parseTestCounts(text) {
+  const t = String(text).replace(/\x1b\[[0-9;]*m/g, '');
+  const v = /^\s*Tests\s+(\d+\s+(?:failed|passed)[^\n]*)$/im.exec(t);
+  if (v) {
+    const failed = /(\d+)\s+failed/i.exec(v[1]);
+    const passed = /(\d+)\s+passed/i.exec(v[1]);
+    return { passed: passed ? Number(passed[1]) : 0, failed: failed ? Number(failed[1]) : 0 };
+  }
+  const p = /Tests Passed:\s*(\d+),\s*Failed:\s*(\d+)/i.exec(t);
+  if (p) return { passed: Number(p[1]), failed: Number(p[2]) };
+  return null;
+}
+
+/** Runs a shell command line with `sh -c`, bounded. Returns { status, out, timedOut }. */
+export function runShell(command, { cwd, timeoutMs, env = process.env, sh = process.env.REFACTOR_SH || 'sh' }) {
+  return new Promise((resolve) => {
+    let out = '';
+    let timedOut = false;
+    let settled = false;
+    // detached on POSIX so the whole process group can be killed; on Windows taskkill /T takes the tree.
+    const child = spawn(sh, ['-c', command], { cwd, env, detached: process.platform !== 'win32', windowsHide: true });
+    const done = (r) => { if (settled) return; settled = true; clearTimeout(timer); resolve({ out, timedOut, ...r }); };
+    const killTree = () => {
+      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      else { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
+    };
+    const timer = setTimeout(() => { timedOut = true; killTree(); }, timeoutMs);
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('error', (e) => done({ status: null, spawnError: e }));
+    child.on('close', (status) => done({ status, spawnError: null }));
+  });
+}
+
+/** The lint command for a file, run from the repo root, or null for an unknown type. */
+export function lintCommandFor(file, listFile) {
+  if (isTsFile(file)) {
+    const rel = path.posix.relative('taxonomy-editor', file.split(path.sep).join('/'));
+    return `cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ${rel}`;
+  }
+  if (isPsFile(file)) return `pwsh -NoProfile -NonInteractive -File operations/devops/Test-PowerShellSyntax.ps1 -PathsFile "${listFile}"`;
+  return null;
+}
+
+const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim()).slice(-n);
+
+/**
+ * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
+ * itself cannot run. `run` and `lint` are injectable for tests.
+ */
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {} }) {
+  const abs = path.resolve(repoRoot, packet.file);
+  if (!fs.existsSync(abs)) {
+    throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the file does not exist in this worktree', location: abs, nextSteps: ['Run verify from the worktree that holds the refactor', 'Check the packet\'s file path'] });
+  }
+  if (!isTsFile(packet.file) && !isPsFile(packet.file)) {
+    throw actionableError({ goal: `Verify ${packet.function} in ${packet.file}`, problem: 'the file type is not supported', location: packet.file, nextSteps: ['Only .ts .tsx .js .jsx .mjs .cjs .ps1 .psm1 files can be verified'] });
+  }
+  const measured = await measure(repoRoot, packet.file, measureOpts);
+  const fn = findFunction(measured, packet);
+  if (!fn) {
+    const now = measured.slice().sort((a, b) => a.startLine - b.startLine).map((f) => `${f.function} (cc ${f.cc}, lines ${f.startLine}-${f.endLine})`);
+    const detail = ['The function may have been renamed, split or deleted. The file now has:', ...now];
+    if (detail.length > DETAIL_MAX) detail.splice(DETAIL_MAX - 1, detail.length, `... ${now.length - (DETAIL_MAX - 2)} more function(s) not shown`);
+    return { pass: false, line: `FAIL function not found: ${packet.function} in ${packet.file}`, detail };
+  }
+  const detail = [];
+  const target = packet.targetCc;
+  const ccOk = fn.cc <= target;
+  if (!ccOk) detail.push(`${packet.function} is at cc ${fn.cc}, the target is ${target} or less (lines ${fn.startLine}-${fn.endLine}).`);
+
+  // Tests.
+  let tests;
+  const ct = packet.characterizationTest;
+  if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
+    tests = 'none';
+    detail.push(`The characterization test ${ct.path} was not written; it must exist and pass before the function is judged.`);
+  } else {
+    const r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+    if (r.timedOut) { tests = 'timeout'; detail.push(`The test command ran over ${Math.round(timeoutMs / 1000)}s and was stopped.`, ...lastLines(r.out, 5)); }
+    else if (r.spawnError) { tests = 'error'; detail.push(`The test command could not start: ${r.spawnError.message}`); }
+    else {
+      const counts = parseTestCounts(r.out);
+      if (r.status === 0 && counts && counts.passed > 0 && counts.failed === 0) tests = 'ok';
+      else if (/No test files found/i.test(r.out) && !(counts?.failed > 0)) { tests = 'none'; detail.push('No test file matched the command.', ...lastLines(r.out, 5)); }
+      else if (r.status === 0 && (!counts || counts.passed === 0)) { tests = 'none'; detail.push('The test command exited 0 but ran no tests (no matching test file?).', ...lastLines(r.out, 5)); }
+      else if (counts && counts.failed > 0) { tests = `${counts.failed} failed`; detail.push(...lastLines(r.out, 14)); }
+      else { tests = `error (exit ${r.status})`; detail.push(...lastLines(r.out, 14)); }
+    }
+  }
+
+  // Lint.
+  let lintStatus;
+  let listFile = null;
+  try {
+    let cmd = lint;
+    if (cmd === null) {
+      if (isPsFile(packet.file)) { listFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't1069-')), 'paths.txt'); fs.writeFileSync(listFile, `${packet.file}\n`); }
+      cmd = lintCommandFor(packet.file, listFile ? listFile.split(path.sep).join('/') : null);
+    }
+    const r = await run(cmd, { cwd: repoRoot, timeoutMs });
+    if (r.timedOut) lintStatus = 'timeout';
+    else if (r.spawnError) { lintStatus = 'error'; detail.push(`The lint command could not start: ${r.spawnError.message}`); }
+    else if (r.status === 0) lintStatus = 'ok';
+    else { lintStatus = 'failed'; detail.push(...lastLines(r.out, 8)); }
+  } finally { if (listFile) fs.rmSync(path.dirname(listFile), { recursive: true, force: true }); }
+
+  const pass = ccOk && tests === 'ok' && lintStatus === 'ok';
+  const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} cc=${fn.cc}/${target} tests=${tests} lint=${lintStatus}`, detail: pass ? [] : cut };
+}
+
+export function parseArgs(argv) {
+  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    if (k === '--repo') a.repo = argv[++i];
+    else if (k === '--timeout-min') a.timeoutMin = Number(argv[++i]);
+    else if (k.startsWith('--')) throw actionableError({ goal: 'Read the arguments', problem: `unknown argument ${k}`, location: 'verify.mjs', nextSteps: ['See the usage at the top of verify.mjs'] });
+    else if (!a.packet) a.packet = k;
+    else throw actionableError({ goal: 'Read the arguments', problem: `a second packet path: ${k}`, location: 'verify.mjs', nextSteps: ['Verify one packet at a time'] });
+  }
+  if (!a.packet) throw actionableError({ goal: 'Read the arguments', problem: 'no packet path given', location: 'verify.mjs', nextSteps: ['node operations/devops/refactorer/verify.mjs <packet.json>'] });
+  if (!Number.isFinite(a.timeoutMin) || a.timeoutMin <= 0) throw actionableError({ goal: 'Read the arguments', problem: `--timeout-min ${a.timeoutMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
+  return a;
+}
+
+export async function main(argv, { log = console.log, env = process.env } = {}) {
+  const a = parseArgs(argv);
+  const packet = readPacket(a.packet);
+  const repoRoot = path.resolve(a.repo ?? spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim());
+  const toolsRoot = env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot;
+  const res = await verifyPacket(packet, { repoRoot, timeoutMs: a.timeoutMin * 60000, measureOpts: { toolsRoot } });
+  log(res.line);
+  for (const l of res.detail) log(l);
+  return res.pass ? 0 : 1;
+}
+
+if (process.argv[1] && path.resolve(fileURLToPath(import.meta.url)) === path.resolve(process.argv[1])) {
+  main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(`ERROR: ${e.message}`); process.exit(2); });
+}

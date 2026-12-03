@@ -1,0 +1,203 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1069: verify.mjs over fixture files in a temp folder. The test and lint commands are small stub scripts (node), so nothing here runs
+// Vitest, ESLint-as-linter or Pester. The TS measure needs taxonomy-editor's node_modules (set REFACTOR_TOOLS_ROOT to a tree that has
+// them); those tests skip loudly without it.
+// Run: node --test operations/devops/refactorer/verify.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { findFunction, lintCommandFor, main, parseArgs, parseTestCounts, readPacket, verifyPacket } from './verify.mjs';
+
+const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
+let HAS_ESLINT = true;
+try { createRequire(path.join(TOOLS_ROOT, 'taxonomy-editor', 'package.json')).resolve('typescript-eslint'); } catch { HAS_ESLINT = false; }
+const needEslint = { skip: !HAS_ESLINT && 'taxonomy-editor/node_modules is not installed (set REFACTOR_TOOLS_ROOT or pnpm install --filter taxonomy-editor)' };
+
+const tsFn = (name, cc) => `export function ${name}(x: number): number {\n  let r = 0;\n${Array.from({ length: cc - 1 }, (_, i) => `  if (x === ${i}) { r += ${i}; }`).join('\n')}\n  return r;\n}\n`;
+
+function scratch() {
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 't1069-'));
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(r, rel)), { recursive: true }); fs.writeFileSync(path.join(r, rel), text); };
+  // Stub "test runner": prints what its first argument names, exits as told.
+  put('stub.mjs', `const [mode] = process.argv.slice(2);
+const out = {
+  pass: ['RUN  v3', ' Test Files  1 passed (1)', '      Tests  7 passed (7)'],
+  fail: ['FAIL  x.test.ts > a', 'AssertionError: expected 1 to be 2', ' Test Files  1 failed (1)', '      Tests  2 failed | 5 passed (7)'],
+  zero: ['No test files found, exiting with code 0'],
+  nofiles: ['No test files found, exiting with code 1'],
+  pester: ['Tests Passed: 4, Failed: 0, Skipped: 0'],
+  pesterfail: ['[-] it does a thing', 'Tests Passed: 3, Failed: 2, Skipped: 0'],
+  crash: ['TypeError: cannot read properties of undefined'],
+  lines: Array.from({ length: 60 }, (_, i) => 'noise line ' + i).concat(['      Tests  1 failed | 0 passed (1)']),
+}[mode] ?? [];
+console.log(out.join('\\n'));
+process.exit({ pass: 0, zero: 0, pester: 0, fail: 1, nofiles: 1, pesterfail: 1, crash: 1, lines: 1 }[mode] ?? 0);
+`);
+  put('hang.mjs', 'setTimeout(() => {}, 60000);\n');
+  return { r, put, done: () => fs.rmSync(r, { recursive: true, force: true }) };
+}
+
+const packet = (over = {}) => ({
+  id: 'abc123abc123', file: 'taxonomy-editor/src/a.ts', function: 'big', startLine: 1, endLine: 30, cc: 20, targetCc: 10,
+  testCommand: 'node stub.mjs pass', characterizationTest: null, ticket: 't/1032', issue: 1, ...over,
+});
+const LINT_OK = 'node -e "process.exit(0)"';
+const LINT_BAD = 'node -e "console.log(\'  1:1  error  no-undef  x is not defined\'); process.exit(1)"';
+const V = (r, p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, measureOpts: { toolsRoot: TOOLS_ROOT }, ...o });
+
+test('parseTestCounts: Vitest and Pester summaries; nothing recognisable is null', () => {
+  assert.deepEqual(parseTestCounts('      Tests  7 passed (7)'), { passed: 7, failed: 0 });
+  assert.deepEqual(parseTestCounts('\x1b[2m      Tests \x1b[22m \x1b[31m2 failed\x1b[39m | 5 passed (7)'), { passed: 5, failed: 2 });
+  assert.deepEqual(parseTestCounts('Tests Passed: 3, Failed: 2, Skipped: 0'), { passed: 3, failed: 2 });
+  assert.equal(parseTestCounts('No test files found'), null);
+  assert.equal(parseTestCounts(''), null);
+});
+
+test('findFunction: same name, nearest the packet line; no name match is null', () => {
+  const m = [{ function: 'a', startLine: 1, endLine: 5, cc: 3 }, { function: 'dup', startLine: 10, endLine: 20, cc: 4 }, { function: 'dup', startLine: 100, endLine: 120, cc: 9 }];
+  assert.equal(findFunction(m, { function: 'dup', startLine: 95 }).cc, 9);
+  assert.equal(findFunction(m, { function: 'dup', startLine: 12 }).cc, 4);
+  assert.equal(findFunction(m, { function: 'gone', startLine: 1 }), null);
+});
+
+test('lintCommandFor: ESLint from taxonomy-editor for TS (path relative to it), the syntax check for PowerShell', () => {
+  assert.equal(lintCommandFor('taxonomy-editor/src/server/a.ts', null), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored src/server/a.ts');
+  assert.match(lintCommandFor('scripts/x/A.ps1', '/tmp/l.txt'), /Test-PowerShellSyntax\.ps1 -PathsFile "\/tmp\/l\.txt"/);
+  assert.equal(lintCommandFor('README.md', null), null);
+});
+
+test('PASS: cc at the target, tests ran and passed, lint clean -> one PASS line and no detail', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', `${tsFn('big', 7)}${tsFn('other', 3)}`);
+    const res = await V(r, packet());
+    assert.equal(res.line, 'PASS cc=7/10 tests=ok lint=ok');
+    assert.equal(res.pass, true);
+    assert.deepEqual(res.detail, []);
+    const exactly = await V(r, packet({ targetCc: 7 }));
+    assert.equal(exactly.pass, true, 'cc exactly at the target passes');
+  } finally { done(); }
+});
+
+test('FAIL: cc still over the target is reported with the numbers, even when tests and lint pass', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 13));
+    const res = await V(r, packet());
+    assert.equal(res.line, 'FAIL cc=13/10 tests=ok lint=ok');
+    assert.equal(res.pass, false);
+    assert.match(res.detail[0], /big is at cc 13, the target is 10 or less/);
+  } finally { done(); }
+});
+
+test('FAIL: failing tests are counted and their output is shown; lint failures are shown too', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 7));
+    const t = await V(r, packet({ testCommand: 'node stub.mjs fail' }));
+    assert.equal(t.line, 'FAIL cc=7/10 tests=2 failed lint=ok');
+    assert.ok(t.detail.some((l) => /AssertionError/.test(l)));
+    const l = await V(r, packet(), { lint: LINT_BAD });
+    assert.equal(l.line, 'FAIL cc=7/10 tests=ok lint=failed');
+    assert.ok(l.detail.some((x) => /no-undef/.test(x)));
+    const pester = await V(r, packet({ testCommand: 'node stub.mjs pesterfail' }));
+    assert.equal(pester.line, 'FAIL cc=7/10 tests=2 failed lint=ok');
+    const pesterOk = await V(r, packet({ testCommand: 'node stub.mjs pester' }));
+    assert.equal(pesterOk.pass, true);
+    const crash = await V(r, packet({ testCommand: 'node stub.mjs crash' }));
+    assert.match(crash.line, /^FAIL cc=7\/10 tests=error \(exit 1\) lint=ok$/);
+  } finally { done(); }
+});
+
+test('FAIL function not found: never a pass; it says what the file has now', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', `${tsFn('renamedBig', 5)}${tsFn('helper', 2)}`);
+    const res = await V(r, packet());
+    assert.equal(res.line, 'FAIL function not found: big in taxonomy-editor/src/a.ts');
+    assert.equal(res.pass, false);
+    assert.ok(res.detail.some((l) => /renamedBig \(cc 5/.test(l)) && res.detail.some((l) => /helper \(cc 2/.test(l)));
+  } finally { done(); }
+});
+
+test('no covering test: exit 0 with zero tests run is tests=none and FAIL; so is a characterization test that was never written', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 7));
+    const zero = await V(r, packet({ testCommand: 'node stub.mjs zero' }));
+    assert.equal(zero.line, 'FAIL cc=7/10 tests=none lint=ok');
+    const nofiles = await V(r, packet({ testCommand: 'node stub.mjs nofiles' }));
+    assert.equal(nofiles.line, 'FAIL cc=7/10 tests=none lint=ok');
+    const ct = { path: 'taxonomy-editor/src/a.characterization.test.ts', note: 'write first' };
+    const missing = await V(r, packet({ characterizationTest: ct }));
+    assert.equal(missing.line, 'FAIL cc=7/10 tests=none lint=ok');
+    assert.ok(missing.detail.some((l) => /characterization test .* was not written/.test(l)));
+    put(ct.path, 'it("x", () => {});\n');
+    const written = await V(r, packet({ characterizationTest: ct }));
+    assert.equal(written.pass, true, 'the test file exists and ran: ok');
+    const writtenButZero = await V(r, packet({ characterizationTest: ct, testCommand: 'node stub.mjs zero' }));
+    assert.equal(writtenButZero.pass, false, 'a characterization file that ran nothing is still none');
+  } finally { done(); }
+});
+
+test('the detail is cut at 20 lines, with a note that says how many were cut', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 13));
+    const many = { ...packet({ testCommand: 'node stub.mjs lines' }) };
+    const res = await V(r, many, { lint: LINT_BAD });
+    assert.ok(res.detail.length <= 20, `got ${res.detail.length} lines`);
+    const heavy = await V(r, packet({ testCommand: 'node stub.mjs lines' }), { run: (cmd, o) => ({ status: 1, out: Array.from({ length: 100 }, (_, i) => `x${i}`).join('\n') + '\n      Tests  3 failed | 0 passed (3)', timedOut: false, spawnError: null }) });
+    assert.equal(heavy.detail.length, 20);
+    assert.match(heavy.detail[19], /^\.\.\. \d+ more line\(s\) cut$/);
+  } finally { done(); }
+});
+
+test('a hanging test command is killed and reported as tests=timeout', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 7));
+    const res = await V(r, packet({ testCommand: 'node hang.mjs' }), { timeoutMs: 1500 });
+    assert.equal(res.line, 'FAIL cc=7/10 tests=timeout lint=ok');
+    assert.ok(res.detail.some((l) => /ran over 2s and was stopped|ran over 1s|was stopped/.test(l)));
+  } finally { done(); }
+});
+
+test('every failure path is an actionable error: unreadable packet, missing field, missing file, unknown extension, bad arguments', async () => {
+  const { r, put, done } = scratch();
+  try {
+    assert.throws(() => readPacket(path.join(r, 'nope.json')), /Goal: Read the work packet[\s\S]*the file does not exist[\s\S]*Next Steps/);
+    put('bad.json', '{not json');
+    assert.throws(() => readPacket(path.join(r, 'bad.json')), /not readable JSON/);
+    put('thin.json', JSON.stringify({ id: 'x', file: 'a.ts' }));
+    assert.throws(() => readPacket(path.join(r, 'thin.json')), /lacks function, startLine, cc, targetCc, testCommand/);
+    await assert.rejects(verifyPacket(packet({ file: 'taxonomy-editor/src/none.ts' }), { repoRoot: r, lint: LINT_OK }), /the file does not exist in this worktree/);
+    put('notes.md', 'x');
+    await assert.rejects(verifyPacket(packet({ file: 'notes.md' }), { repoRoot: r, lint: LINT_OK }), /the file type is not supported/);
+    assert.throws(() => parseArgs([]), /no packet path/);
+    assert.throws(() => parseArgs(['a.json', 'b.json']), /second packet path/);
+    assert.throws(() => parseArgs(['a.json', '--wat']), /unknown argument/);
+    assert.throws(() => parseArgs(['a.json', '--timeout-min', '0']), /not a positive number/);
+  } finally { done(); }
+});
+
+test('main: prints the summary line then the detail, and exits 0 only on PASS', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 13));
+    put('packet.json', JSON.stringify(packet()));
+    const lines = [];
+    // The real lint command (pnpm eslint in taxonomy-editor) is not available in a scratch repo; a lint that cannot start is reported, not passed.
+    const code = await main([path.join(r, 'packet.json'), '--repo', r], { log: (l) => lines.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT } });
+    assert.equal(code, 1);
+    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error)$/);
+  } finally { done(); }
+});
