@@ -1381,6 +1381,20 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $p.Outcome | Should -Be 'PreconditionFailed'
             $p.ExitCode | Should -Be 5
         }
+        It 't/974 item 4: the .diagnosis.md redacts a token in an unrecognised error message, and keep the rest' {
+            $global:RelCompare.files = @('src/app.ts')
+            $tok = 'ghp_' + ('Z9y8' * 6)
+            $global:RelTok = $tok
+            Mock Invoke-ReleaseSoakStep -ModuleName AITriad { throw "kaboom while calling with token $global:RelTok" }
+            $r = & $script:run
+            $r.Outcome | Should -Be 'Unknown'
+            $dp = [System.IO.Path]::ChangeExtension($r.LogPath, '.diagnosis.md')
+            Test-Path -LiteralPath $dp | Should -BeTrue
+            $md = Get-Content -Raw -LiteralPath $dp
+            $md | Should -Match 'kaboom while calling with token'
+            $md | Should -Not -Match 'ghp_'
+            $md | Should -Match 'redacted'
+        }
         It 't/974 item 2: the Transient route-check stop passes the reason through Get-ReleaseRedactedText (a token in a 502 reason is redacted)' {
             $global:RelCompare.files = @('src/app.ts')
             $tok = 'ghp_' + ('A1b2' * 6)

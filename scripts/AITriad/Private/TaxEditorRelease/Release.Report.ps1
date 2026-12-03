@@ -72,7 +72,7 @@ function Write-ReleaseReport {
             Write-Host '!!!!!!!!!!!!!!!!!!!!  INCIDENT: PRODUCTION MAY NOT BE SERVING  !!!!!!!!!!!!!!!!!!!!' -ForegroundColor Red
             Write-Host 'docs/incident-response.md: the Tech Lead coordinates. Ping the TL, DevOps and the PI now.' -ForegroundColor Red
         }
-        $diag = Format-ReleaseDiagnosis -Ctx $Ctx -Info $StopInfo
+        $diag = Get-ReleaseRedactedText (Format-ReleaseDiagnosis -Ctx $Ctx -Info $StopInfo)   # the Unknown fallback carries a raw exception message
         Write-Host ''
         Write-Host $diag
         if ($Ctx.LogPath) {
