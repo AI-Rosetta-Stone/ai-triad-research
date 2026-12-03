@@ -93,6 +93,31 @@ function Invoke-DriveGit {
     finally { foreach ($k in $clean.Keys) { Set-Item "Env:$k" $clean[$k] } }
 }
 
+function Invoke-DriveGitChecked {
+    # Like Invoke-DriveGit, but a non-zero exit is an ActionableError naming the command and git's own output (t/1074 B3).
+    param([string]$Dir, [string[]]$Arguments)
+    $r = Invoke-DriveGit -Dir $Dir -Arguments $Arguments
+    if ($r.Code -ne 0) {
+        Stop-Drive -Goal "Run git $($Arguments[0]) in the worktree" -Problem "``git $($Arguments -join ' ')`` exited $($r.Code): $($r.Out)" -Location $Dir -NextSteps @('Look at the worktree by hand; the packet result is ERROR, not a verdict on the refactor')
+    }
+    $r
+}
+
+function Get-DriveChangedPaths {
+    # Every path `git status` reports in $Dir (modified, added, deleted, untracked files; a rename gives both names), '/'-separated.
+    param([string]$Dir)
+    $raw = (Invoke-DriveGitChecked -Dir $Dir -Arguments @('status', '--porcelain=v1', '-z', '-uall')).Out
+    $parts = @($raw -split "`0" | Where-Object { $_ })
+    $paths = [System.Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $parts.Count; $i++) {
+        $entry = $parts[$i]
+        if ($entry.Length -lt 4) { continue }
+        $paths.Add($entry.Substring(3).Replace('\', '/'))
+        if ($entry[0] -in 'R', 'C' -or $entry[1] -in 'R', 'C') { $i++; if ($i -lt $parts.Count) { $paths.Add($parts[$i].Replace('\', '/')) } }
+    }
+    @($paths)
+}
+
 function Get-DrivePacket {
     param([string]$Path)
     try { $p = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop }
@@ -283,8 +308,16 @@ try {
     if ([System.IO.Path]::GetFullPath($top) -ne $wt) {
         Stop-Drive -Goal "Finish packet $id" -Problem "the worktree is not where it should be (git says $top, expected $wt); nothing was committed or discarded" -Location $wt -NextSteps @('Look at the worktree by hand')
     }
+    # t/1074 B2: ANY change outside the packet's paths (the file, plus its characterization test) is a FAIL, whatever verify said: the
+    # session touched something it was not given. Only the packet paths are discarded below; what the model made elsewhere is never deleted.
+    $packetSet = @($paths | ForEach-Object { $_.Replace('\', '/') })
+    $stray = @(Get-DriveChangedPaths -Dir $wt | Where-Object { $_ -notin $packetSet })
     if ($timedOut) {
         $result = 'TIMEOUT'
+    }
+    elseif ($stray.Count -gt 0) {
+        $result = 'FAIL'
+        $verifyLine = "stray changes outside the packet's paths: $($stray -join ', ') (verify said: $verifyLine)"
     }
     elseif ($verdictPass) {
         $result = 'PASS'
@@ -315,8 +348,7 @@ try {
         $null = Invoke-DriveGit -Dir $wt -Arguments (@('restore', '--source=HEAD', '--staged', '--worktree', '--') + $paths)
         $null = Invoke-DriveGit -Dir $wt -Arguments (@('clean', '-fd', '--') + $paths)
     }
-    $left = (Invoke-DriveGit -Dir $wt -Arguments @('status', '--porcelain')).Out.Trim()
-    if ($left) { Write-Warning "drive.ps1: changes outside the packet's paths were left alone (not committed, not discarded):`n$left" }
+    if ($stray.Count -gt 0) { Write-Warning "drive.ps1: the session changed paths outside the packet's (left in the worktree, not committed, not discarded): $($stray -join ', ')" }
     $script:DriveExit = switch ($result) { 'PASS' { 0 } default { 1 } }
 }
 catch {

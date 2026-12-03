@@ -99,9 +99,9 @@ process.exit(1);
         }
     }
 
-    It 'PASS: one commit on the branch with a pathspec, the branch moved, one results line, other changes left alone and WARNed' -Skip:(-not $hasNode) {
+    It 'PASS: one commit on the branch with a pathspec, the branch moved, one results line' -Skip:(-not $hasNode) {
         $s = New-Scratch
-        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content stray.txt 'not mine'; Set-Content other.txt 'tracked but not the packet''s'"
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
         $r.Code | Should -Be 0 -Because $r.Out
         $r.Results.Count | Should -Be 1
         $r.Results[0].id | Should -Be '9b18718e5d4b'
@@ -115,16 +115,48 @@ process.exit(1);
         (Invoke-TestGit $s.Repo @('log', '-1', '--format=%s', 'feat/t1031')).Out | Should -Be 't/1032: big CC 20->7'
         (Invoke-TestGit $s.Repo @('show', '--name-only', '--format=', 'feat/t1031')).Out | Should -Be 'taxonomy-editor/src/a.ts'
         (Invoke-TestGit $s.Repo @('log', '-1', '--format=%B', 'feat/t1031')).Out | Should -Match 'Co-Authored-By: Claude'
-        # The stray file was neither committed nor deleted.
-        Test-Path (Join-Path $s.Wt 'stray.txt') | Should -BeTrue
-        # A TRACKED file outside the packet's paths, edited by the model, is not swept into the commit either (that is what `commit -a` would do).
-        (Get-Content (Join-Path $s.Wt 'other.txt')) | Should -Be 'tracked but not the packet''s'
-        (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -Match 'other.txt'
-        $r.Out | Should -Match 'changes outside the packet''s paths were left alone'
+        (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -BeNullOrEmpty -Because 'the worktree is clean after the commit'
         # Nothing was pushed, and the shared checkout (the scratch repo root) stayed on main with its file untouched.
         (Invoke-TestGit $s.Repo @('branch', '--show-current')).Out | Should -Be 'main'
         (Get-Content (Join-Path $s.Repo 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
         (Invoke-TestGit $s.Repo @('remote')).Out | Should -BeNullOrEmpty
+    }
+
+    It 'B2: ANY change outside the packet''s paths is a FAIL with no commit, even when verify passes; only the packet paths are discarded, the stray work is left and named' -Skip:(-not $hasNode) {
+        # An untracked stray file next to a GOOD packet file.
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content stray.txt 'not mine'"
+        $r.Code | Should -Be 1 -Because $r.Out
+        $r.Results[0].result | Should -Be 'FAIL'
+        $r.Results[0].verify | Should -Be 'stray changes outside the packet''s paths: stray.txt (verify said: PASS cc=7/10 tests=ok lint=ok)'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0' -Because 'verify PASS is not enough when the session touched other paths'
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL' -Because 'the packet path is discarded'
+        Test-Path (Join-Path $s.Wt 'stray.txt') | Should -BeTrue -Because 'what the model made elsewhere is never deleted'
+        $r.Out | Should -Match 'changed paths outside the packet''s \(left in the worktree, not committed, not discarded\): stray\.txt'
+        # A TRACKED file outside the packet's paths, edited by the model, is a FAIL too, and is not reverted.
+        $s2 = New-Scratch
+        $r2 = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content other.txt 'tracked but not the packet''s'"
+        $r2.Results[0].result | Should -Be 'FAIL'
+        $r2.Results[0].verify | Should -Match 'stray changes outside the packet''s paths: other.txt'
+        (Get-Content (Join-Path $s2.Wt 'other.txt')) | Should -Be 'tracked but not the packet''s'
+        (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        # A stray file in a NEW directory is found too (status lists files, not the folder), and a rename of a tracked file counts.
+        $s3 = New-Scratch
+        $r3 = Invoke-Drive $s3 "Set-Content taxonomy-editor/src/a.ts '// GOOD'; New-Item -ItemType Directory newdir | Out-Null; Set-Content newdir/x.txt 'x'; git mv other.txt renamed.txt"
+        $r3.Results[0].result | Should -Be 'FAIL'
+        $r3.Results[0].verify | Should -Match 'newdir/x.txt'
+        $r3.Results[0].verify | Should -Match 'other.txt'
+        $r3.Results[0].verify | Should -Match 'renamed.txt'
+        # A TIMEOUT stays a TIMEOUT even with a stray file; a packet path plus its characterization test is NOT stray.
+        $s4 = New-Scratch
+        $p4 = Get-Content $s4.Packet -Raw | ConvertFrom-Json
+        $p4.characterizationTest = [pscustomobject]@{ path = 'taxonomy-editor/src/a.characterization.test.ts'; note = 'write first' }
+        $p4 | ConvertTo-Json | Set-Content $s4.Packet
+        $ok = Invoke-Drive $s4 "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content taxonomy-editor/src/a.characterization.test.ts 'it()'"
+        $ok.Results[0].result | Should -Be 'PASS' -Because $ok.Out
+        $s5 = New-Scratch
+        $to = Invoke-Drive $s5 "Set-Content stray.txt 'x'; Start-Sleep -Seconds 60" @{ CapMinutes = 0.04 }
+        $to.Results[0].result | Should -Be 'TIMEOUT' -Because 'a killed session is a TIMEOUT, not a stray-file FAIL'
     }
 
     It 'B1: verify is handed a PRIVATE COPY of the packet, not the live file the model can edit' -Skip:(-not $hasNode) {
@@ -203,7 +235,7 @@ process.exit(1);
         $p = Get-Content $s.Packet -Raw | ConvertFrom-Json
         $p.characterizationTest = [pscustomobject]@{ path = 'taxonomy-editor/src/a.characterization.test.ts'; note = 'write first' }
         $p | ConvertTo-Json | Set-Content $s.Packet
-        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content taxonomy-editor/src/a.characterization.test.ts 'it()'; Set-Content stray.txt 'x'"
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'; Set-Content taxonomy-editor/src/a.characterization.test.ts 'it()'"
         $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
         ((Invoke-TestGit $s.Repo @('show', '--name-only', '--format=', 'feat/t1031')).Out -split "`n" | Sort-Object) -join ',' | Should -Be 'taxonomy-editor/src/a.characterization.test.ts,taxonomy-editor/src/a.ts'
     }
