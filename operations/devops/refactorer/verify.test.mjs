@@ -220,6 +220,59 @@ test('t/1078 item 6 (POSIX): a timed-out command takes its whole process group, 
   } finally { done(); }
 });
 
+/** Runs fn with PATH reduced to node's own folder (no sh, no Git usr/bin) and REFACTOR_SH unset, then restores both. */
+async function withoutShOnPath(fn) {
+  const saved = { PATH: process.env.PATH, Path: process.env.Path, SH: process.env.REFACTOR_SH };
+  const only = path.dirname(process.execPath);
+  process.env.PATH = only;
+  if (process.platform === 'win32') process.env.Path = only;
+  delete process.env.REFACTOR_SH;
+  try { return await fn(); } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.Path !== undefined) process.env.Path = saved.Path;
+    if (saved.SH !== undefined) process.env.REFACTOR_SH = saved.SH;
+  }
+}
+
+test('t/1081 change 5: verify does not need sh on PATH: the test command and the lint command still run and the verdict is PASS (the baseline uses the same runner)', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', 'export const x = 1;\n');
+    const res = await withoutShOnPath(() => verifyPacket(packet({ fileBaseline: undefined }), { repoRoot: r, lint: LINT_OK, baseline: true }));
+    assert.equal(res.line, 'PASS baseline tests=ok lint=ok', `spawn must not need sh: ${res.detail.join(' | ')}`);
+    // And a failing command is still a FAIL, not a spawn error.
+    const bad = await withoutShOnPath(() => verifyPacket(packet({ fileBaseline: undefined, testCommand: 'node stub.mjs fail' }), { repoRoot: r, lint: LINT_BAD, baseline: true }));
+    assert.match(bad.line, /^FAIL baseline tests=2 failed lint=failed$/);
+  } finally { done(); }
+});
+
+test('t/1081 change 5: a command with `&&`, a quoted path and an inner directory runs the same through the default shell', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('sub/in.mjs', 'console.log("ran in " + process.cwd().split(/[\\\\/]/).pop());\n');
+    const out = await withoutShOnPath(() => runShell('cd sub && node "in.mjs"', { cwd: r, timeoutMs: 20000 }));
+    assert.equal(out.status, 0, out.out);
+    assert.match(out.out, /ran in sub/);
+  } finally { done(); }
+});
+
+test('t/1081 change 5: a timeout still kills the command and its child (taskkill /T on Windows, the process group on POSIX)', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('pidhang.mjs', `import fs from 'node:fs'; fs.writeFileSync(process.argv[2], String(process.pid)); setTimeout(() => {}, 120000);\n`);
+    const pidFile = path.join(r, 'child.pid');
+    const t0 = Date.now();
+    const res = await withoutShOnPath(() => runShell(`node pidhang.mjs "${pidFile}"`, { cwd: r, timeoutMs: 2500 }));
+    assert.equal(res.timedOut, true);
+    assert.ok(Date.now() - t0 < 20000, 'returned promptly');
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    let alive = true;
+    try { process.kill(pid, 0); } catch { alive = false; }
+    assert.equal(alive, false, 'the command\'s node process was killed with its shell');
+  } finally { done(); }
+});
+
 test('every failure path is an actionable error: unreadable packet, missing field, missing file, unknown extension, bad arguments', async () => {
   const { r, put, done } = scratch();
   try {

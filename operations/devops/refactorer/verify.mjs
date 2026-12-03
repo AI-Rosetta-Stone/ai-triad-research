@@ -99,17 +99,23 @@ export function parseTestCounts(text) {
   return null;
 }
 
-/** Runs a shell command line with `sh -c`, bounded. Returns { status, out, timedOut }. */
-export function runShell(command, { cwd, timeoutMs, env = process.env, sh = process.env.REFACTOR_SH || 'sh' }) {
+/**
+ * Runs a command line, bounded. Returns { status, out, timedOut }. t/1081: it must NOT depend on `sh` being on PATH (the driver's pwsh child
+ * has none on Windows, so `spawn sh ENOENT` made every packet's final verify read tests=error lint=error). By default Node's own shell runs it:
+ * cmd.exe (COMSPEC) on Windows, /bin/sh on POSIX; `&&`, quoted paths and `-File x -PathsFile "y"` all work in both. REFACTOR_SH (or `sh`) names an
+ * explicit shell that is run as `<sh> -c <command>`.
+ */
+export function runShell(command, { cwd, timeoutMs, env = process.env, sh = process.env.REFACTOR_SH || '' }) {
   return new Promise((resolve) => {
     let out = '';
     let timedOut = false;
     let settled = false;
     // detached on POSIX so the whole process group can be killed; on Windows taskkill /T takes the tree.
-    const child = spawn(sh, ['-c', command], { cwd, env, detached: process.platform !== 'win32', windowsHide: true });
+    const opts = { cwd, env, detached: process.platform !== 'win32', windowsHide: true };
+    const child = sh ? spawn(sh, ['-c', command], opts) : spawn(command, { ...opts, shell: true });
     const done = (r) => { if (settled) return; settled = true; clearTimeout(timer); resolve({ out, timedOut, ...r }); };
     const killTree = () => {
-      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      if (process.platform === 'win32') spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
       else { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
     };
     const timer = setTimeout(() => { timedOut = true; killTree(); }, timeoutMs);
