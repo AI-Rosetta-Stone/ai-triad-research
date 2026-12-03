@@ -1,0 +1,211 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1068: packets.mjs and measure.mjs, over fixture repos built in a temp folder (never the real tree). The TS measure needs
+// taxonomy-editor's node_modules (ESLint + typescript-eslint) and the PS measure needs pwsh; each test that needs one skips
+// loudly without it. Run: node --test operations/devops/refactorer/packets.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { fileFromTitle, importsFile, main, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
+import { measureFile, measurePs, measureTs, parseComplexityMessage } from './measure.mjs';
+
+const REAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+let HAS_ESLINT = true;
+try { createRequire(path.join(REAL_ROOT, 'taxonomy-editor', 'package.json')).resolve('typescript-eslint'); } catch { HAS_ESLINT = false; }
+const HAS_PWSH = spawnSync(process.env.AITRIAD_PWSH || 'pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0;
+const needEslint = { skip: !HAS_ESLINT && 'taxonomy-editor/node_modules is not installed (pnpm install --filter taxonomy-editor)' };
+const needPwsh = { skip: !HAS_PWSH && 'pwsh is not on PATH' };
+const TOOLS = { toolsRoot: REAL_ROOT };
+
+/** A function with exactly `cc` cyclomatic complexity: 1 + (cc - 1) ifs. */
+const tsFn = (name, cc) => `export function ${name}(x: number): number {\n  let r = 0;\n${Array.from({ length: cc - 1 }, (_, i) => `  if (x === ${i}) { r += ${i}; }`).join('\n')}\n  return r;\n}\n`;
+const psFn = (name, cc) => `function ${name} {\n    param([int]$X)\n    $r = 0\n${Array.from({ length: cc - 1 }, (_, i) => `    if ($X -eq ${i}) { $r += ${i} }`).join('\n')}\n    return $r\n}\n`;
+
+function scratchRepo() {
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 't1068-'));
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(r, rel)), { recursive: true }); fs.writeFileSync(path.join(r, rel), text); };
+  execFileSync('git', ['-C', r, 'init', '-q'], { env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) });
+  return { r, put, done: () => fs.rmSync(r, { recursive: true, force: true }) };
+}
+
+const ISSUES = (map) => { const f = path.join(os.tmpdir(), `t1068-issues-${process.pid}-${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(map)); return f; };
+const MAP = (m) => { const f = path.join(os.tmpdir(), `t1068-map-${process.pid}-${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(m)); return f; };
+
+async function runMain(argv, env) {
+  const out = [], errs = [];
+  const code = await main(argv, { log: (m) => out.push(m), err: (m) => errs.push(m), env: { ...process.env, REFACTOR_TOOLS_ROOT: REAL_ROOT, ...env } });
+  return { code, out: out.join('\n'), err: errs.join('\n') };
+}
+
+test('pure helpers: the issue title names the file; the id is stable and per (file, function)', () => {
+  assert.equal(fileFromTitle('Complexity: refactor taxonomy-editor/src/a.ts'), 'taxonomy-editor/src/a.ts');
+  assert.equal(fileFromTitle('Complexity: refactor scripts/x/Release.Verdict.ps1'), 'scripts/x/Release.Verdict.ps1');
+  assert.equal(fileFromTitle('Something else'), null);
+  assert.equal(packetId('a.ts', 'f'), packetId('a.ts', 'f'));
+  assert.notEqual(packetId('a.ts', 'f'), packetId('a.ts', 'g'));
+  assert.notEqual(packetId('a.ts', 'f'), packetId('b.ts', 'f'));
+  assert.match(packetId('a.ts', 'f'), /^[0-9a-f]{12}$/);
+  assert.deepEqual(parseComplexityMessage("Function 'foo' has a complexity of 17. Maximum allowed is 0."), { name: 'foo', kind: 'Function', cc: 17 });
+  assert.equal(parseComplexityMessage("Arrow function has a complexity of 4. Maximum allowed is 0.").name, null);
+  assert.equal(parseComplexityMessage('something else'), null);
+  assert.throws(() => parseArgs(['--bogus']), /unknown argument/);
+  assert.throws(() => parseArgs(['--limit', '0']), /not a positive number/);
+});
+
+test('importsFile: only a relative import that RESOLVES to the file counts, not any import with the same base name', () => {
+  const target = path.resolve('/r/taxonomy-editor/src/server/routes/inquiry.ts');
+  const test1 = path.resolve('/r/taxonomy-editor/src/server/__tests__/x.test.ts');
+  assert.equal(importsFile(test1, "import { a } from '../routes/inquiry';", target), true);
+  assert.equal(importsFile(test1, "import { a } from '../routes/inquiry.js';", target), true);
+  assert.equal(importsFile(test1, "vi.mock('../routes/inquiry', () => ({}));", target), true);
+  assert.equal(importsFile(test1, "import { a } from '../../renderer/components/inquiry';", target), false, 'same base name, different folder');
+  assert.equal(importsFile(test1, "import { a } from 'inquiry';", target), false, 'a bare specifier is not this file');
+});
+
+test('measureTs: every function with its complexity and real end line', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/src/a.ts', `${tsFn('three', 3)}${tsFn('fifteen', 15)}${tsFn('sixteen', 16)}`);
+    const m = await measureTs(r, 'taxonomy-editor/src/a.ts', TOOLS);
+    const by = Object.fromEntries(m.map((f) => [f.function, f]));
+    assert.deepEqual([by.three.cc, by.fifteen.cc, by.sixteen.cc], [3, 15, 16]);
+    assert.equal(by.three.startLine, 1);
+    assert.equal(by.three.endLine, 1 + 1 + 2 + 1 + 1, 'the end line is the closing brace, not the head line');
+    assert.ok(by.sixteen.endLine > by.sixteen.startLine);
+  } finally { done(); }
+});
+
+test('measureFile: an unparsable file and a missing file each fail with an actionable message', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/src/bad.ts', 'export function ( {{{\n');
+    await assert.rejects(measureFile(r, 'taxonomy-editor/src/bad.ts', TOOLS), /Goal: Measure[\s\S]*Problem: the file does not parse[\s\S]*Next Steps/);
+    await assert.rejects(measureFile(r, 'taxonomy-editor/src/none.ts', TOOLS), /Problem: the file does not exist/);
+    await assert.rejects(measureFile(r, 'README.md', TOOLS), /not supported/);
+  } finally { done(); }
+});
+
+test('measurePs: the repo measure (Measure-CodeComplexity) gives the complexity and the end line', needPwsh, () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('scripts/x/Fixture.ps1', `${psFn('Get-Small', 3)}\n${psFn('Get-Big', 16)}`);
+    const m = measurePs(r, 'scripts/x/Fixture.ps1', TOOLS);
+    const by = Object.fromEntries(m.map((f) => [f.function, f]));
+    assert.equal(by['Get-Small'].cc, 3);
+    assert.equal(by['Get-Big'].cc, 16);
+    assert.ok(by['Get-Big'].endLine > by['Get-Big'].startLine + 16);
+  } finally { done(); }
+});
+
+test('a function exactly at the limit is NOT emitted; one over is; the packet has exactly the agreed fields', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/src/a.ts', `${tsFn('atLimit', 15)}${tsFn('overLimit', 16)}`);
+    const measured = await measureFile(r, 'taxonomy-editor/src/a.ts', TOOLS);
+    const packets = packetsFor({ repoRoot: r, file: 'taxonomy-editor/src/a.ts', measured, ticket: 't/1032', issue: 5065 });
+    assert.deepEqual(packets.map((p) => p.function), ['overLimit']);
+    assert.deepEqual(Object.keys(packets[0]), ['id', 'file', 'function', 'startLine', 'endLine', 'cc', 'targetCc', 'testCommand', 'characterizationTest', 'ticket', 'issue']);
+    assert.equal(packets[0].cc, 16);
+    assert.equal(packets[0].targetCc, 10);
+    assert.equal(packetsFor({ repoRoot: r, file: 'taxonomy-editor/src/a.ts', measured, ticket: 't/1', issue: 1, limit: 14 }).length, 2, '--limit 14 emits the one at 15 too');
+  } finally { done(); }
+});
+
+test('testPlan: a test beside the file or importing it covers it; with none, characterizationTest is set; a same-name import elsewhere does not count', () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/src/server/routes/inquiry.ts', 'export const a = 1;\n');
+    put('taxonomy-editor/src/renderer/components/inquiry/index.ts', 'export const b = 1;\n');
+    put('taxonomy-editor/src/renderer/components/inquiry/Widget.test.ts', "import { b } from './index';\nimport { c } from '../inquiry';\n");
+    const none = testPlan(r, 'taxonomy-editor/src/server/routes/inquiry.ts', 'handler');
+    assert.ok(none.characterizationTest, 'no covering test -> characterizationTest');
+    assert.equal(none.characterizationTest.path, 'taxonomy-editor/src/server/routes/inquiry.characterization.test.ts');
+    assert.match(none.characterizationTest.note, /Write this test FIRST/);
+    put('taxonomy-editor/src/server/__tests__/inquiryRoutes.test.ts', "import { a } from '../routes/inquiry';\n");
+    const imports = testPlan(r, 'taxonomy-editor/src/server/routes/inquiry.ts', 'handler');
+    assert.equal(imports.characterizationTest, null);
+    assert.equal(imports.testCommand, 'cd taxonomy-editor && pnpm exec vitest run src/server/__tests__/inquiryRoutes.test.ts');
+    put('taxonomy-editor/src/server/routes/inquiry.test.ts', 'it("x", () => {});\n');
+    assert.match(testPlan(r, 'taxonomy-editor/src/server/routes/inquiry.ts', 'handler').testCommand, /vitest run src\/server\/__tests__\/inquiryRoutes\.test\.ts src\/server\/routes\/inquiry\.test\.ts$/);
+  } finally { done(); }
+});
+
+test('testPlan (PowerShell): Pester files that name the function cover it; with none, a characterization test is set', () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('scripts/x/Get-Big.ps1', 'function Get-Big { }\n');
+    const none = testPlan(r, 'scripts/x/Get-Big.ps1', 'Get-Big');
+    assert.equal(none.characterizationTest.path, 'tests/Get-Big.Characterization.Tests.ps1');
+    put('tests/Get-Big.Tests.ps1', "Describe 'Get-Big' { }\n");
+    const has = testPlan(r, 'scripts/x/Get-Big.ps1', 'Get-Big');
+    assert.equal(has.characterizationTest, null);
+    assert.match(has.testCommand, /Invoke-Pester -Path tests\/Get-Big\.Tests\.ps1/);
+  } finally { done(); }
+});
+
+test('main: reads the map, writes one packet per over-limit function, --ticket overrides, rerun is idempotent, queue dir is git-ignored', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/src/a.ts', `${tsFn('atLimit', 15)}${tsFn('overLimit', 18)}`);
+    const issues = ISSUES({ 100: { title: 'Complexity: refactor taxonomy-editor/src/a.ts', state: 'OPEN' } });
+    const map = MAP({ 100: 't/1032' });
+    const argv = ['--repo', r, '--map', map];
+    const first = await runMain(argv, { REFACTOR_ISSUES_JSON: issues });
+    assert.equal(first.code, 0, first.err);
+    const dir = path.join(r, '.refactor-queue');
+    const files = fs.readdirSync(dir);
+    assert.equal(files.length, 1);
+    const p = JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8'));
+    assert.equal(p.ticket, 't/1032');
+    assert.equal(p.issue, 100);
+    assert.equal(p.function, 'overLimit');
+    assert.match(fs.readFileSync(path.join(r, '.gitignore'), 'utf8'), /^\.refactor-queue\/$/m, 'the queue dir was added to .gitignore');
+    const before = fs.readFileSync(path.join(dir, files[0]), 'utf8');
+    const second = await runMain(argv, { REFACTOR_ISSUES_JSON: issues });
+    assert.equal(second.code, 0);
+    assert.deepEqual(fs.readdirSync(dir), files, 'a rerun overwrites, never duplicates');
+    assert.equal(fs.readFileSync(path.join(dir, files[0]), 'utf8'), before);
+    assert.equal(fs.readFileSync(path.join(r, '.gitignore'), 'utf8').match(/\.refactor-queue/g).length, 1, '.gitignore is not appended twice');
+    const over = await runMain([...argv, '--ticket', 't/9999'], { REFACTOR_ISSUES_JSON: issues });
+    assert.equal(over.code, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8')).ticket, 't/9999', '--ticket overrides the map');
+  } finally { done(); }
+});
+
+test('main: a missing file is an actionable error and exit 1, and the other issues are still done; an unmapped issue is refused', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    put('taxonomy-editor/src/good.ts', tsFn('big', 20));
+    const issues = ISSUES({
+      1: { title: 'Complexity: refactor taxonomy-editor/src/missing.ts', state: 'OPEN' },
+      2: { title: 'Complexity: refactor taxonomy-editor/src/good.ts', state: 'OPEN' },
+      3: { title: 'Not a complexity issue', state: 'OPEN' },
+    });
+    const map = MAP({ 1: 't/1032', 2: 't/1032', 3: 't/1032' });
+    const res = await runMain(['--repo', r, '--map', map], { REFACTOR_ISSUES_JSON: issues });
+    assert.equal(res.code, 1);
+    assert.match(res.err, /ERROR issue #1: Goal: Measure[\s\S]*Problem: the file does not exist[\s\S]*Next Steps/);
+    assert.match(res.err, /ERROR issue #3: Goal: Emit packets for issue #3[\s\S]*does not name a file/);
+    assert.equal(fs.readdirSync(path.join(r, '.refactor-queue')).length, 1, 'issue 2 was still processed');
+    const unmapped = await runMain(['--repo', r, '--map', MAP({}), '--issue', '2'], { REFACTOR_ISSUES_JSON: issues });
+    assert.equal(unmapped.code, 1);
+    assert.match(unmapped.err, /not in the issue-ticket map and no --ticket/);
+    const ok = await runMain(['--repo', r, '--map', MAP({}), '--issue', '2', '--ticket', 't/1'], { REFACTOR_ISSUES_JSON: issues });
+    assert.equal(ok.code, 0, ok.err);
+  } finally { done(); }
+});
+
+test('the checked-in map holds exactly the TL\'s 11 issues (p/9#1140)', () => {
+  const map = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'issue-ticket-map.json'), 'utf8'));
+  assert.deepEqual(Object.entries(map).sort(), Object.entries({
+    5065: 't/1032', 4949: 't/1032', 4908: 't/1032', 4907: 't/1032', 3130: 't/1032', 3267: 't/1033', 4964: 't/1034',
+    4275: 't/1035', 4088: 't/1035', 3254: 't/1035', 3255: 't/1035',
+  }).sort());
+});
