@@ -159,6 +159,14 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             { Invoke-Batch @{ DocId = 'nope', 'nada' } } | Should -Throw 'No matching documents found: nope, nada'
         }
 
+        It 't/974: the cmdlet passes the de-duplicated -DocId list to Get-BatchSourceMetaFile as -DocIdFilter (so the named-copy warning reaches users); with no -DocId the filter is empty' {
+            New-Doc -Id 'd1' -PovTags 'safetyist'
+            Mock Get-BatchSourceMetaFile -ModuleName AITriad { @(Get-ChildItem -Path $SourcesDir -Filter 'metadata.json' -Recurse) }
+            $null = Invoke-Batch @{ DocId = 'd1', 'd1' }
+            Should -Invoke Get-BatchSourceMetaFile -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { @($DocIdFilter).Count -eq 1 -and $DocIdFilter[0] -eq 'd1' }
+            $null = Invoke-Batch
+            Should -Invoke Get-BatchSourceMetaFile -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { @($DocIdFilter).Count -eq 0 }
+        }
         It '-DocId processes only the named docs (pipeline input, de-duplicated), regardless of POV' {
             New-Doc -Id 'd1' -PovTags 'nobody'
             New-Doc -Id 'd2' -PovTags 'safetyist'
