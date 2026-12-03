@@ -312,6 +312,35 @@ Describe 'Selection sites skip a marked copy (C1)' -Tag 'source-identity' {
         }
     }
 
+    It 'the batch skip names each marked copy with its canonical, and warns when a copy was named in -DocId (t/1059)' {
+        InModuleScope AITriad -Parameters @{ F = $script:F } {
+            $script:InfoLines = [System.Collections.Generic.List[string]]::new(); $script:WarnLines = [System.Collections.Generic.List[string]]::new()
+            Mock Write-Info { $script:InfoLines.Add($M) }
+            Mock Write-Warn { $script:WarnLines.Add($M) }
+            $null = Get-BatchSourceMetaFile -SourcesDir $F.Src 3>$null
+            ($script:InfoLines -join "`n") | Should -Match 'skipped report-2026-1 \(copy of report-2026\)'
+            $script:WarnLines.Count | Should -Be 0
+            $script:InfoLines.Clear()
+            $null = Get-BatchSourceMetaFile -SourcesDir $F.Src -DocIdFilter @('report-2026-1') 3>$null
+            ($script:WarnLines -join "`n") | Should -Match 'report-2026-1 was named but is a marked copy of report-2026'
+            ($script:InfoLines -join "`n") | Should -Not -Match 'skipped report-2026-1 \(copy of'
+        }
+    }
+
+    It 'the re-extract scan names a skipped copy with its canonical (t/1059)' {
+        $old = $env:AI_TRIAD_SOURCES_ROOT
+        try {
+            $env:AI_TRIAD_SOURCES_ROOT = $script:F.Src
+            InModuleScope AITriad {
+                $script:InfoLines = [System.Collections.Generic.List[string]]::new()
+                Mock Write-Info { $script:InfoLines.Add($M) }
+                Mock Write-OK {}
+                Invoke-POVSummaryReExtract -ModelEscalation 'x' -ApiKey 'x' -RepoRoot $TestDrive 3>$null
+                ($script:InfoLines -join "`n") | Should -Match 'skipped report-2026-1 \(copy of report-2026\)'
+            }
+        } finally { $env:AI_TRIAD_SOURCES_ROOT = $old }
+    }
+
     It 'Select-SelectableSummaryFile drops only the marked copy''s summary' {
         InModuleScope AITriad -Parameters @{ F = $script:F } {
             $r = Get-SourceResolution -SourcesDir $F.Src -IndexPath $F.NoIndex 3>$null
