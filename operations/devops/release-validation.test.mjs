@@ -180,3 +180,68 @@ test('t/870 commit 3: each node-setup rule fails on a mutated copy', () => {
   assert.notEqual(early, RV);
   assert.ok(nodeSetupViolations(early, ci).some((v) => v.includes('must come before')), 'a Pester step before the node setup was not caught');
 });
+
+// t/1048: `pnpm run --if-present test:slow` passed silently when taxonomy-editor has no test:slow script. The step now says so
+// (::notice::) when the script is absent, and runs it (failing on its failure) when present. These tests run the step's real
+// script in a scratch folder with a stub pnpm.
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+
+/** The run: script of the 'Run @slow tests' step, or null. */
+export function slowStepScript(text) {
+  const m = text.match(/- name: Run @slow tests\n(?: {8}[^\n]*\n)*? {8}run: \|\n((?: {10}[^\n]*\n)+)/);
+  return m ? m[1].replace(/^ {10}/gm, '') : null;
+}
+
+function runSlowStep(script, { slowScript, pnpmRc = 0 }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1048-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: slowScript ? { 'test:slow': slowScript } : { test: 'x' } }));
+    const bin = path.join(dir, 'bin'); fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "pnpm $*" >> "${dir.replace(/\\/g, '/')}/calls.txt"\nexit ${pnpmRc}\n`, { mode: 0o755 });
+    const sh = ['sh', 'C:\\Program Files\\Git\\bin\\sh.exe'].find((c) => spawnSync(c, ['-c', 'exit 0']).status === 0);
+    if (!sh) return null;
+    const r = spawnSync(sh, ['-e', '-c', script], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+    const calls = fs.existsSync(path.join(dir, 'calls.txt')) ? fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').trim() : '';
+    return { status: r.status, out: r.stdout + r.stderr, calls };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+const NOTICE = '::notice::@slow tests: taxonomy-editor has no test:slow script, nothing run';
+
+/** Failures of the t/1048 contract for a given workflow text. Empty = fine. */
+export function slowStepProblems(text) {
+  const script = slowStepScript(text);
+  if (!script) return ['no multi-line run: in the Run @slow tests step'];
+  const out = [];
+  const absent = runSlowStep(script, {});
+  if (!absent) return ['no POSIX sh to run the step'];
+  if (absent.status !== 0) out.push(`absent script: exit ${absent.status}, want 0`);
+  if (!absent.out.includes(NOTICE)) out.push('absent script: the notice is missing');
+  if (absent.calls) out.push('absent script: pnpm was called');
+  const present = runSlowStep(script, { slowScript: 'echo slow' });
+  if (present.status !== 0 || present.calls !== 'pnpm run test:slow') out.push(`present script: want exit 0 and 'pnpm run test:slow', got ${present.status} / '${present.calls}'`);
+  if (present.out.includes('::notice::')) out.push('present script: a notice was printed');
+  const failing = runSlowStep(script, { slowScript: 'exit 1', pnpmRc: 1 });
+  if (failing.status === 0) out.push('present script that fails: the step passed');
+  return out;
+}
+
+test('t/1048: the real @slow step notices an absent script, and runs a present one (failing on its failure)', () => {
+  assert.deepEqual(slowStepProblems(RV), []);
+});
+
+test('t/1048: each arm fails on a mutated copy of the step', () => {
+  const cases = [
+    ['no notice', (t) => t.replace('echo "::notice::@slow tests: taxonomy-editor has no test:slow script, nothing run"', 'true')],
+    ['back to --if-present', (t) => t.replace(/ {8}run: \|\n {10}if node[\s\S]*?\n {10}fi\n/, '        run: pnpm run --if-present test:slow\n')],
+    ['failure swallowed', (t) => t.replace('            pnpm run test:slow', '            pnpm run test:slow || true')],
+    ['always notices', (t) => t.replace("then\n            pnpm run test:slow", "then\n            echo \"::notice::@slow tests: taxonomy-editor has no test:slow script, nothing run\"\n            pnpm run test:slow")],
+    ['runs pnpm when absent', (t) => t.replace('process.exit(require(\'./package.json\').scripts?.[\'test:slow\'] ? 0 : 1)', 'process.exit(0)')],
+  ];
+  for (const [name, mutate] of cases) {
+    const mutated = mutate(RV);
+    assert.notEqual(mutated, RV, `mutation '${name}' did not change the file`);
+    assert.ok(slowStepProblems(mutated).length > 0, `mutation '${name}' was not caught`);
+  }
+});

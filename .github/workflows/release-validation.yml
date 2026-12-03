@@ -225,4 +225,10 @@ jobs:
 
       - name: Run @slow tests
         working-directory: taxonomy-editor
-        run: pnpm run --if-present test:slow
+        # t/1048: --if-present passed silently with no test:slow script (it ran nothing). Say so; run it and fail on its failure when present.
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.['test:slow'] ? 0 : 1)"; then
+            pnpm run test:slow
+          else
+            echo "::notice::@slow tests: taxonomy-editor has no test:slow script, nothing run"
+          fi
