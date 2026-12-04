@@ -6,6 +6,10 @@ import { ActionableError } from '../../debate/errors.js';
 import type { FetchFn } from '../types.js';
 import { GEMINI_BASE, GEMINI_SAFETY_SETTINGS } from './gemini.js';
 
+/** Bound on the provider error body kept in the error text (t/1169). 800 keeps the quota metric name and limit of a
+ *  grounded-search 429, which tell per-minute from per-day; the server masks key echoes before logging. */
+export const GROUNDED_SEARCH_ERROR_BODY_MAX = 800;
+
 export interface GroundingSegment {
   startIndex: number;
   endIndex: number;
@@ -49,7 +53,7 @@ export async function geminiGroundedSearch(
     const body = await response.text();
     throw new ActionableError({
       goal: 'Perform grounded search via Gemini',
-      problem: `API error ${response.status}: ${body.slice(0, 300)}`,
+      problem: `API error ${response.status}: ${body.slice(0, GROUNDED_SEARCH_ERROR_BODY_MAX)}`,
       location: 'ai-client.geminiGroundedSearch',
       nextSteps: ['Check your Gemini API key', 'Verify the model supports grounded search', 'Try again'],
     });

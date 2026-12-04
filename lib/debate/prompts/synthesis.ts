@@ -66,14 +66,16 @@ After completing your analysis, review every free-text field before writing the 
 
 ${statementBlock}ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
 
+LINKS: for each crux and each unresolved question, set "disagreement_ref" to the number of the disagreement it belongs to, counting the items of your areas_of_disagreement list from 1 in the order you write them (the first one you list is 1), or null when it belongs to none of them. A crux or question belongs to a disagreement only when settling it would move the positions in that disagreement; do not link by similar topic alone.
+
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
   "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": ${positionsSchema}}],
   "cruxes": [
-    {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form", "resolution_status": "resolved or irreducible or active or undecided", "resolution_evidence": "what resolved it, if applicable"}
+    {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form", "resolution_status": "resolved or irreducible or active or undecided", "resolution_evidence": "what resolved it, if applicable", "disagreement_ref": null}
   ],
-  "unresolved_questions": [{"question": "...", "theme": "2-5 words in plain language naming the topic; not a camp name; related questions reuse the exact same label; at most 5 distinct themes across the list; empty string when the question fits none"}]
+  "unresolved_questions": [{"question": "...", "disagreement_ref": null, "theme": "2-5 words in plain language naming the topic; not a camp name; related questions reuse the exact same label; at most 5 distinct themes across the list; empty string when the question fits none"}]
 }`;
 }
 

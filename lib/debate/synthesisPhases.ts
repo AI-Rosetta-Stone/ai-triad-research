@@ -17,7 +17,7 @@ import { formatRecentTranscript, parseJsonRobust, stripCodeFences } from './help
 import { salvageJsonArray } from './partialJsonSalvage.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { prepareSynthesisLists } from './synthesisOrder.js';
-import { assignDisagreementIds, linkPositionsToStatements, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
+import { assignDisagreementIds, linkDisagreementRefs, linkPositionsToStatements, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
 import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
 import { callByUsage } from '../ai-client/usageRegistry.js';
 
@@ -243,6 +243,7 @@ export async function runSynthesisPhases(
   mergePhaseData(data, extractData, PHASE_KEYS.extract);
   // t/808: ids on the disagreements (so Phase 3 can name them) and themes split off the questions.
   assignDisagreementIds(data.areas_of_disagreement);
+  linkDisagreementRefs(data, warn); // t/1155: before the split, which needs the question objects
   splitUnresolvedQuestions(data);
   linkStatementsWhenLabelled(data, input, warn);
   noteRecoveredPhase(degradedPhases, extractData, 'extract');

@@ -14,6 +14,11 @@
  *   (same length, '' for no theme), so every existing reader of the questions keeps working. The model
  *   returns `{question, theme}` objects; this module splits them. Absent when no question has a theme.
  *
+ * - `cruxes[].disagreement_id` and `unresolved_question_disagreement_ids` (t/1155): the model names the dispute a
+ *   crux or an open question belongs to by `disagreement_ref`, the 1-based position of that dispute in the
+ *   `areas_of_disagreement` list it wrote in the same call. `linkDisagreementRefs` maps it to the dispute's id and
+ *   drops (with a WARN) anything that is not an integer inside the list. Agreements get no link.
+ *
  * Everything is optional: debates saved before t/808 have none of it and stay readable.
  */
 
@@ -96,16 +101,22 @@ export function splitUnresolvedQuestions(data: Item): number {
   if (!Array.isArray(raw)) return 0;
   const questions: unknown[] = [];
   const themes: string[] = [];
+  const disputeIds: string[] = [];
   for (const q of raw) {
     if (isItem(q) && typeof q.question === 'string') {
       questions.push(q.question);
       themes.push(typeof q.theme === 'string' ? q.theme.trim() : '');
+      disputeIds.push(typeof q.disagreement_id === 'string' ? q.disagreement_id : '');
     } else {
       questions.push(q);
       themes.push('');
+      disputeIds.push('');
     }
   }
   data.unresolved_questions = questions;
+  // t/1155: parallel to the questions like the themes; absent when no question links to a dispute.
+  if (disputeIds.some(id => id !== '')) data.unresolved_question_disagreement_ids = disputeIds;
+  else delete data.unresolved_question_disagreement_ids;
   const themed = themes.filter(t => t !== '').length;
   if (themed > 0) data.unresolved_question_themes = themes;
   else delete data.unresolved_question_themes;
@@ -166,5 +177,40 @@ export function linkPositionsToStatements(
       );
     }
   });
+  return counts;
+}
+
+export interface DisagreementRefCounts { total: number; linked: number; dropped: number }
+
+/**
+ * t/1155: turn each crux's and each open question's model-given `disagreement_ref` (the 1-based position of its
+ * dispute in this call's `areas_of_disagreement`) into `disagreement_id` on the item. Run after
+ * `assignDisagreementIds` and BEFORE `splitUnresolvedQuestions` (which turns the question objects into strings and
+ * carries the id into `unresolved_question_disagreement_ids`). A ref that is not an integer, or is outside the list,
+ * is dropped and counted: a missing link is better than a wrong one. The raw `disagreement_ref` is always removed.
+ * One WARN says how many were dropped. Mutates `data`.
+ */
+export function linkDisagreementRefs(data: Item, warn?: Warn): DisagreementRefCounts {
+  const disputes = Array.isArray(data.areas_of_disagreement) ? data.areas_of_disagreement.filter(isItem) : [];
+  const counts: DisagreementRefCounts = { total: 0, linked: 0, dropped: 0 };
+  const link = (item: Item): void => {
+    if (!('disagreement_ref' in item)) return;
+    const ref = item.disagreement_ref;
+    delete item.disagreement_ref;
+    if (ref === null || ref === undefined || ref === '') return; // the model said "none"
+    counts.total++;
+    const n = typeof ref === 'number' ? ref : typeof ref === 'string' && /^\d+$/.test(ref.trim()) ? Number(ref.trim()) : NaN;
+    const target = Number.isInteger(n) && n >= 1 ? disputes[n - 1] : undefined;
+    if (target && typeof target.id === 'string') { item.disagreement_id = target.id; counts.linked++; } else counts.dropped++;
+  };
+  if (Array.isArray(data.cruxes)) for (const c of data.cruxes) if (isItem(c)) link(c);
+  if (Array.isArray(data.unresolved_questions)) for (const q of data.unresolved_questions) if (isItem(q)) link(q);
+  if (counts.dropped > 0) {
+    warn?.(
+      'Synthesis disagreement links',
+      `${counts.dropped} of ${counts.total} crux/question disagreement_ref values were not a position in the ${disputes.length}-item disagreement list`,
+      'Those items keep no dispute link; the rest are linked',
+    );
+  }
   return counts;
 }

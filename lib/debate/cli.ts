@@ -28,6 +28,7 @@ import { validateSeatTagsConfig, loadSoulOverrides, buildSoulOverrideResolver, v
 import { safeSerialize, atomicWriteSync, sweepOrphanedTempFiles } from './persistence.js';
 import { recordLockHolder } from './lockHolder.js';
 import { tryWarmup as onnxTryWarmup } from '../embeddings/onnxEmbedding.js';
+import { preflightProvider } from './goldenPreflight.js';
 import { computeQualityScore } from './qualityScore.js';
 
 // ── CLI Config schema ────────────────────────────────────
@@ -757,6 +758,21 @@ async function runCiGolden(): Promise<void> {
   // finished, fell to the python fallback (no numpy on the runner), then to a Gemini embedding of the wrong
   // dimension. Await the shared warm-up so every golden embedding is the taxonomy's all-MiniLM-L6-v2.
   if (!(await onnxTryWarmup())) log('WARN: ONNX embedding unavailable; golden embeddings use the fallback path');
+  // t/1104: one tiny call first, so a provider quota error is its own outcome ('quota (429)') and not a
+  // regression, and the step does not sit in 2-minute retry waits until the job timeout cancels it.
+  {
+    const first = files.map(f => { try { return JSON.parse(fs.readFileSync(path.join(goldenDir, f), 'utf-8')) as GoldenFixtureConfig; } catch { return undefined; } }).find(Boolean);
+    const probe = createCLIAdapter(repoRoot, first?.apiKey);
+    const pre = await preflightProvider(() => probe.generateText('Reply with the single word: ok', first?.model ?? 'gemini-3.5-flash-lite', { temperature: 0, maxTokens: 8 }), 25_000);
+    if (pre.kind !== 'ok') {
+      const outcome = pre.kind === 'quota_429' ? 'quota (429)' : pre.kind === 'no_answer' ? 'provider unavailable' : 'preflight error';
+      const msg = `golden evals not run, outcome: ${outcome}: ${pre.detail}`;
+      log(`FATAL: ${msg}`);
+      console.log(JSON.stringify({ results: [], overall: false, outcome, error: msg }, null, 2));
+      process.exit(3);
+    }
+  }
+
   log('Loading taxonomy...');
   const taxonomy = loadTaxonomy(repoRoot);
   const vocab = loadVocabulary(repoRoot);
