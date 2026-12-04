@@ -58,6 +58,9 @@ const localPlugin = {
 // ADR-007 max-lines thresholds — count every physical line (no skip) for one stable number.
 const MAX_LINES_SRC = ['error', { max: 1500, skipBlankLines: false, skipComments: false }];
 const MAX_LINES_TEST = ['error', { max: 2000, skipBlankLines: false, skipComments: false }];
+// t/1137 (Cohesion P0-9, 2026-12-04): githubAPIBackend.ts keeps its standing exception, but with a ceiling at its
+// measured size instead of 'off', so it can no longer grow unnoticed. Lower this as the file shrinks; never raise it.
+const MAX_LINES_GITHUB_API_BACKEND = ['error', { max: 5534, skipBlankLines: false, skipComments: false }];
 
 // Test-file globs — excluded from the type-aware async/FR blocks (they are un-ignored
 // globally only to enforce the LOC ceiling in Block B, not to surface pre-existing
@@ -250,10 +253,11 @@ export default tseslint.config(
       // lands ~1736 (still >1500), and clearing the ceiling forces a high-risk rewire of
       // the prod disk-cache/manifest layer (58 `this.manifest` sites). Deferred as
       // asymmetric risk. Revisit only if the optional GitHubRestClient follow-up lands.
-      'src/server/storage/githubAPIBackend.ts',  // 2169 — justified exception (t/1688)
+      // Capped at its measured 5,534 lines on 2026-12-04 (t/1137); it was annotated 2169 when exempted (t/1688).
+      'src/server/storage/githubAPIBackend.ts',
     ],
     rules: {
-      'max-lines': 'off',
+      'max-lines': MAX_LINES_GITHUB_API_BACKEND,
     },
   },
 
