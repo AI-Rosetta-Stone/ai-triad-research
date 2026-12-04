@@ -78,8 +78,16 @@ test('t/1153: a packet test command that fails once and passes on the single ret
     const failOut = { status: 1, out: '      Tests  1 failed | 6 passed (7)', timedOut: false, spawnError: null };
     const passOut = { status: 0, out: '      Tests  7 passed (7)', timedOut: false, spawnError: null };
     let testRuns = 0;
-    const flaky = await V(r, packet(), { run: (cmd) => (cmd === LINT_OK ? passOut : (++testRuns === 1 ? failOut : passOut)) });
-    assert.equal(flaky.line, 'PASS cc=7/10 tests=ok lint=ok');
+    const clean = await V(r, packet(), { run: () => passOut });
+    assert.equal(clean.line, 'PASS cc=7/10 tests=ok lint=ok', 'pass first time: plain ok');
+    assert.deepEqual(clean.detail, []);
+    assert.equal(warns.length, 0);
+    const flaky = await V(r, packet(), { run: (cmd) => (cmd === LINT_OK ? passOut : (++testRuns === 1 ? { ...failOut, out: ['noise 1', 'noise 2', 'noise 3', 'FAIL x.test.ts > a', 'AssertionError: expected 1 to be 2', '      Tests  1 failed | 6 passed (7)'].join(String.fromCharCode(10)) } : passOut)) });
+    assert.equal(flaky.line, 'PASS cc=7/10 tests=ok-after-retry lint=ok', 'the marker is in the first line');
+    assert.equal(flaky.pass, true);
+    assert.ok(flaky.detail.some((l) => /failed \(exit 1\) on the first run and passed on the single retry/.test(l)), flaky.detail.join('|'));
+    assert.ok(flaky.detail.some((l) => /AssertionError: expected 1 to be 2/.test(l)), 'the first failures last lines are kept');
+    assert.ok(flaky.detail.length <= 6, 'at most 5 lines of the first failure');
     assert.equal(testRuns, 2, 'one retry');
     assert.ok(warns.some((w) => /failed \(exit 1\) once and passed on the single retry/.test(w)), warns.join('|'));
     warns.length = 0; testRuns = 0;
@@ -102,6 +110,12 @@ test('t/1153 findFunction: qname picks the target among same-named functions; le
   assert.equal(findFunction(m, { function: 'get', qname: 'Tiny.get', startLine: 2 }).cc, 1);
   assert.equal(findFunction(m, { function: 'get', startLine: 16 }).cc, 1, 'no qname: an exact start-line match still identifies it');
   assert.throws(() => findFunction(m, { function: 'get', startLine: 40 }), /Goal: Find get[\s\S]*2 functions fit the name 'get'[\s\S]*does not pick one[\s\S]*Next Steps/);
+  // Two anonymous functions starting on the SAME line (a callback and the one it wraps): the packet's end line picks the target; without one it is ambiguous.
+  const same = [{ function: '<anonymous@7>', startLine: 7, endLine: 9, cc: 1 }, { function: '<anonymous@7>', startLine: 7, endLine: 40, cc: 8 }];
+  assert.equal(findFunction(same, { function: '<anonymous@7>', startLine: 7, endLine: 40 }).cc, 8);
+  assert.equal(findFunction(same, { function: '<anonymous@7>', startLine: 7, endLine: 9 }).cc, 1);
+  assert.throws(() => findFunction(same, { function: '<anonymous@7>', startLine: 7 }), /2 functions fit/);
+  assert.throws(() => findFunction(same, { function: '<anonymous@7>', startLine: 7, endLine: 20 }), /2 functions fit/);
   const dup = [{ function: 'h', qname: 'h', startLine: 1, cc: 5 }, { function: 'h', qname: 'h', startLine: 9, cc: 1 }];
   assert.throws(() => findFunction(dup, { function: 'h', qname: 'h', startLine: 50 }), /2 functions fit/, 'identical qnames are ambiguous too');
   assert.equal(findFunction(m, { function: 'gone', startLine: 1 }), null);
