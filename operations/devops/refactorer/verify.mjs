@@ -22,9 +22,10 @@
 // String literals (t/1081): for TS/JS packets the MULTISET of string and template-literal text in the packet file must equal the one at
 // HEAD of the worktree (`git show HEAD:<file>`), reported as `strings=ok|changed`; a refactor does not edit, add or drop a message. Known cost:
 // moving a literal into a constant keeps the text and passes, but splitting or joining a literal fails (a false FAIL; the Refactorer reruns).
-// Comments (t/1111): every comment line inside the original function must still appear in the refactored file (moved is fine, dropped or
-// reworded is `comments=missing`: FAIL, naming it). TS/JS only; --baseline does not check it.
-// PowerShell packets are not checked (no field) until a PS version exists; --baseline does not check it.
+// Comments (t/1111): every comment line inside the original function must still appear in the refactored file (moved is fine, dropped,
+// reworded or re-wrapped is `comments=missing`: FAIL, naming it). The doc comment directly above the function counts too. TS/JS and
+// PowerShell (`#` and `<# #>`, read with the PowerShell parser); --baseline does not check it.
+// PowerShell packets get no strings check (no field) until a PS version exists; --baseline does not check it.
 //
 // Scope (t/1095): for TS/JS packets the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine)
 // plus pure insertions at TOP LEVEL (a new helper; an ADDED import a helper needs is a pure insertion and passes). Editing or removing any other
@@ -305,10 +306,10 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     for (const c of changed.slice(0, 5)) detail.push(`String literal ${show(c.text)}: ${c.before} at HEAD, ${c.after} now.`);
     if (changed.length > 5) detail.push(`... ${changed.length - 5} more changed literal(s) not shown`);
   }
-  // t/1111: every comment LINE inside the original function (HEAD's startLine..endLine) must still be somewhere in the refactored file (a
-  // refactor may move a comment, not drop or reword it). A set, not a count: a comment line that appeared twice needs to survive once.
+  // t/1111: every comment LINE inside the original function (HEAD's startLine..endLine, plus the doc comment block directly above it) must still be somewhere in the refactored file (a
+  // refactor may move a comment, not drop, reword or re-wrap it; t/1113: TS/JS and PowerShell). A set, not a count: a comment line that appeared twice needs to survive once.
   let comments = null;
-  if (!baseline && checkComments && isTsFile(packet.file)) {
+  if (!baseline && checkComments) {
     if (!Number.isInteger(packet.startLine) || !Number.isInteger(packet.endLine)) {
       throw actionableError({ goal: `Compare the comments of ${packet.file}`, problem: 'the packet has no integer startLine and endLine', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs'] });
     }
@@ -320,8 +321,8 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     const nowSet = new Set((await commentLines(repoRoot, packet.file, fs.readFileSync(abs, 'utf8'), measureOpts)).map((c) => c.text));
     const lost = was.filter((c) => !nowSet.has(c.text));
     comments = lost.length ? 'missing' : 'ok';
-    for (const c of lost.slice(0, 5)) detail.push(`Comment dropped or reworded (HEAD line ${c.line}): ${JSON.stringify(c.text.length > 80 ? `${c.text.slice(0, 77)}...` : c.text)}`);
-    if (lost.length > 5) detail.push(`... ${lost.length - 5} more comment line(s) missing, not shown`);
+    for (const c of lost.slice(0, 5)) detail.push(`Comment dropped, reworded or re-wrapped (HEAD line ${c.line}): ${JSON.stringify(c.text.length > 80 ? `${c.text.slice(0, 77)}...` : c.text)}`);
+    if (lost.length > 5) detail.push(`... ${lost.length - 5} more comment line(s) dropped, reworded or re-wrapped, not shown`);
   }
   // t/1095 part 2: the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine) plus pure
   // insertions at top level (a new helper, a new import it needs). A blank line deleted elsewhere, an existing line edited elsewhere, or an

@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { diffStringLiterals } from './measure.mjs';
 import { defaultMaxCommandChars, findFunction, parseHunks, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
@@ -213,6 +213,60 @@ test('t/1111: comments=ok|missing: every comment line of the original function m
     const added = await check(head.replace('  return r;', '  // a new note\n  return r;'));
     assert.match(added.line, /comments=ok/);
     const base = await V(r, packet({ fileBaseline: undefined }), { baseline: true, checkStrings: true });
+    assert.doesNotMatch(base.line, /comments=/);
+  } finally { done(); }
+});
+
+test('t/1113: comments=ok|missing also covers the doc comment directly above the function, and the FAIL text says re-wrapped (git fixture)', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    const git = (...a) => execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) });
+    const ifs = Array.from({ length: 6 }, (_, i) => '  if (x === ' + i + ') { r += ' + i + '; }').join('\n');
+    const DOC = '/**\n * Sums the thing.\n * Callers rely on the order.\n */\n';
+    const body = 'export function big(x: number): number {\n  let r = 0;\n' + ifs + '\n  return r;\n}\n';
+    // Two lines above the doc comment, so the function starts at line 6 (HEAD's startLine), after a trailing-comment line that is NOT a doc comment.
+    const head = 'const a = 1; // trailing note, not a doc comment\n' + DOC + body;
+    const pkt = packet({ startLine: 6, endLine: 13, testCommand: 'node stub.mjs pass' });
+    git('init', '-q'); put('taxonomy-editor/src/a.ts', head); git('add', '-A'); git('commit', '-q', '-m', 'base');
+    const check = async (text) => { put('taxonomy-editor/src/a.ts', text); return V(r, pkt, { checkStrings: true }); };
+    assert.match((await check(head)).line, /comments=ok/, 'unchanged passes');
+    const noDoc = await check(head.replace(DOC, ''));
+    assert.match(noDoc.line, /comments=missing/, 'a dropped doc comment above the function fails');
+    assert.ok(noDoc.detail.some((l) => /Callers rely on the order/.test(l) && /re-wrapped/.test(l)), 'named, and the wording says re-wrapped');
+    const rewrapped = await check(head.replace(' * Sums the thing.\n * Callers rely on the order.', ' * Sums the thing. Callers rely\n * on the order.'));
+    assert.match(rewrapped.line, /comments=missing/, 'a re-wrapped comment fails');
+    const trailing = await check(head.replace('// trailing note, not a doc comment', '// reworded note'));
+    assert.match(trailing.line, /comments=ok/, 'a comment trailing code on the line above is not part of the function');
+    const movedDoc = await check(head.replace(DOC, '') + DOC);
+    assert.match(movedDoc.line, /comments=ok/, 'a doc comment moved elsewhere in the file passes');
+  } finally { done(); }
+});
+
+const HAS_PWSH = spawnSync(process.env.AITRIAD_PWSH || 'pwsh', ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0;
+test('t/1113: comments=ok|missing for PowerShell packets (# and <# #>, doc comment above) (git fixture)', { skip: !HAS_PWSH && 'pwsh is not on PATH' }, async () => {
+  const { r, put, done } = scratch();
+  try {
+    const git = (...a) => execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) });
+    const C1 = '    # keep the zero case: callers rely on it\n';
+    const C2 = '    <# block comment\n       second line #>\n';
+    const DOC = '# Doc line above the function\n';
+    const head = '$x = "has # in a string"\n' + DOC + 'function Big {\n' + C1 + C2 + '    return 1\n}\n';
+    const pkt = { ...packet({ file: 'scripts/x/A.ps1', function: 'Big', startLine: 3, endLine: 7, testCommand: 'node stub.mjs pass' }) };
+    const measure = async () => [{ function: 'Big', startLine: 3, endLine: 7, cc: 1 }];
+    git('init', '-q'); put('scripts/x/A.ps1', head); git('add', '-A'); git('commit', '-q', '-m', 'base');
+    const check = async (text) => { put('scripts/x/A.ps1', text); return V(r, { ...pkt, targetCc: 10, cc: 20, fileBaseline: [{ function: 'Big', startLine: 3, cc: 20 }] }, { checkStrings: true, measure }); };
+    assert.match((await check(head)).line, /comments=ok/, 'unchanged passes; a # inside a string is not a comment');
+    const dropped = await check(head.replace(C1, ''));
+    assert.match(dropped.line, /comments=missing/, 'a dropped # comment fails');
+    assert.ok(dropped.detail.some((l) => /keep the zero case/.test(l)));
+    const droppedBlock = await check(head.replace(C2, ''));
+    assert.match(droppedBlock.line, /comments=missing/, 'a dropped <# #> block fails');
+    assert.ok(droppedBlock.detail.some((l) => /second line/.test(l)));
+    const noDoc = await check(head.replace(DOC, ''));
+    assert.match(noDoc.line, /comments=missing/, 'a dropped doc comment above the function fails');
+    const moved = await check(head.replace(C1, '').replace('    return 1', C1 + '    return 1'));
+    assert.match(moved.line, /comments=ok/, 'a moved comment passes');
+    const base = await V(r, { ...pkt, fileBaseline: undefined }, { baseline: true, checkStrings: true, measure });
     assert.doesNotMatch(base.line, /comments=/);
   } finally { done(); }
 });
