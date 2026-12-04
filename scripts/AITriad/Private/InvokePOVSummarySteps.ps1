@@ -68,6 +68,19 @@ function Get-POVSummaryPathSet {
     }
 }
 
+function Get-POVSummaryDuplicateOf {
+    # The canonical doc id a metadata.json marks this document a copy of, or $null (unreadable files too).
+    param([string]$MetadataFile)
+    try {
+        $Meta = Get-Content -Raw -Path $MetadataFile | ConvertFrom-Json
+        if ($Meta.PSObject.Properties['duplicate_of'] -and -not [string]::IsNullOrEmpty([string]$Meta.duplicate_of)) {
+            return [string]$Meta.duplicate_of
+        }
+    }
+    catch { Write-Verbose "Get-POVSummaryDuplicateOf: could not read $MetadataFile ($($_.Exception.Message))" }
+    return $null
+}
+
 function Assert-POVSummaryInput {
     # The four required paths, checked in order; the first one missing is reported and thrown.
     param([hashtable]$Paths, [string]$DocId)
@@ -79,6 +92,18 @@ function Assert-POVSummaryInput {
     )
     foreach ($Check in $Checks) {
         if (Test-Path $Check.Path) { continue }
+        # t/1059 (PI c-minus): a marked copy keeps metadata.json and its summary but loses snapshot.md, so
+        # name the canonical document here instead of a bare "snapshot.md not found".
+        if ($Check.Path -eq $Paths.SnapshotFile -and (Test-Path $Paths.MetadataFile)) {
+            $CopyOf = Get-POVSummaryDuplicateOf -MetadataFile $Paths.MetadataFile
+            if ($CopyOf) {
+                Write-Fail "$DocId is a marked copy of '$CopyOf' and has no snapshot.md. Summarize '$CopyOf' instead."
+                New-ActionableError -Goal "Summarize $DocId" `
+                    -Problem "snapshot.md not found for $DocId`: it is a marked copy of '$CopyOf'" `
+                    -Location "sources/$DocId/" `
+                    -NextSteps @("Summarize '$CopyOf' instead.") -Throw
+            }
+        }
         Write-Fail $Check.Fail
         if ($Check.Info) { Write-Info $Check.Info }
         throw $Check.Throw

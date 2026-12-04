@@ -9,7 +9,7 @@
  * See docs/weighted-bdi-proposal.md §"Initial Assignment" for formula spec.
  */
 
-import type { PovNode, WeightHistoryEntry } from './taxonomyTypes.js';
+import type { PovNode } from './taxonomyTypes.js';
 import type { Edge } from './taxonomyTypes.js';
 
 // ── Signal computation ──────────────────────────────────
@@ -146,18 +146,22 @@ export interface BeliefConfidenceInput {
 
 export interface BeliefConfidenceResult {
   nodeId: string;
+  /** The formula value. DIAGNOSTIC: it is never written to the node (t/1117, PI decision t/1093#18). */
   confidence: number;
   signals: ConfidenceSignals;
+  /** The node's stored (official) confidence, only when it is a number: absent and `null` both mean none stored. The formula never replaces it. */
+  stored_confidence?: number;
 }
 
 /**
- * Compute confidence for a batch of Belief nodes.
- * Filters to Beliefs only. Returns results + the date-stamped history entry.
+ * DIAGNOSTIC: compute the formula confidence for a batch of Belief nodes.
+ * Filters to Beliefs only. Writes NOTHING: stored Belief confidence is official and the formula only
+ * reports what it would give (PI decision t/1093#18, option A; t/1117). The stored value, if any, is
+ * returned alongside as `stored_confidence` so callers can compare the two.
  */
 export function assignBeliefConfidences(
   inputs: BeliefConfidenceInput[],
   edges: Edge[],
-  date: string,
 ): BeliefConfidenceResult[] {
   const { supports, attacks, assumes } = countEdgesByTarget(edges);
   const results: BeliefConfidenceResult[] = [];
@@ -176,18 +180,7 @@ export function assignBeliefConfidences(
     };
 
     const confidence = computeBeliefConfidence(signals);
-
-    // Apply to node
-    node.confidence = confidence;
-    const historyEntry: WeightHistoryEntry = {
-      date,
-      value: confidence,
-      delta: 0,
-      reason: 'Initial multi-signal assignment',
-    };
-    node.confidence_history = [historyEntry];
-
-    results.push({ nodeId: node.id, confidence, signals });
+    results.push({ nodeId: node.id, confidence, signals, stored_confidence: typeof node.confidence === 'number' ? node.confidence : undefined });
   }
 
   return results;

@@ -328,21 +328,49 @@ describe('assignBeliefConfidences', () => {
     };
   }
 
-  it('assigns confidence to Belief nodes and creates history', () => {
+  it('reports the formula value and writes nothing to the node (t/1117, diagnostic only)', () => {
     const node = makeBeliefNode('acc-beliefs-001', 'empirical_claim', 'high');
     const results = assignBeliefConfidences(
       [{ node, sourceDocCount: 3 }],
       [],
-      '2026-05-24',
     );
 
     expect(results).toHaveLength(1);
     expect(results[0].confidence).toBe(0.95);
-    expect(node.confidence).toBe(0.95);
-    expect(node.confidence_history).toHaveLength(1);
-    expect(node.confidence_history![0].date).toBe('2026-05-24');
-    expect(node.confidence_history![0].delta).toBe(0);
-    expect(node.confidence_history![0].reason).toBe('Initial multi-signal assignment');
+    expect(results[0].stored_confidence).toBeUndefined();
+    // Nothing written: a Belief without a stored value stays empty.
+    expect(node.confidence).toBeUndefined();
+    expect(node.confidence_history).toBeUndefined();
+  });
+
+  it('never overwrites a stored confidence or its history, and reports it beside the formula value', () => {
+    const node = makeBeliefNode('acc-beliefs-002', 'empirical_claim', 'high');
+    node.confidence = 0.4;
+    node.confidence_history = [{ date: '2026-01-01', value: 0.4, delta: 0, reason: 'curated' }];
+    const before = JSON.stringify(node);
+
+    const results = assignBeliefConfidences([{ node, sourceDocCount: 3 }], []);
+
+    expect(results[0].confidence).toBe(0.95); // formula differs from the stored value
+    expect(results[0].stored_confidence).toBe(0.4);
+    expect(JSON.stringify(node)).toBe(before);
+  });
+
+  it('reports stored_confidence only for numbers: absent and null both mean none stored (t/1117)', () => {
+    const absent = makeBeliefNode('acc-beliefs-010', 'empirical_claim', 'high');
+    const nulled = makeBeliefNode('acc-beliefs-011', 'empirical_claim', 'high');
+    (nulled as unknown as { confidence: number | null }).confidence = null;
+    const numeric = makeBeliefNode('acc-beliefs-012', 'empirical_claim', 'high');
+    numeric.confidence = 0.4;
+
+    const results = assignBeliefConfidences(
+      [absent, nulled, numeric].map(node => ({ node, sourceDocCount: 3 })),
+      [],
+    );
+
+    expect(results.map(r => r.stored_confidence)).toEqual([undefined, undefined, 0.4]);
+    expect(results.filter(r => typeof r.stored_confidence === 'number')).toHaveLength(1);
+    expect(nulled.confidence).toBeNull(); // untouched
   });
 
   it('skips non-Belief nodes', () => {
@@ -358,7 +386,6 @@ describe('assignBeliefConfidences', () => {
     const results = assignBeliefConfidences(
       [{ node: desire, sourceDocCount: 5 }],
       [],
-      '2026-05-24',
     );
     expect(results).toHaveLength(0);
     expect(desire.confidence).toBeUndefined();
@@ -375,7 +402,6 @@ describe('assignBeliefConfidences', () => {
     const results = assignBeliefConfidences(
       [{ node, sourceDocCount: 0 }],
       edges,
-      '2026-05-24',
     );
 
     // base=0.50 + evidence=0 + debate=0 + edge=+0.05(capped) = 0.55
@@ -388,7 +414,6 @@ describe('assignBeliefConfidences', () => {
     const results = assignBeliefConfidences(
       [{ node, sourceDocCount: 0 }],
       [],
-      '2026-05-24',
     );
 
     // base=0.70 + evidence=0 + debate=0.06 + edge=0 = 0.76
@@ -407,7 +432,6 @@ describe('assignBeliefConfidences', () => {
     const results = assignBeliefConfidences(
       [{ node, sourceDocCount: 0 }],
       edges,
-      '2026-05-24',
     );
 
     // base=0.50 + evidence=0 + debate=0 + edge=0 + assumes=0.03(capped) = 0.53
@@ -427,7 +451,6 @@ describe('assignBeliefConfidences', () => {
         { node: predictive, sourceDocCount: 1 },
       ],
       [],
-      '2026-05-24',
     );
 
     expect(results[0].confidence).toBeGreaterThan(results[1].confidence);

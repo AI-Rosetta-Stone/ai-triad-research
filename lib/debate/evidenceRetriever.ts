@@ -60,15 +60,19 @@ function loadSourceIndex(sourcesDir: string): SourceMetadata[] {
 
   const entries = fs.readdirSync(sourcesDir, { withFileTypes: true });
   const index: SourceMetadata[] = [];
+  const duplicateMarks = new Map<string, string>(); // folder id -> duplicate_of target (non-empty marks only)
 
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
     const metaPath = path.join(sourcesDir, entry.name, 'metadata.json');
     if (!fs.existsSync(metaPath)) continue;
     try {
-      const raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as SourceMetadata;
+      const raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as SourceMetadata & { duplicate_of?: unknown };
+      const docId = raw.id ?? entry.name;
+      // An empty string is the same as absent (docs/specs/source-identity.md section 1).
+      if (typeof raw.duplicate_of === 'string' && raw.duplicate_of !== '') duplicateMarks.set(docId, raw.duplicate_of);
       index.push({
-        id: raw.id ?? entry.name,
+        id: docId,
         title: raw.title ?? entry.name,
         one_liner: raw.one_liner,
         topic_tags: raw.topic_tags,
@@ -78,9 +82,39 @@ function loadSourceIndex(sourcesDir: string): SourceMetadata[] {
     } catch { /* skip malformed metadata */ }
   }
 
-  _sourceIndex = index;
+  // t/1120 (PI decision c-minus, t/1059): a copy marked duplicate_of stops counting as a separate
+  // document, so only the canonical's text yields candidates (spec section 6.3, selection).
+  const skip = duplicateIdsToSkip(index.map(s => s.id), duplicateMarks);
+  const selectable = index.filter(src => !skip.has(src.id));
+
+  _sourceIndex = selectable;
   _sourcesDir = sourcesDir;
-  return index;
+  return selectable;
+}
+
+/**
+ * The ids a valid `duplicate_of` mark takes out of selection (docs/specs/source-identity.md 6.1).
+ * A mark is valid when its target is not the document itself (`self`), is in the set
+ * (`missing_target`) and carries no mark of its own (`chain`: one hop only, which also rules out
+ * cycles). An invalid mark is treated as absent: the document stays selectable, so a bad mark hides
+ * nothing, and a WARN names it. The group-level `conflict` check needs the grouping rules and is not
+ * evaluated here; the cleanup's own gate (zero errors on the frozen list) covers it.
+ */
+function duplicateIdsToSkip(ids: string[], marks: Map<string, string>): Set<string> {
+  const known = new Set(ids);
+  const skip = new Set<string>();
+  for (const [id, target] of marks) {
+    const kind = target === id ? 'self'
+      : !known.has(target) ? 'missing_target'
+        : marks.has(target) ? 'chain'
+          : null;
+    if (kind) {
+      console.warn(`[evidenceRetriever] WARN duplicate_of mark on ${id} -> ${target} is invalid (${kind}); the document stays selectable`);
+      continue;
+    }
+    skip.add(id);
+  }
+  return skip;
 }
 
 // ── Keyword extraction ────────────────────────────────────
