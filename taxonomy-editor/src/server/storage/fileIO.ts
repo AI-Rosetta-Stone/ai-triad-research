@@ -916,18 +916,26 @@ async function buildNodeToPoliciesMap(): Promise<Map<string, string[]>> {
     try {
       const file = await readTaxonomyFile(pov) as { nodes?: Array<{ id: string; graph_attributes?: { policy_actions?: { policy_id?: string }[] } }> };
       if (!file?.nodes) continue;
-      for (const node of file.nodes) {
-        const actions = node.graph_attributes?.policy_actions;
-        if (!actions) continue;
-        for (const action of actions) {
-          if (!action.policy_id) continue;
-          if (!nodeToPolicies.has(node.id)) nodeToPolicies.set(node.id, []);
-          nodeToPolicies.get(node.id)!.push(action.policy_id);
-        }
-      }
+      addNodePolicies(file.nodes, nodeToPolicies);
     } catch { /* telemetry — silent by design;  skip unavailable POV files */ }
   }
   return nodeToPolicies;
+}
+
+/** Adds each node's policy ids (from graph_attributes.policy_actions, skipping actions without a policy_id) to the node -> policy ids map. */
+function addNodePolicies(
+  nodes: Array<{ id: string; graph_attributes?: { policy_actions?: { policy_id?: string }[] } }>,
+  nodeToPolicies: Map<string, string[]>,
+): void {
+  for (const node of nodes) {
+    const actions = node.graph_attributes?.policy_actions;
+    if (!actions) continue;
+    for (const action of actions) {
+      if (!action.policy_id) continue;
+      if (!nodeToPolicies.has(node.id)) nodeToPolicies.set(node.id, []);
+      nodeToPolicies.get(node.id)!.push(action.policy_id);
+    }
+  }
 }
 
 // t/4391: source metadata.json (ingestion output) is pipeline-generated, not
