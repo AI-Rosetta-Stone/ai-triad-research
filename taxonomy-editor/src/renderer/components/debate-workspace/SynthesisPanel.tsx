@@ -12,6 +12,7 @@ import { Check } from 'lucide-react';
 import type { CampRef, DisputeCardView, StripLegendItem, StripSegment, StrongestArgumentsCamp, SynthesisView } from '@lib/debate/synthesisView';
 import { readCheckedQuestions, writeCheckedQuestions } from './synthesisStorage';
 import { synthesisFindTabAt, type SynthesisTab } from './synthesisFind';
+import { buildDisputeLinkIndex, cruxChipText, questionChipText, EMPTY_LINKS, type DisputeLinkIndex } from './synthesisDisputeLinks';
 import { CampText } from './campText';
 import { setTurnCollapsed } from './turnCollapse';
 import './SynthesisPanel.css';
@@ -44,6 +45,29 @@ function DebateThisQuestion({ text }: { text: string }) {
     <button type="button" className="btn btn-ghost btn-xs syn-debate" aria-label={`Debate this question: ${text}`} onClick={() => open(text)}>
       Debate this question
     </button>
+  );
+}
+
+/** t/1165: the dispute the Cruxes and Open questions tabs are filtered to (null: all), and how items link to disputes. */
+interface DisputeFilter { filter: string | null; index: DisputeLinkIndex; show: (n: string, tab: 'cruxes' | 'open-questions') => void; clear: () => void }
+const DisputeFilterContext = createContext<DisputeFilter>({ filter: null, index: EMPTY_LINKS, show: () => {}, clear: () => {} });
+
+/** The 'no dispute' tag: only in a debate that has some links, on an item that has none. */
+function NoDisputeTag({ item }: { item: unknown }) {
+  const { index } = useContext(DisputeFilterContext);
+  if (!index.any || index.resolve(item)) return null;
+  return <span className="syn-no-dispute">no dispute</span>;
+}
+
+/** 'Showing items for D1 · Show all', above a filtered list. */
+function FilterBar({ n, note }: { n: string; note?: string }) {
+  const { clear } = useContext(DisputeFilterContext);
+  return (
+    <p className="syn-filter-bar" role="status">
+      <span>Showing items for <strong>{n}</strong></span>
+      {note && <span className="syn-filter-note">{note}</span>}
+      <button type="button" className="btn btn-ghost syn-inline" onClick={clear}>Show all</button>
+    </p>
   );
 }
 
@@ -176,6 +200,7 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
           </span>
         </button>
       </h4>
+      <DisputeLinkChips n={d.n} />
       <div id={bodyId} className="syn-dispute-body" hidden={!shown}>
         {d.about && <p className="syn-about">{d.about}</p>}
         {d.why && <p className="syn-why"><Hl k={`${d.n}.why`} text={d.why} /></p>}
@@ -195,6 +220,24 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
   );
 }
 
+/** t/1165: 'Crux C1' and 'N open questions' on a row, only for the links the data has; each opens its tab filtered to this dispute. */
+function DisputeLinkChips({ n }: { n: string }) {
+  const { index, show } = useContext(DisputeFilterContext);
+  const cruxes = index.cruxesByDispute.get(n) ?? [];
+  const questions = index.questionsByDispute.get(n) ?? 0;
+  if (cruxes.length === 0 && questions === 0) return null;
+  return (
+    <div className="syn-dispute-links">
+      {cruxes.length > 0 && (
+        <button type="button" className="syn-link-chip" aria-label={`${cruxChipText(cruxes)}: show it in the Cruxes tab, filtered to ${n}`} onClick={() => show(n, 'cruxes')}>{cruxChipText(cruxes)}</button>
+      )}
+      {questions > 0 && (
+        <button type="button" className="syn-link-chip" aria-label={`${questionChipText(questions)}: show them in the Open questions tab, filtered to ${n}`} title="Linked by the model; some links may be missing or wrong." onClick={() => show(n, 'open-questions')}>{questionChipText(questions)}</button>
+      )}
+    </div>
+  );
+}
+
 /** "What is still contested (N)": the dispute rows, under the bottom line and above the tab bar. */
 function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
   disputes: DisputeCardView[]; id: string; open: Set<string>; onToggle: (n: string) => void; onSetAll: (all: boolean) => void;
@@ -211,7 +254,14 @@ function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
   );
 }
 
-function OpenQuestions({ groups, debateId }: { groups: SynthesisView['openQuestionGroups']; debateId: string }) {
+function OpenQuestionsFilter() {
+  const { filter } = useContext(DisputeFilterContext);
+  return filter ? <FilterBar n={filter} note="Linked by the model; some links may be missing or wrong." /> : null;
+}
+
+function OpenQuestions({ groups: allGroups, debateId }: { groups: SynthesisView['openQuestionGroups']; debateId: string }) {
+  const { filter, index } = useContext(DisputeFilterContext);
+  const groups = filter ? allGroups.map(g => ({ ...g, questions: g.questions.filter(q => index.resolve(q) === filter) })).filter(g => g.questions.length > 0) : allGroups;
   const [checked, setChecked] = useState<Set<string>>(() => readCheckedQuestions(debateId));
   const toggle = useCallback((id: string) => {
     setChecked(prev => {
@@ -229,12 +279,14 @@ function OpenQuestions({ groups, debateId }: { groups: SynthesisView['openQuesti
           <li key={q.id} className="syn-question">
             <input id={id} type="checkbox" checked={checked.has(q.id)} onChange={() => toggle(q.id)} />
             <label htmlFor={id}><Hl k={q.id} text={q.text} /></label>
+            <NoDisputeTag item={q} />
             <DebateThisQuestion text={q.text} />
           </li>
         );
       })}
     </ul>
   );
+  if (groups.length === 0) return null;
   if (groups.length === 1 && groups[0].theme === null) return list(groups[0].questions);
   return (
     <div className="syn-question-groups">
@@ -403,7 +455,9 @@ function CruxDetails({ crux, open, onToggle }: { crux: SynthesisView['cruxes'][n
   );
 }
 
-function Cruxes({ cruxes, id }: { cruxes: SynthesisView['cruxes']; id: string }) {
+function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id: string }) {
+  const { filter, index } = useContext(DisputeFilterContext);
+  const cruxes = filter ? allCruxes.filter(c => index.resolve(c) === filter) : allCruxes;
   const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
   const toggle = (n: string) => setOpenDetails(prev => {
     const next = new Set(prev);
@@ -413,6 +467,7 @@ function Cruxes({ cruxes, id }: { cruxes: SynthesisView['cruxes']; id: string })
   return (
     <section aria-labelledby={id}>
       <SectionHead id={id} sectionKey="cruxes" text="Cruxes" intro="Answer one of these and a position should move." />
+      {filter && <FilterBar n={filter} />}
       <Capped
         items={cruxes}
         tag="div"
@@ -423,7 +478,7 @@ function Cruxes({ cruxes, id }: { cruxes: SynthesisView['cruxes']; id: string })
           <div key={c.n} className="syn-crux">
             <span className="syn-crux-n">{c.n}</span>
             {c.typeLabel && <span className="syn-type-chip" data-type={c.rawType ?? undefined}>{c.typeLabel}</span>}
-            <p><Hl k={c.n} text={c.question} /></p>
+            <p><Hl k={c.n} text={c.question} /> <NoDisputeTag item={c} /></p>
             <div className="syn-crux-actions">
               <CruxDetails crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} />
               <DebateThisQuestion text={c.question} />
@@ -512,13 +567,13 @@ const TAB_LABEL: Record<SynthesisTab, { full: string; short: string }> = {
 interface TabInfo { key: SynthesisTab; count: number | null }
 
 /** The tabs this synthesis has: a tab with nothing in it is not shown. */
-function tabsOf(view: SynthesisView): TabInfo[] {
+function tabsOf(view: SynthesisView, filter: string | null, index: DisputeLinkIndex): TabInfo[] {
   const navCount = (k: string) => view.nav.find(n => n.key === k)?.count ?? null;
   const has: Record<SynthesisTab, [boolean, number | null]> = {
     'common-ground': [view.agreements.items.length > 0 || view.agreements.unreadable, view.agreements.items.length || null],
     'strongest-arguments': [view.strongestArguments.length > 0, navCount('strongest-arguments')],
-    cruxes: [view.cruxes.length > 0, view.cruxes.length],
-    'open-questions': [view.openQuestions.length > 0, view.openQuestions.length],
+    cruxes: [view.cruxes.length > 0, filter ? view.cruxes.filter(c => index.resolve(c) === filter).length : view.cruxes.length],
+    'open-questions': [view.openQuestions.length > 0, filter ? (index.questionsByDispute.get(filter) ?? 0) : view.openQuestions.length],
     'next-moves': [view.nextMoves.length > 0, view.nextMoves.length],
   };
   return TAB_ORDER.filter(k => has[k][0]).map(k => ({ key: k, count: has[k][1] }));
@@ -570,6 +625,7 @@ function TabPane({ tab, view, ids, debateId }: { tab: SynthesisTab; view: Synthe
     return (
       <section aria-labelledby={ids['open-questions']}>
         <SectionHead id={ids['open-questions']} sectionKey="open-questions" text="Open questions" intro="Nobody answered these. Expect reviewers to ask." />
+        <OpenQuestionsFilter />
         <OpenQuestions groups={view.openQuestionGroups} debateId={debateId} />
       </section>
     );
@@ -583,7 +639,8 @@ function TabbedSections({ view, ids, debateId, selected, onSelect }: {
   view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; selected: SynthesisTab | null; onSelect: (k: SynthesisTab, focus?: boolean) => void;
 }) {
   const baseId = useId();
-  const tabs = useMemo(() => tabsOf(view), [view]);
+  const { filter, index } = useContext(DisputeFilterContext);
+  const tabs = useMemo(() => tabsOf(view, filter, index), [view, filter, index]);
   if (tabs.length === 0) return null;
   const current = tabs.some(t => t.key === selected) ? (selected as SynthesisTab) : tabs[0].key;
   return (
@@ -638,6 +695,20 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
   // A hit in a hidden tab opens its tab. Adjusted while rendering, so the tab is open in the same commit that the
   // page scrolls to the match.
   const findKey = find?.query ? `${find.query}|${find.current}` : null;
+  const index = useMemo(() => buildDisputeLinkIndex(view), [view]);
+  const [filterN, setFilterN] = useState<string | null>(null);
+  // While a find is active nothing is filtered, so every counted match has an element.
+  const disputeFilter = useMemo<DisputeFilter>(() => ({
+    filter: find?.query ? null : filterN,
+    index,
+    show: (n, tab) => {
+      flushSync(() => { setFilterN(n); setSelectedTab(tab); });
+      const h = rootRef.current?.querySelector<HTMLElement>(`[data-syn-heading="${tab}"]`);
+      h?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      h?.focus({ preventScroll: true });
+    },
+    clear: () => setFilterN(null),
+  }), [filterN, index, find?.query, rootRef]);
   const [seenFindKey, setSeenFindKey] = useState<string | null>(null);
   if (findKey !== seenFindKey) {
     setSeenFindKey(findKey);
@@ -654,7 +725,11 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
 
   /** Picks a tab; from a skip link it also moves focus to the pane's heading, from the keyboard to the tab. */
   const selectTab = useCallback((key: SynthesisTab, focus?: boolean) => {
-    flushSync(() => setSelectedTab(key));
+    flushSync(() => {
+      setSelectedTab(key);
+      // The filter belongs to Cruxes and Open questions; the tabs that are never filtered clear it (Design t/1154#7).
+      if (key !== 'cruxes' && key !== 'open-questions') setFilterN(null);
+    });
     if (focus) rootRef.current?.querySelector<HTMLElement>(`[data-tab="${key}"]`)?.focus();
   }, []);
 
@@ -680,7 +755,7 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
       h.focus({ preventScroll: true });
     },
   }), [view.disputes]);
-  return { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks };
+  return { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter };
 }
 
 export function SynthesisPanelView({ view, debateId, find = null, collapsed = false, onToggleCollapsed, onSkip, onExportBrief, onDebateTopic }: SynthesisPanelViewProps) {
@@ -691,13 +766,14 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
   };
   // A find in progress shows everything, so every counted match has an element.
   const isCollapsed = collapsed && !find?.query;
-  const { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks } = useSynthesisPanelState(view, find, rootRef);
+  const { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
   return (
     <FindContext.Provider value={find}>
      <DisputeLinksContext.Provider value={disputeLinks}>
      <DebateTopicContext.Provider value={onDebateTopic ?? null}>
      <DebateIdContext.Provider value={debateId}>
+     <DisputeFilterContext.Provider value={disputeFilter}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2" data-collapsed={isCollapsed || undefined}>
         <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} onExportBrief={onExportBrief} />
         <div id={bodyId} className="syn-body">
@@ -709,6 +785,7 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
           )}
         </div>
       </div>
+     </DisputeFilterContext.Provider>
      </DebateIdContext.Provider>
      </DebateTopicContext.Provider>
      </DisputeLinksContext.Provider>
