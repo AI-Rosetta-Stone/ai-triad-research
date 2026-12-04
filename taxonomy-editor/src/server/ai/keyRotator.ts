@@ -7,7 +7,7 @@
 
 import { createHash } from 'node:crypto';
 import { getLimiter } from './rpmLimiter.js';
-import { is429Error, retryAfterMs, providerErrorDetail, classifyQuota429, GroundingQuotaError } from './providerErrors.js';
+import { is429Error, retryAfterMs, providerErrorDetail, classifyQuota429, GroundingQuotaError, type QuotaKind } from './providerErrors.js';
 import { FREE_TIER_RPM_PER_KEY, parseFreeTierKeys } from './proxyTiers.js';
 import { log } from '../logger.js';
 
@@ -109,9 +109,7 @@ export async function callWithKeyRotation<T>(
   opts: { search?: boolean } = {},
 ): Promise<T> {
   const search = opts.search === true;
-  // t/1168: every key already in a search-only cooldown: skip the upstream call, let the caller degrade at once.
-  const waitMs = search ? searchCooldownRemainingMs(keys) : 0;
-  if (waitMs > 0) throw new GroundingQuotaError(waitMs);
+  throwIfSearchCooled(search, keys);
   const pool = freeTierKeySet();
   // keys.length > 0 guard: [].every() is vacuously true; empty keys should fail before here.
   const allFree = keys.length > 0 && keys.every(k => pool.has(k));
@@ -137,24 +135,38 @@ export async function callWithKeyRotation<T>(
       if (!is429Error(err)) throw err;
       const delay = retryAfterMs(err);
       const kind = search ? classifyQuota429(err) : undefined;
-      if (kind === 'grounding') {
-        markKeySearchCooled(key, delay); // t/1168: search-only; plain generation keeps this key
-        groundingDelay = Math.max(groundingDelay, delay);
-        log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt, quota_kind: kind, provider_detail: providerErrorDetail(err) }, 'keyRotator: grounded-search quota on key, search-cooling — trying next');
-      } else {
-        groundingOnly = false;
-        markKeyCooled(key, delay);
-        log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt, quota_kind: kind, provider_detail: providerErrorDetail(err) },
-          kind === 'unknown' ? 'keyRotator: unrecognised 429 text on a search call, cooling the key — trying next' : 'keyRotator: 429 on key, cooling — trying next');
-      }
+      if (kind === 'grounding') groundingDelay = Math.max(groundingDelay, delay);
+      else groundingOnly = false;
+      const msg = cool429(key, delay, kind);
+      log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt, quota_kind: kind, provider_detail: providerErrorDetail(err) }, msg);
       lastErr = err;
       continue; // immediately try next key; no sleep
     }
   }
   // t/1168: only grounding quotas failed: tell the caller to degrade (Tavily, then ungrounded) instead of backing off.
-  if (search && groundingOnly && lastErr !== undefined) throw new GroundingQuotaError(groundingDelay, providerErrorDetail(lastErr));
-  // All keys 429'd — rethrow so outer withRetry sees the 429 and backs off.
-  throw lastErr;
+  throw finalError(search && groundingOnly, groundingDelay, lastErr);
+}
+
+/** t/1168: every key already in a search-only cooldown: skip the upstream call, let the caller degrade at once. */
+function throwIfSearchCooled(search: boolean, keys: string[]): void {
+  const waitMs = search ? searchCooldownRemainingMs(keys) : 0;
+  if (waitMs > 0) throw new GroundingQuotaError(waitMs);
+}
+
+/** t/1168: what to throw when every attempt failed: a GroundingQuotaError if only grounding quotas failed, else the last error (outer withRetry backs off). */
+function finalError(groundingOnly: boolean, groundingDelay: number, lastErr: unknown): unknown {
+  return groundingOnly && lastErr !== undefined ? new GroundingQuotaError(groundingDelay, providerErrorDetail(lastErr)) : lastErr;
+}
+
+/** t/1168: cool the key for this 429 and log it. A grounding quota cools it for SEARCH only (plain generation keeps the key); anything else
+ *  (a model quota, an unrecognised text, or a non-search call) cools it for everything, as before. */
+function cool429(key: string, delay: number, kind: QuotaKind | undefined): string {
+  if (kind === 'grounding') {
+    markKeySearchCooled(key, delay);
+    return 'keyRotator: grounded-search quota on key, search-cooling — trying next';
+  }
+  markKeyCooled(key, delay);
+  return kind === 'unknown' ? 'keyRotator: unrecognised 429 text on a search call, cooling the key — trying next' : 'keyRotator: 429 on key, cooling — trying next';
 }
 
 /** Reset all rotator state — for test isolation only. */
