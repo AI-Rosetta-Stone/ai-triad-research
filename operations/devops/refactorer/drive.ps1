@@ -16,7 +16,7 @@
       1b. Baseline (t/1081). `node verify.mjs <packet> --repo <worktree> --baseline` judges the tests and lint of the UNTOUCHED worktree
          before the model runs. A failure is an ERROR ('environment broken: ...'), no session, no commit; detail in logs/<id>.baseline.log.
       2. Model session. -ModelCommand (or $env:REFACTOR_MODEL_COMMAND; absent is an error) is a command line run by `pwsh -Command`
-         in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the packet path) and $env:REFACTOR_WORKTREE.
+         in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the path of a read-only private COPY of the packet, never the queue file; t/1095) and $env:REFACTOR_WORKTREE.
          The real local-model launcher is wired by the TL / Refactorer; tests use a stub.
       3. Cap. -CapMinutes (default 60). Past it the session's whole process tree is killed and the result is TIMEOUT.
       4. Verify. `node verify.mjs <packet> --repo <worktree>` runs when the session ends or is killed; its first line is recorded.
@@ -188,7 +188,7 @@ $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $script:DriveExit = 2
 $script:DriveGitError = $null
 $result = 'ERROR'; $ccBefore = $null; $ccAfter = $null; $verifyLine = ''; $id = ''
-$queueDir = $null; $resultsPath = $null; $packetCopy = $null
+$queueDir = $null; $resultsPath = $null; $packetCopy = $null; $sessionDir = $null; $sessionPacket = $null
 
 try {
     # --- Refuse before touching anything ---------------------------------------------------------------------------------------
@@ -317,8 +317,20 @@ try {
         Stop-Drive -Goal "Baseline packet $id" -Problem "the tests or lint fail on the UNTOUCHED worktree, so the environment is broken, not the refactor: $bFirst" -Location "$wt (detail: $baselineLog)" -NextSteps @('Fix the environment (dependencies, a broken test), then run the packet again', 'The model session was not started and nothing was committed')
     }
 
+    # t/1095 (1): the session gets its OWN read-only COPY of the packet in a private directory, and REFACTOR_PACKET points at that copy: the
+    # queue path never reaches the session (neither the env var nor, through the launcher, the prompt). A packet rewritten by a session used to
+    # corrupt the queue file (pilot packet 2). The copy is hashed too: if the session got past the read-only mark and edited it, the run is an ERROR.
+    $sessionDir = Join-Path ([System.IO.Path]::GetTempPath()) "refactor-session-$id-$([guid]::NewGuid().ToString('N'))"
+    $null = New-Item -ItemType Directory -Path $sessionDir
+    if (-not $IsWindows) { & chmod 700 $sessionDir }
+    $sessionPacket = Join-Path $sessionDir "$id.json"
+    Copy-Item -LiteralPath $packetCopy -Destination $sessionPacket
+    Set-ItemProperty -LiteralPath $sessionPacket -Name IsReadOnly -Value $true
+    if (-not $IsWindows) { & chmod 444 $sessionPacket; & chmod 500 $sessionDir }
+    $sessionHash = (Get-FileHash -LiteralPath $sessionPacket -Algorithm SHA256).Hash
+
     # --- Model session, capped -------------------------------------------------------------------------------------------------
-    $env:REFACTOR_PACKET = [System.IO.Path]::GetFullPath($Packet)
+    $env:REFACTOR_PACKET = $sessionPacket   # the private read-only copy, never the queue path (t/1095)
     $env:REFACTOR_WORKTREE = $wt
     $session = Invoke-DriveProcess -CommandLine $ModelCommand -Dir $wt -LogPath $log -TimeoutMinutes $CapMinutes
     $timedOut = $session.TimedOut
@@ -327,7 +339,8 @@ try {
 
     # t/1074 B1: the live packet must be what it was. (A packet that vanished or cannot be read counts as changed.)
     $liveHash = try { (Get-FileHash -LiteralPath $packetFull -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' }
-    if ($liveHash -ne $packetHash) {
+    $copyHash = try { (Get-FileHash -LiteralPath $sessionPacket -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' }
+    if ($liveHash -ne $packetHash -or $copyHash -ne $sessionHash) {
         $verifyLine = 'the model changed or removed the packet file; its work was not verified or committed'
         Stop-Drive -Goal "Verify packet $id" -Problem "the packet file $packetFull changed during the model session (sha256 $packetHash before, '$liveHash' after), so the session may have tried to change what verify checks" -Location $packetFull -NextSteps @("Look at what the session did in $wt (nothing was committed or discarded)", 'Regenerate the packet with packets.mjs, and run it again')
     }
@@ -457,6 +470,11 @@ finally {
     $sw.Stop()
     Remove-Item Env:REFACTOR_PACKET, Env:REFACTOR_WORKTREE, Env:REFACTOR_TOOLS_ROOT -ErrorAction SilentlyContinue
     if ($packetCopy) { Remove-Item -LiteralPath $packetCopy -Force -ErrorAction SilentlyContinue }
+    if ($sessionDir -and (Test-Path -LiteralPath $sessionDir)) {   # t/1095: the read-only copy and its 0500 directory go away
+        if (-not $IsWindows) { & chmod 700 $sessionDir }
+        Get-ChildItem -LiteralPath $sessionDir -Force -ErrorAction SilentlyContinue | ForEach-Object { try { Set-ItemProperty -LiteralPath $_.FullName -Name IsReadOnly -Value $false } catch { $null = $_ } }
+        Remove-Item -LiteralPath $sessionDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
     # A run that was refused before it started (no queue folder, no id) writes no results line: it was never a run.
     if ($resultsPath -and $id) {
         $line = [ordered]@{ id = $id; result = $result; minutes = [math]::Round($sw.Elapsed.TotalMinutes, 2); ccBefore = $ccBefore; ccAfter = $ccAfter; verify = $verifyLine }

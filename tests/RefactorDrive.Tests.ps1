@@ -241,10 +241,10 @@ process.exit(1);
         Test-Path -LiteralPath $handed | Should -BeFalse -Because 'the private copy is removed afterwards'
     }
 
-    It 'B1: a model that edits the packet (targetCc, file, testCommand) cannot change the verdict: the run is an ERROR, nothing is committed' -Skip:(-not $hasNode) {
+    It 'B1: a model that gets past the read-only mark and edits its packet copy (targetCc, file, testCommand) cannot change the verdict: the run is an ERROR, nothing is committed' -Skip:(-not $hasNode) {
         $s = New-Scratch
-        # The live packet is rewritten to point at other.txt, which says GOOD; the real file is left broken. Judged by the live packet this would PASS.
-        $model = "`$p = Get-Content `$env:REFACTOR_PACKET -Raw | ConvertFrom-Json; `$p.file = 'other.txt'; `$p.targetCc = 99; `$p.testCommand = 'true'; `$p | ConvertTo-Json | Set-Content `$env:REFACTOR_PACKET; Set-Content other.txt 'GOOD'; Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
+        # The packet copy is made writable and rewritten to point at other.txt, which says GOOD; the real file is left broken. Judged by the live packet this would PASS.
+        $model = "Set-ItemProperty `$env:REFACTOR_PACKET -Name IsReadOnly -Value `$false; `$p = Get-Content `$env:REFACTOR_PACKET -Raw | ConvertFrom-Json; `$p.file = 'other.txt'; `$p.targetCc = 99; `$p.testCommand = 'true'; `$p | ConvertTo-Json | Set-Content `$env:REFACTOR_PACKET; Set-Content other.txt 'GOOD'; Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
         $r = Invoke-Drive $s $model
         $r.Code | Should -Be 2 -Because $r.Out
         $r.Results[0].result | Should -Be 'ERROR'
@@ -254,9 +254,25 @@ process.exit(1);
         Test-Path (Join-Path $s.Repo 'verify.args') | Should -BeFalse -Because 'verify never ran on a tampered packet'
         # A packet the model DELETED counts as changed too.
         $s2 = New-Scratch
-        $r2 = Invoke-Drive $s2 "Remove-Item `$env:REFACTOR_PACKET; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r2 = Invoke-Drive $s2 "Set-ItemProperty `$env:REFACTOR_PACKET -Name IsReadOnly -Value `$false; Remove-Item `$env:REFACTOR_PACKET; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
         $r2.Results[0].result | Should -Be 'ERROR'
         (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+    }
+
+    It 't/1095 (1): the session gets a read-only private COPY, never the queue path; a model that writes REFACTOR_PACKET cannot touch the queue file, and the copy is removed afterwards' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $before = (Get-FileHash -LiteralPath $s.Packet -Algorithm SHA256).Hash
+        $envFile = ($s.Repo -replace '\\', '/') + '/session.env'
+        # The model records what it was handed, tries to overwrite it and to append to it, and does the real edit.
+        $model = "`$env:REFACTOR_PACKET | Set-Content '$envFile'; try { Set-Content `$env:REFACTOR_PACKET 'CLOBBERED' -ErrorAction Stop; 'wrote' | Add-Content '$envFile' } catch { 'write-refused' | Add-Content '$envFile' }; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r = Invoke-Drive $s $model
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        $seen = @(Get-Content $envFile)
+        [IO.Path]::GetFullPath($seen[0]) | Should -Not -Be ([IO.Path]::GetFullPath($s.Packet)) -Because 'REFACTOR_PACKET is never the queue path'
+        $seen[0] | Should -Match 'refactor-session-9b18718e5d4b-[0-9a-f]{32}'
+        $seen[1] | Should -Be 'write-refused' -Because 'the copy is read-only'
+        (Get-FileHash -LiteralPath $s.Packet -Algorithm SHA256).Hash | Should -Be $before -Because 'the queue file is byte-identical after the run'
+        Test-Path -LiteralPath (Split-Path -Parent $seen[0]) | Should -BeFalse -Because 'the private copy directory is removed afterwards'
     }
 
     It 'B4: a model that commits (or moves HEAD) in the worktree makes the run an ERROR; its commits are never published and the worktree is kept' -Skip:(-not $hasNode) {
