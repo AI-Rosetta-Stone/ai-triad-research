@@ -20,7 +20,7 @@ import {
   processExtractedClaims,
   factCheckToBaseStrength,
   computeClaimTaxonomyAttribution,
-  sampleNodesForEntailment,
+  pickEntailmentSample,
 } from '../argumentNetwork.js';
 import type { RawExtractedClaim } from '../argumentNetwork.js';
 import { computeQbafStrengths, computeQbafConvergence } from '../qbaf.js';
@@ -34,6 +34,8 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { hashString, looksTruncated, updateExtractionSummary } from './helpers.js';
 import { runNliDirectionGate, buildNliNodeProp } from './nliDirectionGate.js';
 import type { ClaimExtractionContext } from './context.js';
+
+const ENTAILMENT_MAX_PER_ENTRY = 1;
 
 export async function extractClaims(
   ctx: ClaimExtractionContext,
@@ -172,7 +174,9 @@ export async function extractClaims(
   // Entailment post-pass: BDI-category-aware sampling, detect-and-repair
   const entailmentRepairs: EntailmentRepairEvent[] = [];
   if (claimsResult.newNodes.length > 0) {
-    const sampled = sampleNodesForEntailment(claimsResult.newNodes);
+    // t/1106: at most ENTAILMENT_MAX_PER_ENTRY checks per entry. The BDI rates sample ~30% of claims, so a
+    // 5-8 claim entry cost 1-3 calls; a Quick Take (12 entries) spent 12-36 of its ~180 calls here.
+    const sampled = pickEntailmentSample(claimsResult.newNodes, ctx.entailmentRng, ENTAILMENT_MAX_PER_ENTRY);
     for (const node of sampled) {
       try {
         const eprompt = entailmentRepairPrompt(statement, node.text);

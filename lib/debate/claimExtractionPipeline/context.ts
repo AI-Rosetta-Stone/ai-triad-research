@@ -36,4 +36,6 @@ export interface ClaimExtractionContext {
   /** Resolve a node ID to its canonical survivor (non-superseded). Same semantics as LoadedTaxonomy.resolveNode. */
   resolveRef: (id: string) => string;
   getActivatedSituations: () => { id: string; text: string }[];
+  /** Test seam: random source for the entailment sample (default Math.random). */
+  entailmentRng?: () => number;
 }
