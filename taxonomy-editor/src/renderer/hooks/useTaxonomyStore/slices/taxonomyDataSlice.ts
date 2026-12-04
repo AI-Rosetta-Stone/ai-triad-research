@@ -401,6 +401,14 @@ function repairDanglingEdges(
   return { repairedEdgesFile, removedEdges };
 }
 
+/** The ids fixIntegrityErrors treats as valid: every POV node (superseded included) plus every situation node, and the situation ids alone. */
+function collectValidNodeIds(state: TaxonomyDataSlice): { validNodeIds: Set<string>; sitIds: Set<string> } {
+  const validNodeIds = allPovNodeIds(state);
+  const sitIds = new Set(state.situations?.nodes.map(n => n.id) ?? []);
+  for (const id of sitIds) validNodeIds.add(id);
+  return { validNodeIds, sitIds };
+}
+
 // --- save helpers ---
 
 type SaveState = TaxonomyDataSlice;
@@ -737,9 +745,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     // Valid edge endpoints / reference targets = all POV nodes + all situation nodes
     // (mirrors checkReferentialIntegrity's allIds set in validators.ts). t/4355: superseded nodes still
     // exist, so an edge or reference to one is not dangling and must not be removed.
-    const validNodeIds = allPovNodeIds(state);
-    const sitIds = new Set(state.situations?.nodes.map(n => n.id) ?? []);
-    for (const id of sitIds) validNodeIds.add(id);
+    const { validNodeIds, sitIds } = collectValidNodeIds(state);
 
     const povFiles = { accelerationist: state.accelerationist, safetyist: state.safetyist, skeptic: state.skeptic };
     const dirtyPovs = applyNodeFixes(issues, povFiles, validNodeIds, sitIds);
