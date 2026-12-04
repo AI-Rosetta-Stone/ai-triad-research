@@ -13,10 +13,14 @@
          moves -Branch to that commit with a compare-and-swap `update-ref`, so packets accumulate on the branch, one after another,
          and a branch that moved meanwhile is an ERROR, never overwritten. The worktree path is asserted to be
          <repo>/.worktrees/refactor-*; the shared checkout is never used. A reused worktree must be clean, or the run refuses.
+      1c. Mutation gate (t/1095). `node verify.mjs <packet> --repo <worktree> --mutation` (Quality's fault set, t/1067#23) runs the packet's tests
+         against faults injected into the ORIGINAL function. Under 80% killed (or under 5 valid mutants, or a characterization test that does not
+         exist yet) the result is UNDEFENDED: no session, no commit, the surviving mutants in logs/<id>.mutation.log. The way past it is a test
+         written by the owner or the Tech Lead and a regenerated packet, never by the model that is then judged by it. TS/JS packets only.
       1b. Baseline (t/1081). `node verify.mjs <packet> --repo <worktree> --baseline` judges the tests and lint of the UNTOUCHED worktree
          before the model runs. A failure is an ERROR ('environment broken: ...'), no session, no commit; detail in logs/<id>.baseline.log.
       2. Model session. -ModelCommand (or $env:REFACTOR_MODEL_COMMAND; absent is an error) is a command line run by `pwsh -Command`
-         in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the packet path) and $env:REFACTOR_WORKTREE.
+         in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the path of a read-only private COPY of the packet, never the queue file; t/1095) and $env:REFACTOR_WORKTREE.
          The real local-model launcher is wired by the TL / Refactorer; tests use a stub.
       3. Cap. -CapMinutes (default 60). Past it the session's whole process tree is killed and the result is TIMEOUT.
       4. Verify. `node verify.mjs <packet> --repo <worktree>` runs when the session ends or is killed; its first line is recorded.
@@ -25,7 +29,7 @@
          limited to those same paths, after confirming the worktree is the expected one. TIMEOUT always discards (the session did not
          finish), whatever verify says. Changes OUTSIDE the packet's paths are never committed and never discarded: they are WARNed.
       6. One JSON line is appended to <repo>/.refactor-queue/results.jsonl:
-         { id, result: PASS|FAIL|TIMEOUT|ERROR, minutes, ccBefore, ccAfter, verify }.
+         { id, result: PASS|FAIL|TIMEOUT|ERROR|UNDEFENDED, minutes, ccBefore, ccAfter, verify }.
 
     It NEVER pushes, opens PRs, comments on tickets or sends chat. Every failure is an ActionableError; every fallback is a WARN.
     Exit code: 0 PASS, 1 FAIL or TIMEOUT, 2 ERROR or refused.
@@ -48,6 +52,10 @@
 .PARAMETER CoAuthor
     The Co-Authored-By trailer value (e.g. 'Name <email>') for the commit. Default: none, and then the commit has NO trailer: the model is
     the local one, not Claude, so a trailer naming an author is something the caller asks for, never a default (t/1074 S4).
+.PARAMETER SkipMutation
+    Do not run the pre-session mutation gate (tests, or a deliberate override). Default: the gate runs for TS/JS packets.
+.PARAMETER MutationCapMinutes
+    The bound on the mutation run (verify.mjs --mutation). Past it the gate cannot decide and the result is ERROR. Default 10.
 .PARAMETER SkipInstall
     Do not install taxonomy-editor's dependencies in a fresh worktree (tests, or a tree that already has them).
 .PARAMETER InstallCommand
@@ -73,6 +81,8 @@ param(
     [string]$BaseRef = 'origin/main',
     [string]$CoAuthor = '',
     [switch]$SkipInstall,
+    [switch]$SkipMutation,
+    [double]$MutationCapMinutes = 10,
     [string]$InstallCommand = 'pnpm install --frozen-lockfile',
     [double]$InstallTimeoutMinutes = 10
 )
@@ -188,7 +198,7 @@ $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $script:DriveExit = 2
 $script:DriveGitError = $null
 $result = 'ERROR'; $ccBefore = $null; $ccAfter = $null; $verifyLine = ''; $id = ''
-$queueDir = $null; $resultsPath = $null; $packetCopy = $null
+$queueDir = $null; $resultsPath = $null; $packetCopy = $null; $sessionDir = $null; $sessionPacket = $null
 
 try {
     # --- Refuse before touching anything ---------------------------------------------------------------------------------------
@@ -317,8 +327,60 @@ try {
         Stop-Drive -Goal "Baseline packet $id" -Problem "the tests or lint fail on the UNTOUCHED worktree, so the environment is broken, not the refactor: $bFirst" -Location "$wt (detail: $baselineLog)" -NextSteps @('Fix the environment (dependencies, a broken test), then run the packet again', 'The model session was not started and nothing was committed')
     }
 
+    # --- Mutation gate (t/1095 part 3): do the packet's tests DEFEND the function? ----------------------------------------------------
+    # verify.mjs --mutation injects Quality's fault set (t/1067#23) into the ORIGINAL function and runs the packet's testCommand per mutant. Under
+    # 80% (or under 5 valid mutants, or a characterization test that does not exist yet) the result is UNDEFENDED: no session, no commit. A packet
+    # whose characterizationTest is still to be written is UNDEFENDED by design, and gets past it only when the owner or the Tech Lead writes
+    # that test and regenerates the packet: the driver never lets the model both write the test and be judged by it. TS/JS packets only.
+    if (-not $SkipMutation -and $isTs) {
+        $env:REFACTOR_TOOLS_ROOT = if ($ToolsRoot) { $ToolsRoot } else { $RepoRoot }
+        $mOut = @(& node $verify $packetCopy --repo $wt --mutation --mutation-cap-min $MutationCapMinutes 2>&1)
+        $mCode = $LASTEXITCODE
+        Remove-Item Env:REFACTOR_TOOLS_ROOT -ErrorAction SilentlyContinue
+        $mFirst = if ($mOut.Count -gt 0) { [string]$mOut[0] } else { '' }
+        $mutationLog = Join-Path $logDir "$id.mutation.log"
+        Set-Content -LiteralPath $mutationLog -Value (@($mOut | ForEach-Object { [string]$_ }) -join "`n") -Encoding utf8
+        # t/1095 (TL gate read, p/9#1220): whatever verify --mutation said (a verdict, UNKNOWN, a crash), the worktree must be CLEAN before the
+        # model starts. If node died mid-mutant (crash, OOM, kill) mutation.mjs's restore never ran and the model would refactor a MUTATED function,
+        # and the mutation could be committed as the refactor. Dirty = ERROR 'mutation-dirty': no session, no commit, and the worktree and the
+        # mutated file are LEFT as they are (not restored) so a person sees them.
+        $mDirty = @(Get-DriveChangedPaths -Dir $wt)
+        $mFileDiff = Invoke-DriveGit -Dir $wt -Arguments @('diff', '--quiet', 'HEAD', '--', [string]$pkt.file)
+        if ($mDirty.Count -gt 0 -or $mFileDiff.Code -ne 0) {
+            $named = if ($mDirty.Count -gt 0) { $mDirty -join ', ' } else { [string]$pkt.file }
+            $verifyLine = "mutation-dirty: mutation left the worktree modified: $named (verify --mutation said: $(if ($mFirst) { $mFirst } else { "exit $mCode, no output" }))"
+            Stop-Drive -Goal "Mutation-check packet $id" -Problem "mutation left the worktree modified: $named. The mutation run did not put the file back (a killed or crashed process never reaches its restore), so the session was not started and nothing was committed or restored." -Location "$wt (detail: $mutationLog)" -NextSteps @("Look at the worktree: git -C $wt status; git -C $wt diff", "Put it back by hand (git -C $wt checkout HEAD -- $($pkt.file)) once you have seen it, then run the packet again")
+        }
+        if ($mCode -eq 1 -and $mFirst -match '^FAIL mutation=') {
+            $result = 'UNDEFENDED'
+            $verifyLine = $mFirst
+            $script:DriveExit = 1
+            Write-Warning "drive.ps1: packet $id is UNDEFENDED: the packet's tests do not defend the function ($mFirst). Surviving mutants: $mutationLog"
+            throw 'UNDEFENDED'   # caught below: the results line is written, no session, no commit
+        }
+        elseif ($mCode -ne 0 -or $mFirst -notmatch '^PASS mutation=') {
+            $verifyLine = "mutation check could not run: $(if ($mFirst) { $mFirst } else { "verify --mutation exited $mCode with no output" })"
+            Stop-Drive -Goal "Mutation-check packet $id" -Problem "verify.mjs --mutation did not return a verdict (exit $mCode): $mFirst" -Location "$wt (detail: $mutationLog)" -NextSteps @('Fix what it reports (or raise -MutationCapMinutes when it ran out of time), then run the packet again', 'The model session was not started and nothing was committed')
+        }
+    }
+    elseif (-not $SkipMutation) {
+        Write-Warning "drive.ps1: the mutation gate applies to TypeScript/JavaScript packets only; packet $id ($($pkt.file)) is not gated."
+    }
+
+    # t/1095 (1): the session gets its OWN read-only COPY of the packet in a private directory, and REFACTOR_PACKET points at that copy: the
+    # queue path never reaches the session (neither the env var nor, through the launcher, the prompt). A packet rewritten by a session used to
+    # corrupt the queue file (pilot packet 2). The copy is hashed too: if the session got past the read-only mark and edited it, the run is an ERROR.
+    $sessionDir = Join-Path ([System.IO.Path]::GetTempPath()) "refactor-session-$id-$([guid]::NewGuid().ToString('N'))"
+    $null = New-Item -ItemType Directory -Path $sessionDir
+    if (-not $IsWindows) { & chmod 700 $sessionDir }
+    $sessionPacket = Join-Path $sessionDir "$id.json"
+    Copy-Item -LiteralPath $packetCopy -Destination $sessionPacket
+    Set-ItemProperty -LiteralPath $sessionPacket -Name IsReadOnly -Value $true
+    if (-not $IsWindows) { & chmod 444 $sessionPacket; & chmod 500 $sessionDir }
+    $sessionHash = (Get-FileHash -LiteralPath $sessionPacket -Algorithm SHA256).Hash
+
     # --- Model session, capped -------------------------------------------------------------------------------------------------
-    $env:REFACTOR_PACKET = [System.IO.Path]::GetFullPath($Packet)
+    $env:REFACTOR_PACKET = $sessionPacket   # the private read-only copy, never the queue path (t/1095)
     $env:REFACTOR_WORKTREE = $wt
     $session = Invoke-DriveProcess -CommandLine $ModelCommand -Dir $wt -LogPath $log -TimeoutMinutes $CapMinutes
     $timedOut = $session.TimedOut
@@ -327,7 +389,8 @@ try {
 
     # t/1074 B1: the live packet must be what it was. (A packet that vanished or cannot be read counts as changed.)
     $liveHash = try { (Get-FileHash -LiteralPath $packetFull -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' }
-    if ($liveHash -ne $packetHash) {
+    $copyHash = try { (Get-FileHash -LiteralPath $sessionPacket -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' }
+    if ($liveHash -ne $packetHash -or $copyHash -ne $sessionHash) {
         $verifyLine = 'the model changed or removed the packet file; its work was not verified or committed'
         Stop-Drive -Goal "Verify packet $id" -Problem "the packet file $packetFull changed during the model session (sha256 $packetHash before, '$liveHash' after), so the session may have tried to change what verify checks" -Location $packetFull -NextSteps @("Look at what the session did in $wt (nothing was committed or discarded)", 'Regenerate the packet with packets.mjs, and run it again')
     }
@@ -447,16 +510,24 @@ try {
     $script:DriveExit = switch ($result) { 'PASS' { 0 } default { 1 } }
 }
 catch {
+    if ($result -eq 'UNDEFENDED') { $script:DriveExit = 1 }
+    else {
     if ($result -ne 'TIMEOUT') { $result = 'ERROR' }
     if ($script:DriveGitError) { $verifyLine = "$($script:DriveGitError) (verify said: $verifyLine)" }
     elseif (-not $verifyLine) { $verifyLine = $_.Exception.Message.Split("`n")[0] }
     $script:DriveExit = 2
     Write-Error -ErrorAction Continue $_
+    }
 }
 finally {
     $sw.Stop()
     Remove-Item Env:REFACTOR_PACKET, Env:REFACTOR_WORKTREE, Env:REFACTOR_TOOLS_ROOT -ErrorAction SilentlyContinue
     if ($packetCopy) { Remove-Item -LiteralPath $packetCopy -Force -ErrorAction SilentlyContinue }
+    if ($sessionDir -and (Test-Path -LiteralPath $sessionDir)) {   # t/1095: the read-only copy and its 0500 directory go away
+        if (-not $IsWindows) { & chmod 700 $sessionDir }
+        Get-ChildItem -LiteralPath $sessionDir -Force -ErrorAction SilentlyContinue | ForEach-Object { try { Set-ItemProperty -LiteralPath $_.FullName -Name IsReadOnly -Value $false } catch { $null = $_ } }
+        Remove-Item -LiteralPath $sessionDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
     # A run that was refused before it started (no queue folder, no id) writes no results line: it was never a run.
     if ($resultsPath -and $id) {
         $line = [ordered]@{ id = $id; result = $result; minutes = [math]::Round($sw.Elapsed.TotalMinutes, 2); ccBefore = $ccBefore; ccAfter = $ccAfter; verify = $verifyLine }

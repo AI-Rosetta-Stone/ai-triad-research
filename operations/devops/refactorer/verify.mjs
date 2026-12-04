@@ -5,6 +5,9 @@
 // t/1069 (t/1064 step 2): verify one refactor packet.
 //
 //   node operations/devops/refactorer/verify.mjs <packet.json> [--repo DIR] [--timeout-min 10] [--baseline]
+//   node operations/devops/refactorer/verify.mjs <packet.json> --mutation [--mutation-cap-min 10]   (t/1095 part 3; see mutation.mjs: do the packet's tests
+//     defend the function? Run it on the ORIGINAL code before the model session. PASS = kill rate >= 80% over >= 5 valid mutants; FAIL =
+//     UNDEFENDED; exit 2 = could not run or ran out of time.)
 //
 // Re-measures the packet's ONE function with measure.mjs (the same measure packets.mjs used), runs the packet's testCommand and
 // the file's linter, and prints exactly one summary line, then at most 20 lines of failure detail:
@@ -20,6 +23,11 @@
 // HEAD of the worktree (`git show HEAD:<file>`), reported as `strings=ok|changed`; a refactor does not edit, add or drop a message. Known cost:
 // moving a literal into a constant keeps the text and passes, but splitting or joining a literal fails (a false FAIL; the Refactorer reruns).
 // PowerShell packets are not checked (no field) until a PS version exists; --baseline does not check it.
+//
+// Scope (t/1095): for TS/JS packets the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine)
+// plus pure insertions at TOP LEVEL (a new helper; an ADDED import a helper needs is a pure insertion and passes). Editing or removing any other
+// existing line (a blank line, an existing import) or inserting inside another declaration is `scope=outside`: FAIL. Reported as `scope=ok|outside`.
+// Cost: the range is the PACKET's, so a packet whose startLine/endLine are stale false-FAILs; regenerate it. --baseline does not check it.
 //
 // Rules:
 //  - cc must be <= the packet's targetCc.
@@ -37,11 +45,43 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals } from './measure.mjs';
+import { runMutation, DEFAULT_CAP_MIN } from './mutation.mjs';
+import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals, topLevelSpans } from './measure.mjs';
 import { importsFile, namesPsFunction } from './packets.mjs';
 
 export const DETAIL_MAX = 20;
 export const DEFAULT_TIMEOUT_MIN = 10;
+
+/**
+ * PURE (t/1095 part 2). The hunks of a `git diff -U0` as { oldStart, oldCount, newStart, newCount } (counts default to 1, as git prints them).
+ * For oldCount 0 the hunk is a pure insertion AFTER old line oldStart.
+ */
+export function parseHunks(diffText) {
+  const out = [];
+  for (const m of String(diffText).matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)) {
+    out.push({ oldStart: Number(m[1]), oldCount: m[2] === undefined ? 1 : Number(m[2]), newStart: Number(m[3]), newCount: m[4] === undefined ? 1 : Number(m[4]) });
+  }
+  return out;
+}
+
+/**
+ * PURE (t/1095 part 2). The hunks that lie OUTSIDE the packet function. Line numbers are HEAD's (the packet's startLine..endLine are HEAD's
+ * lines at packet time, so no shift mapping is needed). A hunk is allowed when
+ *   - it touches old lines and ALL of them are inside [startLine, endLine] (an edit inside the function), or
+ *   - it is a pure insertion (oldCount 0) inside the function (after a line from startLine to endLine - 1), or
+ *   - it is a pure insertion at TOP LEVEL anywhere (after a line no top-level statement spans across): a new helper, or a new import a helper needs.
+ * Everything else is outside: any edit, deletion (blank lines too) or replacement of an existing line outside the range, including an existing
+ * import line; and an insertion inside another declaration. `topLevel` is [{ sl, el }]: HEAD's top-level statements.
+ */
+export function hunksOutsideFunction(hunks, { startLine, endLine }, topLevel) {
+  const spansAcross = (after) => topLevel.some((s) => s.sl <= after && s.el > after);
+  return hunks.filter((h) => {
+    if (h.oldCount > 0) return !(h.oldStart >= startLine && h.oldStart + h.oldCount - 1 <= endLine);
+    if (h.oldStart >= startLine && h.oldStart < endLine) return false; // inside the function body
+    return spansAcross(h.oldStart);                                    // between top-level declarations is fine, inside another one is not
+  });
+}
+
 /** cmd.exe (Node's default shell on Windows) refuses a command line over 8191 characters; stay under it with room for its own wrapper. */
 export const WINDOWS_COMMAND_LIMIT = 8000;
 
@@ -176,7 +216,7 @@ const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim(
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
  * itself cannot run. `run` and `lint` are injectable for tests.
  */
-export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true, maxCommandChars = defaultMaxCommandChars() }) {
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true, checkScope = true, maxCommandChars = defaultMaxCommandChars() }) {
   const abs = path.resolve(repoRoot, packet.file);
   // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
@@ -263,23 +303,46 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     for (const c of changed.slice(0, 5)) detail.push(`String literal ${show(c.text)}: ${c.before} at HEAD, ${c.after} now.`);
     if (changed.length > 5) detail.push(`... ${changed.length - 5} more changed literal(s) not shown`);
   }
-  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed';
+  // t/1095 part 2: the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine) plus pure
+  // insertions at top level (a new helper, a new import it needs). A blank line deleted elsewhere, an existing line edited elsewhere, or an
+  // insertion inside another declaration is `scope=outside`. Cost: the range is the PACKET's, so a packet with stale lines false-FAILs.
+  let scope = null;
+  if (!baseline && checkScope && isTsFile(packet.file)) {
+    if (!Number.isInteger(packet.startLine) || !Number.isInteger(packet.endLine)) {
+      throw actionableError({ goal: `Check the scope of the changes to ${packet.file}`, problem: 'the packet has no integer startLine and endLine', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs'] });
+    }
+    const rel = packet.file.split(path.sep).join('/');
+    const headFile = spawnSync('git', ['-C', repoRoot, 'show', `HEAD:${rel}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const diff = spawnSync('git', ['-C', repoRoot, 'diff', '-U0', '--no-color', '--no-ext-diff', 'HEAD', '--', rel], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (headFile.status !== 0 || diff.status !== 0) {
+      throw actionableError({ goal: `Check the scope of the changes to ${packet.file}`, problem: `git could not read the file or its diff at HEAD: ${(headFile.stderr || diff.stderr || '').trim().slice(0, 200)}`, location: repoRoot, nextSteps: ['Run verify in the packet worktree (a git checkout that has the file at HEAD)'] });
+    }
+    const hunks = parseHunks(diff.stdout);
+    const outside = hunks.length ? hunksOutsideFunction(hunks, packet, await topLevelSpans(repoRoot, packet.file, headFile.stdout, measureOpts)) : [];
+    scope = outside.length ? 'outside' : 'ok';
+    for (const h of outside.slice(0, 5)) detail.push(`changes outside the function: ${h.oldCount ? `HEAD lines ${h.oldStart}-${h.oldStart + h.oldCount - 1} edited or removed` : `lines inserted after HEAD line ${h.oldStart}, inside another declaration`}; the function is HEAD lines ${packet.startLine}-${packet.endLine}.`);
+    if (outside.length > 5) detail.push(`... ${outside.length - 5} more hunk(s) outside the function not shown`);
+  }
+  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed' && scope !== 'outside';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${scope ? ` scope=${scope}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
 }
 
 export function parseArgs(argv) {
-  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false };
+  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false, mutation: false, mutationCapMin: DEFAULT_CAP_MIN };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--repo') a.repo = argv[++i];
     else if (k === '--baseline') a.baseline = true;
+    else if (k === '--mutation') a.mutation = true;
+    else if (k === '--mutation-cap-min') a.mutationCapMin = Number(argv[++i]);
     else if (k === '--timeout-min') a.timeoutMin = Number(argv[++i]);
     else if (k.startsWith('--')) throw actionableError({ goal: 'Read the arguments', problem: `unknown argument ${k}`, location: 'verify.mjs', nextSteps: ['See the usage at the top of verify.mjs'] });
     else if (!a.packet) a.packet = k;
     else throw actionableError({ goal: 'Read the arguments', problem: `a second packet path: ${k}`, location: 'verify.mjs', nextSteps: ['Verify one packet at a time'] });
   }
   if (!a.packet) throw actionableError({ goal: 'Read the arguments', problem: 'no packet path given', location: 'verify.mjs', nextSteps: ['node operations/devops/refactorer/verify.mjs <packet.json>'] });
+  if (!Number.isFinite(a.mutationCapMin) || a.mutationCapMin <= 0) throw actionableError({ goal: 'Read the arguments', problem: `--mutation-cap-min ${a.mutationCapMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
   if (!Number.isFinite(a.timeoutMin) || a.timeoutMin <= 0) throw actionableError({ goal: 'Read the arguments', problem: `--timeout-min ${a.timeoutMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
   return a;
 }
@@ -289,6 +352,13 @@ export async function main(argv, { log = console.log, env = process.env } = {}) 
   const packet = readPacket(a.packet);
   const repoRoot = path.resolve(a.repo ?? spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim());
   const toolsRoot = env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot;
+  if (a.mutation) {
+    const timeoutMs = a.timeoutMin * 60000;
+    const m = await runMutation(packet, { repoRoot, run: runShell, timeoutMs, capMs: a.mutationCapMin * 60000, measureOpts: { toolsRoot }, assertFits: (c) => assertCommandFits(c, packet, defaultMaxCommandChars()) });
+    log(m.line);
+    for (const l of m.detail) log(l);
+    return m.unknown ? 2 : m.pass ? 0 : 1;
+  }
   const res = await verifyPacket(packet, { repoRoot, timeoutMs: a.timeoutMin * 60000, measureOpts: { toolsRoot }, baseline: a.baseline });
   log(res.line);
   for (const l of res.detail) log(l);

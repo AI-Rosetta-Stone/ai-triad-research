@@ -54,6 +54,18 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
 import fs from 'node:fs';
 import path from 'node:path';
 const [packetPath, , repo] = process.argv.slice(2);
+if (process.argv.includes('--mutation')) {   // t/1095 part 3: the pre-session mutation gate
+  if (process.env.STUB_MUTLOG) fs.appendFileSync(process.env.STUB_MUTLOG, process.argv.slice(2).join(' ') + '\n');
+  const t = fs.readFileSync(path.join(repo, JSON.parse(fs.readFileSync(packetPath, 'utf8')).file), 'utf8');
+  const packetFile = path.join(repo, JSON.parse(fs.readFileSync(packetPath, 'utf8')).file);
+  if (t.includes('MUTLEFT')) { fs.appendFileSync(packetFile, '\n// MUTATED'); console.log('PASS mutation=6/6 (100%) valid=6 invalid=0 bar=80% min=5'); process.exit(0); }   // a leftover mutation, a clean verdict
+  if (t.includes('MUTUNKNOWN')) { fs.appendFileSync(packetFile, '\n// MUTATED'); console.log('UNKNOWN mutation=timeout (2 of 6 mutants run inside the 10 minute cap; no percentage is guessed)'); process.exit(2); }
+  if (t.includes('MUTSTRAY')) { fs.writeFileSync(path.join(repo, 'leftover.tmp'), 'x'); console.log('PASS mutation=6/6 (100%) valid=6 invalid=0 bar=80% min=5'); process.exit(0); }
+  if (t.includes('MUTUNDEFLEFT')) { fs.appendFileSync(packetFile, '\n// MUTATED'); console.log('FAIL mutation=1/6 (17%) valid=6 invalid=0 bar=80% min=5'); process.exit(1); }
+  if (t.includes('MUTCRASH')) { console.error('ERROR: the mutation check could not run'); process.exit(2); }
+  if (t.includes('UNDEF')) { console.log('FAIL mutation=1/6 (17%) valid=6 invalid=0 bar=80% min=5'); console.log('SURVIVED #2 C1 line 3: `if (x)` -> `if (!(x))`'); process.exit(1); }
+  console.log('PASS mutation=6/6 (100%) valid=6 invalid=0 bar=80% min=5'); process.exit(0);
+}
 if (process.argv.includes('--baseline')) {   // t/1081: the pre-session baseline of the untouched worktree
   if (process.env.STUB_BASELOG) fs.appendFileSync(process.env.STUB_BASELOG, 'baseline\n');
   const t = fs.readFileSync(path.join(repo, JSON.parse(fs.readFileSync(packetPath, 'utf8')).file), 'utf8');
@@ -95,10 +107,11 @@ process.exit(1);
         }
 
         # Runs drive.ps1 as a child process. Returns Code, Out (stdout + stderr) and the parsed results lines.
-        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall, [switch]$RealVerify, [switch]$NoSh) {
+        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall, [switch]$RealVerify, [switch]$NoSh, [switch]$WithMutation) {
             $argsList = @('-NoProfile', '-NonInteractive', '-File', $script:Drive, $(if ($PacketPath) { $PacketPath } else { $S.Packet }),
                 '-RepoRoot', $S.Repo, '-VerifyScript', $(if ($RealVerify) { Join-Path $script:Src 'operations/devops/refactorer/verify.mjs' } else { $script:StubVerify }), '-ToolsRoot', $(if ($RealVerify) { $script:Src } else { $S.Repo }), '-BaseRef', 'main')
-            if (-not $WithInstall) { $argsList += '-SkipInstall' }   # the install step has its own tests; the real pnpm never runs here
+            if (-not $WithInstall) { $argsList += '-SkipInstall' }
+            if (-not $WithMutation) { $argsList += '-SkipMutation' }   # the mutation gate has its own tests; the stub verify only answers it when asked   # the install step has its own tests; the real pnpm never runs here
             if ($Model) { $argsList += @('-ModelCommand', $Model) }
             foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
             $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
@@ -107,8 +120,8 @@ process.exit(1);
                 $sep = [IO.Path]::PathSeparator
                 $env:PATH = (($env:PATH -split [regex]::Escape($sep)) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh')) -and -not (Test-Path -LiteralPath (Join-Path $_ 'sh.exe')) }) -join $sep
             }
-            $env:STUB_ARGLOG = Join-Path $S.Repo 'verify.args'
-            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null; $env:PATH = $savedPath }
+            $env:STUB_ARGLOG = Join-Path $S.Repo 'verify.args'; $env:STUB_MUTLOG = Join-Path $S.Repo 'mutation.args'
+            try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null; $env:STUB_MUTLOG = $null; $env:PATH = $savedPath }
             $rp = Join-Path $S.Repo '.refactor-queue/results.jsonl'
             $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
             [pscustomobject]@{ Code = $code; Out = (ConvertTo-FlatText (@($out) -join "`n")); Results = $results }
@@ -241,10 +254,10 @@ process.exit(1);
         Test-Path -LiteralPath $handed | Should -BeFalse -Because 'the private copy is removed afterwards'
     }
 
-    It 'B1: a model that edits the packet (targetCc, file, testCommand) cannot change the verdict: the run is an ERROR, nothing is committed' -Skip:(-not $hasNode) {
+    It 'B1: a model that gets past the read-only mark and edits its packet copy (targetCc, file, testCommand) cannot change the verdict: the run is an ERROR, nothing is committed' -Skip:(-not $hasNode) {
         $s = New-Scratch
-        # The live packet is rewritten to point at other.txt, which says GOOD; the real file is left broken. Judged by the live packet this would PASS.
-        $model = "`$p = Get-Content `$env:REFACTOR_PACKET -Raw | ConvertFrom-Json; `$p.file = 'other.txt'; `$p.targetCc = 99; `$p.testCommand = 'true'; `$p | ConvertTo-Json | Set-Content `$env:REFACTOR_PACKET; Set-Content other.txt 'GOOD'; Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
+        # The packet copy is made writable and rewritten to point at other.txt, which says GOOD; the real file is left broken. Judged by the live packet this would PASS.
+        $model = "Set-ItemProperty `$env:REFACTOR_PACKET -Name IsReadOnly -Value `$false; `$p = Get-Content `$env:REFACTOR_PACKET -Raw | ConvertFrom-Json; `$p.file = 'other.txt'; `$p.targetCc = 99; `$p.testCommand = 'true'; `$p | ConvertTo-Json | Set-Content `$env:REFACTOR_PACKET; Set-Content other.txt 'GOOD'; Set-Content taxonomy-editor/src/a.ts '// BROKEN'"
         $r = Invoke-Drive $s $model
         $r.Code | Should -Be 2 -Because $r.Out
         $r.Results[0].result | Should -Be 'ERROR'
@@ -254,11 +267,102 @@ process.exit(1);
         Test-Path (Join-Path $s.Repo 'verify.args') | Should -BeFalse -Because 'verify never ran on a tampered packet'
         # A packet the model DELETED counts as changed too.
         $s2 = New-Scratch
-        $r2 = Invoke-Drive $s2 "Remove-Item `$env:REFACTOR_PACKET; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
-        $r2.Results[0].result | Should -Be 'ERROR'
-        (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        $r2 = Invoke-Drive $s2 "Set-ItemProperty `$env:REFACTOR_PACKET -Name IsReadOnly -Value `$false; Remove-Item `$env:REFACTOR_PACKET; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        # Windows lets the owner delete a file in a directory (the hash check then gives ERROR); a POSIX 0500 directory refuses the delete (copy intact, PASS).
+        $r2.Results[0].result | Should -Be $(if ($IsWindows) { 'ERROR' } else { 'PASS' })
+        (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be $(if ($IsWindows) { '0' } else { '1' })
     }
 
+    It 't/1095 (1): the session gets a read-only private COPY, never the queue path; a model that writes REFACTOR_PACKET cannot touch the queue file, and the copy is removed afterwards' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $before = (Get-FileHash -LiteralPath $s.Packet -Algorithm SHA256).Hash
+        $envFile = ($s.Repo -replace '\\', '/') + '/session.env'
+        # The model records what it was handed, tries to overwrite it and to append to it, and does the real edit.
+        $model = "`$env:REFACTOR_PACKET | Set-Content '$envFile'; try { Set-Content `$env:REFACTOR_PACKET 'CLOBBERED' -ErrorAction Stop; 'wrote' | Add-Content '$envFile' } catch { 'write-refused' | Add-Content '$envFile' }; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r = Invoke-Drive $s $model
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        $seen = @(Get-Content $envFile)
+        [IO.Path]::GetFullPath($seen[0]) | Should -Not -Be ([IO.Path]::GetFullPath($s.Packet)) -Because 'REFACTOR_PACKET is never the queue path'
+        $seen[0] | Should -Match 'refactor-session-9b18718e5d4b-[0-9a-f]{32}'
+        $seen[1] | Should -Be 'write-refused' -Because 'the copy is read-only'
+        (Get-FileHash -LiteralPath $s.Packet -Algorithm SHA256).Hash | Should -Be $before -Because 'the queue file is byte-identical after the run'
+        Test-Path -LiteralPath (Split-Path -Parent $seen[0]) | Should -BeFalse -Because 'the private copy directory is removed afterwards'
+    }
+
+    It 't/1095 (3): a packet whose tests do not defend the function is UNDEFENDED: no model session, no commit, the survivors saved; exit 1' -Skip:(-not $hasNode) {
+        $s = New-Scratch -Original '// UNDEF'
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" -WithMutation
+        $r.Code | Should -Be 1 -Because $r.Out
+        $r.Results[0].result | Should -Be 'UNDEFENDED'
+        $r.Results[0].verify | Should -Be 'FAIL mutation=1/6 (17%) valid=6 invalid=0 bar=80% min=5'
+        Test-Path $ran | Should -BeFalse -Because 'the model session never started'
+        (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// UNDEF' -Because 'nothing was touched'
+        Get-Content (Join-Path $s.Repo '.refactor-queue/logs/9b18718e5d4b.mutation.log') -Raw | Should -Match 'SURVIVED #2 C1'
+        (Invoke-TestGit $s.Repo @('branch', '--list', 'refactor/*')).Out | Should -BeNullOrEmpty
+        $r.Out | Should -Not -Match 'Exception|Error:' -Because 'UNDEFENDED is a verdict, not a crash'
+    }
+
+    It 't/1095 (TL gate read): a worktree left modified by the mutation run is ERROR mutation-dirty whatever verify said: no session, no commit, the mutated file and worktree LEFT as they are' -Skip:(-not $hasNode) {
+        foreach ($case in @(
+            @{ Name = 'a clean PASS verdict over a leftover mutation'; Text = '// MUTLEFT' },
+            @{ Name = 'UNKNOWN (exit 2) with a modified file'; Text = '// MUTUNKNOWN' },
+            @{ Name = 'an UNDEFENDED verdict with a modified file'; Text = '// MUTUNDEFLEFT' },
+            @{ Name = 'a stray untracked file'; Text = '// MUTSTRAY' })) {
+            $s = New-Scratch -Original $case.Text
+            $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+            $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" -WithMutation
+            $r.Code | Should -Be 2 -Because "$($case.Name): $($r.Out)"
+            $r.Results[0].result | Should -Be 'ERROR' -Because $case.Name
+            $r.Results[0].verify | Should -Match '^mutation-dirty: mutation left the worktree modified: ' -Because $case.Name
+            Test-Path $ran | Should -BeFalse -Because "no session: $($case.Name)"
+            (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0' -Because "no commit: $($case.Name)"
+            if ($case.Text -ne '// MUTSTRAY') {
+                $r.Results[0].verify | Should -Match 'taxonomy-editor/src/a\.ts'
+                (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts') -Raw) | Should -Match '// MUTATED' -Because 'the mutated file is left for a person to see, not restored'
+            } else {
+                Test-Path (Join-Path $s.Wt 'leftover.tmp') | Should -BeTrue -Because 'not cleaned up either'
+                $r.Results[0].verify | Should -Match 'leftover\.tmp'
+            }
+            (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -Not -BeNullOrEmpty -Because "left as found: $($case.Name)"
+        }
+    }
+
+    It 't/1095 (TL gate read): the clean case still runs the session after the mutation gate' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" -WithMutation
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        Test-Path $ran | Should -BeTrue
+    }
+    It 't/1095 (3): a defended packet runs the session after the gate, with the mutation flags passed; a gate that cannot run is an ERROR with no session; a failing baseline stops BEFORE the mutation run' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ MutationCapMinutes = 3 } -WithMutation
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        Test-Path $ran | Should -BeTrue
+        (Get-Content (Join-Path $s.Repo 'mutation.args')) | Should -Match '--mutation --mutation-cap-min 3$'
+        $c = New-Scratch -Original '// MUTCRASH'
+        $ran2 = ($c.Repo -replace '\\', '/') + '/model.ran'
+        $rc = Invoke-Drive $c "Set-Content '$ran2' 'yes'" -WithMutation
+        $rc.Code | Should -Be 2 -Because $rc.Out
+        $rc.Results[0].result | Should -Be 'ERROR'
+        $rc.Results[0].verify | Should -Match '^mutation check could not run'
+        Test-Path $ran2 | Should -BeFalse
+        $b = New-Scratch -Original '// BASETESTS UNDEF'
+        $rb = Invoke-Drive $b "Set-Content x y" -WithMutation
+        $rb.Results[0].verify | Should -Match '^environment broken'
+        Test-Path (Join-Path $b.Repo 'mutation.args') | Should -BeFalse -Because 'the baseline failed first, so the mutation run never started'
+        # A non-TS packet is not gated (and says so).
+        $o = New-Scratch
+        $po = Join-Path $o.Repo 'p2.json'
+        (Get-Content $o.Packet -Raw | ConvertFrom-Json | ForEach-Object { $_.file = 'other.txt'; $_ } | ConvertTo-Json) | Set-Content $po
+        $ro = Invoke-Drive $o "Set-Content other.txt 'GOOD'" @{} $po -WithMutation
+        $ro.Results[0].result | Should -Be 'PASS' -Because $ro.Out
+        Test-Path (Join-Path $o.Repo 'mutation.args') | Should -BeFalse
+        $ro.Out | Should -Match 'mutation gate applies to TypeScript/JavaScript packets only'
+    }
     It 'B4: a model that commits (or moves HEAD) in the worktree makes the run an ERROR; its commits are never published and the worktree is kept' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $model = "Set-Content taxonomy-editor/src/a.ts '// GOOD'; git add taxonomy-editor/src/a.ts; git -c user.email=m@e.invalid -c user.name=model commit -q -m 'the model commits by itself'"
