@@ -15,6 +15,7 @@ import {
   loadSummary,
   loadSnapshot,
   resolveSourceDocument,
+  resolveDuplicateOfHop,
   getDataRootPath,
   loadDataConfig,
   PROJECT_ROOT,
@@ -45,7 +46,9 @@ export function registerSourceHandlers(): void {
   trustedHandle('load-summary', (_event, docId: string) => loadSummary(docId));
   trustedHandle('load-snapshot', (_event, sourceId: string) => {
     const content = loadSnapshot(sourceId);
-    return content ? { content } : null;
+    if (!content) return null;
+    const { id, citedAs } = resolveDuplicateOfHop(sourceId); // t/1119: "cited as X, now Y"
+    return citedAs ? { content, citedAs, resolvedId: id } : { content };
   });
   trustedHandle('source-documents:resolve', (_event, docId: string) =>
     resolveSourceDocument(docId),

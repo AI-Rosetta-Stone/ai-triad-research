@@ -23,6 +23,7 @@ import {
   type SourceReference as SharedSourceReference, type SourceCardMeta as SharedSourceCardMeta,
   type SourceIdentityDoc, type SourceIdentityMeta,
 } from '../../../lib/sourceIndex/types.js';
+import { followDuplicateOf } from './duplicateOfHop.js';
 import {
   mergeGroupEvidence, type EvidenceUnionMember, type GroupMemberKind, type LegacyChunkManifest,
 } from '../../../lib/sourceIndex/evidenceUnion.js';
@@ -773,7 +774,14 @@ export function discoverSources(): DiscoveredSource[] {
   return sources.sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''));
 }
 
-export function loadSummary(docId: string): unknown | null {
+/** t/1119: the id to read for `docId` after one `duplicate_of` hop (see duplicateOfHop.ts). */
+export function resolveDuplicateOfHop(docId: string): { id: string; citedAs?: string } {
+  const sourcesDir = getSourcesDir();
+  return sourcesDir ? followDuplicateOf(sourcesDir, docId) : { id: docId };
+}
+
+export function loadSummary(citedId: string): unknown | null {
+  const docId = resolveDuplicateOfHop(citedId).id;
   const config = loadDataConfig();
   const summariesDir = resolveDataPath(config.summaries_dir);
   const filePath = path.join(summariesDir, `${docId}.json`);
@@ -793,6 +801,11 @@ export function loadSummary(docId: string): unknown | null {
 }
 
 export function loadSnapshot(sourceId: string): string | null {
+  return readSnapshotRaw(resolveDuplicateOfHop(sourceId).id);
+}
+
+/** The id's OWN snapshot.md, never followed (identity hashing needs the document itself). */
+function readSnapshotRaw(sourceId: string): string | null {
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return null;
   const filePath = path.join(sourcesDir, sourceId, 'snapshot.md');
@@ -825,6 +838,8 @@ export interface SourceDocumentResolution {
   content?: string;
   /** Absolute local path to the document (pdf type only). */
   path?: string;
+  /** t/1119: "cited as X, now Y" — set when the cited id is a duplicate_of copy; content/path are Y's. */
+  citedAs?: string; resolvedId?: string;
 }
 
 /** Find the raw PDF inside a source's `raw/` directory. Returns absolute path or null. */
@@ -847,7 +862,13 @@ function findRawPdfPath(docId: string): string | null {
  *   3. a raw PDF present without snapshot → pdf
  *   4. otherwise → { available: false }
  */
-export function resolveSourceDocument(docId: string): SourceDocumentResolution {
+export function resolveSourceDocument(citedId: string): SourceDocumentResolution {
+  const hop = resolveDuplicateOfHop(citedId);
+  const result = resolveSourceDocumentById(hop.id);
+  return hop.citedAs ? { ...result, citedAs: hop.citedAs, resolvedId: hop.id } : result;
+}
+
+function resolveSourceDocumentById(docId: string): SourceDocumentResolution {
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return { available: false, type: null };
 
@@ -872,7 +893,7 @@ export function resolveSourceDocument(docId: string): SourceDocumentResolution {
   }
 
   const pdfPath = findRawPdfPath(docId);
-  const snapshot = loadSnapshot(docId);
+  const snapshot = readSnapshotRaw(docId);
 
   // Prefer the PDF when the source is a PDF, or when no markdown snapshot exists.
   if (pdfPath && (sourceType === 'pdf' || snapshot === null)) {
@@ -1071,7 +1092,7 @@ function sha256Hex(bytes: Uint8Array): string {
  *  re-normalizing on every request against a remote storage backend; Electron reads the
  *  local filesystem directly and only computes this once per buildNodeSourceIndex call. */
 function computeElectronSnapshotHash(docId: string): string | null {
-  const snapshot = loadSnapshot(docId);
+  const snapshot = readSnapshotRaw(docId);
   if (snapshot === null) return null;
   return computeSourceContentHash(snapshot, sha256Hex);
 }
