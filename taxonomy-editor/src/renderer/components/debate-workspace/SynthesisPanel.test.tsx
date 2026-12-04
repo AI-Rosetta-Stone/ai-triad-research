@@ -37,17 +37,21 @@ const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typ
 
 beforeEach(() => localStorage.clear());
 
+/** t/1154: the sections other than the disputes sit in tabs; pick one. */
+const openTab = (name: RegExp | string) => fireEvent.click(screen.getByRole('tab', { name }));
+
 describe('SynthesisPanelView', () => {
   it('shows each dispute once with its verdict, translated labels, and no raw tags', () => {
     const { container } = mount();
-    expect(screen.getByRole('heading', { name: 'Does it work?' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Does it work\?/ })).toBeTruthy();
     expect(container.querySelectorAll('[data-dispute]')).toHaveLength(2);
     expect(screen.getByText('Skeptic stronger')).toBeTruthy();
     expect(screen.getAllByText('No verdict')).toHaveLength(2); // the card chip and the legend entry
+    fireEvent.click(screen.getByRole('button', { name: /Is it fair\?/ })); // the first row starts open; open the second for its reason
     const why = [...document.querySelectorAll('.syn-why')].find(e => e.textContent === "Why: the Skeptic's argument cited more or better evidence.");
     expect(why).toBeTruthy();
     expect(why!.querySelector('.pov-name.pov-skp')?.textContent).toBe("Skeptic's"); // t/846
-    expect(screen.getByText("· about what's true")).toBeTruthy();
+    expect(screen.getByText("about what's true")).toBeTruthy();
     expect(container.textContent).not.toMatch(/\[EMPIRICAL\]|\{belief\}|D2-skeptic/);
   });
 
@@ -110,18 +114,31 @@ describe('SynthesisPanelView', () => {
 
   it('cruxes are numbered C1.. and capped at 3 with Show N more cruxes', () => {
     mount();
+    openTab(/^Cruxes/);
     expect(screen.getByText('C3')).toBeTruthy();
     expect(screen.queryByText('C4')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
     expect(screen.getByText('C4')).toBeTruthy();
   });
 
-  it('Read both sides expands the positions in place', () => {
+  it('a dispute row opens to show both sides in place; the first row starts open (t/1154)', () => {
     mount();
-    expect(screen.queryByText('Yes.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Read both sides' }));
-    expect(screen.getByText('Yes.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Hide both sides' }).getAttribute('aria-expanded')).toBe('true');
+    const rows = screen.getAllByRole('button', { name: /D\d/ }).filter(b => b.classList.contains('syn-dispute-toggle'));
+    expect(rows.map(r => r.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    expect(screen.getByText('Yes.')).toBeVisible();
+    fireEvent.click(rows[0]);
+    expect(rows[0].getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText('Yes.')).not.toBeVisible();
+    fireEvent.click(rows[0]);
+    expect(screen.getByText('Yes.')).toBeVisible();
+  });
+
+  it('Expand all / Collapse all open and close every dispute row', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(0);
   });
 
   it('nav lists only the sections with items and counts, and a jump moves focus to the heading', () => {
@@ -133,7 +150,7 @@ describe('SynthesisPanelView', () => {
     const scroll = vi.fn();
     HTMLElement.prototype.scrollIntoView = scroll;
     fireEvent.click(within(nav).getByRole('link', { name: /Disputes/ }));
-    expect(document.activeElement?.textContent).toBe('Disputes');
+    expect(document.activeElement?.textContent).toBe('What is still contested (2)');
     expect(scroll).toHaveBeenCalled();
   });
 
@@ -232,12 +249,14 @@ describe('D# links (spec §13.1, t/823)', () => {
     HTMLElement.prototype.scrollIntoView = scroll;
     fireEvent.click(within(screen.getByRole('group', { name: /D1:/ })).getByRole('link', { name: 'D2' }));
     expect(document.activeElement?.id).toBe('syn-dispute-D2');
-    expect(document.activeElement?.textContent).toBe('Is it fair?');
+    expect(document.activeElement?.textContent).toContain('Is it fair?');
+    expect(document.querySelector('[data-dispute="D2"] .syn-dispute-toggle')?.getAttribute('aria-expanded')).toBe('true'); // the link opens its row
     expect(scroll).toHaveBeenCalled();
   });
 
   it('the D# references in settle rows and next-move chips are links too', () => {
     mount();
+    openTab(/^Next moves/);
     expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(3); // strip, settle row, Answers D1
     expect(screen.getAllByRole('link', { name: 'D2' }).length).toBeGreaterThanOrEqual(3);
   });
@@ -252,11 +271,15 @@ describe('Debate this question (spec §13.2, t/824)', () => {
   it('every open question and crux gets the button, which only opens the dialog with that question as the topic', () => {
     const onDebateTopic = vi.fn();
     mount(synthesis(), { onDebateTopic });
+    openTab(/^Cruxes/);
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
-    expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(4 + 2); // 4 cruxes, 2 open questions
+    expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(4); // the 4 cruxes (open questions are in another tab)
+    openTab(/^Open questions/);
+    expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Debate this question: Who pays?' }));
     expect(onDebateTopic).toHaveBeenCalledOnce();
     expect(onDebateTopic).toHaveBeenCalledWith('Who pays?');
+    openTab(/^Cruxes/);
     fireEvent.click(screen.getByRole('button', { name: 'Debate this question: c2' }));
     expect(onDebateTopic).toHaveBeenLastCalledWith('c2');
   });
@@ -269,14 +292,14 @@ describe('SynthesisTop placement (spec §12)', () => {
   it('collapse is remembered per debate and defaults to expanded', () => {
     const top = { entry: entry('concluding') as never, view: viewOf() };
     const { unmount } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
-    expect(screen.getByRole('heading', { name: 'Disputes' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /What is still contested/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse synthesis ▴' }));
-    expect(screen.queryByRole('heading', { name: 'Disputes' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /What is still contested/ })).toBeNull();
     unmount();
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
-    expect(screen.queryByRole('heading', { name: 'Disputes' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /What is still contested/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand synthesis ▾' }));
-    expect(screen.getByRole('heading', { name: 'Disputes' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /What is still contested/ })).toBeTruthy();
   });
 
   it('Skip to transcript moves focus to the first transcript entry', () => {

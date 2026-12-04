@@ -33,7 +33,7 @@ const turns = ['e0', 'e1', 'e2', 'e3', 'e4'].map(id => ({ id, type: 'statement' 
 function renderPanel(transcriptIds: string[] | undefined) {
   const view = buildSynthesisView({ synthesis, debaters: CAMPS, transcriptIds });
   render(<SynthesisPanelView debateId="d848" view={view} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Read both sides' }));
+  // t/1154: the dispute rows replace Read both sides; the first (here the only) row starts open.
 }
 
 afterEach(() => { resetTurnCollapse(); vi.restoreAllMocks(); });
