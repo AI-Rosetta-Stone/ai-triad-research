@@ -65,6 +65,7 @@ import {
 
 import { log } from '../logger.js';
 import { callWithKeyRotation } from './keyRotator.js';
+import { GroundingQuotaError } from './providerErrors.js';
 // Re-export for existing callers (functions moved to providerErrors.ts to break circular dep).
 export { is429Error, isContextTooLongError, retryAfterMs, providerErrorDetail } from './providerErrors.js';
 
@@ -468,9 +469,59 @@ export async function generateText(
 export type { SharedGroundingCitation as GroundingCitation };
 export type { GroundingSegment } from '../../../../lib/ai-client/providers/gemini-search.js';
 
+/** t/1168: where a search result's grounding came from: Google's own grounding ('google'), Tavily results folded into the prompt ('tavily'), or none. */
+export type GroundingSource = 'google' | 'tavily' | 'none';
+export interface SearchResult { text: string; searchQueries?: string[]; citations?: SharedGroundingCitation[]; grounding?: GroundingSource }
+
+// t/1168: how many grounded-search calls degraded off Gemini grounding (a grounding quota), by what they degraded to. /health reads it.
+const _groundingFallbacks = { tavily: 0, none: 0 };
+export function getGroundingFallbackCounts(): { tavily: number; none: number } { return { ..._groundingFallbacks }; }
+export function _resetGroundingFallbackCountsForTest(): void { _groundingFallbacks.tavily = 0; _groundingFallbacks.none = 0; }
+
+/** Tavily search folded into the prompt, then plain generation: the non-Gemini search path, and the fallback when Gemini's grounding quota is spent. */
+async function generateWithTavilySearch(
+  prompt: string, resolved: string, tavilyKey: string, explicitApiKey?: string | string[],
+): Promise<SearchResult> {
+  const searchQuery = prompt.length > 400 ? prompt.slice(0, 400) : prompt;
+  log.api.info({ model: resolved, queryLength: searchQuery.length }, 'Tavily search');
+  const searchResult = await tavilySearch(searchQuery, tavilyKey, {
+    maxResults: 5,
+    includeAnswer: true,
+    searchDepth: 'basic',
+  });
+  const { augmentedPrompt, searchQueries, citations: searchCitations } = buildSearchAugmentedPrompt(prompt, searchResult);
+  const { text } = await generateText(augmentedPrompt, resolved, undefined, undefined, explicitApiKey);
+  const citations: SharedGroundingCitation[] = searchCitations.map(c => ({
+    uri: c.uri,
+    title: c.title,
+    segments: [],
+  }));
+  return {
+    text,
+    searchQueries: searchQueries.length ? searchQueries : undefined,
+    citations: citations.length ? citations : undefined,
+    grounding: 'tavily',
+  };
+}
+
+/** t/1168: Gemini's grounded-search quota is spent on every key: degrade, observably (WARN with the reason, a counter, the result's `grounding`).
+ *  Tavily when configured, otherwise plain generation with the search omitted. */
+async function degradeGroundedSearch(
+  err: GroundingQuotaError, prompt: string, resolved: string, explicitApiKey?: string | string[],
+): Promise<SearchResult> {
+  const tavilyKey = await getApiKey('tavily');
+  const to: GroundingSource = tavilyKey ? 'tavily' : 'none';
+  _groundingFallbacks[to === 'tavily' ? 'tavily' : 'none']++;
+  log.api.warn({ model: resolved, fallback: to, retry_after_ms: err.retryAfterMs, provider_detail: err.providerDetail },
+    'generateTextWithSearch: Gemini grounded-search quota spent — falling back to ' + (tavilyKey ? 'Tavily search' : 'plain generation (search omitted)'));
+  if (tavilyKey) return generateWithTavilySearch(prompt, resolved, tavilyKey, explicitApiKey);
+  const result = await generateText(prompt, resolved, undefined, undefined, explicitApiKey);
+  return { text: result.text, grounding: 'none' };
+}
+
 export async function generateTextWithSearch(
   prompt: string, model?: string, explicitApiKey?: string | string[],
-): Promise<{ text: string; searchQueries?: string[]; citations?: SharedGroundingCitation[] }> {
+): Promise<SearchResult> {
   const resolved = model || DEFAULT_MODEL;
   // t/4196 Stage 1 (key-routing site, AC2): decides gemini vs Tavily+LLM, and which key goes
   // downstream — the server-side twin of t/4141's embeddings.ts fix. Registry first (t/4105 cond 3).
@@ -478,32 +529,12 @@ export async function generateTextWithSearch(
 
   if (backend !== 'gemini') {
     const tavilyKey = await getApiKey('tavily');
-    if (tavilyKey) {
-      const searchQuery = prompt.length > 400 ? prompt.slice(0, 400) : prompt;
-      log.api.info({ model: resolved, queryLength: searchQuery.length }, 'Tavily search');
-      const searchResult = await tavilySearch(searchQuery, tavilyKey, {
-        maxResults: 5,
-        includeAnswer: true,
-        searchDepth: 'basic',
-      });
-      const { augmentedPrompt, searchQueries, citations: searchCitations } = buildSearchAugmentedPrompt(prompt, searchResult);
-      const { text } = await generateText(augmentedPrompt, resolved, undefined, undefined, explicitApiKey);
-      const citations: SharedGroundingCitation[] = searchCitations.map(c => ({
-        uri: c.uri,
-        title: c.title,
-        segments: [],
-      }));
-      return {
-        text,
-        searchQueries: searchQueries.length ? searchQueries : undefined,
-        citations: citations.length ? citations : undefined,
-      };
-    }
+    if (tavilyKey) return generateWithTavilySearch(prompt, resolved, tavilyKey, explicitApiKey);
     // t/3176 (Fallback-Path Logging): no Tavily key → search is silently omitted and we degrade to
     // plain generation. WARN so a missing-key regression (answers ungrounded) is visible, not silent.
     log.api.warn({ model: resolved, backend }, 'generateTextWithSearch: no Tavily key — falling back to plain generation (search omitted)');
     const result = await generateText(prompt, resolved, undefined, undefined, explicitApiKey);
-    return { text: result.text };
+    return { text: result.text, grounding: 'none' };
   }
 
   // t/3175: parity with generateText's resilience stack. Previously this used only
@@ -529,12 +560,18 @@ export async function generateTextWithSearch(
   }
 
   const apiModel = getApiModelId(resolved);
-  return withRetry(
-    () => callWithKeyRotation('gemini', keys,
-      (apiKey) => geminiGroundedSearch(fetch, prompt, apiModel, apiKey)),
-    SERVER_RETRY_CONFIG,
-    `gemini-search/${apiModel}`,
-  );
+  try {
+    const result = await withRetry(
+      () => callWithKeyRotation('gemini', keys,
+        (apiKey) => geminiGroundedSearch(fetch, prompt, apiModel, apiKey), { search: true }),
+      SERVER_RETRY_CONFIG,
+      `gemini-search/${apiModel}`,
+    );
+    return { ...result, grounding: 'google' };
+  } catch (err) {
+    if (err instanceof GroundingQuotaError) return degradeGroundedSearch(err, prompt, resolved, explicitApiKey);
+    throw err;
+  }
 }
 
 // ── UsageID wrappers (t/1262) ──
@@ -607,7 +644,7 @@ export async function generateTextWithSearchByUsage(
   values: Record<string, string>,
   overrides?: Partial<UsageConfig>,
   explicitApiKey?: string | string[],
-): Promise<{ text: string; searchQueries?: string[]; citations?: SharedGroundingCitation[] }> {
+): Promise<SearchResult> {
   const repoRoot = getProjectRoot();
   const config = getUsage(usageId, repoRoot);
   const merged = overrides ? { ...config, ...overrides } : config;

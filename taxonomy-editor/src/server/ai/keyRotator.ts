@@ -7,12 +7,16 @@
 
 import { createHash } from 'node:crypto';
 import { getLimiter } from './rpmLimiter.js';
-import { is429Error, retryAfterMs, providerErrorDetail } from './providerErrors.js';
+import { is429Error, retryAfterMs, providerErrorDetail, classifyQuota429, GroundingQuotaError } from './providerErrors.js';
 import { FREE_TIER_RPM_PER_KEY, parseFreeTierKeys } from './proxyTiers.js';
 import { log } from '../logger.js';
 
 const _cursors = new Map<string, number>();   // backend → next-cursor index
 const _cooldowns = new Map<string, number>();  // full api key → cooldown expiry ms
+
+// t/1168: a Gemini grounded-search quota is its own bucket, not the model's. It cools a key for SEARCH calls only, so plain generation
+// keeps using the key. Same per-replica scope as _cooldowns.
+const _searchCooldowns = new Map<string, number>(); // full api key → search-cooldown expiry ms
 
 function keyHash(key: string): string {
   // codeql[js/insufficient-password-hash] -- not password storage; partial-key (75%) SHA-256 truncated to 8-char log-safe fingerprint, never stored or verified as a credential.
@@ -20,7 +24,7 @@ function keyHash(key: string): string {
 }
 
 // Round-robin across keys, skipping any in their 429 cooldown window.
-function nextKey(backend: string, keys: string[]): { key: string; slot: number } {
+function nextKey(backend: string, keys: string[], search = false): { key: string; slot: number } {
   const base = _cursors.get(backend) ?? 0;
   const N = keys.length;
   const now = Date.now();
@@ -28,7 +32,8 @@ function nextKey(backend: string, keys: string[]): { key: string; slot: number }
     const slot = (base + i) % N;
     const k = keys[slot];
     const exp = _cooldowns.get(k);
-    if (!exp || now >= exp) {
+    const searchExp = search ? _searchCooldowns.get(k) : undefined;
+    if ((!exp || now >= exp) && (!searchExp || now >= searchExp)) {
       _cursors.set(backend, (slot + 1) % N);
       return { key: k, slot };
     }
@@ -41,6 +46,22 @@ function nextKey(backend: string, keys: string[]): { key: string; slot: number }
 
 function markKeyCooled(key: string, delayMs: number): void {
   _cooldowns.set(key, Date.now() + delayMs);
+}
+
+function markKeySearchCooled(key: string, delayMs: number): void {
+  _searchCooldowns.set(key, Date.now() + delayMs);
+}
+
+/** t/1168: the soonest a search-cooled key is usable again (ms from now), or 0 when at least one key is not search-cooled. */
+function searchCooldownRemainingMs(keys: string[]): number {
+  const now = Date.now();
+  let soonest = Infinity;
+  for (const k of keys) {
+    const exp = _searchCooldowns.get(k);
+    if (!exp || now >= exp) return 0;
+    soonest = Math.min(soonest, exp - now);
+  }
+  return keys.length > 0 ? soonest : 0;
 }
 
 // Lazily-evaluated free-tier key set — reads the env var once per process lifetime.
@@ -85,7 +106,12 @@ export async function callWithKeyRotation<T>(
   backend: string,
   keys: string[],
   fn: (key: string) => Promise<T>,
+  opts: { search?: boolean } = {},
 ): Promise<T> {
+  const search = opts.search === true;
+  // t/1168: every key already in a search-only cooldown: skip the upstream call, let the caller degrade at once.
+  const waitMs = search ? searchCooldownRemainingMs(keys) : 0;
+  if (waitMs > 0) throw new GroundingQuotaError(waitMs);
   const pool = freeTierKeySet();
   // keys.length > 0 guard: [].every() is vacuously true; empty keys should fail before here.
   const allFree = keys.length > 0 && keys.every(k => pool.has(k));
@@ -93,9 +119,11 @@ export async function callWithKeyRotation<T>(
   // BYOK: single attempt — no rotation.
   const maxAttempts = allFree ? keys.length : 1;
   let lastErr: unknown;
+  let groundingOnly = true; // t/1168: every failed attempt was a grounding quota
+  let groundingDelay = 0;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const { key, slot } = allFree ? nextKey(backend, keys) : { key: keys[0], slot: undefined };
+    const { key, slot } = allFree ? nextKey(backend, keys, search) : { key: keys[0], slot: undefined };
     const kh = keyHash(key);
     log.api.debug({ key_hash: kh, key_slot: slot, backend, attempt }, 'keyRotator: selected');
     if (allFree) {
@@ -106,16 +134,25 @@ export async function callWithKeyRotation<T>(
     } catch (err) {
       // Abort must never rotate — propagate immediately.
       if ((err as { name?: unknown } | null)?.name === 'AbortError') throw err;
-      if (is429Error(err)) {
-        const delay = retryAfterMs(err);
+      if (!is429Error(err)) throw err;
+      const delay = retryAfterMs(err);
+      const kind = search ? classifyQuota429(err) : undefined;
+      if (kind === 'grounding') {
+        markKeySearchCooled(key, delay); // t/1168: search-only; plain generation keeps this key
+        groundingDelay = Math.max(groundingDelay, delay);
+        log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt, quota_kind: kind, provider_detail: providerErrorDetail(err) }, 'keyRotator: grounded-search quota on key, search-cooling — trying next');
+      } else {
+        groundingOnly = false;
         markKeyCooled(key, delay);
-        log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt, provider_detail: providerErrorDetail(err) }, 'keyRotator: 429 on key, cooling — trying next');
-        lastErr = err;
-        continue; // immediately try next key; no sleep
+        log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt, quota_kind: kind, provider_detail: providerErrorDetail(err) },
+          kind === 'unknown' ? 'keyRotator: unrecognised 429 text on a search call, cooling the key — trying next' : 'keyRotator: 429 on key, cooling — trying next');
       }
-      throw err;
+      lastErr = err;
+      continue; // immediately try next key; no sleep
     }
   }
+  // t/1168: only grounding quotas failed: tell the caller to degrade (Tavily, then ungrounded) instead of backing off.
+  if (search && groundingOnly && lastErr !== undefined) throw new GroundingQuotaError(groundingDelay, providerErrorDetail(lastErr));
   // All keys 429'd — rethrow so outer withRetry sees the 429 and backs off.
   throw lastErr;
 }
@@ -124,4 +161,5 @@ export async function callWithKeyRotation<T>(
 export function resetRotator(): void {
   _cursors.clear();
   _cooldowns.clear();
+  _searchCooldowns.clear();
 }

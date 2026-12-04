@@ -145,3 +145,28 @@ export function providerErrorDetail(err: unknown, max = PROVIDER_DETAIL_MAX): st
     .trim();
   return masked.length > max ? `${masked.slice(0, max)}...` : masked;
 }
+
+/** t/1168: what a 429 is about. 'grounding' = Gemini's Google Search grounding quota (a separate bucket from the model's), 'model' = the
+ *  model's own request/token quota, 'unknown' = neither is named in the text (the caller keeps its default: cool the key, and WARN).
+ *  Reads only the provider's body: an ActionableError's `goal` and nextSteps say "grounded search" on EVERY grounded call, even when the
+ *  model quota tripped, so matching the whole message would mislabel model quotas as grounding quotas. */
+export type QuotaKind = 'grounding' | 'model' | 'unknown';
+export function classifyQuota429(err: unknown): QuotaKind {
+  const body = typeof (err as { problem?: unknown } | null)?.problem === 'string'
+    ? (err as { problem: string }).problem
+    : String((err as Error)?.message ?? err);
+  if (/grounding|google[_ ]?search|grounded[_ ]search[_ ]?(requests|quota)/i.test(body)) return 'grounding';
+  if (/generate_?content|GenerateRequests|input_?token|output_?token|\bmodel:\s*\S+/i.test(body)) return 'model';
+  return 'unknown';
+}
+
+/** t/1168: thrown by the key rotator for a grounded-search call when every key is in a search-only cooldown, so the caller can degrade
+ *  (Tavily, then ungrounded) instead of waiting. The message must not read as retryable to withRetry (no 429, rate limit, unavailable). */
+export class GroundingQuotaError extends Error {
+  readonly retryAfterMs: number;
+  constructor(retryAfterMs: number, readonly providerDetail?: string) {
+    super('Gemini grounded search skipped: every key is in a grounding cooldown');
+    this.name = 'GroundingQuotaError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
