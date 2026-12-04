@@ -40,6 +40,7 @@ import { checkVerdict, classifyEnqueueFailure, disarmViaGraphql, pendingCheckNam
 // t/602, kept for t/656: the refusals that mean "land it on the right vehicle" are the policy working,
 // logged as skips, never a failed sweep (landing-vehicle.mjs ROUTE_REASONS, the set enqueue-pr pings).
 import { classifyBranch, ROUTE_REASONS as BUDGET_SKIP_REASONS } from './landing-vehicle.mjs';
+import { trainWindowSkipReason } from './train-window.mjs';
 import { liveEnqueueVerdict, readLivePR } from './live-pr-state.mjs';
 import { ejectedBatchVerdict, listMergeGroupRuns, listRunJobs, readJobLog } from './ejected-batch.mjs';
 import { allContextsFor } from './pr-contexts.mjs';
@@ -222,7 +223,7 @@ export function sharedSkipReason(pr, { declares, tierName, afterConflict = null 
  * `waiting` lists the skipped PRs whose ONLY blocker is the idle window, with the time
  * (ms) they become eligible, so an event-triggered run can wait for them (planNextWake).
  */
-export function selectT0Candidates(prs, nowMs, { idleMinutes = IDLE_MINUTES } = {}) {
+export function selectT0Candidates(prs, nowMs = Date.now(), { idleMinutes = IDLE_MINUTES } = {}) {
   const enqueue = [];
   const skip = [];
   const waiting = [];
@@ -249,6 +250,7 @@ export function selectT0Candidates(prs, nowMs, { idleMinutes = IDLE_MINUTES } = 
         }
       }
     }
+    if (!reason) reason = trainWindowSkipReason(pr, nowMs);   // t/1149: the LAST gate (same window as the T1 sweep, t/1139), so a window skip means eligible but for the window
     const tierNudge = reason && needsTierNudge(pr)
       ? { tierNudge: { headRefOid: pr.headRefOid, knownCommentBodies: (pr.comments ?? []).map((c) => c.body ?? '') } }
       : {};

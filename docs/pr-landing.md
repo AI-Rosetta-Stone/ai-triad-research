@@ -20,6 +20,15 @@ Batch your work into a vehicle: every change lands in one of three. We measure t
 3. **Area train:** everything else, including security fixes. Each area has one rolling train, and its owner merges finished tickets onto it continuously. **Trains close at 01:00 EST (06:00Z) and 13:00 EST (18:00Z).** At close the owner opens one PR, or updates the open one, with a per-ticket table. A ticket not ready at close waits for the next train, about 12 hours.
   - **One open train per area at a time** (TL p/9#951 and p/9#953, from 2026-12-01). The train is named for its close date (`train/<area>-YYYYMMDD`, closing 01:00 EST (06:00Z) or 13:00 EST (18:00Z)), and tickets are added to it until it closes. Don't open a new train per ticket. A letter-suffixed train (`train/renderer-20261130b`) counts as a second train in the same area. The suffix is ONE lowercase letter: `train/debate-20261204-pm` is not a landing vehicle and enqueue-pr refuses it (renaming a head branch closes the PR). The `landing-vehicle-check` job in CI (not required, t/1126) says so when the PR is opened.
   - **Add your next ticket to your open area train; one train per area per window** (t/1139). The T1 enqueue sweep enqueues an area train (`train/<area>-*`, not `train/security`) only in the 60 minutes before a close, 00:00-01:00 and 12:00-13:00 America/New_York; outside it the sweep logs a skip with that reason. `feat/`, `incident/`, `train/security`, `no-auto-enqueue` and a pinned `enqueue-pr.mjs` are unchanged (an explicit urgent landing stays possible).
+  - **Who enqueues an area train, and under which window** (t/1149). The pre-close window (`operations/devops/train-window.mjs`) is the last gate of both sweeps; a skip inside the 30 minutes after a close is a `WARN:` line saying the window was missed.
+
+    | Enqueuer | Applies the window? | Why |
+    |---|---|---|
+    | T1 sweep (`t1-enqueue-sweep.mjs`) | Yes (t/1139) | It lands approved T1 trains. |
+    | T0 sweep (`t0-enqueue-sweep.mjs`) | Yes (t/1149) | It lands T0 trains after the idle window. |
+    | `infra-rearm-sweep.mjs` | No | It only re-arms a PR already enqueued that an infra failure ejected; the window would strand it for up to 12 h. |
+    | A person or agent with `enqueue-pr.mjs` | No | An explicit urgent landing stays possible and is logged. |
+    | `feat/`, `incident/`, `train/security`, `docs/weekly`, Dependabot | No | Not area trains. |
   - **A second train in the same area** is allowed only for a T2 change that must deploy in isolation. Its PR body carries a line `Isolation: <why>`, which names the reason it can't ride the open train. Incident PRs (`incident/*`) are exempt. `pr-budget-report.mjs` flags any area with 2+ open trains and doesn't count a train that carries the `Isolation:` line (t/889). It reports only and doesn't block.
   - Security fixes, whatever area they touch, ride `train/security-YYYYMMDD` (t/658, owner Security). They don't get their own PR.
   - `train/devops-YYYYMMDD`: `operations/devops`, `.github`, CI and gate scripts. Owner: DevOps Lead.
