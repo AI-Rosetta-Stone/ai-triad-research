@@ -32,12 +32,12 @@ AfterAll {
 
 Describe 'Invoke-ReleaseSoakStep positive soak signal' -Tag 'unit' {
     BeforeEach {
-        $global:SoakFake = @{ Steps = @((New-SoakStep 'Log in to Azure' 'success'), (New-SoakStep $global:SoakName 'success')); NoSteps = $false; Alert = $null; RunConclusion = 'success' }
+        $global:SoakFake = @{ Steps = @((New-SoakStep 'Log in to Azure' 'success'), (New-SoakStep $global:SoakName 'success'), (New-SoakStep 'Re-authenticate after the soak' 'success')); NoSteps = $false; NoRetire = $false; RetireConclusion = 'success'; Alert = $null; RunConclusion = 'success' }
         Mock Wait-ReleaseRun -ModuleName AITriad {
             $f = $global:SoakFake
-            $rj = [pscustomobject]@{ name = 'retire-previous-revision'; conclusion = 'success' }
+            $rj = [pscustomobject]@{ name = 'retire-previous-revision'; conclusion = $f.RetireConclusion }
             if (-not $f.NoSteps) { $rj | Add-Member -NotePropertyName steps -NotePropertyValue @($f.Steps) }
-            @{ Run = [pscustomobject]@{ conclusion = $f.RunConclusion; html_url = 'u' }; Jobs = @($rj, [pscustomobject]@{ name = 'tag-known-good'; conclusion = 'success' }) }
+            @{ Run = [pscustomobject]@{ conclusion = $f.RunConclusion; html_url = 'u' }; Jobs = @($(if (-not $f.NoRetire) { $rj }), [pscustomobject]@{ name = 'tag-known-good'; conclusion = 'success' }) }
         }
         Mock Get-ReleaseSoakAlert -ModuleName AITriad { $global:SoakFake.Alert }
         Mock Write-ReleaseLog -ModuleName AITriad { }
@@ -68,6 +68,42 @@ Describe 'Invoke-ReleaseSoakStep positive soak signal' -Tag 'unit' {
         $o.Result | Should -BeNullOrEmpty
         $o.Error.Exception.Message | Should -Match "is '$c'"
     }
+    It 'soak step success but the re-authenticate step skipped (passed was false or missing): refused, names passed=true' {
+        $global:SoakFake.Steps = @((New-SoakStep $global:SoakName 'success'), (New-SoakStep 'Re-authenticate after the soak' 'skipped'))
+        $o = Invoke-Soak
+        $o.Result | Should -BeNullOrEmpty
+        $o.Error.Exception.Message | Should -Match 'did not report passed=true'
+        $o.Error.Exception.Message | Should -Match "is 'skipped'"
+    }
+    It 'the re-authenticate step failed: refused' {
+        $global:SoakFake.Steps = @((New-SoakStep $global:SoakName 'success'), (New-SoakStep 'Re-authenticate after the soak' 'failure'))
+        $o = Invoke-Soak
+        $o.Result | Should -BeNullOrEmpty
+        $o.Error.Exception.Message | Should -Match "did not report passed=true.*is 'failure'"
+    }
+    It 'the re-authenticate step absent: refused' {
+        $global:SoakFake.Steps = @((New-SoakStep $global:SoakName 'success'))
+        $o = Invoke-Soak
+        $o.Result | Should -BeNullOrEmpty
+        $o.Error.Exception.Message | Should -Match "did not report passed=true.*is 'step not found'"
+    }
+    It 'the retire-previous-revision job <why>: refused with the accurate did-not-run message, not "no alert was seen"' -ForEach @(
+        @{ why = 'skipped'; skipped = $true }
+        @{ why = 'absent from the run'; skipped = $false }
+    ) {
+        if ($skipped) { $global:SoakFake.RetireConclusion = 'skipped' } else { $global:SoakFake.NoRetire = $true }
+        $o = Invoke-Soak
+        $o.Result | Should -BeNullOrEmpty
+        $o.Error.Exception.Message | Should -Match 'retire-previous-revision job did not run'
+        $o.Error.Exception.Message | Should -Match 'first deploy or after an earlier rollback'
+        $o.Error.Exception.Message | Should -Match 'soak was not confirmed'
+        $o.Error.Exception.Message | Should -Not -Match 'no soak alert was seen'
+    }
+    It 'an alert still stops first even when the job is skipped' {
+        $global:SoakFake.RetireConclusion = 'skipped'
+        $global:SoakFake.Alert = [pscustomobject]@{ Kind = 'new issue'; Number = 5; Url = 'http://x/5' }
+        (Invoke-Soak).Error.Exception.Message | Should -Match 'soak failed although the run is green'
+    }
     It 'an alert still stops first, with the alert wording, even when the soak step shows success' {
         $global:SoakFake.Alert = [pscustomobject]@{ Kind = 'new issue'; Number = 5; Url = 'http://x/5' }
         $o = Invoke-Soak
@@ -85,6 +121,7 @@ Describe 'the workflow still has the soak step the code looks for (t/974 item 1,
     BeforeAll {
         $script:Wf = Join-Path $PSScriptRoot '..' '.github' 'workflows' 'deploy-azure.yml'
         $script:Pattern = InModuleScope AITriad { $script:ReleaseSoakStepNamePattern }
+        $script:PassedName = InModuleScope AITriad { $script:ReleaseSoakPassedStepName }
         # Line-based reader (powershell-yaml is not a dependency): the steps of one top-level job as @{ Name; Id }.
         function script:Get-JobSteps([string[]]$Lines, [string]$Job) {
             $in = $false; $steps = @(); $cur = $null
@@ -93,18 +130,40 @@ Describe 'the workflow still has the soak step the code looks for (t/974 item 1,
                 if ($l -match '^  [A-Za-z0-9_-]+:\s*$') { break }   # the next job
                 if ($l -match '^      - (?:name:\s*(.+?)\s*$|(\w+):)') {
                     if ($cur) { $steps += $cur }
-                    $cur = @{ Name = $null; Id = $null }
+                    $cur = @{ Name = $null; Id = $null; If = $null }
                     if ($Matches[1]) { $cur.Name = $Matches[1].Trim("'", '"') }
                 }
                 elseif ($cur -and $l -match '^        name:\s*(.+?)\s*$') { $cur.Name = $Matches[1].Trim("'", '"') }
+                elseif ($cur -and $l -match '^        if:\s*(.+?)\s*$') { $cur.If = $Matches[1] }
                 elseif ($cur -and $l -match '^        id:\s*(\S+)\s*$') { $cur.Id = $Matches[1] }
             }
             if ($cur) { $steps += $cur }
             $steps
         }
+        function script:Test-PassedStep($Lines) {
+            @(script:Get-JobSteps $Lines 'retire-previous-revision' | Where-Object { $_.Name -eq $script:PassedName -and $_.If -match 'steps\.soak\.outputs\.passed' }).Count
+        }
         function script:Test-SoakStep($Lines) {
             @(script:Get-JobSteps $Lines 'retire-previous-revision' | Where-Object { $_.Name -like $script:Pattern -and $_.Id -eq 'soak' }).Count
         }
+    }
+    It 'the passed-signal step name is the one the code uses' {
+        $script:PassedName | Should -Be 'Re-authenticate after the soak'
+    }
+    It 'the real workflow: the re-authenticate step is in the job and runs only when steps.soak.outputs.passed is true' {
+        script:Test-PassedStep (Get-Content -LiteralPath $script:Wf) | Should -Be 1
+    }
+    It 'a copy with the re-authenticate step renamed fails' {
+        $lines = Get-Content -LiteralPath $script:Wf
+        $m = $lines -replace '^(      - name: )Re-authenticate after the soak\s*$', '${1}Log in again'
+        $m | Should -Not -Be $lines
+        script:Test-PassedStep $m | Should -Be 0
+    }
+    It 'a copy with the re-authenticate condition changed fails' {
+        $lines = Get-Content -LiteralPath $script:Wf
+        $m = $lines -replace "^        if: steps\.soak\.outputs\.passed == 'true'\s*$", '        if: always()'
+        $m | Should -Not -Be $lines
+        script:Test-PassedStep $m | Should -Be 0
     }
     It 'the pattern is the one the code uses' {
         $script:Pattern | Should -Be 'Soak*15 minutes*'

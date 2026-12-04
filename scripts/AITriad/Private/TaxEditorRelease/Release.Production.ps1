@@ -406,6 +406,10 @@ function Invoke-ReleaseProdStep {
 # One definition: Invoke-ReleaseSoakStep matches job steps with it, and tests/Deploy-TaxEditorRelease.Soak.Tests.ps1 reads the
 # workflow and asserts the step exists under this pattern with id soak (t/974 item 1).
 $script:ReleaseSoakStepNamePattern = 'Soak*15 minutes*'
+# The soak step always exits 0 and only writes the output passed=true|false. The step below runs (conclusion success) ONLY
+# when passed == 'true' (its `if:` is steps.soak.outputs.passed == 'true'), so it is the positive pass signal. Defined once;
+# the Soak tests read the workflow and assert the step and its `if:` exist (t/974 item 1).
+$script:ReleaseSoakPassedStepName = 'Re-authenticate after the soak'
 
 function Invoke-ReleaseSoakStep {
     [CmdletBinding()]
@@ -432,6 +436,12 @@ function Invoke-ReleaseSoakStep {
         throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Soak' -Problem "The prod run concluded '$($w.Run.conclusion)' after the traffic shift." `
                 -NextSteps @("Inspect: https://github.com/$($Ctx.Repo)/actions/runs/$RunId") -RunId $RunId)
     }
+    # retire-previous-revision is skipped on a first deploy or after an earlier rollback (its `if:`). Fail closed, but say so.
+    if (-not $retire -or $retire.conclusion -eq 'skipped') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class GateRefused -Goal 'Soak' `
+                -Problem "The retire-previous-revision job did not run ($(if ($retire) { 'skipped' } else { 'absent from the run' }); it is skipped on a first deploy or after an earlier rollback), so the soak was not confirmed in run $RunId ($($StepState['runUrl']))." `
+                -NextSteps @("Check the run summary: $($StepState['runUrl'])", 'Decide with DevOps whether to accept this deploy without a soak', "Roll back if in doubt: Deploy-TaxEditorRelease -Rollback -RevisionName $($Ctx.RollbackTarget)") -RunId $RunId -RowId 'P9' -OwningAgent 'DevOps')
+    }
     # t/974 item 1: no alert is not proof. The soak step itself (workflow step id `soak`) must have concluded success.
     $soakStep = $null
     if ($retire -and $retire.PSObject.Properties['steps'] -and $retire.steps) {
@@ -442,6 +452,14 @@ function Invoke-ReleaseSoakStep {
         throw (New-ReleaseStop -Ctx $Ctx -Class GateRefused -Goal 'Soak' `
                 -Problem "The soak result is not positively confirmed: the 'Soak - 15 minutes of health + full smoke' step of the retire-previous-revision job in run $RunId is '$soakConclusion' (expected 'success'), although no soak alert was seen. Not reporting the soak as passed." `
                 -NextSteps @("Inspect the retire-previous-revision job: $($StepState['runUrl'])", 'If the soak did run and pass, confirm it in the job log, then resume; otherwise decide with DevOps whether to roll back', "Roll back: Deploy-TaxEditorRelease -Rollback -RevisionName $($Ctx.RollbackTarget)") -RunId $RunId -RowId 'P9' -OwningAgent 'DevOps')
+    }
+    # The soak step ran, but it always exits 0: its verdict is the output passed. The re-auth step runs only when passed == 'true'.
+    $passedStep = @($retire.steps) | Where-Object { $_.name -eq $script:ReleaseSoakPassedStepName } | Select-Object -First 1
+    $passedConclusion = if ($passedStep -and $passedStep.PSObject.Properties['conclusion'] -and $passedStep.conclusion) { "$($passedStep.conclusion)" } elseif ($passedStep) { 'no conclusion' } else { 'step not found' }
+    if ($passedConclusion -ne 'success') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class GateRefused -Goal 'Soak' `
+                -Problem "The soak step did not report passed=true: the '$($script:ReleaseSoakPassedStepName)' step of the retire-previous-revision job in run $RunId is '$passedConclusion' (it runs only when the soak output passed is true). The soak step ran, but its verdict output was false or missing. Not reporting the soak as passed." `
+                -NextSteps @("Inspect the soak step output of the retire-previous-revision job: $($StepState['runUrl'])", 'Decide with DevOps whether to roll back', "Roll back: Deploy-TaxEditorRelease -Rollback -RevisionName $($Ctx.RollbackTarget)") -RunId $RunId -RowId 'P9' -OwningAgent 'DevOps')
     }
     $StepState['result'] = 'soak passed, previous revision retired, known-good tagged'
     return @{ SoakPassed = $true }
