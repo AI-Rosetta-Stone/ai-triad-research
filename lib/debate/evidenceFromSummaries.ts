@@ -28,7 +28,7 @@ export interface SourceKeyPoint {
   stance: string;
   pov: string;
   point: string;
-  verbatim?: string;
+  verbatim?: string | string[]; // an array in some live entries (t/296): one span per element
   doc_id: string;
 }
 
@@ -375,6 +375,16 @@ function formatSourceAttribution(meta: DocMeta): string {
   return `"${meta.title}"`;
 }
 
+/**
+ * t/1150: the live index stores `verbatim` as a string array in some entries (t/296). Each span is shown as
+ * its own quote, joined by ' ... ', so a splice is not read as one continuous quote (a bare join would
+ * print `"a,b"`). A plain string prints exactly as before: `"text"`.
+ */
+function formatVerbatim(verbatim: string | string[]): string {
+  const spans = (Array.isArray(verbatim) ? verbatim : [verbatim]).filter(sp => typeof sp === 'string' && sp !== '');
+  return spans.map(sp => `"${sp}"`).join(' ... ');
+}
+
 function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap): string {
   if (facts.length === 0 && keyPoints.length === 0) return '';
 
@@ -406,8 +416,9 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
       const kp = keyPoints[i];
       const meta = resolveMeta(kp.doc_id, docTitles);
       // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.
-      if (kp.verbatim) {
-        lines.push(`  [${facts.length + i + 1}] Quote: "${kp.verbatim}"`);
+      const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
+      if (quote) {
+        lines.push(`  [${facts.length + i + 1}] Quote: ${quote}`);
         lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.point}`);
       } else {
         lines.push(`  [${facts.length + i + 1}] Summary (interpretive, no quote available): ${kp.point}`);
