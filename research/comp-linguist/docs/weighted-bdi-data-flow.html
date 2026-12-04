@@ -483,7 +483,7 @@ assignWeights.ts                 debateEngine.ts                   confidenceEvo
 </tr>
 </tbody>
 </table>
-<p><code>assignBeliefConfidences()</code> runs this for all Belief nodes in a POV, sets <code>node.confidence</code> and creates the first <code>confidence_history</code> entry.</p>
+<p><code>assignBeliefConfidences()</code> runs this for all Belief nodes in a POV and returns the result as a <strong>diagnostic</strong>: it writes nothing. Stored Belief confidence is official and the formula never overwrites it (PI decision t/1093#18, option A; t/1117). The 154 Beliefs with no stored value stay empty.</p>
 <h3 id="12-doctrinal-anchoring-doctrinalanchoringts">1.2 Doctrinal Anchoring (<code>doctrinalAnchoring.ts</code>)</h3>
 <p>Prevents core POV beliefs from being scored as speculative merely due to low source coverage.</p>
 <ol>
@@ -532,7 +532,7 @@ assignWeights.ts                 debateEngine.ts                   confidenceEvo
 </table>
 <h3 id="14-orchestration-assignweightsts">1.4 Orchestration (<code>assignWeights.ts</code>)</h3>
 <p>CLI entry point: <code>npx tsx lib/debate/assignWeights.ts [--dry-run]</code></p>
-<p>Runs all three computations per POV, writes updated nodes back to disk. Outputs summary stats: avg/min/max confidence, anchoring counts, priority distribution.</p>
+<p>Runs all three computations per POV. Belief confidence is <strong>diagnostic only and never written</strong> (stored values are official, t/1093#18); the confidence floor is computed on copies and not written; the <code>doctrinally_anchored</code> flag, Desire priority and Intention operationality are still written back to disk. Outputs summary stats: avg/min/max formula confidence (labelled DIAGNOSTIC, with how many Beliefs have a stored value), anchoring counts, priority distribution.</p>
 <hr>
 <h2 id="stage-2-storage">Stage 2: Storage</h2>
 <h3 id="povnode-fields-taxonomytypests">PovNode Fields (<code>taxonomyTypes.ts</code>)</h3>
