@@ -9,12 +9,13 @@
  * One test per reader, plus the cases where the mark must NOT be followed.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { loadSummary, loadSnapshot, resolveSourceDocument, readSourceDocumentPdf, resolveDuplicateOf } from '../storage/fileIO.js';
 import { resolveDataPath } from '../config.js';
+import { followDuplicateOf, clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 
 let sourcesRoot: string;
 let dataRoot: string;
@@ -53,6 +54,7 @@ describe('readers follow duplicate_of one hop (t/1118)', () => {
     fs.rmSync(dataRoot, { recursive: true, force: true });
   });
   beforeEach(() => {
+    clearDuplicateOfMemoForTests();
     for (const e of fs.readdirSync(sourcesRoot)) fs.rmSync(path.join(sourcesRoot, e), { recursive: true, force: true });
     fs.rmSync(resolveDataPath('summaries'), { recursive: true, force: true });
   });
@@ -134,5 +136,43 @@ describe('readers follow duplicate_of one hop (t/1118)', () => {
       makeSource('bare', { snapshot: 'bare text' });
       expect(await loadSnapshot('bare')).toBe('bare text');
     });
+  });
+});
+
+describe('metadata reads are memoized for a short time (t/1118, TL p/50#244)', () => {
+  const meta = (mark?: string) => JSON.stringify(mark ? { duplicate_of: mark } : {});
+  beforeEach(() => { clearDuplicateOfMemoForTests(); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a repeated lookup of the same ids reads each metadata.json once', async () => {
+    const read = vi.fn(async (id: string) => (id === 'copy' ? meta('canon') : id === 'canon' ? meta() : null));
+    expect(await followDuplicateOf('copy', read)).toBe('canon');
+    expect(await followDuplicateOf('copy', read)).toBe('canon');
+    expect(await followDuplicateOf('canon', read)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2); // copy and canon, once each
+  });
+
+  it('an absent metadata.json is memoized too (the backend never negative-caches it)', async () => {
+    const read = vi.fn(async () => null);
+    await followDuplicateOf('nometa', read);
+    await followDuplicateOf('nometa', read);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('the memo expires after a minute, so a newly written mark is seen', async () => {
+    let copyMeta = meta();
+    const read = vi.fn(async (id: string) => (id === 'copy' ? copyMeta : meta()));
+    expect(await followDuplicateOf('copy', read)).toBeNull();
+    copyMeta = meta('canon');
+    expect(await followDuplicateOf('copy', read)).toBeNull(); // still inside the minute
+    vi.advanceTimersByTime(61_000);
+    expect(await followDuplicateOf('copy', read)).toBe('canon');
+  });
+
+  it('a failed read is not memoized', async () => {
+    const read = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(meta());
+    await expect(followDuplicateOf('x', read)).rejects.toThrow('boom');
+    expect(await followDuplicateOf('x', read)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });

@@ -19,9 +19,35 @@ export type ReadSourceMetadata = (sourceId: string) => Promise<string | null>;
 
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
+/**
+ * Short-lived in-process memo of each source's metadata.json text (null = absent), keyed by source id.
+ * Every summary, snapshot and source-document load now needs the mark, and in hosted mode a pinned-main read
+ * is a local disk-cache hit only after the first fetch: a cold id costs a remote read, and an ABSENT file is
+ * never negative-cached by the backend, so it would cost one on every call. A minute is short enough that a
+ * newly written mark shows up promptly, and the map is bounded so it cannot grow without limit.
+ */
+const METADATA_TTL_MS = 60_000;
+const METADATA_MAX_ENTRIES = 2000;
+const metadataMemo = new Map<string, { raw: string | null; expiresAt: number }>();
+
+/** Test hook: forget every memoized metadata read. */
+export function clearDuplicateOfMemoForTests(): void {
+  metadataMemo.clear();
+}
+
+async function readMetadataMemoized(id: string, read: ReadSourceMetadata): Promise<string | null> {
+  const now = Date.now();
+  const hit = metadataMemo.get(id);
+  if (hit && hit.expiresAt > now) return hit.raw;
+  const raw = await read(id); // a throw is not memoized; it propagates as before
+  if (metadataMemo.size >= METADATA_MAX_ENTRIES) metadataMemo.clear();
+  metadataMemo.set(id, { raw, expiresAt: now + METADATA_TTL_MS });
+  return raw;
+}
+
 export async function followDuplicateOf(docId: string, readMetadata: ReadSourceMetadata): Promise<string | null> {
   const readMark = async (id: string): Promise<{ present: boolean; mark: unknown }> => {
-    const raw = await readMetadata(id);
+    const raw = await readMetadataMemoized(id, readMetadata);
     if (raw === null) return { present: false, mark: null };
     try { return { present: true, mark: (JSON.parse(raw) as { duplicate_of?: unknown }).duplicate_of }; } catch (err) {
       log.server.warn({ docId: id, err: String(err) }, 'Source metadata unreadable while resolving duplicate_of; treating as no mark (t/1118)');
