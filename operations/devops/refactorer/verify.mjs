@@ -342,6 +342,7 @@ export function parseArgs(argv) {
     else throw actionableError({ goal: 'Read the arguments', problem: `a second packet path: ${k}`, location: 'verify.mjs', nextSteps: ['Verify one packet at a time'] });
   }
   if (!a.packet) throw actionableError({ goal: 'Read the arguments', problem: 'no packet path given', location: 'verify.mjs', nextSteps: ['node operations/devops/refactorer/verify.mjs <packet.json>'] });
+  if (!Number.isFinite(a.mutationCapMin) || a.mutationCapMin <= 0) throw actionableError({ goal: 'Read the arguments', problem: `--mutation-cap-min ${a.mutationCapMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
   if (!Number.isFinite(a.timeoutMin) || a.timeoutMin <= 0) throw actionableError({ goal: 'Read the arguments', problem: `--timeout-min ${a.timeoutMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
   return a;
 }
