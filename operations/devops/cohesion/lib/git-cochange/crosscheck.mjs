@@ -34,19 +34,23 @@ export function compilePattern(source, flags, what) {
 export function referenceCount(repo, since, { ticketRegex, maxFiles = Infinity, isDocsFile = () => false, ticketId = (m) => m[0].toLowerCase() } = {}) {
   if (!ticketRegex) throw actionableError({ goal: 'Cross-check co-change', problem: 'no ticketRegex given', location: 'crosscheck.mjs referenceCount', nextSteps: ['Pass ticketRegex (and maxFiles, isDocsFile) as the git-cochange config uses them'] });
   const re = compilePattern(ticketRegex instanceof RegExp ? ticketRegex.source : ticketRegex, 'gi', 'ticket regex');
-  const args = ['log', '--no-merges', '--no-renames', '--name-only', '--format=@@@%n%s%n%b%n###'];
-  if (since) args.push(`--since=${since}`);
+  const args = ['log', '--no-merges', '--no-renames', '--name-only', '--format=@@@%n%aI%n%s%n%b%n###'];
+  // t/1141: the same AUTHOR-date basis as the lib (loadCommits): git's --since is only a pre-filter (a day wider, it keys on the committer date), the exact cut is the author date.
+  if (since) args.push(`--since=${new Date(Date.parse(since) - 86400000).toISOString()}`);
+  const sinceMs = since ? Date.parse(since) : null;
   const lines = execFileSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 30 }).split(/\r?\n/);
   const byTicket = new Map();
   let i = 0;
   while (i < lines.length) {
     if (lines[i] !== '@@@') { i++; continue; }
     i++;
+    const authorDate = lines[i++];
     const msg = [];
     while (i < lines.length && lines[i] !== '###') msg.push(lines[i++]);
     i++;
     const files = [];
     while (i < lines.length && lines[i] !== '@@@') { if (lines[i].trim()) files.push(lines[i].trim()); i++; }
+    if (sinceMs !== null && Date.parse(authorDate) < sinceMs) continue;
     const ids = new Set();
     for (const m of msg.join('\n').matchAll(re)) ids.add(ticketId(m));
     if (ids.size !== 1 || files.length > maxFiles || (files.length > 0 && files.every(isDocsFile))) continue;
@@ -76,8 +80,20 @@ export function compare(repo, { since, top = 200, ...rules } = {}) {
   return { pairs: mine.length, refPairs: ref.size, mineTotal, refTotal, totalDiff: refTotal ? Math.abs(mineTotal - refTotal) / refTotal : 0, worstTopPairDiff: worst, missingFromReference: missing };
 }
 
+const FLAGS = ['--repo', '--since', '--top', '--ticket-regex', '--max-files', '--docs-regex'];
+/** t/1141: an unknown flag, a stray argument or a flag without a value is an ActionableError, never ignored. */
+export function checkCrosscheckArgs(a) {
+  for (let i = 0; i < a.length; i++) {
+    if (!FLAGS.includes(a[i])) throw actionableError({ goal: 'Parse arguments', problem: `unknown or misplaced argument ${a[i]}`, location: 'crosscheck.mjs', nextSteps: [`Use ${FLAGS.join(', ')}, each followed by a value`] });
+    if (a[i + 1] === undefined || String(a[i + 1]).startsWith('--')) throw actionableError({ goal: 'Parse arguments', problem: `${a[i]} needs a value`, location: 'crosscheck.mjs', nextSteps: [`Pass a value after ${a[i]}`] });
+    i++;
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const a = process.argv.slice(2); const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
+  const a = process.argv.slice(2);
+  try { checkCrosscheckArgs(a); } catch (err) { process.stderr.write(`${err.message}\n`); process.exit(1); }
+  const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
   const docs = get('--docs-regex');
   const r = compare(path.resolve(get('--repo', '.')), {
     since: get('--since'), top: Number(get('--top', '200')), ticketRegex: get('--ticket-regex'),
