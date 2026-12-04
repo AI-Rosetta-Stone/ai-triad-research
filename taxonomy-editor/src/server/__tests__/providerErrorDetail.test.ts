@@ -25,6 +25,24 @@ describe('providerErrorDetail (t/1107)', () => {
     expect(out).toContain('AIza***');
   });
 
+  it('masks sk- keys (OpenAI, Anthropic), api_key/apiKey assignments and Authorization: Basic (Security p/93#270)', () => {
+    const cases: Array<[string, string]> = [
+      ['401 Incorrect API key provided: sk-proj-FAKE1234567890abcdefABCDEF', 'sk-proj-FAKE'],
+      ['invalid x-api-key sk-ant-api03-FAKE1234567890abcdef-ZZ', 'sk-ant-api03-FAKE'],
+      ['bad request {"apiKey": "FAKEsecretvalue123"}', 'FAKEsecretvalue123'],
+      ['bad request api_key=FAKEsecretvalue456&x=1', 'FAKEsecretvalue456'],
+      ['Authorization: Basic ZmFrZXVzZXI6ZmFrZXBhc3M=', 'ZmFrZXVzZXI6ZmFrZXBhc3M'],
+      ['header authorization=Bearer FAKEtoken1234567890', 'FAKEtoken1234567890'],
+    ];
+    for (const [input, secret] of cases) {
+      const out = providerErrorDetail(new Error(input));
+      expect(out, input).not.toContain(secret);
+      expect(out, input).toContain('***');
+    }
+    // The text around a secret stays, so the quota or reason is still readable.
+    expect(providerErrorDetail(new Error('429 Rate limit reached for gpt-x, api_key=FAKEsecretvalue789 retry in 20s'))).toContain('Rate limit reached for gpt-x');
+  });
+
   it('collapses whitespace and cuts to the bound', () => {
     expect(providerErrorDetail('a\n\n  b')).toBe('a b');
     const long = providerErrorDetail('x'.repeat(500));

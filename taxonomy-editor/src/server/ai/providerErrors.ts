@@ -128,13 +128,16 @@ export function retryAfterMs(err: unknown): number {
 
 /** t/1107: the provider's own error text for a log line, so a 429 names its quota (per project, per model, per minute, or tokens)
  *  instead of only the 30 s default delay. Never returns key material: Google API keys ("AIza..."), "key=" query values and
- *  bearer tokens are masked, whitespace is collapsed and the result is cut to `max` characters. */
+ *  bearer and basic credentials, "sk-..." keys (OpenAI, Anthropic) and api_key/apiKey assignments are masked, whitespace is collapsed and the result is cut to `max` characters. */
 export function providerErrorDetail(err: unknown, max = 200): string {
   const raw = String((err as Error)?.message ?? err);
   const masked = raw
     .replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza***')
     .replace(/([?&]key=)[^&\s"']+/gi, '$1***')
     .replace(/(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1***')
+    .replace(/(basic\s+)[A-Za-z0-9+/=]{8,}/gi, '$1***')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, 'sk-***')
+    .replace(/(api[_-]?key["']?\s*[:=]\s*["']?)[^\s"'&,;}]+/gi, '$1***')
     .replace(/\s+/g, ' ')
     .trim();
   return masked.length > max ? `${masked.slice(0, max)}...` : masked;
