@@ -283,8 +283,18 @@ RULES:
       0.5-0.7: Reasonable interpretation — requires analytical judgment.
       0.3-0.5: Speculative — requires significant interpretive work.
   - A single passage may be relevant to multiple POV camps — include it in each.
-  - For each key_point, the "verbatim" field must contain 1-5 sentences copied
-    EXACTLY from this section (word-for-word).
+  - For each key_point, the "verbatim" field contains the source text that
+    grounds the point. Two formats are accepted:
+      One string: 1 to 5 consecutive sentences copied exactly from this section
+        (word-for-word).
+      An array of 2 to 4 strings: when the point needs sentences from different
+        places in this section, one string for each consecutive passage, copied
+        exactly, in the order they appear in this section.
+    Never join two passages with "...", "[...]" or the ellipsis character inside
+    one string. If you need two passages, use an array with one string per passage.
+    Do not shorten a passage by cutting words out of the middle: end it at a
+    sentence boundary or start a new string. Each string must be a passage you
+    could find with a text search.
   - Return ONLY a valid JSON object. No markdown fences, no preamble, no explanation.
   - Be precise and specific. Every key_point must reference a real passage in this section.
   - TRUNCATION: This is one section of a split document. It may begin or end mid-sentence.

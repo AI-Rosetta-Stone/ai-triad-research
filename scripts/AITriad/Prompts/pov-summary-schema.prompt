@@ -8,7 +8,7 @@
           "mechanism_type": "<For Intentions: product_mandate | incident_investigation | liability_regime | disclosure_requirement | capability_prohibition | governance_body | market_mechanism | research_investment | standard_setting | deployment_restriction | other. For Beliefs and Desires: null>",
           "category": "Desires",
           "point": "<3-6 sentences: (1) state what the document claims, (2) explain the evidence/reasoning/mechanism it uses, (3) connect to this POV's goals or concerns, (4) note caveats — Accelerationist lens>",
-          "verbatim": "<string OR array of strings: 1-5 contiguous sentences quoted EXACTLY, or 2-4 non-contiguous spans as an array>",
+          "verbatim": "<one string: 1 to 5 consecutive sentences copied exactly; OR, when the point needs sentences from different places in the document, an array of 2 to 4 strings, each one a consecutive passage copied exactly, in the order they appear in the document>",
           "excerpt_context": "<e.g. Section 2, paragraph 3>",
           "extraction_confidence": "<0.0-1.0: how faithfully this point represents the source document>",
           "canonical_proposition": "<one sentence, ≤30 words, in the modal register matching BDI type: Beliefs=indicative, Desires=deontic, Intentions=instrumental. Must be SELF-CONTAINED (no pronouns/deictics pointing outside the sentence, names resolved, dates carry a year).>",
