@@ -230,6 +230,8 @@
 /* Inside the tab: the scrolling bar clips anything drawn outside it, and `.syn-panel button:focus-visible` (offset 2px) would win on specificity. */
 .syn-panel .syn-tab:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -4px; }
 @media (max-width: 480px) {
+  /* Chips fit the row: a step smaller, and never wider than their column (an overlong one ends in an ellipsis; the full words are in the text). */
+  .syn-dispute-chips > .syn-type-chip, .syn-dispute-chips > .syn-verdict-chip { padding: 0 6px; font-size: var(--text-2xs); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   /* A collapsed row shows at most three lines of its question; opening the row shows it in full. */
   .syn-dispute:not([data-open]) .syn-dispute-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .syn-tab-full { display: none; }

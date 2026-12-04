@@ -123,6 +123,9 @@ describe('CSS contracts (t/1154, Design p/14#242)', () => {
   it('the verdict and type chips keep their words on one line', async () => {
     expect(await css()).toMatch(/\.syn-dispute-chips > \.syn-type-chip, \.syn-dispute-chips > \.syn-verdict-chip \{[^}]*white-space: nowrap/);
   });
+  it('on a phone the dispute chips are a step smaller and never wider than their column', async () => {
+    expect(await css()).toMatch(/@media \(max-width: 480px\) \{[^@]*\.syn-dispute-chips > \.syn-verdict-chip \{[^}]*font-size: var\(--text-2xs\); max-width: 100%; overflow: hidden; text-overflow: ellipsis/);
+  });
   it('a collapsed dispute question is clamped to 3 lines on a phone; an open row is not', async () => {
     expect(await css()).toMatch(/@media \(max-width: 480px\) \{[^@]*\.syn-dispute:not\(\[data-open\]\) \.syn-dispute-text \{[^}]*-webkit-line-clamp: 3/);
   });
