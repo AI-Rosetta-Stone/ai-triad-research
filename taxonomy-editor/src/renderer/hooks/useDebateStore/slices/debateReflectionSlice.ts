@@ -87,7 +87,6 @@ import { runTurnPipeline, assemblePipelineResult } from '@lib/debate/turnPipelin
 import { evaluateLookaheadPerClaim, buildClaimAnalysis } from '@lib/debate/lookaheadGate';
 import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaimResult } from '@lib/debate/lookaheadGate';
 import { shouldRunGapCheck, findUnengagedHighRelevanceNodes, collectEngagedNodeIds, MAX_GAP_INJECTIONS } from '@lib/debate/gapCheck';
-import { computeBeliefConfidence } from '@lib/debate/beliefConfidence';
 import { computeTreePriority } from '@lib/debate/desirePriority';
 import { computeOperationality } from '@lib/debate/intentionOperationality';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
@@ -135,29 +134,18 @@ type ReflectionGet = Parameters<StateCreator<DebateStore, [], [], DebateReflecti
 
 /**
  * Provisional weight assignment (t/148) for a freshly-created reflection node — an
- * initial confidence/priority/operationality with a history entry, by BDI category.
+ * initial priority (Desires) or operationality (Intentions) with a history entry; Beliefs get none (t/1121).
  * Shared by the `add` edit path and the propose_new apply path (t/1773).
  */
-function assignProvisionalWeight(povKey: Pov, nodeId: string, category: Category): void {
+export function assignProvisionalWeight(povKey: Pov, nodeId: string, category: Category): void {
+  // t/1121 (PI t/1093#18): a stored Belief confidence is official and the formula is diagnostic only, so a new
+  // Belief stays empty (shown as '?') instead of getting a formula value.
+  if (category === 'Beliefs') return;
   const taxStore = useTaxonomyStore.getState();
   const createdNode = taxStore[povKey]?.nodes.find(n => n.id === nodeId);
   if (!createdNode) return;
   const today = new Date().toISOString().slice(0, 10);
-  if (category === 'Beliefs') {
-    const confidence = computeBeliefConfidence({
-      epistemic_type: createdNode.graph_attributes?.epistemic_type,
-      falsifiability: createdNode.graph_attributes?.falsifiability,
-      source_doc_count: 0,
-      debate_ref_count: createdNode.debate_refs?.length ?? 0,
-      supports_received: 0,
-      attacks_received: 0,
-      assumes_received: 0,
-    });
-    taxStore.updatePovNode(povKey, nodeId, {
-      confidence,
-      confidence_history: [{ date: today, value: confidence, delta: 0, reason: 'provisional — reflection' }],
-    });
-  } else if (category === 'Desires') {
+  if (category === 'Desires') {
     const priority = computeTreePriority(createdNode);
     taxStore.updatePovNode(povKey, nodeId, {
       priority,
