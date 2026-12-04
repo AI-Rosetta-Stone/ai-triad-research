@@ -255,8 +255,9 @@ process.exit(1);
         # A packet the model DELETED counts as changed too.
         $s2 = New-Scratch
         $r2 = Invoke-Drive $s2 "Set-ItemProperty `$env:REFACTOR_PACKET -Name IsReadOnly -Value `$false; Remove-Item `$env:REFACTOR_PACKET; Set-Content taxonomy-editor/src/a.ts '// GOOD'"
-        $r2.Results[0].result | Should -Be 'ERROR'
-        (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
+        # Windows lets the owner delete a file in a directory (the hash check then gives ERROR); a POSIX 0500 directory refuses the delete (copy intact, PASS).
+        $r2.Results[0].result | Should -Be $(if ($IsWindows) { 'ERROR' } else { 'PASS' })
+        (Invoke-TestGit $s2.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be $(if ($IsWindows) { '0' } else { '1' })
     }
 
     It 't/1095 (1): the session gets a read-only private COPY, never the queue path; a model that writes REFACTOR_PACKET cannot touch the queue file, and the copy is removed afterwards' -Skip:(-not $hasNode) {
