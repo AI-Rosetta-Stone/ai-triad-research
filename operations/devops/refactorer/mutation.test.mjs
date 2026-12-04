@@ -193,3 +193,83 @@ test('verify.mjs --mutation: the CLI mode prints the line and the detail and exi
     assert.equal(weak.code, 1); assert.match(weak.out[0], /^FAIL mutation=/);
   } finally { f.done(); }
 });
+
+// ---- t/1144: the cap samples the whole function (stratified over line bands), not its first 20 sites ----
+const LONG_SRC = [
+  'export function f(x, flag) {',
+  '  let r = 0;',
+  '  let s = 0;',
+  ...Array.from({ length: 20 }, (_, i) => `  if (x === ${i + 1}) { r += ${i + 1}; }`),   // front half: tested
+  ...Array.from({ length: 20 }, (_, i) => `  if (flag === ${i + 1}) { s += ${i + 1}; }`), // back half: nothing observes s
+  '  return r;',
+  '}',
+  '',
+].join('\n');
+const LONG_END = LONG_SRC.split('\n').length - 1;
+const LONG_PACKET = { ...PACKET, id: 'long1long1lo', function: 'f', startLine: 1, endLine: LONG_END, testCommand: 'node longtest.mjs' };
+const LONG_TEST = `import { f } from './src/a.mjs';
+import assert from 'node:assert/strict';
+for (let k = 1; k <= 20; k++) assert.equal(f(k, 0), k);
+assert.equal(f(0, 0), 0);
+`;
+
+test('t/1144 stratified cap: the sample covers every line band, in line order, and is reproducible (same input, same mutants)', needEslint, async () => {
+  const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
+  const g = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  assert.ok(g.totalSites > MAX_MUTANTS, `fixture must exceed the cap: ${g.totalSites}`);
+  assert.equal(g.mutants.length, MAX_MUTANTS);
+  assert.deepEqual(g.bands, { covered: 4, of: 4 });
+  const span = LONG_END;
+  const band = (m) => Math.min(3, Math.floor(((m.line - 1) * 4) / span));
+  for (let b = 0; b < 4; b++) assert.ok(g.mutants.filter((m) => band(m) === b).length >= 4, `band ${b} is represented`);
+  assert.deepEqual(g.mutants.map((m) => m.line), g.mutants.map((m) => m.line).sort((a, b) => a - b), 'output stays in line order');
+  assert.deepEqual(g.mutants.map((m) => m.id), g.mutants.map((_, i) => i + 1));
+  const again = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  assert.deepEqual(again.mutants.map((m) => [m.op, m.start, m.replacement]), g.mutants.map((m) => [m.op, m.start, m.replacement]), 'reproducible');
+  assert.ok(g.mutants.some((m) => m.line > 3 + 20), 'the back half is sampled (the old first-20 cut was all front half)');
+});
+
+test('t/1144 a short function still gets ALL its sites (no sampling at or under the cap), and every site of a long one is reachable with a bigger cap', needEslint, async () => {
+  const ast = await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO);
+  const all = generateMutants(ast, SOURCE, PACKET, 1000);
+  if (all.totalSites <= MAX_MUTANTS) assert.equal(generateMutants(ast, SOURCE, PACKET).mutants.length, all.totalSites);
+  const tiny = 'export function t(a) {\n  if (a) { return 1; }\n  return 2;\n}\n';
+  const g = generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', tiny, MO), tiny, { startLine: 1, endLine: 4 });
+  assert.equal(g.mutants.length, g.totalSites, 'every site kept');
+  assert.ok(g.mutants.length > 0 && g.mutants.length < MAX_MUTANTS);
+  assert.equal(generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO), LONG_SRC, LONG_PACKET, 1000).mutants.length, generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO), LONG_SRC, LONG_PACKET, 1000).totalSites);
+});
+
+test('t/1144 a function whose BACK half is untested FAILS, though the first 20 sites in source order are all killed (red arm: the old cut passed it)', needEslint, async () => {
+  const f = fixture({ 'longtest.mjs': LONG_TEST });
+  try {
+    fs.writeFileSync(f.abs, LONG_SRC); f.git('add', '-A'); f.git('commit', '-q', '-m', 'long');
+    const res = await go(f.r, LONG_PACKET);
+    assert.equal(res.pass, false, `${res.line}\n${res.detail.join('\n')}`);
+    assert.equal(res.unknown, false);
+    assert.match(res.line, /^FAIL mutation=\d+\/\d+ \(\d+%\) .* bands=4\/4/);
+    const pct = Number(/\((\d+)%\)/.exec(res.line)[1]);
+    assert.ok(pct < 80, res.line);
+    assert.ok(res.detail.some((l) => /^SURVIVED #\d+ .* line (2[4-9]|3\d|4\d)\b/.test(l)), 'a back-half survivor is named');
+    // The old behaviour: the first MAX_MUTANTS sites in source order were all front half and would all die.
+    const ast = await parseTs(f.r, 'src/a.mjs', LONG_SRC, MO);
+    const everySite = generateMutants(ast, LONG_SRC, LONG_PACKET, 1000).mutants.slice(0, MAX_MUTANTS);
+    assert.ok(everySite.every((m) => m.line <= 23), 'the first 20 sites in source order are all in the tested front half');
+  } finally { f.done(); }
+});
+
+test('t/1144 the gate line reports the bands covered; a defended long function still PASSES at the 80% bar when every band is defended', needEslint, async () => {
+  const full = LONG_SRC.replace('return r;', 'return r + s;');
+  const test2 = `import { f } from './src/a.mjs';
+import assert from 'node:assert/strict';
+for (let k = 1; k <= 20; k++) { assert.equal(f(k, 0), k); assert.equal(f(0, k), k); assert.equal(f(k, k), 2 * k); }
+assert.equal(f(0, 0), 0);
+assert.equal(f(99, 99), 0);
+`;
+  const f = fixture({ 'longtest.mjs': test2 });
+  try {
+    fs.writeFileSync(f.abs, full); f.git('add', '-A'); f.git('commit', '-q', '-m', 'long2');
+    const res = await go(f.r, { ...LONG_PACKET, endLine: full.split('\n').length - 1 });
+    assert.match(res.line, /^PASS mutation=\d+\/\d+ .* bands=4\/4/, `${res.line}\n${res.detail.join('\n')}`);
+  } finally { f.done(); }
+});

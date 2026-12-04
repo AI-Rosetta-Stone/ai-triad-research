@@ -12,7 +12,9 @@
 //    because the unmutated run finished inside the same timeout (checked first);
 //  - the fault set: S1 string literal, S2 level/enum literal, C1 condition negate, C2 guard drop, B1 branch collapse, T1 throw/catch,
 //    R1 return value, E1 effect drop, O1 order/arith; every applicable site, deterministic order by line, cap 20; operators with no site
-//    are listed as skipped;
+//    are listed as skipped. Over the cap (t/1144) the 20 are STRATIFIED: the function's lines are split into 4 equal bands and the sample is
+//    drawn round-robin from them in a seeded, reproducible order (a long function is judged on its whole extent, not its first 20 sites);
+//    the gate line reports `bands=covered/4`; a function with 20 sites or fewer keeps all of them;
 //  - bar: kill rate >= 80% over the valid mutants AND at least 5 valid mutants (fewer: too small to judge by this method).
 // Where this file differs from Quality's text: (1) the run is capped (default 10 minutes, --mutation-cap-min): past it the answer is
 // UNKNOWN (exit 2), never a guessed percentage (Lead, t/1095#3); (2) the minimum is Quality's 5, not the 3 in the Lead's note (Quality's wins);
@@ -30,6 +32,7 @@ export const MIN_VALID_MUTANTS = 5;
 export const KILL_BAR = 0.8;
 export const MAX_MUTANTS = 20;
 export const DEFAULT_CAP_MIN = 10;
+export const BANDS = 4;   // t/1144: the line bands a capped sample is stratified over
 export const OPERATORS = Object.freeze(['S1', 'S2', 'C1', 'C2', 'B1', 'T1', 'R1', 'E1', 'O1']);
 
 const LEVEL_SWAP = { warn: 'error', info: 'error', error: 'warn' };
@@ -135,9 +138,50 @@ export function generateMutants(ast, source, { startLine, endLine }, cap = MAX_M
   all.sort((a, b) => a.line - b.line || a.start - b.start || a.op.localeCompare(b.op) || a.replacement.localeCompare(b.replacement));
   const seen = new Set();
   const unique = all.filter((m) => { const k = `${m.start}:${m.end}:${m.replacement}`; if (seen.has(k)) return false; seen.add(k); return true; });
-  const mutants = unique.slice(0, cap).map((m, i) => ({ ...m, id: i + 1, before: clip(source.slice(m.start, m.end)), after: clip(m.replacement) }));
+  const { picked, bands } = stratifiedSample(unique, { startLine, endLine, cap, seedText: `${startLine}:${endLine}:${source.slice(0, 4096)}` });
+  const mutants = picked.map((m, i) => ({ ...m, id: i + 1, before: clip(source.slice(m.start, m.end)), after: clip(m.replacement) }));
   const used = new Set(unique.map((m) => m.op));
-  return { mutants, totalSites: unique.length, skipped: OPERATORS.filter((o) => !used.has(o)) };
+  return { mutants, totalSites: unique.length, skipped: OPERATORS.filter((o) => !used.has(o)), bands };
+}
+
+/** mulberry32: a small seeded PRNG, so the same input always draws the same sample (no Math.random). */
+function seededRandom(seedText) {
+  let a = crypto.createHash('sha256').update(seedText).digest().readUInt32LE(0);
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * PURE (t/1144). At most `cap` of the sites, STRATIFIED over the function: [startLine, endLine] is split into N = min(cap, BANDS) equal line
+ * bands, and the sample is drawn round-robin from the bands (each band's sites in a seeded, reproducible order), so a long function is
+ * judged on its whole extent, not on its first `cap` sites in source order. A function with `cap` sites or fewer keeps ALL of them. The
+ * result is sorted by line (then offset) again. `bands`: { covered, of } = bands that contributed a mutant, of N.
+ */
+export function stratifiedSample(sites, { startLine, endLine, cap = MAX_MUTANTS, seedText = '' }) {
+  const n = Math.max(1, Math.min(cap, BANDS));
+  const span = Math.max(1, endLine - startLine + 1);
+  const bandOf = (m) => Math.min(n - 1, Math.max(0, Math.floor(((m.line - startLine) * n) / span)));
+  const order = (a, b) => a.line - b.line || a.start - b.start || a.op.localeCompare(b.op) || a.replacement.localeCompare(b.replacement);
+  let picked = sites;
+  if (sites.length > cap) {
+    const rnd = seededRandom(seedText);
+    const lists = Array.from({ length: n }, () => []);
+    for (const m of sites) lists[bandOf(m)].push(m);
+    for (const l of lists) for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+    picked = [];
+    for (let round = 0; picked.length < cap; round++) {
+      let took = false;
+      for (const l of lists) if (round < l.length && picked.length < cap) { picked.push(l[round]); took = true; }
+      if (!took) break;
+    }
+  }
+  picked = [...picked].sort(order);
+  return { picked, bands: { covered: new Set(picked.map(bandOf)).size, of: n } };
 }
 
 /** PURE. The mutated source. */
@@ -197,7 +241,7 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs = DE
   if (base.timedOut || base.spawnError || base.status !== 0) {
     throw actionableError({ goal: here, problem: `the packet's tests do not pass on the unmutated original (${base.timedOut ? 'timeout' : base.spawnError ? `cannot start: ${base.spawnError.message}` : `exit ${base.status}`}), so a kill rate would mean nothing`, location: packet.testCommand, nextSteps: ['Fix the environment or the failing test first (verify --baseline)'] });
   }
-  const { mutants, totalSites, skipped } = generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet);
+  const { mutants, totalSites, skipped, bands } = generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet);
   const results = [];
   const started = now();
   let unknownAfter = null;
@@ -232,6 +276,6 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs = DE
   const pct = s.valid ? Math.round(s.rate * 100) : 0;
   const survivors = results.filter((r) => r.status === 'SURVIVED').map((r) => `SURVIVED #${r.id} ${r.op} line ${r.line}: \`${r.before}\` -> \`${r.after}\``);
   const why = s.tooFew ? ` too few valid mutants (${s.valid} < ${MIN_VALID_MUTANTS}): the function is too small to judge by this method; add a characterization test or read it by hand` : '';
-  const line = `${s.pass ? 'PASS' : 'FAIL'} mutation=${s.killed}/${s.valid} (${pct}%) valid=${s.valid} invalid=${s.invalid} bar=${Math.round(KILL_BAR * 100)}% min=${MIN_VALID_MUTANTS} base=${Math.round(baseMs / 1000)}s${why}`;
+  const line = `${s.pass ? 'PASS' : 'FAIL'} mutation=${s.killed}/${s.valid} (${pct}%) valid=${s.valid} invalid=${s.invalid} bar=${Math.round(KILL_BAR * 100)}% min=${MIN_VALID_MUTANTS} base=${Math.round(baseMs / 1000)}s bands=${bands.covered}/${bands.of}${why}`;
   return { pass: s.pass, unknown: false, line, detail: [...detail, ...survivors, `mutants: ${mutants.length} run of ${totalSites} sites (cap ${MAX_MUTANTS}); skipped operators (no site): ${skipped.join(', ') || 'none'}`] };
 }
