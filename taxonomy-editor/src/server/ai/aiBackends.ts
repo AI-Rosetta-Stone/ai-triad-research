@@ -349,13 +349,11 @@ function normalizeExplicitKeys(explicitApiKey: string | string[] | undefined): s
 // fallback models get their own value, not the primary's (t/2108).
 function buildGenerateOptions(
   options: { temperature?: number; signal?: AbortSignal; responseSchema?: Record<string, unknown>; maxTokens?: number } | undefined,
-  timeoutMs: number | undefined,
-  currentModel: string,
-  entryMap: Record<string, ModelEntry>,
+  timeoutMs: number | undefined, currentModel: string, entryMap: Record<string, ModelEntry>,
 ): GenerateOptions {
   const entry = entryMap[currentModel];
   return {
-    temperature: options?.temperature ?? _debateTemperature ?? 0.7,
+    temperature: resolveTemperature(options?.temperature),
     timeoutMs: resolveTimeout(timeoutMs, currentModel, getModelRegistry()), // t/3644: floor-enforced
     ...(entry?.fixedTemperature != null ? { fixedTemperature: entry.fixedTemperature } : {}),
     // t/2510: caller cancellation (client disconnect) → callProvider passes this into
@@ -370,6 +368,7 @@ function buildGenerateOptions(
     identityRegistry: getModelRegistry(), // t/4019: served-identity classifier cross-check
   };
 }
+function resolveTemperature(explicit: number | undefined): number { return explicit ?? _debateTemperature ?? 0.7; } // explicit > debate override > 0.7
 
 export async function generateText(
   prompt: string,
