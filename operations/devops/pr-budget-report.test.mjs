@@ -211,3 +211,72 @@ test('t/889: the TL message (--send) includes the Train alert, and the JSON outp
   await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
   assert.equal(JSON.parse(j.join('\n')).openTrains.flagged[0].area, 'devops');
 });
+
+// ── t/1094: landings per close ─────────────────────────────────────────────────────────────────────────────────────────────────
+import { formatLandings, landingsPerClose } from './pr-budget-report.mjs';
+
+const landed = (branch, mergedAt, over = {}) => mk({ headRefName: branch, mergedAt, createdAt: '2026-11-20T01:00:00Z', ...over });
+// 2026-11-25 (EST): the 01:00-13:00 window is 06:00Z-18:00Z; the 13:00-01:00 window runs 18:00Z to 06:00Z the next day.
+const byArea = (l, a) => l.areas.find((x) => x.area === a);
+
+test('t/1094 landingsPerClose: 3 same-area merges in one window and 1 in another give 2 windows, max 3, mean 2.0; another area is separate', () => {
+  const prs = [
+    landed('train/devops-20261125', '2026-11-25T07:00:00Z'), landed('train/devops-20261125b', '2026-11-25T08:00:00Z'), landed('train/devops-20261125c', '2026-11-25T09:00:00Z'),
+    landed('train/devops-20261125d', '2026-11-25T20:00:00Z'),
+    landed('train/renderer-20261125', '2026-11-25T07:30:00Z'),
+    landed('fix/not-a-train', '2026-11-25T07:40:00Z'), landed('docs/weekly-2026-48', '2026-11-25T07:41:00Z'),
+  ];
+  const l = landingsPerClose(prs, NOW);
+  assert.deepEqual(l.areas.map((a) => a.area), ['devops', 'renderer'], 'only area trains, sorted');
+  const d = byArea(l, 'devops');
+  assert.equal(d.windows, 2); assert.equal(d.max, 3); assert.equal(d.mean, 2);
+  assert.equal(d.multi.length, 1, 'only the 3-landing window is highlighted'); assert.equal(d.multi[0].prs.length, 3);
+  const r = byArea(l, 'renderer');
+  assert.deepEqual([r.windows, r.max, r.mean, r.multi.length], [1, 1, 1, 0], 'a different area is separate');
+  const lines = formatLandings(l);
+  assert.ok(lines.includes('landings per close, devops: 2 windows, max 3, mean 2.0'));
+  assert.ok(lines.includes('landings per close, renderer: 1 windows, max 1, mean 1.0'));
+  assert.ok(lines.some((x) => /^  ! .*: 3 landings \(#\d+, #\d+, #\d+\)$/.test(x)), 'the multi-landing window is highlighted');
+});
+
+test('t/1094 landingsPerClose: the 13:00 EST boundary splits (12:59 vs 13:01), zone-aware in summer too, and PRs outside the report window are not counted', () => {
+  const split = landingsPerClose([landed('train/server-20261124', '2026-11-24T17:59:00Z'), landed('train/server-20261124b', '2026-11-24T18:01:00Z')], NOW);
+  assert.deepEqual([byArea(split, 'server').windows, byArea(split, 'server').max], [2, 1], '12:59 EST and 13:01 EST are different closes');
+  const same = landingsPerClose([landed('train/server-20261124', '2026-11-24T18:01:00Z'), landed('train/server-20261124b', '2026-11-24T23:00:00Z')], NOW);
+  assert.deepEqual([byArea(same, 'server').windows, byArea(same, 'server').max], [1, 2]);
+  // Summer: EDT, the close is 17:00Z, so 17:30Z is already the next window from 16:30Z.
+  const summerNow = '2026-07-10T20:00:00Z';
+  const summer = landingsPerClose([landed('train/debate-20260710', '2026-07-10T16:30:00Z'), landed('train/debate-20260710b', '2026-07-10T17:30:00Z')], summerNow);
+  assert.deepEqual([byArea(summer, 'debate').windows, byArea(summer, 'debate').max], [2, 1], 'EDT closes are 05:00Z/17:00Z, not the winter 06:00Z/18:00Z');
+  const old = landingsPerClose([landed('train/devops-20261101', '2026-11-01T07:00:00Z')], NOW);
+  assert.deepEqual(old.areas, [], 'older than the 7-day report window');
+});
+
+test('t/1094 landingsPerClose: security trains with a Security-fix: line are counted but marked exempt; bodies are read only for security PRs in a multi-landing window', () => {
+  const a = landed('train/security-20261125', '2026-11-25T07:00:00Z'); const b = landed('train/security-20261125b', '2026-11-25T08:00:00Z');
+  const lone = landed('train/security-20261124', '2026-11-24T08:00:00Z'); const dev1 = landed('train/devops-20261125', '2026-11-25T07:00:00Z'); const dev2 = landed('train/devops-20261125b', '2026-11-25T08:00:00Z');
+  const read = [];
+  const bodyOf = (num) => { read.push(num); return num === a.number ? 'Tier: T1\nSecurity-fix: CVE-2026-1' : 'plain'; };
+  const l = landingsPerClose([a, b, lone, dev1, dev2], NOW, { bodyOf });
+  const sec = byArea(l, 'security');
+  assert.equal(sec.max, 2, 'both are counted');
+  assert.deepEqual(sec.multi[0].prs.map((x) => x.exempt), [true, false], 'the one with the Security-fix: line is marked exempt');
+  assert.deepEqual(read.sort(), [a.number, b.number].sort(), 'no body read for devops or for the single-landing security window');
+  assert.match(formatLandings(l).join('\n'), /#\d+ \[exempt: Security-fix\]/);
+  const broken = landingsPerClose([a, b], NOW, { bodyOf: () => { throw new Error('HTTP 502'); } });
+  assert.equal(byArea(broken, 'security').multi[0].prs[0].unreadable, true, 'an unreadable body stays counted');
+});
+
+test('t/1094 run: the line is in the report text and JSON, with no extra search call (one search for the whole report)', async () => {
+  const prs = [landed('train/devops-20261125', '2026-11-25T07:00:00Z'), landed('train/devops-20261125b', '2026-11-25T08:00:00Z')];
+  const out = [];
+  let searches = 0;
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => { searches++; return { prs, calls: 1 }; }, readBody: () => '', log: (l) => out.push(l), warn: () => {} });
+  assert.equal(searches, 1);
+  assert.equal(res.report.githubCalls.search, 1); assert.equal(res.report.githubCalls.bodyReads, 0, 'no body read: no security PR');
+  assert.match(out.join('\n'), /landings per close, devops: 1 windows, max 2, mean 2\.0/);
+  const j = [];
+  await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
+  assert.equal(JSON.parse(j.join('\n')).landings.areas[0].max, 2);
+  assert.match(formatLandings({ areas: [] }).join(''), /no area train merged/);
+});

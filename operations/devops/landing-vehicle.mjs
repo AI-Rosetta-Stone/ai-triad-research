@@ -21,7 +21,7 @@
 // Pure core: classifyBranch, ticketTableFacts, vehicleVerdict, vehicleOkLine, vehicleRefusalMessage.
 // Impure: checkLandingVehicle (gh and the ticket reader injectable).
 
-import { exemptionVerdict, exemptLogLine, fetchExemptReview, isDependabotAuthor, readPrFacts } from './pr-budget.mjs';
+import { exemptionVerdict, exemptLogLine, fetchExemptReview, gh as ghDefault, isDependabotAuthor, readPrFacts } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 
 export const TRAIN_AREAS = Object.freeze(['devops', 'server', 'renderer', 'debate', 'powershell', 'security']);
@@ -165,6 +165,71 @@ export function vehicleRefusalMessage({ repo, prNumber, verdict: v }) {
     `  Next steps: ${steps}`;
 }
 
+// ── t/1086: one landing per area train per close (WARN only) ────────────────────────────────────────────────────────────────
+// The two closes are 01:00 and 13:00 US Eastern (06:00Z/18:00Z in winter, 05:00Z/17:00Z in summer), so the window is computed with the
+// zone's own rules (Intl), never a fixed UTC-5. A second `train/<area>-*` PR for an area that already merged one in the current close window
+// gets a WARN naming both PRs and the window. No refusal path; a read failure only warns.
+export const CLOSE_TZ = 'America/New_York';
+export const CLOSE_HOURS = Object.freeze([1, 13]);
+
+/** The zone's UTC offset (ms, local minus UTC) at an instant. */
+function tzOffsetMs(ms, tz) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  const v = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)]));
+  return Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute, v.second) - Math.floor(ms / 1000) * 1000;
+}
+
+/** The UTC instant (ms) of a wall-clock hour in the zone. */
+export function zonedToUtcMs(y, mo, d, h, tz = CLOSE_TZ) {
+  const guess = Date.UTC(y, mo - 1, d, h, 0, 0);
+  let utc = guess - tzOffsetMs(guess, tz);
+  const again = guess - tzOffsetMs(utc, tz); // across a DST change the offset at the first answer differs
+  if (again !== utc) utc = again;
+  return utc;
+}
+
+/** PURE. The close window containing nowMs: { startMs, endMs, startIso, endIso, label } (it starts at the latest 01:00/13:00 local at or before now). */
+export function closeWindow(nowMs, tz = CLOSE_TZ) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' });
+  const v = Object.fromEntries(f.formatToParts(new Date(nowMs)).map((x) => [x.type, Number(x.value)]));
+  const closes = [];
+  for (const dayShift of [-1, 0, 1]) {
+    const day = new Date(Date.UTC(v.year, v.month - 1, v.day + dayShift));
+    for (const h of CLOSE_HOURS) closes.push(zonedToUtcMs(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), h, tz));
+  }
+  closes.sort((a, b) => a - b);
+  const startMs = closes.filter((c) => c <= nowMs).pop();
+  const endMs = closes.find((c) => c > nowMs);
+  const local = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).format(new Date(ms)).replace(',', '');
+  return { startMs, endMs, startIso: new Date(startMs).toISOString(), endIso: new Date(endMs).toISOString(), label: `${local(startMs)} to ${local(endMs)}` };
+}
+
+/** PURE. The area of an area train branch (train/<area>-YYYYMMDD[x]), or null (the weekly docs train and everything else have none). */
+export function trainArea(branch) {
+  const m = TRAIN_RE.exec(String(branch ?? ''));
+  return m ? m[1] : null;
+}
+
+/**
+ * PURE. The WARN text, or null. `merged`: gh's [{ number, headRefName, mergedAt }]. Exempt: a security train carrying a `Security-fix:` line,
+ * and whatever the caller marks exempt (an incident or budget-exempt release). Counts only PRs merged inside the window.
+ */
+export function trainWindowWarning({ repo, prNumber, branch, body = '', merged, window: w, exempt = false }) {
+  const area = trainArea(branch);
+  if (!area || exempt) return null;
+  if (area === 'security' && /^\s*Security-fix:/im.test(String(body))) return null;
+  const earlier = (merged ?? []).filter((m) => m.number !== prNumber && trainArea(m.headRefName) === area && Date.parse(m.mergedAt) >= w.startMs && Date.parse(m.mergedAt) < w.endMs);
+  if (!earlier.length) return null;
+  const names = earlier.map((m) => `#${m.number} (${m.headRefName}, merged ${m.mergedAt})`).join(', ');
+  return `WARN: enqueue-pr: #${prNumber} on ${repo} (${branch}) is another ${area} train landing in the same close window (${w.label}; ${w.startIso} to ${w.endIso}): ${names} already merged in it. `
+    + 'One landing per area train per close (t/1086, t/567). Warn only: nothing is refused.';
+}
+
+/** Reads the recently merged PRs (the newest 100). Throws on any failure. */
+export function readMergedTrains(repo, ghFn) {
+  return JSON.parse(ghFn(['pr', 'list', '--repo', repo, '--state', 'merged', '--limit', '100', '--json', 'number,headRefName,mergedAt']));
+}
+
 /** Reads one ticket's { title, status } from the local Interweave daemon. Throws on any failure. */
 export async function readTicketViaDaemon(id, { daemon = DEFAULT_DAEMON } = {}) {
   const appRun = makeAppRun(assertLoopback(daemon));
@@ -207,7 +272,20 @@ export async function checkLandingVehicle(repo, prNumber, { gh: ghFn, exemptRevi
       warn(`WARN: enqueue-pr could not read ${v.ticket} for the incident check (${ticketError}); refusing.`);
     }
   }
-  return { ...vehicleVerdict({ pr, nowIso, ticket, ticketError, exempt }), pr, calls: exempt ? 2 : 1 };
+  const verdict = vehicleVerdict({ pr, nowIso, ticket, ticketError, exempt });
+  // t/1086: warn-only second-train-in-the-window notice. It never changes the verdict; a read failure only warns.
+  let windowCalls = 0;
+  if (verdict.allow && verdict.reason === 'train' && trainArea(pr.headRefName) && !isDependabotAuthor(pr.author)) {
+    try {
+      windowCalls = 1;
+      const merged = readMergedTrains(repo, ghFn ?? ghDefault);
+      const text = trainWindowWarning({ repo, prNumber, branch: pr.headRefName, body: pr.body, merged, window: closeWindow(now), exempt: Boolean(exempt?.valid) });
+      if (text) warn(text);
+    } catch (err) {
+      warn(`WARN: enqueue-pr could not read the merged train PRs for the one-landing-per-close check (${firstLine(err)}); not checked, nothing refused (t/1086).`);
+    }
+  }
+  return { ...verdict, pr, calls: (exempt ? 2 : 1) + windowCalls };
 }
 
 function firstLine(err) {

@@ -26,7 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDays, fetchPrsCreated, isDependabotAuthor, readPrFacts, utcDay } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
-import { classifyBranch, ticketTableFacts, TRAIN_RE } from './landing-vehicle.mjs';
+import { classifyBranch, closeWindow, ticketTableFacts, trainArea } from './landing-vehicle.mjs';
 
 // t/1021 (PI decision 2026-12-02): the tickets-per-PR target is 6 or more (was 3, t/567 and t/655). Report-only, as before. This is the
 // TARGET only; the feature-PR entry rule (3+ tickets or 2+ owners) is landing-vehicle.mjs FEATURE_MIN_TICKETS and is unchanged.
@@ -68,8 +68,7 @@ export function vehicleOf(pr) {
 
 /** PURE. The area of a train branch (train/<area>-YYYYMMDD[x]), or null for anything else (incident/*, docs/weekly-*, a feature branch). */
 export function trainAreaOf(branch) {
-  const m = TRAIN_RE.exec(String(branch ?? ''));
-  return m ? m[1] : null;
+  return trainArea(branch); // one parser (t/1094): landing-vehicle.mjs's, shared with the enqueue-pr warning (t/1090)
 }
 
 /**
@@ -119,6 +118,56 @@ const median = (xs) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+/**
+ * PURE (t/1094). Train landings per close window, per area, over the report's window (WINDOW_DAYS, UTC days up to nowIso). A window is a
+ * 01:00/13:00 US Eastern close (landing-vehicle.mjs closeWindow, zone-aware like the enqueue warning of t/1090); the area parser is
+ * landing-vehicle's `trainArea` (via trainAreaOf). `n windows` counts the windows that had at least one landing in that area. A window with more
+ * than one landing is listed in `multi`; a security train whose body has a `Security-fix:` line is counted but marked `exempt` (the body is read
+ * through `bodyOf(number)` ONLY for security PRs inside a multi-landing window; a failed read leaves it counted and not exempt, `unreadable`).
+ * Returns { areas: [{ area, windows, max, mean, multi: [{ label, startIso, prs: [{ number, branch, exempt, unreadable }] }] }], bodyReads }.
+ */
+export function landingsPerClose(prs, nowIso, { bodyOf = null } = {}) {
+  const from = Date.parse(`${addDays(utcDay(nowIso), -(WINDOW_DAYS - 1))}T00:00:00Z`);
+  const to = Date.parse(nowIso);
+  const byArea = new Map();
+  for (const p of prs) {
+    const area = trainAreaOf(p.headRefName);
+    const at = Date.parse(p.mergedAt);
+    if (!area || !Number.isFinite(at) || at < from || at > to) continue;
+    const w = closeWindow(at);
+    const windows = byArea.get(area) ?? new Map();
+    const bucket = windows.get(w.startMs) ?? { label: w.label, startIso: w.startIso, prs: [] };
+    bucket.prs.push({ number: p.number, branch: p.headRefName, exempt: false, unreadable: false });
+    windows.set(w.startMs, bucket);
+    byArea.set(area, windows);
+  }
+  let bodyReads = 0;
+  const areas = [...byArea.keys()].sort().map((area) => {
+    const buckets = [...byArea.get(area).entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+    const counts = buckets.map((b) => b.prs.length);
+    const multi = buckets.filter((b) => b.prs.length > 1);
+    if (area === 'security' && bodyOf) {
+      for (const b of multi) for (const x of b.prs) {
+        bodyReads++;
+        try { x.exempt = /^\s*Security-fix:/im.test(String(bodyOf(x.number) ?? '')); } catch { x.unreadable = true; }
+      }
+    }
+    return { area, windows: buckets.length, max: Math.max(...counts), mean: counts.reduce((a, c) => a + c, 0) / counts.length, multi };
+  });
+  return { areas, bodyReads };
+}
+
+/** PURE. The `landings per close` lines: one per area, then each multi-landing window highlighted. Empty when no train merged in the window. */
+export function formatLandings(l) {
+  if (!l || !l.areas.length) return ['Landings per close (t/1086): no area train merged in the window.'];
+  const mark = (x) => `#${x.number}${x.exempt ? ' [exempt: Security-fix]' : ''}${x.unreadable ? ' [body unreadable: counted]' : ''}`;
+  return ['Landings per close (t/1086; one per area per close is the aim):',
+    ...l.areas.flatMap((a) => [
+      `landings per close, ${a.area}: ${a.windows} windows, max ${a.max}, mean ${a.mean.toFixed(1)}`,
+      ...a.multi.map((m) => `  ! ${m.label}: ${m.prs.length} landings (${m.prs.map(mark).join(', ')})`),
+    ])];
+}
+
 /** PURE. The batching numbers and alerts from every PR created in the lookback. */
 export function analyze(prs, nowIso) {
   const today = utcDay(nowIso);
@@ -165,6 +214,8 @@ export function formatText(r) {
   const row = (x) => `  #${x.pr.number} [${x.vehicle}] ${x.tickets.length} ticket(s)${x.tickets.length ? ` (${x.tickets.join(', ')})` : ''}: ${x.pr.title}`;
   return [
     ...formatTrains(r.openTrains),
+    ...formatLandings(r.landings),
+    '',
     ...(r.alert ? ['**Batching alert** (t/655):',
       ...(r.singleAlerts.length ? [`- ${r.singleAlerts.length} single-ticket non-incident PR(s) merged today: ${r.singleAlerts.map((x) => `#${x.pr.number}`).join(', ')}`] : []),
       ...(r.medianAlert ? [`- the ${WINDOW_DAYS}-day median is ${num(r.week.medianTickets)} ticket(s) per PR, under ${r.medianFloor}`] : []),
@@ -197,6 +248,8 @@ export async function run(o, deps = {}) {
   // t/889: bodies are not in the search result (they would make it heavy), so they are read ONLY for the areas that already have 2+ open trains.
   let bodyReads = 0;
   r.openTrains = openTrainAreas(prs, (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); });
+  // t/1094: landings per close, from the same merged-PR read (no new call); a body is read only for a security PR in a multi-landing window.
+  r.landings = landingsPerClose(prs, nowIso, { bodyOf: (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); } });
   const report = { ...r, githubCalls: { search: calls, bodyReads } };
   if (o.json) log(JSON.stringify({ ...report, mergedTodayList: r.mergedTodayList.map(slim), singleAlerts: r.singleAlerts.map(slim) }, null, 2));
   else log(formatText(r));
