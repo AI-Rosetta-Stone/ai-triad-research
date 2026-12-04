@@ -380,6 +380,10 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
 
   const lines: string[] = ['=== AVAILABLE SOURCE EVIDENCE ==='];
   lines.push('Use these facts to ground your claims with specific numbers, named entities, and timelines. Reference the source by its title. Weave the strongest 1-2 into your argument — do not list-cite all.');
+  if (keyPoints.length > 0) {
+    // t/1129 (c): the summariser's reading is not the evidence; the quote is.
+    lines.push("Source document analysis items are a summariser's reading. Cite specifics (numbers, named actors, strength words) only if the quote contains them.");
+  }
   lines.push('');
 
   if (facts.length > 0) {
@@ -401,9 +405,12 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
     for (let i = 0; i < keyPoints.length; i++) {
       const kp = keyPoints[i];
       const meta = resolveMeta(kp.doc_id, docTitles);
-      lines.push(`  [${facts.length + i + 1}] ${kp.point}`);
+      // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.
       if (kp.verbatim) {
-        lines.push(`      Quote: "${kp.verbatim}"`);
+        lines.push(`  [${facts.length + i + 1}] Quote: "${kp.verbatim}"`);
+        lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.point}`);
+      } else {
+        lines.push(`  [${facts.length + i + 1}] Summary (interpretive, no quote available): ${kp.point}`);
       }
       lines.push(`      — ${formatSourceAttribution(meta)} (${kp.pov}, ${kp.stance})`);
     }
