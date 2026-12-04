@@ -57,6 +57,11 @@ const [packetPath, , repo] = process.argv.slice(2);
 if (process.argv.includes('--mutation')) {   // t/1095 part 3: the pre-session mutation gate
   if (process.env.STUB_MUTLOG) fs.appendFileSync(process.env.STUB_MUTLOG, process.argv.slice(2).join(' ') + '\n');
   const t = fs.readFileSync(path.join(repo, JSON.parse(fs.readFileSync(packetPath, 'utf8')).file), 'utf8');
+  const packetFile = path.join(repo, JSON.parse(fs.readFileSync(packetPath, 'utf8')).file);
+  if (t.includes('MUTLEFT')) { fs.appendFileSync(packetFile, '\n// MUTATED'); console.log('PASS mutation=6/6 (100%) valid=6 invalid=0 bar=80% min=5'); process.exit(0); }   // a leftover mutation, a clean verdict
+  if (t.includes('MUTUNKNOWN')) { fs.appendFileSync(packetFile, '\n// MUTATED'); console.log('UNKNOWN mutation=timeout (2 of 6 mutants run inside the 10 minute cap; no percentage is guessed)'); process.exit(2); }
+  if (t.includes('MUTSTRAY')) { fs.writeFileSync(path.join(repo, 'leftover.tmp'), 'x'); console.log('PASS mutation=6/6 (100%) valid=6 invalid=0 bar=80% min=5'); process.exit(0); }
+  if (t.includes('MUTUNDEFLEFT')) { fs.appendFileSync(packetFile, '\n// MUTATED'); console.log('FAIL mutation=1/6 (17%) valid=6 invalid=0 bar=80% min=5'); process.exit(1); }
   if (t.includes('MUTCRASH')) { console.error('ERROR: the mutation check could not run'); process.exit(2); }
   if (t.includes('UNDEF')) { console.log('FAIL mutation=1/6 (17%) valid=6 invalid=0 bar=80% min=5'); console.log('SURVIVED #2 C1 line 3: `if (x)` -> `if (!(x))`'); process.exit(1); }
   console.log('PASS mutation=6/6 (100%) valid=6 invalid=0 bar=80% min=5'); process.exit(0);
@@ -299,6 +304,38 @@ process.exit(1);
         $r.Out | Should -Not -Match 'Exception|Error:' -Because 'UNDEFENDED is a verdict, not a crash'
     }
 
+    It 't/1095 (TL gate read): a worktree left modified by the mutation run is ERROR mutation-dirty whatever verify said: no session, no commit, the mutated file and worktree LEFT as they are' -Skip:(-not $hasNode) {
+        foreach ($case in @(
+            @{ Name = 'a clean PASS verdict over a leftover mutation'; Text = '// MUTLEFT' },
+            @{ Name = 'UNKNOWN (exit 2) with a modified file'; Text = '// MUTUNKNOWN' },
+            @{ Name = 'an UNDEFENDED verdict with a modified file'; Text = '// MUTUNDEFLEFT' },
+            @{ Name = 'a stray untracked file'; Text = '// MUTSTRAY' })) {
+            $s = New-Scratch -Original $case.Text
+            $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+            $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" -WithMutation
+            $r.Code | Should -Be 2 -Because "$($case.Name): $($r.Out)"
+            $r.Results[0].result | Should -Be 'ERROR' -Because $case.Name
+            $r.Results[0].verify | Should -Match '^mutation-dirty: mutation left the worktree modified: ' -Because $case.Name
+            Test-Path $ran | Should -BeFalse -Because "no session: $($case.Name)"
+            (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0' -Because "no commit: $($case.Name)"
+            if ($case.Text -ne '// MUTSTRAY') {
+                $r.Results[0].verify | Should -Match 'taxonomy-editor/src/a\.ts'
+                (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts') -Raw) | Should -Match '// MUTATED' -Because 'the mutated file is left for a person to see, not restored'
+            } else {
+                Test-Path (Join-Path $s.Wt 'leftover.tmp') | Should -BeTrue -Because 'not cleaned up either'
+                $r.Results[0].verify | Should -Match 'leftover\.tmp'
+            }
+            (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -Not -BeNullOrEmpty -Because "left as found: $($case.Name)"
+        }
+    }
+
+    It 't/1095 (TL gate read): the clean case still runs the session after the mutation gate' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" -WithMutation
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        Test-Path $ran | Should -BeTrue
+    }
     It 't/1095 (3): a defended packet runs the session after the gate, with the mutation flags passed; a gate that cannot run is an ERROR with no session; a failing baseline stops BEFORE the mutation run' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $ran = ($s.Repo -replace '\\', '/') + '/model.ran'

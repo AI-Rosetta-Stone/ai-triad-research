@@ -340,6 +340,17 @@ try {
         $mFirst = if ($mOut.Count -gt 0) { [string]$mOut[0] } else { '' }
         $mutationLog = Join-Path $logDir "$id.mutation.log"
         Set-Content -LiteralPath $mutationLog -Value (@($mOut | ForEach-Object { [string]$_ }) -join "`n") -Encoding utf8
+        # t/1095 (TL gate read, p/9#1220): whatever verify --mutation said (a verdict, UNKNOWN, a crash), the worktree must be CLEAN before the
+        # model starts. If node died mid-mutant (crash, OOM, kill) mutation.mjs's restore never ran and the model would refactor a MUTATED function,
+        # and the mutation could be committed as the refactor. Dirty = ERROR 'mutation-dirty': no session, no commit, and the worktree and the
+        # mutated file are LEFT as they are (not restored) so a person sees them.
+        $mDirty = @(Get-DriveChangedPaths -Dir $wt)
+        $mFileDiff = Invoke-DriveGit -Dir $wt -Arguments @('diff', '--quiet', 'HEAD', '--', [string]$pkt.file)
+        if ($mDirty.Count -gt 0 -or $mFileDiff.Code -ne 0) {
+            $named = if ($mDirty.Count -gt 0) { $mDirty -join ', ' } else { [string]$pkt.file }
+            $verifyLine = "mutation-dirty: mutation left the worktree modified: $named (verify --mutation said: $(if ($mFirst) { $mFirst } else { "exit $mCode, no output" }))"
+            Stop-Drive -Goal "Mutation-check packet $id" -Problem "mutation left the worktree modified: $named. The mutation run did not put the file back (a killed or crashed process never reaches its restore), so the session was not started and nothing was committed or restored." -Location "$wt (detail: $mutationLog)" -NextSteps @("Look at the worktree: git -C $wt status; git -C $wt diff", "Put it back by hand (git -C $wt checkout HEAD -- $($pkt.file)) once you have seen it, then run the packet again")
+        }
         if ($mCode -eq 1 -and $mFirst -match '^FAIL mutation=') {
             $result = 'UNDEFENDED'
             $verifyLine = $mFirst
