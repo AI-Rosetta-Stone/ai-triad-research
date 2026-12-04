@@ -1,0 +1,242 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1131: git-cochange over a scripted temporary git repo. TS and PS extractors are stubs (line-based), Python uses the real
+// `python -I` helper (skipped loudly without python).
+// Run: node --test operations/devops/cohesion/lib/git-cochange/git-cochange.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { analyze, commitSymbols, fileCochange, filterCommits, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows, symbolChanges, ticketsOf, TOP_LEVEL } from './index.mjs';
+import { pythonExtractor } from './extractors.mjs';
+import { compare } from './crosscheck.mjs';
+
+const HAS_PY = spawnSync('python', ['-I', '-c', 'import ast'], { encoding: 'utf8' }).status === 0;
+const needPy = { skip: !HAS_PY && 'python is not on PATH' };
+const T0 = Date.parse('2026-01-01T12:00:00Z');
+const DAY = 86400000;
+
+/** A scripted repo: commit({ day, msg, files: {path: text|null}, author }) with a fixed date `day` days after T0. */
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1131-'));
+  const g = (day, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: new Date(T0 + day * DAY).toISOString(), GIT_COMMITTER_DATE: new Date(T0 + day * DAY).toISOString(), GIT_CONFIG_NOSYSTEM: "1" } });
+  g(0, 'init', '-q', '-b', 'main');
+  g(0, 'config', 'user.name', 'Dev One'); g(0, 'config', 'user.email', 'dev@example.com'); g(0, 'config', 'commit.gpgsign', 'false');
+  const commit = ({ day, msg, files, author }) => {
+    for (const [p, text] of Object.entries(files)) {
+      const abs = path.join(dir, p);
+      if (text === null) { fs.rmSync(abs); continue; }
+      fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, text);
+    }
+    g(day, 'add', '-A');
+    g(day, ...(author ? ['-c', `user.name=${author}`] : []), 'commit', '-q', '--allow-empty', '-m', msg);
+    return g(day, 'rev-parse', 'HEAD').trim();
+  };
+  return { dir, commit, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+const noWarn = () => { const w = []; const fn = (m) => w.push(m); fn.list = w; return fn; };
+const reasons = (ex) => Object.fromEntries(ex.map((e) => [e.sha, e.reason]));
+
+test('ticketsOf: default pattern, distinct, sorted, not fooled by paths or PR numbers', () => {
+  assert.deepEqual(ticketsOf({ subject: 't/12: fix (#5854)', body: 'also t/3 and t/12 again; see docs/t/99 and dot/55' }), ['t/12', 't/3']);
+  assert.deepEqual(ticketsOf({ subject: 'JIRA-7 stuff', body: '' }, /JIRA-(\d+)/, (m) => `j${m[1]}`), ['j7']);
+});
+
+test('grouping by ticket, with the four exclusions and no_ticket', () => {
+  const f = fixture();
+  try {
+    const A = f.commit({ day: 1, msg: 't/1: first', files: { 'src/a.ts': 'a1', 'src/b.ts': 'b1' } });
+    const A2 = f.commit({ day: 2, msg: 't/1: second', files: { 'src/a.ts': 'a2', 'src/c.ts': 'c1' } });
+    const B = f.commit({ day: 3, msg: 't/2: other', files: { 'src/a.ts': 'a3', 'src/b.ts': 'b3' } });
+    const MULTI = f.commit({ day: 4, msg: 't/3 and t/4: both', files: { 'src/m.ts': 'm' } });
+    const big = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`big/f${i}.ts`, `x${i}`]));
+    const BIG = f.commit({ day: 5, msg: 't/5: wide', files: big });
+    const exact = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`ok/f${i}.ts`, `x${i}`]));
+    const EXACT = f.commit({ day: 5, msg: 't/6: exactly twenty', files: exact });
+    const DOCS = f.commit({ day: 6, msg: 't/7: docs', files: { 'README.md': 'r', 'docs/guide.txt': 'g' } });
+    const MIXED = f.commit({ day: 6, msg: 't/8: docs and code', files: { 'NOTES.md': 'n', 'src/d.ts': 'd' } });
+    const REF = f.commit({ day: 7, msg: 't/9: refactor', files: { 'src/e.ts': 'e' }, author: 'Refactorer Bot' });
+    const NONE = f.commit({ day: 8, msg: 'no ticket here', files: { 'src/z.ts': 'z' } });
+
+    const commits = loadCommits(f.dir);
+    assert.equal(commits.length, 10);
+    const { kept, excluded } = filterCommits(commits, { isRefactorerCommit: (c) => c.author === 'Refactorer Bot' });
+    assert.deepEqual(reasons(excluded), { [MULTI]: 'multi_ticket', [BIG]: 'too_many_files', [DOCS]: 'docs_only', [REF]: 'refactorer', [NONE]: 'no_ticket' });
+    assert.deepEqual(kept.map((c) => c.sha).sort(), [A, A2, B, EXACT, MIXED].sort());
+
+    const groups = groupByTicket(kept);
+    assert.deepEqual(groups.map((g) => g.ticket), ['t/1', 't/2', 't/6', 't/8']);
+    assert.deepEqual(groups[0].files, ['src/a.ts', 'src/b.ts', 'src/c.ts']);
+    assert.deepEqual(groups[0].commits, [A, A2].sort());
+
+    const co = fileCochange(groups);
+    const ab = co.pairs.find((p) => p.a === 'src/a.ts' && p.b === 'src/b.ts');
+    assert.deepEqual({ shared: ab.shared, aTickets: ab.aTickets, bTickets: ab.bTickets, ratioA: ab.ratioA, ratioB: ab.ratioB }, { shared: 2, aTickets: 2, bTickets: 2, ratioA: 1, ratioB: 1 });
+    const ac = co.pairs.find((p) => p.a === 'src/a.ts' && p.b === 'src/c.ts');
+    assert.equal(ac.shared, 1);
+    assert.equal(co.pairs[0].shared, 2, 'sorted by shared descending');
+    assert.equal(co.files.find((x) => x.file === 'src/a.ts').tickets, 2);
+  } finally { f.done(); }
+});
+
+test('maxFiles and docs predicate are configurable', () => {
+  const c = (files) => ({ sha: 's', subject: 't/1', body: '', files });
+  assert.equal(filterCommits([c(['a.ts', 'b.ts', 'c.ts'])], { maxFiles: 2 }).excluded[0].reason, 'too_many_files');
+  assert.equal(filterCommits([c(['a.rst'])], { isDocsFile: (p) => p.endsWith('.ts') }).kept.length, 1);
+});
+
+test('120/60 split: window, boundary and held-out side', () => {
+  const w = splitWindows({ until: '2026-07-01T00:00:00.000Z' });
+  assert.equal((Date.parse(w.end) - Date.parse(w.start)) / DAY, 180);
+  assert.equal((Date.parse(w.split) - Date.parse(w.start)) / DAY, 120);
+  assert.equal((Date.parse(w.end) - Date.parse(w.split)) / DAY, 60);
+  const at = (ms) => ({ sha: String(ms), ms });
+  const s = Date.parse(w.start); const m = Date.parse(w.split); const e = Date.parse(w.end);
+  const { train, heldOut } = splitCommits([at(s - 1), at(s), at(m - 1), at(m), at(e), at(e + 1)], w);
+  assert.deepEqual(train.map((c) => c.ms), [s, m - 1]);
+  assert.deepEqual(heldOut.map((c) => c.ms), [m, e]);
+  assert.throws(() => splitWindows({ until: '2026-07-01', trainDays: 180 }), (err) => err.name === 'ActionableError' && /Next Steps/.test(err.message));
+  assert.throws(() => splitWindows({ until: 'nope' }), /not a date/);
+});
+
+test('analyze splits a scripted history 120/60 and is byte-identical on rerun', async () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 0, msg: 't/1: too old (before the window)', files: { 'old.ts': 'o' } });
+    f.commit({ day: 100, msg: 't/10: train', files: { 'a.ts': '1', 'b.ts': '1' } });
+    f.commit({ day: 110, msg: 't/11: train', files: { 'a.ts': '2', 'b.ts': '2' } });
+    f.commit({ day: 250, msg: 't/20: held out', files: { 'a.ts': '3', 'b.ts': '3' } });
+    f.commit({ day: 280, msg: 't/21: held out', files: { 'a.ts': '4', 'c.ts': '4' } });
+    const until = new Date(T0 + 280 * DAY).toISOString();
+    // window = [day 100, day 280]; split at day 220.
+    const r1 = await analyze(f.dir, { until });
+    assert.deepEqual(r1.train.tickets.map((t) => t.ticket), ['t/10', 't/11']);
+    assert.deepEqual(r1.heldOut.tickets.map((t) => t.ticket), ['t/20', 't/21']);
+    assert.equal(r1.train.cochange.pairs[0].shared, 2);
+    assert.equal(r1.heldOut.cochange.pairs.length, 2);
+    const r2 = await analyze(f.dir, { until });
+    assert.equal(JSON.stringify(r2), JSON.stringify(r1));
+    const r3 = await analyze(f.dir, {});
+    assert.equal(r3.windows.end, until, 'until defaults to the newest commit, not the clock');
+  } finally { f.done(); }
+});
+
+test('an empty repository is an ActionableError', async () => {
+  const f = fixture();
+  try { await assert.rejects(analyze(f.dir, {}), (err) => err.name === 'ActionableError' && /no commits/.test(err.message)); } finally { f.done(); }
+});
+
+// A stub "function extractor" for TS and PS: a line starting with `function NAME` opens an extent that runs to the line before the next one.
+const lineExtractor = (kw) => (file, text) => {
+  const lines = text.split('\n'); const starts = [];
+  lines.forEach((l, i) => { const m = new RegExp(`^(?:export )?${kw} (\\w[\\w-]*)`).exec(l); if (m) starts.push({ name: m[1], startLine: i + 1 }); });
+  if (text.includes('SYNTAX ERROR')) throw new Error('unexpected token');
+  return starts.map((s, i) => ({ ...s, endLine: i + 1 < starts.length ? starts[i + 1].startLine - 1 : lines.length }));
+};
+
+test('hunk-to-symbol for TS and PowerShell (stub extractors): edits, additions, deletions, new and deleted files', async () => {
+  const f = fixture();
+  try {
+    const ts1 = ['import x from "y";', 'export function alpha() {', '  return 1;', '}', 'export function beta() {', '  return 2;', '}', ''].join('\n');
+    const ps1 = ['function Get-One {', '  1', '}', 'function Get-Two {', '  2', '}', ''].join('\n');
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'm.ts': ts1, 'm.ps1': ps1 } });
+    const ts2 = ts1.replace('return 1', 'return 11');
+    const ps2 = ps1.replace('  2', '  22').replace('function Get-One {', 'function Get-One {\n  0');
+    const C = f.commit({ day: 2, msg: 't/2: edit', files: { 'm.ts': ts2, 'm.ps1': ps2 } });
+    const warn = noWarn();
+    const extractors = { '.ts': lineExtractor('function'), '.ps1': lineExtractor('function') };
+    const out = await commitSymbols(f.dir, C, { extractors, warn });
+    assert.deepEqual(out, [{ file: 'm.ps1', symbols: ['Get-One', 'Get-Two'] }, { file: 'm.ts', symbols: ['alpha'] }]);
+
+    // top-level edit (import line), a pure deletion inside beta, and a new file.
+    const ts3 = ts2.replace('import x from "y";', 'import z from "y";').replace('  return 2;\n', '');
+    const D = f.commit({ day: 3, msg: 't/3: more', files: { 'm.ts': ts3, 'n.ts': 'export function gamma() {\n}\n' } });
+    assert.deepEqual(await commitSymbols(f.dir, D, { extractors, warn }), [
+      { file: 'm.ts', symbols: [TOP_LEVEL, 'beta'] }, { file: 'n.ts', symbols: ['gamma'] },
+    ]);
+
+    // deleting a file maps to the symbols it had at the parent.
+    const E = f.commit({ day: 4, msg: 't/4: drop', files: { 'n.ts': null } });
+    assert.deepEqual(await commitSymbols(f.dir, E, { extractors, warn }), [{ file: 'n.ts', symbols: ['gamma'] }]);
+    assert.deepEqual(warn.list, []);
+  } finally { f.done(); }
+});
+
+test('every skipped file logs a WARN: no extractor, unparsable, and the others still map', async () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'a.ts': 'export function a() {\n}\n', 'data.json': '{}' } });
+    const C = f.commit({ day: 2, msg: 't/2: edit', files: { 'a.ts': 'export function a() {\n  1\n}\n', 'data.json': '{"a":1}', 'bad.ts': 'SYNTAX ERROR\n' } });
+    const warn = noWarn();
+    const out = await commitSymbols(f.dir, C, { extractors: { '.ts': lineExtractor('function') }, warn });
+    assert.deepEqual(out, [{ file: 'a.ts', symbols: ['a'] }]);
+    assert.equal(warn.list.length, 2);
+    assert.match(warn.list.find((w) => w.includes('data.json')), /no symbol extractor for '\.json'/);
+    assert.match(warn.list.find((w) => w.includes('bad.ts')), /unparsable \(unexpected token\)/);
+  } finally { f.done(); }
+});
+
+test('the default warn sink writes WARN to stderr', async () => {
+  const f = fixture();
+  try {
+    const C = f.commit({ day: 1, msg: 't/1: x', files: { 'a.json': '{}' } });
+    const orig = process.stderr.write; let seen = '';
+    process.stderr.write = (s) => { seen += s; return true; };
+    try { await commitSymbols(f.dir, C, { extractors: {} }); } finally { process.stderr.write = orig; }
+    assert.match(seen, /^WARN git-cochange: skipped a\.json/);
+  } finally { f.done(); }
+});
+
+test('hunk-to-symbol for Python via the real python -I helper', needPy, async () => {
+  const f = fixture();
+  try {
+    const py1 = ['import os', '', 'def top():', '    return 1', '', 'class K:', '    @staticmethod', '    def m(self):', '        return 2', '', '    async def n(self):', '        return 3', ''].join('\n');
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'p.py': py1 } });
+    const C = f.commit({ day: 2, msg: 't/2: edit', files: { 'p.py': py1.replace('return 2', 'return 22').replace('return 3', 'return 33').replace('import os', 'import sys') } });
+    const warn = noWarn();
+    const extractors = { '.py': pythonExtractor() };
+    assert.deepEqual(await commitSymbols(f.dir, C, { extractors, warn }), [{ file: 'p.py', symbols: [TOP_LEVEL, 'K.m', 'K.n'] }]);
+    const D = f.commit({ day: 3, msg: 't/3: break', files: { 'p.py': 'def (:\n' } });
+    assert.deepEqual(await commitSymbols(f.dir, D, { extractors, warn }), []);
+    assert.equal(warn.list.length, 1);
+    assert.match(warn.list[0], /p\.py.*unparsable \(SyntaxError/);
+  } finally { f.done(); }
+});
+
+test('symbolChanges rows are sorted and carry the ticket; analyze includes them when extractors are given', async () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'a.ts': 'export function a() {\n}\nexport function b() {\n}\n' } });
+    f.commit({ day: 2, msg: 't/2: touch b', files: { 'a.ts': 'export function a() {\n}\nexport function b() {\n  1\n}\n' } });
+    const kept = filterCommits(loadCommits(f.dir)).kept;
+    const rows = await symbolChanges(f.dir, kept, { extractors: { '.ts': lineExtractor('function') }, warn: noWarn() });
+    assert.deepEqual(rows.map((r) => `${r.ticket} ${r.file} ${r.symbol}`), ['t/1 a.ts a', 't/1 a.ts b', 't/2 a.ts b']);
+    const r = await analyze(f.dir, { extractors: { '.ts': lineExtractor('function') }, warn: noWarn() });
+    assert.equal(r.train.symbolChanges.length + r.heldOut.symbolChanges.length, 3);
+  } finally { f.done(); }
+});
+
+test('parseDiff reads renames-off unified=0 output', () => {
+  const d = 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -3 +3,2 @@\n-a\n+b\n+c\n@@ -9,2 +10,0 @@\n-q\n-r\ndiff --git a/n b/n\n--- /dev/null\n+++ b/n\n@@ -0,0 +1 @@\n+z\n';
+  assert.deepEqual(parseDiff(d), [
+    { file: 'x', oldFile: 'x', newFile: 'x', hunks: [{ oldStart: 3, oldCount: 1, newStart: 3, newCount: 2 }, { oldStart: 9, oldCount: 2, newStart: 10, newCount: 0 }] },
+    { file: 'n', oldFile: null, newFile: 'n', hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 1 }] },
+  ]);
+});
+
+test('crosscheck: the independent count agrees with fileCochange on a scripted repo', () => {
+  const f = fixture();
+  try {
+    for (let i = 1; i <= 6; i++) f.commit({ day: i, msg: `t/${i % 3 + 1}: work ${i}`, files: { 'a.ts': `a${i}`, [`f${i % 2}.ts`]: `x${i}` } });
+    f.commit({ day: 8, msg: 't/1 t/2: multi', files: { 'z.ts': 'z' } });
+    const r = compare(f.dir);
+    assert.equal(r.totalDiff, 0);
+    assert.equal(r.worstTopPairDiff, 0);
+    assert.ok(r.pairs > 0);
+  } finally { f.done(); }
+});
