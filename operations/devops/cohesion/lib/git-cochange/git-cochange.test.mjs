@@ -10,9 +10,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { analyze, commitSymbols, fileCochange, filterCommits, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows, symbolChanges, ticketsOf, TOP_LEVEL } from './index.mjs';
-import { pythonExtractor } from './extractors.mjs';
+import { analyze, assignTickets, commitSymbols, fileCochange, filterCommits, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows, symbolChanges, ticketsOf, TOP_LEVEL } from './index.mjs';
+import { defaultExtractors, pythonExtractor, symbolsFromAst } from './extractors.mjs';
 import { compare } from './crosscheck.mjs';
 
 const HAS_PY = spawnSync('python', ['-I', '-c', 'import ast'], { encoding: 'utf8' }).status === 0;
@@ -238,5 +239,91 @@ test('crosscheck: the independent count agrees with fileCochange on a scripted r
     assert.equal(r.totalDiff, 0);
     assert.equal(r.worstTopPairDiff, 0);
     assert.ok(r.pairs > 0);
+  } finally { f.done(); }
+});
+
+test('a ticket straddling the split is assigned by its first commit and dropped from both sides', async () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 100, msg: 't/10: train only', files: { 'a.ts': '1', 'b.ts': '1' } });
+    f.commit({ day: 200, msg: 't/11: starts in train', files: { 'a.ts': '2', 'b.ts': '2' } });
+    f.commit({ day: 250, msg: 't/11: ...continues in held-out', files: { 'a.ts': '3', 'c.ts': '3' } });
+    f.commit({ day: 260, msg: 't/12: held-out only', files: { 'a.ts': '4', 'b.ts': '4' } });
+    const until = new Date(T0 + 280 * DAY).toISOString(); // window [100, 280], split at day 220
+    const r = await analyze(f.dir, { until });
+    assert.deepEqual(r.train.tickets.map((t) => t.ticket), ['t/10']);
+    assert.deepEqual(r.heldOut.tickets.map((t) => t.ticket), ['t/12']);
+    assert.deepEqual(r.straddlers.map((s) => [s.ticket, s.trainCommits, s.heldOutCommits]), [['t/11', 1, 1]]);
+    assert.equal(r.train.excluded.straddling_ticket, 1);
+    assert.equal(r.heldOut.excluded.straddling_ticket, 1);
+    const w = splitWindows({ until });
+    const k = (ms, t) => ({ sha: `s${ms}`, ms, date: new Date(ms).toISOString(), tickets: [t] });
+    const a = assignTickets([k(Date.parse(w.start), 't/1'), k(Date.parse(w.split), 't/1')], w);
+    assert.equal(a.train.length + a.heldOut.length, 0);
+  } finally { f.done(); }
+});
+
+test('the default until is the newest author date in the log, not HEAD', async () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 50, msg: 't/1: later date first', files: { 'a.ts': '1' } });
+    f.commit({ day: 10, msg: 't/2: backdated head', files: { 'a.ts': '2' } });
+    const r = await analyze(f.dir, {});
+    assert.equal(r.windows.end, new Date(T0 + 50 * DAY).toISOString());
+  } finally { f.done(); }
+});
+
+test('an ActionableError from an extractor (python missing) aborts, it is not a per-file WARN', async () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'p.py': 'def a():\n    pass\n' } });
+    const C = f.commit({ day: 2, msg: 't/2: edit', files: { 'p.py': 'def a():\n    return 1\n' } });
+    const warn = noWarn();
+    await assert.rejects(commitSymbols(f.dir, C, { extractors: { '.py': pythonExtractor({ python: 'no-such-python-xyz' }) }, warn }), (err) => err.name === 'ActionableError' && /Put python on PATH/.test(err.message));
+    assert.deepEqual(warn.list, []);
+  } finally { f.done(); }
+});
+
+test('Python helper handles non-ASCII source under -I', needPy, async () => {
+  const ex = pythonExtractor();
+  const rows = await ex('u.py', '# caf\u00e9 \u2603\ndef gr\u00fc\u00dfe():\n    return "na\u00efve \u4e2d\u6587"\n');
+  assert.deepEqual(rows, [{ name: 'gr\u00fc\u00dfe', startLine: 2, endLine: 3 }]);
+});
+
+// Real measure.mjs (typescript-eslint parser + the repo's PowerShell measure). Needs taxonomy-editor/node_modules (REFACTOR_TOOLS_ROOT or this
+// checkout's); pwsh for the PowerShell half. Each skips with a clear message when its tool is absent.
+const HERE_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', '..', '..', '..', '..');
+const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
+let HAS_ESLINT = true;
+try { createRequire(path.join(TOOLS_ROOT, 'taxonomy-editor', 'package.json')).resolve('typescript-eslint'); } catch { HAS_ESLINT = false; }
+const needEslint = { skip: !HAS_ESLINT && 'taxonomy-editor/node_modules is not installed (set REFACTOR_TOOLS_ROOT or pnpm install --filter taxonomy-editor)' };
+const HAS_PWSH = spawnSync(process.env.AITRIAD_PWSH || 'pwsh', ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0;
+const needPwsh = { skip: (!HAS_ESLINT || !HAS_PWSH) && 'pwsh or taxonomy-editor/node_modules (the PowerShell measure loads the repo module) is not available' };
+const measureModule = () => import('../../../refactorer/measure.mjs');
+
+test('symbolsFromAst via the real parser: qualified names, no line numbers, widened arrows, repeat names', needEslint, async () => {
+  const m = await measureModule();
+  const src = ['import x from "y";', 'export const arrow = (a: number) =>', '  a + 1;', 'const cb = [1].map((n) => n * 2);', 'export class Svc {', '  run() {', '    return 1;', '  }', '  static make = () => new Svc();', '}', 'const api = {', '  go() { return 1; },', '};', 'function outer() {', '  function inner() { return 2; }', '  return inner();', '}', 'export default () => 3;', ''].join('\n');
+  const rows = symbolsFromAst(await m.parseTs(TOOLS_ROOT, 'a.ts', src, { toolsRoot: TOOLS_ROOT }));
+  assert.deepEqual(rows.map((r) => `${r.name}@${r.startLine}-${r.endLine}`), ['arrow@2-3', 'Svc.run@6-8', 'Svc.make@9-9', 'api.go@12-12', 'outer@14-17', 'outer.inner@15-15', 'default@18-18']);
+  // Inserting lines above must not rename anything.
+  const moved = symbolsFromAst(await m.parseTs(TOOLS_ROOT, 'a.ts', `// c1\n// c2\n${src}`, { toolsRoot: TOOLS_ROOT }));
+  assert.deepEqual(moved.map((r) => r.name), rows.map((r) => r.name));
+  const dup = symbolsFromAst(await m.parseTs(TOOLS_ROOT, 'a.ts', 'function f() {}\nfunction f() {}\n', { toolsRoot: TOOLS_ROOT }));
+  assert.deepEqual(dup.map((r) => r.name), ['f', 'f#2']);
+});
+
+test('hunk-to-symbol with the real default extractors: TS and PowerShell through measure.mjs', { ...needPwsh, timeout: 240000 }, async () => {
+  const f = fixture();
+  try {
+    const m = await measureModule();
+    const ts1 = 'export const one = (x: number) =>\n  x + 1;\nexport function two() {\n  return 2;\n}\n';
+    const ps1 = 'function Get-One {\n  1\n}\nfunction Get-Two {\n  2\n}\n';
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'm.ts': ts1, 'm.ps1': ps1 } });
+    const C = f.commit({ day: 2, msg: 't/2: edit', files: { 'm.ts': ts1.replace('x + 1', 'x + 11'), 'm.ps1': ps1.replace('  2', '  22') } });
+    const warn = noWarn();
+    const out = await commitSymbols(f.dir, C, { extractors: defaultExtractors({ measure: m, toolsRoot: TOOLS_ROOT }), warn });
+    assert.deepEqual(out, [{ file: 'm.ps1', symbols: ['Get-Two'] }, { file: 'm.ts', symbols: ['one'] }]);
+    assert.deepEqual(warn.list, []);
   } finally { f.done(); }
 });

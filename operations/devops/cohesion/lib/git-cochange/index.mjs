@@ -85,11 +85,12 @@ export function loadCommits(repo, { since, until } = {}) {
   return commits.sort((a, b) => a.ms - b.ms || cmp(a.sha, b.sha));
 }
 
-/** The newest author date in the repo (ISO), or an ActionableError for an empty history. */
+/** The newest author date across the whole history reachable from HEAD (not HEAD's own date, which a rebase or backdated commit can make older). */
 export function newestCommitDate(repo) {
-  const out = git(repo, ['log', '-1', '--format=%aI'], { allowFail: true });
-  if (!out || !out.trim()) throw actionableError({ goal: 'Find the end of the analysis window', problem: 'the repository has no commits', location: repo, nextSteps: ['Pass --until explicitly or run in a repository with history'] });
-  return out.trim();
+  const out = git(repo, ['log', '--format=%aI'], { allowFail: true });
+  const dates = (out ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (dates.length === 0) throw actionableError({ goal: 'Find the end of the analysis window', problem: 'the repository has no commits', location: repo, nextSteps: ['Pass --until explicitly or run in a repository with history'] });
+  return dates.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
 }
 
 /**
@@ -134,6 +135,27 @@ export function filterCommits(commits, { ticketRegex, ticketId, maxFiles = DEFAU
     if (reason) excluded.push({ sha: c.sha, reason }); else kept.push({ ...c, tickets });
   }
   return { kept, excluded };
+}
+
+/**
+ * PURE. Assigns each ticket to ONE side of the split by its first kept commit, so no ticket leaks across it. A ticket with kept commits on
+ * both sides (a straddler) is dropped from both and reported. Returns { train, heldOut, straddlers } where train/heldOut are kept commits and
+ * straddlers is [{ ticket, firstCommit (ISO), trainCommits, heldOutCommits }] sorted by ticket.
+ */
+export function assignTickets(kept, windows) {
+  const m = Date.parse(windows.split);
+  const by = new Map();
+  for (const c of kept) {
+    const g = by.get(c.tickets[0]) ?? { ticket: c.tickets[0], first: c, train: 0, heldOut: 0 };
+    if (c.ms < g.first.ms || (c.ms === g.first.ms && c.sha < g.first.sha)) g.first = c;
+    if (c.ms < m) g.train++; else g.heldOut++;
+    by.set(g.ticket, g);
+  }
+  const straddlers = [...by.values()].filter((g) => g.train > 0 && g.heldOut > 0)
+    .map((g) => ({ ticket: g.ticket, firstCommit: g.first.date, trainCommits: g.train, heldOutCommits: g.heldOut })).sort((a, b) => cmp(a.ticket, b.ticket));
+  const drop = new Set(straddlers.map((s) => s.ticket));
+  const live = kept.filter((c) => !drop.has(c.tickets[0]));
+  return { train: live.filter((c) => c.ms < m), heldOut: live.filter((c) => c.ms >= m), straddlers };
 }
 
 /** PURE. Kept commits grouped by their ticket: [{ ticket, commits (shas), files (sorted union) }] sorted by ticket. */
@@ -217,6 +239,7 @@ export async function commitSymbols(repo, sha, { extractors, warn = stderrWarn, 
       const text = git(repo, ['show', `${rev}:${file}`], { allowFail: true });
       if (text === null) { warn(`skipped ${file} at ${sha.slice(0, 10)}: cannot read it at ${rev.slice(0, 10)}`); result = null; } else {
         try { result = (await ex(file, text)).slice().sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine || cmp(a.name, b.name)); } catch (err) {
+          if (err.name === 'ActionableError') throw err; // an environment fault (python missing, ...), not a bad file: stop, do not WARN per file
           warn(`skipped ${file} at ${sha.slice(0, 10)}: unparsable (${String(err.message).split('\n')[0].slice(0, 160)})`); result = null;
         }
       }
@@ -266,15 +289,21 @@ export async function analyze(repo, config = {}) {
   const until = config.until ?? newestCommitDate(repo);
   const windows = splitWindows({ until, windowDays: config.windowDays, trainDays: config.trainDays });
   const commits = loadCommits(repo, { since: windows.start, until: windows.end });
-  const { train, heldOut } = splitCommits(commits, windows);
+  const inWindow = splitCommits(commits, windows);
   const filterOpts = { ticketRegex: config.ticketRegex, ticketId: config.ticketId, maxFiles: config.maxFiles, isDocsFile: config.isDocsFile, isRefactorerCommit: config.isRefactorerCommit };
-  const side = async (cs) => {
-    const { kept, excluded } = filterCommits(cs, filterOpts);
-    const groups = groupByTicket(kept, { includeFile: config.includeFile });
-    const counts = {}; for (const e of excluded) counts[e.reason] = (counts[e.reason] ?? 0) + 1;
-    const res = { commits: cs.length, kept: kept.length, excluded: Object.fromEntries(Object.entries(counts).sort(([a], [b]) => cmp(a, b))), excludedCommits: excluded, tickets: groups, cochange: fileCochange(groups) };
-    if (config.extractors) res.symbolChanges = await symbolChanges(repo, kept, { extractors: config.extractors, warn: config.warn, includeFile: config.includeFile });
+  // Exclusions first, over the whole window; then each ticket goes to ONE side by its first kept commit, straddlers are dropped.
+  const { kept, excluded } = filterCommits([...inWindow.train, ...inWindow.heldOut], filterOpts);
+  const assigned = assignTickets(kept, windows);
+  const dropped = new Set(assigned.straddlers.map((x) => x.ticket));
+  const reasonOf = new Map(excluded.map((e) => [e.sha, e.reason]));
+  for (const c of kept) if (dropped.has(c.tickets[0])) reasonOf.set(c.sha, 'straddling_ticket');
+  const side = async (all, keptSide) => {
+    const excludedCommits = all.filter((c) => reasonOf.has(c.sha)).map((c) => ({ sha: c.sha, reason: reasonOf.get(c.sha) }));
+    const groups = groupByTicket(keptSide, { includeFile: config.includeFile });
+    const counts = {}; for (const e of excludedCommits) counts[e.reason] = (counts[e.reason] ?? 0) + 1;
+    const res = { commits: all.length, kept: keptSide.length, excluded: Object.fromEntries(Object.entries(counts).sort(([a], [b]) => cmp(a, b))), excludedCommits, tickets: groups, cochange: fileCochange(groups) };
+    if (config.extractors) res.symbolChanges = await symbolChanges(repo, keptSide, { extractors: config.extractors, warn: config.warn, includeFile: config.includeFile });
     return res;
   };
-  return { windows, train: await side(train), heldOut: await side(heldOut) };
+  return { windows, straddlers: assigned.straddlers, train: await side(inWindow.train, assigned.train), heldOut: await side(inWindow.heldOut, assigned.heldOut) };
 }

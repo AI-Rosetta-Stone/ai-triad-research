@@ -198,21 +198,47 @@ function scoreAll(tickets, layout, refs, model, open) {
   return tickets.map((t) => ticketCost(t, layout, refs, model, open));
 }
 
-/** Size-matched random partition: same number of parts and same symbols per part as `parts`, symbols shuffled (seeded Fisher-Yates). */
-function randomLayout(names, sizes, symbolLines, rand) {
-  const a = [...names];
-  for (let i = a.length - 1; i > 0; i--) {
+const LINE_TOLERANCE = 0.1;
+const MAX_FILL_ATTEMPTS = 100; // reshuffles per random partition until every part is within tolerance; else the closest attempt
+
+/**
+ * Line-size-matched random partition: same number of parts as the proposal, and each part is filled from the shuffled (seeded
+ * Fisher-Yates) symbols toward the proposal's line budget for that part: a symbol is added while the part stays within
+ * budget * (1 + tolerance), and the part stops once it reaches the budget. The last part takes the remainder. Every part gets at
+ * least one symbol. A shuffle whose parts miss the band is redrawn (up to MAX_FILL_ATTEMPTS), keeping the closest. With symbols too coarse to fit, a part can miss the +-10% band (best effort, never fails).
+ */
+export function randomLayout(names, budgets, symbolLines, rand) {
+  let best = null;
+  for (let attempt = 0; attempt < MAX_FILL_ATTEMPTS; attempt++) {
+    const layout = fillOnce(names, budgets, symbolLines, rand);
+    const miss = Math.max(...layout.partLines.map((pl, p) => Math.abs(pl - budgets[p]) / Math.max(1, budgets[p])));
+    if (!best || miss < best.miss) best = { layout, miss };
+    if (miss <= LINE_TOLERANCE) break;
+  }
+  return best.layout;
+}
+
+function fillOnce(names, budgets, symbolLines, rand) {
+  const rest = [...names];
+  for (let i = rest.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+    [rest[i], rest[j]] = [rest[j], rest[i]];
   }
   const partOf = new Map();
   const partLines = [];
-  let k = 0;
-  sizes.forEach((size, p) => {
+  budgets.forEach((budget, p) => {
+    const partsLeft = budgets.length - 1 - p;
     let total = 0;
-    for (let n = 0; n < size; n++, k++) {
-      partOf.set(a[k], p);
-      total += symbolLines.get(a[k]);
+    if (partsLeft === 0) {
+      for (const n of rest.splice(0)) { partOf.set(n, p); total += symbolLines.get(n); }
+    } else {
+      while (rest.length > partsLeft && total < budget) {
+        const k = total === 0 ? 0 : rest.findIndex((n) => total + symbolLines.get(n) <= budget * (1 + LINE_TOLERANCE));
+        if (k < 0) break;
+        const [n] = rest.splice(k, 1);
+        partOf.set(n, p);
+        total += symbolLines.get(n);
+      }
     }
     partLines.push(total);
   });
@@ -242,7 +268,7 @@ function bootstrapInterval(afterCosts, beforeCosts, cfg) {
   }
   const tail = (1 - cfg.intervalLevel) / 2;
   const sorted = changes.sort((x, y) => x - y);
-  const lo = sorted[Math.min(sorted.length - 1, Math.floor(tail * sorted.length))];
+  const lo = sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(tail * sorted.length) - 1))];
   const hi = sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((1 - tail) * sorted.length) - 1))];
   return [round4(lo), round4(hi)];
 }
@@ -283,7 +309,9 @@ export function replayPartition(input) {
 
   const barrel = input.model?.barrelLines ?? 0;
   const afterModel = readModel(input.model, 'after', barrel);
-  const beforeModel = readModel(input.model, 'before', input.model?.baselineBarrelLines ?? barrel);
+  // The unsplit file has no barrel of its own: with `before` omitted the reference layout carries no barrel charge (default 0).
+  // With an explicit `before` (a merge: the files exist today) it defaults to the same barrel as the partition.
+  const beforeModel = readModel(input.model, 'before', input.model?.baselineBarrelLines ?? (input.before ? barrel : 0));
   const open = cfg.openChargeLines;
 
   const record = {
@@ -314,25 +342,15 @@ export function replayPartition(input) {
   const detail = { medianCostBefore: ours.before, medianCostAfter: ours.after, minMedianCut: cfg.minMedianCut, seed: cfg.seed };
   record.detail = detail;
 
-  if (mode === 'merge') {
-    const lines = changeOf(afterCosts, beforeCosts, 'linesRead');
-    const files = changeOf(afterCosts, beforeCosts, 'filesOpened');
-    detail.medianLinesReadBefore = lines.before;
-    detail.medianLinesReadAfter = lines.after;
-    detail.medianFilesOpenedBefore = files.before;
-    detail.medianFilesOpenedAfter = files.after;
-    const pass = files.after < files.before && lines.after <= lines.before;
-    record.verdict = pass ? VERDICTS.pass : VERDICTS.fail;
-    return record;
+  // Line-size-matched random partitions: same number of parts, each filled toward the proposal's line budget for that part.
+  // A merge is scored by the same rule, so `symbols` must cover the whole family (a one-part layout has no random alternative).
+  if (layout.partLines.length === 1) {
+    warn(`WARN partition-replay: ${input.candidateId}: the partition has one part, so every random partition is identical to it and cannot be beaten; pass the whole family's symbols`);
   }
-
-  // Size-matched random partitions: same number of parts, same symbol count per part.
-  const sizes = new Array(layout.partLines.length).fill(0);
-  for (const p of layout.partOf.values()) sizes[p]++;
   const rand = mulberry32(cfg.seed);
   const randomReductions = [];
   for (let i = 0; i < cfg.randomPartitions; i++) {
-    const rl = randomLayout(names, sizes, symbolLines, rand);
+    const rl = randomLayout(names, layout.partLines, symbolLines, rand);
     randomReductions.push(-changeOf(scoreAll(tickets, rl, refs, afterModel, open), beforeCosts).change);
   }
   const reduction = -ours.change;
@@ -347,7 +365,15 @@ export function replayPartition(input) {
     detail.baselinePartitionReadCostChange = round4(baseChange);
   }
 
-  const passes = reduction >= cfg.minMedianCut && reduction > threshold && record.beatsBaseline !== false;
+  let mergeOk = true;
+  if (mode === 'merge') {
+    // spec: a merge must also remove a file open without adding lines read (medians over tickets)
+    const lines = changeOf(afterCosts, beforeCosts, 'linesRead');
+    const files = changeOf(afterCosts, beforeCosts, 'filesOpened');
+    Object.assign(detail, { medianLinesReadBefore: lines.before, medianLinesReadAfter: lines.after, medianFilesOpenedBefore: files.before, medianFilesOpenedAfter: files.after });
+    mergeOk = files.after < files.before && lines.after <= lines.before;
+  }
+  const passes = mergeOk && reduction >= cfg.minMedianCut && reduction > threshold && record.beatsBaseline !== false;
   record.verdict = passes ? VERDICTS.pass : VERDICTS.fail;
   return record;
 }

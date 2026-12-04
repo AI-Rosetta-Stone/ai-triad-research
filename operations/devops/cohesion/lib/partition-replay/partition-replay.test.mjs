@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG, median, mulberry32, percentileNearestRank, replayPartition, ticketCost } from './partition-replay.mjs';
+import { DEFAULT_CONFIG, median, mulberry32, percentileNearestRank, randomLayout, replayPartition, ticketCost } from './partition-replay.mjs';
 
 const quiet = () => {};
 
@@ -34,8 +34,8 @@ test('ticketCost by hand: edited part, one-hop part, barrel, test, open charges'
   const noRefs = new Map();
   // edits a: part1 (30) + barrel 3 + test 7 = 40 lines; files 1 part + barrel + test = 3 -> +150 = 190
   assert.deepEqual(ticketCost({ symbols: ['a'] }, part, noRefs, m, 50), { cost: 190, linesRead: 40, filesOpened: 3 });
-  // unpartitioned: 100 + 3 + 7 = 110 lines, 3 files -> 260
-  assert.deepEqual(ticketCost({ symbols: ['a'] }, one, noRefs, m, 50), { cost: 260, linesRead: 110, filesOpened: 3 });
+  // unpartitioned file has no barrel: 100 + 7 = 107 lines, 2 files -> 207
+  assert.deepEqual(ticketCost({ symbols: ['a'] }, one, noRefs, modelOf(0, [7]), 50), { cost: 207, linesRead: 107, filesOpened: 2 });
   // edits c and references a: part2 (70) + part1 (30) + 10 = 110 lines, 4 files -> 310
   const refs = new Map([['c', ['a']]]);
   assert.deepEqual(ticketCost({ symbols: ['c'] }, part, refs, m, 50), { cost: 310, linesRead: 110, filesOpened: 4 });
@@ -45,15 +45,15 @@ test('ticketCost by hand: edited part, one-hop part, barrel, test, open charges'
   assert.deepEqual(ticketCost({ symbols: ['d'] }, part, noRefs, modelOf(0, []), 50), { cost: 120, linesRead: 70, filesOpened: 1 });
 });
 
-test('replayPartition by hand: eight tickets editing a, cost 190 vs 260', () => {
+test('replayPartition by hand: eight tickets editing a, cost 190 vs 207', () => {
   const tickets = Array.from({ length: 8 }, (_, i) => ({ id: `t/${i}`, symbols: ['a'] }));
   const r = replayPartition({ candidateId: 'c1', partitionSource: 'judge', symbols: tinySymbols, partition: tinyPartition, tickets, model: tinyModel, warn: quiet });
   assert.equal(r.heldOutTickets, 8);
-  assert.equal(r.readCostChange, Math.round((190 / 260 - 1) * 10000) / 10000); // -0.2692
-  assert.equal(r.detail.medianCostBefore, 260);
+  assert.equal(r.readCostChange, Math.round((190 / 207 - 1) * 10000) / 10000); // -0.2692
+  assert.equal(r.detail.medianCostBefore, 207);
   assert.equal(r.detail.medianCostAfter, 190);
   assert.deepEqual(r.interval90, [r.readCostChange, r.readCostChange]); // identical tickets: zero-width interval
-  // Only 3 distinct 2+2 partitions exist and ours ties the best one, so it cannot beat the 95th percentile: fail.
+  // A cut of only 8% is under the 10% floor: fail.
   assert.equal(r.verdict, 'fail');
   assert.equal(r.beatsBaseline, null);
   assert.deepEqual(Object.keys(r).slice(0, 8), ['candidateId', 'partitionSource', 'heldOutTickets', 'readCostChange', 'interval90', 'randomPercentile', 'beatsBaseline', 'verdict']);
@@ -126,18 +126,60 @@ test('interval: tickets with different costs give a non-degenerate interval cont
   assert.ok(r.interval90[0] <= r.readCostChange + 1e-9 && r.readCostChange <= r.interval90[1] + 1e-9);
 });
 
-test('merge mode: passes when it removes a file open without adding lines read', () => {
-  const symbols = [{ name: 'a', lines: 10 }, { name: 'b', lines: 20 }];
-  const tickets = Array.from({ length: 8 }, (_, i) => ({ id: `t/${i}`, symbols: ['a', 'b'] }));
-  const r = replayPartition({ candidateId: 'm', partitionSource: 'judge', mode: 'merge', symbols, before: [{ symbols: ['a'] }, { symbols: ['b'] }], partition: [{ symbols: ['a', 'b'] }], tickets, warn: quiet });
-  // before: 30 lines, 2 files = 130; after: 30 lines, 1 file = 80
-  assert.equal(r.detail.medianCostBefore, 130);
-  assert.equal(r.detail.medianCostAfter, 80);
+test('barrel is not charged to the unsplit baseline: 1000 lines, barrel 90 -> before 1050, not 1140', () => {
+  const symbols = Array.from({ length: 10 }, (_, i) => ({ name: `f${i}`, lines: 100 }));
+  const tickets = Array.from({ length: 8 }, (_, i) => ({ id: `t/${i}`, symbols: ['f0'] }));
+  const partition = [{ symbols: symbols.slice(0, 5).map((s) => s.name) }, { symbols: symbols.slice(5).map((s) => s.name) }];
+  const r = replayPartition({ candidateId: 'b', partitionSource: 'judge', symbols, partition, tickets, model: { barrelLines: 90 }, warn: quiet });
+  assert.equal(r.detail.medianCostBefore, 1050); // 1000 lines + 1 open (50)
+  assert.equal(r.detail.medianCostAfter, 500 + 90 + 100); // part 500 + barrel 90 + 2 opens
+  // an explicit before keeps the barrel by default (a merge: the files exist today)
+  const m = replayPartition({ candidateId: 'b', partitionSource: 'judge', symbols, before: partition, partition: [{ symbols: symbols.map((s) => s.name) }], tickets, model: { barrelLines: 90 }, warn: quiet });
+  assert.equal(m.detail.medianCostBefore, 500 + 90 + 100);
+});
+
+test('random partitions are line-size-matched: each part within +-10% of the proposal\'s part', () => {
+  // 40 symbols of 5..12 lines; proposal parts of 3 symbols' worth up to many: uneven budgets
+  const lines = Array.from({ length: 40 }, (_, i) => 5 + ((i * 7) % 8));
+  const symbols = lines.map((l, i) => ({ name: `q${i}`, lines: l }));
+  const symbolLines = new Map(symbols.map((s) => [s.name, s.lines]));
+  const budgets = [60, 120, 40, 40]; // sums to 260 = total lines? check below
+  const total = lines.reduce((a, b) => a + b, 0);
+  budgets[3] = total - 220;
+  const rand = mulberry32(5);
+  for (let k = 0; k < 50; k++) {
+    const rl = randomLayout(symbols.map((s) => s.name), budgets, symbolLines, rand);
+    assert.equal(rl.partOf.size, 40);
+    rl.partLines.forEach((pl, p) => {
+      assert.ok(Math.abs(pl - budgets[p]) <= 0.1 * budgets[p], `part ${p}: ${pl} vs budget ${budgets[p]}`);
+    });
+  }
+});
+
+test('merge mode: same rule as a split (10% cut, beats random) plus a file open removed without more lines read', () => {
+  // family: five 5-symbol files A..E (25 symbols of 10 lines). Proposal merges D and E.
+  const sy = Array.from({ length: 25 }, (_, i) => ({ name: `m${i}`, lines: 10 }));
+  const nm = sy.map((s) => s.name);
+  const file = (k) => ({ symbols: nm.slice(5 * k, 5 * k + 5) });
+  const before = [0, 1, 2, 3, 4].map(file);
+  const partition = [file(0), file(1), file(2), { symbols: nm.slice(15) }];
+  const pairs = Array.from({ length: 10 }, (_, i) => ({ id: `t/${i}`, symbols: [nm[15 + (i % 5)], nm[15 + ((i + 1) % 5)], nm[20 + ((i + 2) % 5)], nm[20 + ((i + 4) % 5)]] }));
+  const base = { candidateId: 'm', partitionSource: 'judge', mode: 'merge', symbols: sy, before, partition, warn: quiet };
+  const r = replayPartition({ ...base, tickets: pairs });
+  // before: D and E opened = 100 lines, 2 files = 200; after: 100 lines, 1 file = 150
+  assert.equal(r.detail.medianCostBefore, 200);
+  assert.equal(r.detail.medianCostAfter, 150);
+  assert.equal(r.readCostChange, -0.25);
   assert.equal(r.verdict, 'pass');
-  // a ticket set that edits only a: before reads 10 lines in 1 file; the merge adds 20 lines: fail
-  const onlyA = tickets.map((t) => ({ ...t, symbols: ['a'] }));
-  const f = replayPartition({ candidateId: 'm', partitionSource: 'judge', mode: 'merge', symbols, before: [{ symbols: ['a'] }, { symbols: ['b'] }], partition: [{ symbols: ['a', 'b'] }], tickets: onlyA, warn: quiet });
-  assert.equal(f.verdict, 'fail');
+  assert.ok(r.randomPercentile >= 95);
+  // tickets that edit only D: the merge adds lines (100 vs 50): fail
+  const onlyY = pairs.map((t) => ({ ...t, symbols: [t.symbols[0]] }));
+  assert.equal(replayPartition({ ...base, tickets: onlyY }).verdict, 'fail');
+  // a merge that cuts nothing fails the 10% floor even though it removes an open
+  const warns = [];
+  const one = replayPartition({ ...base, before: [file(0), file(1), file(2), file(3), file(4)], partition: [{ symbols: nm }], tickets: pairs, warn: (m) => warns.push(m) });
+  assert.equal(one.verdict, 'fail'); // nothing to beat: a one-part layout is its own random alternative
+  assert.ok(warns.some((w) => w.includes('one part')));
 });
 
 test('skipped input is WARNed: unknown ticket symbols, empty tickets, unknown refs', () => {

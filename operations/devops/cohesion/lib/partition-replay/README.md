@@ -28,16 +28,16 @@ filesOpened = parts opened + 1 if the barrel has lines + paired-test files
 cost        = linesRead + openChargeLines * filesOpened
 ```
 
-Part lines are the sum of the symbols' lines in that part. `baselineBarrelLines` defaults to `barrelLines` (the family has a barrel either way). Paired tests are the same for every layout. Every number comes from `config` (`DEFAULT_CONFIG`: open charge 50, minimum 8 tickets, 10% cut, 200 random partitions, 95th percentile, 1000 bootstrap resamples, 90% interval, seed).
+Part lines are the sum of the symbols' lines in that part. `baselineBarrelLines` defaults to 0 when `before` is omitted (the unsplit file has no barrel; charging it one inflates every cut) and to `barrelLines` when `before` is given (a merge: the files exist today). Paired tests are the same for every layout. Every number comes from `config` (`DEFAULT_CONFIG`: open charge 50, minimum 8 tickets, 10% cut, 200 random partitions, 95th percentile, 1000 bootstrap resamples, 90% interval, seed).
 
-Worked case: symbols a=10, b=20, c=30, d=40; parts {a,b} and {c,d}; barrel 3; one test of 7; charge 50. A ticket editing `a` costs 30 + 3 + 7 = 40 lines and 3 files: 190. Unpartitioned it is 100 + 3 + 7 = 110 lines and 3 files: 260.
+Worked case: symbols a=10, b=20, c=30, d=40; parts {a,b} and {c,d}; barrel 3; one test of 7; charge 50. A ticket editing `a` costs 30 + 3 + 7 = 40 lines and 3 files: 190. Unpartitioned (no barrel) it is 100 + 7 = 107 lines and 2 files: 207.
 
 ## Rules
 
 - `readCostChange` = median cost under the partition / median cost under the reference layout, minus 1 (negative is a saving). Medians are over tickets.
-- **Random partitions.** 200 shuffles (seeded Fisher-Yates) of the symbols into the same number of parts with the same symbol count per part. Each gets the same cost and `readCostChange`. `randomPercentile` is the share of random partitions whose cut is strictly smaller than ours.
+- **Random partitions.** 200 seeded shuffles of the symbols into the same number of parts, line-size-matched: each part is filled toward the proposal's line budget for that part (a symbol is added while the part stays within +10% of the budget; it stops at the budget; the last part takes the rest; every part gets a symbol). Symbols too coarse to fit can leave a part outside +-10% (best effort). Each gets the same cost and `readCostChange`. `randomPercentile` is the share of random partitions whose cut is strictly smaller than ours.
 - **Pass** (split) = cut of at least `minMedianCut` AND our cut strictly above the 95th-percentile (nearest rank) cut of the random partitions AND, when `baselinePartition` is given, a strictly lower cost than the baseline partition (`beatsBaseline`). Otherwise `fail`.
-- **Merge** (`mode: 'merge'`, give `before` as the separate files): pass when median files opened falls and median lines read does not rise. No random comparison (`randomPercentile` is null).
+- **Merge** (`mode: 'merge'`, give `before` as the separate files and `symbols` covering the whole family): the split rule above, AND median files opened falls AND median lines read does not rise. A one-part partition has no beatable random alternative (WARN), so a merge is scored as the merged layout of the family, e.g. [X, Y+Z].
 - **Floor.** Fewer than `minTickets` scorable held-out tickets: `verdict: "watchlist"`, the statistics are null, a WARN is written.
 - **Interval.** `interval90` is a bootstrap over tickets (seeded, 1000 resamples) of `readCostChange`, 5th to 95th percentile.
 - **Determinism.** The only randomness is a mulberry32 PRNG seeded from `config.seed`; the same input gives byte-identical output. Rounding is to 4 decimals.

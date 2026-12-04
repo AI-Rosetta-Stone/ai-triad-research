@@ -17,13 +17,15 @@ AITriad imports: the ticket pattern, exclusions and symbol extractors are config
    `{ ticket, sha, file, symbol }`.
 5. **Time split, 120/60.** The window is 180 days ending at `until` (default: the newest commit date, never the clock). The first
    120 days fit the signals (`[start, split)`); the last 60 are held out (`[split, until]`). Nothing from the held-out side may be read
-   until thresholds are frozen. `windowDays` and `trainDays` are configurable.
+   until thresholds are frozen. `windowDays` and `trainDays` are configurable. A ticket belongs to ONE side, chosen by its first kept
+   commit; a ticket with kept commits on both sides is dropped from both and listed in `straddlers` (its commits are excluded with reason
+   `straddling_ticket`), so no held-out ticket was seen while fitting. The default `until` is the newest author date across the log.
 
 ## Extractors
 
 `extractors` is `{ '.ext': (file, text) => [{ name, startLine, endLine }] }` (sync or async). They are injected so tests can stub them.
-`extractors.mjs` ships the repo's: `defaultExtractors({ measureFile, toolsRoot })` wraps `operations/devops/refactorer/measure.mjs`
-(TS, TSX, PowerShell; the caller passes `measureFile`) and `pythonExtractor()` runs `python -I py-extents.py` (stdlib `ast`).
+`extractors.mjs` ships the repo's: `defaultExtractors({ measure, toolsRoot })` wraps `operations/devops/refactorer/measure.mjs`
+(the caller passes the module as `measure`: TS via its `parseTs` with `symbolsFromAst`, PowerShell via `measureFile`) and `pythonExtractor()` runs `python -I py-extents.py` (stdlib `ast`).
 
 A file with no extractor, an extractor that throws, or content git cannot read is skipped with one line on stderr:
 `WARN git-cochange: skipped <file> at <sha>: <reason>`. It is never skipped silently. Pass `warn` to capture them.
@@ -35,7 +37,7 @@ import { analyze } from './index.mjs';
 import { defaultExtractors } from './extractors.mjs';
 import * as measure from '../../../refactorer/measure.mjs';
 const result = await analyze(repoPath, {
-  extractors: defaultExtractors({ measureFile: measure.measureFile, toolsRoot: repoPath }),
+  extractors: defaultExtractors({ measure, toolsRoot: repoPath }),
   isRefactorerCommit: (c) => /^refactorer\b/i.test(c.author),
 });
 // result: { windows, train: {...}, heldOut: {...} } each with commits, kept, excluded, excludedCommits, tickets, cochange, symbolChanges
@@ -43,6 +45,9 @@ const result = await analyze(repoPath, {
 
 CLI: `node cli.mjs --repo . [--until ISO] [--window-days 180] [--train-days 120] [--config cfg.mjs] [--out file.json]`; the config module's
 default export is the same object. Output is sorted and byte-identical on rerun for the same repo state and config.
+
+TS symbol names are stable identities: `Class.method`, `binding` (extent widened to the whole `const f = ...` statement), `outer.inner`, no line numbers, `#2` for a repeat name.
+A missing python (an environment fault) aborts with the ActionableError; an unparsable file is a WARN.
 
 Failures throw `ActionableError` (Goal / Problem / Location / Next Steps, `err.name === 'ActionableError'`); the CLI prints it and exits 1.
 

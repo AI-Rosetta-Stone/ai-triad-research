@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
-# Reads Python source on stdin; prints a JSON array of function extents: [{"name": qualname, "startLine": n, "endLine": n}].
+# Reads Python source (bytes, so the file own encoding declaration and non-ASCII text survive -I on Windows) on stdin; prints a JSON array of function extents: [{"name": qualname, "startLine": n, "endLine": n}].
 # Run as `python -I py-extents.py`. Exit 2 with the SyntaxError on stderr when the source does not parse.
 import ast
 import json
@@ -21,7 +21,7 @@ def walk(node, prefix, out):
 
 
 try:
-    tree = ast.parse(sys.stdin.read())
+    tree = ast.parse(sys.stdin.buffer.read())
 except SyntaxError as e:
     sys.stderr.write("SyntaxError: %s (line %s)\n" % (e.msg, e.lineno))
     sys.exit(2)
