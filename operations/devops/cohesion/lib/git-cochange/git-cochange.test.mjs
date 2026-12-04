@@ -262,14 +262,15 @@ test('t/1141 crosscheck: the date basis is the AUTHOR date (a commit authored be
     const t = Date.parse(log);
     const authored = new Date(t - 5 * 86400000).toISOString(); // before `since`
     const committed = new Date(t + 20 * 86400000).toISOString(); // after `since`
-    fs.writeFileSync(path.join(f.dir, 'a.ts'), 'late'); fs.writeFileSync(path.join(f.dir, 'b.ts'), 'late');
+    fs.writeFileSync(path.join(f.dir, 'x.ts'), 'late'); fs.writeFileSync(path.join(f.dir, 'y.ts'), 'late');   // a pair no other ticket touches
     const e = { ...process.env, GIT_AUTHOR_DATE: authored, GIT_COMMITTER_DATE: committed, GIT_CONFIG_NOSYSTEM: '1' };
     execFileSync('git', ['add', '-A'], { cwd: f.dir, env: e });
-    execFileSync('git', ['commit', '-q', '-m', 't/1: backdated author'], { cwd: f.dir, env: e });
+    execFileSync('git', ['commit', '-q', '-m', 't/9: backdated author'], { cwd: f.dir, env: e });
     const since = new Date(t - 1 * 86400000).toISOString();
     const r = compare0(f.dir, { since, ...RULES });
     assert.equal(r.totalDiff, 0, JSON.stringify(r));
     assert.equal(r.worstTopPairDiff, 0);
+    assert.equal(r.refPairs, r.pairs, 'the backdated pair is in neither count');
   } finally { f.done(); }
 });
 
