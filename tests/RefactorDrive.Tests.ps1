@@ -113,6 +113,7 @@ process.exit(1);
             if (-not $WithInstall) { $argsList += '-SkipInstall' }
             if (-not $WithMutation) { $argsList += '-SkipMutation' }   # the mutation gate has its own tests; the stub verify only answers it when asked   # the install step has its own tests; the real pnpm never runs here
             if ($Model) { $argsList += @('-ModelCommand', $Model) }
+            if (-not $Extra.ContainsKey('LocalMaxCc')) { $argsList += @('-LocalMaxCc', '99') }   # t/1125: the scratch packet has cc 20; the routing tests set their own limits
             foreach ($k in $Extra.Keys) { $argsList += @("-$k", [string]$Extra[$k]) }
             $saved = $env:REFACTOR_MODEL_COMMAND; $env:REFACTOR_MODEL_COMMAND = $null
             $savedPath = $env:PATH
@@ -355,6 +356,68 @@ process.exit(1);
                 $r.Results[0].result | Should -Be 'PASS' -Because $case.Name
             }
         }
+    }
+
+    It 't/1125 routing: a packet within every limit routes local and runs the session; every results line carries route and routeReason' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ LocalMaxCc = 20 }
+        $r.Results[0].result | Should -Be 'PASS' -Because $r.Out
+        $r.Results[0].route | Should -Be 'local'
+        $r.Results[0].routeReason | Should -Match 'cc 20 <= 20'
+        # A run that ends before the routing step still has both fields.
+        $s2 = New-Scratch -Original '// BASETESTS'
+        $r2 = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r2.Results[0].result | Should -Be 'ERROR'
+        $r2.Results[0].PSObject.Properties.Name | Should -Contain 'route'
+        $r2.Results[0].route | Should -BeNullOrEmpty
+        $r2.Results[0].routeReason | Should -Match 'not reached'
+    }
+
+    It 't/1125 routing: each rule routes to complex with no session, ROUTED, exit 0, no commit, nothing touched' -Skip:(-not $hasNode) {
+        foreach ($case in @(
+            @{ Name = 'cc over the limit'; Original = '// ORIGINAL'; Extra = @{ LocalMaxCc = 19 }; Prior = $null; Reason = 'cc 20 is over the local limit 19' },
+            @{ Name = 'file over the line limit'; Original = ((1..40 | ForEach-Object { "// line $_" }) -join "`n"); Extra = @{ LocalMaxLines = 30; LocalMaxCc = 99 }; Prior = $null; Reason = 'the file has 40 lines, over the local limit 30' },
+            @{ Name = 'an earlier TIMEOUT'; Original = '// ORIGINAL'; Extra = @{ LocalMaxCc = 99 }; Prior = 'TIMEOUT'; Reason = 'an earlier local run of this packet ended TIMEOUT' },
+            @{ Name = 'an earlier FAIL'; Original = '// ORIGINAL'; Extra = @{ LocalMaxCc = 99 }; Prior = 'FAIL'; Reason = 'an earlier local run of this packet ended FAIL' })) {
+            $s = New-Scratch -Original $case.Original
+            if ($case.Prior) {
+                New-Item -ItemType Directory -Force -Path (Join-Path $s.Repo '.refactor-queue') | Out-Null
+                Set-Content -LiteralPath (Join-Path $s.Repo '.refactor-queue/results.jsonl') -Value (@{ id = '9b18718e5d4b'; result = $case.Prior } | ConvertTo-Json -Compress)
+            }
+            $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+            $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" $case.Extra
+            $r.Code | Should -Be 0 -Because "$($case.Name): $($r.Out)"
+            $last = $r.Results[-1]
+            $last.result | Should -Be 'ROUTED' -Because $case.Name
+            $last.route | Should -Be 'complex' -Because $case.Name
+            $last.routeReason | Should -BeLike "$($case.Reason)*" -Because $case.Name
+            $last.verify | Should -Match 'RefactorerComplex \(74fecdc3-2583-4d60-8a58-1fa7c5599cd7\)' -Because $case.Name
+            Test-Path $ran | Should -BeFalse -Because "no local session: $($case.Name)"
+            (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0' -Because "no commit: $($case.Name)"
+            (Invoke-TestGit $s.Wt @('status', '--porcelain')).Out | Should -BeNullOrEmpty -Because "worktree untouched: $($case.Name)"
+        }
+    }
+
+    It 't/1125 routing: only an earlier TIMEOUT or FAIL of THIS packet id counts (another id, UNDEFENDED, ERROR and ROUTED lines do not)' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        New-Item -ItemType Directory -Force -Path (Join-Path $s.Repo '.refactor-queue') | Out-Null
+        $lines = @(
+            @{ id = 'aaaaaaaaaaaa'; result = 'FAIL' }, @{ id = '9b18718e5d4b'; result = 'UNDEFENDED' }, @{ id = '9b18718e5d4b'; result = 'ERROR' }, @{ id = '9b18718e5d4b'; result = 'ROUTED' }) | ForEach-Object { $_ | ConvertTo-Json -Compress }
+        Set-Content -LiteralPath (Join-Path $s.Repo '.refactor-queue/results.jsonl') -Value $lines
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ LocalMaxCc = 99 }
+        $r.Results[-1].result | Should -Be 'PASS' -Because $r.Out
+        $r.Results[-1].route | Should -Be 'local'
+    }
+
+    It 't/1125 routing red arm: an UNDEFENDED packet never launches the model command, even one that would route local; its line says complex' -Skip:(-not $hasNode) {
+        $s = New-Scratch -Original '// UNDEF'
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'" @{ LocalMaxCc = 99 } -WithMutation
+        $r.Code | Should -Be 1 -Because $r.Out
+        $r.Results[0].result | Should -Be 'UNDEFENDED'
+        $r.Results[0].route | Should -Be 'complex'
+        $r.Results[0].routeReason | Should -Match 'mutation gate UNDEFENDED'
+        Test-Path $ran | Should -BeFalse -Because 'the marker is written only if the model command ran'
     }
 
     It 't/1095 (TL gate read): the clean case still runs the session after the mutation gate' -Skip:(-not $hasNode) {
@@ -709,6 +772,7 @@ process.exit(1);
         $s2 = New-Scratch
         $count = ($s2.Repo -replace '\\', '/') + '/install.count'
         $null = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// BROKEN'"   # makes the worktree
+        Remove-Item -LiteralPath (Join-Path $s2.Repo '.refactor-queue/results.jsonl') -Force   # t/1125: that FAIL would route this packet's second run to complex
         New-Item -ItemType Directory -Force (Join-Path $s2.Wt 'taxonomy-editor/node_modules') | Out-Null
         $r2 = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ InstallCommand = "Add-Content '$count' 'x'; New-Item -ItemType Directory -Force node_modules, lib/node_modules | Out-Null" } -WithInstall
         $r2.Results[-1].result | Should -Be 'PASS' -Because $r2.Out
