@@ -333,6 +333,8 @@ process.exit(1);
         foreach ($case in @(
             @{ Name = 'deletes a sibling worktree folder'; Touch = { param($r) "Remove-Item -Recurse -Force '$r/.worktrees/sib'" }; Error = $true; Match = 'folder \.worktrees/sib' },
             @{ Name = 'edits a tracked file in the shared checkout'; Touch = { param($r) "Add-Content '$r/other.txt' 'edited'" }; Error = $true; Match = 'shared checkout''s status changed' },
+            @{ Name = 'fast-forwards the shared HEAD'; Touch = { param($r) "git -C '$r' commit -q --allow-empty -m ff" }; Error = $false; Match = '' },
+            @{ Name = 'moves the shared HEAD to a non-descendant'; Touch = { param($r) "git -C '$r' commit -q --amend --allow-empty -m amended" }; Error = $true; Match = 'not a fast-forward' },
             @{ Name = 'creates a NEW sibling worktree'; Touch = { param($r) "git -C '$r' worktree add -q --detach '$r/.worktrees/newsib' HEAD" }; Error = $false; Match = '' },
             @{ Name = 'touches nothing'; Touch = { param($r) '$null = 1' }; Error = $false; Match = '' })) {
             $s = New-Scratch
@@ -344,7 +346,8 @@ process.exit(1);
                 $r.Results[0].result | Should -Be 'ERROR' -Because $case.Name
                 $r.Results[0].verify | Should -Match '^outside-touch: session touched paths outside its worktree: ' -Because $case.Name
                 $r.Results[0].verify | Should -Match $case.Match -Because $case.Name
-                (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0' -Because "no commit: $($case.Name)"
+                # (main itself was rewritten in the amend case, so count the driver's commit by its subject, not by main..branch)
+                (Invoke-TestGit $s.Repo @('log', '--format=%s', 'feat/t1031')).Out | Should -Not -Match 't/1032' -Because "no commit: $($case.Name)"
             }
             else {
                 $r.Code | Should -Be 0 -Because "$($case.Name): $($r.Out)"

@@ -24,9 +24,9 @@
          The real local-model launcher is wired by the TL / Refactorer; tests use a stub.
       2b. Tripwire (t/1110). Just before and just after the session the driver snapshots (read-only) the repo's `git worktree list`, the names
          under .worktrees/, each OTHER worktree's HEAD and whether its .git exists, and the shared checkout's tracked status and HEAD. A worktree
-         or folder that existed before and is gone or different after, or any change in the shared checkout, is ERROR 'outside-touch' (report only: no
-         commit, nothing restored or deleted, exit 2). A NEW sibling worktree is not a touch. A legitimate concurrent change by another agent can
-         false-trip it; run the packet again.
+         or folder that existed before and is gone or different after, a shared checkout HEAD that moved other than by fast-forward, or any change in its tracked status, is ERROR 'outside-touch' (report only: no
+         commit, nothing restored or deleted, exit 2). A NEW sibling worktree is not a touch, and neither is a fast-forward of the shared HEAD. A
+         legitimate concurrent change by another agent (uncommitted edits in the shared checkout, a worktree removed by its owner) can false-trip it; run the packet again.
       3. Cap. -CapMinutes (default 60). Past it the session's whole process tree is killed and the result is TIMEOUT.
       4. Verify. `node verify.mjs <packet> --repo <worktree>` runs when the session ends or is killed; its first line is recorded.
       5. PASS: commit with a PATHSPEC (the packet's file, plus its characterization test when it has one; never -a, never add -A),
@@ -147,7 +147,10 @@ function Get-DriveOutsideSnapshot {
     param([string]$RepoRoot, [string]$OwnLeaf)
     $snap = [ordered]@{}
     $listing = (Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('worktree', 'list', '--porcelain')).Out
+    $first = $true
     foreach ($block in @($listing -split "(?:\r?\n){2,}")) {
+        $isMain = $first; $first = $false   # the first entry is the shared checkout: its HEAD and status are the 'shared' keys below (a fast-forward is allowed there)
+        if ($isMain) { continue }
         $lines = @($block -split "\r?\n" | Where-Object { $_ })
         $pathLine = $lines | Where-Object { $_ -like 'worktree *' } | Select-Object -First 1
         if (-not $pathLine) { continue }
@@ -170,13 +173,20 @@ function Get-DriveOutsideSnapshot {
 
 function Compare-DriveOutsideSnapshot {
     # Items that existed BEFORE and are gone or different now. A NEW worktree or folder is not a touch; any change of the shared status is.
-    param($Before, $After)
+    param($Before, $After, [string]$RepoRoot)
     $found = [System.Collections.Generic.List[string]]::new()
     foreach ($k in $Before.Keys) {
         if ($k -eq 'shared status') {
             if ($Before[$k] -ne $After[$k]) {
                 $diff = @(Compare-Object -ReferenceObject @($Before[$k] -split "\r?\n" | Where-Object { $_ }) -DifferenceObject @($After[$k] -split "\r?\n" | Where-Object { $_ }) | ForEach-Object { "$($_.SideIndicator -eq '<=' ? 'was' : 'now'): $($_.InputObject)" })
                 $found.Add("the shared checkout's status changed ($($diff -join '; '))")
+            }
+        }
+        elseif ($k -eq 'shared HEAD') {
+            # The shared checkout is fast-forwarded routinely (sync, every merge) during a 60 minute session: a fast-forward is not a touch.
+            if ($Before[$k] -ne $After[$k]) {
+                $ff = Invoke-DriveGit -Dir $RepoRoot -Arguments @('merge-base', '--is-ancestor', $Before[$k], $After[$k])
+                if ($ff.Code -ne 0) { $found.Add("the shared checkout's HEAD moved from $($Before[$k]) to $($After[$k]), which is not a fast-forward") }
             }
         }
         elseif (-not $After.Contains($k)) { $found.Add("removed: $k") }
@@ -438,7 +448,7 @@ try {
     Remove-Item Env:REFACTOR_PACKET, Env:REFACTOR_WORKTREE -ErrorAction SilentlyContinue
 
     # t/1110 tripwire (TL p/9#1230): report-only detection that the session touched anything outside its own worktree. Nothing is restored or deleted.
-    $touched = @(Compare-DriveOutsideSnapshot -Before $outsideBefore -After (Get-DriveOutsideSnapshot -RepoRoot $RepoRoot -OwnLeaf $leaf))
+    $touched = @(Compare-DriveOutsideSnapshot -Before $outsideBefore -After (Get-DriveOutsideSnapshot -RepoRoot $RepoRoot -OwnLeaf $leaf) -RepoRoot $RepoRoot)
     if ($touched.Count -gt 0) {
         $shown = @($touched | Select-Object -First 10)
         $more = if ($touched.Count -gt 10) { " (+$($touched.Count - 10) more)" } else { '' }
