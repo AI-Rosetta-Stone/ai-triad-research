@@ -792,6 +792,11 @@ function Finalize-Summary {
         if ($VerbatimSnapped -gt 0 -or $VerbatimDropped -gt 0 -or $VerbatimInterleaved -gt 0) {
             Write-Host "  │  verbatim-grounding: $VerbatimSnapped snapped, $VerbatimDropped dropped, $VerbatimInterleaved kept as written (interleaved layout)" -ForegroundColor DarkYellow
         }
+        # t/1146: observation only (WARN per key_point and one line per run); nothing is dropped, edited or stored.
+        $S1Result = Measure-SummarySentenceOneNumber -SummaryObject $SummaryObject -ThisDocId $ThisDocId
+        if ($S1Result.Flagged -gt 0) {
+            Write-Host "  │  s1_number_not_in_quote: $($S1Result.Flagged) of $($S1Result.Checked) key_points (sentence 1 has a number its quote lacks; observation only)" -ForegroundColor DarkYellow
+        }
     }
 
     $SoProps = $SummaryObject.PSObject.Properties

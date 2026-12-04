@@ -123,6 +123,13 @@ function Get-VerbatimSpanPlacementFault {
             }
         }
     }
+    # A span Find-VerbatimSnap could not place has no position, so it takes no part in the overlap, order and distance
+    # checks below: say so instead of skipping it silently (Quality, t/1112).
+    for ($I = 0; $I -lt $Placed.Count; $I++) {
+        if ($null -eq $Placed[$I].Start) {
+            $Out.Warnings.Add("span $I could not be placed in the document, so the overlap, order and distance checks skip it (kept)")
+        }
+    }
     $Known = @(for ($I = 0; $I -lt $Placed.Count; $I++) { if ($null -ne $Placed[$I].Start) { [pscustomobject]@{ Index = $I; Start = $Placed[$I].Start; End = $Placed[$I].End } } })
     for ($K = 1; $K -lt $Known.Count; $K++) {
         if ($Known[$K].Start -lt $Known[$K - 1].Start) {
