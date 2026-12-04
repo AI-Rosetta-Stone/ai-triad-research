@@ -1202,7 +1202,7 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
         throw new ActionableError({
           goal: 'Update node embeddings',
           problem: 'No local embedding encoder available — the Python sentence-transformers venv is absent and the in-process ONNX all-MiniLM-L6-v2 fallback failed to initialize',
-          location: 'aiBackends.updateNodeEmbeddingsX',
+          location: 'aiBackends.updateNodeEmbeddings',
           nextSteps: [
             'Verify the baked ONNX model directory is present (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
             'Or install Python with sentence-transformers: pip install sentence-transformers',
@@ -1349,7 +1349,7 @@ function classifyNliViaPython(pairs: { text_a: string; text_b: string }[]): Prom
 function recordNliSubprocessFailure(err: Error, stderr: string | undefined, pairCount: number): void {
   const isTimeout = !!(err as { killed?: boolean }).killed || /ETIMEDOUT|timed?\s*out/i.test(err.message);
   getGlobalRecorder()?.record({
-    type: 'system.error', component: 'ai-backends', level: 'warn',     message: `NLI classify (local Python) failed: ${isTimeout ? 'timeout' : 'subprocess error'} — trying API fallback`,
+    type: 'system.error', component: 'ai-backends', level: 'warn', message: `NLI classify (local Python) failed: ${isTimeout ? 'timeout' : 'subprocess error'} — trying API fallback`,
     error: { name: err.name ?? 'Error', message: err.message, stack: err.stack },
     data: { pairCount, isTimeout, stderr: stderr?.slice(0, 500), backend: 'local-python' },
   });
