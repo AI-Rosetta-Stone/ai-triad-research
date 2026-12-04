@@ -2,16 +2,16 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1175 (t/1170, Design spec t/1170#2): says so when a grounded-search result fell back.
-//   'none'   -> one inline info line (role=note): no web sources, the answer rests on the model's own knowledge.
+//   'none'   -> one inline info line (role=note) on the fact-check card: no web sources, the result rests on the model's own knowledge.
 //   'tavily' -> nothing in the Simple view; a muted "Sources from fallback search" label in the Advanced view.
-//   'google' or absent (old data, or a turn that never asked for web search) -> nothing. Absent is never read as 'none'.
+//   'google' or absent (old data, desktop path, or a check that never asked for web search) -> nothing. Absent is never read as 'none'.
 // Presentational only: the caller passes the value kept on the fact-check / synthesis it belongs to.
 
 import './GroundingNotice.css';
 
 export type GroundingKind = 'google' | 'tavily' | 'none';
 
-export const NO_WEB_SOURCES_TEXT = "No web sources for this turn. Web search was unavailable, so this answer rests on the model's own knowledge.";
+export const NO_WEB_SOURCES_TEXT = "No web sources for this claim check. Web search was unavailable, so this result rests on the model's own knowledge.";
 export const FALLBACK_SOURCES_TEXT = 'Sources from fallback search';
 
 /** Narrows the untyped server value; anything unknown counts as absent. */

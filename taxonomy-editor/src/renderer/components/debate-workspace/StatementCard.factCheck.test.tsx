@@ -95,4 +95,20 @@ describe('FactCheckCard (t/764)', () => {
     expect(row?.textContent).toContain('Study a');
     expect(row?.textContent).toContain('+2');
   });
+
+  describe('grounding notice (t/1175)', () => {
+    const base = { verdict: 'supported', explanation: '', checked_text: 'x', finding: 'Accurate.' } as const;
+    it("'none' shows the note above the Sources row, and no Sources row without citations", () => {
+      const { container } = render(<FactCheckCard entry={factCheckEntry({ ...base, web_search_grounding: 'none' })} />);
+      expect(screen.getByRole('note').textContent).toContain('No web sources for this claim check');
+      expect(container.querySelector('.debate-fact-check-sources-row')).toBeNull();
+    });
+    it("'google', 'tavily' and an absent value show no note", () => {
+      for (const g of ['google', 'tavily', undefined] as const) {
+        const { unmount } = render(<FactCheckCard entry={factCheckEntry({ ...base, ...(g ? { web_search_grounding: g } : {}) })} />);
+        expect(screen.queryByRole('note')).toBeNull();
+        unmount();
+      }
+    });
+  });
 });
