@@ -47,7 +47,8 @@ CLI: `node cli.mjs --repo . [--until ISO] [--window-days 180] [--train-days 120]
 default export is the same object. Output is sorted and byte-identical on rerun for the same repo state and config.
 
 TS symbol names are stable identities: `Class.method`, `binding` (extent widened to the whole `const f = ...` statement), `outer.inner`, no line numbers, `#2` for a repeat name.
-A missing python (an environment fault) aborts with the ActionableError; an unparsable file is a WARN.
+An unparsable file is a WARN naming the file and the commit and is skipped: a parser error, python's SyntaxError, or an ActionableError with `kind === 'parse'`
+(`measurePs` sets it when the .ps1 does not parse). Any other ActionableError (python or pwsh missing, no module) is an environment fault and aborts the run.
 
 Failures throw `ActionableError` (Goal / Problem / Location / Next Steps, `err.name === 'ActionableError'`); the CLI prints it and exits 1.
 

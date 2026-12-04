@@ -239,7 +239,7 @@ export async function commitSymbols(repo, sha, { extractors, warn = stderrWarn, 
       const text = git(repo, ['show', `${rev}:${file}`], { allowFail: true });
       if (text === null) { warn(`skipped ${file} at ${sha.slice(0, 10)}: cannot read it at ${rev.slice(0, 10)}`); result = null; } else {
         try { result = (await ex(file, text)).slice().sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine || cmp(a.name, b.name)); } catch (err) {
-          if (err.name === 'ActionableError') throw err; // an environment fault (python missing, ...), not a bad file: stop, do not WARN per file
+          if ((err.name === 'ActionableError' || err.actionable) && err.kind !== 'parse') throw err; // 'parse' = one bad file (WARN below); any other ActionableError is an environment fault (python or pwsh missing): abort
           warn(`skipped ${file} at ${sha.slice(0, 10)}: unparsable (${String(err.message).split('\n')[0].slice(0, 160)})`); result = null;
         }
       }

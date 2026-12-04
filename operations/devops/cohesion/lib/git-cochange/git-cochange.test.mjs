@@ -327,3 +327,32 @@ test('hunk-to-symbol with the real default extractors: TS and PowerShell through
     assert.deepEqual(warn.list, []);
   } finally { f.done(); }
 });
+
+test('a .ps1 that does not parse is a WARN naming file and commit; the good file still maps (real measure.mjs)', { ...needPwsh, timeout: 240000 }, async () => {
+  const f = fixture();
+  try {
+    const m = await measureModule();
+    const good = 'function Get-One {\n  1\n}\n';
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'good.ps1': good, 'bad.ps1': 'function Get-Bad {\n  1\n}\n' } });
+    const C = f.commit({ day: 2, msg: 't/2: edit', files: { 'good.ps1': good.replace('  1', '  11'), 'bad.ps1': 'function Get-Bad {\n  if ( {\n' } });
+    const warn = noWarn();
+    const out = await commitSymbols(f.dir, C, { extractors: defaultExtractors({ measure: m, toolsRoot: TOOLS_ROOT }), warn });
+    assert.deepEqual(out, [{ file: 'good.ps1', symbols: ['Get-One'] }]);
+    assert.equal(warn.list.length, 1);
+    assert.match(warn.list[0], new RegExp(`bad\.ps1 at ${C.slice(0, 10)}: unparsable`));
+  } finally { f.done(); }
+});
+
+test('an extractor ActionableError without kind parse still aborts (measure-style, no name set)', async () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 1, msg: 't/1: seed', files: { 'a.ps1': 'x' } });
+    const C = f.commit({ day: 2, msg: 't/2: edit', files: { 'a.ps1': 'y' } });
+    const env = Object.assign(new Error('pwsh failed'), { actionable: true });
+    const parse = Object.assign(new Error('does not parse'), { actionable: true, kind: 'parse' });
+    await assert.rejects(commitSymbols(f.dir, C, { extractors: { '.ps1': () => { throw env; } }, warn: noWarn() }), /pwsh failed/);
+    const warn = noWarn();
+    assert.deepEqual(await commitSymbols(f.dir, C, { extractors: { '.ps1': () => { throw parse; } }, warn }), []);
+    assert.equal(warn.list.length, 1);
+  } finally { f.done(); }
+});

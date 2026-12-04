@@ -293,9 +293,10 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
   $name = Split-Path $File -Leaf
   Copy-Item -LiteralPath $File -Destination (Join-Path $tmp $name)
-  $rows = @(Measure-CodeComplexity -Path $tmp)
   $tokens = $null; $errs = $null
   $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $tmp $name), [ref]$tokens, [ref]$errs)
+  if (@($errs).Count -gt 0) { [Console]::Error.WriteLine('PARSE_ERROR: ' + $errs[0].Message + ' (line ' + $errs[0].Extent.StartLineNumber + ')'); exit 3 }
+  $rows = @(Measure-CodeComplexity -Path $tmp)
   $fns = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
   $out = foreach ($r in $rows) {
     $f = $fns | Where-Object { $_.Name -eq $r.Function -and $_.Extent.StartLineNumber -eq $r.StartLine } | Select-Object -First 1
@@ -315,6 +316,12 @@ export function measurePs(repoRoot, file, { pwsh = process.env.AITRIAD_PWSH || '
   fs.writeFileSync(script, PS_SCRIPT);
   try {
     const r = spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-File', script, '-RepoRoot', toolsRoot, '-File', abs], { encoding: 'utf8', timeout: 300000 });
+    if (!r.error && r.status === 3 && /PARSE_ERROR:/.test(r.stderr || '')) {
+      // t/1131 review: ONE file that does not parse is a per-file problem, distinct from an environment failure (no pwsh, no module), which stays an abort.
+      const err = actionableError({ goal: `Measure the complexity of ${file}`, problem: `the file does not parse: ${(r.stderr.match(/PARSE_ERROR: (.*)/) || [])[1] || 'parse error'}`, location: file, nextSteps: ['Skip this file (callers WARN with file and commit)', 'Fix the syntax error if the file is meant to parse'] });
+      err.kind = 'parse';
+      throw err;
+    }
     if (r.error || r.status !== 0) {
       throw actionableError({ goal: `Measure the complexity of ${file}`, problem: `pwsh failed: ${r.error?.message ?? (r.stderr || r.stdout).trim().slice(0, 300)}`, location: 'operations/devops/refactorer/measure.mjs measurePs', nextSteps: ['Check that pwsh is on PATH', 'Run Measure-CodeComplexity by hand on the file'] });
     }
