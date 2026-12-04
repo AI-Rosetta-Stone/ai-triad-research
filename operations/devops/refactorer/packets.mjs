@@ -141,7 +141,7 @@ export function packetsFor({ repoRoot, file, measured, ticket, issue, limit = DE
     .map((f) => {
       const plan = testPlan(repoRoot, file, f.function);
       return {
-        id: packetId(file, f.function, f.startLine), file, function: f.function, startLine: f.startLine, endLine: f.endLine, cc: f.cc,
+        id: packetId(file, f.function, f.startLine), file, function: f.function, ...(f.qname ? { qname: f.qname } : {}), startLine: f.startLine, endLine: f.endLine, cc: f.cc,
         targetCc: TARGET_CC, testCommand: plan.testCommand, characterizationTest: plan.characterizationTest, ticket, issue, fileBaseline,
       };
     });
