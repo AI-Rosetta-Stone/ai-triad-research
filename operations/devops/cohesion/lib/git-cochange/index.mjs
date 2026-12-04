@@ -3,7 +3,7 @@
 
 // t/1131 (Cohesion P0-1): git-cochange. Ticket-grouped co-change from git history, commit exclusions, hunk-to-symbol mapping and the
 // 120/60 time split. General tool: NO imports from AITriad code. The ticket pattern, the exclusion predicates and the symbol extractors
-// all arrive through config. Output is deterministic (sorted everywhere, no wall-clock reads unless `until` is omitted AND the repo is
+// all arrive through config (no repo-specific default lives here: see README for an example config). Output is deterministic (sorted everywhere, no wall-clock reads unless `until` is omitted AND the repo is
 // empty of commits, which is an error).
 
 import { execFileSync } from 'node:child_process';
@@ -22,11 +22,6 @@ export function actionableError({ goal, problem, location, nextSteps }) {
 /** Default warning sink: one line to stderr. Tests pass their own. */
 export const stderrWarn = (message) => { process.stderr.write(`WARN git-cochange: ${message}\n`); };
 
-export const DEFAULT_TICKET_REGEX = /(?<![\w/])t\/(\d+)\b/gi;
-export const DEFAULT_MAX_FILES = 20;
-export const DEFAULT_WINDOW_DAYS = 180;
-export const DEFAULT_TRAIN_DAYS = 120;
-export const DEFAULT_IS_DOCS_FILE = (p) => /\.(?:md|mdx|txt|rst)$/i.test(p) || /^docs\//i.test(p);
 export const TOP_LEVEL = '<top-level>';
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -47,7 +42,10 @@ export function git(repo, args, { allowFail = false, input } = {}) {
 }
 
 /** Compiles a ticket pattern (string or RegExp) into a global RegExp. */
-export function compileTicketRegex(r = DEFAULT_TICKET_REGEX) {
+export function compileTicketRegex(r) {
+  if (r === undefined || r === null || r === '') {
+    throw actionableError({ goal: 'Compile the ticket pattern', problem: 'no ticketRegex was given and git-cochange has no default', location: 'compileTicketRegex', nextSteps: ['Pass config.ticketRegex (a RegExp or string with one capture group per ticket, e.g. /\bPROJ-(\d+)\b/g)'] });
+  }
   try {
     if (r instanceof RegExp) return new RegExp(r.source, r.flags.includes('g') ? r.flags : `${r.flags}g`);
     return new RegExp(String(r), 'gi');
@@ -57,7 +55,7 @@ export function compileTicketRegex(r = DEFAULT_TICKET_REGEX) {
 }
 
 /** PURE. The distinct ticket ids a commit names (subject + body), sorted. `ticketId` normalises a match (default: the lowercased match). */
-export function ticketsOf(commit, regex = DEFAULT_TICKET_REGEX, ticketId = (m) => m[0].toLowerCase()) {
+export function ticketsOf(commit, regex, ticketId = (m) => m[0].toLowerCase()) {
   const re = compileTicketRegex(regex);
   const ids = new Set();
   for (const m of `${commit.subject}\n${commit.body}`.matchAll(re)) ids.add(ticketId(m));
@@ -98,7 +96,10 @@ export function newestCommitDate(repo) {
  * windowDays - trainDays (60) days are held out and must not be read until thresholds are frozen. Train is [start, split), held-out is
  * [split, until], so every instant belongs to exactly one side.
  */
-export function splitWindows({ until, windowDays = DEFAULT_WINDOW_DAYS, trainDays = DEFAULT_TRAIN_DAYS }) {
+export function splitWindows({ until, windowDays, trainDays }) {
+  for (const [k, v] of [['windowDays', windowDays], ['trainDays', trainDays]]) {
+    if (!Number.isFinite(v)) throw actionableError({ goal: 'Compute the time split', problem: `${k} is ${v}: git-cochange has no default window`, location: 'splitWindows', nextSteps: [`Pass config.${k} as a number of days`] });
+  }
   const end = Date.parse(until);
   if (Number.isNaN(end)) throw actionableError({ goal: 'Compute the time split', problem: `until is not a date: ${until}`, location: 'splitWindows', nextSteps: ['Pass an ISO 8601 date'] });
   if (!(trainDays > 0 && trainDays < windowDays)) throw actionableError({ goal: 'Compute the time split', problem: `trainDays (${trainDays}) must be between 0 and windowDays (${windowDays}) exclusive`, location: 'splitWindows', nextSteps: ['Use 120 and 180 for the standard split'] });
@@ -122,7 +123,7 @@ export function splitCommits(commits, windows) {
  * Order of reasons: no_ticket, multi_ticket, too_many_files, docs_only, refactorer. Returns { kept, excluded: [{ sha, reason }] }.
  * Each kept commit gets `tickets` (one id).
  */
-export function filterCommits(commits, { ticketRegex, ticketId, maxFiles = DEFAULT_MAX_FILES, isDocsFile = DEFAULT_IS_DOCS_FILE, isRefactorerCommit = () => false } = {}) {
+export function filterCommits(commits, { ticketRegex, ticketId, maxFiles = Infinity, isDocsFile = () => false, isRefactorerCommit = () => false } = {}) {
   const kept = []; const excluded = [];
   for (const c of commits) {
     const tickets = ticketsOf(c, ticketRegex, ticketId);

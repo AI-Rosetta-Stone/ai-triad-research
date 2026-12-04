@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1132 (Cohesion P0-2): score a symbol partition on held-out tickets against the unpartitioned baseline and against 200 size-matched
+// t/1132 (Cohesion P0-2): score a symbol partition on held-out tickets against the unpartitioned baseline and against size-matched
 // random partitions. General tool: no imports from AITriad code, only node built-ins (none are needed). See README.md for the cost model.
 //
 //   import { replayPartition } from './partition-replay.mjs';
@@ -9,16 +9,13 @@
 //
 // Pure and deterministic: the only randomness is a seeded PRNG, so two runs on the same input are byte-identical.
 
-export const DEFAULT_CONFIG = Object.freeze({
-  openChargeLines: 50, // fixed charge per file opened (spec: 50 to start, replaced by a measured value once read logs exist)
-  minTickets: 8, // fewer held-out tickets than this: watchlist, not pass/fail
-  minMedianCut: 0.1, // a pass needs at least a 10% cut in median modelled read cost
-  randomPartitions: 200, // size-matched random alternatives
-  randomPercentile: 95, // a pass must beat this percentile of the random partitions' cuts
-  bootstrapResamples: 1000, // bootstrap over tickets for the interval
-  intervalLevel: 0.9,
-  seed: 20261204, // PRNG seed; change it and the random partitions and the interval change, nothing else
-});
+/**
+ * The config keys, all REQUIRED: this tool carries no defaults for them (they are repo policy, supplied by the caller's config).
+ * openChargeLines: fixed charge per file opened. minTickets: fewer held-out tickets than this means watchlist. minMedianCut: fraction a pass
+ * needs in median modelled read cost. randomPartitions: size-matched random alternatives. randomPercentile: a pass must beat this percentile of
+ * their cuts. bootstrapResamples: resamples over tickets for the interval. intervalLevel: its level. seed: PRNG seed.
+ */
+export const CONFIG_KEYS = Object.freeze(['openChargeLines', 'minTickets', 'minMedianCut', 'randomPartitions', 'randomPercentile', 'bootstrapResamples', 'intervalLevel', 'seed']);
 
 export const VERDICTS = Object.freeze({ pass: 'pass', fail: 'fail', watchlist: 'watchlist' });
 
@@ -65,12 +62,16 @@ export function percentileNearestRank(values, p) {
 const round4 = (x) => Math.round(x * 10000) / 10000;
 
 function resolveConfig(config) {
-  const cfg = { ...DEFAULT_CONFIG, ...(config ?? {}) };
+  const cfg = { ...(config ?? {}) };
+  const missing = CONFIG_KEYS.filter((k) => cfg[k] === undefined);
+  if (missing.length) {
+    throw actionableError({ goal: GOAL, problem: `config is missing ${missing.join(', ')}: partition-replay has no defaults`, nextSteps: ['Pass input.config with every key in CONFIG_KEYS'] });
+  }
   const bad = (k, why) => {
     throw actionableError({
       goal: GOAL,
       problem: `config.${k} is ${JSON.stringify(cfg[k])}: ${why}`,
-      nextSteps: [`Set config.${k} in the cohesion config (config/aitriad.json) to ${why}`],
+      nextSteps: [`Set config.${k} in the caller config to ${why}`],
     });
   };
   for (const k of ['openChargeLines']) if (!Number.isFinite(cfg[k]) || cfg[k] < 0) bad(k, 'a number >= 0');
@@ -286,7 +287,7 @@ function bootstrapInterval(afterCosts, beforeCosts, cfg) {
  * @param {{id: string, symbols: string[]}[]} input.tickets  held-out tickets: the symbols each edits
  * @param {{barrelLines?: number, baselineBarrelLines?: number, pairedTests?: {path?: string, lines: number}[]}} [input.model]
  * @param {'split'|'merge'} [input.mode]  default "split"; "merge" passes when it removes a file open without adding lines read
- * @param {object} [input.config]  overrides DEFAULT_CONFIG
+ * @param {object} [input.config]  required: every key in CONFIG_KEYS
  * @param {(msg: string) => void} [input.warn]  default: stderr
  * @returns {object} the Replay result record (spec "Contracts"), plus a "detail" object
  */

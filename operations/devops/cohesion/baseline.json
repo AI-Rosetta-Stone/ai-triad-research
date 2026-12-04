@@ -1,0 +1,1709 @@
+{
+  "commit": "7191b9be44744f7b7007990a74ff5c5d3eb4034d",
+  "configSha": "7f4a1420706985bd",
+  "eligibility": {
+    "nonTestOver1000": 56,
+    "nonTestOver1450": 16,
+    "nonTestOver800": 90,
+    "skippedUnparsable": 0,
+    "sourceFiles": 2678
+  },
+  "families": [
+    {
+      "barrel": null,
+      "dir": ".github/ci",
+      "files": 4,
+      "heldOut": {
+        "commits": 3,
+        "contained": 1,
+        "costedTickets": 3,
+        "medianTicketCost": 2010,
+        "siblingCochange": 0,
+        "tickets": 3
+      },
+      "lines": 2279,
+      "train": {
+        "commits": 3,
+        "contained": 1,
+        "costedTickets": 3,
+        "medianTicketCost": 2010,
+        "siblingCochange": 0.3333,
+        "tickets": 3
+      }
+    },
+    {
+      "barrel": "lib/ai-client/index.ts",
+      "dir": "lib/ai-client",
+      "files": 14,
+      "heldOut": {
+        "commits": 5,
+        "contained": 0.4,
+        "costedTickets": 5,
+        "medianTicketCost": 2038,
+        "siblingCochange": 0.8,
+        "tickets": 5
+      },
+      "lines": 2666,
+      "train": {
+        "commits": 24,
+        "contained": 0.375,
+        "costedTickets": 23,
+        "medianTicketCost": 1944,
+        "siblingCochange": 0.5833,
+        "tickets": 23
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/ai-client/providers",
+      "files": 13,
+      "heldOut": {
+        "commits": 3,
+        "contained": 1,
+        "costedTickets": 3,
+        "medianTicketCost": 850,
+        "siblingCochange": 0.3333,
+        "tickets": 3
+      },
+      "lines": 1846,
+      "train": {
+        "commits": 17,
+        "contained": 0.3529,
+        "costedTickets": 16,
+        "medianTicketCost": 831,
+        "siblingCochange": 0.4118,
+        "tickets": 16
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/brief",
+      "files": 11,
+      "lines": 2421,
+      "train": {
+        "commits": 7,
+        "contained": 0.8571,
+        "costedTickets": 6,
+        "medianTicketCost": 1510,
+        "siblingCochange": 0.4286,
+        "tickets": 6
+      }
+    },
+    {
+      "barrel": "lib/brief/render/index.ts",
+      "dir": "lib/brief/render",
+      "files": 10,
+      "lines": 1293,
+      "train": {
+        "commits": 6,
+        "contained": 0.8333,
+        "costedTickets": 4,
+        "medianTicketCost": 1247.5,
+        "siblingCochange": 0.6667,
+        "tickets": 4
+      }
+    },
+    {
+      "barrel": "lib/debate/index.ts",
+      "dir": "lib/debate",
+      "files": 168,
+      "heldOut": {
+        "commits": 36,
+        "contained": 0.6389,
+        "costedTickets": 35,
+        "medianTicketCost": 3333,
+        "siblingCochange": 0.4167,
+        "tickets": 36
+      },
+      "lines": 46298,
+      "train": {
+        "commits": 190,
+        "contained": 0.6947,
+        "costedTickets": 154,
+        "medianTicketCost": 4089,
+        "siblingCochange": 0.3895,
+        "tickets": 154
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/argumentNetwork",
+      "files": 7,
+      "heldOut": {
+        "commits": 3,
+        "contained": 0.3333,
+        "costedTickets": 3,
+        "medianTicketCost": 813,
+        "siblingCochange": 0,
+        "tickets": 3
+      },
+      "lines": 1896,
+      "train": {
+        "commits": 6,
+        "contained": 0.1667,
+        "costedTickets": 6,
+        "medianTicketCost": 813,
+        "siblingCochange": 0.1667,
+        "tickets": 6
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/calibrationLogger",
+      "files": 11,
+      "heldOut": {
+        "commits": 13,
+        "contained": 0.3077,
+        "costedTickets": 12,
+        "medianTicketCost": 175.5,
+        "siblingCochange": 0.3846,
+        "tickets": 12
+      },
+      "lines": 3543,
+      "train": {
+        "commits": 15,
+        "contained": 0.3333,
+        "costedTickets": 14,
+        "medianTicketCost": 2525,
+        "siblingCochange": 0.5333,
+        "tickets": 14
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/claimExtractionPipeline",
+      "files": 5,
+      "heldOut": {
+        "commits": 2,
+        "contained": 0,
+        "costedTickets": 2,
+        "medianTicketCost": 916,
+        "siblingCochange": 0.5,
+        "tickets": 2
+      },
+      "lines": 1911,
+      "train": {
+        "commits": 6,
+        "contained": 0.1667,
+        "costedTickets": 6,
+        "medianTicketCost": 1431,
+        "siblingCochange": 0.1667,
+        "tickets": 6
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/debateEngine",
+      "files": 15,
+      "heldOut": {
+        "commits": 7,
+        "contained": 0.2857,
+        "costedTickets": 7,
+        "medianTicketCost": 1236,
+        "siblingCochange": 0.2857,
+        "tickets": 7
+      },
+      "lines": 2134,
+      "train": {
+        "commits": 17,
+        "contained": 0.1176,
+        "costedTickets": 17,
+        "medianTicketCost": 1236,
+        "siblingCochange": 0.2353,
+        "tickets": 17
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/debateEngine/phases",
+      "files": 6,
+      "heldOut": {
+        "commits": 3,
+        "contained": 0,
+        "costedTickets": 3,
+        "medianTicketCost": 1951,
+        "siblingCochange": 0.3333,
+        "tickets": 3
+      },
+      "lines": 2135,
+      "train": {
+        "commits": 10,
+        "contained": 0,
+        "costedTickets": 7,
+        "medianTicketCost": 1951,
+        "siblingCochange": 0.1,
+        "tickets": 7
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/prompts",
+      "files": 14,
+      "heldOut": {
+        "commits": 7,
+        "contained": 0,
+        "costedTickets": 7,
+        "medianTicketCost": 906,
+        "siblingCochange": 0.1429,
+        "tickets": 7
+      },
+      "lines": 5834,
+      "train": {
+        "commits": 13,
+        "contained": 0.3077,
+        "costedTickets": 13,
+        "medianTicketCost": 1631,
+        "siblingCochange": 0.0769,
+        "tickets": 13
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/turnPipeline",
+      "files": 11,
+      "heldOut": {
+        "commits": 2,
+        "contained": 0,
+        "costedTickets": 2,
+        "medianTicketCost": 2685.5,
+        "siblingCochange": 0,
+        "tickets": 2
+      },
+      "lines": 3612,
+      "train": {
+        "commits": 14,
+        "contained": 0.5,
+        "costedTickets": 13,
+        "medianTicketCost": 3141,
+        "siblingCochange": 0.5,
+        "tickets": 13
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/debate/types",
+      "files": 11,
+      "heldOut": {
+        "commits": 6,
+        "contained": 0.1667,
+        "costedTickets": 6,
+        "medianTicketCost": 3070,
+        "siblingCochange": 0,
+        "tickets": 6
+      },
+      "lines": 2867,
+      "train": {
+        "commits": 9,
+        "contained": 0.1111,
+        "costedTickets": 8,
+        "medianTicketCost": 1517,
+        "siblingCochange": 0.1111,
+        "tickets": 8
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/electron-shared",
+      "files": 10,
+      "heldOut": {
+        "commits": 5,
+        "contained": 0.2,
+        "costedTickets": 4,
+        "medianTicketCost": 114,
+        "siblingCochange": 0,
+        "tickets": 4
+      },
+      "lines": 1832,
+      "train": {
+        "commits": 12,
+        "contained": 0.4167,
+        "costedTickets": 11,
+        "medianTicketCost": 2069,
+        "siblingCochange": 0.0833,
+        "tickets": 11
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/embeddings",
+      "files": 6,
+      "lines": 1521,
+      "train": {
+        "commits": 6,
+        "contained": 0.5,
+        "costedTickets": 6,
+        "medianTicketCost": 338,
+        "siblingCochange": 0,
+        "tickets": 6
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/entities",
+      "files": 8,
+      "heldOut": {
+        "commits": 3,
+        "contained": 0,
+        "costedTickets": 3,
+        "medianTicketCost": 464,
+        "siblingCochange": 0.3333,
+        "tickets": 3
+      },
+      "lines": 1091,
+      "train": {
+        "commits": 5,
+        "contained": 0.6,
+        "costedTickets": 4,
+        "medianTicketCost": 420.5,
+        "siblingCochange": 0.2,
+        "tickets": 4
+      }
+    },
+    {
+      "barrel": "lib/flight-recorder/index.ts",
+      "dir": "lib/flight-recorder",
+      "files": 9,
+      "heldOut": {
+        "commits": 2,
+        "contained": 0,
+        "costedTickets": 2,
+        "medianTicketCost": 1334.5,
+        "siblingCochange": 0,
+        "tickets": 2
+      },
+      "lines": 1092,
+      "train": {
+        "commits": 21,
+        "contained": 0.2857,
+        "costedTickets": 21,
+        "medianTicketCost": 500,
+        "siblingCochange": 0.1429,
+        "tickets": 21
+      }
+    },
+    {
+      "barrel": "lib/inquiry/index.ts",
+      "dir": "lib/inquiry",
+      "files": 11,
+      "heldOut": {
+        "commits": 3,
+        "contained": 0.3333,
+        "costedTickets": 3,
+        "medianTicketCost": 946,
+        "siblingCochange": 1,
+        "tickets": 3
+      },
+      "lines": 1799,
+      "train": {
+        "commits": 3,
+        "contained": 1,
+        "costedTickets": 2,
+        "medianTicketCost": 1801.5,
+        "siblingCochange": 0.3333,
+        "tickets": 2
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "lib/oped",
+      "files": 11,
+      "heldOut": {
+        "commits": 3,
+        "contained": 0.6667,
+        "costedTickets": 3,
+        "medianTicketCost": 2661,
+        "siblingCochange": 0.6667,
+        "tickets": 3
+      },
+      "lines": 2159,
+      "train": {
+        "commits": 19,
+        "contained": 0.5789,
+        "costedTickets": 17,
+        "medianTicketCost": 2229,
+        "siblingCochange": 0.4211,
+        "tickets": 17
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "operations/devops",
+      "files": 94,
+      "heldOut": {
+        "commits": 35,
+        "contained": 0.9714,
+        "costedTickets": 28,
+        "medianTicketCost": 295.5,
+        "siblingCochange": 0.4857,
+        "tickets": 28
+      },
+      "lines": 12838,
+      "train": {
+        "commits": 25,
+        "contained": 0.96,
+        "costedTickets": 17,
+        "medianTicketCost": 239,
+        "siblingCochange": 0.12,
+        "tickets": 17
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "operations/devops/azure",
+      "files": 10,
+      "heldOut": {
+        "commits": 7,
+        "contained": 1,
+        "costedTickets": 5,
+        "medianTicketCost": 180,
+        "siblingCochange": 0.2857,
+        "tickets": 5
+      },
+      "lines": 1454
+    },
+    {
+      "barrel": null,
+      "dir": "research/comp-linguist/analyses",
+      "files": 14,
+      "lines": 2139,
+      "train": {
+        "commits": 5,
+        "contained": 1,
+        "costedTickets": 4,
+        "medianTicketCost": 251.5,
+        "siblingCochange": 0.4,
+        "tickets": 4
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "research/comp-linguist/scripts",
+      "files": 32,
+      "heldOut": {
+        "commits": 10,
+        "contained": 0.9,
+        "costedTickets": 7,
+        "medianTicketCost": 696,
+        "siblingCochange": 0.4,
+        "tickets": 7
+      },
+      "lines": 10514,
+      "train": {
+        "commits": 8,
+        "contained": 0.875,
+        "costedTickets": 7,
+        "medianTicketCost": 943,
+        "siblingCochange": 0,
+        "tickets": 7
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "research/comp-linguist/tools",
+      "files": 8,
+      "heldOut": {
+        "commits": 4,
+        "contained": 0.5,
+        "costedTickets": 4,
+        "medianTicketCost": 562,
+        "siblingCochange": 0,
+        "tickets": 4
+      },
+      "lines": 1420,
+      "train": {
+        "commits": 1,
+        "contained": 1,
+        "costedTickets": 1,
+        "medianTicketCost": 295,
+        "siblingCochange": 0,
+        "tickets": 1
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "scripts",
+      "files": 51,
+      "heldOut": {
+        "commits": 21,
+        "contained": 0.4762,
+        "costedTickets": 18,
+        "medianTicketCost": 538,
+        "siblingCochange": 0.0952,
+        "tickets": 19
+      },
+      "lines": 17819,
+      "train": {
+        "commits": 15,
+        "contained": 0.7333,
+        "costedTickets": 14,
+        "medianTicketCost": 1407.5,
+        "siblingCochange": 0.0667,
+        "tickets": 14
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "scripts/AITriad/Private",
+      "files": 380,
+      "heldOut": {
+        "commits": 59,
+        "contained": 0.322,
+        "costedTickets": 41,
+        "medianTicketCost": 454,
+        "siblingCochange": 0.322,
+        "tickets": 41
+      },
+      "lines": 47144,
+      "train": {
+        "commits": 54,
+        "contained": 0.2963,
+        "costedTickets": 50,
+        "medianTicketCost": 277.5,
+        "siblingCochange": 0.2593,
+        "tickets": 50
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "scripts/AITriad/Public",
+      "files": 238,
+      "heldOut": {
+        "commits": 47,
+        "contained": 0.2553,
+        "costedTickets": 29,
+        "medianTicketCost": 559,
+        "siblingCochange": 0.2766,
+        "tickets": 29
+      },
+      "lines": 55272,
+      "train": {
+        "commits": 116,
+        "contained": 0.5259,
+        "costedTickets": 104,
+        "medianTicketCost": 350.5,
+        "siblingCochange": 0.181,
+        "tickets": 104
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/main",
+      "files": 29,
+      "heldOut": {
+        "commits": 7,
+        "contained": 0.4286,
+        "costedTickets": 7,
+        "medianTicketCost": 4183,
+        "siblingCochange": 0,
+        "tickets": 7
+      },
+      "lines": 6662,
+      "train": {
+        "commits": 45,
+        "contained": 0.4889,
+        "costedTickets": 36,
+        "medianTicketCost": 2368,
+        "siblingCochange": 0.2667,
+        "tickets": 36
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/main/ipc",
+      "files": 26,
+      "heldOut": {
+        "commits": 7,
+        "contained": 0.5714,
+        "costedTickets": 7,
+        "medianTicketCost": 1202,
+        "siblingCochange": 0.1429,
+        "tickets": 7
+      },
+      "lines": 5378,
+      "train": {
+        "commits": 36,
+        "contained": 0.3333,
+        "costedTickets": 32,
+        "medianTicketCost": 839,
+        "siblingCochange": 0.1667,
+        "tickets": 32
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/index.tsx",
+      "dir": "taxonomy-editor/src/renderer",
+      "files": 7,
+      "heldOut": {
+        "commits": 12,
+        "contained": 0.0833,
+        "costedTickets": 8,
+        "medianTicketCost": 1110,
+        "siblingCochange": 0,
+        "tickets": 8
+      },
+      "lines": 1163,
+      "train": {
+        "commits": 23,
+        "contained": 0.3913,
+        "costedTickets": 19,
+        "medianTicketCost": 1110,
+        "siblingCochange": 0,
+        "tickets": 19
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/bridge/index.ts",
+      "dir": "taxonomy-editor/src/renderer/bridge",
+      "files": 30,
+      "heldOut": {
+        "commits": 8,
+        "contained": 0.25,
+        "costedTickets": 8,
+        "medianTicketCost": 6187,
+        "siblingCochange": 0.375,
+        "tickets": 8
+      },
+      "lines": 6357,
+      "train": {
+        "commits": 63,
+        "contained": 0.3651,
+        "costedTickets": 60,
+        "medianTicketCost": 6187,
+        "siblingCochange": 0.4444,
+        "tickets": 60
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/components",
+      "files": 9,
+      "heldOut": {
+        "commits": 8,
+        "contained": 0.5,
+        "costedTickets": 5,
+        "medianTicketCost": 471,
+        "siblingCochange": 0,
+        "tickets": 6
+      },
+      "lines": 1350,
+      "train": {
+        "commits": 5,
+        "contained": 0.4,
+        "costedTickets": 2,
+        "medianTicketCost": 853,
+        "siblingCochange": 0,
+        "tickets": 5
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/analysis/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/analysis",
+      "files": 30,
+      "heldOut": {
+        "commits": 3,
+        "contained": 1,
+        "costedTickets": 3,
+        "medianTicketCost": 2355,
+        "siblingCochange": 0,
+        "tickets": 3
+      },
+      "lines": 9853,
+      "train": {
+        "commits": 40,
+        "contained": 0.8,
+        "costedTickets": 27,
+        "medianTicketCost": 873,
+        "siblingCochange": 0.325,
+        "tickets": 28
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/chat/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/chat",
+      "files": 18,
+      "heldOut": {
+        "commits": 9,
+        "contained": 0.5556,
+        "costedTickets": 9,
+        "medianTicketCost": 1513,
+        "siblingCochange": 0.3333,
+        "tickets": 9
+      },
+      "lines": 7362,
+      "train": {
+        "commits": 29,
+        "contained": 0.6207,
+        "costedTickets": 26,
+        "medianTicketCost": 1513,
+        "siblingCochange": 0.3448,
+        "tickets": 26
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/community/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/community",
+      "files": 3,
+      "heldOut": {
+        "commits": 1,
+        "contained": 1,
+        "costedTickets": 1,
+        "medianTicketCost": 370,
+        "siblingCochange": 0,
+        "tickets": 1
+      },
+      "lines": 294,
+      "train": {
+        "commits": 10,
+        "contained": 0.3,
+        "costedTickets": 9,
+        "medianTicketCost": 370,
+        "siblingCochange": 0,
+        "tickets": 9
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/conflict/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/conflict",
+      "files": 11,
+      "lines": 2240,
+      "train": {
+        "commits": 11,
+        "contained": 0.7273,
+        "costedTickets": 7,
+        "medianTicketCost": 2123,
+        "siblingCochange": 0.3636,
+        "tickets": 7
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate",
+      "files": 35,
+      "heldOut": {
+        "commits": 16,
+        "contained": 0.625,
+        "costedTickets": 16,
+        "medianTicketCost": 2018,
+        "siblingCochange": 0.1875,
+        "tickets": 16
+      },
+      "lines": 8164,
+      "train": {
+        "commits": 70,
+        "contained": 0.6571,
+        "costedTickets": 58,
+        "medianTicketCost": 2018,
+        "siblingCochange": 0.1571,
+        "tickets": 63
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate-diagnostics/chat/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate-diagnostics/chat",
+      "files": 2,
+      "heldOut": {
+        "commits": 1,
+        "contained": 1,
+        "costedTickets": 1,
+        "medianTicketCost": 1915,
+        "siblingCochange": 0,
+        "tickets": 1
+      },
+      "lines": 1182,
+      "train": {
+        "commits": 6,
+        "contained": 0.5,
+        "costedTickets": 6,
+        "medianTicketCost": 1915,
+        "siblingCochange": 0,
+        "tickets": 6
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate-diagnostics/panel",
+      "files": 8,
+      "lines": 3196,
+      "train": {
+        "commits": 12,
+        "contained": 0.0833,
+        "costedTickets": 10,
+        "medianTicketCost": 2550,
+        "siblingCochange": 0.3333,
+        "tickets": 10
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate-diagnostics/window",
+      "files": 9,
+      "lines": 3920,
+      "train": {
+        "commits": 18,
+        "contained": 0.2778,
+        "costedTickets": 17,
+        "medianTicketCost": 3385,
+        "siblingCochange": 0.3889,
+        "tickets": 17
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs",
+      "files": 13,
+      "lines": 5994,
+      "train": {
+        "commits": 11,
+        "contained": 0.1818,
+        "costedTickets": 10,
+        "medianTicketCost": 1658,
+        "siblingCochange": 0.3636,
+        "tickets": 10
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs",
+      "files": 7,
+      "lines": 1527,
+      "train": {
+        "commits": 11,
+        "contained": 0.1818,
+        "costedTickets": 11,
+        "medianTicketCost": 853,
+        "siblingCochange": 0.3636,
+        "tickets": 11
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared",
+      "files": 14,
+      "lines": 2339,
+      "train": {
+        "commits": 15,
+        "contained": 0.2667,
+        "costedTickets": 14,
+        "medianTicketCost": 1198,
+        "siblingCochange": 0.7333,
+        "tickets": 14
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/debate-workspace/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/debate-workspace",
+      "files": 44,
+      "heldOut": {
+        "commits": 22,
+        "contained": 0.9545,
+        "costedTickets": 19,
+        "medianTicketCost": 2713,
+        "siblingCochange": 0.5455,
+        "tickets": 20
+      },
+      "lines": 11214,
+      "train": {
+        "commits": 53,
+        "contained": 0.717,
+        "costedTickets": 44,
+        "medianTicketCost": 5386,
+        "siblingCochange": 0.2453,
+        "tickets": 44
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/edge-browser/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/edge-browser",
+      "files": 9,
+      "lines": 3940,
+      "train": {
+        "commits": 8,
+        "contained": 0.5,
+        "costedTickets": 7,
+        "medianTicketCost": 1209,
+        "siblingCochange": 0.375,
+        "tickets": 7
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/components/inquiry",
+      "files": 17,
+      "heldOut": {
+        "commits": 17,
+        "contained": 0.5882,
+        "costedTickets": 15,
+        "medianTicketCost": 1527,
+        "siblingCochange": 0.2353,
+        "tickets": 15
+      },
+      "lines": 2158,
+      "train": {
+        "commits": 1,
+        "contained": 0,
+        "costedTickets": 1,
+        "medianTicketCost": 4040,
+        "siblingCochange": 1,
+        "tickets": 1
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/components/navigation",
+      "files": 5,
+      "heldOut": {
+        "commits": 10,
+        "contained": 0.3,
+        "costedTickets": 4,
+        "medianTicketCost": 1453.5,
+        "siblingCochange": 0.3,
+        "tickets": 4
+      },
+      "lines": 807
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/components/opeds",
+      "files": 14,
+      "heldOut": {
+        "commits": 7,
+        "contained": 0,
+        "costedTickets": 6,
+        "medianTicketCost": 2476,
+        "siblingCochange": 0,
+        "tickets": 6
+      },
+      "lines": 2920,
+      "train": {
+        "commits": 14,
+        "contained": 0.4286,
+        "costedTickets": 11,
+        "medianTicketCost": 2476,
+        "siblingCochange": 0.2143,
+        "tickets": 14
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/components/organizations",
+      "files": 4,
+      "lines": 815,
+      "train": {
+        "commits": 12,
+        "contained": 0.4167,
+        "costedTickets": 11,
+        "medianTicketCost": 797,
+        "siblingCochange": 0.4167,
+        "tickets": 11
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/settings/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/settings",
+      "files": 20,
+      "heldOut": {
+        "commits": 7,
+        "contained": 0.7143,
+        "costedTickets": 7,
+        "medianTicketCost": 2267,
+        "siblingCochange": 0.1429,
+        "tickets": 7
+      },
+      "lines": 6611,
+      "train": {
+        "commits": 25,
+        "contained": 0.4,
+        "costedTickets": 24,
+        "medianTicketCost": 1194,
+        "siblingCochange": 0.32,
+        "tickets": 24
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/shared/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/shared",
+      "files": 78,
+      "heldOut": {
+        "commits": 22,
+        "contained": 0.3636,
+        "costedTickets": 18,
+        "medianTicketCost": 1050,
+        "siblingCochange": 0.3636,
+        "tickets": 18
+      },
+      "lines": 12712,
+      "train": {
+        "commits": 52,
+        "contained": 0.4615,
+        "costedTickets": 47,
+        "medianTicketCost": 1196,
+        "siblingCochange": 0.3077,
+        "tickets": 47
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/sync/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/sync",
+      "files": 9,
+      "heldOut": {
+        "commits": 2,
+        "contained": 1,
+        "costedTickets": 2,
+        "medianTicketCost": 2827,
+        "siblingCochange": 0,
+        "tickets": 2
+      },
+      "lines": 2885,
+      "train": {
+        "commits": 13,
+        "contained": 0.6154,
+        "costedTickets": 11,
+        "medianTicketCost": 2827,
+        "siblingCochange": 0.1538,
+        "tickets": 11
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/components/taxonomy/index.ts",
+      "dir": "taxonomy-editor/src/renderer/components/taxonomy",
+      "files": 27,
+      "heldOut": {
+        "commits": 17,
+        "contained": 0.4706,
+        "costedTickets": 14,
+        "medianTicketCost": 4972.5,
+        "siblingCochange": 0.5294,
+        "tickets": 14
+      },
+      "lines": 7570,
+      "train": {
+        "commits": 39,
+        "contained": 0.4359,
+        "costedTickets": 34,
+        "medianTicketCost": 4937,
+        "siblingCochange": 0.2821,
+        "tickets": 34
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/data",
+      "files": 10,
+      "heldOut": {
+        "commits": 1,
+        "contained": 0,
+        "costedTickets": 1,
+        "medianTicketCost": 1549,
+        "siblingCochange": 0,
+        "tickets": 1
+      },
+      "lines": 3060,
+      "train": {
+        "commits": 13,
+        "contained": 0.3846,
+        "costedTickets": 12,
+        "medianTicketCost": 1549,
+        "siblingCochange": 0,
+        "tickets": 12
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/hooks",
+      "files": 41,
+      "heldOut": {
+        "commits": 10,
+        "contained": 0.3,
+        "costedTickets": 10,
+        "medianTicketCost": 1507.5,
+        "siblingCochange": 0.1,
+        "tickets": 10
+      },
+      "lines": 5269,
+      "train": {
+        "commits": 29,
+        "contained": 0.2069,
+        "costedTickets": 26,
+        "medianTicketCost": 674,
+        "siblingCochange": 0.069,
+        "tickets": 27
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/hooks/useDebateStore/index.ts",
+      "dir": "taxonomy-editor/src/renderer/hooks/useDebateStore",
+      "files": 3,
+      "heldOut": {
+        "commits": 1,
+        "contained": 0,
+        "costedTickets": 1,
+        "medianTicketCost": 473,
+        "siblingCochange": 1,
+        "tickets": 1
+      },
+      "lines": 323,
+      "train": {
+        "commits": 11,
+        "contained": 0.1818,
+        "costedTickets": 3,
+        "medianTicketCost": 473,
+        "siblingCochange": 0.1818,
+        "tickets": 8
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/hooks/useDebateStore/shared",
+      "files": 22,
+      "heldOut": {
+        "commits": 5,
+        "contained": 0,
+        "costedTickets": 5,
+        "medianTicketCost": 850,
+        "siblingCochange": 0.4,
+        "tickets": 5
+      },
+      "lines": 4193,
+      "train": {
+        "commits": 18,
+        "contained": 0.2778,
+        "costedTickets": 17,
+        "medianTicketCost": 850,
+        "siblingCochange": 0.1111,
+        "tickets": 17
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices",
+      "files": 16,
+      "heldOut": {
+        "commits": 15,
+        "contained": 0.6,
+        "costedTickets": 13,
+        "medianTicketCost": 1726,
+        "siblingCochange": 0.2,
+        "tickets": 13
+      },
+      "lines": 9132,
+      "train": {
+        "commits": 66,
+        "contained": 0.5152,
+        "costedTickets": 57,
+        "medianTicketCost": 1726,
+        "siblingCochange": 0.1364,
+        "tickets": 57
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices",
+      "files": 12,
+      "heldOut": {
+        "commits": 9,
+        "contained": 0.4444,
+        "costedTickets": 8,
+        "medianTicketCost": 707,
+        "siblingCochange": 0.2222,
+        "tickets": 8
+      },
+      "lines": 3458,
+      "train": {
+        "commits": 22,
+        "contained": 0.3182,
+        "costedTickets": 20,
+        "medianTicketCost": 707,
+        "siblingCochange": 0.0455,
+        "tickets": 20
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/lib",
+      "files": 15,
+      "heldOut": {
+        "commits": 4,
+        "contained": 0.5,
+        "costedTickets": 2,
+        "medianTicketCost": 1511,
+        "siblingCochange": 0.25,
+        "tickets": 2
+      },
+      "lines": 3477,
+      "train": {
+        "commits": 27,
+        "contained": 0.5556,
+        "costedTickets": 24,
+        "medianTicketCost": 2268,
+        "siblingCochange": 0.1852,
+        "tickets": 24
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/renderer/navigation/index.ts",
+      "dir": "taxonomy-editor/src/renderer/navigation",
+      "files": 14,
+      "heldOut": {
+        "commits": 11,
+        "contained": 0,
+        "costedTickets": 4,
+        "medianTicketCost": 618.5,
+        "siblingCochange": 0.5455,
+        "tickets": 4
+      },
+      "lines": 1224
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/routing",
+      "files": 2,
+      "heldOut": {
+        "commits": 6,
+        "contained": 0,
+        "costedTickets": 2,
+        "medianTicketCost": 931,
+        "siblingCochange": 0.1667,
+        "tickets": 2
+      },
+      "lines": 329
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/types",
+      "files": 4,
+      "heldOut": {
+        "commits": 3,
+        "contained": 0.3333,
+        "costedTickets": 3,
+        "medianTicketCost": 139,
+        "siblingCochange": 0,
+        "tickets": 3
+      },
+      "lines": 315,
+      "train": {
+        "commits": 9,
+        "contained": 0.1111,
+        "costedTickets": 9,
+        "medianTicketCost": 208,
+        "siblingCochange": 0,
+        "tickets": 9
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/renderer/utils",
+      "files": 43,
+      "heldOut": {
+        "commits": 6,
+        "contained": 0.1667,
+        "costedTickets": 6,
+        "medianTicketCost": 538,
+        "siblingCochange": 0.3333,
+        "tickets": 6
+      },
+      "lines": 4306,
+      "train": {
+        "commits": 13,
+        "contained": 0.3077,
+        "costedTickets": 9,
+        "medianTicketCost": 314,
+        "siblingCochange": 0,
+        "tickets": 12
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/server",
+      "files": 49,
+      "heldOut": {
+        "commits": 36,
+        "contained": 0.5278,
+        "costedTickets": 31,
+        "medianTicketCost": 2044,
+        "siblingCochange": 0.3056,
+        "tickets": 31
+      },
+      "lines": 10422,
+      "train": {
+        "commits": 129,
+        "contained": 0.6357,
+        "costedTickets": 98,
+        "medianTicketCost": 9660,
+        "siblingCochange": 0.3798,
+        "tickets": 110
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/server/ai",
+      "files": 21,
+      "heldOut": {
+        "commits": 7,
+        "contained": 0.2857,
+        "costedTickets": 7,
+        "medianTicketCost": 2421,
+        "siblingCochange": 0.1429,
+        "tickets": 7
+      },
+      "lines": 4012,
+      "train": {
+        "commits": 22,
+        "contained": 0.5,
+        "costedTickets": 20,
+        "medianTicketCost": 2421,
+        "siblingCochange": 0.0909,
+        "tickets": 20
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/server/community",
+      "files": 12,
+      "heldOut": {
+        "commits": 8,
+        "contained": 0.875,
+        "costedTickets": 6,
+        "medianTicketCost": 2161,
+        "siblingCochange": 0.5,
+        "tickets": 6
+      },
+      "lines": 4277,
+      "train": {
+        "commits": 9,
+        "contained": 0.4444,
+        "costedTickets": 9,
+        "medianTicketCost": 2161,
+        "siblingCochange": 0.1111,
+        "tickets": 9
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/server/routes",
+      "files": 65,
+      "heldOut": {
+        "commits": 31,
+        "contained": 0.6129,
+        "costedTickets": 31,
+        "medianTicketCost": 1106,
+        "siblingCochange": 0.2258,
+        "tickets": 31
+      },
+      "lines": 13455,
+      "train": {
+        "commits": 70,
+        "contained": 0.4,
+        "costedTickets": 51,
+        "medianTicketCost": 1037,
+        "siblingCochange": 0.1429,
+        "tickets": 51
+      }
+    },
+    {
+      "barrel": null,
+      "dir": "taxonomy-editor/src/server/security",
+      "files": 14,
+      "heldOut": {
+        "commits": 5,
+        "contained": 0.8,
+        "costedTickets": 3,
+        "medianTicketCost": 347,
+        "siblingCochange": 0,
+        "tickets": 3
+      },
+      "lines": 3519,
+      "train": {
+        "commits": 10,
+        "contained": 0.7,
+        "costedTickets": 8,
+        "medianTicketCost": 591,
+        "siblingCochange": 0,
+        "tickets": 8
+      }
+    },
+    {
+      "barrel": "taxonomy-editor/src/server/storage/index.ts",
+      "dir": "taxonomy-editor/src/server/storage",
+      "files": 57,
+      "heldOut": {
+        "commits": 40,
+        "contained": 0.8,
+        "costedTickets": 34,
+        "medianTicketCost": 4451.5,
+        "siblingCochange": 0.175,
+        "tickets": 34
+      },
+      "lines": 19943,
+      "train": {
+        "commits": 50,
+        "contained": 0.78,
+        "costedTickets": 43,
+        "medianTicketCost": 4093,
+        "siblingCochange": 0.28,
+        "tickets": 43
+      }
+    }
+  ],
+  "history": {
+    "heldOut": {
+      "commits": 2322,
+      "excluded": {
+        "docs_only": 132,
+        "multi_ticket": 1066,
+        "no_ticket": 212,
+        "refactorer": 1,
+        "straddling_ticket": 28,
+        "too_many_files": 14
+      },
+      "kept": 869
+    },
+    "train": {
+      "commits": 4303,
+      "excluded": {
+        "docs_only": 241,
+        "multi_ticket": 1716,
+        "no_ticket": 584,
+        "straddling_ticket": 32,
+        "too_many_files": 17
+      },
+      "kept": 1713
+    }
+  },
+  "louvain": "graphology-communities-louvain",
+  "nominations": {
+    "byKind": {
+      "bad_split": 2,
+      "ceiling": 8,
+      "merge": 0,
+      "split": 12
+    },
+    "noAction": 26,
+    "top": [
+      {
+        "editSetWeight": 110432,
+        "files": [
+          "taxonomy-editor/src/renderer/bridge/chatStream.ts",
+          "taxonomy-editor/src/renderer/bridge/electron-bridge.ts",
+          "taxonomy-editor/src/renderer/bridge/healthProbe.ts",
+          "taxonomy-editor/src/renderer/bridge/httpErrorSteps.ts",
+          "taxonomy-editor/src/renderer/bridge/index.ts",
+          "taxonomy-editor/src/renderer/bridge/instrumentBridge.ts",
+          "taxonomy-editor/src/renderer/bridge/opedStream.ts",
+          "taxonomy-editor/src/renderer/bridge/resilience.ts",
+          "taxonomy-editor/src/renderer/bridge/types.ts",
+          "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
+        ],
+        "id": "4a6d280d20d8",
+        "kind": "bad_split",
+        "rank": 1
+      },
+      {
+        "editSetWeight": 90712,
+        "files": [
+          "taxonomy-editor/src/server/server.ts"
+        ],
+        "id": "1c837578459c",
+        "kind": "split",
+        "rank": 2
+      },
+      {
+        "editSetWeight": 59960,
+        "files": [
+          "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
+        ],
+        "id": "8547e2893d12",
+        "kind": "ceiling",
+        "rank": 3
+      },
+      {
+        "editSetWeight": 59960,
+        "files": [
+          "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
+        ],
+        "id": "a405919b1242",
+        "kind": "split",
+        "rank": 4
+      },
+      {
+        "editSetWeight": 55340,
+        "files": [
+          "taxonomy-editor/src/server/storage/githubAPIBackend.ts"
+        ],
+        "id": "25e0347db1e2",
+        "kind": "ceiling",
+        "rank": 5
+      },
+      {
+        "editSetWeight": 49203,
+        "files": [
+          "lib/debate/debateEngine.ts"
+        ],
+        "id": "4149bc5f5e17",
+        "kind": "ceiling",
+        "rank": 6
+      },
+      {
+        "editSetWeight": 26560,
+        "files": [
+          "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx"
+        ],
+        "id": "15f64544f5db",
+        "kind": "split",
+        "rank": 7
+      },
+      {
+        "editSetWeight": 25500,
+        "files": [
+          "taxonomy-editor/src/server/ai/aiBackends.ts"
+        ],
+        "id": "35a41b523ce4",
+        "kind": "split",
+        "rank": 8
+      },
+      {
+        "editSetWeight": 25500,
+        "files": [
+          "taxonomy-editor/src/server/ai/aiBackends.ts"
+        ],
+        "id": "ae54e0cfe565",
+        "kind": "ceiling",
+        "rank": 9
+      },
+      {
+        "editSetWeight": 25398,
+        "files": [
+          "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx"
+        ],
+        "id": "433a6dcd21d7",
+        "kind": "split",
+        "rank": 10
+      },
+      {
+        "editSetWeight": 23103,
+        "files": [
+          "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.tsx"
+        ],
+        "id": "f051d57e95fb",
+        "kind": "split",
+        "rank": 11
+      },
+      {
+        "editSetWeight": 22410,
+        "files": [
+          "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts"
+        ],
+        "id": "0f3b5d8b9aa8",
+        "kind": "ceiling",
+        "rank": 12
+      },
+      {
+        "editSetWeight": 15011,
+        "files": [
+          "lib/debate/cli.ts"
+        ],
+        "id": "239bd8236e9f",
+        "kind": "split",
+        "rank": 13
+      },
+      {
+        "editSetWeight": 14808,
+        "files": [
+          "lib/oped/generate.ts"
+        ],
+        "id": "7f65d3e7c9aa",
+        "kind": "split",
+        "rank": 14
+      },
+      {
+        "editSetWeight": 13491,
+        "files": [
+          "taxonomy-editor/src/renderer/data/promptCatalog.ts"
+        ],
+        "id": "1ac121582e8f",
+        "kind": "ceiling",
+        "rank": 15
+      },
+      {
+        "editSetWeight": 13428,
+        "files": [
+          "lib/ai-client/client.ts",
+          "lib/ai-client/defaults.ts",
+          "lib/ai-client/index.ts",
+          "lib/ai-client/instrumentation.ts",
+          "lib/ai-client/registry.ts",
+          "lib/ai-client/retry.ts",
+          "lib/ai-client/types.ts",
+          "lib/ai-client/usageRegistry.ts",
+          "lib/ai-client/usageTypes.ts"
+        ],
+        "id": "c407811a8b1d",
+        "kind": "bad_split",
+        "rank": 16
+      },
+      {
+        "editSetWeight": 11140,
+        "files": [
+          "taxonomy-editor/src/main/embeddings.ts"
+        ],
+        "id": "1623f3f16fa0",
+        "kind": "split",
+        "rank": 17
+      },
+      {
+        "editSetWeight": 10842,
+        "files": [
+          "taxonomy-editor/src/renderer/App.tsx"
+        ],
+        "id": "2abaa9746c2a",
+        "kind": "split",
+        "rank": 18
+      },
+      {
+        "editSetWeight": 10318,
+        "files": [
+          "lib/debate/turnPipeline/runTurn.ts"
+        ],
+        "id": "48c11097e52b",
+        "kind": "ceiling",
+        "rank": 19
+      },
+      {
+        "editSetWeight": 9189,
+        "files": [
+          "lib/debate/taxonomyRelevance.ts"
+        ],
+        "id": "813338ac9890",
+        "kind": "split",
+        "rank": 20
+      },
+      {
+        "editSetWeight": 7415,
+        "files": [
+          "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts"
+        ],
+        "id": "24f6ba2f956a",
+        "kind": "ceiling",
+        "rank": 21
+      },
+      {
+        "editSetWeight": 5772,
+        "files": [
+          "lib/electron-shared/modelDiscovery.ts"
+        ],
+        "id": "1cc0f540c6b2",
+        "kind": "split",
+        "rank": 22
+      }
+    ],
+    "watchlist": 52
+  },
+  "schema": "cohesion-baseline/1",
+  "until": "2026-12-04T13:35:15.000Z",
+  "windows": {
+    "end": "2026-12-04T13:35:15.000Z",
+    "heldOutDays": 60,
+    "split": "2026-10-05T13:35:15.000Z",
+    "start": "2026-06-07T13:35:15.000Z",
+    "trainDays": 120
+  }
+}

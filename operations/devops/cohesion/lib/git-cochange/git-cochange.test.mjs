@@ -12,9 +12,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { analyze, assignTickets, commitSymbols, fileCochange, filterCommits, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows, symbolChanges, ticketsOf, TOP_LEVEL } from './index.mjs';
+import { analyze as analyze0, assignTickets, commitSymbols, fileCochange, filterCommits as filterCommits0, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows as splitWindows0, symbolChanges, ticketsOf as ticketsOf0, TOP_LEVEL } from './index.mjs';
 import { defaultExtractors, pythonExtractor, symbolsFromAst } from './extractors.mjs';
-import { compare } from './crosscheck.mjs';
+import { compare as compare0 } from './crosscheck.mjs';
+
+// The library has no repo-specific defaults, so the tests supply their own example config (it happens to look like this repo's).
+const RULES = { ticketRegex: /(?<![\w/])t\/(\d+)\b/gi, maxFiles: 20, isDocsFile: (p) => /\.(?:md|mdx|txt|rst)$/i.test(p) || /^docs\//i.test(p) };
+const CFG = { ...RULES, windowDays: 180, trainDays: 120 };
+const analyze = (repo, c = {}) => analyze0(repo, { ...CFG, ...c });
+const filterCommits = (commits, o = {}) => filterCommits0(commits, { ...RULES, ...o });
+const splitWindows = (o) => splitWindows0({ windowDays: 180, trainDays: 120, ...o });
+const ticketsOf = (c, re = RULES.ticketRegex, id) => ticketsOf0(c, re, id);
+const compare = (repo, o = {}) => compare0(repo, { ...RULES, ...o });
 
 const HAS_PY = spawnSync('python', ['-I', '-c', 'import ast'], { encoding: 'utf8' }).status === 0;
 const needPy = { skip: !HAS_PY && 'python is not on PATH' };
@@ -355,4 +364,12 @@ test('an extractor ActionableError without kind parse still aborts (measure-styl
     assert.deepEqual(await commitSymbols(f.dir, C, { extractors: { '.ps1': () => { throw parse; } }, warn }), []);
     assert.equal(warn.list.length, 1);
   } finally { f.done(); }
+});
+
+test('no repo-specific defaults: ticketRegex and the window are required; maxFiles, docs and refactorer default to "none"', () => {
+  assert.throws(() => ticketsOf0({ subject: 't/1', body: '' }), (e) => e.name === 'ActionableError' && /no default/.test(e.message));
+  assert.throws(() => splitWindows0({ until: '2026-07-01T00:00:00Z' }), (e) => e.name === 'ActionableError' && /no default window/.test(e.message));
+  const many = { sha: 's', subject: 'X-1 y', body: '', files: Array.from({ length: 50 }, (_, i) => `docs/f${i}.md`) };
+  const r = filterCommits0([many], { ticketRegex: /X-(\d+)/ });
+  assert.equal(r.kept.length, 1, 'no file cap, no docs rule, no refactorer rule unless configured');
 });

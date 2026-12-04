@@ -14,10 +14,10 @@ import { actionableError } from './index.mjs';
 const HELPER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'py-extents.py');
 
 /** Python extractor: `python -I py-extents.py`, source on stdin. Throws (so the caller WARNs and skips) on a syntax error or missing python. */
-export function pythonExtractor({ python = process.env.AITRIAD_PYTHON || 'python' } = {}) {
+export function pythonExtractor({ python = 'python' } = {}) {
   return (file, text) => {
     const r = spawnSync(python, ['-I', HELPER], { input: text, encoding: 'utf8', maxBuffer: 1 << 28 });
-    if (r.error) throw actionableError({ goal: `Extract Python function extents from ${file}`, problem: `could not run ${python}: ${r.error.message}`, location: HELPER, nextSteps: ['Put python on PATH or set AITRIAD_PYTHON'] });
+    if (r.error) throw actionableError({ goal: `Extract Python function extents from ${file}`, problem: `could not run ${python}: ${r.error.message}`, location: HELPER, nextSteps: ['Put python on PATH or pass the python option (the repo config supplies it)'] });
     if (r.status !== 0) throw new Error(String(r.stderr).trim() || `python exited ${r.status}`);
     return JSON.parse(r.stdout);
   };

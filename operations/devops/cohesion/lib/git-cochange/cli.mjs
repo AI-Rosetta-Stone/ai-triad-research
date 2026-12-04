@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1131: CLI for git-cochange. node cli.mjs --repo <path> [--until <iso>] [--window-days 180] [--train-days 120] [--config <file.mjs>] [--out <file>]
+// t/1131: CLI for git-cochange. node cli.mjs --repo <path> [--until <iso>] --window-days N --train-days N [--config <file.mjs>] [--out <file>]
 // The config module's default export may set ticketRegex, ticketId, maxFiles, isDocsFile, isRefactorerCommit, includeFile, extractors.
 // Result is JSON on stdout (or --out). WARN lines go to stderr. Failures print the ActionableError and exit 1.
 

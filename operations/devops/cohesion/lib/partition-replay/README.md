@@ -14,7 +14,7 @@ const record = replayPartition({
   tickets: [{ id, symbols: [...] }],   // held-out tickets: the symbols each one edits
   model: { barrelLines, baselineBarrelLines, pairedTests: [{ path, lines }] },
   mode: 'split',                       // or 'merge'
-  config,                              // overrides DEFAULT_CONFIG
+  config,                              // REQUIRED, no defaults: every key in CONFIG_KEYS (below)
 });
 ```
 

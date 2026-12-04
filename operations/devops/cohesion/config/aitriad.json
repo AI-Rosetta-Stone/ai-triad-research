@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "frozen": false,
+  "ticketRegex": "(?<![\\w/])t/(\\d+)\\b",
+  "ticketIdPrefix": "t/",
+  "window": { "windowDays": 180, "trainDays": 120 },
+  "maxFiles": 20,
+  "docsPatterns": ["\\.(md|mdx|txt|rst)$", "^docs/"],
+  "refactorer": {
+    "_comment": "Refactorer's commits (landed since 2026-12-02): the trailer 'Co-authored-by: Refactorer (Orca) <main.refactorer@...>' in the body (24 commits on this repo), or the drive.ps1 subject '<ticket>: <function> CC <before>-><after>'. A bare 'refactor(...)' subject is NOT used: 282 human commits carry it and are real change evidence.",
+    "bodyRegex": "Co-authored-by:\\s*Refactorer \\(Orca\\)",
+    "subjectRegex": "\\bCC \\d+\\s*->\\s*\\d+\\b"
+  },
+  "sourceExtensions": [".ts", ".tsx", ".ps1", ".psm1", ".py"],
+  "excludePaths": [
+    "(^|/)node_modules/", "(^|/)dist/", "(^|/)\\.worktrees/", "^ai-triad-data/", "^poviewer/", "^summary-viewer/",
+    "\\.d\\.ts$", "\\.min\\.", "(^|/)generated/", "^taxonomy-snapshot/"
+  ],
+  "testPatterns": [
+    "\\.(test|spec)\\.[tj]sx?$", "(^|/)__tests__/", "\\.Tests\\.ps1$", "(^|/)test_[^/]+\\.py$", "_test\\.py$", "^tests?/", "/tests?/"
+  ],
+  "pairedTests": {
+    ".ts": ["{dir}{name}.test.ts", "{dir}{name}.test.tsx", "{dir}{name}.spec.ts", "{dir}__tests__/{name}.test.ts", "{dir}__tests__/{name}.test.tsx"],
+    ".tsx": ["{dir}{name}.test.tsx", "{dir}{name}.test.ts", "{dir}{name}.spec.tsx", "{dir}__tests__/{name}.test.tsx", "{dir}__tests__/{name}.test.ts"],
+    ".ps1": ["{dir}{name}.Tests.ps1", "{dir}tests/{name}.Tests.ps1"],
+    ".psm1": ["{dir}{name}.Tests.ps1", "{dir}tests/{name}.Tests.ps1"],
+    ".py": ["{dir}test_{name}.py", "{dir}{name}_test.py", "{dir}tests/test_{name}.py"]
+  },
+  "aliases": [
+    { "prefix": "@lib/", "to": "lib/" },
+    { "prefix": "@renderer/", "to": "taxonomy-editor/src/renderer/", "scope": "taxonomy-editor/" },
+    { "exact": "@bridge", "to": "taxonomy-editor/src/renderer/bridge/index.ts", "scope": "taxonomy-editor/" },
+    { "exact": "@lib/debate", "to": "lib/debate/index.ts" },
+    { "exact": "@lib/dictionary", "to": "lib/dictionary/index.ts" },
+    { "exact": "@lib/translation", "to": "lib/translation/index.ts" },
+    { "exact": "@lib/inquiry", "to": "lib/inquiry/index.ts" }
+  ],
+  "ceilings": {
+    "source": 1500,
+    "test": 2000,
+    "nearFraction": 0.03,
+    "nearDays": 30,
+    "exemptGrowth": 0.25,
+    "exemptions": { "taxonomy-editor/src/server/storage/githubAPIBackend.ts": 2169 }
+  },
+  "thresholds": {
+    "split": { "minLines": 800, "maxClusterOverlap": 0.2, "minClusterTickets": 3, "joinJaccard": 0.5, "minModularity": 0.3, "helperMinFanIn": 4, "helperShare": 0.5 },
+    "merge": { "minRatio": 0.6, "minTickets": 8 },
+    "badSplit": { "minSiblingCochange": 0.4, "minCommits": 20, "minSiblingRefShare": 0.5 },
+    "watchlist": { "minTrainTickets": 8 },
+    "powershell": { "maxUnresolvedCallShare": 0.3 }
+  },
+  "ranking": { "max": 25 },
+  "baselinePartition": { "callWeight": 1, "cochangeWeight": 1, "resolution": 1, "seed": 20261204 },
+  "costModel": {
+    "openChargeLines": 50,
+    "minTickets": 8,
+    "minMedianCut": 0.1,
+    "randomPartitions": 200,
+    "randomPercentile": 95,
+    "bootstrapResamples": 1000,
+    "intervalLevel": 0.9,
+    "seed": 20261204
+  },
+  "baselineJson": { "minFamilyCommits": 5 }
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "cohesion/proposal.schema.json",
+  "title": "Proposal (Judge to Checks and Replay)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidateId", "verdict", "responsibilities", "partition", "predictedCrossRefs", "rationale"],
+  "properties": {
+    "candidateId": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "verdict": { "enum": ["split", "merge", "move", "no_action"] },
+    "responsibilities": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name", "symbols"],
+        "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 80 }, "symbols": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }
+      }
+    },
+    "partition": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["targetPath", "symbols"],
+        "properties": { "targetPath": { "type": "string", "minLength": 1 }, "symbols": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }
+      }
+    },
+    "predictedCrossRefs": { "type": "integer", "minimum": 0 },
+    "rationale": { "type": "string", "pattern": "^\\s*(?:\\S+\\s+){0,119}\\S*\\s*$" }
+  }
+}

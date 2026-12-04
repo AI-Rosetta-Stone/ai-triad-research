@@ -6,7 +6,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG, median, mulberry32, percentileNearestRank, randomLayout, replayPartition, ticketCost } from './partition-replay.mjs';
+import { CONFIG_KEYS, median, mulberry32, percentileNearestRank, randomLayout, replayPartition as replayPartition0, ticketCost } from './partition-replay.mjs';
+
+// The tool has no config defaults; this is the tests' own example config (the spec's starting values).
+const CFG = { openChargeLines: 50, minTickets: 8, minMedianCut: 0.1, randomPartitions: 200, randomPercentile: 95, bootstrapResamples: 1000, intervalLevel: 0.9, seed: 20261204 };
+const replayPartition = (input) => replayPartition0({ ...input, config: { ...CFG, ...(input.config ?? {}) } });
 
 const quiet = () => {};
 
@@ -200,12 +204,16 @@ test('ActionableError for a partition that misses, repeats or invents a symbol',
   assert.throws(() => replayPartition({ candidateId: 'c', partitionSource: 'x', symbols: tinySymbols, partition: tinyPartition, tickets: [], config: { minTickets: 0 }, warn: quiet }), /minTickets/);
 });
 
-test('helpers: median, nearest-rank percentile, defaults match the spec', () => {
+test('helpers: median, nearest-rank percentile, config keys', () => {
   assert.equal(median([3, 1, 2]), 2);
   assert.equal(median([1, 2, 3, 4]), 2.5);
   assert.equal(percentileNearestRank(Array.from({ length: 200 }, (_, i) => i + 1), 95), 190);
-  assert.equal(DEFAULT_CONFIG.openChargeLines, 50);
-  assert.equal(DEFAULT_CONFIG.minTickets, 8);
-  assert.equal(DEFAULT_CONFIG.randomPartitions, 200);
-  assert.equal(DEFAULT_CONFIG.minMedianCut, 0.1);
+  assert.deepEqual([...CONFIG_KEYS].sort(), Object.keys(CFG).sort());
+});
+
+test('config is required: a missing key is an ActionableError naming it, no silent default', () => {
+  const input = { candidateId: 'c', partitionSource: 'x', symbols: tinySymbols, partition: tinyPartition, tickets: [], warn: quiet };
+  assert.throws(() => replayPartition0(input), (e) => e.name === 'ActionableError' && /missing openChargeLines/.test(e.message));
+  const { seed, ...rest } = CFG;
+  assert.throws(() => replayPartition0({ ...input, config: rest }), /missing seed/);
 });
