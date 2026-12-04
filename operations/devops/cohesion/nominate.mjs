@@ -163,6 +163,15 @@ export function applyRules(signals, config, louvain, warn) {
   const out = []; const watchlist = []; const dispositions = []; const subsumed = [];
   const t = config.thresholds;
   const isFile = (p) => signals.files[p] !== undefined;
+  // The ticket floor applies to EVERY kind (t/1133 review B2): a candidate whose train-side history is thinner than the floor goes to the watchlist.
+  // This is the 120-day (train) floor only; the held-out floor of 8 tickets is enforced by replay (lib/partition-replay `minTickets`), which
+  // alone may read the held-out side.
+  const floor = t.watchlist.minTrainTickets;
+  const underFloor = (kind, files, tickets, lines) => {
+    if (tickets >= floor) return false;
+    watchlist.push({ file: files[0], files, kind, lines, trainTickets: tickets, reason: `${kind} candidate has only ${tickets} train tickets (floor ${floor}): no basis to judge it` });
+    return true;
+  };
 
   // split (every eligible file) and ceiling
   for (const file of Object.keys(signals.files).sort()) {
@@ -173,16 +182,17 @@ export function applyRules(signals, config, louvain, warn) {
       dispositions.push({ file, outcome: r.outcome, reason: r.reason });
       if (info.skipped) warn(`${file}: not evaluated (${r.reason})`);
       if (r.outcome === 'watchlist') watchlist.push({ file, lines: info.lines, modularity: round(r.struct.modularity, 4), trainTickets: r.trainTickets, reason: r.reason });
-      if (r.outcome === 'nominate') {
+      if (r.outcome === 'nominate' && underFloor('split', [file], r.trainTickets, info.lines)) { dispositions[dispositions.length - 1] = { file, outcome: 'watchlist', reason: `split seam found but only ${r.trainTickets} train tickets` }; } else if (r.outcome === 'nominate') {
         const pair = r.pair;
+        // The id hashes the file's own symbol names, which do not depend on the window; the change clusters are evidence, not identity.
         out.push(candidateRecord(signals, config, {
-          kind: 'split', paths: [file], symbolsForId: r.clusters.flatMap((c) => c.symbols), louvain,
+          kind: 'split', paths: [file], symbolsForId: info.symbols.map((s) => s.name), louvain,
           body: { graph: r.graph, signals: { changeClusters: clusterEvidence(r.clusters), clusterOverlap: round(pair.overlap, 4), modularity: round(r.struct.modularity, 4) } },
         }));
       }
     }
     const ss = signals.sizeState[file];
-    if (ss && info.symbols?.length && (ss.nearDays >= config.ceilings.nearDays || (ss.exempt && ss.growth >= config.ceilings.exemptGrowth))) {
+    if (ss && info.symbols?.length && (ss.nearDays >= config.ceilings.nearDays || (ss.exempt && ss.growth >= config.ceilings.exemptGrowth)) && !underFloor('ceiling', [file], trainTickets(signals, file), info.lines)) {
       out.push(candidateRecord(signals, config, { kind: 'ceiling', paths: [file], symbolsForId: [], louvain, body: { signals: { sizeState: ss } } }));
     }
   }
@@ -197,6 +207,7 @@ export function applyRules(signals, config, louvain, warn) {
     for (const [a, b] of signals.refs.files) if (members.has(a) && members.has(b)) { linked.add(a); linked.add(b); }
     const share = linked.size / touched.length;
     if (share < t.badSplit.minSiblingRefShare) continue;
+    if (underFloor('bad_split', touched.slice().sort(), s.tickets, touched.reduce((a, p) => a + signals.files[p].lines, 0))) continue;
     const c = candidateRecord(signals, config, {
       kind: 'bad_split', paths: touched, symbolsForId: [], louvain,
       body: { signals: { family: { dir, commits: s.commits, siblingCochange: round(s.sibling / s.commits, 4), contained: round(s.contained / s.commits, 4), siblingRefShare: round(share, 4) } } },
@@ -213,14 +224,24 @@ export function applyRules(signals, config, louvain, warn) {
     if (!signals.refs.files.some(([f, g]) => (f === x.a && g === x.b) || (f === x.b && g === x.a))) continue;
     const inFamily = familyCandidates.find((c) => c.files.includes(x.a) && c.files.includes(x.b));
     if (inFamily) { subsumed.push({ files: [x.a, x.b], by: inFamily.id }); continue; }
+    if (underFloor('merge', [x.a, x.b], x.shared, A.lines + B.lines)) continue;
     out.push(candidateRecord(signals, config, {
       kind: 'merge', paths: [x.a, x.b], symbolsForId: [], louvain,
       body: { signals: { coChange: { shared: x.shared, ratioA: round(x.ratioA, 4), ratioB: round(x.ratioB, 4), aTickets: x.aTickets, bTickets: x.bTickets } } },
     }));
   }
 
+  // One file, one slot (B4): a ceiling is evidence attached to the same file's split candidate, not a second candidate for it.
+  const splitOf = new Map(out.filter((c) => c.kind === 'split').map((c) => [c.files[0], c]));
+  const merged = out.filter((c) => {
+    if (c.kind !== 'ceiling') return true;
+    const sp = splitOf.get(c.files[0]);
+    if (!sp) return true;
+    sp.signals = { ...sp.signals, sizeState: c.signals.sizeState };
+    return false;
+  });
   // dedupe (a file can be named by one finding twice only if ids collide), rank by tickets x lines
-  const byId = new Map(out.map((c) => [c.id, c]));
+  const byId = new Map(merged.map((c) => [c.id, c]));
   const ranked = [...byId.values()].sort((a, b) => b.signals.editSetWeight - a.signals.editSetWeight || cmp(a.id, b.id));
   return { candidates: ranked, watchlist: watchlist.sort((a, b) => cmp(a.file, b.file)), dispositions, subsumed: subsumed.sort((a, b) => cmp(a.files.join(), b.files.join())) };
 }

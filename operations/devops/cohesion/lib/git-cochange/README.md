@@ -17,9 +17,10 @@ AITriad imports: the ticket pattern, exclusions and symbol extractors are config
    `{ ticket, sha, file, symbol }`.
 5. **Time split** (`windowDays` and `trainDays` are required; the spec uses 180 and 120, i.e. 120/60). The window is `windowDays` ending at `until` (default: the newest commit date, never the clock). The first
    `trainDays` fit the signals (`[start, split)`); the rest are held out (`[split, until]`). Nothing from the held-out side may be read
-   until thresholds are frozen. `windowDays` and `trainDays` are configurable. A ticket belongs to ONE side, chosen by its first kept
-   commit; a ticket with kept commits on both sides is dropped from both and listed in `straddlers` (its commits are excluded with reason
-   `straddling_ticket`), so no held-out ticket was seen while fitting. The default `until` is the newest author date across the log.
+   until thresholds are frozen. `windowDays` and `trainDays` are configurable. A ticket with kept commits on both sides of the split
+   (a straddler) is DROPPED from both sides, not assigned to one: it is listed in `straddlers` (ticket, first commit, commits per side) and its
+   commits are excluded with reason `straddling_ticket`, so no ticket is both fitted and replayed. (`assignTickets` also records each ticket's
+   first commit, but the first commit does not decide a side.) The default `until` is the newest author date across the log.
 
 ## Extractors
 

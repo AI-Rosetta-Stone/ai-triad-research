@@ -42,6 +42,7 @@ before(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'cohesion-synth-'));
   repo = path.join(root, 'repo'); fs.mkdirSync(repo);
   ({ config, configSha } = loadConfig());
+  config.ceilings.exemptions['src/klass/service.ts'] = 650; // the class file is an exempt file grown past 25%: a ceiling signal for the same file as its split (one slot)
   toolsRoot = resolveToolsRoot(process.cwd(), git);
   buildSyntheticRepo(repo);
   const out = path.join(root, 'run1'); runDirs.push(out);
@@ -100,9 +101,25 @@ test('case 5: one cohesive file: no_action', () => {
   assert.equal(d.outcome, 'no_action');
 });
 
-test('the suite nominates exactly the two known findings, ranked by tickets x lines', () => {
-  assert.deepEqual(result.candidates.map((c) => c.kind).sort(), ['bad_split', 'split']);
-  assert.equal(result.index.candidates.length, 2);
+test('case 6: a file that is one class is nominated as a split on Class.method symbols, the shell is the residual, and the ceiling is evidence on the same candidate', () => {
+  const c = candidate('split', 'src/klass/service.ts');
+  assert.ok(c, 'split candidate for src/klass/service.ts');
+  const parts = c.baselinePartition.map((p) => p.symbols);
+  const a = NAMES.klass.slice(0, 4).map((n) => `Service.${n}`); const b = NAMES.klass.slice(4).map((n) => `Service.${n}`);
+  const partOf = (s) => parts.findIndex((p) => p.includes(s));
+  assert.ok(a.every((s) => partOf(s) === partOf(a[0])) && b.every((s) => partOf(s) === partOf(b[0])) && partOf(a[0]) !== partOf(b[0]), JSON.stringify(parts));
+  assert.ok(parts.flat().includes('Service'), 'the class residual (header and fields) is a symbol too');
+  assert.equal(c.signals.clusterOverlap, 0);
+  // B4: one file, one slot. The exempt-and-grown ceiling signal is attached to the split, not a second candidate.
+  assert.equal(result.candidates.filter((x) => x.files.includes('src/klass/service.ts')).length, 1);
+  assert.equal(result.candidates.some((x) => x.kind === 'ceiling'), false);
+  assert.equal(c.signals.sizeState.exempt, true);
+  assert.ok(c.signals.sizeState.growth >= 0.25);
+});
+
+test('the suite nominates exactly the known findings, ranked by tickets x lines', () => {
+  assert.deepEqual(result.candidates.map((c) => c.kind).sort(), ['bad_split', 'split', 'split']);
+  assert.equal(result.index.candidates.length, 3);
   const w = result.candidates.map((c) => c.signals.editSetWeight);
   assert.deepEqual(w, [...w].sort((a, b) => b - a));
   assert.equal(result.index.candidates[0].rank, 1);
@@ -167,7 +184,40 @@ test('baseline.json content: family co-change and modelled read cost, determinis
   assert.equal(fam.train.commits, 24);
   assert.equal(fam.train.siblingCochange, 1);
   assert.ok(fam.train.medianTicketCost > 0 && fam.heldOut.medianTicketCost > 0);
-  assert.equal(b.eligibility.nonTestOver800, 4);
-  assert.equal(b.nominations.byKind.split, 1);
+  assert.equal(b.eligibility.nonTestOver800, 5);
+  assert.equal(b.nominations.byKind.split, 2);
   assert.equal(b.commit, signals.commit);
+});
+
+test('ticket floor (B2): a candidate of ANY kind with fewer train tickets than the floor goes to the watchlist, not the ranking', () => {
+  const floor = config.thresholds.watchlist.minTrainTickets;
+  const thin = structuredClone(signals);
+  for (const x of thin.train.cochange.files) if (x.file === 'src/concat/module.ts' || x.file === 'src/klass/service.ts') x.tickets = floor - 1;
+  thin.train.families['src/family'].tickets = floor - 1;
+  thin.train.cochange.pairs = []; // the pair merges (always 8+ shared tickets) would otherwise surface once the family is not a candidate
+  const r = nominate({ signals: thin, config, louvain: tinyLouvain, warn: makeWarn([], true) });
+  assert.deepEqual(r.index.candidates, [], 'nothing survives the floor');
+  const wl = (kind) => r.index.watchlist.filter((w) => w.kind === kind);
+  assert.deepEqual(wl('split').map((w) => w.file).sort(), ['src/concat/module.ts', 'src/klass/service.ts']);
+  assert.equal(wl('bad_split').length, 1);
+  assert.ok(wl('split').every((w) => w.trainTickets === floor - 1 && /floor/.test(w.reason)));
+  assert.equal(r.index.dispositions.find((d) => d.file === 'src/concat/module.ts').outcome, 'watchlist');
+  // a ceiling candidate is held to the same floor
+  const ceil = structuredClone(signals);
+  ceil.sizeState['src/cohesive/module.ts'] = { ceiling: 800, exempt: false, lines: ceil.files['src/cohesive/module.ts'].lines, nearDays: 90, growth: null };
+  for (const x of ceil.train.cochange.files) if (x.file === 'src/cohesive/module.ts') x.tickets = floor - 1;
+  const rc = nominate({ signals: ceil, config, louvain: tinyLouvain, warn: makeWarn([], true) });
+  assert.equal(rc.index.candidates.some((c) => c.kind === 'ceiling'), false);
+  assert.ok(rc.index.watchlist.some((w) => w.kind === 'ceiling' && w.file === 'src/cohesive/module.ts'));
+  ceil.train.cochange.files.find((x) => x.file === 'src/cohesive/module.ts').tickets = floor;
+  assert.ok(nominate({ signals: ceil, config, louvain: tinyLouvain, warn: makeWarn([], true) }).index.candidates.some((c) => c.kind === 'ceiling'));
+});
+
+test('finding id of a split does not depend on the change windows: it is the file symbols, so the same file gives the same id', () => {
+  const c = candidate('split', 'src/concat/module.ts');
+  const shifted = structuredClone(signals);
+  for (const [, tk] of Object.entries(shifted.train.symbolTickets['src/concat/module.ts'])) tk.length = Math.min(tk.length, 9);
+  const r = nominate({ signals: shifted, config, louvain: tinyLouvain, warn: makeWarn([], true) });
+  const again = r.candidates.find((x) => x.kind === 'split' && x.files[0] === 'src/concat/module.ts');
+  assert.equal(again?.id, c.id);
 });

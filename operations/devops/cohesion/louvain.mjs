@@ -59,7 +59,8 @@ export function runLouvain(louvain, { nodes, edges, seed, resolution = 1 }, wher
 }
 
 /**
- * Turns communities into a partition of EVERY node: parts sorted by first symbol, symbols sorted. Nodes with no edge at all (degree 0)
+ * Turns communities into a partition of EVERY node (shared helpers, which candidateGraph removes from the graph before Louvain, have degree 0
+ * here and so land in the residual part together with the other edgeless nodes): parts sorted by first symbol, symbols sorted. Nodes with no edge at all (degree 0)
  * form no community of their own worth naming; they are gathered into one residual part so the partition does not explode into singleton files.
  */
 export function toPartition(nodes, communities, degree) {

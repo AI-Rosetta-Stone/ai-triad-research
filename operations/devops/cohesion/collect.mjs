@@ -104,22 +104,35 @@ export function pythonEdges(file, text, sourceSet) {
   return [...found].sort();
 }
 
-function sizeStates(repo, config, sourceTs, files, until, warn) {
+/**
+ * Size state as of `until`, never later: with an explicit --until in the past, HEAD's line count and the commits after it would leak the
+ * future into a window that is supposed to end at `until` (t/1133 review). When `until` is the newest commit (the default) HEAD IS the state
+ * at `until`, so the HEAD line count is used and no extra git call is made per file.
+ */
+export function sizeStates(repo, config, sourceTs, files, until, warn) {
   const { ceilings } = config; const out = {};
   const untilMs = Date.parse(until);
+  const leaky = untilMs < Date.parse(newestCommitDate(repo));
   for (const f of sourceTs) {
     const exemption = ceilings.exemptions[f];
     const ceiling = exemption ?? ceilings.source;
-    const lines = files[f].lines;
     const low = ceiling * (1 - ceilings.nearFraction);
+    const log = (leaky || files[f].lines >= low) ? git(repo, ['log', '--no-merges', '--format=%H%x1f%aI', `--until=${until}`, '--', f], { allowFail: true }) : null;
+    const rows = (log ?? '').split('\n').filter(Boolean).map((r) => r.split('\x1f')).filter(([, d]) => Date.parse(d) <= untilMs);
+    let lines = files[f].lines; const cache = new Map();
+    const textAt = (sha) => { if (!cache.has(sha)) cache.set(sha, git(repo, ['show', `${sha}:${f}`], { allowFail: true })); return cache.get(sha); };
+    if (leaky) {
+      if (rows.length === 0) continue; // the file did not exist yet at `until`
+      const t = textAt(rows[0][0]);
+      if (t === null) { warn(`size state of ${f}: cannot read it at ${rows[0][0].slice(0, 10)}; skipped`); continue; }
+      lines = countLines(t);
+    }
     if (!exemption && lines < low) continue;
     let nearDays = 0;
     if (lines >= low) {
-      const log = git(repo, ['log', '--no-merges', '--format=%H%x1f%aI', '--', f], { allowFail: true });
       let spanStart = null;
-      for (const row of (log ?? '').split('\n').filter(Boolean)) {
-        const [sha, date] = row.split('\x1f');
-        const text = git(repo, ['show', `${sha}:${f}`], { allowFail: true });
+      for (const [sha, date] of rows) {
+        const text = textAt(sha);
         if (text === null) { warn(`size state of ${f}: cannot read it at ${sha.slice(0, 10)}; the near-ceiling span stops there`); break; }
         const n = countLines(text);
         if (n >= low) spanStart = Date.parse(date); else break;
@@ -209,8 +222,11 @@ export async function collect({ repo, config, configSha, toolsRoot, windowDays, 
         if (t.unresolvedCallShare !== null) files[p].unresolvedCallShare = t.unresolvedCallShare;
       }
     } catch (err) {
+      // One file that does not parse is a WARN. An environment fault (no pwsh, no node_modules, no python) is an ActionableError without kind 'parse':
+      // abort, or a run could 'succeed' with every file skipped (t/1133 review B1).
+      if ((err.name === 'ActionableError' || err.actionable) && err.kind !== 'parse') throw err;
       files[p].skipped = 'unparsable';
-      warn(`skipped ${p}: unparsable (${String(err.message).split('\n')[0].slice(0, 160)}); it gets no symbols, no references and cannot be nominated`);
+      warn(`skipped ${p}: unparsable at ${commit.slice(0, 10)} (${String(err.message).split('\n')[0].slice(0, 160)}); it gets no symbols, no references and cannot be nominated`);
     }
   }
   const resolveModule = (from, spec) => {

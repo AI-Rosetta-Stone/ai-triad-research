@@ -1,5 +1,5 @@
 {
-  "commit": "7191b9be44744f7b7007990a74ff5c5d3eb4034d",
+  "commit": "db32e6de152164383abf159627446c866da63761",
   "configSha": "7f4a1420706985bd",
   "eligibility": {
     "nonTestOver1000": 56,
@@ -108,21 +108,21 @@
       "dir": "lib/debate",
       "files": 168,
       "heldOut": {
-        "commits": 36,
-        "contained": 0.6389,
-        "costedTickets": 35,
-        "medianTicketCost": 3333,
-        "siblingCochange": 0.4167,
-        "tickets": 36
+        "commits": 35,
+        "contained": 0.6286,
+        "costedTickets": 34,
+        "medianTicketCost": 3331.5,
+        "siblingCochange": 0.4286,
+        "tickets": 35
       },
       "lines": 46298,
       "train": {
-        "commits": 190,
-        "contained": 0.6947,
-        "costedTickets": 154,
+        "commits": 191,
+        "contained": 0.6963,
+        "costedTickets": 155,
         "medianTicketCost": 4089,
-        "siblingCochange": 0.3895,
-        "tickets": 154
+        "siblingCochange": 0.3874,
+        "tickets": 155
       }
     },
     {
@@ -430,12 +430,12 @@
       "dir": "operations/devops",
       "files": 94,
       "heldOut": {
-        "commits": 35,
-        "contained": 0.9714,
-        "costedTickets": 28,
-        "medianTicketCost": 295.5,
-        "siblingCochange": 0.4857,
-        "tickets": 28
+        "commits": 34,
+        "contained": 0.9706,
+        "costedTickets": 27,
+        "medianTicketCost": 297,
+        "siblingCochange": 0.4706,
+        "tickets": 27
       },
       "lines": 12838,
       "train": {
@@ -780,21 +780,21 @@
       "dir": "taxonomy-editor/src/renderer/components/debate",
       "files": 35,
       "heldOut": {
-        "commits": 16,
-        "contained": 0.625,
-        "costedTickets": 16,
+        "commits": 15,
+        "contained": 0.6667,
+        "costedTickets": 15,
         "medianTicketCost": 2018,
-        "siblingCochange": 0.1875,
-        "tickets": 16
+        "siblingCochange": 0.2,
+        "tickets": 15
       },
       "lines": 8164,
       "train": {
-        "commits": 70,
-        "contained": 0.6571,
-        "costedTickets": 58,
+        "commits": 71,
+        "contained": 0.6479,
+        "costedTickets": 59,
         "medianTicketCost": 2018,
-        "siblingCochange": 0.1571,
-        "tickets": 63
+        "siblingCochange": 0.1549,
+        "tickets": 64
       }
     },
     {
@@ -894,21 +894,21 @@
       "dir": "taxonomy-editor/src/renderer/components/debate-workspace",
       "files": 44,
       "heldOut": {
-        "commits": 22,
-        "contained": 0.9545,
-        "costedTickets": 19,
+        "commits": 21,
+        "contained": 1,
+        "costedTickets": 18,
         "medianTicketCost": 2713,
-        "siblingCochange": 0.5455,
-        "tickets": 20
+        "siblingCochange": 0.5238,
+        "tickets": 19
       },
       "lines": 11214,
       "train": {
-        "commits": 53,
-        "contained": 0.717,
-        "costedTickets": 44,
+        "commits": 54,
+        "contained": 0.7037,
+        "costedTickets": 45,
         "medianTicketCost": 5386,
-        "siblingCochange": 0.2453,
-        "tickets": 44
+        "siblingCochange": 0.2593,
+        "tickets": 45
       }
     },
     {
@@ -1133,22 +1133,14 @@
       "barrel": "taxonomy-editor/src/renderer/hooks/useDebateStore/index.ts",
       "dir": "taxonomy-editor/src/renderer/hooks/useDebateStore",
       "files": 3,
-      "heldOut": {
-        "commits": 1,
-        "contained": 0,
-        "costedTickets": 1,
-        "medianTicketCost": 473,
-        "siblingCochange": 1,
-        "tickets": 1
-      },
       "lines": 323,
       "train": {
-        "commits": 11,
-        "contained": 0.1818,
-        "costedTickets": 3,
+        "commits": 12,
+        "contained": 0.1667,
+        "costedTickets": 4,
         "medianTicketCost": 473,
-        "siblingCochange": 0.1818,
-        "tickets": 8
+        "siblingCochange": 0.25,
+        "tickets": 9
       }
     },
     {
@@ -1156,21 +1148,21 @@
       "dir": "taxonomy-editor/src/renderer/hooks/useDebateStore/shared",
       "files": 22,
       "heldOut": {
-        "commits": 5,
+        "commits": 4,
         "contained": 0,
-        "costedTickets": 5,
-        "medianTicketCost": 850,
-        "siblingCochange": 0.4,
-        "tickets": 5
+        "costedTickets": 4,
+        "medianTicketCost": 822,
+        "siblingCochange": 0.25,
+        "tickets": 4
       },
       "lines": 4193,
       "train": {
-        "commits": 18,
-        "contained": 0.2778,
-        "costedTickets": 17,
-        "medianTicketCost": 850,
-        "siblingCochange": 0.1111,
-        "tickets": 17
+        "commits": 19,
+        "contained": 0.2632,
+        "costedTickets": 18,
+        "medianTicketCost": 854,
+        "siblingCochange": 0.1579,
+        "tickets": 18
       }
     },
     {
@@ -1178,21 +1170,21 @@
       "dir": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices",
       "files": 16,
       "heldOut": {
-        "commits": 15,
-        "contained": 0.6,
-        "costedTickets": 13,
+        "commits": 14,
+        "contained": 0.6429,
+        "costedTickets": 12,
         "medianTicketCost": 1726,
-        "siblingCochange": 0.2,
-        "tickets": 13
+        "siblingCochange": 0.1429,
+        "tickets": 12
       },
       "lines": 9132,
       "train": {
-        "commits": 66,
-        "contained": 0.5152,
-        "costedTickets": 57,
+        "commits": 67,
+        "contained": 0.5075,
+        "costedTickets": 58,
         "medianTicketCost": 1726,
-        "siblingCochange": 0.1364,
-        "tickets": 57
+        "siblingCochange": 0.1493,
+        "tickets": 58
       }
     },
     {
@@ -1446,38 +1438,38 @@
   ],
   "history": {
     "heldOut": {
-      "commits": 2322,
+      "commits": 2315,
       "excluded": {
-        "docs_only": 132,
-        "multi_ticket": 1066,
+        "docs_only": 131,
+        "multi_ticket": 1063,
         "no_ticket": 212,
         "refactorer": 1,
-        "straddling_ticket": 28,
-        "too_many_files": 14
+        "straddling_ticket": 29,
+        "too_many_files": 15
       },
-      "kept": 869
+      "kept": 864
     },
     "train": {
-      "commits": 4303,
+      "commits": 4311,
       "excluded": {
-        "docs_only": 241,
-        "multi_ticket": 1716,
+        "docs_only": 242,
+        "multi_ticket": 1719,
         "no_ticket": 584,
-        "straddling_ticket": 32,
+        "straddling_ticket": 33,
         "too_many_files": 17
       },
-      "kept": 1713
+      "kept": 1716
     }
   },
   "louvain": "graphology-communities-louvain",
   "nominations": {
     "byKind": {
       "bad_split": 2,
-      "ceiling": 8,
+      "ceiling": 2,
       "merge": 0,
-      "split": 12
+      "split": 14
     },
-    "noAction": 26,
+    "noAction": 24,
     "top": [
       {
         "editSetWeight": 110432,
@@ -1502,7 +1494,7 @@
         "files": [
           "taxonomy-editor/src/server/server.ts"
         ],
-        "id": "1c837578459c",
+        "id": "f09e570641e9",
         "kind": "split",
         "rank": 2
       },
@@ -1511,35 +1503,35 @@
         "files": [
           "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
         ],
-        "id": "8547e2893d12",
-        "kind": "ceiling",
-        "rank": 3
-      },
-      {
-        "editSetWeight": 59960,
-        "files": [
-          "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
-        ],
-        "id": "a405919b1242",
+        "id": "98192bd69140",
         "kind": "split",
-        "rank": 4
+        "rank": 3
       },
       {
         "editSetWeight": 55340,
         "files": [
           "taxonomy-editor/src/server/storage/githubAPIBackend.ts"
         ],
-        "id": "25e0347db1e2",
-        "kind": "ceiling",
-        "rank": 5
+        "id": "725fcc790916",
+        "kind": "split",
+        "rank": 4
       },
       {
         "editSetWeight": 49203,
         "files": [
           "lib/debate/debateEngine.ts"
         ],
-        "id": "4149bc5f5e17",
-        "kind": "ceiling",
+        "id": "4b2a103917e2",
+        "kind": "split",
+        "rank": 5
+      },
+      {
+        "editSetWeight": 27720,
+        "files": [
+          "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.tsx"
+        ],
+        "id": "f239300cc88c",
+        "kind": "split",
         "rank": 6
       },
       {
@@ -1547,7 +1539,7 @@
         "files": [
           "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx"
         ],
-        "id": "15f64544f5db",
+        "id": "03a51a059281",
         "kind": "split",
         "rank": 7
       },
@@ -1556,26 +1548,26 @@
         "files": [
           "taxonomy-editor/src/server/ai/aiBackends.ts"
         ],
-        "id": "35a41b523ce4",
+        "id": "1bf3273f73c1",
         "kind": "split",
         "rank": 8
-      },
-      {
-        "editSetWeight": 25500,
-        "files": [
-          "taxonomy-editor/src/server/ai/aiBackends.ts"
-        ],
-        "id": "ae54e0cfe565",
-        "kind": "ceiling",
-        "rank": 9
       },
       {
         "editSetWeight": 25398,
         "files": [
           "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx"
         ],
-        "id": "433a6dcd21d7",
+        "id": "3fe418f6070f",
         "kind": "split",
+        "rank": 9
+      },
+      {
+        "editSetWeight": 23904,
+        "files": [
+          "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts"
+        ],
+        "id": "0f3b5d8b9aa8",
+        "kind": "ceiling",
         "rank": 10
       },
       {
@@ -1583,36 +1575,27 @@
         "files": [
           "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.tsx"
         ],
-        "id": "f051d57e95fb",
+        "id": "7393555edcb2",
         "kind": "split",
         "rank": 11
-      },
-      {
-        "editSetWeight": 22410,
-        "files": [
-          "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts"
-        ],
-        "id": "0f3b5d8b9aa8",
-        "kind": "ceiling",
-        "rank": 12
       },
       {
         "editSetWeight": 15011,
         "files": [
           "lib/debate/cli.ts"
         ],
-        "id": "239bd8236e9f",
+        "id": "998b14f6da22",
         "kind": "split",
-        "rank": 13
+        "rank": 12
       },
       {
         "editSetWeight": 14808,
         "files": [
           "lib/oped/generate.ts"
         ],
-        "id": "7f65d3e7c9aa",
+        "id": "5547e129e8fb",
         "kind": "split",
-        "rank": 14
+        "rank": 13
       },
       {
         "editSetWeight": 13491,
@@ -1621,7 +1604,7 @@
         ],
         "id": "1ac121582e8f",
         "kind": "ceiling",
-        "rank": 15
+        "rank": 14
       },
       {
         "editSetWeight": 13428,
@@ -1638,72 +1621,45 @@
         ],
         "id": "c407811a8b1d",
         "kind": "bad_split",
-        "rank": 16
+        "rank": 15
       },
       {
         "editSetWeight": 11140,
         "files": [
           "taxonomy-editor/src/main/embeddings.ts"
         ],
-        "id": "1623f3f16fa0",
+        "id": "639ffbcb1c2e",
         "kind": "split",
-        "rank": 17
+        "rank": 16
       },
       {
         "editSetWeight": 10842,
         "files": [
           "taxonomy-editor/src/renderer/App.tsx"
         ],
-        "id": "2abaa9746c2a",
+        "id": "d011703f2346",
         "kind": "split",
-        "rank": 18
-      },
-      {
-        "editSetWeight": 10318,
-        "files": [
-          "lib/debate/turnPipeline/runTurn.ts"
-        ],
-        "id": "48c11097e52b",
-        "kind": "ceiling",
-        "rank": 19
+        "rank": 17
       },
       {
         "editSetWeight": 9189,
         "files": [
           "lib/debate/taxonomyRelevance.ts"
         ],
-        "id": "813338ac9890",
+        "id": "5fd067196136",
         "kind": "split",
-        "rank": 20
-      },
-      {
-        "editSetWeight": 7415,
-        "files": [
-          "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts"
-        ],
-        "id": "24f6ba2f956a",
-        "kind": "ceiling",
-        "rank": 21
-      },
-      {
-        "editSetWeight": 5772,
-        "files": [
-          "lib/electron-shared/modelDiscovery.ts"
-        ],
-        "id": "1cc0f540c6b2",
-        "kind": "split",
-        "rank": 22
+        "rank": 18
       }
     ],
-    "watchlist": 52
+    "watchlist": 54
   },
   "schema": "cohesion-baseline/1",
-  "until": "2026-12-04T13:35:15.000Z",
+  "until": "2026-12-04T14:19:21.000Z",
   "windows": {
-    "end": "2026-12-04T13:35:15.000Z",
+    "end": "2026-12-04T14:19:21.000Z",
     "heldOutDays": 60,
-    "split": "2026-10-05T13:35:15.000Z",
-    "start": "2026-06-07T13:35:15.000Z",
+    "split": "2026-10-05T14:19:21.000Z",
+    "start": "2026-06-07T14:19:21.000Z",
     "trainDays": 120
   }
 }

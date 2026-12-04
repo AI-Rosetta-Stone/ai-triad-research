@@ -81,11 +81,72 @@ function withLeadingComments(start, ast, lines) {
   return s;
 }
 
-/** Top-level extents [{ name, startLine, endLine }] (one per declaration; overloads stay separate). Extractor for git-cochange. */
+const FN_VALUE = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'TSEmptyBodyFunctionExpression']);
+const CLASS_TYPES = new Set(['ClassDeclaration', 'TSAbstractClassDeclaration']);
+const isFnMember = (m) => !m.computed && nameOfKey(m.key) !== null
+  && (m.type === 'MethodDefinition' || m.type === 'TSAbstractMethodDefinition' || (m.type === 'PropertyDefinition' && FN_VALUE.has(m.value?.type)));
+
+/**
+ * B3 (t/1133 review). A top-level class is NOT one symbol: every method, and every property whose value is a function, is its own symbol
+ * `Class.member` (so a file that is one big class can still be split-nominated and its history maps to the method that changed). What is left of
+ * the class (the header, fields, static blocks, anything that is not a function member) is ONE residual symbol named `Class`: it is placed by
+ * the same rules as any other symbol and is the part a proposal keeps in the original file. Extents never overlap: the residual is the
+ * class range minus the member ranges, emitted as one extent per gap (all named `Class`).
+ * Returns [{ name, startLine, endLine, nodes }] or null when `stmt` is not a class declaration.
+ */
+function classEntries(stmt, ast, lines) {
+  const isDefault = stmt.type === 'ExportDefaultDeclaration';
+  const inner = (stmt.type === 'ExportNamedDeclaration' || isDefault) && stmt.declaration ? stmt.declaration : stmt;
+  if (!CLASS_TYPES.has(inner.type)) return null;
+  const cname = nameOfKey(inner.id) ?? (isDefault ? 'default' : null);
+  if (!cname) return null;
+  const members = inner.body.body.filter(isFnMember);
+  const memberSet = new Set(members);
+  const spans = members.map((m) => ({
+    name: `${cname}.${nameOfKey(m.key)}`, node: m,
+    startLine: withLeadingComments(Math.min(m.loc.start.line, ...(m.decorators ?? []).map((d) => d.loc.start.line)), ast, lines), endLine: m.loc.end.line,
+  })).sort((a, b) => a.startLine - b.startLine);
+  const shellNodes = [inner.superClass, ...(inner.decorators ?? []), ...(inner.implements ?? []), ...inner.body.body.filter((m) => !memberSet.has(m))].filter(Boolean);
+  const out = []; let cur = withLeadingComments(stmt.loc.start.line, ast, lines); const end = stmt.loc.end.line;
+  for (const s of spans) {
+    if (s.startLine > cur) out.push({ name: cname, startLine: cur, endLine: s.startLine - 1, nodes: shellNodes });
+    out.push({ name: s.name, startLine: s.startLine, endLine: s.endLine, nodes: [s.node], member: true });
+    cur = Math.max(cur, s.endLine + 1);
+  }
+  if (cur <= end) out.push({ name: cname, startLine: cur, endLine: end, nodes: shellNodes });
+  out.cname = cname; out.memberNames = new Set(spans.map((s) => nameOfKey(s.node.key)));
+  return out;
+}
+
+/** `Class.x` for every `this.x` or `Class.x` (static) in the subtree where x is a member of the class: that is how methods call each other. */
+function memberRefs(root, cname, memberNames) {
+  const refs = new Set();
+  const walk = (n) => {
+    if (Array.isArray(n)) { for (const c of n) walk(c); return; }
+    if (!n || typeof n.type !== 'string') return;
+    if (n.type === 'MemberExpression' && !n.computed && n.property?.type === 'Identifier' && memberNames.has(n.property.name)
+      && (n.object.type === 'ThisExpression' || (n.object.type === 'Identifier' && n.object.name === cname))) refs.add(`${cname}.${n.property.name}`);
+    for (const k of Object.keys(n)) if (!SKIP_KEYS.has(k)) walk(n[k]);
+  };
+  walk(root);
+  return refs;
+}
+
+/** Every symbol of a statement: [{ name, startLine, endLine, nodes, cls? }]. A class expands per classEntries; everything else is one entry per declaration. */
+function entriesOf(stmt, ast, lines) {
+  const cls = classEntries(stmt, ast, lines);
+  if (cls) return cls.map((e) => ({ ...e, cls: { cname: cls.cname, memberNames: cls.memberNames } }));
+  return declared(stmt).map((d) => ({ name: d.name, startLine: withLeadingComments(d.loc.start.line, ast, lines), endLine: d.loc.end.line, nodes: [d.node] }));
+}
+
+/**
+ * Symbol extents [{ name, startLine, endLine }] (one per declaration or class member or class residual gap; overloads stay separate).
+ * Extractor for git-cochange, so history and the HEAD symbol table use the same names.
+ */
 export function topLevelExtents(ast, text) {
   const lines = text.split('\n');
   const out = [];
-  for (const stmt of ast.body) for (const d of declared(stmt)) out.push({ name: d.name, startLine: withLeadingComments(d.loc.start.line, ast, lines), endLine: d.loc.end.line });
+  for (const stmt of ast.body) for (const e of entriesOf(stmt, ast, lines)) out.push({ name: e.name, startLine: e.startLine, endLine: e.endLine });
   return out.sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine || (a.name < b.name ? -1 : 1));
 }
 
@@ -118,13 +179,15 @@ export function analyzeAst(ast, text) {
   }
   const extents = []; const refsByName = new Map(); const linesByName = new Map();
   for (const stmt of ast.body) {
-    for (const d of declared(stmt)) {
-      const startLine = withLeadingComments(d.loc.start.line, ast, lines);
-      extents.push({ name: d.name, startLine, endLine: d.loc.end.line });
-      linesByName.set(d.name, (linesByName.get(d.name) ?? 0) + (d.loc.end.line - startLine + 1));
-      const set = refsByName.get(d.name) ?? new Set();
-      for (const r of collectRefs(d.node, nsLocals)) set.add(r);
-      refsByName.set(d.name, set);
+    for (const e of entriesOf(stmt, ast, lines)) {
+      extents.push({ name: e.name, startLine: e.startLine, endLine: e.endLine });
+      linesByName.set(e.name, (linesByName.get(e.name) ?? 0) + (e.endLine - e.startLine + 1));
+      const set = refsByName.get(e.name) ?? new Set();
+      for (const node of e.nodes) {
+        for (const r of collectRefs(node, nsLocals)) set.add(r);
+        if (e.cls) for (const r of memberRefs(node, e.cls.cname, e.cls.memberNames)) if (r !== e.name) set.add(r);
+      }
+      refsByName.set(e.name, set);
     }
   }
   const symbols = [...linesByName].map(([name, n]) => {

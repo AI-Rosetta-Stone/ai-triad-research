@@ -110,7 +110,11 @@ test('the in-repo test Louvain finds two cliques, is deterministic, and handles 
   assert.equal(tinyLouvain({ nodes, edges: [] }).modularity, 0);
 });
 
-test('graphology adapter (live, real graphology + graphology-communities-louvain): two cliques, weights, determinism, isolates', async () => {
+let HAS_GRAPHOLOGY = true;
+try { await import('graphology'); await import('graphology-communities-louvain'); } catch { HAS_GRAPHOLOGY = false; }
+const needGraphology = { skip: !HAS_GRAPHOLOGY && 'graphology or graphology-communities-louvain is not installed (run pnpm install in the checkout)' };
+
+test('graphology adapter (live, real graphology + graphology-communities-louvain): two cliques, weights, determinism, isolates', needGraphology, async () => {
   const louvain = await loadGraphologyLouvain();
   const nodes = ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'lone'];
   const clique = (xs) => xs.flatMap((x, i) => xs.slice(i + 1).map((y) => ({ a: x, b: y, weight: 1 })));
