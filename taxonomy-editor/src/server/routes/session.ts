@@ -20,7 +20,7 @@ import type { ServerCtx } from './context.js';
 import { json, error, getClientIp, query } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
-import { deriveStorageUserId, getStorageUserId, isAuthDisabledMode } from '../security/userContext.js';
+import { deriveStorageUserId, getStorageUserId, getStableId, isAuthDisabledMode } from '../security/userContext.js';
 import { isSafeId } from '../storage/fileIO.js';
 import { getQuotaLimits } from '../security/quotas.js';
 import { resolveReadOnlyFlag } from '../readOnlyGuard.js';
@@ -160,6 +160,9 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
       anonymous: isAnon,
       admin,
       storageUserId,
+      // t/1171: the caller's OWN idp-qualified stable id (github:<id>, aad:<tid>-<oid>, google:<sub>), so an operator can read the value
+      // ADMIN_USERS must hold. Omitted for anonymous callers; never another user's.
+      ...(!isAnon && getStableId() ? { stableId: getStableId() } : {}),
       readOnly,
       ...(sessionCreatedAt ? { session_created_at: sessionCreatedAt } : {}),
       capabilities: {

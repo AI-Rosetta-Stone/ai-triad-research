@@ -159,18 +159,21 @@ export function canProducePrincipal(idp: 'github' | 'aad', name: string): boolea
 const GITHUB_REAL_ID_RE = /^\d{1,20}$/;
 const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const AAD_REAL_ID_RE = new RegExp(`^${GUID}-${GUID}$`);
+// t/1171: Google's OIDC `sub` is a numeric string (21 digits in practice); an email can never match.
+const GOOGLE_REAL_ID_RE = /^\d{10,32}$/;
 
 /**
  * t/43: whether some sign-in can record `stableId` as its UserContext.stableId. Mirrors the
  * keys canonicalizeGithub/canonicalizeAad set: `github:<id>` or `aad:<tid>-<oid>`, lowercased.
  * t/47: the id must also have the shape the provider actually sends (numeric GitHub user id,
  * `<tenant-guid>-<object-guid>`), so `github:<login>` or `aad:<oid>` alone read as unreachable.
- * Other idps never record a stableId (fillMissingName).
+ * t/1171: Google records `google:<sub>` (the immutable OIDC subject, never the email). Other idps never record a stableId (fillMissingName).
  */
 export function canProduceStableId(stableId: string): boolean {
-  const m = /^(github|aad):(.+)$/.exec(stableId.toLowerCase());
+  const m = /^(github|aad|google):(.+)$/.exec(stableId.toLowerCase());
   if (!m || !STABLE_ID_RE.test(m[2])) return false;
-  return (m[1] === 'github' ? GITHUB_REAL_ID_RE : AAD_REAL_ID_RE).test(m[2]);
+  const shape = m[1] === 'github' ? GITHUB_REAL_ID_RE : m[1] === 'aad' ? AAD_REAL_ID_RE : GOOGLE_REAL_ID_RE;
+  return shape.test(m[2]);
 }
 
 const warned = new Set<string>();
@@ -271,6 +274,29 @@ function canonicalizeAad(req: IncomingMessage, decoded: DecodedPrincipal): void 
   req.headers[NAME_HEADER] = mapped ?? `aad-${stableId}`;
 }
 
+/**
+ * t/1171: Google records its immutable OIDC subject as the stable id (`google:<sub>`) so ADMIN_USERS can name a Google account.
+ * ONLY the stable id is set: the name header, and so every storage id, is untouched (deriveStorageUserId stays as it is; changing it
+ * would orphan existing Google users' data). Fails closed: a missing, non-numeric (an email) or disagreeing id records no stable id,
+ * so the sign-in is simply never admin. The claim and the platform header must agree when both are present.
+ */
+function recordGoogleStableId(req: IncomingMessage, decoded: DecodedPrincipal): void {
+  const claimId = claimValue(decoded.claims, NAMEIDENTIFIER_CLAIM);
+  const headerId = headerString(req, ID_HEADER);
+  if (claimId && headerId && claimId !== headerId) {
+    warnOnce('google|id_mismatch', { idp: 'google', reason: 'id_mismatch' },
+      'Google nameidentifier claim and x-ms-client-principal-id differ; no stable id recorded (never admin)');
+    return;
+  }
+  const sub = claimId || headerId;
+  if (!sub || !GOOGLE_REAL_ID_RE.test(sub) || !STABLE_ID_RE.test(sub)) {
+    warnOnce('google|no_stable_id', { idp: 'google', reason: sub ? 'bad_stable_id' : 'no_stable_id', claimTypes: decoded.claimTypes },
+      'Google principal has no usable numeric subject; no stable id recorded (never admin)');
+    return;
+  }
+  stableIdByRequest.set(req, `google:${sub}`);
+}
+
 /** Non-GitHub/non-AAD: keep the provider-verified name; fill it from the claims only if missing. */
 function fillMissingName(req: IncomingMessage, idp: string, decoded: DecodedPrincipal): void {
   if (headerString(req, NAME_HEADER) || !decoded.ok) return;
@@ -349,7 +375,7 @@ export function normalizePrincipalNameHeader(req: IncomingMessage, azureAuthEnab
   }
   const decoded = decodePrincipal(encoded);
   warnOnUnreviewedIdp(idp, decoded.claimTypes);
-  if (idp === 'google') logGoogleClaimShapeDiag(req, decoded);
+  if (idp === 'google') { logGoogleClaimShapeDiag(req, decoded); recordGoogleStableId(req, decoded); }
   if (!encoded) return;
   fillMissingName(req, idp, decoded);
 }

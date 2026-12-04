@@ -329,7 +329,7 @@ describe('other idps and no-ops', () => {
   it('Google: the provider-verified name is kept unchanged', () => {
     const r = { headers: {
       'x-ms-client-principal-name': 'user@gmail.com', 'x-ms-client-principal-idp': 'google',
-      'x-ms-client-principal': principal([[NAMEID, 'g-1']], 'google'),
+      'x-ms-client-principal': principal([[NAMEID, '104729385610293847561']], 'google'),
     } } as unknown as IncomingMessage;
     normalizePrincipalNameHeader(r, true);
     expect(nameOf(r)).toBe('user@gmail.com');
@@ -339,7 +339,7 @@ describe('other idps and no-ops', () => {
   it('Google with the name header missing: filled from the email claim', () => {
     const r = { headers: {
       'x-ms-client-principal-idp': 'google',
-      'x-ms-client-principal': principal([[NAMEID, 'g-1'], [EMAIL, 'user@gmail.com']], 'google'),
+      'x-ms-client-principal': principal([[NAMEID, '104729385610293847561'], [EMAIL, 'user@gmail.com']], 'google'),
     } } as unknown as IncomingMessage;
     normalizePrincipalNameHeader(r, true);
     expect(nameOf(r)).toBe('user@gmail.com');
@@ -481,6 +481,16 @@ describe('Google claim-shape diagnostic (TEMPORARY, staging-only, single-account
   });
 });
 
+const SUB = '104729385610293847561';
+function googleSignIn(opts: { claimId?: string; headerId?: string; name?: string }): IncomingMessage {
+  const claims: Array<[string, string]> = [];
+  if (opts.claimId) claims.push([NAMEID, opts.claimId]);
+  const headers: Record<string, string> = { 'x-ms-client-principal': principal(claims, 'google'), 'x-ms-client-principal-idp': 'google' };
+  if (opts.headerId) headers['x-ms-client-principal-id'] = opts.headerId;
+  if (opts.name) headers['x-ms-client-principal-name'] = opts.name;
+  return { headers } as unknown as IncomingMessage;
+}
+
 describe('getRequestStableId: t/4706', () => {
   it('GitHub: extracts stable id from the nameidentifier claim', () => {
     const r = githubReq({ id: '12345' });
@@ -542,13 +552,51 @@ describe('getRequestStableId: t/4706', () => {
     expect(getRequestStableId(r)).toBeUndefined();
   });
 
-  it('Google (non-GitHub/non-AAD): undefined (no canonicalizeGoogle yet)', () => {
-    const r = { headers: {
-      'x-ms-client-principal-name': 'user@gmail.com', 'x-ms-client-principal-idp': 'google',
-      'x-ms-client-principal': principal([[NAMEID, 'g-1']], 'google'),
-    } } as unknown as IncomingMessage;
+  it('Google: records google:<sub> from the nameidentifier claim, name header untouched (t/1171)', () => {
+    const r = googleSignIn({ claimId: SUB, name: 'user@gmail.com' });
+    normalizePrincipalNameHeader(r, true);
+    expect(getRequestStableId(r)).toBe(`google:${SUB}`);
+    expect(nameOf(r)).toBe('user@gmail.com');
+  });
+
+  it('Google: falls back to x-ms-client-principal-id when there is no nameidentifier claim (t/1171)', () => {
+    const r = googleSignIn({ headerId: SUB, name: 'user@gmail.com' });
+    normalizePrincipalNameHeader(r, true);
+    expect(getRequestStableId(r)).toBe(`google:${SUB}`);
+  });
+
+  it('Google: a claim and a header that disagree record no stable id, with a WARN (t/1171)', () => {
+    const r = googleSignIn({ claimId: SUB, headerId: '999999999999999999999', name: 'user@gmail.com' });
     normalizePrincipalNameHeader(r, true);
     expect(getRequestStableId(r)).toBeUndefined();
+    expect(warnMock).toHaveBeenCalledWith(expect.objectContaining({ idp: 'google', reason: 'id_mismatch' }), expect.any(String));
+  });
+
+  it('Google: an email, a short or a non-numeric id is never a stable id (t/1171)', () => {
+    for (const bad of ['user@gmail.com', 'g-1', '12345', 'abc104729385610293847']) {
+      const r = googleSignIn({ claimId: bad, name: 'user@gmail.com' });
+      normalizePrincipalNameHeader(r, true);
+      expect(getRequestStableId(r), bad).toBeUndefined();
+      expect(nameOf(r)).toBe('user@gmail.com');
+    }
+  });
+
+  it('Google: no id at all records no stable id (t/1171)', () => {
+    const r = googleSignIn({ name: 'user@gmail.com' });
+    normalizePrincipalNameHeader(r, true);
+    expect(getRequestStableId(r)).toBeUndefined();
+  });
+
+  it('Google admin: ADMIN_USERS=google:<sub> makes that sign-in admin; another sub and a bare email do not (t/1171)', () => {
+    process.env.ADMIN_USERS = `google:${SUB}, user@gmail.com`;
+    const admin = googleSignIn({ claimId: SUB, name: 'user@gmail.com' });
+    normalizePrincipalNameHeader(admin, true);
+    expect(isAdminStableId(getRequestStableId(admin))).toBe(true);
+    const other = googleSignIn({ claimId: '999999999999999999999', name: 'user@gmail.com' });
+    normalizePrincipalNameHeader(other, true);
+    expect(isAdminStableId(getRequestStableId(other))).toBe(false);
+    expect(isAdminStableId('user@gmail.com')).toBe(false); // a bare email never matches
+    delete process.env.ADMIN_USERS;
   });
 
   it('other unknown idp: undefined', () => {

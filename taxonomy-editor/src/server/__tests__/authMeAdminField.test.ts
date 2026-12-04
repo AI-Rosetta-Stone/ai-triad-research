@@ -65,6 +65,19 @@ describe('t/4327 — GET /api/auth/me admin + storageUserId', () => {
     expect(infoMock).not.toHaveBeenCalled();
   });
 
+  it('a signed-in caller sees its own stableId (google:<sub>); an anonymous caller sees none (t/1171)', async () => {
+    const sub = '104729385610293847561';
+    const res = mockRes();
+    const ctx = { principalName: 'user@gmail.com', idp: 'google', storageUserId: deriveStorageUserId('user@gmail.com', 'google'), isAnonymous: false, stableId: `google:${sub}` };
+    await runWithUser(ctx, () => handlerFor('GET', '/api/auth/me')(
+      mockReq({ 'x-ms-client-principal-name': 'user@gmail.com', 'x-ms-client-principal-idp': 'google' }), res, undefined,
+    ));
+    expect(JSON.parse(res.body).stableId).toBe(`google:${sub}`);
+    const anon = mockRes();
+    await handlerFor('GET', '/api/auth/me')(mockReq({}), anon, undefined);
+    expect('stableId' in JSON.parse(anon.body)).toBe(false);
+  });
+
   it('non-admin signed-in principal → admin:false, logs one INFO with derived id only (never raw principal)', async () => {
     const res = mockRes();
     await handlerFor('GET', '/api/auth/me')(
