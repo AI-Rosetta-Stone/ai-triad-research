@@ -1182,7 +1182,6 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
     const ids = batch.map(b => b.id);
     const texts = batch.map(b => b.text);
     let vecs: number[][] | null = null;
-
     if (await isPythonEmbeddingAvailable()) {
       try {
         vecs = await computeBatchViaLocalPython(texts, ids);
@@ -1195,40 +1194,8 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
         _pythonAvailable = false;
       }
     }
-
     if (!vecs && isEmbeddingWorkerOffloadEnabled()) vecs = await embedNodeBatchViaWorker(texts); // t/520: one session
-    if (!vecs) {
-      if (!(await onnxTryWarmup())) {
-        throw new ActionableError({
-          goal: 'Update node embeddings',
-          problem: 'No local embedding encoder available — the Python sentence-transformers venv is absent and the in-process ONNX all-MiniLM-L6-v2 fallback failed to initialize',
-          location: 'aiBackends.updateNodeEmbeddings',
-          nextSteps: [
-            'Verify the baked ONNX model directory is present (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
-            'Or install Python with sentence-transformers: pip install sentence-transformers',
-          ],
-        });
-      }
-      try {
-        vecs = await computeInSubBatches(texts, ONNX_MISS_BATCH, 'update-node-embeddings', (b) => onnxComputeEmbeddings(b));
-      } catch (err) {
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'ai-backends', level: 'error',
-          message: 'In-process ONNX batch embedding failed',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        throw new ActionableError({
-          goal: 'Update node embeddings',
-          problem: 'The in-process ONNX all-MiniLM-L6-v2 encoder failed while embedding a node batch',
-          location: 'aiBackends.updateNodeEmbeddings',
-          nextSteps: [
-            'Verify the baked ONNX model directory is intact (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
-            'Or install Python with sentence-transformers: pip install sentence-transformers',
-          ],
-        });
-      }
-    }
-
+    if (!vecs) vecs = await encodeViaOnnx(texts);
     const map: Record<string, number[]> = {};
     ids.forEach((id, i) => { map[id] = vecs![i]; });
     return map;
@@ -1305,6 +1272,39 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
   }
   embeddingsCache = null;
   embeddingsLoadInFlight = null; // bust any in-flight read that would return the stale file
+}
+
+/** The in-process ONNX arm of updateNodeEmbeddings' encodeBatch: warm up (or throw the no-encoder ActionableError), then embed in bounded sub-batches. */
+async function encodeViaOnnx(texts: string[]): Promise<number[][]> {
+  if (!(await onnxTryWarmup())) {
+    throw new ActionableError({
+      goal: 'Update node embeddings',
+      problem: 'No local embedding encoder available — the Python sentence-transformers venv is absent and the in-process ONNX all-MiniLM-L6-v2 fallback failed to initialize',
+      location: 'aiBackends.updateNodeEmbeddings',
+      nextSteps: [
+        'Verify the baked ONNX model directory is present (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
+        'Or install Python with sentence-transformers: pip install sentence-transformers',
+      ],
+    });
+  }
+  try {
+    return await computeInSubBatches(texts, ONNX_MISS_BATCH, 'update-node-embeddings', (b) => onnxComputeEmbeddings(b));
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'ai-backends', level: 'error',
+      message: 'In-process ONNX batch embedding failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    throw new ActionableError({
+      goal: 'Update node embeddings',
+      problem: 'The in-process ONNX all-MiniLM-L6-v2 encoder failed while embedding a node batch',
+      location: 'aiBackends.updateNodeEmbeddings',
+      nextSteps: [
+        'Verify the baked ONNX model directory is intact (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
+        'Or install Python with sentence-transformers: pip install sentence-transformers',
+      ],
+    });
+  }
 }
 
 // ── NLI classification ──
