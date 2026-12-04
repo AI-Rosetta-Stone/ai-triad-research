@@ -6,6 +6,7 @@ import { useUserProfile } from '../../hooks/useAuthStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api, isElectronMode } from '@bridge';
 import { bridgeGet, bridgePost, bridgeDel } from '../../bridge/web-bridge';
+import { isSignInRequiredError } from '../../bridge/sourceAccess';
 import ErrorBoundary from '../../../../../lib/electron-shared/components/ErrorBoundary';
 import { CalibrationReviewViewer } from '../analysis';
 import { CommunityReviewViewer } from './CommunityReviewViewer';
@@ -524,10 +525,12 @@ type AdminTab = 'reviews' | 'feedback' | 'flags' | 'allowlist' | 'config' | 'sup
 
 // ── Non-admin access-denied view ──
 
-function AdminAccessDenied({ azureConfigured }: { azureConfigured: boolean | null }) {
-  const message = isElectronMode() && azureConfigured === false
-    ? 'Set AZURE_STORAGE_ACCOUNT_URL to review community submissions from the desktop app.'
-    : 'You do not have admin access.';
+function AdminAccessDenied({ azureConfigured, sessionLapsed }: { azureConfigured: boolean | null; sessionLapsed?: boolean }) {
+  const message = sessionLapsed
+    ? 'Your session has ended. Sign in again, then reload this page.'
+    : isElectronMode() && azureConfigured === false
+      ? 'Set AZURE_STORAGE_ACCOUNT_URL to review community submissions from the desktop app.'
+      : 'You do not have admin access.';
   return (
     <div className="admin-review">
       <div className="admin-review-header">
@@ -668,6 +671,8 @@ export function AdminReviewPanel() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [azureConfigured, setAzureConfigured] = useState<boolean | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // t/1116: the session lapsed under an open tab (the server answers 403 anon_route_blocked, never 401): stop polling.
+  const [signedOut, setSignedOut] = useState(false);
 
   // In Electron mode, local user is admin when Azure review is configured
   const isAdmin = isElectronMode()
@@ -687,11 +692,13 @@ export function AdminReviewPanel() {
       setStats(s);
       setError(null);
     } catch (err) {
+      const lapsed = isSignInRequiredError(err);
+      if (lapsed) setSignedOut(true);
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'AdminReviewPanel',
-        level: 'error',
-        message: 'Failed to load admin review queue',
+        level: lapsed ? 'warn' : 'error',
+        message: lapsed ? 'Admin review load refused: session lapsed, polling stopped (t/1116)' : 'Failed to load admin review queue',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       setError(String(err));
@@ -701,14 +708,17 @@ export function AdminReviewPanel() {
   }, []);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || signedOut) return;
     void load();
     pollRef.current = setInterval(() => void load(), 60_000);
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [load, isAdmin]);
+  }, [load, isAdmin, signedOut]);
 
   if (!isAdmin) {
     return <AdminAccessDenied azureConfigured={azureConfigured} />;
+  }
+  if (signedOut) {
+    return <AdminAccessDenied azureConfigured={azureConfigured} sessionLapsed />;
   }
 
   return (
