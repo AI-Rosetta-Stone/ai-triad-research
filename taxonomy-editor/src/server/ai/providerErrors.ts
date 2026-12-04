@@ -127,8 +127,9 @@ export function retryAfterMs(err: unknown): number {
 }
 
 /** t/1107: the provider's own error text for a log line, so a 429 names its quota (per project, per model, per minute, or tokens)
- *  instead of only the 30 s default delay. Never returns key material: Google API keys ("AIza..."), "key=" query values and
- *  bearer and basic credentials, "sk-..." keys (OpenAI, Anthropic) and api_key/apiKey assignments are masked, whitespace is collapsed and the result is cut to `max` characters. */
+ *  instead of only the 30 s default delay. Masks the credential shapes we know: Google API keys ("AIza..."), "key=" query values,
+ *  bearer and basic credentials, "sk-..." keys (OpenAI, Anthropic) and api_key/apiKey assignments. It is pattern-based, so a shape not listed here
+ *  would pass: do not widen what callers pass in. Whitespace is collapsed and the result is cut to `max` characters. */
 export function providerErrorDetail(err: unknown, max = 200): string {
   const raw = String((err as Error)?.message ?? err);
   const masked = raw
