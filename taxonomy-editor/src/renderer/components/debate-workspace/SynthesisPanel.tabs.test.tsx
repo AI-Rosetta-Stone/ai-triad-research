@@ -156,6 +156,23 @@ describe('a synthesis with no disputes (t/1154)', () => {
   });
 });
 
+describe('tab accessible names at every width (t/1154, Quality p/57#223)', () => {
+  it('each tab is named with its full label and count, even where the full label is hidden (<=480px)', async () => {
+    mount(synthesis({ unresolved_questions: ['Who pays?', 'When?', 'How?'] }));
+    const css = (await import('node:fs')).readFileSync((await import('node:path')).join(__dirname, 'SynthesisPanel.css'), 'utf8');
+    // The phone rules: the full label is display:none and the short one is aria-hidden, so the name cannot come from the contents.
+    expect(css).toMatch(/@media \(max-width: 480px\) \{[^@]*\.syn-tab-full \{ display: none; \}/);
+    expect(document.querySelector('.syn-tab-short')?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Common ground 2' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Cruxes 2' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Open questions 3' })).toBeTruthy();
+    for (const t of screen.getAllByRole('tab')) {
+      const visibleShort = t.querySelector('.syn-tab-short')?.textContent?.toLowerCase() ?? '';
+      expect(t.getAttribute('aria-label')!.toLowerCase()).toContain(visibleShort.trim()); // label in name: the visible words are in the name
+    }
+  });
+});
+
 describe('skip links (t/1154)', () => {
   it('a section link selects its tab and moves focus to the pane heading; Disputes scrolls to the rows', () => {
     mount();
