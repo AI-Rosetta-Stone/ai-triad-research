@@ -27,6 +27,10 @@ const h = vi.hoisted(() => ({
   capCountError: null as null | { reason: string },
   capCount: 0,
   durableIdempotent: null as { jobId: string } | null,
+  /** t/1124: observers for the slot release and the lock kind. */
+  releaseSlot: vi.fn(),
+  lockKinds: [] as string[],
+  claimArgs: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock('../security/userContext.js', () => ({
@@ -69,11 +73,12 @@ vi.mock('../inquiryJobs.js', async () => ({
 }));
 // The cap is the slot claim (t/400): h.capCount >= 1 means every slot is held by a live job.
 vi.mock('../storage/jobSlots.js', () => ({
-  claimJobSlot: async () => {
+  claimJobSlot: async (args: Record<string, unknown>) => {
+    h.claimArgs.push(args);
     if (h.capCountError) throw new Error('storage down');
     return h.capCount >= 1 ? null : { index: 0, generation: 1, dir: 'slots' };
   },
-  releaseJobSlot: async () => {},
+  releaseJobSlot: async (...a: unknown[]) => { h.releaseSlot(...a); },
 }));
 vi.mock('../storage/jobCapChecker.js', () => ({
   slotHolderLiveness: () => async () => true,
@@ -81,7 +86,7 @@ vi.mock('../storage/jobCapChecker.js', () => ({
     if (!idempotencyKey) return null;
     return h.durableIdempotent;
   },
-  withSubmissionLock: async (_userId: string, _kind: string, fn: () => Promise<unknown>) => fn(), // serialization is covered by jobCapRoutes.test.ts
+  withSubmissionLock: async (_userId: string, kind: string, fn: () => Promise<unknown>) => { h.lockKinds.push(kind); return fn(); }, // serialization is covered by jobCapRoutes.test.ts
 }));
 const renameInquiryResult = vi.fn(async (jobId: string, title: string) => { h.persisted.set(jobId, { ...(h.persisted.get(jobId) as object ?? {}), title }); });
 const deleteInquiryResult = vi.fn(async (jobId: string) => { h.persisted.delete(jobId); });
@@ -123,6 +128,7 @@ beforeEach(() => {
   h.jobById.clear(); h.hasById.clear(); h.persisted.clear(); h.summaries = [];
   startInquiryJob.mockClear();
   recordMock.mockClear();
+  h.releaseSlot.mockClear(); h.lockKinds.length = 0; h.claimArgs.length = 0;
   dropInquiryJob.mockClear();
   renameInquiryResult.mockClear();
   deleteInquiryResult.mockClear();
@@ -217,6 +223,106 @@ describe('t/3581 — POST /api/inquiry', () => {
     const r = res(); await post()(req('/api/inquiry'), r, VALID);
     expect(r.statusCode).toBe(429);
     expect(recordMock).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'inquiry.created' }));
+  });
+});
+
+// t/1124 — characterization of the POST handler's exact messages and orderings, pinned on the ORIGINAL code before
+// the CC refactor: the mutation gate's 20-mutant cap only samples the first half of the handler.
+describe('t/1124 — POST /api/inquiry characterization', () => {
+  const post = () => handler('POST', '/api/inquiry');
+
+  it('401 body carries the exact authentication message', async () => {
+    h.user = null;
+    const r = res(); await post()(req('/api/inquiry'), r, VALID);
+    expect(r.body).toContain('Authentication required to run an inquiry');
+  });
+
+  it('400 body is prefixed "Invalid inquiry request: " and carries the schema message', async () => {
+    const r = res(); await post()(req('/api/inquiry'), r, { ...VALID, bogusKey: 1 });
+    expect(r.statusCode).toBe(400);
+    expect(JSON.parse(r.body).error).toMatch(/^Invalid inquiry request: .+/);
+  });
+
+  it('400 body names the unknown evaluator model', async () => {
+    h.registered = false;
+    const r = res(); await post()(req('/api/inquiry'), r, { ...VALID, models: { evaluator: 'gone-model' } });
+    expect(r.statusCode).toBe(400);
+    expect(JSON.parse(r.body).error).toBe('Unknown model id: gone-model');
+  });
+
+  it('rate limit body carries limitType and retryAfterMs', async () => {
+    h.rpmAllowed = false;
+    const r = res(); await post()(req('/api/inquiry'), r, VALID);
+    expect(JSON.parse(r.body)).toEqual({ error: 'Rate limit exceeded', limitType: 'requests_per_minute', retryAfterMs: 1000 });
+  });
+
+  it('a blocked backend answers 403 and nothing starts', async () => {
+    h.backendBlocked = true;
+    const r = res(); await post()(req('/api/inquiry'), r, VALID);
+    expect(r.statusCode).toBe(403);
+    expect(startInquiryJob).not.toHaveBeenCalled();
+  });
+
+  it('submission is serialized under the inquiry lock kind', async () => {
+    const r = res(); await post()(req('/api/inquiry'), r, VALID);
+    expect(h.lockKinds).toEqual(['inquiry']);
+  });
+
+  it('the in-memory idempotent job short-circuits: 202 with its jobId, no slot claimed, no job started', async () => {
+    h.idempotent = { jobId: 'job-local' };
+    const r = res(); await post()(req('/api/inquiry', { 'idempotency-key': 'k1' }), r, VALID);
+    expect(r.statusCode).toBe(202);
+    expect(JSON.parse(r.body)).toEqual({ jobId: 'job-local' });
+    expect(h.claimArgs).toHaveLength(0);
+    expect(startInquiryJob).not.toHaveBeenCalled();
+  });
+
+  it('the slot claim uses the user, the cap and a fresh jobId that becomes the job id passed to startInquiryJob', async () => {
+    const r = res(); await post()(req('/api/inquiry', { 'idempotency-key': 'k9' }), r, VALID);
+    expect(h.claimArgs).toHaveLength(1);
+    expect(h.claimArgs[0]).toMatchObject({ cap: 1 });
+    const started = startInquiryJob.mock.calls[0][0] as unknown as { userId: string; jobId: string; idempotencyKey: string };
+    expect(started.userId).toBe('alice');
+    expect(started.idempotencyKey).toBe('k9');
+    expect(h.claimArgs[0].jobId).toBe(started.jobId);
+  });
+
+  it('the 429 cap body says an inquiry is already running', async () => {
+    h.capCount = 1;
+    const r = res(); await post()(req('/api/inquiry'), r, VALID);
+    expect(JSON.parse(r.body).error).toBe('An inquiry is already running — wait for it to finish before starting another');
+  });
+
+  it('a start failure records system.error, releases the slot, and answers 500', async () => {
+    startInquiryJob.mockImplementationOnce(() => { throw new Error('disk gone'); });
+    const r = res(); await post()(req('/api/inquiry'), r, VALID);
+    expect(r.statusCode).toBe(500);
+    expect(h.releaseSlot).toHaveBeenCalledTimes(1);
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',
+      error: expect.objectContaining({ name: 'Error', message: 'Error: disk gone' }),
+    }));
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'POST /api/inquiry failed',
+    }));
+    expect(recordMock).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'inquiry.created' }));
+  });
+
+  it('a slot-claim failure records only the outer failure, with no slot to release', async () => {
+    h.capCountError = { reason: 'list_failed' };
+    const r = res(); await post()(req('/api/inquiry'), r, VALID);
+    expect(r.statusCode).toBe(500);
+    expect(h.releaseSlot).not.toHaveBeenCalled();
+    expect(recordMock).toHaveBeenCalledTimes(1);
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ message: 'POST /api/inquiry failed' }));
+  });
+
+  it('inquiry.created reports hasIdempotencyKey true and the message names the job', async () => {
+    const r = res(); await post()(req('/api/inquiry', { 'idempotency-key': 'k2' }), r, VALID);
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'inquiry.created', component: 'inquiry', message: 'Inquiry job created: job-new',
+      data: { jobId: 'job-new', fidelity: 'standard', hasIdempotencyKey: true },
+    }));
   });
 });
 
