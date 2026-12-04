@@ -6,6 +6,9 @@
 // byte-identical on a second run. Held-out data (the last 60 days) is stored under `heldOut` for replay only; nominate.mjs never reads it.
 //
 //   node collect.mjs [--repo .] [--since 180d] [--out-dir <dir>] [--config <file>] [--changed-since <ref>] [--tools-root <dir>] [--until <iso>]
+//                    [--backfill] [--fetch]
+// --backfill (t/1145): replace each merged train PR's squash commit by the PR's own commits from refs/pr/<N> (config.prHistory). --fetch first
+// runs `git fetch origin '+refs/pull/*/head:refs/pr/*'` (implies --backfill); a failed fetch is a WARN and the refs already local are used.
 //
 // Default out-dir is operations/devops/cohesion/.cohesion (gitignored by cohesion/.gitignore).
 // Language coverage: TS/TSX full (symbols, reference graph through barrels, call graph). Python: import edges (regex) everywhere, symbols
@@ -20,6 +23,7 @@ import {
   git, loadCommits, newestCommitDate, splitWindows, splitCommits, filterCommits, assignTickets, groupByTicket, fileCochange, symbolChanges,
 } from './lib/git-cochange/index.mjs';
 import { defaultExtractors } from './lib/git-cochange/extractors.mjs';
+import { backfillPreSquash, fetchPrRefs, selectByHeadRef, squashCandidates } from './lib/git-cochange/pre-squash.mjs';
 import * as measure from '../refactorer/measure.mjs';
 import { analyzeAst, buildGraph, topLevelExtents } from './ts-graph.mjs';
 import { dirOf, langOf, makeScope } from './scope.mjs';
@@ -173,7 +177,7 @@ const compactSymbolRows = (rows) => {
 /**
  * Runs the whole collect stage and returns the signals object (writeSignals writes it). `deps` can replace parseTs, extractors and git for tests.
  */
-export async function collect({ repo, config, configSha, toolsRoot, windowDays, trainDays, until, changedSince = null, warn = makeWarn(), deps = {} }) {
+export async function collect({ repo, config, configSha, toolsRoot, windowDays, trainDays, until, changedSince = null, warn = makeWarn(), deps = {}, backfill = null }) {
   const scope = makeScope(config);
   const commit = git(repo, ['rev-parse', 'HEAD']).trim();
   const untilIso = until ?? newestCommitDate(repo);
@@ -253,7 +257,15 @@ export async function collect({ repo, config, configSha, toolsRoot, windowDays, 
   const docsRes = (config.docsPatterns ?? []).map((re) => new RegExp(re, 'i'));
   const isDocsFile = (p) => docsRes.some((re) => re.test(p));
   const filterOpts = { ticketRegex: config.ticketRegex, ticketId: ticketIdOf, maxFiles: config.maxFiles, isDocsFile, isRefactorerCommit };
-  const commits = loadCommits(repo, { since: windows.start, until: windows.end });
+  let commits = loadCommits(repo, { since: windows.start, until: windows.end });
+  // t/1145: `backfill` = { headRefs (Map prNumber -> head branch of every MERGED PR) }; the PR-number and head-ref rules come from config.prHistory.
+  let history = null;
+  if (backfill) {
+    const ph = config.prHistory;
+    const prs = selectByHeadRef(squashCandidates(commits, new RegExp(ph.subjectRegex)), backfill.headRefs, new RegExp(ph.headRefRegex));
+    const r = backfillPreSquash(repo, commits, prs, { namespace: ph.namespace, since: windows.start, until: windows.end, warn });
+    commits = r.commits; history = { ...r.summary, source: 'pre-squash' };
+  }
   const inWindow = splitCommits(commits, windows);
   // Exclusions over the whole window first; then each ticket goes to ONE side by its first kept commit and a straddler is dropped from both.
   const { kept: keptAll, excluded } = filterCommits([...inWindow.train, ...inWindow.heldOut], filterOpts);
@@ -314,7 +326,7 @@ export async function collect({ repo, config, configSha, toolsRoot, windowDays, 
       files: [...fileEdges].map(([k, n]) => [...k.split('\0'), n]).sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
       symbols: graph.symbolEdges.filter((e) => focus.has(e[0]) || focus.has(e[2])).sort((a, b) => cmp(a.join('\0'), b.join('\0'))),
     },
-    sizeState, straddlers: assigned.straddlers, train: sides.train.data, heldOut: sides.heldOut.data, warnings: [...warn.sink].sort(),
+    ...(history ? { history } : {}), sizeState, straddlers: assigned.straddlers, train: sides.train.data, heldOut: sides.heldOut.data, warnings: [...warn.sink].sort(),
   };
 }
 
@@ -337,7 +349,19 @@ export function parseArgs(argv) {
   return o;
 }
 
+/** prNumber -> head branch of every merged PR, from `gh pr list`. ActionableError when gh fails (the train rule cannot be applied without it). */
+export function ghMergedHeadRefs(repo, run = (a) => execFileSync('gh', a, { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 })) {
+  let rows;
+  try { rows = JSON.parse(run(['pr', 'list', '--state', 'merged', '--limit', '20000', '--json', 'number,headRefName'])); } catch (err) {
+    throw actionableError({ goal: 'List merged PRs and their head branches', problem: String(err.stderr || err.message).trim().slice(0, 300), location: 'gh pr list', nextSteps: ['Run `gh auth status`', 'Run collect without --backfill to use the squash commits as they are'] });
+  }
+  return new Map(rows.map((r) => [r.number, r.headRefName]));
+}
+
 export async function main(argv) {
+  const flags = new Set(['--backfill', '--fetch']);
+  const bare = new Set(argv.filter((a) => flags.has(a)));
+  argv = argv.filter((a) => !flags.has(a));
   const args = parseArgs(argv);
   const repo = path.resolve(args.repo ?? '.');
   const { config, configSha } = loadConfig(args.config ?? DEFAULT_CONFIG_PATH);
@@ -348,9 +372,19 @@ export async function main(argv) {
     windowDays = Number(m[1]); trainDays = Math.round((windowDays * config.window.trainDays) / config.window.windowDays);
   }
   const toolsRoot = args['tools-root'] ? path.resolve(args['tools-root']) : resolveToolsRoot(repo, git);
-  const signals = await collect({ repo, config, configSha, toolsRoot, windowDays, trainDays, until: args.until, changedSince: args['changed-since'] ?? null });
+  const warn = makeWarn();
+  let backfill = null;
+  if (bare.has('--backfill') || bare.has('--fetch')) {
+    if (bare.has('--fetch')) {
+      try { fetchPrRefs(repo, { remote: config.prHistory.remote, refspec: config.prHistory.refspec }); } catch (err) { warn(`fetching ${config.prHistory.refspec} failed; using the PR refs already local (${String(err.problem ?? err.message).split('\n')[0]})`); }
+    }
+    backfill = { headRefs: ghMergedHeadRefs(repo) };
+  }
+  const signals = await collect({ repo, config, configSha, toolsRoot, windowDays, trainDays, until: args.until, changedSince: args['changed-since'] ?? null, warn, backfill });
   const file = writeSignals(signals, path.resolve(args['out-dir'] ?? DEFAULT_OUT_DIR));
   process.stdout.write(`signals: ${file} (commit ${signals.commit.slice(0, 10)}, ${signals.counts.sourceFiles} source files, ${signals.counts.eligibleForSplit} at ${config.thresholds.split.minLines}+ lines, ${signals.warnings.length} WARN)\n`);
+  if (signals.history) process.stdout.write(`history: ${signals.history.replaced} train PRs replaced by ${signals.history.recovered} pre-squash commits (${signals.history.duplicates} duplicates skipped, ${signals.history.missingRef} PRs without a ref kept as squash, ${signals.history.warnings} WARN)
+`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
