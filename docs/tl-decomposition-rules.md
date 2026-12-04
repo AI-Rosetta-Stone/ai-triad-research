@@ -17,6 +17,7 @@ Shared utility rule: when 2+ agents need the same operation, create a shared uti
 - **Landing owner:** when the TL breaks a feature into tickets, the parent ticket names one **landing owner**. That owner opens the feature PR, takes the other owners' commits, and lands it. Other owners push their slices to that branch, or send patches to the landing owner if they can't push.
 - **Owners approve their files on the feature PR.** Each owner whose files the PR touches signs off with an `Approved (<Owner>):` review on that same PR, which the t1-approval-guard already reads per role. "Work in another owner's folder is theirs" means **the owner must author or approve it**, not that it needs its own PR.
 - **Large features:** a feature over ~600 changed lines may split into at most 2 PRs, interface first, each with its own owners' approvals.
+- **Feature lead (t/450).** Every feature parent ticket has one assignee, the **feature lead**. The lead owns the feature branch `feat/t<N>-<slug>`, the PR body, the spec on the parent ticket and the PR's review rounds. Other owners still write only their own folders, through a sub-ticket each, committing to the lead's branch (folder ownership is unchanged; PI decision p/6#215). The lead answers 'where does this feature stand' from the parent's rollup, and pings an owner by naming their sub-ticket. The TL names the lead when creating the parent: normally the owner of the largest slice, or of the interface the others depend on.
 
 ## Interface-First Decomposition
 
