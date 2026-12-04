@@ -329,7 +329,31 @@ process.exit(1);
         }
     }
 
-    It 't/1095 (TL gate read): the clean case still runs the session after the mutation gate' -Skip:(-not $hasNode) {
+    It 't/1110 tripwire: a session that deletes a sibling worktree folder, or edits a tracked file in the shared checkout, is ERROR outside-touch (report only); a new sibling worktree is not a touch' -Skip:(-not $hasNode) {
+        foreach ($case in @(
+            @{ Name = 'deletes a sibling worktree folder'; Touch = { param($r) "Remove-Item -Recurse -Force '$r/.worktrees/sib'" }; Error = $true; Match = 'folder \.worktrees/sib' },
+            @{ Name = 'edits a tracked file in the shared checkout'; Touch = { param($r) "Add-Content '$r/other.txt' 'edited'" }; Error = $true; Match = 'shared checkout''s status changed' },
+            @{ Name = 'creates a NEW sibling worktree'; Touch = { param($r) "git -C '$r' worktree add -q --detach '$r/.worktrees/newsib' HEAD" }; Error = $false; Match = '' },
+            @{ Name = 'touches nothing'; Touch = { param($r) '$null = 1' }; Error = $false; Match = '' })) {
+            $s = New-Scratch
+            $repo = $s.Repo -replace '\\', '/'
+            $null = Invoke-TestGit $s.Repo @('worktree', 'add', '-q', '--detach', "$repo/.worktrees/sib", 'HEAD')
+            $r = Invoke-Drive $s "$(& $case.Touch $repo); Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+            if ($case.Error) {
+                $r.Code | Should -Be 2 -Because "$($case.Name): $($r.Out)"
+                $r.Results[0].result | Should -Be 'ERROR' -Because $case.Name
+                $r.Results[0].verify | Should -Match '^outside-touch: session touched paths outside its worktree: ' -Because $case.Name
+                $r.Results[0].verify | Should -Match $case.Match -Because $case.Name
+                (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0' -Because "no commit: $($case.Name)"
+            }
+            else {
+                $r.Code | Should -Be 0 -Because "$($case.Name): $($r.Out)"
+                $r.Results[0].result | Should -Be 'PASS' -Because $case.Name
+            }
+        }
+    }
+
+    It 't/1095 (TL gate read): the clean case still runs the session after the mutation gate'-Skip:(-not $hasNode) {
         $s = New-Scratch
         $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
         $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" -WithMutation
