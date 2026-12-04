@@ -10,7 +10,7 @@
 
 $script:S1NumberPattern = [regex]::new('(?<![\w.])\d[\d,]*(?:\.\d+)?%?|(?<![\w.])\.\d+%?')
 $script:S1SentenceEnd   = [regex]::new('[.!?]["\u201D\u2019)\]]*\s+(?=[A-Z\u201C"(])')
-$script:S1Abbreviation  = [regex]::new('(?:U\.S|U\.K|U\.N|e\.g|i\.e|etc|vs|Dr|Mr|Mrs|Ms|Inc|Corp|Co|Ltd|Fig|al|No|St|Sec|Art|Ch|p|pp|Prof|Sen|Rep|Gov|Jr|Sr|U\.S\.C|[A-Z])$')
+$script:S1Abbreviation  = [regex]::new('\b(?:U\.S|U\.K|U\.N|e\.g|i\.e|etc|vs|Dr|Mr|Mrs|Ms|Inc|Corp|Co|Ltd|Fig|al|No|St|Sec|Art|Ch|p|pp|Prof|Sen|Rep|Gov|Jr|Sr|U\.S\.C|[A-Z])$')
 
 function Get-SentenceOne {
     # The first sentence of $Text: split at . ! ? followed by a capital letter or quote, but not after an abbreviation

@@ -43,6 +43,13 @@ Describe 'sentence splitting for the number check (t/1146)' -Tag 'summarization'
             Get-SentenceOne 'Plan B. Costs rose 12%. More.' | Should -Be 'Plan B. Costs rose 12%.'
         }
     }
+    It 'splits after a word that merely ends in an abbreviation (global, p, vs): the abbreviation must start a word' {
+        InModuleScope AITriad {
+            Get-SentenceOne 'The policy is global. It affects 40 firms.' | Should -Be 'The policy is global.'
+            Get-SentenceOne 'Costs rose in step. It affects 40 firms.' | Should -Be 'Costs rose in step.'
+            Get-SentenceOne 'Trade grew in the Gulf, not abroad vs. at home.' | Should -Be 'Trade grew in the Gulf, not abroad vs. at home.'
+        }
+    }
     It 'returns the whole text when there is no split' {
         InModuleScope AITriad { Get-SentenceOne 'One sentence only' | Should -Be 'One sentence only' }
     }
