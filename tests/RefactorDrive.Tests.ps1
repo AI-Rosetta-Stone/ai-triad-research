@@ -336,6 +336,7 @@ process.exit(1);
             @{ Name = 'fast-forwards the shared HEAD'; Touch = { param($r) "git -C '$r' commit -q --allow-empty -m ff" }; Error = $false; Match = '' },
             @{ Name = 'moves the shared HEAD to a non-descendant'; Touch = { param($r) "git -C '$r' commit -q --amend --allow-empty -m amended" }; Error = $true; Match = 'not a fast-forward' },
             @{ Name = 'creates a NEW sibling worktree'; Touch = { param($r) "git -C '$r' worktree add -q --detach '$r/.worktrees/newsib' HEAD" }; Error = $false; Match = '' },
+            @{ Name = 'a commit in a sibling worktree (its HEAD moves)'; Touch = { param($r) "git -C '$r/.worktrees/sib' commit -q --allow-empty -m sibling-work" }; Error = $false; Match = '' },
             @{ Name = 'touches nothing'; Touch = { param($r) '$null = 1' }; Error = $false; Match = '' })) {
             $s = New-Scratch
             $repo = $s.Repo -replace '\\', '/'
@@ -356,7 +357,7 @@ process.exit(1);
         }
     }
 
-    It 't/1095 (TL gate read): the clean case still runs the session after the mutation gate'-Skip:(-not $hasNode) {
+    It 't/1095 (TL gate read): the clean case still runs the session after the mutation gate' -Skip:(-not $hasNode) {
         $s = New-Scratch
         $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
         $r = Invoke-Drive $s "Set-Content '$ran' 'yes'; Set-Content taxonomy-editor/src/a.ts '// GOOD'" -WithMutation

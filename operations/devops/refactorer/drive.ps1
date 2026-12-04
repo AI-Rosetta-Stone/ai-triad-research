@@ -156,9 +156,9 @@ function Get-DriveOutsideSnapshot {
         if (-not $pathLine) { continue }
         $path = $pathLine.Substring(9).Replace('\', '/').TrimEnd('/')
         if ($path -like "*/.worktrees/$OwnLeaf") { continue }   # the packet's own worktree changes by design
-        $attrs = @($lines | Where-Object { $_ -notlike 'worktree *' -and $_ -notlike 'prunable*' })
+        # Siblings are compared on registered + .git present only: their HEAD, branch and locked lines change with every commit or checkout there.
         $hasGit = Test-Path -LiteralPath (Join-Path $path '.git')
-        $snap["worktree $path"] = "$($attrs -join ' ') git=$hasGit"
+        $snap["worktree $path"] = "registered git=$hasGit"
     }
     $wtRoot = Join-Path $RepoRoot '.worktrees'
     if (Test-Path -LiteralPath $wtRoot) {
@@ -166,8 +166,8 @@ function Get-DriveOutsideSnapshot {
             if ($d.Name -ne $OwnLeaf) { $snap["folder .worktrees/$($d.Name)"] = 'present' }
         }
     }
-    $snap['shared HEAD'] = (Invoke-DriveGit -Dir $RepoRoot -Arguments @('rev-parse', 'HEAD')).Out.Trim()
-    $snap['shared status'] = (Invoke-DriveGit -Dir $RepoRoot -Arguments @('status', '--porcelain', '--untracked-files=no')).Out.Trim()
+    $snap['shared HEAD'] = (Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('rev-parse', 'HEAD')).Out.Trim()
+    $snap['shared status'] = (Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('status', '--porcelain', '--untracked-files=no')).Out.Trim()
     $snap
 }
 
