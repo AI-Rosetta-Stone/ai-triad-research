@@ -16,7 +16,7 @@ BeforeAll {
     function global:New-SoakStep { param([string]$Name, [string]$Conclusion) [pscustomobject]@{ name = $Name; status = 'completed'; conclusion = $Conclusion } }
     function global:Invoke-Soak {
         InModuleScope AITriad {
-            $ctx = [pscustomobject]@{ Repo = 'o/r'; Warnings = [System.Collections.Generic.List[string]]::new(); RollbackTarget = 'rev-old'; CurrentStep = 'soak' }
+            $ctx = [pscustomobject]@{ Repo = 'o/r'; Warnings = [System.Collections.Generic.List[string]]::new(); RollbackTarget = $global:SoakFake.Rollback; CurrentStep = 'soak' }
             $st = @{}
             try { $r = Invoke-ReleaseSoakStep -Ctx $ctx -RunId '77' -DeployStarted ([datetime]::UtcNow) -StepState $st; [pscustomobject]@{ Result = $r; Error = $null } }
             catch { [pscustomobject]@{ Result = $null; Error = $_ } }
@@ -32,12 +32,12 @@ AfterAll {
 
 Describe 'Invoke-ReleaseSoakStep positive soak signal' -Tag 'unit' {
     BeforeEach {
-        $global:SoakFake = @{ Steps = @((New-SoakStep 'Log in to Azure' 'success'), (New-SoakStep $global:SoakName 'success'), (New-SoakStep 'Re-authenticate after the soak' 'success')); NoSteps = $false; NoRetire = $false; RetireConclusion = 'success'; Alert = $null; RunConclusion = 'success' }
+        $global:SoakFake = @{ Steps = @((New-SoakStep 'Log in to Azure' 'success'), (New-SoakStep $global:SoakName 'success'), (New-SoakStep 'Re-authenticate after the soak' 'success')); NoSteps = $false; NoRetire = $false; DeploySteps = $null; Rollback = 'rev-old'; RetireConclusion = 'success'; Alert = $null; RunConclusion = 'success' }
         Mock Wait-ReleaseRun -ModuleName AITriad {
             $f = $global:SoakFake
             $rj = [pscustomobject]@{ name = 'retire-previous-revision'; conclusion = $f.RetireConclusion }
             if (-not $f.NoSteps) { $rj | Add-Member -NotePropertyName steps -NotePropertyValue @($f.Steps) }
-            @{ Run = [pscustomobject]@{ conclusion = $f.RunConclusion; html_url = 'u' }; Jobs = @($(if (-not $f.NoRetire) { $rj }), [pscustomobject]@{ name = 'tag-known-good'; conclusion = 'success' }) }
+            @{ Run = [pscustomobject]@{ conclusion = $f.RunConclusion; html_url = 'u' }; Jobs = @($(if (-not $f.NoRetire) { $rj }), $(if ($null -ne $f.DeploySteps) { [pscustomobject]@{ name = 'deploy'; conclusion = 'success'; steps = @($f.DeploySteps) } }), [pscustomobject]@{ name = 'tag-known-good'; conclusion = 'success' }) }
         }
         Mock Get-ReleaseSoakAlert -ModuleName AITriad { $global:SoakFake.Alert }
         Mock Write-ReleaseLog -ModuleName AITriad { }
@@ -95,9 +95,48 @@ Describe 'Invoke-ReleaseSoakStep positive soak signal' -Tag 'unit' {
         $o = Invoke-Soak
         $o.Result | Should -BeNullOrEmpty
         $o.Error.Exception.Message | Should -Match 'retire-previous-revision job did not run'
-        $o.Error.Exception.Message | Should -Match 'first deploy or after an earlier rollback'
+        $o.Error.Exception.Message | Should -Match 'skips it when AC2 failed, when an earlier rollback fired, or when there is no previous revision'
         $o.Error.Exception.Message | Should -Match 'soak was not confirmed'
         $o.Error.Exception.Message | Should -Not -Match 'no soak alert was seen'
+    }
+    It 'skipped job, cause read from the deploy job steps: <why>' -ForEach @(
+        @{ why = 'AC2 failed'; steps = @(@{ n = 'AC2 rollback verdict (t/4309 C1)'; c = 'success' }); has = 'Cause: AC2 failed'; hasNot = 'earlier gate rollback' }
+        @{ why = 'an earlier rollback fired'; steps = @(@{ n = 'Rollback on failure'; c = 'success' }); has = 'Cause: an earlier gate rollback fired'; hasNot = 'AC2 failed \(the' }
+        @{ why = 'both'; steps = @(@{ n = 'AC2 rollback verdict (t/4309 C1)'; c = 'success' }, @{ n = 'Verify the restored revision after a gate rollback (t/353)'; c = 'success' }); has = 'AC2 failed .* and an earlier gate rollback fired'; hasNot = 'cannot tell' }
+    ) {
+        $global:SoakFake.RetireConclusion = 'skipped'
+        $global:SoakFake.DeploySteps = @($steps | ForEach-Object { New-SoakStep $_.n $_.c }) + @(New-SoakStep 'Capture current active revisions' 'success')
+        $m = (Invoke-Soak).Error.Exception.Message
+        $m | Should -Match $has
+        $m | Should -Not -Match $hasNot
+    }
+    It 'skipped job, neither AC2 nor rollback steps ran and no previous revision was known: names no previous revision (inferred)' {
+        $global:SoakFake.RetireConclusion = 'skipped'; $global:SoakFake.Rollback = $null
+        $global:SoakFake.DeploySteps = @((New-SoakStep 'AC2 rollback verdict (t/4309 C1)' 'skipped'), (New-SoakStep 'Rollback on failure' 'skipped'))
+        (Invoke-Soak).Error.Exception.Message | Should -Match 'most likely no previous revision existed'
+    }
+    It 'skipped job, neither set of steps ran but a previous revision was known: says what it was NOT and that it cannot tell' {
+        $global:SoakFake.RetireConclusion = 'skipped'
+        $global:SoakFake.DeploySteps = @((New-SoakStep 'AC2 rollback verdict (t/4309 C1)' 'skipped'), (New-SoakStep 'Rollback on failure' 'skipped'))
+        $m = (Invoke-Soak).Error.Exception.Message
+        $m | Should -Match 'cannot tell the cause'
+        $m | Should -Match 'NOT AC2 failed and NOT an earlier gate rollback'
+        $m | Should -Match 'rev-old'
+    }
+    It 'skipped job, no deploy job steps in the data: lists all three causes and says it cannot tell' {
+        $global:SoakFake.RetireConclusion = 'skipped'
+        $m = (Invoke-Soak).Error.Exception.Message
+        $m | Should -Match 'cannot tell which of three causes'
+        $m | Should -Match 'AC2 failed, an earlier gate rollback fired, or no previous revision existed'
+    }
+    It 'the stop gives the resume path: run summary, rollback command, and that there is no accept-without-soak switch' {
+        $global:SoakFake.RetireConclusion = 'skipped'
+        $e = (Invoke-Soak).Error
+        $e.Exception.Message | Should -Match 'Open the run summary: https://github.com/o/r/actions/runs/77'
+        $e.Exception.Message | Should -Match 'Deploy-TaxEditorRelease -Rollback -RevisionName rev-old'
+        $e.Exception.Message | Should -Match 'no accept-without-soak switch'
+        $e.Exception.Message | Should -Match 'tag known-good'
+        $e.TargetObject['ReleaseClass'] | Should -Be 'GateRefused'
     }
     It 'an alert still stops first even when the job is skipped' {
         $global:SoakFake.RetireConclusion = 'skipped'

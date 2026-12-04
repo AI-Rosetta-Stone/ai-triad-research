@@ -411,6 +411,34 @@ $script:ReleaseSoakStepNamePattern = 'Soak*15 minutes*'
 # the Soak tests read the workflow and assert the step and its `if:` exist (t/974 item 1).
 $script:ReleaseSoakPassedStepName = 'Re-authenticate after the soak'
 
+function Get-ReleaseRetireSkipCause {
+    <#
+    .SYNOPSIS
+        Why did retire-previous-revision not run? deploy-azure.yml runs it only when needs.deploy.outputs.ac2_failed is
+        'false', earlier_rollback is 'false' and previous_revision is non-empty. Job outputs are not in the jobs API, so
+        the cause is read from the deploy job's step conclusions (AC2 rollback verdict ran = AC2 failed; the gate
+        rollback or its restored-revision check ran = an earlier rollback fired) and from the revision known before
+        the run ($Ctx.RollbackTarget). Returns a sentence that names the cause, or says which causes are excluded
+        or that it cannot tell.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [object[]]$Jobs)
+    $deploy = @($Jobs | Where-Object { $_ }) | Where-Object { $_ -and (Test-ReleaseJobName -Actual $_.name -Expected 'deploy') } | Select-Object -First 1
+    $steps = @()
+    if ($deploy -and $deploy.PSObject.Properties['steps'] -and $deploy.steps) { $steps = @($deploy.steps) }
+    $all = 'AC2 failed, an earlier gate rollback fired, or no previous revision existed'
+    if ($steps.Count -eq 0) { return "The cmdlet cannot tell which of three causes it was ($all): the deploy job's steps were not in the data." }
+    $ran = { param($Pattern) [bool]($steps | Where-Object { $_.name -like $Pattern -and $_.PSObject.Properties['conclusion'] -and $_.conclusion -in @('success', 'failure') }) }
+    $ac2 = & $ran 'AC2 rollback verdict*'
+    $early = (& $ran 'Rollback on failure*') -or (& $ran 'Verify the restored revision after a gate rollback*')
+    $found = @()
+    if ($ac2) { $found += "AC2 failed (the 'AC2 rollback verdict' step ran)" }
+    if ($early) { $found += 'an earlier gate rollback fired (the rollback or its restored-revision check ran)' }
+    if ($found.Count -gt 0) { return "Cause: $($found -join ' and ')." }
+    if (-not $Ctx.RollbackTarget) { return "Cause: most likely no previous revision existed (no AC2 rollback verdict step and no gate rollback step ran, and no revision other than the serving one was known before the run); this is inferred, since job outputs are not readable." }
+    return "The cmdlet cannot tell the cause from the jobs API: it was NOT AC2 failed and NOT an earlier gate rollback (neither set of steps ran), and a previous revision ($($Ctx.RollbackTarget)) was known before the run, so check the job outputs in the run summary."
+}
+
 function Invoke-ReleaseSoakStep {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][datetime]$DeployStarted, [Parameter(Mandatory)]$StepState)
@@ -438,9 +466,13 @@ function Invoke-ReleaseSoakStep {
     }
     # retire-previous-revision is skipped on a first deploy or after an earlier rollback (its `if:`). Fail closed, but say so.
     if (-not $retire -or $retire.conclusion -eq 'skipped') {
+        $cause = Get-ReleaseRetireSkipCause -Ctx $Ctx -Jobs @($w.Jobs)
         throw (New-ReleaseStop -Ctx $Ctx -Class GateRefused -Goal 'Soak' `
-                -Problem "The retire-previous-revision job did not run ($(if ($retire) { 'skipped' } else { 'absent from the run' }); it is skipped on a first deploy or after an earlier rollback), so the soak was not confirmed in run $RunId ($($StepState['runUrl']))." `
-                -NextSteps @("Check the run summary: $($StepState['runUrl'])", 'Decide with DevOps whether to accept this deploy without a soak', "Roll back if in doubt: Deploy-TaxEditorRelease -Rollback -RevisionName $($Ctx.RollbackTarget)") -RunId $RunId -RowId 'P9' -OwningAgent 'DevOps')
+                -Problem "The retire-previous-revision job did not run ($(if ($retire) { 'skipped' } else { 'absent from the run' }); the workflow skips it when AC2 failed, when an earlier rollback fired, or when there is no previous revision), so the soak was not confirmed in run $RunId ($($StepState['runUrl'])). $cause" `
+                -NextSteps @("Open the run summary: $($StepState['runUrl'])",
+                    "Confirm which revision serves prod and that /health and the smoke are green (the production-release runbook, 'When the soak fails')",
+                    "To restore the previous revision: Deploy-TaxEditorRelease -Rollback -RevisionName $($Ctx.RollbackTarget)",
+                    'The cmdlet has no accept-without-soak switch today: DevOps decides whether to accept this deploy without a soak, and the later steps (tag known-good, retire the previous revision) are then manual (deploy/azure/runbooks/azure-build-and-deploy-guide.md, steps 4 and 5)') -RunId $RunId -RowId 'P9' -OwningAgent 'DevOps')
     }
     # t/974 item 1: no alert is not proof. The soak step itself (workflow step id `soak`) must have concluded success.
     $soakStep = $null
