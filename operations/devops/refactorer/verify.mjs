@@ -21,6 +21,11 @@
 // moving a literal into a constant keeps the text and passes, but splitting or joining a literal fails (a false FAIL; the Refactorer reruns).
 // PowerShell packets are not checked (no field) until a PS version exists; --baseline does not check it.
 //
+// Scope (t/1095): for TS/JS packets the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine)
+// plus pure insertions at TOP LEVEL (a new helper; an ADDED import a helper needs is a pure insertion and passes). Editing or removing any other
+// existing line (a blank line, an existing import) or inserting inside another declaration is `scope=outside`: FAIL. Reported as `scope=ok|outside`.
+// Cost: the range is the PACKET's, so a packet whose startLine/endLine are stale false-FAILs; regenerate it. --baseline does not check it.
+//
 // Rules:
 //  - cc must be <= the packet's targetCc.
 //  - tests=ok needs the command to exit 0 AND to have run at least one test. Exit 0 with zero tests run is tests=none and FAIL.
@@ -37,11 +42,42 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals } from './measure.mjs';
+import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals, topLevelSpans } from './measure.mjs';
 import { importsFile, namesPsFunction } from './packets.mjs';
 
 export const DETAIL_MAX = 20;
 export const DEFAULT_TIMEOUT_MIN = 10;
+
+/**
+ * PURE (t/1095 part 2). The hunks of a `git diff -U0` as { oldStart, oldCount, newStart, newCount } (counts default to 1, as git prints them).
+ * For oldCount 0 the hunk is a pure insertion AFTER old line oldStart.
+ */
+export function parseHunks(diffText) {
+  const out = [];
+  for (const m of String(diffText).matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)) {
+    out.push({ oldStart: Number(m[1]), oldCount: m[2] === undefined ? 1 : Number(m[2]), newStart: Number(m[3]), newCount: m[4] === undefined ? 1 : Number(m[4]) });
+  }
+  return out;
+}
+
+/**
+ * PURE (t/1095 part 2). The hunks that lie OUTSIDE the packet function. Line numbers are HEAD's (the packet's startLine..endLine are HEAD's
+ * lines at packet time, so no shift mapping is needed). A hunk is allowed when
+ *   - it touches old lines and ALL of them are inside [startLine, endLine] (an edit inside the function), or
+ *   - it is a pure insertion (oldCount 0) inside the function (after a line from startLine to endLine - 1), or
+ *   - it is a pure insertion at TOP LEVEL anywhere (after a line no top-level statement spans across): a new helper, or a new import a helper needs.
+ * Everything else is outside: any edit, deletion (blank lines too) or replacement of an existing line outside the range, including an existing
+ * import line; and an insertion inside another declaration. `topLevel` is [{ sl, el }]: HEAD's top-level statements.
+ */
+export function hunksOutsideFunction(hunks, { startLine, endLine }, topLevel) {
+  const spansAcross = (after) => topLevel.some((s) => s.sl <= after && s.el > after);
+  return hunks.filter((h) => {
+    if (h.oldCount > 0) return !(h.oldStart >= startLine && h.oldStart + h.oldCount - 1 <= endLine);
+    if (h.oldStart >= startLine && h.oldStart < endLine) return false; // inside the function body
+    return spansAcross(h.oldStart);                                    // between top-level declarations is fine, inside another one is not
+  });
+}
+
 /** cmd.exe (Node's default shell on Windows) refuses a command line over 8191 characters; stay under it with room for its own wrapper. */
 export const WINDOWS_COMMAND_LIMIT = 8000;
 
@@ -176,7 +212,7 @@ const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim(
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
  * itself cannot run. `run` and `lint` are injectable for tests.
  */
-export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true, maxCommandChars = defaultMaxCommandChars() }) {
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true, checkScope = true, maxCommandChars = defaultMaxCommandChars() }) {
   const abs = path.resolve(repoRoot, packet.file);
   // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
@@ -263,9 +299,29 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     for (const c of changed.slice(0, 5)) detail.push(`String literal ${show(c.text)}: ${c.before} at HEAD, ${c.after} now.`);
     if (changed.length > 5) detail.push(`... ${changed.length - 5} more changed literal(s) not shown`);
   }
-  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed';
+  // t/1095 part 2: the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine) plus pure
+  // insertions at top level (a new helper, a new import it needs). A blank line deleted elsewhere, an existing line edited elsewhere, or an
+  // insertion inside another declaration is `scope=outside`. Cost: the range is the PACKET's, so a packet with stale lines false-FAILs.
+  let scope = null;
+  if (!baseline && checkScope && isTsFile(packet.file)) {
+    if (!Number.isInteger(packet.startLine) || !Number.isInteger(packet.endLine)) {
+      throw actionableError({ goal: `Check the scope of the changes to ${packet.file}`, problem: 'the packet has no integer startLine and endLine', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs'] });
+    }
+    const rel = packet.file.split(path.sep).join('/');
+    const headFile = spawnSync('git', ['-C', repoRoot, 'show', `HEAD:${rel}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const diff = spawnSync('git', ['-C', repoRoot, 'diff', '-U0', '--no-color', '--no-ext-diff', 'HEAD', '--', rel], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (headFile.status !== 0 || diff.status !== 0) {
+      throw actionableError({ goal: `Check the scope of the changes to ${packet.file}`, problem: `git could not read the file or its diff at HEAD: ${(headFile.stderr || diff.stderr || '').trim().slice(0, 200)}`, location: repoRoot, nextSteps: ['Run verify in the packet worktree (a git checkout that has the file at HEAD)'] });
+    }
+    const hunks = parseHunks(diff.stdout);
+    const outside = hunks.length ? hunksOutsideFunction(hunks, packet, await topLevelSpans(repoRoot, packet.file, headFile.stdout, measureOpts)) : [];
+    scope = outside.length ? 'outside' : 'ok';
+    for (const h of outside.slice(0, 5)) detail.push(`changes outside the function: ${h.oldCount ? `HEAD lines ${h.oldStart}-${h.oldStart + h.oldCount - 1} edited or removed` : `lines inserted after HEAD line ${h.oldStart}, inside another declaration`}; the function is HEAD lines ${packet.startLine}-${packet.endLine}.`);
+    if (outside.length > 5) detail.push(`... ${outside.length - 5} more hunk(s) outside the function not shown`);
+  }
+  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed' && scope !== 'outside';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${scope ? ` scope=${scope}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
 }
 
 export function parseArgs(argv) {

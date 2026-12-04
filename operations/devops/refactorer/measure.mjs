@@ -184,6 +184,18 @@ export async function stringLiterals(repoRoot, file, text, { toolsRoot = repoRoo
   return counts;
 }
 
+/** The top-level statements of a TS/JS source as [{ sl, el }] (1-based lines), from the same parser as measureTs. */
+export async function topLevelSpans(repoRoot, file, text, { toolsRoot = repoRoot } = {}) {
+  const { parser } = await loadEslint(toolsRoot);
+  let ast;
+  try {
+    ast = parser.parseForESLint(text, { filePath: path.resolve(repoRoot, file), ecmaFeatures: { jsx: true }, sourceType: 'module' }).ast;
+  } catch (err) {
+    throw actionableError({ goal: `Read the top-level declarations of ${file}`, problem: `the file does not parse: ${err.message}`, location: file, nextSteps: ['Fix the syntax error first'] });
+  }
+  return ast.body.map((n) => ({ sl: n.loc.start.line, el: n.loc.end.line }));
+}
+
 /** PURE. The literals whose count differs between two multisets, as { text, before, after }, in a stable order. */
 export function diffStringLiterals(before, after) {
   const out = [];

@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { diffStringLiterals } from './measure.mjs';
-import { defaultMaxCommandChars, findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
+import { defaultMaxCommandChars, findFunction, parseHunks, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
@@ -55,7 +55,7 @@ const packet = (over = {}) => ({
 const LINT_OK = 'node -e "process.exit(0)"';
 const LINT_BAD = 'node -e "console.log(\'  1:1  error  no-undef  x is not defined\'); process.exit(1)"';
 // checkStrings: false here: these scratch folders are not git repos (the string-literal check has its own tests, in a git fixture).
-const V = (r, p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, measureOpts: { toolsRoot: TOOLS_ROOT }, checkStrings: false, ...o });
+const V = (r, p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, measureOpts: { toolsRoot: TOOLS_ROOT }, checkStrings: false, checkScope: false, ...o });
 
 test('parseTestCounts: Vitest and Pester summaries; nothing recognisable is null', () => {
   assert.deepEqual(parseTestCounts('      Tests  7 passed (7)'), { passed: 7, failed: 0 });
@@ -242,6 +242,49 @@ test('t/1084: a test command line over the shell limit is an actionable error (e
   } finally { done(); }
 });
 
+test('t/1095 part 2: scope=ok|outside: only the packet function (HEAD lines startLine..endLine) plus top-level insertions may change (git fixture)', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    const git = (...a) => execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) });
+    // HEAD: line 1 import, 2 blank, 3-8 other(), 9 blank, 10 blank, 11-19 big() (the packet function), 20 blank, 21-23 tail().
+    const head = [
+      "import fs from 'node:fs';", '',
+      'export function other(x: number): number {', '  if (x) { return 1; }', '  return 2;', '}', '', '',
+      'export function big(x: number): number {', '  let r = 0;', '  if (x === 1) { r += 1; }', '  if (x === 2) { r += 2; }', '  if (x === 3) { r += 3; }', '  void fs;', '  return r;', '}', '',
+      'export function tail(): number {', '  return 3;', '}', '',
+    ].join('\n');
+    const BIG = 9; const BIG_END = 16; // 1-based HEAD lines of big()
+    git('init', '-q'); put('taxonomy-editor/src/a.ts', head); git('add', '-A'); git('commit', '-q', '-m', 'base');
+    const check = async (text) => { put('taxonomy-editor/src/a.ts', text); return V(r, packet({ startLine: BIG, endLine: BIG_END, testCommand: 'node stub.mjs pass' }), { checkScope: true }); };
+    const lines = head.split('\n');
+    const withLines = (fn) => fn(lines.slice()).join('\n');
+    assert.equal((await check(head)).line, 'PASS cc=4/10 tests=ok lint=ok scope=ok', 'untouched');
+    const inside = await check(withLines((l) => { l[11] = '  if (x === 2) { r += 20; }'; return l; }));
+    assert.match(inside.line, /scope=ok/, 'an edit inside the function passes');
+    const insideAdd = await check(withLines((l) => { l.splice(11, 0, '  r += 0;'); return l; }));
+    assert.match(insideAdd.line, /scope=ok/, 'a line ADDED inside the function passes');
+    const helper = await check(withLines((l) => { l.splice(16, 0, 'function helperOne(): number {', '  return 1;', '}', ''); return l; }));
+    assert.match(helper.line, /scope=ok/, 'a new top-level helper between declarations passes');
+    const newImport = await check(withLines((l) => { l.splice(1, 0, "import path from 'node:path';"); return l; }));
+    assert.match(newImport.line, /scope=ok/, 'an ADDED import is a pure insertion and passes');
+    const blank = await check(withLines((l) => { l.splice(6, 2); return l; })); // the pilot's case: blank lines deleted outside the function
+    assert.equal(blank.pass, false); assert.match(blank.line, /scope=outside/);
+    assert.ok(blank.detail.some((x) => /changes outside the function: HEAD lines 7-8 edited or removed/.test(x)), blank.detail.join(' | '));
+    const otherFn = await check(withLines((l) => { l[3] = '  if (x) { return 100; }'; return l; }));
+    assert.match(otherFn.line, /scope=outside/, 'an edit to another function fails');
+    const importChanged = await check(withLines((l) => { l[0] = "import fsx from 'node:fs';"; return l; }));
+    assert.match(importChanged.line, /scope=outside/, 'changing an existing import line fails');
+    const inOther = await check(withLines((l) => { l.splice(4, 0, '  const extra = 1; void extra;'); return l; }));
+    assert.match(inOther.line, /scope=outside/, 'an insertion inside ANOTHER declaration fails');
+    const mixed = await check(withLines((l) => { l[11] = '  if (x === 2) { r += 20; }'; l.splice(6, 1); return l; }));
+    assert.match(mixed.line, /scope=outside/, 'one good hunk does not excuse a bad one');
+    // The baseline does not check it, and the pure helpers.
+    const base = await V(r, packet({ fileBaseline: undefined, startLine: BIG, endLine: BIG_END }), { baseline: true, checkScope: true });
+    assert.doesNotMatch(base.line, /scope=/);
+    assert.deepEqual(parseHunks('@@ -7,2 +6,0 @@\n@@ -20 +19,2 @@\n@@ -3,0 +4 @@').map((h) => [h.oldStart, h.oldCount, h.newCount]), [[7, 2, 0], [20, 1, 2], [3, 0, 1]]);
+  } finally { done(); }
+});
+
 test('the detail is cut at 20 lines, with a note that says how many were cut', needEslint, async () => {
   const { r, put, done } = scratch();
   try {
@@ -364,7 +407,7 @@ test('main: prints the summary line then the detail, and exits 0 only on PASS', 
     // The real lint command (pnpm eslint in taxonomy-editor) is not available in a scratch repo; a lint that cannot start is reported, not passed.
     const code = await main([path.join(r, 'packet.json'), '--repo', r], { log: (l) => lines.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT } });
     assert.equal(code, 1);
-    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error) strings=ok$/);
+    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error) strings=ok scope=ok$/);
   } finally { done(); }
 });
 
