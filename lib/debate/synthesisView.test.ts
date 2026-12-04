@@ -304,3 +304,40 @@ describe('crux ifYes / ifNo (t/830)', () => {
     expect('ifNo' in blank).toBe(false);
   });
 });
+
+describe('buildSynthesisView dispute links on cruxes and open questions (t/1155)', () => {
+  const synthesis = {
+    areas_of_disagreement: [
+      { id: 'd1', point: 'First dispute', positions: [] },
+      { id: 'd2', point: 'Second dispute', positions: [] },
+    ],
+    cruxes: [
+      { question: 'Crux for the second', type: 'EMPIRICAL', disagreement_id: 'd2' },
+      { question: 'Crux with an unknown id', type: 'VALUES', disagreement_id: 'd9' },
+      { question: 'Crux with no link' },
+    ],
+    unresolved_questions: ['Q for d1', 'Q with none', '', 'Q for d2'],
+    unresolved_question_disagreement_ids: ['d1', '', 'd1', 'd2'],
+    unresolved_question_themes: ['A', 'A', 'B', 'B'],
+  };
+
+  it('gives a crux the D# of the dispute its id resolves to, and nothing for a missing or unknown id', () => {
+    const v = buildSynthesisView({ debaters: CAMPS, synthesis, topic: 'T' });
+    expect(v.cruxes.map(c => c.disputeN)).toEqual(['D2', undefined, undefined]);
+    expect('disputeN' in v.cruxes[1]).toBe(false);
+  });
+
+  it('gives a question its D# by the ORIGINAL index (an empty question before it does not shift the link), in the flat list and in the groups', () => {
+    const v = buildSynthesisView({ debaters: CAMPS, synthesis, topic: 'T' });
+    expect(v.openQuestions.map(q => [q.text, q.disputeN])).toEqual([['Q for d1', 'D1'], ['Q with none', undefined], ['Q for d2', 'D2']]);
+    const grouped = v.openQuestionGroups.flatMap(g => g.questions.map(q => [q.text, q.disputeN]));
+    expect(grouped).toEqual([['Q for d1', 'D1'], ['Q with none', undefined], ['Q for d2', 'D2']]);
+  });
+
+  it('an old debate (no ids anywhere) gives no disputeN and the same view otherwise', () => {
+    const old = { areas_of_disagreement: [{ point: 'P', positions: [] }], cruxes: [{ question: 'C?' }], unresolved_questions: ['Q?'] };
+    const v = buildSynthesisView({ debaters: CAMPS, synthesis: old, topic: 'T' });
+    expect('disputeN' in v.cruxes[0]).toBe(false);
+    expect('disputeN' in v.openQuestions[0]).toBe(false);
+  });
+});

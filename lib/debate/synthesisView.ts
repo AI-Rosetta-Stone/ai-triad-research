@@ -27,6 +27,9 @@ export interface DisputeVerdict {
  *  the synthesis carries a validated `entry_id` and that entry is in the loaded debate (spec §13.9, t/847). */
 export interface DisputePosition { camp: CampRef; stance: string; sourceEntryId?: string; statementLabel?: string }
 
+/** `disputeN` (t/1155): the D# of the dispute the model linked this crux or question to; absent when the id is missing, '' or resolves to no dispute (old debates have none). */
+export interface OpenQuestionView { id: string; text: string; disputeN?: string }
+
 export interface DisputeCardView {
   /** D1…Dn, in display order. */
   n: string;
@@ -103,10 +106,10 @@ export interface SynthesisView {
    *  argument network or no camp has an engaged node: the section and its nav link are hidden. */
   strongestArguments: StrongestArgumentsCamp[];
   /** `ifYes` / `ifNo` are the model's prose on how positions move if the crux resolves each way (t/830); absent when not given. */
-  cruxes: { n: string; type: DisputeTypeKey | null; typeLabel: string | null; rawType: string | null; question: string; ifYes?: string; ifNo?: string }[];
-  openQuestions: { id: string; text: string }[];
+  cruxes: { n: string; type: DisputeTypeKey | null; typeLabel: string | null; rawType: string | null; question: string; ifYes?: string; ifNo?: string; disputeN?: string }[];
+  openQuestions: OpenQuestionView[];
   /** Open questions in render order: one untitled group (flat), or themed groups (spec §8). */
-  openQuestionGroups: { theme: string | null; questions: { id: string; text: string }[] }[];
+  openQuestionGroups: { theme: string | null; questions: OpenQuestionView[] }[];
   /** Section nav: only sections with items (or the unreadable line). */
   nav: { key: 'common-ground' | 'disputes' | 'strongest-arguments' | 'cruxes' | 'open-questions'; label: string; count: number }[];
 }
@@ -423,7 +426,13 @@ function buildNextMoves(disputes: DisputeCardView[]): NextMoveView[] {
   return moves;
 }
 
-function buildCruxes(s: Rec): SynthesisView['cruxes'] {
+/** The D# of the dispute whose engine id is `id`; undefined for a missing or unknown id (t/1155). */
+function disputeNOf(id: unknown, disputes: DisputeCardView[]): string | undefined {
+  const key = str(id);
+  return key ? disputes.find(d => d.id === key)?.n : undefined;
+}
+
+function buildCruxes(s: Rec, disputes: DisputeCardView[]): SynthesisView['cruxes'] {
   return arr(s.cruxes).filter(isRec).filter(c => str(c.question)).map((c, i) => {
     const raw = str(c.type);
     const key = typeKeyOf(raw);
@@ -432,6 +441,7 @@ function buildCruxes(s: Rec): SynthesisView['cruxes'] {
     return {
       n: `C${i + 1}`, type: key, typeLabel: raw ? (key ? TYPE_LABEL[key] : raw) : null, rawType: raw, question: str(c.question) as string,
       ...(ifYes ? { ifYes } : {}), ...(ifNo ? { ifNo } : {}),
+      ...(disputeNOf(c.disagreement_id, disputes) ? { disputeN: disputeNOf(c.disagreement_id, disputes) } : {}),
     };
   });
 }
@@ -446,7 +456,7 @@ function textOf(q: unknown): string | null {
  * question its own label. Otherwise one flat list. Questions with no theme go in a final list with
  * no heading.
  */
-function buildQuestionGroups(themes: unknown, questions: { id: string; text: string }[]): SynthesisView['openQuestionGroups'] {
+function buildQuestionGroups(themes: unknown, questions: OpenQuestionView[]): SynthesisView['openQuestionGroups'] {
   if (questions.length === 0) return [];
   const themeOf = arr(themes);
   const labelled = questions.map((q, i) => ({ q, theme: str(themeOf[i]) }));
@@ -538,10 +548,13 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
   const disputes = buildDisputes(s, claimCamps(s.argument_map), debaters, statements);
   const agreementItems = arr(s.areas_of_agreement).map(textOf2).filter((x): x is string => !!x);
   const agreementsUnreadable = agreementItems.length === 0 && arr(s.unreadable_lists).includes('areas_of_agreement');
-  const cruxes = buildCruxes(s);
+  const cruxes = buildCruxes(s, disputes);
   const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters);
-  const openQuestions = arr(s.unresolved_questions).map(textOf).filter((x): x is string => !!x)
-    .map((text, i) => ({ id: `Q${i + 1}`, text }));
+  const questionDisputeIds = arr(s.unresolved_question_disagreement_ids);
+  const openQuestions: OpenQuestionView[] = arr(s.unresolved_questions)
+    .map((q, i) => ({ text: textOf(q), disputeN: disputeNOf(questionDisputeIds[i], disputes) }))
+    .filter((x): x is { text: string; disputeN: string | undefined } => !!x.text)
+    .map((x, i) => ({ id: `Q${i + 1}`, text: x.text, ...(x.disputeN ? { disputeN: x.disputeN } : {}) }));
 
   return {
     title: str(tr.restated_question) ?? input.topic ?? 'Debate synthesis',
