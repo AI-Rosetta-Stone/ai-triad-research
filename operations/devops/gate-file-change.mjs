@@ -239,6 +239,7 @@ export const CODE_UNDER_TEST = [
   'lib/extraction/packed-extract-check.cjs', // t/660: Shared Lib's test of product code, run by the never-gating packed-extract-check job; MOVE to the protected list in the change that adds the job to ci-gate's needs
   'operations/devops/refactorer/packets.test.mjs', // t/1074: tests of the refactorer packet tool, run by ci.yml gate-self-health; the tool decides no check verdict
   'operations/devops/refactorer/verify.test.mjs', // t/1074: tests of the refactorer verify tool, run by ci.yml gate-self-health; the tool decides no check verdict
+  'operations/devops/refactorer/mutation.test.mjs', // t/1095: tests of the refactorer mutation check, run by ci.yml gate-self-health; the tool decides no check verdict
   // Product config and data named in ci.yml path filters (what a change triggers) or read by checks.
   '.aitriad.json', // product data-root config; schema/container filters
   '.dockerignore', // container build context; container filter

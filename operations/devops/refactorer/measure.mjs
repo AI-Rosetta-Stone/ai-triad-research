@@ -184,6 +184,12 @@ export async function stringLiterals(repoRoot, file, text, { toolsRoot = repoRoo
   return counts;
 }
 
+/** The ESLint-parser AST (with range and loc) of a TS/JS source. Throws the parser's own error when the text does not parse. */
+export async function parseTs(repoRoot, file, text, { toolsRoot = repoRoot } = {}) {
+  const { parser } = await loadEslint(toolsRoot);
+  return parser.parseForESLint(text, { filePath: path.resolve(repoRoot, file), ecmaFeatures: { jsx: true }, sourceType: 'module' }).ast;
+}
+
 /** The top-level statements of a TS/JS source as [{ sl, el }] (1-based lines), from the same parser as measureTs. */
 export async function topLevelSpans(repoRoot, file, text, { toolsRoot = repoRoot } = {}) {
   const { parser } = await loadEslint(toolsRoot);

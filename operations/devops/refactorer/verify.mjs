@@ -5,6 +5,9 @@
 // t/1069 (t/1064 step 2): verify one refactor packet.
 //
 //   node operations/devops/refactorer/verify.mjs <packet.json> [--repo DIR] [--timeout-min 10] [--baseline]
+//   node operations/devops/refactorer/verify.mjs <packet.json> --mutation [--mutation-cap-min 10]   (t/1095 part 3; see mutation.mjs: do the packet's tests
+//     defend the function? Run it on the ORIGINAL code before the model session. PASS = kill rate >= 80% over >= 5 valid mutants; FAIL =
+//     UNDEFENDED; exit 2 = could not run or ran out of time.)
 //
 // Re-measures the packet's ONE function with measure.mjs (the same measure packets.mjs used), runs the packet's testCommand and
 // the file's linter, and prints exactly one summary line, then at most 20 lines of failure detail:
@@ -42,6 +45,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runMutation, DEFAULT_CAP_MIN } from './mutation.mjs';
 import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals, topLevelSpans } from './measure.mjs';
 import { importsFile, namesPsFunction } from './packets.mjs';
 
@@ -325,11 +329,13 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
 }
 
 export function parseArgs(argv) {
-  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false };
+  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false, mutation: false, mutationCapMin: DEFAULT_CAP_MIN };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--repo') a.repo = argv[++i];
     else if (k === '--baseline') a.baseline = true;
+    else if (k === '--mutation') a.mutation = true;
+    else if (k === '--mutation-cap-min') a.mutationCapMin = Number(argv[++i]);
     else if (k === '--timeout-min') a.timeoutMin = Number(argv[++i]);
     else if (k.startsWith('--')) throw actionableError({ goal: 'Read the arguments', problem: `unknown argument ${k}`, location: 'verify.mjs', nextSteps: ['See the usage at the top of verify.mjs'] });
     else if (!a.packet) a.packet = k;
@@ -345,6 +351,13 @@ export async function main(argv, { log = console.log, env = process.env } = {}) 
   const packet = readPacket(a.packet);
   const repoRoot = path.resolve(a.repo ?? spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim());
   const toolsRoot = env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot;
+  if (a.mutation) {
+    const timeoutMs = a.timeoutMin * 60000;
+    const m = await runMutation(packet, { repoRoot, run: runShell, timeoutMs, capMs: a.mutationCapMin * 60000, measureOpts: { toolsRoot }, assertFits: (c) => assertCommandFits(c, packet, defaultMaxCommandChars()) });
+    log(m.line);
+    for (const l of m.detail) log(l);
+    return m.unknown ? 2 : m.pass ? 0 : 1;
+  }
   const res = await verifyPacket(packet, { repoRoot, timeoutMs: a.timeoutMin * 60000, measureOpts: { toolsRoot }, baseline: a.baseline });
   log(res.line);
   for (const l of res.detail) log(l);
