@@ -599,5 +599,45 @@
       "fol",
       "debate-eval"
     ]
+  },
+  "cohesion-judge-local": {
+    "description": "Cohesion Review Judge (t/1130), local tier: the Refactorer driver model proposes one partition for a candidate file or returns no_action",
+    "model": "ollama-qwen3-coder-next-q4-k-m",
+    "temperature": 0,
+    "maxTokens": 4096,
+    "timeoutMs": 600000,
+    "jsonMode": true,
+    "messageTemplate": "{{prompt}}",
+    "tags": ["cohesion", "cohesion-judge"]
+  },
+  "cohesion-judge-small": {
+    "description": "Cohesion Review Judge (t/1130), small tier: proposes one partition for a candidate file or returns no_action",
+    "model": "gemini-3.5-flash-lite",
+    "temperature": 0,
+    "maxTokens": 4096,
+    "timeoutMs": 120000,
+    "jsonMode": true,
+    "messageTemplate": "{{prompt}}",
+    "tags": ["cohesion", "cohesion-judge"]
+  },
+  "cohesion-judge-mid": {
+    "description": "Cohesion Review Judge (t/1130), mid tier: proposes one partition for a candidate file or returns no_action",
+    "model": "claude-sonnet-5-5",
+    "temperature": 0,
+    "maxTokens": 4096,
+    "timeoutMs": 300000,
+    "jsonMode": true,
+    "messageTemplate": "{{prompt}}",
+    "tags": ["cohesion", "cohesion-judge"]
+  },
+  "cohesion-judge-top": {
+    "description": "Cohesion Review Judge (t/1130), top tier: proposes one partition for a candidate file or returns no_action",
+    "model": "claude-opus-5-5",
+    "temperature": 0,
+    "maxTokens": 4096,
+    "timeoutMs": 300000,
+    "jsonMode": true,
+    "messageTemplate": "{{prompt}}",
+    "tags": ["cohesion", "cohesion-judge"]
   }
 }
