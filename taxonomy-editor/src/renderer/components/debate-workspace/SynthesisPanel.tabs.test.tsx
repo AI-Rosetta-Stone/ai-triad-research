@@ -125,6 +125,23 @@ describe('CSS contracts (t/1154, Design p/14#242)', () => {
   });
 });
 
+describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
+  const expanded = () => [...document.querySelectorAll('.syn-dispute-toggle')].map(b => b.getAttribute('aria-expanded'));
+  const phone = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: matches && q.includes('480px'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  it('starts every row collapsed under 480px', () => {
+    phone(true);
+    mount(synthesis({ areas_of_disagreement: [{ point: 'A?', positions: [] }, { point: 'B?', positions: [] }], preferences: [] }));
+    expect(expanded()).toEqual(['false', 'false']);
+    vi.unstubAllGlobals();
+  });
+  it('starts the first row open at wider widths', () => {
+    phone(false);
+    mount(synthesis({ areas_of_disagreement: [{ point: 'A?', positions: [] }, { point: 'B?', positions: [] }], preferences: [] }));
+    expect(expanded()).toEqual(['true', 'false']);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('a synthesis with no disputes (t/1154)', () => {
   it('shows the Bottom line and the tabs, with no contested section, no Disputes skip link and no Expand all', () => {
     mount(synthesis({ areas_of_disagreement: [], preferences: [] }));
