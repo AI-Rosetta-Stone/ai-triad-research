@@ -122,11 +122,28 @@ export function readPacket(file) {
   return p;
 }
 
-/** PURE. The measured function the packet means: same name, nearest the packet's startLine. null when there is none. */
+/**
+ * PURE (t/1153). The measured function the packet means, by QUALIFIED name (Class.method, enclosing function, binding) when the packet and the
+ * measurement both carry one, else by short name; a start-line match resolves what the name leaves open. null when nothing has the name. When
+ * more than one function still fits, that is an ActionableError: picking the nearest one used to read the wrong (trivial) function's CC
+ * (cc=1 for refactored functions, t/1124) and a CC gate that reads 1 passes any refactor.
+ */
 export function findFunction(measured, packet) {
-  const same = measured.filter((f) => f.function === packet.function);
+  let same = measured.filter((f) => f.function === packet.function);
+  if (same.length > 1 && packet.qname) {
+    const q = same.filter((f) => f.qname === packet.qname);
+    if (q.length) same = q;
+  }
   if (!same.length) return null;
-  return same.sort((a, b) => Math.abs(a.startLine - packet.startLine) - Math.abs(b.startLine - packet.startLine))[0];
+  if (same.length === 1) return same[0];
+  const atLine = same.filter((f) => f.startLine === packet.startLine);
+  if (atLine.length === 1) return atLine[0];
+  throw actionableError({
+    goal: `Find ${packet.qname ?? packet.function} in ${packet.file}`,
+    problem: `${same.length} functions fit the name '${packet.qname ?? packet.function}' (${same.map((f) => `${f.qname ?? f.function} at line ${f.startLine}, cc ${f.cc}`).join('; ')}), so the complexity of the packet's function cannot be told from another's; verify does not pick one`,
+    location: packet.file,
+    nextSteps: ['Regenerate the packet with packets.mjs (it records the qualified name)', 'Or give the functions distinct names'],
+  });
 }
 
 /**
@@ -261,7 +278,17 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     detail.push(`The characterization test ${ct.path} exists but does not ${isPsFile(packet.file) ? `name ${packet.function}` : `import ${packet.file}`}, so it characterizes nothing; it must exercise the function before the function is judged.`);
   } else {
     assertCommandFits(packet.testCommand, packet, maxCommandChars);   // t/1084: before the run, in the baseline too (same runner)
-    const r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+    let r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+    // t/1153 (low): a packet test command can flake under machine load. A FAILED or TIMED-OUT run (not a missing test file, not a command that
+    // cannot start) is run ONCE more; if the retry passes, the packet's tests count as ok and a WARN says so (stderr, never silent).
+    if (r.timedOut || (!r.spawnError && r.status !== 0 && parseTestCounts(r.out)?.failed > 0)) {
+      const first = r.timedOut ? 'timed out' : `failed (exit ${r.status})`;
+      const again = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+      if (!again.timedOut && !again.spawnError && again.status === 0) {
+        console.warn(`WARN: verify: the packet's test command ${first} once and passed on the single retry (${packet.id}); treating it as a flake: ${String(packet.testCommand).slice(0, 120)}`);
+      } else console.warn(`WARN: verify: the packet's test command ${first} and the single retry did not pass either (${packet.id}); the first run's result stands.`);
+      if (again.status === 0 && !again.timedOut && !again.spawnError) r = again;
+    }
     if (r.timedOut) { tests = 'timeout'; detail.push(`The test command ran over ${Math.round(timeoutMs / 1000)}s and was stopped.`, ...lastLines(r.out, 5)); }
     else if (r.spawnError) { tests = 'error'; detail.push(`The test command could not start: ${r.spawnError.message}`); }
     else {

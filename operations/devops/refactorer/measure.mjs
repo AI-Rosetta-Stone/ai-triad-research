@@ -54,6 +54,18 @@ const EXTENT_PLUGIN = {
           if (['Property', 'MethodDefinition', 'PropertyDefinition'].includes(p.type) && p.value === n) return keyName(p.key, p.computed);
           return null;
         };
+        // t/1153: the qualifier is the chain of enclosing class names and named functions (outermost first), so `A.get` and `B.get` differ.
+        const qualifierOf = (n) => {
+          const parts = [];
+          for (let a = n.parent; a; a = a.parent) {
+            if ((a.type === 'ClassDeclaration' || a.type === 'ClassExpression') && a.id) parts.push(a.id.name);
+            else if (['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(a.type)) {
+              const nm = a.id?.name ?? nameOf(a);
+              if (nm) parts.push(nm);
+            }
+          }
+          return parts.reverse().join('.');
+        };
         const rep = (n) => {
           const p = n.parent;
           const viaParent = p && ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(p.type) && p.value === n;
@@ -61,6 +73,7 @@ const EXTENT_PLUGIN = {
             sl: n.loc.start.line, sc: n.loc.start.column, el: n.loc.end.line,
             ...(viaParent ? { pl: p.loc.start.line, pc: p.loc.start.column } : {}),
             ...(nameOf(n) ? { name: nameOf(n) } : {}),
+            ...(qualifierOf(n) ? { q: qualifierOf(n) } : {}),
           }) });
         };
         return { FunctionDeclaration: rep, FunctionExpression: rep, ArrowFunctionExpression: rep, StaticBlock: rep };
@@ -152,7 +165,10 @@ export async function measureTs(repoRoot, file, { toolsRoot = repoRoot } = {}) {
     // Name from ESLint, else from the binding or key (item 2): never for a class field initializer or static block, which are not the
     // function their parent names. (ESLint reports an arrow at its `=>`, so the extent found is the innermost one around that token.)
     const own = ext && !/initializer|static block/i.test(p.kind) ? ext.name : undefined;
-    out.push({ function: p.name ?? own ?? `<anonymous@${m.line}>`, startLine: m.line, endLine: ext?.el ?? m.line, cc: p.cc });
+    const short = p.name ?? own ?? `<anonymous@${m.line}>`;
+    // t/1153: qname = enclosing classes/functions + the short name, so two functions called `get` in different classes are told apart.
+    // The function a complexity message names is the node whose extent it matched, so `ext.q` is that node's qualifier.
+    out.push({ function: short, qname: ext?.q && !short.startsWith('<anonymous@') ? `${ext.q}.${short}` : short, startLine: m.line, endLine: ext?.el ?? m.line, cc: p.cc });
   }
   return out.sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
 }
