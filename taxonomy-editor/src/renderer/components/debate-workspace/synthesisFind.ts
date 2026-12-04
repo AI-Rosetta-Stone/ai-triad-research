@@ -9,33 +9,53 @@
 import { countOccurrences } from './utils';
 import type { SynthesisView } from '@lib/debate/synthesisView';
 
-/** Keyed text in render order. Keys are what the panel passes to its highlighter. */
-export function synthesisFindTexts(view: SynthesisView): [string, string][] {
-  const out: [string, string][] = [];
+/** The panes of the tab bar (t/1154), in tab order. Everything above the tab bar (bottom line, disputes) is not a tab. */
+export type SynthesisTab = 'common-ground' | 'strongest-arguments' | 'cruxes' | 'open-questions' | 'next-moves';
+
+/** Keyed text in render order, with the tab it sits in (null: above the tab bar). Keys are what the panel passes to its highlighter. */
+function keyedTexts(view: SynthesisView): [string, string, SynthesisTab | null][] {
+  const out: [string, string, SynthesisTab | null][] = [];
   const bl = view.bottomLine;
-  if (bl.paragraph) out.push(['bl', bl.paragraph]);
-  if (bl.more) out.push(['blmore', bl.more]);
-  if (bl.decisiveCrux) out.push(['crux', bl.decisiveCrux]);
-  view.nextMoves.forEach((m, i) => {
-    out.push([`move${i}.title`, m.title]);
-    if (m.context) out.push([`move${i}.ctx`, m.context]);
-    if (m.body) out.push([`move${i}.body`, m.body]);
-  });
-  view.agreements.items.forEach((t, i) => out.push([`ag${i}`, t]));
+  if (bl.paragraph) out.push(['bl', bl.paragraph, null]);
+  if (bl.more) out.push(['blmore', bl.more, null]);
+  if (bl.decisiveCrux) out.push(['crux', bl.decisiveCrux, null]);
   for (const d of view.disputes) {
-    out.push([`${d.n}.point`, d.point]);
-    if (d.why) out.push([`${d.n}.why`, d.why]);
-    d.positions.forEach((p, i) => out.push([`${d.n}.pos${i}`, p.stance]));
+    out.push([`${d.n}.point`, d.point, null]);
+    if (d.why) out.push([`${d.n}.why`, d.why, null]);
+    d.positions.forEach((p, i) => out.push([`${d.n}.pos${i}`, p.stance, null]));
   }
-  for (const camp of view.strongestArguments) for (const a of camp.items) out.push([`arg.${camp.camp.id}.${a.id}`, a.text]);
+  view.agreements.items.forEach((t, i) => out.push([`ag${i}`, t, 'common-ground']));
+  for (const camp of view.strongestArguments) for (const a of camp.items) out.push([`arg.${camp.camp.id}.${a.id}`, a.text, 'strongest-arguments']);
   for (const c of view.cruxes) {
-    out.push([c.n, c.question]);
-    if (c.ifYes) out.push([`${c.n}.yes`, c.ifYes]);
-    if (c.ifNo) out.push([`${c.n}.no`, c.ifNo]);
+    out.push([c.n, c.question, 'cruxes']);
+    if (c.ifYes) out.push([`${c.n}.yes`, c.ifYes, 'cruxes']);
+    if (c.ifNo) out.push([`${c.n}.no`, c.ifNo, 'cruxes']);
   }
   // Render order: themed groups can reorder the questions.
-  view.openQuestionGroups.forEach(g => g.questions.forEach(q => out.push([q.id, q.text])));
+  view.openQuestionGroups.forEach(g => g.questions.forEach(q => out.push([q.id, q.text, 'open-questions'])));
+  view.nextMoves.forEach((m, i) => {
+    out.push([`move${i}.title`, m.title, 'next-moves']);
+    if (m.context) out.push([`move${i}.ctx`, m.context, 'next-moves']);
+    if (m.body) out.push([`move${i}.body`, m.body, 'next-moves']);
+  });
   return out;
+}
+
+/** Keyed text in render order. */
+export function synthesisFindTexts(view: SynthesisView): [string, string][] {
+  return keyedTexts(view).map(([k, t]) => [k, t]);
+}
+
+/** The tab that holds match number `current` (null: the match is above the tab bar, or there is none). A hit in a
+ *  hidden tab must open its tab (t/1154). */
+export function synthesisFindTabAt(view: SynthesisView, query: string, current: number): SynthesisTab | null {
+  if (!query || current < 0) return null;
+  let seen = 0;
+  for (const [, text, tab] of keyedTexts(view)) {
+    seen += countOccurrences(text, query);
+    if (current < seen) return tab;
+  }
+  return null;
 }
 
 export function synthesisFindOffsets(view: SynthesisView, query: string): { total: number; offsets: Map<string, number> } {

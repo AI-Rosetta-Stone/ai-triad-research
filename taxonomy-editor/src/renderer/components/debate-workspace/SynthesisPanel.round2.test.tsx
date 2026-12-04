@@ -39,8 +39,13 @@ const edges = [
 
 const viewWith = (argumentNetwork: unknown, s: unknown = synthesis()) =>
   buildSynthesisView({ synthesis: s, debaters: CAMPS, argumentNetwork: argumentNetwork as never });
-const withNetwork = (argumentNetwork: unknown) =>
-  render(<SynthesisPanelView debateId="d1" view={viewWith(argumentNetwork)} />);
+/** t/1154: the strongest arguments sit in a tab; pick it when there is one. */
+const withNetwork = (argumentNetwork: unknown) => {
+  const r = render(<SynthesisPanelView debateId="d1" view={viewWith(argumentNetwork)} />);
+  const tab = screen.queryByRole('tab', { name: /^Strongest arguments/ });
+  if (tab) fireEvent.click(tab);
+  return r;
+};
 
 describe('Strongest arguments (spec 13.3, t/825)', () => {
   it('lists camps in a fixed order with ranked, engaged arguments only; a camp with none says so', () => {
@@ -123,7 +128,11 @@ describe('Crux details (spec 13.7, t/829)', () => {
     { question: 'Only yes?', type: 'VALUES', if_yes: 'Only the yes line.' },
     { question: 'Neither?', type: 'VALUES' },
   ];
-  const mountCruxes = (list: unknown[]) => render(<SynthesisPanelView debateId="d1" view={viewWith(undefined, synthesis({ cruxes: list }))} />);
+  const mountCruxes = (list: unknown[]) => {
+    const r = render(<SynthesisPanelView debateId="d1" view={viewWith(undefined, synthesis({ cruxes: list }))} />);
+    fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ })); // t/1154: cruxes sit in a tab
+    return r;
+  };
 
   it('shows Details only where a field exists, with the lines in order and aria-expanded', () => {
     mountCruxes(cruxes);

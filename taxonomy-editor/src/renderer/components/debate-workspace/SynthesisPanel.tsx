@@ -6,10 +6,12 @@
 // SynthesisTop.tsx. Share, Export brief, Run another round and Debate this are not rendered:
 // nothing in the page can call them (listed in the PR). The panel has no inner scroll box.
 
-import { createContext, useCallback, useContext, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Check } from 'lucide-react';
 import type { CampRef, DisputeCardView, StripLegendItem, StripSegment, StrongestArgumentsCamp, SynthesisView } from '@lib/debate/synthesisView';
 import { readCheckedQuestions, writeCheckedQuestions } from './synthesisStorage';
+import { synthesisFindTabAt, type SynthesisTab } from './synthesisFind';
 import { CampText } from './campText';
 import { setTurnCollapsed } from './turnCollapse';
 import './SynthesisPanel.css';
@@ -71,6 +73,11 @@ function DisputeRef({ n, block = false }: { n: string; block?: boolean }) {
 /** Text with D# tokens turned into links ("Settles D1, D2"). */
 function WithDisputeRefs({ text }: { text: string }) {
   return <>{text.split(/(D\d+)/).map((part, i) => (/^D\d+$/.test(part) ? <DisputeRef key={i} n={part} /> : part))}</>;
+}
+
+/** Under 480px every dispute row starts collapsed (the first would push the tab bar two screens down); wider, the first starts open. Read once, when the panel mounts. */
+function isPhone(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches === true;
 }
 
 function prefersReducedMotion(): boolean {
@@ -146,45 +153,61 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
   );
 }
 
-function DisputeCard({ d }: { d: DisputeCardView }) {
-  const [picked, setPicked] = useState(false);
+/** t/1154: one dispute as a row: id, question, type and verdict chips; opening it shows what Read both sides showed
+ *  (the reason, and each camp's position with its Show in transcript link). The open state is the panel's, so a D# link
+ *  and Expand all can open rows. */
+function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; onToggle: () => void }) {
   const findOpen = useFindOpen();
-  const open = picked || findOpen;
+  const shown = open || findOpen;
   const bodyId = useId();
   const v = d.verdict;
   return (
-    <article className="syn-dispute" data-dispute={d.n}>
-      <div className="syn-dispute-top">
-        <span className="syn-dispute-n">{d.n}</span>
-        {d.type && <span className="syn-type-chip" data-type={d.type.raw}>{d.type.label}</span>}
-        {d.about && <span className="syn-about">· {d.about}</span>}
-        <span className="syn-dispute-verdict">
-          {v.kind === 'camp' && v.camp
-            ? <span className={`syn-verdict-chip ${campClass(v.camp.id)}`}>{v.camp.label} stronger</span>
-            : <span className="syn-verdict-chip syn-verdict-none">{v.kind === 'none' ? 'No verdict' : 'Unresolved'}</span>}
-        </span>
-      </div>
-      <h4 id={`syn-dispute-${d.n}`} tabIndex={-1} data-dispute-heading={d.n} className="syn-dispute-q"><Hl k={`${d.n}.point`} text={d.point} /></h4>
-      <div className="syn-dispute-foot">
+    <article className="syn-dispute" data-dispute={d.n} data-open={shown || undefined}>
+      <h4 id={`syn-dispute-${d.n}`} tabIndex={-1} data-dispute-heading={d.n} className="syn-dispute-q">
+        <button type="button" className="syn-dispute-toggle" aria-expanded={shown} aria-controls={bodyId} onClick={onToggle}>
+          <span className="syn-dispute-caret" aria-hidden="true">{shown ? '▾' : '▸'}</span>
+          <span className="syn-dispute-n">{d.n}</span>
+          <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} /></span>
+          <span className="syn-dispute-chips">
+            {d.type && <span className="syn-type-chip" data-type={d.type.raw}>{d.type.label}</span>}
+            {v.kind === 'camp' && v.camp
+              ? <span className={`syn-verdict-chip ${campClass(v.camp.id)}`}>{v.camp.label} stronger</span>
+              : <span className="syn-verdict-chip syn-verdict-none">{v.kind === 'none' ? 'No verdict' : 'Unresolved'}</span>}
+          </span>
+        </button>
+      </h4>
+      <div id={bodyId} className="syn-dispute-body" hidden={!shown}>
+        {d.about && <p className="syn-about">{d.about}</p>}
         {d.why && <p className="syn-why"><Hl k={`${d.n}.why`} text={d.why} /></p>}
         {d.positions.length > 0 && (
-          <button type="button" className="btn btn-ghost syn-more" aria-expanded={open} aria-controls={bodyId} onClick={() => setPicked(o => !o)}>
-            {open ? 'Hide both sides' : 'Read both sides'}
-          </button>
+          <div className="syn-positions">
+            {d.positions.map((p, i) => (
+              <div key={i} className="syn-position">
+                <CampChip camp={p.camp} />
+                <p><Hl k={`${d.n}.pos${i}`} text={p.stance} /></p>
+                {p.sourceEntryId && <TranscriptLink entryId={p.sourceEntryId} text={p.stance} />}
+              </div>
+            ))}
+          </div>
         )}
       </div>
-      {open && (
-        <div id={bodyId} className="syn-positions">
-          {d.positions.map((p, i) => (
-            <div key={i} className="syn-position">
-              <CampChip camp={p.camp} />
-              <p><Hl k={`${d.n}.pos${i}`} text={p.stance} /></p>
-              {p.sourceEntryId && <TranscriptLink entryId={p.sourceEntryId} text={p.stance} />}
-            </div>
-          ))}
-        </div>
-      )}
     </article>
+  );
+}
+
+/** "What is still contested (N)": the dispute rows, under the bottom line and above the tab bar. */
+function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
+  disputes: DisputeCardView[]; id: string; open: Set<string>; onToggle: (n: string) => void; onSetAll: (all: boolean) => void;
+}) {
+  const allOpen = disputes.every(d => open.has(d.n));
+  return (
+    <section aria-labelledby={id}>
+      <div className="syn-contested-head">
+        <h3 id={id} data-syn-heading="disputes" tabIndex={-1} className="syn-h">What is still contested ({disputes.length})</h3>
+        <button type="button" className="btn btn-ghost syn-inline" onClick={() => onSetAll(!allOpen)}>{allOpen ? 'Collapse all' : 'Expand all'}</button>
+      </div>
+      <div className="syn-disputes">{disputes.map(d => <DisputeRow key={d.n} d={d} open={open.has(d.n)} onToggle={() => onToggle(d.n)} />)}</div>
+    </section>
   );
 }
 
@@ -222,7 +245,7 @@ function OpenQuestions({ groups, debateId }: { groups: SynthesisView['openQuesti
   );
 }
 
-export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'cruxes' | 'open-questions';
+export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'cruxes' | 'open-questions' | 'next-moves';
 
 function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string }) {
   return (
@@ -320,10 +343,10 @@ function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: b
   );
 }
 
-function NextMoves({ moves }: { moves: SynthesisView['nextMoves'] }) {
+function NextMoves({ moves, id }: { moves: SynthesisView['nextMoves']; id: string }) {
   return (
-    <section aria-label="Next moves">
-      <h3 className="syn-h">Next moves</h3>
+    <section aria-labelledby={id}>
+      <h3 id={id} data-syn-heading="next-moves" tabIndex={-1} className="syn-h">Next moves</h3>
       <div className="syn-moves">
         {moves.map((m, i) => (
           <div key={m.kind} className="syn-move">
@@ -475,26 +498,115 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
   );
 }
 
-function ExpandedSections({ view, ids, debateId, onExportBrief }: { view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; onExportBrief?: () => void }) {
-  const hasAgreements = view.agreements.items.length > 0 || view.agreements.unreadable;
+const TAB_ORDER: SynthesisTab[] = ['common-ground', 'strongest-arguments', 'cruxes', 'open-questions', 'next-moves'];
+/** `short` is shown under 480px (the tab bar scrolls sideways there). Each tab's aria-label is the full label and the
+ *  count at every width: under 480px the full label is display:none, so without it the name would be only the count. */
+const TAB_LABEL: Record<SynthesisTab, { full: string; short: string }> = {
+  'common-ground': { full: 'Common ground', short: 'Common ground' },
+  'strongest-arguments': { full: 'Strongest arguments', short: 'Arguments' },
+  cruxes: { full: 'Cruxes', short: 'Cruxes' },
+  'open-questions': { full: 'Open questions', short: 'Open' },
+  'next-moves': { full: 'Next moves', short: 'Next' },
+};
+
+interface TabInfo { key: SynthesisTab; count: number | null }
+
+/** The tabs this synthesis has: a tab with nothing in it is not shown. */
+function tabsOf(view: SynthesisView): TabInfo[] {
+  const navCount = (k: string) => view.nav.find(n => n.key === k)?.count ?? null;
+  const has: Record<SynthesisTab, [boolean, number | null]> = {
+    'common-ground': [view.agreements.items.length > 0 || view.agreements.unreadable, view.agreements.items.length || null],
+    'strongest-arguments': [view.strongestArguments.length > 0, navCount('strongest-arguments')],
+    cruxes: [view.cruxes.length > 0, view.cruxes.length],
+    'open-questions': [view.openQuestions.length > 0, view.openQuestions.length],
+    'next-moves': [view.nextMoves.length > 0, view.nextMoves.length],
+  };
+  return TAB_ORDER.filter(k => has[k][0]).map(k => ({ key: k, count: has[k][1] }));
+}
+
+function TabBar({ tabs, selected, baseId, onSelect }: { tabs: TabInfo[]; selected: SynthesisTab; baseId: string; onSelect: (k: SynthesisTab, focus?: boolean) => void }) {
+  const barRef = useRef<HTMLDivElement>(null);
+  // On a phone the bar scrolls sideways: keep the selected tab in view (t/1154). Only the bar scrolls, never the page.
+  useEffect(() => {
+    const bar = barRef.current;
+    const tab = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!bar || !tab) return;
+    if (tab.offsetLeft < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft;
+    else if (tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = tab.offsetLeft + tab.offsetWidth - bar.clientWidth;
+  }, [selected]);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const i = tabs.findIndex(t => t.key === selected);
+    const next = e.key === 'ArrowRight' ? (i + 1) % tabs.length
+      : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? tabs.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    onSelect(tabs[next].key, true);
+  };
+  return (
+    <div ref={barRef} className="syn-tabs" role="tablist" aria-label="Synthesis sections" onKeyDown={onKeyDown}>
+      {tabs.map(t => {
+        const on = t.key === selected;
+        const label = TAB_LABEL[t.key];
+        return (
+          <button key={t.key} type="button" role="tab" id={`${baseId}-tab-${t.key}`} className="syn-tab" aria-selected={on}
+            aria-label={t.count !== null ? `${label.full} ${t.count}` : label.full}
+            aria-controls={`${baseId}-panel-${t.key}`} tabIndex={on ? 0 : -1} data-tab={t.key} onClick={() => onSelect(t.key)}>
+            <span className="syn-tab-full">{label.full}</span><span className="syn-tab-short" aria-hidden="true">{label.short}</span>
+            {t.count !== null && <span className="syn-tab-count"> {t.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TabPane({ tab, view, ids, debateId }: { tab: SynthesisTab; view: SynthesisView; ids: Record<SectionKey, string>; debateId: string }) {
+  if (tab === 'common-ground') return <CommonGround agreements={view.agreements} id={ids['common-ground']} />;
+  if (tab === 'strongest-arguments') return <StrongestArguments camps={view.strongestArguments} id={ids['strongest-arguments']} />;
+  if (tab === 'cruxes') return <Cruxes cruxes={view.cruxes} id={ids.cruxes} />;
+  if (tab === 'open-questions') {
+    return (
+      <section aria-labelledby={ids['open-questions']}>
+        <SectionHead id={ids['open-questions']} sectionKey="open-questions" text="Open questions" intro="Nobody answered these. Expect reviewers to ask." />
+        <OpenQuestions groups={view.openQuestionGroups} debateId={debateId} />
+      </section>
+    );
+  }
+  return <NextMoves moves={view.nextMoves} id={ids['next-moves']} />;
+}
+
+/** The tab bar and its panes. Every pane is rendered (the others `hidden`), so a find match and a pane's own
+ *  state (Show more, checked questions) survive a tab change. */
+function TabbedSections({ view, ids, debateId, selected, onSelect }: {
+  view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; selected: SynthesisTab | null; onSelect: (k: SynthesisTab, focus?: boolean) => void;
+}) {
+  const baseId = useId();
+  const tabs = useMemo(() => tabsOf(view), [view]);
+  if (tabs.length === 0) return null;
+  const current = tabs.some(t => t.key === selected) ? (selected as SynthesisTab) : tabs[0].key;
+  return (
+    <div className="syn-tabbed">
+      <TabBar tabs={tabs} selected={current} baseId={baseId} onSelect={onSelect} />
+      {tabs.map(t => (
+        <div key={t.key} role="tabpanel" id={`${baseId}-panel-${t.key}`} aria-labelledby={`${baseId}-tab-${t.key}`} className="syn-tabpanel" hidden={t.key !== current}>
+          <TabPane tab={t.key} view={view} ids={ids} debateId={debateId} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ExpandedSections({ view, ids, debateId, onExportBrief, selected, onSelect, openDisputes, onToggleDispute, onSetAllDisputes }: {
+  view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; onExportBrief?: () => void;
+  selected: SynthesisTab | null; onSelect: (k: SynthesisTab, focus?: boolean) => void;
+  openDisputes: Set<string>; onToggleDispute: (n: string) => void; onSetAllDisputes: (all: boolean) => void;
+}) {
   return (
     <>
-      {view.nextMoves.length > 0 && <NextMoves moves={view.nextMoves} />}
-      {hasAgreements && <CommonGround agreements={view.agreements} id={ids['common-ground']} />}
-      {view.disputes.length > 0 && (
-        <section aria-labelledby={ids.disputes}>
-          <SectionHead id={ids.disputes} sectionKey="disputes" text="Disputes" intro={'Each dispute once, with the model’s verdict where it gave one.'} />
-          <div className="syn-disputes">{view.disputes.map(d => <DisputeCard key={d.n} d={d} />)}</div>
-        </section>
-      )}
-      {view.strongestArguments.length > 0 && <StrongestArguments camps={view.strongestArguments} id={ids['strongest-arguments']} />}
-      {view.cruxes.length > 0 && <Cruxes cruxes={view.cruxes} id={ids.cruxes} />}
-      {view.openQuestions.length > 0 && (
-        <section aria-labelledby={ids['open-questions']}>
-          <SectionHead id={ids['open-questions']} sectionKey="open-questions" text="Open questions" intro="Nobody answered these. Expect reviewers to ask." />
-          <OpenQuestions groups={view.openQuestionGroups} debateId={debateId} />
-        </section>
-      )}
+      {view.disputes.length > 0 && <ContestedRows disputes={view.disputes} id={ids.disputes} open={openDisputes} onToggle={onToggleDispute} onSetAll={onSetAllDisputes} />}
+      <TabbedSections view={view} ids={ids} debateId={debateId} selected={selected} onSelect={onSelect} />
       <footer className="syn-footer">
         <span>Synthesis of the full debate transcript.</span>
         <ExportBriefButton onExportBrief={onExportBrief} />
@@ -518,31 +630,68 @@ export interface SynthesisPanelViewProps {
   onDebateTopic?: (topic: string) => void;
 }
 
-export function SynthesisPanelView({ view, debateId, find = null, collapsed = false, onToggleCollapsed, onSkip, onExportBrief, onDebateTopic }: SynthesisPanelViewProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const bodyId = useId();
-  const ids: Record<SectionKey, string> = {
-    'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), cruxes: useId(), 'open-questions': useId(),
-  };
-  // A find in progress shows everything, so every counted match has an element.
-  const isCollapsed = collapsed && !find?.query;
+/** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
+function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>) {
+  // t/1154: the tab shown (null: the first), and which dispute rows are open (the first, to start).
+  const [selectedTab, setSelectedTab] = useState<SynthesisTab | null>(null);
+  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(isPhone() ? [] : view.disputes.slice(0, 1).map(d => d.n)));
+  // A hit in a hidden tab opens its tab. Adjusted while rendering, so the tab is open in the same commit that the
+  // page scrolls to the match.
+  const findKey = find?.query ? `${find.query}|${find.current}` : null;
+  const [seenFindKey, setSeenFindKey] = useState<string | null>(null);
+  if (findKey !== seenFindKey) {
+    setSeenFindKey(findKey);
+    const tab = find?.query ? synthesisFindTabAt(view, find.query, find.current) : null;
+    if (tab) setSelectedTab(tab);
+  }
 
-  const jump = useCallback((key: SectionKey) => {
+  const focusHeading = useCallback((key: SectionKey) => {
     const h = rootRef.current?.querySelector<HTMLElement>(`[data-syn-heading="${key}"]`);
     if (!h) return;
     h.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     h.focus({ preventScroll: true });
   }, []);
 
+  /** Picks a tab; from a skip link it also moves focus to the pane's heading, from the keyboard to the tab. */
+  const selectTab = useCallback((key: SynthesisTab, focus?: boolean) => {
+    flushSync(() => setSelectedTab(key));
+    if (focus) rootRef.current?.querySelector<HTMLElement>(`[data-tab="${key}"]`)?.focus();
+  }, []);
+
+  const jump = useCallback((key: SectionKey) => {
+    if (key !== 'disputes') flushSync(() => setSelectedTab(key));
+    focusHeading(key);
+  }, [focusHeading]);
+
+  const toggleDispute = useCallback((n: string) => setOpenDisputes(prev => {
+    const next = new Set(prev);
+    if (next.has(n)) next.delete(n); else next.add(n);
+    return next;
+  }), []);
+  const setAllDisputes = useCallback((all: boolean) => setOpenDisputes(all ? new Set(view.disputes.map(d => d.n)) : new Set()), [view.disputes]);
+
   const disputeLinks = useMemo<DisputeLinks>(() => ({
     points: new Map(view.disputes.map(d => [d.n, d.point])),
     jump: (n: string) => {
+      flushSync(() => setOpenDisputes(prev => new Set(prev).add(n)));
       const h = rootRef.current?.querySelector<HTMLElement>(`[data-dispute-heading="${n}"]`);
       if (!h) return;
       h.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
       h.focus({ preventScroll: true });
     },
   }), [view.disputes]);
+  return { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks };
+}
+
+export function SynthesisPanelView({ view, debateId, find = null, collapsed = false, onToggleCollapsed, onSkip, onExportBrief, onDebateTopic }: SynthesisPanelViewProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  const ids: Record<SectionKey, string> = {
+    'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), cruxes: useId(), 'open-questions': useId(), 'next-moves': useId(),
+  };
+  // A find in progress shows everything, so every counted match has an element.
+  const isCollapsed = collapsed && !find?.query;
+  const { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks } = useSynthesisPanelState(view, find, rootRef);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
   return (
     <FindContext.Provider value={find}>
@@ -553,7 +702,11 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
         <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} onExportBrief={onExportBrief} />
         <div id={bodyId} className="syn-body">
           {hasBottomLine && <BottomLineCard view={view} collapsed={isCollapsed} />}
-          {!isCollapsed && <ExpandedSections view={view} ids={ids} debateId={debateId} onExportBrief={onExportBrief} />}
+          {!isCollapsed && (
+            <ExpandedSections view={view} ids={ids} debateId={debateId} onExportBrief={onExportBrief}
+              selected={selectedTab} onSelect={selectTab}
+              openDisputes={openDisputes} onToggleDispute={toggleDispute} onSetAllDisputes={setAllDisputes} />
+          )}
         </div>
       </div>
      </DebateIdContext.Provider>
