@@ -198,3 +198,36 @@
 .syn-panel .debate-find-match .pov-name {
   color: inherit;
 }
+
+/* ── t/1154: dispute rows and the section tabs ─────────────────────────────── */
+.syn-contested-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.syn-contested-head .syn-h { margin: 0; }
+.syn-dispute-q { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.syn-dispute-toggle {
+  display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: var(--sp-2);
+  width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.syn-dispute-caret { color: var(--text-secondary); }
+.syn-dispute-text { min-width: 0; }
+.syn-dispute-chips { grid-column: 3; display: flex; flex-wrap: wrap; gap: var(--sp-2); font-weight: 400; font-size: var(--text-sm); }
+.syn-dispute-body { margin-top: var(--sp-2); padding-left: var(--sp-5, 24px); }
+.syn-dispute-body[hidden] { display: none; }
+.syn-dispute-body .syn-about, .syn-dispute-body .syn-why { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
+
+.syn-tabbed { display: flex; flex-direction: column; gap: var(--sp-3); }
+.syn-tabs { display: flex; gap: var(--sp-1); overflow-x: auto; border-bottom: 1px solid var(--border-color); scrollbar-width: thin; }
+.syn-tab {
+  flex: 0 0 auto; min-height: 44px; padding: 0 var(--sp-3); border: 0; border-bottom: 3px solid transparent; background: none;
+  color: var(--text-primary); font: inherit; font-size: var(--text-sm); cursor: pointer; white-space: nowrap;
+}
+/* The selected tab is bold as well as underlined, so the accent colour is not the only cue. */
+.syn-tab[aria-selected="true"] { font-weight: 700; border-bottom-color: var(--accent, var(--focus-ring)); }
+.syn-tab-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; font-weight: 400; }
+.syn-tab-short { display: none; }
+.syn-tabpanel[hidden] { display: none; }
+.syn-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+@media (max-width: 480px) {
+  .syn-tab-full { display: none; }
+  .syn-tab-short { display: inline; }
+  .syn-tab { padding: 0 var(--sp-2); }
+}

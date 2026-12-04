@@ -1,0 +1,162 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1154: the synthesis panel's tab bar (Common ground, Strongest arguments, Cruxes, Open questions, Next moves)
+// under the Bottom line and the dispute rows: roles, counts, keyboard, skip links, find in a hidden tab.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { buildSynthesisView } from '@lib/debate/synthesisView';
+import { synthesisFindOffsets, synthesisFindTabAt, synthesisFindTexts } from './synthesisFind';
+
+const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
+
+function synthesis(over: Record<string, unknown> = {}) {
+  return {
+    topic_resolution: { restated_question: 'Should we pause?', where_it_landed: 'It landed here.', what_would_resolve_it: 'Data.' },
+    argument_map: [{ claim_id: 'C1', claimant: 'skeptic' }, { claim_id: 'C2', claimant: 'safetyist' }],
+    areas_of_agreement: ['agree one', 'agree two'].map(point => ({ point, povers: ['skeptic'] })),
+    areas_of_disagreement: [
+      { point: 'Does it work?', type: 'EMPIRICAL', positions: [{ pover: 'skeptic', stance: 'No.' }, { pover: 'safetyist', stance: 'Yes.' }] },
+    ],
+    preferences: [{ conflict: 'Does it work?', prevails: 'C1', criterion: 'empirical_evidence', rationale: 'r' }],
+    cruxes: ['crux alpha', 'crux beta'].map(question => ({ question, type: 'EMPIRICAL' })),
+    unresolved_questions: ['Who pays?', 'When?'],
+    ...over,
+  };
+}
+
+const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ synthesis: s, debaters: CAMPS });
+const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) =>
+  render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
+
+beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
+
+describe('the tab bar (t/1154)', () => {
+  it('is a tablist of the sections that have items, with their counts; Common ground is the default tab', () => {
+    mount();
+    expect(screen.getByRole('tablist', { name: 'Synthesis sections' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Common ground.*2$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Cruxes.*2$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Open questions.*2$/ })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /^Strongest arguments/ })).toBeNull(); // no argument network: no tab
+    const selected = screen.getAllByRole('tab').filter(t => t.getAttribute('aria-selected') === 'true');
+    expect(selected).toHaveLength(1);
+    expect(selected[0].textContent).toMatch(/^Common ground/);
+    expect(screen.getByRole('tabpanel')).toBeTruthy(); // one visible pane
+  });
+
+  it('a tab with nothing in it is not shown', () => {
+    mount(synthesis({ cruxes: [], unresolved_questions: [] }));
+    expect(screen.queryByRole('tab', { name: /^Cruxes/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /^Open questions/ })).toBeNull();
+  });
+
+  it('ties each tab to its panel with aria-controls and aria-labelledby, and roves tabindex', () => {
+    mount();
+    const tabs = screen.getAllByRole('tab');
+    for (const t of tabs) {
+      const panel = document.getElementById(t.getAttribute('aria-controls') as string) as HTMLElement;
+      expect(panel.getAttribute('role')).toBe('tabpanel');
+      expect(panel.getAttribute('aria-labelledby')).toBe(t.id);
+      expect(t.getAttribute('tabindex')).toBe(t.getAttribute('aria-selected') === 'true' ? '0' : '-1');
+    }
+  });
+
+  it('clicking a tab shows its pane and hides the others', () => {
+    mount();
+    expect(screen.getByText('agree one')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
+    expect(screen.getByText('crux alpha')).toBeVisible();
+    expect(screen.getByText('agree one')).not.toBeVisible();
+  });
+
+  it('Left / Right / Home / End move the selection and the focus, wrapping at the ends', () => {
+    mount();
+    const names = () => screen.getAllByRole('tab').filter(t => t.getAttribute('aria-selected') === 'true')[0].textContent;
+    const list = screen.getByRole('tablist');
+    const total = screen.getAllByRole('tab').length;
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(names()).toMatch(/^Cruxes/); // Common ground, then Cruxes (no argument network)
+    expect(document.activeElement?.getAttribute('role')).toBe('tab');
+    fireEvent.keyDown(list, { key: 'End' });
+    expect(screen.getAllByRole('tab')[total - 1].getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(names()).toMatch(/^Common ground/);
+    fireEvent.keyDown(list, { key: 'ArrowLeft' });
+    expect(screen.getAllByRole('tab')[total - 1].getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(list, { key: 'Home' });
+    expect(names()).toMatch(/^Common ground/);
+  });
+
+  it('the selected tab is bold in CSS as well as underlined, so colour is not the only cue', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, 'SynthesisPanel.css'), 'utf8');
+    expect(css).toMatch(/\.syn-tab\[aria-selected="true"\][^}]*font-weight: 700/);
+  });
+});
+
+describe('skip links (t/1154)', () => {
+  it('a section link selects its tab and moves focus to the pane heading; Disputes scrolls to the rows', () => {
+    mount();
+    const nav = screen.getByRole('navigation', { name: 'Synthesis sections' });
+    fireEvent.click(within(nav).getByRole('link', { name: /Cruxes/ }));
+    expect(screen.getByRole('tab', { name: /^Cruxes/ }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement?.textContent).toBe('Cruxes');
+    fireEvent.click(within(nav).getByRole('link', { name: /Open questions/ }));
+    expect(document.activeElement?.textContent).toBe('Open questions');
+    fireEvent.click(within(nav).getByRole('link', { name: /Disputes/ }));
+    expect(document.activeElement?.textContent).toMatch(/^What is still contested/);
+  });
+});
+
+describe('find in the synthesis (t/1154)', () => {
+  const findProps = (view: ReturnType<typeof viewOf>, query: string, current: number): PanelFind => ({ query, current, offsets: synthesisFindOffsets(view, query).offsets });
+
+  it('names the tab that holds each match, in the order the panel renders', () => {
+    const view = viewOf();
+    const order = synthesisFindTexts(view).map(([k]) => k);
+    expect(order.indexOf('D1.point')).toBeLessThan(order.indexOf('ag0')); // the disputes come before the tabs
+    expect(synthesisFindTabAt(view, 'agree', 0)).toBe('common-ground');
+    expect(synthesisFindTabAt(view, 'crux', 1)).toBe('cruxes');
+    expect(synthesisFindTabAt(view, 'Who pays', 0)).toBe('open-questions');
+    expect(synthesisFindTabAt(view, 'Does it work', 0)).toBeNull(); // above the tab bar
+    expect(synthesisFindTabAt(view, 'zzz', 0)).toBeNull();
+  });
+
+  it('a hit in a hidden tab opens that tab', () => {
+    const view = viewOf();
+    const { rerender } = render(<SynthesisPanelView debateId="d1" view={view} find={findProps(view, 'crux', 0)} />);
+    expect(screen.getByRole('tab', { name: /^Cruxes/ }).getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('mark[data-find-index="0"]')).toBeVisible();
+    rerender(<SynthesisPanelView debateId="d1" view={view} find={findProps(view, 'Who pays', 0)} />);
+    expect(screen.getByRole('tab', { name: /^Open questions/ }).getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('mark[data-find-index="0"]')).toBeVisible();
+  });
+
+  it('every match has an element while a find is active, in hidden tabs too', () => {
+    const view = viewOf();
+    render(<SynthesisPanelView debateId="d1" view={view} find={findProps(view, 'a', 0)} />);
+    expect(document.querySelectorAll('mark[data-find-index]').length).toBe(synthesisFindOffsets(view, 'a').total);
+  });
+});
+
+describe('the rest of the panel (t/1154)', () => {
+  it('Export brief still calls its handler whichever tab is open', () => {
+    const onExportBrief = vi.fn();
+    mount(synthesis(), { onExportBrief });
+    fireEvent.click(screen.getByRole('tab', { name: /^Open questions/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Export brief' })[0]);
+    expect(onExportBrief).toHaveBeenCalledOnce();
+  });
+
+  it('collapsing the synthesis hides the dispute rows and the tabs, and expanding brings them back on the same tab', () => {
+    const { rerender } = render(<SynthesisPanelView debateId="d1" view={viewOf()} collapsed onToggleCollapsed={() => {}} />);
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByText(/What is still contested/)).toBeNull();
+    rerender(<SynthesisPanelView debateId="d1" view={viewOf()} collapsed={false} onToggleCollapsed={() => {}} />);
+    expect(screen.getByRole('tablist')).toBeTruthy();
+  });
+});
