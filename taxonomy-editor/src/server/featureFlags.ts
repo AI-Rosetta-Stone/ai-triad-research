@@ -16,10 +16,12 @@
  *   env:web | env:electron — the running environment
  *   role:admin+env:web     — admin AND web
  *
- * Persistence caveat (flagged on the ticket): writes land in <dataRoot>/admin,
- * which in the Azure deployment is ephemeral /tmp — admin edits reset on restart
- * unless that path is backed by durable storage. The committed seed file is the
- * durable baseline.
+ * Persistence (t/1164): writes land in <stateRoot>/admin (getStateRoot, AI_TRIAD_STATE_ROOT).
+ * In the Azure deployment that is a shared, durable Azure Files mount (prod
+ * /mnt/prod-state, staging /mnt/staging-state), so admin edits survive a restart and
+ * are visible to every replica. Each replica caches its reads for up to CACHE_TTL
+ * (30 s), so a write reaches the other replicas within that window. The committed
+ * seed file is the baseline.
  */
 
 import fs from 'fs';
