@@ -308,8 +308,6 @@ export async function refuseAnonDebatePatch(res: ServerResponse, delta: DebateDe
   return v ? refuseAnonLimit(res, route, v) : false;
 }
 
-/** Checks B1 and B on a debate AI call (POST /api/ai/generate with a debateId). True when the response was written;
- *  nothing may be reserved, counted or sent then. */
 /** t/1108: how long to wait before the one re-read of a debate that was not found. */
 export const ANON_DEBATE_RECHECK_MS = 300;
 
@@ -374,6 +372,8 @@ async function refuseOverCounter(res: ServerResponse, route: string, debateId: s
   }
 }
 
+/** Checks B1 and B on a debate AI call (POST /api/ai/generate with a debateId). True when the response was written;
+ *  nothing may be reserved, counted or sent then. */
 export async function refuseAnonDebateCall(res: ServerResponse, debateId: string | undefined, loadOwn: LoadOwnDebate, now: number = Date.now()): Promise<boolean> {
   if (!debateId || !isHostedAnonymousRequest()) return false;
   const route = 'POST /api/ai/generate';
