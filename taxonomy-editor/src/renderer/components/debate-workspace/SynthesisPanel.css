@@ -246,7 +246,7 @@
   border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-primary); font: inherit; font-size: var(--text-xs);
   text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap;
 }
-.syn-link-chip::after { content: 'A'; text-decoration: none; }
+.syn-link-chip::after { content: '\203A'; text-decoration: none; }
 .syn-link-chip:hover { background: var(--bg-hover, var(--bg-tertiary)); }
 .syn-filter-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3);
