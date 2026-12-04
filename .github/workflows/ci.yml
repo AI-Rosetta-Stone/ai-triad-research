@@ -4736,6 +4736,39 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: node operations/devops/fold-checks-verdict.mjs advisory-checks
 
+  # ── landing-vehicle-check: fail fast on a bad head-branch name (t/1126) ──
+  # NOT in ci-gate's needs and not a required context: it is a signal at PR open, so a `-pm`-style suffix is caught
+  # before review instead of at enqueue (renaming a head branch closes the PR; #5865 and #5874). It runs the SAME
+  # vehicleVerdict and refusal message enqueue-pr uses (operations/devops/check-pr-vehicle.mjs); feat/ and incident/
+  # branches pass here (their ticket rules stay at enqueue). Making it required would be a separate T2 change.
+  # The head ref is untrusted: it reaches the script only through `env:`, never interpolated into the `run:` script.
+  # pull_request only (opened, synchronize, reopened, edited come from the workflow's `types`); it skips on push,
+  # merge_group, schedule and workflow_dispatch, where there is no head ref to check.
+  landing-vehicle-check:
+    name: landing-vehicle-check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'
+
+      - name: Check the head branch is a landing vehicle (t/1126)
+        id: landing-vehicle
+        env:
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+        run: node operations/devops/check-pr-vehicle.mjs
+
   ci-gate:
     name: ci-gate
     needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks]
