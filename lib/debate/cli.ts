@@ -27,6 +27,7 @@ import { resolvePoverInfo } from './soulDocLoader.js';
 import { validateSeatTagsConfig, loadSoulOverrides, buildSoulOverrideResolver, validateNoSeatConflict, type CLISeatTags, type CLISoulOverrides } from './cli.helpers.js';
 import { safeSerialize, atomicWriteSync, sweepOrphanedTempFiles } from './persistence.js';
 import { recordLockHolder } from './lockHolder.js';
+import { tryWarmup as onnxTryWarmup } from '../embeddings/onnxEmbedding.js';
 import { computeQualityScore } from './qualityScore.js';
 
 // ── CLI Config schema ────────────────────────────────────
@@ -752,6 +753,10 @@ async function runCiGolden(): Promise<void> {
   }
 
   log(`CI Golden: ${files.length} fixtures in ${goldenDir}`);
+  // t/1104: createCLIAdapter warms ONNX in the background; the first fixture's embeddings ran before it
+  // finished, fell to the python fallback (no numpy on the runner), then to a Gemini embedding of the wrong
+  // dimension. Await the shared warm-up so every golden embedding is the taxonomy's all-MiniLM-L6-v2.
+  if (!(await onnxTryWarmup())) log('WARN: ONNX embedding unavailable; golden embeddings use the fallback path');
   log('Loading taxonomy...');
   const taxonomy = loadTaxonomy(repoRoot);
   const vocab = loadVocabulary(repoRoot);
