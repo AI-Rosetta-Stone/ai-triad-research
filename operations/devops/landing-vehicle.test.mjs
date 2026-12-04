@@ -232,3 +232,82 @@ test('pingVehicleRefusal: ONE chat to the resolved owner, naming the train route
   assert.equal((await pingVehicleRefusal({ repo: 'o/r', pr: p, reason: 'not_a_vehicle', message: 'M', by: null }, { appRun: async () => { throw new Error('no'); }, log: () => {}, warn: (m) => warns.push(m) })).skipped, 'no_sender');
   assert.match(warns[0], /^WARN:/);
 });
+
+// ── t/1086: one landing per area train per close (warn only) ─────────────────────────────────────────────────────────────────
+import { closeWindow, trainArea, trainWindowWarning, zonedToUtcMs } from './landing-vehicle.mjs';
+
+test('t/1086 closeWindow: the 01:00 and 13:00 US Eastern closes, zone-aware (winter 06:00Z/18:00Z, summer 05:00Z/17:00Z)', () => {
+  const w = closeWindow(Date.parse('2026-12-04T10:00:00Z')); // 05:00 EST
+  assert.equal(w.startIso, '2026-12-04T06:00:00.000Z'); assert.equal(w.endIso, '2026-12-04T18:00:00.000Z');
+  const night = closeWindow(Date.parse('2026-12-04T03:00:00Z')); // 22:00 EST the evening before: the 13:00 EST window
+  assert.equal(night.startIso, '2026-12-03T18:00:00.000Z'); assert.equal(night.endIso, '2026-12-04T06:00:00.000Z');
+  const summer = closeWindow(Date.parse('2026-07-10T10:00:00Z')); // 06:00 EDT
+  assert.equal(summer.startIso, '2026-07-10T05:00:00.000Z', 'EDT: 01:00 local is 05:00Z, not 06:00Z');
+  assert.equal(summer.endIso, '2026-07-10T17:00:00.000Z');
+  assert.equal(closeWindow(Date.parse('2026-12-04T06:00:00Z')).startIso, '2026-12-04T06:00:00.000Z', 'the close instant starts the new window');
+  assert.equal(closeWindow(Date.parse('2026-12-04T05:59:59Z')).endIso, '2026-12-04T06:00:00.000Z');
+  // The spring-forward day (2026-03-08, 02:00 -> 03:00): 13:00 local is EDT, 01:00 local is still EST.
+  assert.equal(new Date(zonedToUtcMs(2026, 3, 8, 1)).toISOString(), '2026-03-08T06:00:00.000Z');
+  assert.equal(new Date(zonedToUtcMs(2026, 3, 8, 13)).toISOString(), '2026-03-08T17:00:00.000Z');
+  assert.match(w.label, /12\/04 01:00 EST to 12\/04 13:00 EST/);
+});
+
+test('t/1086 trainArea: only an area train has an area', () => {
+  assert.equal(trainArea('train/devops-20261204b'), 'devops');
+  assert.equal(trainArea('train/security-20261204'), 'security');
+  assert.equal(trainArea('docs/weekly-2026-49'), null);
+  assert.equal(trainArea('feat/t1-x'), null);
+});
+
+const T0 = Date.parse('2026-12-04T10:00:00Z'); // inside the 01:00-13:00 EST window of 12-04
+const merged = (number, branch, at) => ({ number, headRefName: branch, mergedAt: at });
+const W = closeWindow(T0);
+const warnFor = (over = {}) => trainWindowWarning({ repo: 'o/r', prNumber: 42, branch: 'train/devops-20261204b', body: '', merged: [], window: W, ...over });
+
+test('t/1086 trainWindowWarning: a second same-area train in the window warns, naming both PRs and the window', () => {
+  const text = warnFor({ merged: [merged(5852, 'train/devops-20261204', '2026-12-04T07:00:00Z')] });
+  assert.match(text, /^WARN: enqueue-pr: #42 on o\/r \(train\/devops-20261204b\) is another devops train landing in the same close window/);
+  assert.ok(text.includes('#5852 (train/devops-20261204, merged 2026-12-04T07:00:00Z)'), 'names the earlier PR');
+  assert.ok(text.includes('#42') && text.includes(W.startIso) && text.includes(W.endIso), 'names this PR and the window');
+  assert.match(text, /Warn only: nothing is refused/);
+});
+
+test('t/1086 trainWindowWarning: a different area, the previous window, the PR itself, the weekly docs train do not warn', () => {
+  assert.equal(warnFor({ merged: [merged(5800, 'train/renderer-20261204', '2026-12-04T07:00:00Z')] }), null, 'a different area');
+  assert.equal(warnFor({ merged: [merged(5800, 'train/devops-20261203', '2026-12-03T17:59:00Z')] }), null, 'merged in the previous window');
+  assert.equal(warnFor({ merged: [merged(42, 'train/devops-20261204b', '2026-12-04T07:00:00Z')] }), null, 'the PR itself');
+  assert.equal(warnFor({ branch: 'docs/weekly-2026-49', merged: [merged(5800, 'train/devops-20261204', '2026-12-04T07:00:00Z')] }), null, 'not an area train');
+  assert.equal(warnFor({ merged: [merged(5800, 'train/devops-20261204', '2026-12-04T18:30:00Z')] }), null, 'merged after this window closes');
+});
+
+test('t/1086 trainWindowWarning: a security train with a Security-fix: line and an exempt release do not warn; a security train without it does', () => {
+  const sec = (over) => warnFor({ branch: 'train/security-20261204b', merged: [merged(5700, 'train/security-20261204', '2026-12-04T07:00:00Z')], ...over });
+  assert.equal(sec({ body: 'Tier: T1\nSecurity-fix: CVE-2026-1234 cross-spawn' }), null);
+  assert.ok(sec({ body: 'no marker' }));
+  assert.equal(warnFor({ exempt: true, merged: [merged(5852, 'train/devops-20261204', '2026-12-04T07:00:00Z')] }), null, 'an exempt release');
+});
+
+const ghWithMerged = (p, list) => {
+  const base = ghFor(p);
+  return (args) => (args[0] === 'pr' && args[1] === 'list' ? JSON.stringify(list) : base(args));
+};
+
+test('t/1086 checkLandingVehicle: warns about the second train, still ALLOWS it (no refusal); a read failure only warns', async () => {
+  const lines = [];
+  const warn = (m) => lines.push(m);
+  const p = pr({ headRefName: 'train/devops-20261204b', createdAt: AFTER });
+  const second = await checkLandingVehicle('o/r', 42, { gh: ghWithMerged(p, [merged(5852, 'train/devops-20261204', '2026-12-04T07:00:00Z')]), now: T0, log: () => {}, warn });
+  assert.equal(second.allow, true); assert.equal(second.reason, 'train');
+  assert.equal(lines.filter((l) => /another devops train landing/.test(l)).length, 1, 'one WARN');
+  lines.length = 0;
+  const first = await checkLandingVehicle('o/r', 42, { gh: ghWithMerged(p, []), now: T0, log: () => {}, warn });
+  assert.equal(first.allow, true); assert.deepEqual(lines, [], 'the first train in a window is silent');
+  const unreadable = await checkLandingVehicle('o/r', 42, { gh: (args) => { if (args[0] === 'pr') throw new Error('HTTP 502'); return ghFor(p)(args); }, now: T0, log: () => {}, warn });
+  assert.equal(unreadable.allow, true, 'a read failure never refuses');
+  assert.ok(lines.some((l) => /could not read the merged train PRs.*not checked, nothing refused/.test(l)));
+  // Not a train: no window read at all.
+  lines.length = 0;
+  let listed = false;
+  await checkLandingVehicle('o/r', 42, { gh: (args) => { if (args[0] === 'pr') listed = true; return ghFor(pr({ headRefName: 'feat/t1-x', body: table(['| t/1 | a | x |', '| t/2 | b | y |', '| t/3 | c | z |']) }))(args); }, now: T0, log: () => {}, warn });
+  assert.equal(listed, false);
+});

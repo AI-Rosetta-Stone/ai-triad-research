@@ -270,7 +270,7 @@ export function budgetRefusalMessage({ repo, prNumber, verdict: v }) {
 
 // ── impure (gh injectable) ────────────────────────────────────────────────────────────────────
 
-function gh(args) {
+export function gh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
