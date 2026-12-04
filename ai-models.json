@@ -994,6 +994,13 @@
       }
     },
     {
+      "id": "ollama-qwen3-coder-next-q4-k-m",
+      "minTimeoutMs": 300000,
+      "apiModelId": "qwen3-coder-next:q4_K_M",
+      "label": "qwen3-coder-next:q4_K_M (Refactorer local model)",
+      "backend": "ollama"
+    },
+    {
       "id": "claude-opus-5-5",
       "apiModelId": "claude-opus-5-5",
       "label": "Claude Opus 5.5",
@@ -1519,6 +1526,11 @@
       "cachedInputPer1M": 0.075
     },
     "ollama-gemma4-e4b-it-q4-k-m": {
+      "inputPer1M": 0,
+      "outputPer1M": 0,
+      "cachedInputPer1M": 0
+    },
+    "ollama-qwen3-coder-next-q4-k-m": {
       "inputPer1M": 0,
       "outputPer1M": 0,
       "cachedInputPer1M": 0

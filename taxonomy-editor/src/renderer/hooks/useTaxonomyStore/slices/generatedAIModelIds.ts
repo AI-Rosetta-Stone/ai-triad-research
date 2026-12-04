@@ -133,6 +133,7 @@ export type AIModel =
   | 'openai-gpt-6.2-astra'
   | 'deepseek-deepseek-v4-pro'
   | 'ollama-gemma4-e4b-it-q4-k-m'
+  | 'ollama-qwen3-coder-next-q4-k-m'
   | 'claude-opus-5-5'
   | 'claude-fable-5-1'
   | 'claude-fable-5-2'
