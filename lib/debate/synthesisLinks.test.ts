@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
-import { assignDisagreementIds, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
+import { assignDisagreementIds, linkDisagreementRefs, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
 import { prepareSynthesisLists } from './synthesisOrder.js';
 
 const dis = (point: string, extra: Record<string, unknown> = {}) => ({ point, positions: [], ...extra });
@@ -131,5 +131,71 @@ describe('splitUnresolvedQuestions (t/808)', () => {
     const data: Record<string, unknown> = {};
     expect(splitUnresolvedQuestions(data)).toBe(0);
     expect(data).toEqual({});
+  });
+});
+
+describe('linkDisagreementRefs (t/1155)', () => {
+  const make = () => {
+    const data: Record<string, unknown> = {
+      areas_of_disagreement: [dis('first'), dis('second'), dis('third')],
+      cruxes: [{ question: 'C1', disagreement_ref: 2 }, { question: 'C2', disagreement_ref: null }, { question: 'C3' }],
+      unresolved_questions: [{ question: 'Q1', theme: 'T', disagreement_ref: 3 }, { question: 'Q2' }, 'Q3 plain'],
+    };
+    assignDisagreementIds(data.areas_of_disagreement);
+    return data;
+  };
+
+  it('maps the 1-based position to the dispute id on cruxes and questions, and removes the raw ref', () => {
+    const data = make();
+    const c = linkDisagreementRefs(data, vi.fn());
+    expect(c).toEqual({ total: 2, linked: 2, dropped: 0 });
+    const cruxes = data.cruxes as Record<string, unknown>[];
+    expect(cruxes[0].disagreement_id).toBe('d2');
+    expect('disagreement_ref' in cruxes[0]).toBe(false);
+    expect('disagreement_id' in cruxes[1]).toBe(false); // null = the model said none
+    expect('disagreement_id' in cruxes[2]).toBe(false); // absent (old shape)
+  });
+
+  it('after the split the question links sit in a parallel array, "" for none', () => {
+    const data = make();
+    linkDisagreementRefs(data, vi.fn());
+    splitUnresolvedQuestions(data);
+    expect(data.unresolved_questions).toEqual(['Q1', 'Q2', 'Q3 plain']);
+    expect(data.unresolved_question_disagreement_ids).toEqual(['d3', '', '']);
+  });
+
+  it('drops a ref that is out of range, zero, negative, fractional, text, or an object, and WARNs once with the counts', () => {
+    const warn = vi.fn();
+    const data: Record<string, unknown> = {
+      areas_of_disagreement: [dis('only')],
+      cruxes: [{ question: 'a', disagreement_ref: 2 }, { question: 'b', disagreement_ref: 0 }, { question: 'c', disagreement_ref: -1 }, { question: 'd', disagreement_ref: 1.5 }, { question: 'e', disagreement_ref: 'd1' }, { question: 'f', disagreement_ref: {} }, { question: 'ok', disagreement_ref: '1' }],
+    };
+    assignDisagreementIds(data.areas_of_disagreement);
+    const c = linkDisagreementRefs(data, warn);
+    expect(c).toEqual({ total: 7, linked: 1, dropped: 6 });
+    const cruxes = data.cruxes as Record<string, unknown>[];
+    expect(cruxes.filter(x => 'disagreement_id' in x).map(x => x.question)).toEqual(['ok']);
+    expect(cruxes.every(x => !('disagreement_ref' in x))).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][1]).toContain('6 of 7');
+  });
+
+  it('is a no-op on an old debate (no refs, no disagreements) and adds no question-links key', () => {
+    const data: Record<string, unknown> = { cruxes: [{ question: 'c' }], unresolved_questions: ['q'] };
+    expect(linkDisagreementRefs(data, vi.fn())).toEqual({ total: 0, linked: 0, dropped: 0 });
+    splitUnresolvedQuestions(data);
+    expect('unresolved_question_disagreement_ids' in data).toBe(false);
+  });
+
+  it('survives ordering: the id stays on the crux after prepareSynthesisLists reorders the disputes', () => {
+    const data: Record<string, unknown> = {
+      areas_of_disagreement: [dis('first'), dis('second', { decisive: true })],
+      cruxes: [{ question: 'C', disagreement_ref: 1 }],
+    };
+    assignDisagreementIds(data.areas_of_disagreement);
+    linkDisagreementRefs(data, vi.fn());
+    const out = prepareSynthesisLists(data);
+    expect((out.cruxes as { disagreement_id: string }[])[0].disagreement_id).toBe('d1');
+    expect((out.areas_of_disagreement as { id: string; point: string }[]).map(d => d.id)).toEqual(['d2', 'd1']);
   });
 });

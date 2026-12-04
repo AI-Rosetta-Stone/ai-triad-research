@@ -109,6 +109,8 @@ export interface SynthesisResult {
   unresolved_questions: string[];
   /** Optional topic per unresolved question, same length and order as `unresolved_questions`, '' for none (t/808). Absent when no question has one. */
   unresolved_question_themes?: string[];
+  /** `id` of the disagreement each unresolved question belongs to, same length and order as `unresolved_questions`, '' for none (t/1155). Absent on older debates and when no question links to a dispute. */
+  unresolved_question_disagreement_ids?: string[];
   taxonomy_coverage: { node_id: string; how_used: string }[];
   /** AIF argument map — added in dolce-phase-3. Absent in older debates. */
   argument_map?: ArgumentClaim[];
@@ -124,6 +126,8 @@ export interface SynthesisResult {
 
 export interface SynthesisCrux {
   question: string;
+  /** `id` of the disagreement this crux belongs to (t/1155). Absent on older debates and when the model named none or an invalid one. */
+  disagreement_id?: string;
   if_yes?: string;
   if_no?: string;
   type?: 'EMPIRICAL' | 'VALUES' | 'DEFINITIONAL';
