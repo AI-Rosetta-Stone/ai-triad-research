@@ -218,8 +218,34 @@ Describe 'verbatim as an array of spans (t/1109)' -Tag 'summarization' {
     It 'a 1-element array collapses to a string' {
         $O = script:Invoke-Spans @(, $script:SpanA)
         $O.R.Dropped | Should -Be 0
-        $O.Verbatim | Should -BeOfType [string]
+        # Not `Should -BeOfType [string]` on the pipeline value: a 1-element String[] unrolls to its String there, so that
+        # passes with or without the collapse (Quality's fault injection, t/1112). Ask the stored value's own type.
+        $O.Kp.verbatim.GetType().Name | Should -Be 'String'
         $O.Verbatim | Should -Be $script:SpanA
         $O.Spans | Should -BeNullOrEmpty
+    }
+
+    It 'a span that is in the snapshot in order but with other text inside is counted as interleaved, not snapped (arrays)' {
+        $Inter = 'Developers answer that the evaluations they run today were never designed to support a licensing decision and say so in every filing they make to the regulator!'
+        $Src = "Intro`n`n$($script:SpanA) $(script:New-Filler 1 30) Developers answer that the evaluations they run today (see Table 3 overleaf) were never designed to support a licensing decision and say so in every filing they make to the regulator.`n"
+        $O = script:Invoke-Spans @($script:SpanA, $Inter) $Src
+        $O.R.Dropped | Should -Be 0
+        $O.R.Interleaved | Should -Be 1
+        $O.R.Snapped | Should -Be 0
+        $O.Spans[0].outcome | Should -Be 'exact'
+        $O.Spans[1].outcome | Should -Be 'interleaved'
+        $O.Warnings | Should -Match 'not as one passage'
+    }
+
+    It 'a span with no placed position is skipped by the overlap and order checks with a WARN, not silently' {
+        $W = InModuleScope AITriad {
+            $Placed = @(
+                [pscustomobject]@{ Start = 10; End = 50 },
+                [pscustomobject]@{ Start = $null; End = $null },
+                [pscustomobject]@{ Start = 80; End = 120 })
+            (Get-VerbatimSpanPlacementFault -Source ([pscustomobject]@{ Text = ('x' * 200) }) -Placed $Placed).Warnings
+        }
+        @($W).Count | Should -Be 1
+        @($W)[0] | Should -Match 'span 1 could not be placed'
     }
 }
