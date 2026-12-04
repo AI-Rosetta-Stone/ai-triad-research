@@ -56,8 +56,11 @@ import { generateTextWithSearch, generateText, getGroundingFallbackCounts, _rese
 import { resetRotator, callWithKeyRotation } from '../ai/keyRotator.js';
 import { resetLimiters } from '../ai/rpmLimiter.js';
 import { classifyQuota429, GroundingQuotaError } from '../ai/providerErrors.js';
+import { runWithUser } from '../security/userContext.js';
 
 const POOL = ['k1', 'k2', 'k3'];
+const signedIn = <T,>(fn: () => Promise<T>): Promise<T> =>
+  runWithUser({ principalName: 'alice', idp: 'github', storageUserId: 'alice', isAnonymous: false } as never, fn);
 const MODEL = 'gemini-3.5-flash-lite';
 
 /** What lib/ai-client/providers/gemini-search.ts throws: goal and nextSteps say "grounded search" on EVERY failure. */
@@ -109,15 +112,27 @@ describe('grounding quota: search-only cooldown, then Tavily or ungrounded (t/11
     expect(getGroundingFallbackCounts()).toEqual({ tavily: 0, none: 1 });
   });
 
-  it('with a Tavily key it falls back to Tavily results: grounding tavily, citations from Tavily, counter tavily 1', async () => {
+  it('a SIGNED-IN caller with a Tavily key falls back to Tavily results: grounding tavily, counter tavily 1', async () => {
     tavilyKeyRef.key = 'tvly-key';
     mockGroundedSearch.mockRejectedValue(geminiSearchError(429, GROUNDING_QUOTA));
     mockTavily.mockResolvedValue({ answer: 'a', results: [{ title: 'T', url: 'https://example.org/x', content: 'c', score: 1 }] });
-    const res = await generateTextWithSearch('claim', MODEL, POOL);
+    const res = await signedIn(() => generateTextWithSearch('claim', MODEL, POOL));
     expect(mockTavily).toHaveBeenCalledTimes(1);
     expect(res.grounding).toBe('tavily');
     expect(res.text).toBe('plain answer');
     expect(getGroundingFallbackCounts()).toEqual({ tavily: 1, none: 0 });
+  });
+
+  it('an ANONYMOUS caller never reaches Tavily even with a Tavily key: grounding none, no Tavily fetch, WARN says anonymous (TL t/1107#14)', async () => {
+    tavilyKeyRef.key = 'tvly-key';
+    mockGroundedSearch.mockRejectedValue(geminiSearchError(429, GROUNDING_QUOTA));
+    const explicitAnon = await runWithUser({ principalName: 'anon', idp: '_anon', storageUserId: 'anon-1', isAnonymous: true } as never,
+      () => generateTextWithSearch('claim', MODEL, POOL));
+    const noContext = await generateTextWithSearch('claim', MODEL, POOL); // no request context counts as anonymous
+    for (const res of [explicitAnon, noContext]) expect(res).toMatchObject({ text: 'plain answer', grounding: 'none' });
+    expect(mockTavily).not.toHaveBeenCalled();
+    expect(apiWarn.mock.calls.some(c => /grounded-search quota spent/.test(String(c[1])) && c[0].anonymous === true && c[0].fallback === 'none')).toBe(true);
+    expect(getGroundingFallbackCounts()).toEqual({ tavily: 0, none: 2 });
   });
 
   it('once every key is search-cooled the next search skips Gemini entirely (no upstream call)', async () => {

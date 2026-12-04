@@ -9,6 +9,7 @@ import { tavilySearch, buildSearchAugmentedPrompt } from '../../../../lib/search
 import type { GroundingCitation } from '../../../../lib/ai-client/index.js';
 import { getApiKey } from '../config.js';
 import { log } from '../logger.js';
+import { isAnonymousUser } from '../security/userContext.js';
 import type { GroundingQuotaError } from './providerErrors.js';
 
 /** Where a search result's grounding came from: Google's own grounding, Tavily results folded into the prompt, or none. */
@@ -38,11 +39,13 @@ export async function generateWithTavilySearch(prompt: string, model: string, ta
 }
 
 /** Gemini's grounded-search quota is spent on every key: degrade, observably (WARN with the reason, a counter, the result's `grounding`).
- *  Tavily when configured, otherwise plain generation with the search omitted. */
+ *  Tavily when configured AND the caller is signed in, otherwise plain generation with the search omitted. An ANONYMOUS visitor's prompt never goes to
+ *  Tavily on this path (TL, t/1107#14: a new third party for anonymous text, and the app has no privacy notice); isAnonymousUser() is true with no request context. */
 export async function degradeGroundedSearch(err: GroundingQuotaError, prompt: string, model: string, generate: Generate): Promise<SearchResult> {
-  const tavilyKey = await getApiKey('tavily');
+  const anonymous = isAnonymousUser();
+  const tavilyKey = anonymous ? null : await getApiKey('tavily');
   fallbacks[tavilyKey ? 'tavily' : 'none']++;
-  log.api.warn({ model, fallback: tavilyKey ? 'tavily' : 'none', retry_after_ms: err.retryAfterMs, provider_detail: err.providerDetail },
+  log.api.warn({ model, fallback: tavilyKey ? 'tavily' : 'none', anonymous, retry_after_ms: err.retryAfterMs, provider_detail: err.providerDetail },
     'generateTextWithSearch: Gemini grounded-search quota spent — falling back to ' + (tavilyKey ? 'Tavily search' : 'plain generation (search omitted)'));
   if (tavilyKey) return generateWithTavilySearch(prompt, model, tavilyKey, generate);
   return { text: (await generate(prompt)).text, grounding: 'none' };
