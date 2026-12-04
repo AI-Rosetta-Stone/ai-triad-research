@@ -232,7 +232,7 @@ function DisputeLinkChips({ n }: { n: string }) {
         <button type="button" className="syn-link-chip" aria-label={`${cruxChipText(cruxes)}: show it in the Cruxes tab, filtered to ${n}`} onClick={() => show(n, 'cruxes')}>{cruxChipText(cruxes)}</button>
       )}
       {questions > 0 && (
-        <button type="button" className="syn-link-chip" aria-label={`${questionChipText(questions)}: show them in the Open questions tab, filtered to ${n}`} title="Linked to this dispute by the model; it may have missed some." onClick={() => show(n, 'open-questions')}>{questionChipText(questions)}</button>
+        <button type="button" className="syn-link-chip" aria-label={`${questionChipText(questions)}: show them in the Open questions tab, filtered to ${n}`} title="Linked by the model; some links may be missing or wrong." onClick={() => show(n, 'open-questions')}>{questionChipText(questions)}</button>
       )}
     </div>
   );
@@ -256,7 +256,7 @@ function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
 
 function OpenQuestionsFilter() {
   const { filter } = useContext(DisputeFilterContext);
-  return filter ? <FilterBar n={filter} note="Linked to the dispute by the model; some questions may not be linked." /> : null;
+  return filter ? <FilterBar n={filter} note="Linked by the model; some links may be missing or wrong." /> : null;
 }
 
 function OpenQuestions({ groups: allGroups, debateId }: { groups: SynthesisView['openQuestionGroups']; debateId: string }) {

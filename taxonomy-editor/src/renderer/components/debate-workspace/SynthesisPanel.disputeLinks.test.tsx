@@ -139,10 +139,10 @@ describe('with the data', () => {
 
   it('question links are labelled as the model judgement (chip title and filter note); crux links are not', () => {
     mount(linkedView());
-    expect(within(row('D1')).getByRole('button', { name: /2 open questions/ }).getAttribute('title')).toMatch(/by the model/);
+    expect(within(row('D1')).getByRole('button', { name: /2 open questions/ }).getAttribute('title')).toBe('Linked by the model; some links may be missing or wrong.');
     expect(within(row('D1')).getByRole('button', { name: /C1 settles it/ }).getAttribute('title')).toBeNull();
     fireEvent.click(within(row('D1')).getByRole('button', { name: /2 open questions/ }));
-    expect(screen.getByRole('status').textContent).toMatch(/linked to the dispute by the model/i);
+    expect(screen.getByRole('status').textContent).toContain('Linked by the model; some links may be missing or wrong.');
     fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
     expect(screen.getByRole('status').textContent).not.toMatch(/by the model/i); // the Cruxes bar has no such note
   });
