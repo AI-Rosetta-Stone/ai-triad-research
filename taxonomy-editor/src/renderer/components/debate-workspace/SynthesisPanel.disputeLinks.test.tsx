@@ -53,8 +53,8 @@ describe('the link index', () => {
     expect(buildDisputeLinkIndex(plainView()).any).toBe(false);
   });
   it('words the chips', () => {
-    expect(cruxChipText(['C1'])).toBe('C1 settles it');
-    expect(cruxChipText(['C1', 'C3'])).toBe('C1, C3 settle it');
+    expect(cruxChipText(['C1'])).toBe('Crux C1');
+    expect(cruxChipText(['C1', 'C3'])).toBe('Cruxes C1, C3');
     expect(questionChipText(1)).toBe('1 open question');
     expect(questionChipText(2)).toBe('2 open questions');
   });
@@ -79,13 +79,13 @@ describe('without the data (an old debate): step 1 as shipped', () => {
 describe('with the data', () => {
   it('a dispute row shows only the chips it has links for', () => {
     mount(linkedView());
-    expect(chips('D1')).toEqual(['C1 settles it', '2 open questions']);
-    expect(chips('D2')).toEqual(['C2 settles it']); // one link: one chip
+    expect(chips('D1')).toEqual(['Crux C1', '2 open questions']);
+    expect(chips('D2')).toEqual(['Crux C2']); // one link: one chip
   });
 
   it('the crux chip opens the Cruxes tab filtered to that dispute, with the bar, the tag and the count', () => {
     mount(linkedView());
-    fireEvent.click(within(row('D1')).getByRole('button', { name: /C1 settles it/ }));
+    fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
     expect(selectedTab().textContent).toMatch(/^Cruxes/);
     expect(screen.getByRole('status').textContent).toContain('Showing items for D1');
     expect(screen.getByText('crux alpha')).toBeVisible();
@@ -112,7 +112,7 @@ describe('with the data', () => {
 
   it('selecting a tab that is never filtered clears the filter', () => {
     mount(linkedView());
-    fireEvent.click(within(row('D1')).getByRole('button', { name: /C1 settles it/ }));
+    fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
     fireEvent.click(screen.getByRole('tab', { name: /^Common ground/ }));
     fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
     expect(screen.queryByRole('status')).toBeNull();
@@ -130,7 +130,7 @@ describe('with the data', () => {
   it('a find shows every item, filtered or not, so every match has an element', () => {
     const view = linkedView();
     const { rerender } = render(<SynthesisPanelView debateId="d1" view={view} />);
-    fireEvent.click(within(row('D1')).getByRole('button', { name: /C1 settles it/ }));
+    fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
     expect(screen.queryByText('crux beta')).toBeNull();
     rerender(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'crux', current: 0, offsets: synthesisFindOffsets(view, 'crux').offsets }} />);
     expect(document.querySelectorAll('mark[data-find-index]').length).toBe(synthesisFindOffsets(view, 'crux').total);
@@ -140,7 +140,7 @@ describe('with the data', () => {
   it('question links are labelled as the model judgement (chip title and filter note); crux links are not', () => {
     mount(linkedView());
     expect(within(row('D1')).getByRole('button', { name: /2 open questions/ }).getAttribute('title')).toBe('Linked by the model; some links may be missing or wrong.');
-    expect(within(row('D1')).getByRole('button', { name: /C1 settles it/ }).getAttribute('title')).toBeNull();
+    expect(within(row('D1')).getByRole('button', { name: /Crux C1/ }).getAttribute('title')).toBeNull();
     fireEvent.click(within(row('D1')).getByRole('button', { name: /2 open questions/ }));
     expect(screen.getByRole('status').textContent).toContain('Linked by the model; some links may be missing or wrong.');
     fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
@@ -149,7 +149,7 @@ describe('with the data', () => {
 
   it('the chips are buttons with names that say where they go', () => {
     mount(linkedView());
-    expect(within(row('D1')).getByRole('button', { name: 'C1 settles it: show it in the Cruxes tab, filtered to D1' })).toBeTruthy();
+    expect(within(row('D1')).getByRole('button', { name: 'Crux C1: show it in the Cruxes tab, filtered to D1' })).toBeTruthy();
     expect(within(row('D1')).getByRole('button', { name: '2 open questions: show them in the Open questions tab, filtered to D1' })).toBeTruthy();
   });
 });
