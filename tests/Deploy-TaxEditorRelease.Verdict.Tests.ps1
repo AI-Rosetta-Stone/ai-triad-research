@@ -45,9 +45,10 @@ Describe 'Get-WhatIfVerdictContract' -Tag 'unit' {
         $c = Invoke-InModule { Get-WhatIfVerdictContract }
         $c.SchemaVersion | Should -Be 1
         $c.Kind | Should -Be 'bicep-whatif-verdict'
-        @($c.RequiredFields) | Should -Be @('schemaVersion', 'kind', 'sha', 'controlSha', 'generatedAt', 'verdict', 'deletes', 'unintended', 'keyVaultTouched')
+        @($c.RequiredFields) | Should -Be @('schemaVersion', 'kind', 'sha', 'controlSha', 'generatedAt', 'verdict', 'deletes', 'unintended', 'keyVaultTouched', 'mode')
         @($c.PathSegments) | Should -Be @('AITriad', 'deploy-verdicts')
         $c.FileNamePattern | Should -Be 'whatif-{sha}.json'
+        $c.ClearingMode | Should -Be 'live'
     }
     It 'a missing file stops loudly as an ActionableError' {
         $e = try { Invoke-InModule { Get-WhatIfVerdictContract -Path $args[0].P } -A @{ P = (Join-Path $script:Tmp 'nope.json') } } catch { $_ }
@@ -61,7 +62,7 @@ Describe 'Get-WhatIfVerdictContract' -Tag 'unit' {
         $p = Join-Path $script:Tmp 'bad.json'; Set-Content -LiteralPath $p -Value '{ nope'
         { Invoke-InModule { Get-WhatIfVerdictContract -Path $args[0].P } -A @{ P = $p } } | Should -Throw '*not valid JSON*'
     }
-    It 'a missing key <k> stops loudly (no default)' -ForEach @('schemaVersion', 'kind', 'requiredFields', 'pathSegments', 'fileNamePattern' | ForEach-Object { @{ k = $_ } }) {
+    It 'a missing key <k> stops loudly (no default)' -ForEach @('schemaVersion', 'kind', 'requiredFields', 'pathSegments', 'fileNamePattern', 'clearingMode' | ForEach-Object { @{ k = $_ } }) {
         $p = New-TempContract { param($c) $c.Remove($k) }
         { Invoke-InModule { Get-WhatIfVerdictContract -Path $args[0].P } -A @{ P = $p } } | Should -Throw "*has no key '$k'*"
     }
@@ -72,6 +73,8 @@ Describe 'Get-WhatIfVerdictContract' -Tag 'unit' {
         @{ why = 'requiredFields empty'; m = { param($c) $c.requiredFields = @() } }
         @{ why = 'requiredFields with an empty name'; m = { param($c) $c.requiredFields = @('sha', '') } }
         @{ why = 'pathSegments not an array'; m = { param($c) $c.pathSegments = 'AITriad' } }
+        @{ why = 'clearingMode empty'; m = { param($c) $c.clearingMode = '' } }
+        @{ why = 'clearingMode not a string'; m = { param($c) $c.clearingMode = @('live') } }
         @{ why = 'fileNamePattern without {sha}'; m = { param($c) $c.fileNamePattern = 'whatif.json' } }
     ) {
         $p = New-TempContract $m
@@ -109,6 +112,22 @@ Describe 'Release.Verdict.ps1 follows the contract' -Tag 'unit' {
         $real = Invoke-InModule { Get-ReleaseVerdictProblem -Verdict $args[0].V -Sha $args[0].S -ProdSha $args[0].P -Now $args[0].N } -A @{ V = $v; S = $script:Sha; P = $script:Prod; N = $script:Now }
         $real | Should -Be "the verdict has no 'controlSha' field"
     }
+    It 'a temp contract with another clearingMode makes the check follow it: live is refused, the matching mode is accepted' {
+        $p = New-TempContract { param($c) $c.clearingMode = 'attended' }
+        $call = { Get-ReleaseVerdictProblem -Verdict $args[0].V -Sha $args[0].S -ProdSha $args[0].P -Now $args[0].N -Contract (Get-WhatIfVerdictContract -Path $args[0].C) }
+        $r = Invoke-InModule $call -A @{ V = (& $script:Good); S = $script:Sha; P = $script:Prod; N = $script:Now; C = $p }
+        $r | Should -Match "mode is 'live', and only mode 'attended'"
+        $v = & $script:Good; $v.mode = 'attended'
+        Invoke-InModule $call -A @{ V = $v; S = $script:Sha; P = $script:Prod; N = $script:Now; C = $p } | Should -BeNullOrEmpty
+    }
+    It 'with the shipped contract an offline or unknown mode is refused' -ForEach @(@{ m = 'offline' }, @{ m = 'attended' }) {
+        $v = & $script:Good; $v.mode = $m
+        Invoke-InModule { Get-ReleaseVerdictProblem -Verdict $args[0].V -Sha $args[0].S -ProdSha $args[0].P -Now $args[0].N } -A @{ V = $v; S = $script:Sha; P = $script:Prod; N = $script:Now } | Should -Match "mode is '$m'"
+    }
+    It 'a verdict without mode is refused as a missing required field' {
+        $v = & $script:Good; $v.PSObject.Properties.Remove('mode')
+        Invoke-InModule { Get-ReleaseVerdictProblem -Verdict $args[0].V -Sha $args[0].S -ProdSha $args[0].P -Now $args[0].N } -A @{ V = $v; S = $script:Sha; P = $script:Prod; N = $script:Now } | Should -Be "the verdict has no 'mode' field"
+    }
     It 'the verdict path follows the temp copy: segments and file name pattern' {
         $p = New-TempContract { param($c) $c.pathSegments = @('X', 'y', 'z'); $c.fileNamePattern = 'v-{sha}.json' }
         $r = Invoke-InModule { Get-ReleaseVerdictPath -Sha 'abc' -Contract (Get-WhatIfVerdictContract -Path $args[0].C) } -A @{ C = $p }
@@ -124,6 +143,7 @@ Describe 'Release.Verdict.ps1 follows the contract' -Tag 'unit' {
         $body = $body.Substring(0, $body.IndexOf('function Invoke-ReleaseInfraGate'))
         $body | Should -Not -Match "'bicep-whatif-verdict'"
         $body | Should -Not -Match "'deploy-verdicts'"
+        $body | Should -Not -Match "-ne 'live'"
         $body | Should -Not -Match "'keyVaultTouched', *'"
     }
 }
@@ -145,6 +165,9 @@ Describe 'the producer script still hard-codes what the contract says (text pin;
     It 'the producer emits every required field of the contract' {
         $keys = @([regex]::Matches($script:ProducerObject, '(?m)^\s{8}(\w+) =') | ForEach-Object { $_.Groups[1].Value })
         foreach ($f in $script:C.requiredFields) { $keys | Should -Contain $f }
+    }
+    It 'the producer emits mode (the field the contract requires and clearingMode is compared with)' {
+        [regex]::IsMatch($script:ProducerObject, '(?m)^\s{8}mode = ') | Should -BeTrue
     }
     It 'the producer''s default path segments and file name equal the contract''s' {
         $m = [regex]::Match($script:Producer, "(?m)Join-Path \`$base ((?:'[^']+' )+)""([^""]+)""")

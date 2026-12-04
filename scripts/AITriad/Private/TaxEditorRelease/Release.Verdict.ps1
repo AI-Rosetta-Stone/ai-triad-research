@@ -12,7 +12,7 @@ $script:ReleaseVerdictSkewMinutes = 5
 function Get-WhatIfVerdictContract {
     <#
     .SYNOPSIS
-        The what-if verdict contract (schemaVersion, kind, requiredFields, pathSegments, fileNamePattern) from
+        The what-if verdict contract (schemaVersion, kind, requiredFields, pathSegments, fileNamePattern, clearingMode) from
         Data/whatif-verdict-contract.json. No defaults: a missing or malformed file or key stops the release
         (Precondition), so the check never silently runs against a copy of its own.
     #>
@@ -24,11 +24,11 @@ function Get-WhatIfVerdictContract {
     try { $c = Get-Content -Raw -LiteralPath $Path -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
     catch { throw (& $stop "whatif-verdict-contract.json is not valid JSON: $($_.Exception.Message)") }
     if ($c -isnot [System.Collections.IDictionary]) { throw (& $stop 'whatif-verdict-contract.json must hold a JSON object.') }
-    foreach ($k in 'schemaVersion', 'kind', 'requiredFields', 'pathSegments', 'fileNamePattern') {
+    foreach ($k in 'schemaVersion', 'kind', 'requiredFields', 'pathSegments', 'fileNamePattern', 'clearingMode') {
         if (-not $c.ContainsKey($k) -or $null -eq $c[$k]) { throw (& $stop "whatif-verdict-contract.json ('$Path') has no key '$k'.") }
     }
     if ($c['schemaVersion'] -isnot [long] -and $c['schemaVersion'] -isnot [int] -or $c['schemaVersion'] -lt 1) { throw (& $stop "schemaVersion must be an integer of 1 or more, not '$($c['schemaVersion'])'.") }
-    foreach ($k in 'kind', 'fileNamePattern') {
+    foreach ($k in 'kind', 'fileNamePattern', 'clearingMode') {
         if ($c[$k] -isnot [string] -or [string]::IsNullOrWhiteSpace($c[$k])) { throw (& $stop "'$k' must be a non-empty string.") }
     }
     if ($c['fileNamePattern'] -notlike '*{sha}*') { throw (& $stop "fileNamePattern '$($c['fileNamePattern'])' must contain {sha}.") }
@@ -44,6 +44,7 @@ function Get-WhatIfVerdictContract {
         RequiredFields  = [string[]]@($c['requiredFields'])
         PathSegments    = [string[]]@($c['pathSegments'])
         FileNamePattern = [string]$c['fileNamePattern']
+        ClearingMode    = [string]$c['clearingMode']
     }
 }
 
@@ -103,7 +104,7 @@ function Get-ReleaseVerdictProblem {
     # P1: only a live what-if (against prod as it is now) clears a production deploy. A verdict made from saved
     # or offline inputs, or one that does not say, is refused: fail closed on an unknown mode.
     $mode = if ('mode' -in $props) { [string]$Verdict.mode } else { '' }
-    if ($mode -ne 'live') { return "the verdict's mode is '$mode', and only mode 'live' (a what-if run against prod now) clears a production deploy" }
+    if ($mode -ne $Contract.ClearingMode) { return "the verdict's mode is '$mode', and only mode '$($Contract.ClearingMode)' (a what-if run against prod now) clears a production deploy" }
     if ($Verdict.verdict -ne 'PASS') { return "verdict is '$($Verdict.verdict)', not PASS" }
     if (@($Verdict.deletes).Count -gt 0) { return "the verdict lists $(@($Verdict.deletes).Count) delete(s) but says PASS" }
     if (@($Verdict.unintended).Count -gt 0) { return "the verdict lists $(@($Verdict.unintended).Count) unintended change(s) but says PASS" }
