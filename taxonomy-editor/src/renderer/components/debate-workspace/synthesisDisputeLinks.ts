@@ -40,9 +40,9 @@ export function buildDisputeLinkIndex(view: SynthesisView): DisputeLinkIndex {
   return { cruxesByDispute, questionsByDispute, any: cruxesByDispute.size + questionsByDispute.size > 0, resolve };
 }
 
-/** "C1 settles it" / "C1, C3 settle them" for the chip on a dispute row. */
+/** "Crux C1" / "Cruxes C1, C3" for the chip on a dispute row. */
 export function cruxChipText(cruxes: string[]): string {
-  return cruxes.length === 1 ? `${cruxes[0]} settles it` : `${cruxes.join(', ')} settle it`;
+  return cruxes.length === 1 ? `Crux ${cruxes[0]}` : `Cruxes ${cruxes.join(', ')}`;
 }
 
 export function questionChipText(n: number): string {

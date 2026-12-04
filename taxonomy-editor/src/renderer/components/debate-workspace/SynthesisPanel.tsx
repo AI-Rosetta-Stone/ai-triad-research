@@ -220,7 +220,7 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
   );
 }
 
-/** t/1165: 'C1 settles it' and 'N open questions' on a row, only for the links the data has; each opens its tab filtered to this dispute. */
+/** t/1165: 'Crux C1' and 'N open questions' on a row, only for the links the data has; each opens its tab filtered to this dispute. */
 function DisputeLinkChips({ n }: { n: string }) {
   const { index, show } = useContext(DisputeFilterContext);
   const cruxes = index.cruxesByDispute.get(n) ?? [];
