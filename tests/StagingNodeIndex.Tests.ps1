@@ -13,13 +13,21 @@ BeforeAll {
     $script:Pwsh = (Get-Process -Id $PID).Path
     . $script:Script   # defines Get-StagingNodeIndexVerdict only
 
+    function ConvertTo-FlatText([string]$Text) {
+        # PowerShell's error renderer decorates and line-wraps a message (ANSI colour, a ` | ` gutter, a width that differs between a Windows
+        # terminal and a Linux runner), so a phrase match breaks when the wrap falls inside it. Match on flat text.
+        $t = $Text -replace "`e\[[0-9;]*m", ''
+        $t = $t -replace '(?m)^[ \t]*\|[ \t]?', ''
+        ($t -replace '\s+', ' ').Trim()
+    }
+
     function Invoke-Check([string]$Json, [string]$Mode = 'warn', [string]$Url = '') {
         $a = @('-NoProfile', '-NonInteractive', '-File', $script:Script)
         if ($Mode) { $a += @('-Mode', $Mode) }   # '' = leave the parameter unset (the script's own default)
         if ($Json) { $a += @('-HealthJson', $Json) }
         if ($Url) { $a += @('-BaseUrl', $Url) }
         $out = & $script:Pwsh @a 2>&1
-        [pscustomobject]@{ Code = $LASTEXITCODE; Out = (@($out) -join "`n") }
+        [pscustomobject]@{ Code = $LASTEXITCODE; Out = (ConvertTo-FlatText (@($out) -join "`n")) }
     }
 }
 
