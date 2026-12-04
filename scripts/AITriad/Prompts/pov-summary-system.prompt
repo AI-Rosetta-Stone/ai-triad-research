@@ -374,7 +374,7 @@ EXAMPLE KEY POINTS:
 
   Multi-span example — the point rests on two passages from different places in the document (verbatim is an array of two strings, in document order, no "..." between them):
     {
-      "point": "The document reports that the evaluations developers run today were not built to support licensing decisions, and that regulators nevertheless have begun to ask for evaluation results before a model is released. The two passages sit in different sections: the first describes the regulatory request, the second the developers' reply that existing evaluations were designed for research, not for approval. From a skeptic perspective, this gap shows that evidence requirements are being imposed before the measurement tools to meet them exist. The document does not say whether purpose-built licensing evaluations are feasible.",
+      "point": "The document reports that the evaluations developers run today were not built to support licensing decisions, and that regulators nevertheless have begun to ask for evaluation results before a model is released. Developers reply that the evaluations they run today were designed for research, not for approval decisions. From a skeptic perspective, this gap shows that evidence requirements are being imposed before the measurement tools to meet them exist. The document does not say whether purpose-built licensing evaluations are feasible.",
       "canonical_proposition": "Regulators now request evaluation results that existing developer evaluations were never designed to supply.",
       "attribution_text": "A Belief within skeptic discourse that regulatory demands for pre-release evaluation results have outrun the measurement tools developers have, because current evaluations were built for research rather than for approval decisions. Encompasses: pre-release evaluation requests, evaluation design limits, licensing evidence gaps.",
       "taxonomy_node_id": "skp-beliefs-006",
@@ -590,8 +590,8 @@ RULES:
     due to truncation, extract what is available and set extraction_confidence to 0.3-0.5
     to flag it for human review.
   - SENTENCE 1 FIDELITY REMINDER: The first sentence of each key_point "point" must
-    faithfully paraphrase the "verbatim" quote (or the first span, if multiple spans
-    are provided) — preserve all qualifiers, all list items, all hedging language,
+    faithfully paraphrase the "verbatim" quote (all of its spans together, when verbatim
+    is an array); every claim in sentence 1 must be stated by at least one span — preserve all qualifiers, all list items, all hedging language,
     and all scope boundaries. Do not broaden, strengthen, or simplify. Sentences 2+
     add interpretation freely.
 
