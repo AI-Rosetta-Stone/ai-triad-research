@@ -261,8 +261,7 @@ export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
   // entry (t/4897/t/4885-C). 409 while the job is still running; ownership is inherent (same
   // as PATCH above).
   del('/api/inquiry/:jobId', async (req, res) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required', 401); return; }
+    if (rejectAnonymous(res, 'Authentication required')) return;
     try {
       const jobId = param(req, 'jobId', '/api/inquiry/:jobId');
       if (rejectUnsafeJobId(res, jobId)) return;
