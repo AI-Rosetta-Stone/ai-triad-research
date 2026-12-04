@@ -120,6 +120,9 @@ describe('CSS contracts (t/1154, Design p/14#242)', () => {
   it('the tab focus ring is drawn inside the tab and beats the panel-wide button rule', async () => {
     expect(await css()).toMatch(/\.syn-panel \.syn-tab:focus-visible \{[^}]*outline-offset: -\d+px/);
   });
+  it('the verdict and type chips keep their words on one line', async () => {
+    expect(await css()).toMatch(/\.syn-dispute-chips > \.syn-type-chip, \.syn-dispute-chips > \.syn-verdict-chip \{[^}]*white-space: nowrap/);
+  });
   it('a collapsed dispute question is clamped to 3 lines on a phone; an open row is not', async () => {
     expect(await css()).toMatch(/@media \(max-width: 480px\) \{[^@]*\.syn-dispute:not\(\[data-open\]\) \.syn-dispute-text \{[^}]*-webkit-line-clamp: 3/);
   });
