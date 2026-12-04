@@ -18,7 +18,9 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 - **Never `git add` or `git commit`** `.orca.yaml`, `.orca/`, `.orca-gitignore` or any **nested** `AGENTS.md`. Only this file and `operations/devops/azure/AGENTS.md` belong to the main repo. If unsure, run `sh .githooks/agent-file-owner.sh --path <file>`.
 - **Interweave apps and config are overlay-only** (PI rule, 2026-11-11). Build apps under `.interweave/apps/<name>/` and commit them only with `ogit add -f` and a pathspec. Main's `.gitignore` excludes `.interweave/`; never force-add it to main.
 - **New role or instance:** `ogit add -f <role>/AGENTS.md`, then run `sh .githooks/agent-file-owner.sh --audit` before your next commit. Never `--no-verify`. Never ogit-add a `.worktrees/<name>/AGENTS.md`.
-- **Feedback rules and skills only through the MCP tools** (`create_feedback_rule`, `manage_skill`). Hand-written rules load as dead. To repair an invalid rule, back it up, delete it and re-create it with the same `scope`. Only an observed injection proves a rule works. Ref §1.
+- **Skills change by editing the source** (t/1098): `manage_skill` is an Orca tool that Interweave sessions don't have. Edit `.orca/skills/<name>/SKILL.md`, commit it to the overlay with `ogit add -f` and a pathspec, then run `node .interweave/tools/sync-skills.mjs` (`--check` lists drift).
+- **There is no feedback-rule system under Interweave** (TL ruling t/1098#3; `create_feedback_rule` and `list_feedback_rules` were Orca tools). A standing instruction is a line in the relevant `AGENTS.md`. A rule that must be enforced mechanically is a Claude Code hook (the claude app's `settings-set`, written by the PI or AI Rosetta Stone) or a script under `.githooks/`. Only an observed block or injection proves a hook works. Ref §1.
+- **Secrets:** never print a secret's value (don't `cat` a key file or echo an env var that holds one), and check an edit to a code or config file for a pasted secret before you save it.
 
 ## Shared Checkout and Git Hygiene
 

@@ -7,8 +7,8 @@ The detail, rationale and incident history behind the short rules in the root `A
 
 ## Summary
 
-1. Create feedback rules only via `create_feedback_rule`; never hand-write `.orca/feedback-rules/*.yaml` (§1).
-2. Repair an invalid rule by backup, delete, re-create with the same `scope`; only an observed injection proves a rule runs (§1).
+1. There is no feedback-rule system under Interweave: standing guidance is `AGENTS.md` lines, enforcement is a Claude Code hook or a `.githooks/` script (§1).
+2. Skills change by editing `SKILL.md` and running `sync-skills.mjs`; only an observed block or injection proves a hook runs (§1).
 3. Read `.orca/workflow-mode` line 1 first; anything but exactly `direct` means `worktree` (§2).
 4. The shared checkout stays on `main`; `checkout`, `reset`, `rebase`, `merge`, `pull --rebase` and `stash` happen only in a worktree (§2).
 5. `cd` into the worktree in the same command that uses it; push at once after any commit on shared `main` (§2).
@@ -18,20 +18,18 @@ The detail, rationale and incident history behind the short rules in the root `A
 9. Epic child PRs target `epic/<name>`, never `main`; claim before implementing (§5).
 10. Commit with a pathspec, never `-a` or `add -A`; use Edit/Write for code with special shell characters (§6).
 
-## 1. Feedback rules: authoring, repair and liveness
+## 1. Standing instructions and enforcement (was: feedback rules)
 
-**Create feedback rules only through `create_feedback_rule` — never hand-edit `.orca/feedback-rules/*.yaml`.** Hand-writing bypasses validation *and* registration: the file lands on disk, `get_feedback_rule` reports it `enabled: true`, and the rule never loads or fires. Invisible-dead. Same discipline as `SKILL.md` → `manage_skill`, for the same reason.
+**There is no feedback-rule system under Interweave** (TL ruling, t/1098#3, 2026-12-04). No installed app provides one, and `create_feedback_rule`, `list_feedback_rules` and `manage_skill` were Orca MCP tools that no Interweave session has. Rule files left in `.orca/feedback-rules/` do not inject into Claude sessions, so a rule that lived only there was a dead mechanism. (Copilot sessions still get a digest of that folder from the `guidance.mjs` hook; see t/1098.)
 
-This is how **13 rules sat dead fleet-wide**, including the workspace secret scanner — invalid parameter `source:` prefixes (`input.`, `toolInput.`, bare `tool_name`) that `create_feedback_rule` rejects at authoring but a direct file-write admits silently.
+Use these instead:
+- **A standing instruction** is a line in the relevant `AGENTS.md` (the root file, or the role's own), within its line budget (`.orca/agent-instruction-budgets.json`). This is the default.
+- **A rule that must be enforced mechanically** is a Claude Code hook in the role's harness settings, written through the claude app's `settings-set` (`.interweave/apps/claude/settings.json`; the PI or AI Rosetta Stone runs it), or a git hook under `.githooks/` for repo actions. The live examples are `guard-merge.mjs` and `shared-checkout-git-guard.mjs` in `.interweave/apps/copilot/hooks/`, registered for Claude, Copilot and pi.
+- **A skill** changes by editing `.orca/skills/<name>/SKILL.md`, committing it to the overlay with `ogit add -f` and a pathspec, and running `node .interweave/tools/sync-skills.mjs`. `skill-drift-check` runs `sync-skills.mjs --check`.
 
-**Repairing an already-invalid rule: `update_feedback_rule` will refuse it.** It validates the *stored* definition first, so it rejects exactly the rules that need fixing. **Delete-then-create is the only repair route** — back the definition up first; the delete is irreversible, and per-rule `scope`/`scope_path` is easy to drop on re-creation (that would silently widen a profile-scoped guard fleet-wide).
+**Only an observed result proves a hook or an instruction works:** a block you have seen, or an injection you have read with the right content. A file that configures a hook is not evidence that it runs.
 
-**Three facts, and only the third proves a *specific* rule ran:**
-- **Listed** in `list_feedback_rules(enabled: true)` → the runtime *loaded* it. (As of 2026-10-01 this returns all loaded rules — 33 — so the older short-set gap is gone; see the Pre-Self-Merge note below.)
-- **`fire_count_24h > 0`** → the rule's **matcher** was invoked — **not** that *this* rule executed. The counter is per-matcher (within a scope), so every rule sharing a matcher reports the *same* number (e.g. all workspace `Bash|PowerShell` PreToolUse rules show one identical count, including rules that skip on every call). A non-zero count cannot distinguish a rule that ran from one merely eligible.
-- **An injection you have read, with correct content** → it *works*. With the middle rung demoted to "the matcher was hit," this is the **only** evidence a specific rule executed.
-
-A parameter referenced only in the `template` (not the `condition`) can resolve to empty while the rule fires normally — which is how the secret scanner ran telling agents to scan and handing them nothing. Where a parameter is used in the `condition`, a fire *does* prove resolution, because the condition cannot evaluate true on an empty value.
+**History.** Under Orca, hand-written rule files loaded as dead (13 rules sat dead fleet-wide, including the secret scanner, because of invalid parameter `source:` prefixes that only `create_feedback_rule` rejected), and the fire counter was per matcher, so it did not show that a given rule ran. That is why the discipline "observed result only" stays.
 
 ## 2. Workflow mode and the shared checkout
 
