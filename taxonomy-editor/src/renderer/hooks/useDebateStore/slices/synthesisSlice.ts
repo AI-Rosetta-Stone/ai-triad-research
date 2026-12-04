@@ -680,10 +680,11 @@ async function runFactCheckWebSearch(
   debateId: string | undefined,
   get: () => DebateStore,
   set: (partial: any) => void,
-): Promise<{ webContext: string; searchQueries: string[]; webCitations: import('../../../bridge/types').GroundingCitation[] }> {
+): Promise<{ webContext: string; searchQueries: string[]; webCitations: import('../../../bridge/types').GroundingCitation[]; webGrounding?: import('../../../bridge/types').SearchGrounding }> {
   let webContext = '';
   let searchQueries: string[] = [];
   let webCitations: import('../../../bridge/types').GroundingCitation[] = [];
+  let webGrounding: import('../../../bridge/types').SearchGrounding | undefined;
   try {
     const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
       `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.\n\nClaim: "${selectedText}"\n\nContext: ${statementContext.slice(0, 500)}`,
@@ -692,6 +693,7 @@ async function runFactCheckWebSearch(
     webContext = searchResult.text;
     searchQueries = searchResult.searchQueries || [];
     webCitations = searchResult.citations || [];
+    webGrounding = searchResult.grounding;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -705,7 +707,7 @@ async function runFactCheckWebSearch(
     pushWarning(get, set, 'Web search unavailable for fact-check');
     webContext = '(Web search unavailable)';
   }
-  return { webContext, searchQueries, webCitations };
+  return { webContext, searchQueries, webCitations, webGrounding };
 }
 
 /** Build and append the fact-check transcript entry (verdict label, source refs, web-search note). */
@@ -718,9 +720,10 @@ function addFactCheckTranscriptEntry(
     webContext: string;
     searchQueries: string[];
     webCitations: import('../../../bridge/types').GroundingCitation[];
+    webGrounding?: import('../../../bridge/types').SearchGrounding;
   },
 ): void {
-  const { selectedText, validated, result, webContext, searchQueries, webCitations } = params;
+  const { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding } = params;
   const sources = (Array.isArray(result.sources) ? result.sources : []) as Record<string, unknown>[];
   const sourceRefs = sources
     .filter((s) => s.node_id || s.conflict_id)
@@ -753,6 +756,8 @@ function addFactCheckTranscriptEntry(
         web_search_queries: searchQueries,
         web_search_evidence: webContext && webContext !== '(Web search unavailable)' ? webContext : undefined,
         web_search_citations: webCitations.length ? webCitations : undefined,
+        // t/1170: absent stays absent; never defaulted to 'none'.
+        ...(webGrounding ? { web_search_grounding: webGrounding } : {}),
       },
     },
   });
@@ -1175,7 +1180,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     // Gemini uses native google_search grounding; non-Gemini backends use
     // Tavily search + LLM when TAVILY_API_KEY is configured (see embeddings.ts).
     set({ debateActivity: `Searching the web for evidence (${model})` });
-    const { webContext, searchQueries, webCitations } = await runFactCheckWebSearch(selectedText, statementContext, model, activeDebate?.id, get, set);
+    const { webContext, searchQueries, webCitations, webGrounding } = await runFactCheckWebSearch(selectedText, statementContext, model, activeDebate?.id, get, set);
     if (!isStillValid()) return;
 
     // Step 2: Run main fact-check with all evidence
@@ -1197,7 +1202,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       // (esp. `points`) is still used below for the argument-network synthesis.
       const validated = validateFactCheckResult(result, get().activeDebate?.id);
 
-      addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations });
+      addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding });
 
       // Generate AN nodes and edges from the fact-check points and commit them.
       applyFactCheckToArgumentNetwork(get, set, entryId, selectedText, result, validated);

@@ -161,4 +161,34 @@ describe('fact-check card fields (t/766)', () => {
     const fc = runInline({ ...FINDING, finding: 'Disputed. Ten states passed the measure last year.' }).metadata.fact_check;
     expect(fc).not.toHaveProperty('finding');
   });
+
+  // t/1170: the server's optional `grounding` rides with the fact-check it came from; absent stays absent.
+  it.each(['google', 'tavily', 'none'] as const)('manual path keeps grounding %s on the fact-check entry', async (grounding) => {
+    const claim = setupDebate();
+    mockApi.generateTextWithSearch.mockResolvedValueOnce({ text: 'x', searchQueries: [], citations: [], grounding });
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed', sources: [] }) });
+    await useDebateStore.getState().factCheckSelection(claim, 'entry-1');
+    expect(factCheckMeta()).toMatchObject({ web_search_grounding: grounding });
+  });
+
+  it('manual path: no grounding from the server stores no web_search_grounding (never defaulted to none)', async () => {
+    const claim = setupDebate();
+    mockApi.generateTextWithSearch.mockResolvedValueOnce({ text: 'x', searchQueries: [], citations: [] });
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed', sources: [] }) });
+    await useDebateStore.getState().factCheckSelection(claim, 'entry-1');
+    expect(factCheckMeta()).not.toHaveProperty('web_search_grounding');
+  });
+
+  it('inline path keeps grounding none, and omits the key when absent', () => {
+    const run = (grounding?: 'none') => {
+      const addTranscriptEntry = vi.fn(() => 'e');
+      performFactCheckVerdict(
+        { id: 'p1', text: 'Ten states passed the measure.' } as never, { verdict: 'supported', explanation: 'confirmed' },
+        '', [], [], () => ({ addTranscriptEntry, activeDebate: null }), vi.fn(), 'entry-1', 'session-1', grounding,
+      );
+      return (addTranscriptEntry.mock.calls[0] as unknown as [{ metadata: { fact_check: Record<string, unknown> } }])[0].metadata.fact_check;
+    };
+    expect(run('none')).toMatchObject({ web_search_grounding: 'none' });
+    expect(run()).not.toHaveProperty('web_search_grounding');
+  });
 });

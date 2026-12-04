@@ -39,7 +39,7 @@ import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaim
 import type { MoveAnnotation } from '@lib/debate/helpers';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { api } from '@bridge';
-import type { GroundingCitation } from '../../../bridge/types';
+import type { GroundingCitation, SearchGrounding } from '../../../bridge/types';
 import { pushWarning, recordDiagnostic } from './diagnostics';
 import { getConfiguredModel } from './modelConfig';
 import { buildFactCheckPrompt } from './prompts';
@@ -929,6 +929,7 @@ function recordFactCheckTranscriptEntry(
   set: (partial: any) => void,
   entryId: string,
   finding?: { finding?: string; finding_points?: string[]; limit?: string },
+  webGrounding?: SearchGrounding,
 ): void {
   const addEntry = get().addTranscriptEntry;
   const hasWeb = !!webContext && webContext !== '(Web search unavailable)';
@@ -955,6 +956,8 @@ function recordFactCheckTranscriptEntry(
           web_search_queries: webQueries.length ? webQueries : undefined,
           web_search_evidence: hasWeb ? webContext : undefined,
           web_search_citations: webCitations.length ? webCitations : undefined,
+          // t/1170: absent stays absent (an old server or the desktop path); never defaulted to 'none'.
+          ...(webGrounding ? { web_search_grounding: webGrounding } : {}),
           target_an_id: pNode.id,
         },
       },
@@ -976,6 +979,7 @@ export function performFactCheckVerdict(
   set: (partial: any) => void,
   entryId: string,
   debateId: string,
+  webGrounding?: SearchGrounding,
 ): boolean {
   if (!vParsed.verdict) return false;
   const explanation = vParsed.explanation || vParsed.evidence || '';
@@ -993,7 +997,7 @@ export function performFactCheckVerdict(
   phaseGuardedSet(get, set, {});  // trigger re-render without clobbering phase
 
   if (verdict === 'disputed' || verdict === 'supported') {
-    recordFactCheckTranscriptEntry(verdict, explanation, pNode, webContext, webQueries, webCitations, get, set, entryId, validated);
+    recordFactCheckTranscriptEntry(verdict, explanation, pNode, webContext, webQueries, webCitations, get, set, entryId, validated, webGrounding);
   }
   return true;
 }
@@ -1013,6 +1017,7 @@ async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (p
         let webContext = '';
         let webQueries: string[] = [];
         let webCitations: GroundingCitation[] = [];
+        let webGrounding: SearchGrounding | undefined;
         try {
           const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
             `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.\n\nClaim: "${pNode.text}"`,
@@ -1021,6 +1026,7 @@ async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (p
           webContext = searchResult.text;
           webQueries = searchResult.searchQueries || [];
           webCitations = searchResult.citations || [];
+          webGrounding = searchResult.grounding;
         } catch (searchErr) {
           getGlobalRecorder()?.record({
             type: 'system.error',
@@ -1049,7 +1055,7 @@ async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (p
         if (!vParsed) {
           vParsed = { verdict: 'unverifiable', evidence: vText.trim() };
         }
-        const mutated = performFactCheckVerdict(pNode, vParsed, webContext, webQueries, webCitations, get, set, entryId, debate.id);
+        const mutated = performFactCheckVerdict(pNode, vParsed, webContext, webQueries, webCitations, get, set, entryId, debate.id, webGrounding);
         if (mutated) factCheckMutated = true;
       } catch (verifyErr) {
         getGlobalRecorder()?.record({
