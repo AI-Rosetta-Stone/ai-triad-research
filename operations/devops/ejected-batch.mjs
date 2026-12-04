@@ -51,13 +51,15 @@ export function queueEntryRuns(runs, prNumber, base = 'main') {
 // pushedAt (epoch ms, the PR's last push) makes the skip one-shot: an EJECTED entry that predates
 // the last push is about an old head, so it must not block the fixed head (SO t/423#12). The
 // entry's time is its newest run. With no push time it does not skip.
+// t/1088 (SO t/423#36): a run still in progress no longer defers the verdict. The EJECTED line is
+// final once a job has printed it and failed, so a FINISHED failing job (conclusion 'failure', never
+// a running one) decides at once even while sibling jobs or the sibling run are still going. A
+// running entry with no such job stays not_ejected (decided on a later sweep), exactly as before.
 export function ejectedBatchVerdict({ prNumber, runs, base = 'main', pushedAt = null, readJobs, readLog }) {
   const entry = queueEntryRuns(runs, prNumber, base);
   if (entry.length === 0) return { verdict: 'not_ejected', reason: 'no merge-queue run for this PR' };
   const newestId = entry[0].id;
-  if (entry.some((r) => r.status && r.status !== 'completed')) {
-    return { verdict: 'not_ejected', runId: newestId, reason: 'latest queue entry still running' };
-  }
+  const running = entry.some((r) => r.status && r.status !== 'completed');
   const entryAt = Math.max(...entry.map((r) => Date.parse(r.created_at ?? '')));
   if (pushedAt == null || Number.isNaN(entryAt) || entryAt <= pushedAt) {
     return { verdict: 'not_ejected', runId: newestId, reason: 'latest queue entry is not newer than the last push' };
@@ -81,6 +83,9 @@ export function ejectedBatchVerdict({ prNumber, runs, base = 'main', pushedAt = 
         return { verdict: 'ejected', runId: run.id, jobId: job.id, reason: `EJECTED exit 3 on run ${run.id} of the latest queue entry` };
       }
     }
+  }
+  if (running) {
+    return { verdict: 'not_ejected', runId: newestId, reason: 'latest queue entry still running and no finished job has printed EJECTED yet' };
   }
   return { verdict: 'not_ejected', runId: newestId, reason: 'latest queue entry did not exit 3' };
 }

@@ -77,7 +77,7 @@ test('NOT skipped: only an OLDER queue entry was ejected and the latest entry is
 // The EJECTED line is printed by the CI run. Both orders must skip.
 const SAME_SECOND = '2026-11-14T12:00:00Z';
 const CI_RUN = (id, extra = {}) => run(id, 42, SAME_SECOND, { name: 'CI', ...extra });
-const CODEQL_RUN = (id) => run(id, 42, SAME_SECOND, { name: 'CodeQL' });
+const CODEQL_RUN = (id, extra = {}) => run(id, 42, SAME_SECOND, { name: 'CodeQL', ...extra });
 const jobsFor = (id) => (id === 10 ? [{ id: 100, conclusion: 'failure' }] : [{ id: 200, conclusion: 'failure' }]);
 const logsFor = (jobId) => (jobId === 100 ? EJECT_LOG : PLAIN_FAIL_LOG);
 
@@ -116,15 +116,61 @@ test('NOT skipped: same-second entry where neither run printed EJECTED', () => {
   assert.equal(v.verdict, 'not_ejected');
 });
 
-test('NOT skipped: same-second entry still running on one run (fail open, decided next sweep)', () => {
+test('NOT skipped: same-second entry still running on one run and no finished job printed EJECTED', () => {
   const v = ejectedBatchVerdict({
     prNumber: 42,
     pushedAt: Date.parse('2026-11-14T00:00:00Z'),
     runs: [CODEQL_RUN(11), CI_RUN(10, { status: 'in_progress' })],
-    readJobs: jobsFor,
+    readJobs: (id) => (id === 10 ? [{ id: 100, status: 'in_progress', conclusion: null }] : [{ id: 200, conclusion: 'failure' }]),
     readLog: logsFor,
   });
   assert.equal(v.verdict, 'not_ejected');
+  assert.match(v.reason, /still running/);
+});
+
+test('SKIP (t/1088): CI run still in progress, but its finished failing job printed EJECTED', () => {
+  const v = ejectedBatchVerdict({
+    prNumber: 42,
+    pushedAt: Date.parse('2026-11-14T00:00:00Z'),
+    runs: [CODEQL_RUN(11, { status: 'in_progress' }), CI_RUN(10, { status: 'in_progress' })],
+    readJobs: (id) => (id === 10 ? [{ id: 100, status: 'completed', conclusion: 'failure' }, { id: 101, status: 'in_progress', conclusion: null }] : [{ id: 110, status: 'in_progress', conclusion: null }]),
+    readLog: (jobId) => { if (jobId !== 100) throw new Error('must read only the finished failing job'); return EJECT_LOG; },
+  });
+  assert.equal(v.verdict, 'ejected');
+  assert.equal(v.runId, 10);
+});
+
+test('NOT skipped (t/1088): running entry, finished failing job failed for another reason', () => {
+  const v = ejectedBatchVerdict({
+    prNumber: 42,
+    pushedAt: Date.parse('2026-11-14T00:00:00Z'),
+    runs: [CI_RUN(10, { status: 'in_progress' })],
+    readJobs: () => [{ id: 100, status: 'completed', conclusion: 'failure' }],
+    readLog: () => PLAIN_FAIL_LOG,
+  });
+  assert.equal(v.verdict, 'not_ejected');
+});
+
+test('NOT skipped (t/1088): running entry older than the last push still ignores a stale EJECTED job', () => {
+  const v = ejectedBatchVerdict({
+    prNumber: 42,
+    pushedAt: Date.parse('2026-11-14T13:00:00Z'),
+    runs: [CI_RUN(10, { status: 'in_progress' })],
+    readJobs: () => { throw new Error('must not read jobs: entry predates the push'); },
+    readLog: () => EJECT_LOG,
+  });
+  assert.equal(v.verdict, 'not_ejected');
+});
+
+test('unknown (t/1088): running entry whose jobs cannot be read fails open', () => {
+  const v = ejectedBatchVerdict({
+    prNumber: 42,
+    pushedAt: Date.parse('2026-11-14T00:00:00Z'),
+    runs: [CI_RUN(10, { status: 'in_progress' })],
+    readJobs: () => { throw new Error('boom'); },
+    readLog: () => EJECT_LOG,
+  });
+  assert.equal(v.verdict, 'unknown');
 });
 
 test('unknown (never skip) when a same-second run cannot be read', () => {
@@ -138,13 +184,13 @@ test('unknown (never skip) when a same-second run cannot be read', () => {
   assert.equal(v.verdict, 'unknown');
 });
 
-test('NOT skipped: latest queue run still running (not a confirmed exit 3)', () => {
+test('NOT skipped: latest queue run still running with no failed job yet', () => {
   const v = ejectedBatchVerdict({
     prNumber: 42,
     pushedAt: Date.parse('2026-11-14T00:00:00Z'),
     runs: [run(10, 42, '2026-11-14T12:00:00Z', { status: 'in_progress' })],
-    readJobs: () => { throw new Error('must not read jobs of a running run'); },
-    readLog: () => EJECT_LOG,
+    readJobs: () => [{ id: 100, status: 'in_progress', conclusion: null }],
+    readLog: () => { throw new Error('must not read a log of a job that has not failed'); },
   });
   assert.equal(v.verdict, 'not_ejected');
 });
