@@ -1002,7 +1002,7 @@ export function performFactCheckVerdict(
   return true;
 }
 
-async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<void> {
+export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<void> {
     // Inline empirical claim verification (non-blocking)
     // Uses the same two-pass approach as the manual factCheckSelection path:
     //   Pass 1: grounded web search for evidence

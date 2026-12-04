@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeSession, mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
-import { performFactCheckVerdict } from '../shared/argumentNetwork';
+import { performFactCheckVerdict, runInlineFactCheck } from '../shared/argumentNetwork';
 import { vi } from 'vitest';
 import { factCheckPrompt } from '../../../prompts/debate';
 
@@ -190,5 +190,17 @@ describe('fact-check card fields (t/766)', () => {
     };
     expect(run('none')).toMatchObject({ web_search_grounding: 'none' });
     expect(run()).not.toHaveProperty('web_search_grounding');
+  });
+
+  // Quality's gap on #5901: drive runInlineFactCheck itself so its own search-result read is pinned.
+  it.each([['none', true], [undefined, false]] as const)('runInlineFactCheck stores the search grounding (%s)', async (grounding, expected) => {
+    setupDebate();
+    mockApi.generateTextWithSearch.mockResolvedValueOnce({ text: 'x', searchQueries: [], citations: [], ...(grounding ? { grounding } : {}) });
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed', sources: [] }) });
+    const node = { id: 'p1', text: 'Ten states passed the measure.', bdi_category: 'belief', specificity: 'precise' } as never;
+    await runInlineFactCheck([node], () => useDebateStore.getState() as never, (partial: never) => useDebateStore.setState(partial), 'entry-1', useDebateStore.getState().activeDebate as never);
+    const fc = factCheckMeta();
+    if (expected) expect(fc).toMatchObject({ web_search_grounding: 'none' });
+    else expect(fc).not.toHaveProperty('web_search_grounding');
   });
 });
