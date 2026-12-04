@@ -98,8 +98,7 @@ export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
 
   // POST /api/inquiry — start an inquiry job. NB: string-literal path so extractRoutes.ts sees it.
   post('/api/inquiry', async (req, res, body) => {
-    const user = getCurrentUser();
-    if (!user || user.isAnonymous) { error(res, 'Authentication required to run an inquiry', 401); return; }
+    if (rejectAnonymous(res, 'Authentication required to run an inquiry')) return;
     try {
       // Strict validation (rejects unknown keys) — a mistyped field fails loudly rather than running
       // a subtly different inquiry (TL t/3574#2). Idempotency rides a header, not the body.
@@ -117,40 +116,7 @@ export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
 
       // Check-and-create is serialized per user (concurrent POSTs queue, each counting the records its
       // predecessors wrote). Idempotency + cap read the shared records (cross-replica); the Map is the fast path.
-      const admitted = await withSubmissionLock(userId, 'inquiry', async () => {
-        const local = findIdempotentInquiryJob(userId, idempotencyKey);
-        if (local) return { status: 202 as const, jobId: local.jobId };
-        const byKey = await findRunningJobByIdempotencyKey(
-          userId, 'inquiry', idempotencyKey, undefined, rec => !isTerminalStatus(rec.status),
-        );
-        if (byKey) return { status: 202 as const, jobId: byKey.jobId };
-
-        // The slot claim is the cross-replica gate (t/400): a free slot is taken with an atomic create-only write.
-        const jobId = randomUUID();
-        const slot = await claimJobSlot({
-          backend: getUserContentBackend(), jobsDir: getInquiryJobsDir(userId), cap: MAX_CONCURRENT_INQUIRY_JOBS,
-          jobId, isLive: slotHolderLiveness('inquiry'),
-        });
-        if (slot === null) return { status: 429 as const };
-
-        let job: InquiryJob;
-        try {
-          job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline() });
-        } catch (err) {
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',
-            error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-          });
-          await releaseJobSlot(getUserContentBackend(), slot);
-          throw err;
-        }
-        getGlobalRecorder()?.record({
-          type: 'inquiry.created', component: 'inquiry', level: 'info',
-          message: `Inquiry job created: ${job.jobId}`,
-          data: { jobId: job.jobId, fidelity: request.fidelity, hasIdempotencyKey: !!idempotencyKey },
-        });
-        return { status: 202 as const, jobId: job.jobId };
-      });
+      const admitted = await withSubmissionLock(userId, 'inquiry', () => admitInquiry(userId, idempotencyKey, request));
       if (admitted.status === 429) {
         error(res, 'An inquiry is already running — wait for it to finish before starting another', 429);
         return;
@@ -368,4 +334,50 @@ export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
       error(res, String(err), 500, err);
     }
   });
+}
+
+/** Sends a 401 with `message` and returns true when there is no signed-in (non-anonymous) user; the caller must then return. */
+function rejectAnonymous(res: ServerResponse, message: string): boolean {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) { error(res, message, 401); return true; }
+  return false;
+}
+
+/** The check-and-create step of POST /api/inquiry, run under the per-user submission lock: an idempotent hit (in-memory, then
+ *  the shared records) returns its job; otherwise a slot is claimed and the job started. 429 when every slot is held. */
+async function admitInquiry(
+  userId: string, idempotencyKey: string | undefined, request: InquiryRequest,
+): Promise<{ status: 202; jobId: string } | { status: 429 }> {
+    const local = findIdempotentInquiryJob(userId, idempotencyKey);
+    if (local) return { status: 202 as const, jobId: local.jobId };
+    const byKey = await findRunningJobByIdempotencyKey(
+      userId, 'inquiry', idempotencyKey, undefined, rec => !isTerminalStatus(rec.status),
+    );
+    if (byKey) return { status: 202 as const, jobId: byKey.jobId };
+
+    // The slot claim is the cross-replica gate (t/400): a free slot is taken with an atomic create-only write.
+    const jobId = randomUUID();
+    const slot = await claimJobSlot({
+      backend: getUserContentBackend(), jobsDir: getInquiryJobsDir(userId), cap: MAX_CONCURRENT_INQUIRY_JOBS,
+      jobId, isLive: slotHolderLiveness('inquiry'),
+    });
+    if (slot === null) return { status: 429 as const };
+
+    let job: InquiryJob;
+    try {
+      job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline() });
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      await releaseJobSlot(getUserContentBackend(), slot);
+      throw err;
+    }
+    getGlobalRecorder()?.record({
+      type: 'inquiry.created', component: 'inquiry', level: 'info',
+      message: `Inquiry job created: ${job.jobId}`,
+      data: { jobId: job.jobId, fidelity: request.fidelity, hasIdempotencyKey: !!idempotencyKey },
+    });
+    return { status: 202 as const, jobId: job.jobId };
 }
