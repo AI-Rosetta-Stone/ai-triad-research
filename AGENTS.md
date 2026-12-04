@@ -18,7 +18,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 - **Never `git add` or `git commit`** `.orca.yaml`, `.orca/`, `.orca-gitignore` or any **nested** `AGENTS.md`. Only this file and `operations/devops/azure/AGENTS.md` belong to the main repo. If unsure, run `sh .githooks/agent-file-owner.sh --path <file>`.
 - **Interweave apps and config are overlay-only** (PI rule, 2026-11-11). Build apps under `.interweave/apps/<name>/` and commit them only with `ogit add -f` and a pathspec. Main's `.gitignore` excludes `.interweave/`; never force-add it to main.
 - **New role or instance:** `ogit add -f <role>/AGENTS.md`, then run `sh .githooks/agent-file-owner.sh --audit` before your next commit. Never `--no-verify`. Never ogit-add a `.worktrees/<name>/AGENTS.md`.
-- **Feedback rules and skills only through the MCP tools** (`create_feedback_rule`, `manage_skill`). Hand-written rules load as dead. To repair an invalid rule, back it up, delete it and re-create it with the same `scope`. Only an observed injection proves a rule works. Ref §1.
+- **Skills change by editing the source** (t/1098): `manage_skill` is an Orca tool and Interweave sessions don't have it. Edit `.orca/skills/<name>/SKILL.md`, bump its version, commit it to the overlay with `ogit add -f` and a pathspec, then run `node .interweave/tools/sync-skills.mjs` (`--check` lists drift). **Feedback rules:** `create_feedback_rule` is not available in Interweave sessions either, so ask the Tech Lead to create or repair one rather than hand-writing the YAML. Only an observed injection proves a rule works. Ref §1.
 
 ## Shared Checkout and Git Hygiene
 
