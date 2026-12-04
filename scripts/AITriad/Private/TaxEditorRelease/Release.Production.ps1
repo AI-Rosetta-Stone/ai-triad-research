@@ -402,6 +402,11 @@ function Invoke-ReleaseProdStep {
     return @{ RunId = "$($run.id)"; Revision = $serving.Name; RollbackTarget = $Ctx.RollbackTarget; RunCreated = $run.created_at }
 }
 
+# The name of the soak step in the retire-previous-revision job of .github/workflows/deploy-azure.yml (step id `soak`).
+# One definition: Invoke-ReleaseSoakStep matches job steps with it, and tests/Deploy-TaxEditorRelease.Soak.Tests.ps1 reads the
+# workflow and asserts the step exists under this pattern with id soak (t/974 item 1).
+$script:ReleaseSoakStepNamePattern = 'Soak*15 minutes*'
+
 function Invoke-ReleaseSoakStep {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][datetime]$DeployStarted, [Parameter(Mandatory)]$StepState)
@@ -430,7 +435,7 @@ function Invoke-ReleaseSoakStep {
     # t/974 item 1: no alert is not proof. The soak step itself (workflow step id `soak`) must have concluded success.
     $soakStep = $null
     if ($retire -and $retire.PSObject.Properties['steps'] -and $retire.steps) {
-        $soakStep = @($retire.steps) | Where-Object { $_.name -like 'Soak*15 minutes*' } | Select-Object -First 1
+        $soakStep = @($retire.steps) | Where-Object { $_.name -like $script:ReleaseSoakStepNamePattern } | Select-Object -First 1
     }
     $soakConclusion = if ($soakStep -and $soakStep.PSObject.Properties['conclusion'] -and $soakStep.conclusion) { "$($soakStep.conclusion)" } elseif ($soakStep) { 'no conclusion' } else { 'step not found' }
     if ($soakConclusion -ne 'success') {

@@ -80,3 +80,47 @@ Describe 'Invoke-ReleaseSoakStep positive soak signal' -Tag 'unit' {
         $o.Error.Exception.Message | Should -Match "concluded 'failure'"
     }
 }
+
+Describe 'the workflow still has the soak step the code looks for (t/974 item 1, TL p/37#487)' -Tag 'unit' {
+    BeforeAll {
+        $script:Wf = Join-Path $PSScriptRoot '..' '.github' 'workflows' 'deploy-azure.yml'
+        $script:Pattern = InModuleScope AITriad { $script:ReleaseSoakStepNamePattern }
+        # Line-based reader (powershell-yaml is not a dependency): the steps of one top-level job as @{ Name; Id }.
+        function script:Get-JobSteps([string[]]$Lines, [string]$Job) {
+            $in = $false; $steps = @(); $cur = $null
+            foreach ($l in $Lines) {
+                if (-not $in) { if ($l -match "^  $([regex]::Escape($Job)):\s*$") { $in = $true }; continue }
+                if ($l -match '^  [A-Za-z0-9_-]+:\s*$') { break }   # the next job
+                if ($l -match '^      - (?:name:\s*(.+?)\s*$|(\w+):)') {
+                    if ($cur) { $steps += $cur }
+                    $cur = @{ Name = $null; Id = $null }
+                    if ($Matches[1]) { $cur.Name = $Matches[1].Trim("'", '"') }
+                }
+                elseif ($cur -and $l -match '^        name:\s*(.+?)\s*$') { $cur.Name = $Matches[1].Trim("'", '"') }
+                elseif ($cur -and $l -match '^        id:\s*(\S+)\s*$') { $cur.Id = $Matches[1] }
+            }
+            if ($cur) { $steps += $cur }
+            $steps
+        }
+        function script:Test-SoakStep($Lines) {
+            @(script:Get-JobSteps $Lines 'retire-previous-revision' | Where-Object { $_.Name -like $script:Pattern -and $_.Id -eq 'soak' }).Count
+        }
+    }
+    It 'the pattern is the one the code uses' {
+        $script:Pattern | Should -Be 'Soak*15 minutes*'
+    }
+    It 'the real workflow: retire-previous-revision has exactly one step named like the pattern with id soak' {
+        script:Test-SoakStep (Get-Content -LiteralPath $script:Wf) | Should -Be 1
+    }
+    It 'a copy with the step renamed fails (the check can fail)' {
+        $m = (Get-Content -LiteralPath $script:Wf) -replace '^(      - name: )Soak.*15 minutes.*$', '${1}Soak -- fifteen minute check'
+        $m | Should -Not -Be (Get-Content -LiteralPath $script:Wf)
+        script:Test-SoakStep $m | Should -Be 0
+    }
+    It 'a copy with the soak id changed fails' {
+        $lines = Get-Content -LiteralPath $script:Wf
+        $m = $lines -replace '^        id: soak\s*$', '        id: soaked'
+        $m | Should -Not -Be $lines
+        script:Test-SoakStep $m | Should -Be 0
+    }
+}
