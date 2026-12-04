@@ -66,7 +66,7 @@ import {
 import { log } from '../logger.js';
 import { callWithKeyRotation } from './keyRotator.js';
 // Re-export for existing callers (functions moved to providerErrors.ts to break circular dep).
-export { is429Error, isContextTooLongError, retryAfterMs } from './providerErrors.js';
+export { is429Error, isContextTooLongError, retryAfterMs, providerErrorDetail } from './providerErrors.js';
 
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 

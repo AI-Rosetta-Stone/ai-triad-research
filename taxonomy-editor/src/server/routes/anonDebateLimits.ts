@@ -18,7 +18,7 @@
 // is the daily token bucket (t/731) plus the free pool's daily cap.
 
 import type { ServerResponse } from 'http';
-import { getStorageUserId, isHostedAnonymousRequest } from '../security/userContext.js';
+import { getStorageUserId, isHostedAnonymousRequest, getAnonymousSessionId } from '../security/userContext.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { admitAnonDebateCall } from '../storage/anonDebateCounter.js';
@@ -310,6 +310,28 @@ export async function refuseAnonDebatePatch(res: ServerResponse, delta: DebateDe
 
 /** Checks B1 and B on a debate AI call (POST /api/ai/generate with a debateId). True when the response was written;
  *  nothing may be reserved, counted or sent then. */
+/** t/1108: how long to wait before the one re-read of a debate that was not found. */
+export const ANON_DEBATE_RECHECK_MS = 300;
+
+/** Loads the caller's own debate; on a 'not found' (the loader throws for an absent anonymous debate) it waits a moment and reads ONCE
+ *  more before giving up, so a save acknowledged a moment ago that is not yet visible costs ANON_DEBATE_RECHECK_MS, not a 403 and a client retry
+ *  (prod, 2026-12-03 22:04 EST: PUT acked, call refused 8 s later, next call fine). The first miss is logged with the facts that
+ *  separate 'never written' from 'written then gone', and a miss that the re-read resolves is a WARN of its own, so it stays visible.
+ *  A second miss rethrows the second error: still fail closed. */
+async function loadOwnWithRecheck(debateId: string, loadOwn: LoadOwnDebate, route: string): Promise<unknown> {
+  try {
+    return await loadOwn(debateId);
+  } catch (first) {
+    log.api.warn({ component: 'anon-limits', route, err: String(first), hasAnonymousSessionId: getAnonymousSessionId() !== undefined, recheckMs: ANON_DEBATE_RECHECK_MS },
+      'Anonymous debate not found on first read; re-reading once (t/1108)');
+    await new Promise<void>((resolve) => setTimeout(resolve, ANON_DEBATE_RECHECK_MS));
+    const second = await loadOwn(debateId);
+    log.api.warn({ component: 'anon-limits', route, hasAnonymousSessionId: getAnonymousSessionId() !== undefined },
+      'Anonymous debate found on the re-read: the first read missed a saved session (t/1108)');
+    return second;
+  }
+}
+
 /** The shape verdict for a debate AI call: the caller's OWN saved session checked by check A, with the short-lived cache keyed
  *  by storage id + debate id. A missing session, an unsafe id or a storage failure all read as 'unsaved' (fail closed). */
 async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: number, route: string): Promise<ShapeVerdict> {
@@ -318,10 +340,10 @@ async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: n
   if (cached && cached.expiresAt > now) return cached.verdict;
   let own: unknown = null;
   try {
-    own = await loadOwn(debateId);
+    own = await loadOwnWithRecheck(debateId, loadOwn, route);
   } catch (err) {
     // An unsafe id, or a storage failure: refuse (fail closed), exactly as for a debate that isn't there.
-    log.api.warn({ component: 'anon-limits', route, err }, 'Anonymous debate call refused: the saved session could not be read (fail closed, t/723)');
+    log.api.warn({ component: 'anon-limits', route, err, hasAnonymousSessionId: getAnonymousSessionId() !== undefined }, 'Anonymous debate call refused: the saved session could not be read (fail closed, t/723)');
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'anon-limits', level: 'warn', message: 'Anonymous debate session read failed; refusing the call',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },

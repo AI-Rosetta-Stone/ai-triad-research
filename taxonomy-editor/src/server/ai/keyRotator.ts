@@ -7,7 +7,7 @@
 
 import { createHash } from 'node:crypto';
 import { getLimiter } from './rpmLimiter.js';
-import { is429Error, retryAfterMs } from './providerErrors.js';
+import { is429Error, retryAfterMs, providerErrorDetail } from './providerErrors.js';
 import { FREE_TIER_RPM_PER_KEY, parseFreeTierKeys } from './proxyTiers.js';
 import { log } from '../logger.js';
 
@@ -109,7 +109,7 @@ export async function callWithKeyRotation<T>(
       if (is429Error(err)) {
         const delay = retryAfterMs(err);
         markKeyCooled(key, delay);
-        log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt }, 'keyRotator: 429 on key, cooling — trying next');
+        log.api.warn({ key_hash: kh, key_slot: slot, delay_ms: delay, attempt, provider_detail: providerErrorDetail(err) }, 'keyRotator: 429 on key, cooling — trying next');
         lastErr = err;
         continue; // immediately try next key; no sleep
       }

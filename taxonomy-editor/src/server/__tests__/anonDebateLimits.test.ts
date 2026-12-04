@@ -211,6 +211,31 @@ describe('t/724 check B: a debate AI call belongs to the caller\'s own saved Qui
     expect(JSON.parse((await call(ANON, 'deep')).body).code).toBe('anon_debate_kind');
   });
 
+  it('t/1108: a debate that is not visible on the first read but is on the re-read passes (one extra read, no 403)', async () => {
+    // A visitor of its own: a passing debate call is counted against the per-visitor daily limit (check C), which outlives a test.
+    const FRESH = { ...ANON, storageUserId: 'anon-5d3c1f6e-2b0a-4c11-9a7e-0f3b8e1d2c44' };
+    let n = 0;
+    const lateLoad = async (id: string): Promise<unknown> => {
+      n++;
+      if (n === 1) throw new Error(`Debate session not found: ${id}`);
+      return quick({ id });
+    };
+    const res = fakeRes();
+    await as(FRESH, () => refuseAnonDebateCall(res, 'late', lateLoad));
+    expect(res.status).toBe(200);
+    expect(n).toBe(2);
+  });
+
+  it('t/1108: a debate still missing on the re-read is refused as before, after exactly two reads (fail closed)', async () => {
+    let n = 0;
+    const missingLoad = async (id: string): Promise<unknown> => { n++; throw new Error(`Debate session not found: ${id}`); };
+    const res = fakeRes();
+    await as(ANON, () => refuseAnonDebateCall(res, 'never', missingLoad));
+    expect(res.status).toBe(403);
+    expect(JSON.parse(res.body).code).toBe('anon_debate_unsaved');
+    expect(n).toBe(2);
+  });
+
   it('caches per caller: a pass for 60 s at most, a refusal for 2 s, and an invalidation drops it', async () => {
     const t0 = 1_000_000;
     await call(ANON, 'd1', t0);

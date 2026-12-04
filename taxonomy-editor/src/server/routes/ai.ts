@@ -478,7 +478,7 @@ function respondIfContextTooLong(res: http.ServerResponse, err: unknown, modelLa
 function respondIfUpstream429(res: http.ServerResponse, err: unknown, modelLabel: string): boolean {
   if (!ai.is429Error(err)) return false;
   const retry = ai.retryAfterMs(err);
-  log.server.warn({ component: 'ai-generate', model: modelLabel, retryAfterMs: retry }, 'AI generate upstream rate-limited — returning 429');
+  log.server.warn({ component: 'ai-generate', model: modelLabel, retryAfterMs: retry, providerDetail: ai.providerErrorDetail(err) }, 'AI generate upstream rate-limited — returning 429');
   getGlobalRecorder()?.record({
     type: 'ai.error', component: 'ai-generate', level: 'warn',
     message: 'AI generate upstream rate-limited',

@@ -5,6 +5,7 @@ import fs from 'fs';
 import fsp from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import { createHash } from 'crypto';
 import { log } from '../logger.js';
 import { getConfig } from '../runtimeConfig.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -86,6 +87,11 @@ function safeSegment(id: string, label: string): string {
     throw Object.assign(new Error(`Invalid anonymous ${label}`), { statusCode: 400 });
   }
   return id;
+}
+
+/** t/1108: the first 8 hex of sha256(session id), for log lines. The raw session id is never logged. */
+export function hashSessionId(sessionId: string): string {
+  return createHash('sha256').update(sessionId).digest('hex').slice(0, 8);
 }
 
 export class AnonymousSessionStore {
@@ -424,10 +430,46 @@ export class AnonymousSessionStore {
   }
 
   async loadDebate(sessionId: string, debateId: string): Promise<unknown | null> {
-    if (await this.refuseIfExpired(sessionId)) return null;
-    const data = await this.readJson(this.itemPath(sessionId, 'debates', debateId));
+    const expired = await this.refuseIfExpired(sessionId);
+    const data = expired ? null : await this.readJson(this.itemPath(sessionId, 'debates', debateId));
     if (data !== null) await this.touch(sessionId);
+    else await this.traceDebateMiss(sessionId, debateId, expired);
     return data;
+  }
+
+  /** t/1108: on a debate-load miss, say what the directory looked like so 'never written' can be told
+   *  from 'written then gone'. Names and counts only, never content; the session id is hashed. Best-effort:
+   *  it must never turn a miss into a different failure. */
+  private async traceDebateMiss(sessionId: string, debateId: string, expired: boolean): Promise<void> {
+    const sessionHash = hashSessionId(sessionId);
+    try {
+      const exists = async (p: string): Promise<boolean> => fsp.stat(p).then(() => true, () => false);
+      const sessionDirExists = await exists(this.sessionDir(sessionId));
+      const debatesDir = this.kindDir(sessionId, 'debates');
+      const debatesDirExists = await exists(debatesDir);
+      const debatesFileCount = debatesDirExists ? (await fsp.readdir(debatesDir).catch(() => [] as string[])).length : 0;
+      const lastAccessMarkerPresent = await exists(path.join(this.sessionDir(sessionId), '.last-access'));
+      log.server.warn(
+        { sessionHash, debateId, sessionDirExists, debatesDirExists, debatesFileCount, lastAccessMarkerPresent, expiredAtRead: expired },
+        'Anonymous debate load miss (t/1108)',
+      );
+    } catch (err) {
+      log.server.warn({ sessionHash, debateId, err: String(err) }, 'Anonymous debate load miss; the directory check itself failed (t/1108)');
+    }
+  }
+
+  /** t/1108: after a save, what the file looks like on disk (relative path, size, whether it exists). */
+  async debateFileState(sessionId: string, debateId: string): Promise<{ relPath: string; exists: boolean; bytes: number }> {
+    const relPath = `${hashSessionId(sessionId)}/debates/${debateId}.json`;
+    try {
+      const st = await fsp.stat(this.itemPath(sessionId, 'debates', debateId));
+      return { relPath, exists: true, bytes: st.size };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        log.server.warn({ relPath, err: String(err) }, 'Anonymous debate file stat after save failed (t/1108)');
+      }
+      return { relPath, exists: false, bytes: 0 };
+    }
   }
 
   async saveDebate(sessionId: string, debate: unknown): Promise<void> {
