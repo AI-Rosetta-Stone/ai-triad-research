@@ -19,6 +19,12 @@
          written by the owner or the Tech Lead and a regenerated packet, never by the model that is then judged by it. TS/JS packets only.
       1b. Baseline (t/1081). `node verify.mjs <packet> --repo <worktree> --baseline` judges the tests and lint of the UNTOUCHED worktree
          before the model runs. A failure is an ERROR ('environment broken: ...'), no session, no commit; detail in logs/<id>.baseline.log.
+      1d. Routing (t/1125). After the mutation gate and before any session, from measured facts only (never the model's own view): the route is
+         `local` only when the packet cc <= -LocalMaxCc (15), the packet file is <= -LocalMaxLines (600) lines, and results.jsonl holds no earlier
+         TIMEOUT or FAIL for this packet id. Otherwise it is `complex` (RefactorerComplex, 74fecdc3-2583-4d60-8a58-1fa7c5599cd7), with a
+         routeReason naming the first rule that fired. A complex route starts NO local session: the result is ROUTED, exit 0, no commit, the
+         worktree is untouched. An UNDEFENDED packet never reaches this step and never starts a session (its line says route complex, the
+         mutation gate as the reason). Every results line carries route and routeReason (null / 'not reached' when the run ended before this step).
       2. Model session. -ModelCommand (or $env:REFACTOR_MODEL_COMMAND; absent is an error) is a command line run by `pwsh -Command`
          in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the path of a read-only private COPY of the packet, never the queue file; t/1095) and $env:REFACTOR_WORKTREE.
          The real local-model launcher is wired by the TL / Refactorer; tests use a stub.
@@ -34,10 +40,10 @@
          limited to those same paths, after confirming the worktree is the expected one. TIMEOUT always discards (the session did not
          finish), whatever verify says. Changes OUTSIDE the packet's paths are never committed and never discarded: they are WARNed.
       6. One JSON line is appended to <repo>/.refactor-queue/results.jsonl:
-         { id, result: PASS|FAIL|TIMEOUT|ERROR|UNDEFENDED, minutes, ccBefore, ccAfter, verify }.
+         { id, result: PASS|FAIL|TIMEOUT|ERROR|UNDEFENDED|ROUTED, minutes, ccBefore, ccAfter, verify, route: local|complex|null, routeReason }.
 
     It NEVER pushes, opens PRs, comments on tickets or sends chat. Every failure is an ActionableError; every fallback is a WARN.
-    Exit code: 0 PASS, 1 FAIL or TIMEOUT, 2 ERROR or refused.
+    Exit code: 0 PASS or ROUTED, 1 FAIL, TIMEOUT or UNDEFENDED, 2 ERROR or refused.
 .PARAMETER Packet
     Path of the packet JSON.
 .PARAMETER Branch
@@ -57,6 +63,12 @@
 .PARAMETER CoAuthor
     The Co-Authored-By trailer value (e.g. 'Name <email>') for the commit. Default: none, and then the commit has NO trailer: the model is
     the local one, not Claude, so a trailer naming an author is something the caller asks for, never a default (t/1074 S4).
+.PARAMETER LocalMaxCc
+    Routing (t/1125): the largest packet cc the LOCAL model is given. Above it the packet routes to RefactorerComplex. Default 15.
+    Starting value (TL p/9#1279, t/1125), to be recalibrated from t/1124 timeout-by-size data; CC 15 is the pilot threshold.
+.PARAMETER LocalMaxLines
+    Routing (t/1125): the largest packet file (in lines, in the worktree) the local model is given. Above it: RefactorerComplex. Default 600.
+    Starting value (TL p/9#1279, t/1125), to be recalibrated from t/1124 timeout-by-size data.
 .PARAMETER SkipMutation
     Do not run the pre-session mutation gate (tests, or a deliberate override). Default: the gate runs for TS/JS packets.
 .PARAMETER MutationCapMinutes
@@ -88,6 +100,9 @@ param(
     [switch]$SkipInstall,
     [switch]$SkipMutation,
     [double]$MutationCapMinutes = 10,
+    # Routing limits: starting values (TL p/9#1279, t/1125), to be recalibrated from t/1124 timeout-by-size data; CC 15 is the pilot threshold.
+    [int]$LocalMaxCc = 15,
+    [int]$LocalMaxLines = 600,
     [string]$InstallCommand = 'pnpm install --frozen-lockfile',
     [double]$InstallTimeoutMinutes = 10
 )
@@ -257,6 +272,7 @@ $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $script:DriveExit = 2
 $script:DriveGitError = $null
 $result = 'ERROR'; $ccBefore = $null; $ccAfter = $null; $verifyLine = ''; $id = ''
+$route = $null; $routeReason = 'not reached: the run ended before the routing step'
 $queueDir = $null; $resultsPath = $null; $packetCopy = $null; $sessionDir = $null; $sessionPacket = $null
 
 try {
@@ -412,6 +428,7 @@ try {
         }
         if ($mCode -eq 1 -and $mFirst -match '^FAIL mutation=') {
             $result = 'UNDEFENDED'
+            $route = 'complex'; $routeReason = "mutation gate UNDEFENDED ($mFirst): no local session; the tests must be written first"
             $verifyLine = $mFirst
             $script:DriveExit = 1
             Write-Warning "drive.ps1: packet $id is UNDEFENDED: the packet's tests do not defend the function ($mFirst). Surviving mutants: $mutationLog"
@@ -425,6 +442,41 @@ try {
     elseif (-not $SkipMutation) {
         Write-Warning "drive.ps1: the mutation gate applies to TypeScript/JavaScript packets only; packet $id ($($pkt.file)) is not gated."
     }
+
+    # --- Routing (t/1125): local model or RefactorerComplex, from measured facts, before any session -----------------------------------
+    # The first rule that fires names the reason. A complex route starts no session and changes nothing: result ROUTED, exit 0.
+    $fileLines = $null; $fileReadError = $null
+    $fileAbs = Join-Path $wt ([string]$pkt.file)
+    try { $fileLines = @([System.IO.File]::ReadAllLines($fileAbs)).Count }
+    catch { $fileReadError = $_.Exception.Message.Split("`n")[0]; Write-Warning "drive.ps1: routing could not read $($pkt.file) to count its lines ($fileReadError); the packet routes complex, never local on a guess." }
+    $priorBad = @(); $resultsReadError = $null
+    if (Test-Path -LiteralPath $resultsPath) {
+        try {
+            $priorBad = @(Get-Content -LiteralPath $resultsPath -ErrorAction Stop | Where-Object { $_ } | ForEach-Object {
+                    $obj = $null
+                    try { $obj = $_ | ConvertFrom-Json -ErrorAction Stop } catch { Write-Warning "drive.ps1: routing skipped an unreadable (truncated or malformed) line in $resultsPath."; return }
+                    # A valid JSON line need not be a result line (`{}`, `42`, `"x"`): under StrictMode reading `.id` on it would throw and ERROR every later packet.
+                    if ($obj -isnot [pscustomobject] -or -not $obj.PSObject.Properties['id'] -or -not $obj.PSObject.Properties['result']) {
+                        Write-Warning "drive.ps1: routing skipped a line in $resultsPath that is not a result line (no id or result)."; return
+                    }
+                    $obj
+                } | Where-Object { [string]$_.id -eq $id -and [string]$_.result -in 'TIMEOUT', 'FAIL' })
+        }
+        catch { $resultsReadError = $_.Exception.Message.Split("`n")[0]; Write-Warning "drive.ps1: routing could not read $resultsPath ($resultsReadError); the packet routes complex." }
+    }
+    $routeReason = $null
+    if ($ccBefore -gt $LocalMaxCc) { $routeReason = "cc $ccBefore is over the local limit $LocalMaxCc" }
+    elseif ($fileReadError) { $routeReason = "could not read the file $($pkt.file) ($fileReadError)" }
+    elseif ($fileLines -gt $LocalMaxLines) { $routeReason = "the file has $fileLines lines, over the local limit $LocalMaxLines" }
+    elseif ($resultsReadError) { $routeReason = "could not read results.jsonl ($resultsReadError)" }
+    elseif ($priorBad.Count -gt 0) { $routeReason = "an earlier local run of this packet ended $(($priorBad | ForEach-Object { $_.result } | Select-Object -Last 1)) (results.jsonl)" }
+    if ($routeReason) {
+        $route = 'complex'
+        $result = 'ROUTED'
+        $verifyLine = "routed to RefactorerComplex (74fecdc3-2583-4d60-8a58-1fa7c5599cd7): $routeReason; no local session"
+        throw 'ROUTED'   # caught below: the results line is written, no session, no commit, the worktree untouched
+    }
+    $route = 'local'; $routeReason = "cc $ccBefore <= $LocalMaxCc, $fileLines lines <= $LocalMaxLines, no earlier TIMEOUT or FAIL for this packet"
 
     # t/1095 (1): the session gets its OWN read-only COPY of the packet in a private directory, and REFACTOR_PACKET points at that copy: the
     # queue path never reaches the session (neither the env var nor, through the launcher, the prompt). A packet rewritten by a session used to
@@ -580,6 +632,7 @@ try {
 }
 catch {
     if ($result -eq 'UNDEFENDED') { $script:DriveExit = 1 }
+    elseif ($result -eq 'ROUTED') { $script:DriveExit = 0 }
     else {
     if ($result -ne 'TIMEOUT') { $result = 'ERROR' }
     if ($script:DriveGitError) { $verifyLine = "$($script:DriveGitError) (verify said: $verifyLine)" }
@@ -599,7 +652,7 @@ finally {
     }
     # A run that was refused before it started (no queue folder, no id) writes no results line: it was never a run.
     if ($resultsPath -and $id) {
-        $line = [ordered]@{ id = $id; result = $result; minutes = [math]::Round($sw.Elapsed.TotalMinutes, 2); ccBefore = $ccBefore; ccAfter = $ccAfter; verify = $verifyLine }
+        $line = [ordered]@{ id = $id; result = $result; minutes = [math]::Round($sw.Elapsed.TotalMinutes, 2); ccBefore = $ccBefore; ccAfter = $ccAfter; verify = $verifyLine; route = $route; routeReason = $routeReason }
         Add-Content -LiteralPath $resultsPath -Value ($line | ConvertTo-Json -Compress) -Encoding utf8
         Write-Output "$result $id $($pkt.function) cc=$ccBefore->$ccAfter ($([math]::Round($sw.Elapsed.TotalMinutes, 2)) min) $verifyLine"
     }

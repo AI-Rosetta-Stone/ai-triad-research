@@ -799,3 +799,77 @@ test('t/907 pin: the T1 sweep step posts with the dependabot-merge App token, so
   assert.match(step, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/, 'if this token changes, change SWEEP_APP_LOGIN with it');
   assert.match(step, /t1-enqueue-sweep\.mjs/);
 });
+
+// ---- t/1139: area trains land only in the 60 minutes before a close (00:00-01:00 and 12:00-13:00 America/New_York) ----
+const TRAIN = 'train/devops-20261204';
+const at = (iso) => Date.parse(iso);
+const trainSel = (branch, iso) => selectT1Candidates([pr({ headRefName: branch })], at(iso));
+
+test('t/1139 IN window: an approved area train enqueues at 00:30 and 12:30 EST (and exactly at 00:00 and 12:00)', () => {
+  for (const iso of ['2026-12-04T05:30:00Z', '2026-12-04T17:30:00Z', '2026-12-04T05:00:00Z', '2026-12-04T17:00:00Z', '2026-12-04T05:59:59Z']) {
+    const { enqueue, skip } = trainSel(TRAIN, iso);
+    assert.equal(enqueue.length, 1, `${iso}: ${JSON.stringify(skip)}`);
+  }
+});
+
+test('t/1139 OUT of window: the same approved train is skipped with a logged reason naming the rule, the time and the next window', () => {
+  for (const iso of ['2026-12-04T15:00:00Z', '2026-12-04T06:00:00Z', '2026-12-04T04:59:59Z', '2026-12-04T18:00:00Z', '2026-12-04T11:59:00Z']) {
+    const { enqueue, skip } = trainSel(TRAIN, iso);
+    assert.deepEqual(enqueue, [], iso);
+    assert.match(skip[0].reason, /lands only in the 60 minutes before a close \(00:00-01:00 and 12:00-13:00 America\/New_York, t\/1139\)/, iso);
+    assert.match(skip[0].reason, /next window opens \d\d\/\d\d \d\d:00 E[SD]T/, iso);
+    assert.match(skip[0].reason, /enqueue-pr\.mjs/);
+  }
+  assert.match(trainSel(TRAIN, '2026-12-04T15:00:00Z').skip[0].reason, /it is 12\/04 10:00 EST now, the next window opens 12\/04 12:00 EST/);
+});
+
+test('t/1139 unaffected: feat/, incident/, train/security, the docs weekly train and a non-vehicle branch enqueue out of window as before', () => {
+  for (const b of ['feat/t1139-x', 'incident/t900-x', 'train/security-20261204', 'docs/weekly-2026-49', 'devops/t73-x']) {
+    const { enqueue, skip } = trainSel(b, '2026-12-04T15:00:00Z');
+    assert.equal(enqueue.length, 1, `${b}: ${JSON.stringify(skip)}`);
+  }
+});
+
+test('t/1139 every area train is gated, a letter suffix too; no-auto-enqueue keeps its own reason', () => {
+  for (const b of ['train/devops-20261204b', 'train/server-20261204', 'train/renderer-20261204', 'train/debate-20261204', 'train/powershell-20261204a']) {
+    assert.deepEqual(trainSel(b, '2026-12-04T15:00:00Z').enqueue, [], b);
+  }
+  const labeled = selectT1Candidates([pr({ headRefName: TRAIN, labels: ['no-auto-enqueue'] })], at('2026-12-04T05:30:00Z'));
+  assert.deepEqual(labeled.enqueue, [], 'in the window, the label still holds it');
+  assert.match(labeled.skip[0].reason, /no-auto-enqueue/);
+});
+
+test('t/1139 DST: the window follows New York wall time (March 8 and November 1, 2026), not a fixed UTC offset', () => {
+  const cases = [
+    // [iso, inWindow, what]
+    ['2026-03-08T05:30:00Z', true, '00:30 EST the night before spring-forward (2am is later)'],
+    ['2026-03-09T04:30:00Z', true, '00:30 EDT after spring-forward'],
+    ['2026-03-09T05:30:00Z', false, '01:30 EDT: inside a fixed UTC-5 window, outside the real one'],
+    ['2026-03-09T16:30:00Z', true, '12:30 EDT'],
+    ['2026-03-09T17:30:00Z', false, '13:30 EDT'],
+    ['2026-11-01T04:30:00Z', true, '00:30 EDT before fall-back'],
+    ['2026-11-01T05:30:00Z', false, '01:30 EDT (fall-back happens at 02:00)'],
+    ['2026-11-02T05:30:00Z', true, '00:30 EST after fall-back'],
+    ['2026-11-02T04:30:00Z', false, '23:30 EST the evening before'],
+    ['2026-11-02T17:30:00Z', true, '12:30 EST'],
+    ['2026-11-02T16:30:00Z', false, '11:30 EST'],
+  ];
+  for (const [iso, inWin, what] of cases) assert.equal(trainSel(TRAIN, iso).enqueue.length === 1, inWin, `${iso} ${what}`);
+});
+
+test('t/1139 sweep: out of window the train is logged as a skip and enqueue-pr is never called; in window it enqueues', async () => {
+  for (const [iso, expectEnqueue] of [['2026-12-04T15:00:00Z', false], ['2026-12-04T05:30:00Z', true]]) {
+    const lines = [];
+    const origLog = console.log; console.log = (...a) => lines.push(a.join(' '));
+    let enqueued = 0;
+    try {
+      const p = pr({ headRefName: TRAIN });
+      const out = await sweep('o/r', { enqueueEnabled: true, dryRun: true, deps: { nowMs: at(iso), list: () => [p], fetchApproval: () => p.approvalInputs, enqueueDeps: { enqueue: () => { enqueued += 1; } } } });
+      assert.deepEqual(out, {});
+    } finally { console.log = origLog; }
+    assert.equal(enqueued, 0);
+    const text = lines.join('\n');
+    if (expectEnqueue) assert.match(text, /\[dry-run\] would enqueue #1/);
+    else assert.match(text, /skip #1: area train train\/devops-20261204 lands only in the 60 minutes before a close/);
+  }
+});

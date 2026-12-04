@@ -31,6 +31,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/pr-budget.mjs',
   'operations/devops/pr-budget-notify.mjs',
   'operations/devops/landing-vehicle.mjs', // t/656: the vehicle check enqueue-pr runs
+  'operations/devops/check-pr-vehicle.mjs', // t/1126: the PR-open vehicle check (ci.yml landing-vehicle-check) runs it
   'operations/devops/my-prs.mjs',
   'operations/devops/t1-approval-at-head.mjs',
   'operations/devops/t1-approval-guard-predicate.mjs',
