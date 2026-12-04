@@ -427,7 +427,19 @@ export async function saveDebateSession(
     // listDebateSessions comment above) — excludeFromQuota/listedButExempt are
     // no-ops here by design, not an oversight.
     const a = getAnonStore();
-    if (a) await a.store.saveDebate(a.sessionId, session);
+    if (a) {
+      await a.store.saveDebate(a.sessionId, session);
+      // t/1108: where the file landed and whether it is there now (names and counts only).
+      const st = await a.store.debateFileState(a.sessionId, s.id);
+      log.server.info({ debateId: s.id, relPath: st.relPath, bytes: st.bytes, existsAfterWrite: st.exists }, 'Anonymous debate saved (t/1108)');
+      if (!st.exists) log.server.warn({ debateId: s.id, relPath: st.relPath }, 'Anonymous debate file is missing right after a successful write (t/1108)');
+    } else {
+      // t/1108: this used to return success silently. The save is skipped, so say so.
+      log.server.warn(
+        { debateId: s.id, anonymousSessionIdPresent: getAnonymousSessionId() !== undefined, storePresent: getAnonymousSessionStore() !== null },
+        'Anonymous debate save skipped: no verified anonymous session id or no anonymous store (t/1108)',
+      );
+    }
     return { newVersion: (s._saveVersion ?? 0) + 1 };
   }
   const isInquiryExempt = Boolean(opts?.excludeFromQuota || opts?.listedButExempt);
