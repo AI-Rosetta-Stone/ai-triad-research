@@ -145,6 +145,41 @@ function Get-ReleasePolicyValue {
     return $Default
 }
 
+function Get-ReleasePolicyRequired {
+    <#
+    .SYNOPSIS
+        Reads one key of Data/release-policy.json: an array of non-empty strings, with NO default (t/974 item 3).
+    .DESCRIPTION
+        A missing file, unparsable file, absent key or a value that is not an array of non-empty strings stops the
+        release (Precondition) instead of falling back to a built-in value that could silently skip a checklist.
+        An explicitly present empty array is valid (it means "no such paths"); only an ABSENT key is the error.
+    #>
+    [CmdletBinding()]
+    param(
+        $Ctx,
+        [Parameter(Mandatory)][string]$Name,
+        [string]$Path = (Join-Path $PSScriptRoot '..' '..' 'Data' 'release-policy.json')
+    )
+    $fix = @('Restore scripts/AITriad/Data/release-policy.json from main (it holds envWiringGlobs and serializePathGlobs)', 'Do not add a default in code: the file is the single source')
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal "Read release policy '$Name'" -Problem "release-policy.json not found at '$Path'." -Location 'Get-ReleasePolicyRequired' -NextSteps $fix)
+    }
+    try { $data = Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+    catch {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal "Read release policy '$Name'" -Problem "release-policy.json is not valid JSON: $($_.Exception.Message)" -Location 'Get-ReleasePolicyRequired' -NextSteps $fix)
+    }
+    if ($data -isnot [System.Collections.IDictionary] -or -not $data.ContainsKey($Name)) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal "Read release policy '$Name'" -Problem "release-policy.json ('$Path') has no key '$Name'." -Location 'Get-ReleasePolicyRequired' -NextSteps $fix)
+    }
+    $v = $data[$Name]
+    $ok = $v -is [System.Collections.IList]
+    if ($ok) { foreach ($e in $v) { if ($e -isnot [string] -or [string]::IsNullOrWhiteSpace($e)) { $ok = $false; break } } }
+    if (-not $ok) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal "Read release policy '$Name'" -Problem "release-policy.json key '$Name' must be an array of non-empty strings." -Location 'Get-ReleasePolicyRequired' -NextSteps $fix)
+    }
+    return [string[]]@($v)   # callers wrap in @(): an empty array unrolls to nothing
+}
+
 function Get-ReleaseStat {
     # Returns @{p50; p95; n} for a workflow run, a job ('<wf>|<job>') or a step ('<wf>|<job>|<step>'), or $null.
     [CmdletBinding()]

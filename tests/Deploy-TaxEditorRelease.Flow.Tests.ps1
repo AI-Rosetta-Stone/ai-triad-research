@@ -996,7 +996,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                     @{ N = 'schema 2'; M = { $v = & $good; $v.schemaVersion = 2; $v }; P = 'schemaVersion' }
                     @{ N = 'wrong kind'; M = { $v = & $good; $v.kind = 'other'; $v }; P = 'kind' }
                     @{ N = 'offline mode (P1)'; M = { $v = & $good; $v.mode = 'offline'; $v }; P = 'only mode ''live''' }
-                    @{ N = 'no mode (P1)'; M = { $v = & $good; $v.PSObject.Properties.Remove('mode'); $v }; P = 'only mode ''live''' }
+                    @{ N = 'no mode (P1)'; M = { $v = & $good; $v.PSObject.Properties.Remove('mode'); $v }; P = 'no ''mode'' field' }
                     @{ N = 'missing field'; M = { $v = & $good; $v.PSObject.Properties.Remove('unintended'); $v }; P = 'no ''unintended''' }
                 )
                 foreach ($c in $cases) {

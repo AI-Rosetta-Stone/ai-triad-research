@@ -52,22 +52,7 @@
     "azTokenWarnMinutes": 5,
     "routeCheckTimeoutSec": 300,
     "rollbackTimeoutSec": 900,
-    "prodDurationsSince": "2026-11-24T00:00:00Z",
-    "envWiringGlobs": [
-      "deploy/azure/**.bicep",
-      "deploy/azure/**.bicepparam",
-      "deploy/azure/*.json",
-      "deploy/azure/deploy.ps1",
-      ".github/workflows/deploy-azure.yml",
-      ".github/workflows/deploy-staging.yml",
-      "operations/devops/azure/container-env-expected-changes.json"
-    ],
-    "serializePathGlobs": [
-      "taxonomy-editor/src/server/httpKit.ts",
-      "taxonomy-editor/src/server/storage/fileIO.ts",
-      "taxonomy-editor/src/main/fileIO.ts",
-      "taxonomy-editor/src/server/**ynthetic*mbedding*"
-    ]
+    "prodDurationsSince": "2026-11-24T00:00:00Z"
   },
   "steps": {
     "preflight": {

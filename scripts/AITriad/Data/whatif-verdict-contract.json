@@ -1,0 +1,23 @@
+{
+  "$comment": "The what-if verdict contract v1 (t/947#2, t/974 item 2): one definition of the verdict file's schema and location. Read by Get-WhatIfVerdictContract (Release.Verdict.ps1), which fails loud when this file or a key is missing. The producer deploy/azure/Invoke-WhatIfVerdict.ps1 still carries its own copy until DeployAzure switches it to read this file; tests/Deploy-TaxEditorRelease.Verdict.Tests.ps1 fails on drift in the meantime. clearingMode is the only value of the verdict's mode that clears a production deploy (the producer emits mode live or offline). The 24 h max age and the 5 min clock skew stay consumer-only, in Release.Verdict.ps1.",
+  "schemaVersion": 1,
+  "kind": "bicep-whatif-verdict",
+  "requiredFields": [
+    "schemaVersion",
+    "kind",
+    "sha",
+    "controlSha",
+    "generatedAt",
+    "verdict",
+    "deletes",
+    "unintended",
+    "keyVaultTouched",
+    "mode"
+  ],
+  "pathSegments": [
+    "AITriad",
+    "deploy-verdicts"
+  ],
+  "fileNamePattern": "whatif-{sha}.json",
+  "clearingMode": "live"
+}
