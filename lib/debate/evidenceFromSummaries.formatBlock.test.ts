@@ -51,9 +51,17 @@ describe('formatEvidenceBrief key-point order and labels (t/1129 c)', () => {
     expect(b).toContain('[1] "Audit deficiencies reached 40 percent in 2022."');
   });
 
-  it('an array-valued verbatim (t/296) renders as before inside the quote', () => {
+  it('an array-valued verbatim (t/296) renders each span as its own quote joined by " ... " (t/1150)', () => {
     const arr = { 'saf-beliefs-001': { facts: [], keyPoints: [{ stance: 'supports', pov: 'safetyist', point: 'P.', verbatim: ['span one', 'span two'], doc_id: 'doc-a' }] } } as unknown as SourceEvidenceIndex;
     const b = retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', arr, 3, 2, TITLES as never).formattedBlock;
-    expect(b).toContain('[1] Quote: "span one,span two"');
+    expect(b).toContain('[1] Quote: "span one" ... "span two"');
+    expect(b).not.toContain('span one,span two');
+  });
+
+  it('a single-span array and an empty array behave sensibly', () => {
+    const one = { 'saf-beliefs-001': { facts: [], keyPoints: [{ stance: 'supports', pov: 'safetyist', point: 'P.', verbatim: ['only span'], doc_id: 'doc-a' }] } } as unknown as SourceEvidenceIndex;
+    expect(retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', one, 3, 2, TITLES as never).formattedBlock).toContain('[1] Quote: "only span"');
+    const none = { 'saf-beliefs-001': { facts: [], keyPoints: [{ stance: 'supports', pov: 'safetyist', point: 'P.', verbatim: [], doc_id: 'doc-a' }] } } as unknown as SourceEvidenceIndex;
+    expect(retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', none, 3, 2, TITLES as never).formattedBlock).toContain('[1] Quote: ');
   });
 });
