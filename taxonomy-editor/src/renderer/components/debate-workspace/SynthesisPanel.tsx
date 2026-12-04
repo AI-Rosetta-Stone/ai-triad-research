@@ -499,7 +499,8 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
 }
 
 const TAB_ORDER: SynthesisTab[] = ['common-ground', 'strongest-arguments', 'cruxes', 'open-questions', 'next-moves'];
-/** `short` is shown under 480px (the tab bar scrolls sideways there). */
+/** `short` is shown under 480px (the tab bar scrolls sideways there). Each tab's aria-label is the full label and the
+ *  count at every width: under 480px the full label is display:none, so without it the name would be only the count. */
 const TAB_LABEL: Record<SynthesisTab, { full: string; short: string }> = {
   'common-ground': { full: 'Common ground', short: 'Common ground' },
   'strongest-arguments': { full: 'Strongest arguments', short: 'Arguments' },
@@ -550,6 +551,7 @@ function TabBar({ tabs, selected, baseId, onSelect }: { tabs: TabInfo[]; selecte
         const label = TAB_LABEL[t.key];
         return (
           <button key={t.key} type="button" role="tab" id={`${baseId}-tab-${t.key}`} className="syn-tab" aria-selected={on}
+            aria-label={t.count !== null ? `${label.full} ${t.count}` : label.full}
             aria-controls={`${baseId}-panel-${t.key}`} tabIndex={on ? 0 : -1} data-tab={t.key} onClick={() => onSelect(t.key)}>
             <span className="syn-tab-full">{label.full}</span><span className="syn-tab-short" aria-hidden="true">{label.short}</span>
             {t.count !== null && <span className="syn-tab-count"> {t.count}</span>}
