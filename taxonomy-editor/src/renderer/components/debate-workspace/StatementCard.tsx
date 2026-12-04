@@ -1162,11 +1162,14 @@ export function FactCheckCard({ entry, statementId, findQuery = '', matchOffset 
   // onto fact-check panels so both surfaces read as one system.
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
   const view = useFactCheckView(entry, factCheck, findQuery);
-  const verdictClass = factCheck?.verdict ? `debate-fact-check-${factCheck.verdict}` : '';
+  // t/1175 (Design p/14#264): a result with no web sources must not wear the verdict colour (green reads as 'checked against sources').
+  const ungrounded = groundingOf(factCheck?.web_search_grounding) === 'none';
+  const verdictClass = factCheck?.verdict && !ungrounded ? `debate-fact-check-${factCheck.verdict}` : '';
   const pill = <FactCheckPill verdict={factCheck?.verdict} verdictClass={verdictClass} />;
+  const collapsedPill = ungrounded ? <>{pill}<span className="debate-fact-check-no-sources">no web sources</span></> : pill;
   const className = `debate-statement debate-type-fact-check debate-speaker-system ${verdictClass}${chatRedesign ? ' debate-redesign' : ''}${view.isCollapsed ? ' debate-statement-collapsed' : ''}`;
   if (view.isCollapsed) {
-    return <CollapsedFactCheck className={className} entry={entry} factCheck={factCheck} statementId={statementId} view={view} pill={pill} />;
+    return <CollapsedFactCheck className={className} entry={entry} factCheck={factCheck} statementId={statementId} view={view} pill={collapsedPill} />;
   }
   return (
     <OpenFactCheck

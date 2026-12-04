@@ -279,6 +279,27 @@ describe('a collapsed fact check (t/764 §4)', () => {
   });
 });
 
+describe('a collapsed fact check with no web sources (t/1175)', () => {
+  it("'none' shows the neutral pill and a 'no web sources' tag; a grounded one has neither", () => {
+    const turns = setTranscript(4);
+    const mk = (id: string, g?: string) => makeEntry({
+      id, type: 'fact-check', speaker: 'system', content: 'body',
+      metadata: { fact_check: { verdict: 'supported', explanation: 'R.', checked_text: 'c', finding: 'Accurate.', ...(g ? { web_search_grounding: g } : {}) } },
+    });
+    const transcript = [turns[0], mk('fn', 'none'), mk('fg', 'google'), turns[1], turns[2], turns[3]];
+    debateState.activeDebate = { id: 'd1', transcript, speaker_models: {} };
+    const { container } = render(<>{transcript.map(e => (e.type === 'fact-check' ? <FactCheckCard key={e.id} entry={e} /> : <StatementCard key={e.id} entry={e} />))}</>);
+    const none = container.querySelector('[data-entry-id="fn"]') as HTMLElement;
+    expect(none.classList.contains('debate-statement-collapsed')).toBe(true);
+    expect(none.querySelector('.debate-fact-check-no-sources')?.textContent).toBe('no web sources');
+    expect(none.querySelector('.debate-fact-check-verdict')?.textContent).toBe('SUPPORTED');
+    expect(none.querySelector('.debate-fact-check-supported')).toBeNull();
+    const grounded = container.querySelector('[data-entry-id="fg"]') as HTMLElement;
+    expect(grounded.querySelector('.debate-fact-check-no-sources')).toBeNull();
+    expect(grounded.classList.contains('debate-fact-check-supported')).toBe(true);
+  });
+});
+
 describe('Expand all turns / Collapse earlier turns (t/701 §8)', () => {
   it('expand all opens every turn; collapse earlier restores the rule', () => {
     const transcript = setTranscript(5);

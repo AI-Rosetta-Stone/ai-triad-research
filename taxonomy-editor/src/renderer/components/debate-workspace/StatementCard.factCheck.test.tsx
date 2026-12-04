@@ -103,6 +103,14 @@ describe('FactCheckCard (t/764)', () => {
       expect(screen.getByRole('note').textContent).toContain('No web sources for this claim check');
       expect(container.querySelector('.debate-fact-check-sources-row')).toBeNull();
     });
+    it("'none' drops the verdict colour on the card and the pill (text kept); 'google' keeps it", () => {
+      const none = render(<FactCheckCard entry={factCheckEntry({ ...base, web_search_grounding: 'none' })} />);
+      expect(none.container.querySelector('.debate-fact-check-verdict')?.textContent).toBe('SUPPORTED');
+      expect(none.container.querySelector('.debate-fact-check-supported')).toBeNull();
+      none.unmount();
+      const google = render(<FactCheckCard entry={factCheckEntry({ ...base, web_search_grounding: 'google' })} />);
+      expect(google.container.querySelectorAll('.debate-fact-check-supported').length).toBeGreaterThan(0);
+    });
     it("'google', 'tavily' and an absent value show no note", () => {
       for (const g of ['google', 'tavily', undefined] as const) {
         const { unmount } = render(<FactCheckCard entry={factCheckEntry({ ...base, ...(g ? { web_search_grounding: g } : {}) })} />);
