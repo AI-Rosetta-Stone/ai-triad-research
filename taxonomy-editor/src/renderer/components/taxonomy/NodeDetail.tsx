@@ -32,6 +32,7 @@ import { NodeEditHistory } from './NodeEditHistory';
 import { PovTagEditor } from './PovTagEditor';
 import { useCanEditPovTags } from '../../hooks/useCanEditPovTags';
 import { useIsAdmin } from '../../hooks/useIsAdmin';
+import { useReadOnlyUnlessCanWrite } from '../../hooks/useCanWrite';
 import { PovMoveTagNotice } from './PovMoveTagNotice';
 import { nodeTypeFromId, nodePovFromId } from '@lib/debate/nodeIdUtils';
 import { POV_KEYS } from '@lib/debate/types';
@@ -171,10 +172,12 @@ function NodeLastEditedLine({ node }: { node: PovNode }) {
   );
 }
 
-export function NodeDetail({ pov, node, readOnly, onPin, onSimilarSearch, onRelated, onOpenSoulDoc, chipDepth = 0, conflict, resolveUrl }: NodeDetailProps) {
+export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilarSearch, onRelated, onOpenSoulDoc, chipDepth = 0, conflict, resolveUrl }: NodeDetailProps) {
   const { updatePovNode, deletePovNode, movePovNodeCategory, movePovNode, validationErrors, getAllNodeIds, getAllConflictIds, runAttributeFilter, showAttributeInfo, navigateToLineage, setToolbarPanel, selectedEdge, relatedNodeId, loadEdges, edgesFile, setSelectedNodeId, getLabelForId, aggregatedCruxes, showCruxDetail, conflicts, accelerationist, safetyist, skeptic, situations } = useTaxonomyStore();
   const authInfo = useAuthStatus();
   const isAdmin = useIsAdmin();
+  // t/1172: a reader who cannot write (anonymous, or a read-only principal) gets the reading view, not Edit, Regenerate and Remove.
+  const readOnly = useReadOnlyUnlessCanWrite(readOnlyProp);
   // t/4826: the per-node Simple/Advanced override is retired — tool-gating (header icons,
   // description toolbar, Pin) now reads the rail's global viewMode directly.
   const nodeDetailMode = usePreferencesStore(state => state.viewMode);

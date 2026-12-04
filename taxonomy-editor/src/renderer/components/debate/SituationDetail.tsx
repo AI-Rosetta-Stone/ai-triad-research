@@ -9,6 +9,7 @@ import { interpretationText } from '../../types/taxonomy';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { SituationNodeUpdate } from '../../hooks/useTaxonomyStore/slices/taxonomyDataSlice';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
+import { useReadOnlyUnlessCanWrite } from '../../hooks/useCanWrite';
 import { countDanglingReferences, formatDanglingWarning } from '../../utils/danglingReferences';
 import { useLongPressContextMenu } from '../../hooks/useLongPressContextMenu';
 import { usePreferencesStore } from '../../store/preferencesStore';
@@ -616,9 +617,11 @@ function SitPovTab({
   );
 }
 
-export function SituationDetail({ node, readOnly, onPin, onRelated, onDebate, chipDepth = 0 }: SituationDetailProps) {
+export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated, onDebate, chipDepth = 0 }: SituationDetailProps) {
   const { updateSituationNode, deleteSituationNode, validationErrors, getAllNodeIds, getAllConflictIds, runAttributeFilter, showAttributeInfo, getLabelForId, edgesFile, accelerationist, safetyist, skeptic, situations } = useTaxonomyStore();
   const authInfo = useAuthStatus();
+  // t/1172: a reader who cannot write (anonymous, or a read-only principal) gets the reading view.
+  const readOnly = useReadOnlyUnlessCanWrite(readOnlyProp);
   // Bookmark (Pin-for-comparison) controls are Advanced-view only (t/2826).
   const viewMode = usePreferencesStore(s => s.viewMode);
   const [descMode, setDescMode] = useDescriptionMode();

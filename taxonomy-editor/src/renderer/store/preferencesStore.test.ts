@@ -1,20 +1,28 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { usePreferencesStore } from './preferencesStore';
+import { usePreferencesStore, resetAnonymousSkipLoggedForTests } from './preferencesStore';
 
 const mockGetPreferences = vi.fn();
 const mockSetPreferences = vi.fn();
+const mockCheckAnonymous = vi.fn();
+const mockRecord = vi.fn();
 vi.mock('@bridge', () => ({
   api: {
     getPreferences: (...args: unknown[]) => mockGetPreferences(...args),
     setPreferences: (...args: unknown[]) => mockSetPreferences(...args),
+    checkAnonymousSession: (...args: unknown[]) => mockCheckAnonymous(...args),
   },
 }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord }) }));
 
 describe('preferencesStore', () => {
   beforeEach(() => {
     usePreferencesStore.setState({ viewMode: 'simple', nodeDetailTabGroup: 'what', nodeDetailTabGroupTouched: false });
     mockGetPreferences.mockReset();
     mockSetPreferences.mockReset();
+    mockCheckAnonymous.mockReset();
+    mockCheckAnonymous.mockResolvedValue(false);
+    mockRecord.mockReset();
+    resetAnonymousSkipLoggedForTests();
   });
 
   describe('viewMode (the rail control)', () => {
@@ -88,5 +96,33 @@ describe('preferencesStore', () => {
       await usePreferencesStore.getState().hydrate();
       expect(usePreferencesStore.getState().nodeDetailTabGroup).toBe('what');
     });
+  });
+});
+
+// t/1172: an anonymous reader cannot save preferences (the server answers PUT /api/preferences with 403), so no
+// PUT is sent, the choice still applies for the visit, and one WARN says why.
+describe('preferencesStore for an anonymous reader (t/1172)', () => {
+  it('setViewMode applies the choice but sends no PUT, and logs one WARN across repeated calls', async () => {
+    mockCheckAnonymous.mockResolvedValue(true);
+    await usePreferencesStore.getState().setViewMode('advanced');
+    await usePreferencesStore.getState().setViewMode('simple');
+    expect(usePreferencesStore.getState().viewMode).toBe('simple');
+    expect(mockSetPreferences).not.toHaveBeenCalled();
+    const warns = mockRecord.mock.calls.filter(([e]) => e.level === 'warn' && /anonymous/.test(e.message));
+    expect(warns).toHaveLength(1);
+  });
+
+  it('setNodeDetailTabGroup sends no PUT for an anonymous reader either', async () => {
+    mockCheckAnonymous.mockResolvedValue(true);
+    await usePreferencesStore.getState().setNodeDetailTabGroup('why');
+    expect(usePreferencesStore.getState().nodeDetailTabGroup).toBe('why');
+    expect(mockSetPreferences).not.toHaveBeenCalled();
+  });
+
+  it('a signed-in reader still persists', async () => {
+    mockCheckAnonymous.mockResolvedValue(false);
+    mockSetPreferences.mockResolvedValue(undefined);
+    await usePreferencesStore.getState().setViewMode('advanced');
+    expect(mockSetPreferences).toHaveBeenCalledTimes(1);
   });
 });
