@@ -1,0 +1,14 @@
+{
+ "G_total": 10401,
+ "pool": 9938,
+ "excluded": {
+  "already-in-first-120": 60,
+  "short(<8 words)": 83,
+  "code": 6,
+  "no-prose": 177,
+  "citation": 29,
+  "table": 11,
+  "table/numeric": 75,
+  "low-alpha": 22
+ }
+}

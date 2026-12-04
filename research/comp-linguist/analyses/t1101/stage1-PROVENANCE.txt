@@ -1,0 +1,6 @@
+engine: scripts/nli_classify.frame_position + embed_taxonomy._classify_pairs_nli (cross-encoder/nli-deberta-v3-small @fa28048), local, no API
+research checkout HEAD: 141b26283cafdfa27a4d4f40372559f4ee683110 (shared checkout, main; nli_classify.py and embed_taxonomy.py unmodified in working tree)
+run: 2026-12-04 EST, 9938 rows, 281 s
+logit columns: entailment, neutral, contradiction as named by the model config (label_order); margin = best minus second logit; nli_label is downgraded to neutral if margin < NLI_CONFIDENCE_MARGIN, so use the logits for binning.
+stage1-margins.jsonl sha256: 780d28661d6d73c98423fe7c3909fc8801226433a3b7724fffd8ba8bdab20b25
+script: stage1.py (copy)
