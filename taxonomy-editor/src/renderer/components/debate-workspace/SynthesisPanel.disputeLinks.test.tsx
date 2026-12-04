@@ -153,3 +153,14 @@ describe('with the data', () => {
     expect(within(row('D1')).getByRole('button', { name: '2 open questions: show them in the Open questions tab, filtered to D1' })).toBeTruthy();
   });
 });
+
+describe('link chip stylesheet', () => {
+  it('draws the chevron with a CSS escape, and the chip rule is plain ASCII (no stray control character)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, 'SynthesisPanel.css'), 'utf8');
+    const rule = css.split('\n').find(l => l.includes('.syn-link-chip::after')) ?? '';
+    expect(rule).toContain(String.raw`content: '\203A';`);
+    expect([...rule].every(c => c.charCodeAt(0) <= 0x7f)).toBe(true);
+  });
+});
