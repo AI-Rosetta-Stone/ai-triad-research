@@ -614,3 +614,68 @@ describe('t/4897 — DELETE /api/inquiry/:jobId', () => {
     expect(deleteInquiryResult).toHaveBeenCalledWith('job-gone');
   });
 });
+
+// t/1124 — characterization of the DELETE handler's messages, guards and error mapping, pinned on the ORIGINAL code.
+describe('t/1124 — DELETE /api/inquiry/:jobId characterization', () => {
+  const del = () => handler('DELETE', '/api/inquiry/:jobId');
+  const bodyError = (r: { body: string }) => JSON.parse(r.body).error;
+
+  it('401 carries the exact authentication message', async () => {
+    h.user = { ...AUTHED, isAnonymous: true };
+    const r = res(); await del()(req('/api/inquiry/job-1'), r, undefined);
+    expect(bodyError(r)).toBe('Authentication required');
+  });
+
+  it('an unsafe job id is a 400 before any lookup or delete', async () => {
+    h.persisted.set('a b', { schemaVersion: 1 });
+    const r = res(); await del()(req('/api/inquiry/a%20b'), r, undefined);
+    expect(r.statusCode).toBe(400);
+    expect(bodyError(r)).toBe('Invalid job id');
+    expect(deleteInquiryResult).not.toHaveBeenCalled();
+    expect(dropInquiryJob).not.toHaveBeenCalled();
+  });
+
+  it('the 409 body says to wait for the job to finish', async () => {
+    h.jobById.set('job-1', { jobId: 'job-1', userId: 'alice', status: 'debating' });
+    const r = res(); await del()(req('/api/inquiry/job-1'), r, undefined);
+    expect(bodyError(r)).toBe('Inquiry is still running — wait for it to finish before deleting');
+    expect(dropInquiryJob).not.toHaveBeenCalled();
+  });
+
+  it('the 404 body is "Inquiry not found" and nothing is dropped', async () => {
+    const r = res(); await del()(req('/api/inquiry/nope'), r, undefined);
+    expect(bodyError(r)).toBe('Inquiry not found');
+    expect(dropInquiryJob).not.toHaveBeenCalled();
+  });
+
+  it('a store error carrying a statusCode is passed through and recorded', async () => {
+    h.persisted.set('job-1', { schemaVersion: 1 });
+    deleteInquiryResult.mockImplementationOnce(async () => { throw Object.assign(new Error('raced'), { statusCode: 404 }); });
+    const r = res(); await del()(req('/api/inquiry/job-1'), r, undefined);
+    expect(r.statusCode).toBe(404);
+    expect(dropInquiryJob).not.toHaveBeenCalled();
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'DELETE /api/inquiry/:jobId failed',
+      error: expect.objectContaining({ name: 'Error', message: 'Error: raced' }),
+    }));
+  });
+
+  it('a store error without a statusCode is a 500', async () => {
+    h.persisted.set('job-1', { schemaVersion: 1 });
+    deleteInquiryResult.mockImplementationOnce(async () => { throw new Error('boom'); });
+    const r = res(); await del()(req('/api/inquiry/job-1'), r, undefined);
+    expect(r.statusCode).toBe(500);
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ message: 'DELETE /api/inquiry/:jobId failed' }));
+  });
+
+  it('a successful delete records nothing and deletes before it drops the job', async () => {
+    h.persisted.set('job-1', { schemaVersion: 1 });
+    const order: string[] = [];
+    deleteInquiryResult.mockImplementationOnce(async () => { order.push('delete'); });
+    dropInquiryJob.mockImplementationOnce(() => { order.push('drop'); });
+    const r = res(); await del()(req('/api/inquiry/job-1'), r, undefined);
+    expect(r.statusCode).toBe(200);
+    expect(order).toEqual(['delete', 'drop']);
+    expect(recordMock).not.toHaveBeenCalled();
+  });
+});
