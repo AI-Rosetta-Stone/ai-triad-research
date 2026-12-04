@@ -2,15 +2,20 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * CLI script to batch-assign Belief confidence, doctrinal anchoring, and Desire priority
- * to all POV taxonomy nodes.
+ * CLI script to report the formula Belief confidence (DIAGNOSTIC ONLY), and to assign Desire
+ * priority and Intention operationality to POV taxonomy nodes.
+ *
+ * Belief confidence is NEVER written (PI decision t/1093#18, option A; t/1117): stored Belief
+ * confidence is official, the formula only shows what it would give, and the doctrinal-anchoring
+ * floor is computed on copies, so neither the 154 Beliefs without a stored value nor the stored
+ * values change.
  *
  * Usage:
  *   npx tsx lib/debate/assignWeights.ts [--dry-run]
  *
- * Loads taxonomy data from disk, computes multi-signal confidence for Beliefs,
- * applies doctrinal anchoring (requires GEMINI_API_KEY), assigns hierarchy-based
- * priority for Desires, and writes updated JSON back.
+ * Loads taxonomy data from disk, computes the diagnostic multi-signal confidence for Beliefs,
+ * reports doctrinal anchoring (requires GEMINI_API_KEY), assigns hierarchy-based
+ * priority for Desires, and writes the Desire/Intention fields back (never Belief confidence).
  *
  * --dry-run  Print what would change without writing files.
  */
@@ -108,7 +113,7 @@ async function main(): Promise<void> {
   console.log(`Repo root:    ${repoRoot}`);
   console.log(`Data root:    ${dataRoot}`);
   console.log(`Taxonomy dir: ${taxonomyDir}`);
-  console.log(`Mode:         ${dryRun ? 'DRY RUN' : 'WRITE'}`);
+  console.log(`Mode:         ${dryRun ? 'DRY RUN' : 'WRITE (Desire/Intention fields only; Belief confidence is diagnostic and never written)'}`);
   console.log();
 
   // Load edges
@@ -172,15 +177,21 @@ async function main(): Promise<void> {
       .filter(n => n.category === 'Beliefs')
       .map(n => ({ node: n, sourceDocCount: countSourceDocs(n.id, evidenceIndex) }));
 
-    const beliefResults = assignBeliefConfidences(beliefInputs, edges, date);
+    const beliefResults = assignBeliefConfidences(beliefInputs, edges);
     totalBeliefs += beliefResults.length;
 
     // ── Doctrinal anchoring ───────────────────────────
     let anchoringResults: AnchoringResult[] = [];
     if (boundaryEmbeddings?.[key]) {
       const be = boundaryEmbeddings[key];
+      // Diagnostic: anchoring floors confidence IN PLACE, so run it on copies carrying the formula value
+      // (t/1117); the real nodes, and their stored confidence, are never touched.
+      const formulaById = new Map(beliefResults.map(r => [r.nodeId, r.confidence]));
+      const diagnosticNodes = nodes.map(n => (
+        formulaById.has(n.id) ? { ...n, confidence: formulaById.get(n.id) } : { ...n }
+      ));
       anchoringResults = computeDoctrinalAnchoring(
-        nodes, be.vectors, nodeEmbeddings, undefined, undefined, be.isRejection,
+        diagnosticNodes, be.vectors, nodeEmbeddings, undefined, undefined, be.isRejection,
       );
       const anchored = anchoringResults.filter(r => r.anchored).length;
       const floored = anchoringResults.filter(r => r.floorApplied).length;
@@ -203,18 +214,19 @@ async function main(): Promise<void> {
 
     // ── Summary ───────────────────────────────────────
     console.log(`[${key}]`);
-    console.log(`  Beliefs:    ${beliefResults.length} nodes assigned confidence`);
+    console.log(`  Beliefs:    ${beliefResults.length} nodes, formula confidence is DIAGNOSTIC: not written; stored values are official`);
     if (beliefResults.length > 0) {
       const confs = beliefResults.map(r => r.confidence);
       const avg = confs.reduce((a, b) => a + b, 0) / confs.length;
       const min = Math.min(...confs);
       const max = Math.max(...confs);
-      console.log(`    avg=${avg.toFixed(2)}  min=${min.toFixed(2)}  max=${max.toFixed(2)}`);
+      const withStored = beliefResults.filter(r => r.stored_confidence !== undefined).length;
+      console.log(`    diagnostic formula: avg=${avg.toFixed(2)}  min=${min.toFixed(2)}  max=${max.toFixed(2)}  (${withStored} have a stored value, ${beliefResults.length - withStored} stay empty)`);
     }
     if (anchoringResults.length > 0) {
       const anchored = anchoringResults.filter(r => r.anchored).length;
       const floored = anchoringResults.filter(r => r.floorApplied).length;
-      console.log(`    anchored: ${anchored}/${beliefResults.length}  floor applied: ${floored}`);
+      console.log(`    diagnostic: anchored ${anchored}/${beliefResults.length}  floor would apply: ${floored}`);
     }
 
     console.log(`  Desires:    ${desireResults.length} nodes assigned priority`);
@@ -246,7 +258,7 @@ async function main(): Promise<void> {
   console.log('─'.repeat(50));
   console.log(`Total: ${totalBeliefs} Beliefs, ${totalDesires} Desires, ${totalIntentions} Intentions`);
   if (boundaryEmbeddings) {
-    console.log(`Anchoring: ${totalAnchored} doctrinally anchored, ${totalFloorApplied} confidence floors applied`);
+    console.log(`Anchoring (diagnostic, nothing written): ${totalAnchored} doctrinally anchored, ${totalFloorApplied} confidence floors would apply`);
   }
   if (dryRun) {
     console.log('\nDry run complete — no files were modified.');
