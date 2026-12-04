@@ -11,6 +11,14 @@
     "bodyRegex": "Co-authored-by:\\s*Refactorer \\(Orca\\)",
     "subjectRegex": "\\bCC \\d+\\s*->\\s*\\d+\\b"
   },
+  "prHistory": {
+    "_comment": "t/1145: a squash commit on main ends '(#N)'; when PR N is merged and its head branch matches headRefRegex, collect --backfill replaces the squash by the PR's own commits from <namespace>/N (fetched with the refspec).",
+    "subjectRegex": "\\(#(\\d+)\\)\\s*$",
+    "headRefRegex": "^train/",
+    "remote": "origin",
+    "refspec": "+refs/pull/*/head:refs/pr/*",
+    "namespace": "refs/pr"
+  },
   "sourceExtensions": [".ts", ".tsx", ".ps1", ".psm1", ".py"],
   "excludePaths": [
     "(^|/)node_modules/", "(^|/)dist/", "(^|/)\\.worktrees/", "^ai-triad-data/", "^poviewer/", "^summary-viewer/",
