@@ -356,6 +356,23 @@ describe('assignBeliefConfidences', () => {
     expect(JSON.stringify(node)).toBe(before);
   });
 
+  it('reports stored_confidence only for numbers: absent and null both mean none stored (t/1117)', () => {
+    const absent = makeBeliefNode('acc-beliefs-010', 'empirical_claim', 'high');
+    const nulled = makeBeliefNode('acc-beliefs-011', 'empirical_claim', 'high');
+    (nulled as unknown as { confidence: number | null }).confidence = null;
+    const numeric = makeBeliefNode('acc-beliefs-012', 'empirical_claim', 'high');
+    numeric.confidence = 0.4;
+
+    const results = assignBeliefConfidences(
+      [absent, nulled, numeric].map(node => ({ node, sourceDocCount: 3 })),
+      [],
+    );
+
+    expect(results.map(r => r.stored_confidence)).toEqual([undefined, undefined, 0.4]);
+    expect(results.filter(r => typeof r.stored_confidence === 'number')).toHaveLength(1);
+    expect(nulled.confidence).toBeNull(); // untouched
+  });
+
   it('skips non-Belief nodes', () => {
     const desire: PovNode = {
       id: 'acc-desires-001',

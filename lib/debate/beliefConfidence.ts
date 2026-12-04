@@ -149,7 +149,7 @@ export interface BeliefConfidenceResult {
   /** The formula value. DIAGNOSTIC: it is never written to the node (t/1117, PI decision t/1093#18). */
   confidence: number;
   signals: ConfidenceSignals;
-  /** The node's stored (official) confidence, if it has one. The formula never replaces it. */
+  /** The node's stored (official) confidence, only when it is a number: absent and `null` both mean none stored. The formula never replaces it. */
   stored_confidence?: number;
 }
 
@@ -180,7 +180,7 @@ export function assignBeliefConfidences(
     };
 
     const confidence = computeBeliefConfidence(signals);
-    results.push({ nodeId: node.id, confidence, signals, stored_confidence: node.confidence });
+    results.push({ nodeId: node.id, confidence, signals, stored_confidence: typeof node.confidence === 'number' ? node.confidence : undefined });
   }
 
   return results;

@@ -220,7 +220,7 @@ async function main(): Promise<void> {
       const avg = confs.reduce((a, b) => a + b, 0) / confs.length;
       const min = Math.min(...confs);
       const max = Math.max(...confs);
-      const withStored = beliefResults.filter(r => r.stored_confidence !== undefined).length;
+      const withStored = beliefResults.filter(r => typeof r.stored_confidence === 'number').length; // null and absent both mean empty
       console.log(`    diagnostic formula: avg=${avg.toFixed(2)}  min=${min.toFixed(2)}  max=${max.toFixed(2)}  (${withStored} have a stored value, ${beliefResults.length - withStored} stay empty)`);
     }
     if (anchoringResults.length > 0) {
