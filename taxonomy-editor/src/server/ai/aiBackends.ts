@@ -1330,17 +1330,7 @@ interface NliFields {
 function classifyNliViaPython(pairs: { text_a: string; text_b: string }[]): Promise<unknown[]> {
   return new Promise((resolve, reject) => {
     const child = execFile(PYTHON, [EMBED_SCRIPT, 'nli-classify'], { timeout: NLI_TIMEOUT_MS, maxBuffer: 50 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
-      if (err) {
-        const isTimeout = !!(err as { killed?: boolean }).killed || /ETIMEDOUT|timed?\s*out/i.test(err.message);
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'ai-backends', level: 'warn',
-          message: `NLI classify (local Python) failed: ${isTimeout ? 'timeout' : 'subprocess error'} — trying API fallback`,
-          error: { name: err.name ?? 'Error', message: err.message, stack: err.stack },
-          data: { pairCount: pairs.length, isTimeout, stderr: stderr?.slice(0, 500), backend: 'local-python' },
-        });
-        reject(err);
-        return;
-      }
+      if (err) { recordNliSubprocessFailure(err, stderr, pairs.length); reject(err); return; }
       try { resolve(JSON.parse(stdout)); } catch (e) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ai-backends', level: 'warn',
@@ -1353,6 +1343,16 @@ function classifyNliViaPython(pairs: { text_a: string; text_b: string }[]): Prom
     });
     child.stdin!.write(JSON.stringify(pairs));
     child.stdin!.end();
+  });
+}
+
+/** Records the warn for a failed local-Python NLI subprocess (a timeout or any other error); the caller then rejects so classifyNli falls back. */
+function recordNliSubprocessFailure(err: Error, stderr: string | undefined, pairCount: number): void {
+  const isTimeout = !!(err as { killed?: boolean }).killed || /ETIMEDOUT|timed?\s*out/i.test(err.message);
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'ai-backends', level: 'warn',     message: `NLI classify (local Python) failed: ${isTimeout ? 'timeout' : 'subprocess error'} — trying API fallback`,
+    error: { name: err.name ?? 'Error', message: err.message, stack: err.stack },
+    data: { pairCount, isTimeout, stderr: stderr?.slice(0, 500), backend: 'local-python' },
   });
 }
 
