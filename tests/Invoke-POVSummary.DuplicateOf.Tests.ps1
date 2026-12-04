@@ -28,7 +28,7 @@ Describe 'Assert-POVSummaryInput on a marked copy without snapshot.md (t/1059)' 
             try { Assert-POVSummaryInput -Paths $paths -DocId 'copy-doc-2026-1' 6>$null 3>$null; 'no throw' } catch { $_.Exception.Message }
         }
         $thrown | Should -Match "marked copy of 'canonical-doc-2026'"
-        $thrown | Should -Match "summarize 'canonical-doc-2026'"
+        $thrown | Should -Match "Summarize 'canonical-doc-2026' instead"
     }
 
     It 'keeps the plain snapshot.md error for a document that is not a copy' {

@@ -98,7 +98,10 @@ function Assert-POVSummaryInput {
             $CopyOf = Get-POVSummaryDuplicateOf -MetadataFile $Paths.MetadataFile
             if ($CopyOf) {
                 Write-Fail "$DocId is a marked copy of '$CopyOf' and has no snapshot.md. Summarize '$CopyOf' instead."
-                throw "snapshot.md not found for $DocId`: it is a marked copy of '$CopyOf'; summarize '$CopyOf' instead"
+                New-ActionableError -Goal "Summarize $DocId" `
+                    -Problem "snapshot.md not found for $DocId`: it is a marked copy of '$CopyOf'" `
+                    -Location "sources/$DocId/" `
+                    -NextSteps @("Summarize '$CopyOf' instead.") -Throw
             }
         }
         Write-Fail $Check.Fail
