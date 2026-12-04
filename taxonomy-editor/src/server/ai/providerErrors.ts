@@ -126,10 +126,13 @@ export function retryAfterMs(err: unknown): number {
   return 30_000;
 }
 
+/** t/1168: long enough to keep a Gemini 429's quota metric name and limit (per-minute vs per-day, grounded search vs model), which a 200-character cut dropped. */
+const PROVIDER_DETAIL_MAX = 800;
+
 /** t/1107: the provider's own error text for a log line, so a 429 names its quota (per project, per model, per minute, or tokens)
  *  instead of only the 30 s default delay. Never returns key material: Google API keys ("AIza..."), "key=" query values and
  *  bearer and basic credentials, "sk-..." keys (OpenAI, Anthropic) and api_key/apiKey assignments are masked, whitespace is collapsed and the result is cut to `max` characters. */
-export function providerErrorDetail(err: unknown, max = 200): string {
+export function providerErrorDetail(err: unknown, max = PROVIDER_DETAIL_MAX): string {
   const raw = String((err as Error)?.message ?? err);
   const masked = raw
     .replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza***')

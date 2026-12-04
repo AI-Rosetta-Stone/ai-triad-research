@@ -45,9 +45,14 @@ describe('providerErrorDetail (t/1107)', () => {
 
   it('collapses whitespace and cuts to the bound', () => {
     expect(providerErrorDetail('a\n\n  b')).toBe('a b');
-    const long = providerErrorDetail('x'.repeat(500));
-    expect(long.length).toBe(203);
+    const long = providerErrorDetail('x'.repeat(1000));
+    expect(long.length).toBe(803);
     expect(long.endsWith('...')).toBe(true);
+    // t/1168: a realistic Gemini grounded-search quota text, quota metric and limit near its end, is kept whole.
+    const quota = 'Perform grounded search via Gemini failed: ' + 'You exceeded your current quota, please check your plan and billing details. '.repeat(4)
+      + '* Quota exceeded for metric: generativelanguage.googleapis.com/grounded_search_requests_per_day, limit: 500';
+    expect(quota.length).toBeGreaterThan(200);
+    expect(providerErrorDetail(new Error(quota))).toContain('grounded_search_requests_per_day, limit: 500');
     expect(providerErrorDetail('x'.repeat(500), 10)).toBe('xxxxxxxxxx...');
   });
 });
