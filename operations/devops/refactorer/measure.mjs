@@ -207,14 +207,67 @@ export async function topLevelSpans(repoRoot, file, text, { toolsRoot = repoRoot
  * { text, line }. With `range` ({ startLine, endLine }) only comments lying wholly inside those lines are returned.
  */
 export async function commentLines(repoRoot, file, text, opts = {}, range = null) {
-  const ast = await parseTs(repoRoot, file, text, opts);
+  const raw = isPsFile(file) ? psComments(text, opts) : (await parseTs(repoRoot, file, text, opts)).comments.map((c) => ({
+    startLine: c.loc.start.line, startCol: c.loc.start.column, endLine: c.loc.end.line, block: c.type === 'Block', value: String(c.value),
+  }));
+  return commentLinesFrom(raw, text, range);
+}
+
+const PS_COMMENTS_SCRIPT = String.raw`
+param([string]$File)
+$tokens = $null; $errs = $null
+$null = [System.Management.Automation.Language.Parser]::ParseFile($File, [ref]$tokens, [ref]$errs)
+$out = foreach ($t in $tokens) {
+  if ($t.Kind -eq [System.Management.Automation.Language.TokenKind]::Comment) {
+    [pscustomobject]@{ startLine = [int]$t.Extent.StartLineNumber; startCol = [int]$t.Extent.StartColumnNumber - 1; endLine = [int]$t.Extent.EndLineNumber; text = [string]$t.Text }
+  }
+}
+ConvertTo-Json -InputObject @($out) -Compress -Depth 3
+`;
+
+/** t/1113. The comments of a PowerShell source (`#` and `<# #>`), from the PowerShell parser's own tokens, in the shape commentLinesFrom reads. */
+function psComments(text, { pwsh = process.env.AITRIAD_PWSH || 'pwsh' } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1113-'));
+  try {
+    const script = path.join(dir, 'comments.ps1');
+    const src = path.join(dir, 'source.ps1');
+    fs.writeFileSync(script, PS_COMMENTS_SCRIPT);
+    fs.writeFileSync(src, text);
+    const r = spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-File', script, src], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (r.status !== 0) {
+      throw actionableError({ goal: 'Read the comments of a PowerShell file', problem: `pwsh exited ${r.status}: ${(r.stderr || r.error?.message || r.stdout || '').trim().slice(0, 200)}`, location: 'measure.mjs commentLines', nextSteps: ['Check that pwsh is on PATH (or set AITRIAD_PWSH)'] });
+    }
+    const rows = JSON.parse(r.stdout || '[]');
+    return rows.map((c) => {
+      const block = c.text.startsWith('<#');
+      const value = block ? c.text.replace(/^<#/, '').replace(/#>$/, '') : c.text.replace(/^#+/, '');
+      return { startLine: c.startLine, startCol: c.startCol, endLine: c.endLine, block, value };
+    });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/**
+ * PURE. The comment lines of `raw` comments ({ startLine, startCol, endLine, block, value }) of `text`, as { text, line }. With `range` the
+ * comments wholly inside startLine..endLine count, plus the doc comment block directly above startLine (t/1113): comments that are alone on
+ * their line (no code before them) and end on the line just above, repeated upward. A comment that trails code on the line above is not one.
+ */
+export function commentLinesFrom(raw, text, range = null) {
+  const srcLines = String(text).split(/\r?\n/);
+  const aloneOnLine = (c) => (srcLines[c.startLine - 1] ?? '').slice(0, c.startCol).trim() === '';
+  let from = range?.startLine;
+  if (range) {
+    for (let moved = true; moved;) {
+      moved = false;
+      const above = raw.find((c) => c.endLine === from - 1 && aloneOnLine(c));
+      if (above) { from = above.startLine; moved = true; }
+    }
+  }
   const out = [];
-  for (const c of ast.comments ?? []) {
-    if (range && !(c.loc.start.line >= range.startLine && c.loc.end.line <= range.endLine)) continue;
-    const raw = String(c.value).split(/\r?\n/);
-    raw.forEach((l, i) => {
-      const t = (c.type === 'Block' ? l.replace(/^\s*\*+/, '') : l).trim();
-      if (t) out.push({ text: t, line: c.loc.start.line + i });
+  for (const c of raw) {
+    if (range && !(c.startLine >= from && c.endLine <= range.endLine)) continue;
+    String(c.value).split(/\r?\n/).forEach((l, i) => {
+      const t = (c.block ? l.replace(/^\s*\*+/, '') : l).trim();
+      if (t) out.push({ text: t, line: c.startLine + i });
     });
   }
   return out;
