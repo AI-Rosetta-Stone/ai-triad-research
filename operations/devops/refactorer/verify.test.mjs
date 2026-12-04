@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { diffStringLiterals } from './measure.mjs';
-import { findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
+import { defaultMaxCommandChars, findFunction, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
@@ -219,6 +219,27 @@ test('diffStringLiterals (pure): counts differ -> listed, equal -> empty', () =>
   const m = (o) => new Map(Object.entries(o));
   assert.deepEqual(diffStringLiterals(m({ a: 1, b: 2 }), m({ a: 1, b: 2 })), []);
   assert.deepEqual(diffStringLiterals(m({ a: 1 }), m({ a: 2, c: 1 })), [{ text: 'a', before: 1, after: 2 }, { text: 'c', before: 0, after: 1 }]);
+});
+
+test('t/1084: a test command line over the shell limit is an actionable error (exit 2 / ERROR), never a FAIL that blames the model; a normal one is unchanged; the baseline uses the same check', async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', 'export const x = 1;\n');
+    const long = 'node stub.mjs pass ' + 'x'.repeat(9000);
+    const B = (p, o = {}) => verifyPacket(p, { repoRoot: r, lint: LINT_OK, baseline: true, ...o });
+    // The limit is injectable so this runs on every platform; a normal command is untouched.
+    assert.equal((await B(packet({ fileBaseline: undefined }), { maxCommandChars: 8000 })).line, 'PASS baseline tests=ok lint=ok');
+    await assert.rejects(B(packet({ fileBaseline: undefined, testCommand: long }), { maxCommandChars: 8000 }),
+      (e) => /Goal: Run the test command of packet abc123abc123/.test(e.message) && /9019 characters, over the 8000/.test(e.message) && /Next Steps/.test(e.message));
+    // The cmd.exe bound is the DEFAULT on Windows (and only there, and not when REFACTOR_SH names a shell).
+    assert.equal(defaultMaxCommandChars('win32', {}), 8000);
+    assert.equal(defaultMaxCommandChars('linux', {}), Infinity);
+    assert.equal(defaultMaxCommandChars('win32', { REFACTOR_SH: 'C:/Git/usr/bin/sh.exe' }), Infinity);
+    if (process.platform === 'win32') {
+      // The real thing on Windows: the default bound applies with no override, in normal and baseline mode.
+      await assert.rejects(B(packet({ fileBaseline: undefined, testCommand: long })), /characters, over the 8000/);
+    }
+  } finally { done(); }
 });
 
 test('the detail is cut at 20 lines, with a note that says how many were cut', needEslint, async () => {

@@ -628,6 +628,20 @@ jobs:
           Write-Host "Smoke test passed — all categories healthy ($($SmokeResult.EndpointsPassed)/$($SmokeResult.EndpointsTotal) endpoints)"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "passed=true"
 
+      - name: Staging node source index is not empty (t/1073, t/1072 step 2)
+        id: node_index
+        if: steps.smoke.outputs.passed == 'true'
+        shell: pwsh
+        env:
+          # warn until the staging seed (t/1072 step 1) has landed; the DevOps Lead sets the repository variable to `fail` to block.
+          NODE_INDEX_MODE: ${{ vars.STAGING_NODE_INDEX_MODE || 'warn' }}
+          # Passed as an env var, never spliced into the script text below.
+          NODE_INDEX_BASE_URL: ${{ steps.smoke.outputs.base_url }}
+        run: |
+          # Staging only (this file deploys staging; prod's deploy-azure.yml is untouched). The count is read from /health, never hard-coded.
+          # fail mode exits 1, which runs this job's failure() rollback; warn mode only emits ::warning::.
+          & ./operations/devops/Test-StagingNodeIndex.ps1 -BaseUrl $env:NODE_INDEX_BASE_URL -Mode $env:NODE_INDEX_MODE
+
       - name: Warm-gate (/readyz) — staging parity port (t/3309)
         id: warm_gate
         if: steps.smoke.outputs.passed == 'true'
