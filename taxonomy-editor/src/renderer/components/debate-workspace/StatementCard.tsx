@@ -45,6 +45,7 @@ import {
   FactCheckPill, FactCheckTargetLink, FactCheckChecked, FactCheckFinding, FactCheckPoints,
   FactCheckDiscrepancyPair, FactCheckSourcesRow, FactCheckDetailsToggle, type FactCheckTarget,
 } from './FactCheckParts';
+import { GroundingNotice, groundingOf, type GroundingKind } from './GroundingNotice';
 import { StatementSteelmans } from '../shared/Steelman';
 import { useDiagnoseEntry } from './useDiagnoseEntry';
 import { api } from '@bridge';
@@ -987,6 +988,8 @@ type FactCheckMeta = {
   limit?: string;
   target_an_id?: string;
   web_search_used?: boolean;
+  /** t/1176: which search served the result; omitted when the server sent none (old data, desktop). Never defaulted to 'none'. */
+  web_search_grounding?: GroundingKind;
   web_search_queries?: string[];
   web_search_evidence?: string;
   web_search_citations?: {
@@ -1141,6 +1144,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
       <FactCheckChecked text={factCheck?.checked_text} />
       {view.finding ? <FactCheckFinding>{view.finding}</FactCheckFinding> : null}
       {pair ? <FactCheckDiscrepancyPair discrepancy={pair} /> : <FactCheckPoints points={view.points} limit={view.limit} />}
+      <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} />
       <FactCheckSourcesRow citations={citations} />
       <FactCheckDetailsToggle open={detailsOpen} onToggle={() => setShowDetails(!showDetails)} panelId={detailsId} />
       {detailsOpen && (
