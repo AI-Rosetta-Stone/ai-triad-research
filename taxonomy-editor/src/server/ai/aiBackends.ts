@@ -1203,7 +1203,7 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
         throw new ActionableError({
           goal: 'Update node embeddings',
           problem: 'No local embedding encoder available — the Python sentence-transformers venv is absent and the in-process ONNX all-MiniLM-L6-v2 fallback failed to initialize',
-          location: 'aiBackends.updateNodeEmbeddings',
+          location: 'aiBackends.updateNodeEmbeddingsX',
           nextSteps: [
             'Verify the baked ONNX model directory is present (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
             'Or install Python with sentence-transformers: pip install sentence-transformers',
