@@ -31,7 +31,7 @@ neither root: replacing the committed index is a data change and goes through /d
 Output is deterministic: sorted keys, nodes in sorted order, links in spec 7.4 order, and groups
 on a node in ordinal order of their canonical id.
 
-Owner: PowerShell (t/1083). Regenerate the committed index, taxonomy/Origin/source_evidence_index.json,
+Owner: PowerShell (t/1083). Regenerate the committed index (source_evidence_index.json in the live taxonomy dir),
 as its own T2 /data-mutation after ANY change to the summaries or to the ai-triad-sources snapshots,
 duplicate_of marks or the legacy-chunk manifest: it is derived from them and nothing regenerates it by
 itself (it sat stale from May 2026 until t/1083). The frozen record carries the output sha256, this
