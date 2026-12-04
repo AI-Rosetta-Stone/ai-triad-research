@@ -144,6 +144,23 @@ QUANTITY GUIDANCE FOR THIS SECTION:
       • "Safetyist Interpretation": 1-3 sentences
       • "Skeptic Interpretation": 1-3 sentences
 
+SENTENCE 1 FIDELITY (mandatory — violations will be flagged for correction):
+  Sentence 1 must be a faithful paraphrase of the "verbatim" quote. It may
+  rephrase for clarity but must preserve ALL of the following:
+    • Qualifying conditions — "in complex architectures", "when evidence emerges",
+      "for high-risk AI systems" must appear in the paraphrase, not be dropped.
+    • Enumerated items — if the verbatim lists three items, sentence 1 must
+      include all three. Do NOT drop items from a list.
+    • Hedging language — "could result in" stays "could result in", NOT "leads to".
+      "May be overlooked" stays "may be", NOT "is often". Preserve the original
+      degree of certainty.
+    • Scope boundaries — "high-risk AI systems" stays scoped, NOT broadened to
+      "AI systems". "Large-scale AI" does NOT become "training models".
+  Sentences 2-4 add POV interpretation, implications, and caveats as before —
+  these are NOT constrained by the verbatim.
+  When verbatim is an array, sentence 1 must faithfully paraphrase all of its spans
+  together; every claim in sentence 1 must be stated by at least one span.
+
 CANONICAL PROPOSITION (required for every key_point):
   In addition to the full "point" narrative, provide a "canonical_proposition"
   field: one sentence (≤30 words) that captures the core claim in the register
