@@ -347,36 +347,36 @@ function rejectAnonymous(res: ServerResponse, message: string): boolean {
 async function admitInquiry(
   userId: string, idempotencyKey: string | undefined, request: InquiryRequest,
 ): Promise<{ status: 202; jobId: string } | { status: 429 }> {
-    const local = findIdempotentInquiryJob(userId, idempotencyKey);
-    if (local) return { status: 202 as const, jobId: local.jobId };
-    const byKey = await findRunningJobByIdempotencyKey(
-      userId, 'inquiry', idempotencyKey, undefined, rec => !isTerminalStatus(rec.status),
-    );
-    if (byKey) return { status: 202 as const, jobId: byKey.jobId };
+  const local = findIdempotentInquiryJob(userId, idempotencyKey);
+  if (local) return { status: 202 as const, jobId: local.jobId };
+  const byKey = await findRunningJobByIdempotencyKey(
+    userId, 'inquiry', idempotencyKey, undefined, rec => !isTerminalStatus(rec.status),
+  );
+  if (byKey) return { status: 202 as const, jobId: byKey.jobId };
 
-    // The slot claim is the cross-replica gate (t/400): a free slot is taken with an atomic create-only write.
-    const jobId = randomUUID();
-    const slot = await claimJobSlot({
-      backend: getUserContentBackend(), jobsDir: getInquiryJobsDir(userId), cap: MAX_CONCURRENT_INQUIRY_JOBS,
-      jobId, isLive: slotHolderLiveness('inquiry'),
-    });
-    if (slot === null) return { status: 429 as const };
+  // The slot claim is the cross-replica gate (t/400): a free slot is taken with an atomic create-only write.
+  const jobId = randomUUID();
+  const slot = await claimJobSlot({
+    backend: getUserContentBackend(), jobsDir: getInquiryJobsDir(userId), cap: MAX_CONCURRENT_INQUIRY_JOBS,
+    jobId, isLive: slotHolderLiveness('inquiry'),
+  });
+  if (slot === null) return { status: 429 as const };
 
-    let job: InquiryJob;
-    try {
-      job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline() });
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      await releaseJobSlot(getUserContentBackend(), slot);
-      throw err;
-    }
+  let job: InquiryJob;
+  try {
+    job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline() });
+  } catch (err) {
     getGlobalRecorder()?.record({
-      type: 'inquiry.created', component: 'inquiry', level: 'info',
-      message: `Inquiry job created: ${job.jobId}`,
-      data: { jobId: job.jobId, fidelity: request.fidelity, hasIdempotencyKey: !!idempotencyKey },
+      type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    return { status: 202 as const, jobId: job.jobId };
+    await releaseJobSlot(getUserContentBackend(), slot);
+    throw err;
+  }
+  getGlobalRecorder()?.record({
+    type: 'inquiry.created', component: 'inquiry', level: 'info',
+    message: `Inquiry job created: ${job.jobId}`,
+    data: { jobId: job.jobId, fidelity: request.fidelity, hasIdempotencyKey: !!idempotencyKey },
+  });
+  return { status: 202 as const, jobId: job.jobId };
 }
