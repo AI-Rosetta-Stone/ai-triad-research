@@ -6,7 +6,7 @@
 // SynthesisTop.tsx. Share, Export brief, Run another round and Debate this are not rendered:
 // nothing in the page can call them (listed in the PR). The panel has no inner scroll box.
 
-import { createContext, useCallback, useContext, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Check } from 'lucide-react';
 import type { CampRef, DisputeCardView, StripLegendItem, StripSegment, StrongestArgumentsCamp, SynthesisView } from '@lib/debate/synthesisView';
@@ -519,6 +519,15 @@ function tabsOf(view: SynthesisView): TabInfo[] {
 }
 
 function TabBar({ tabs, selected, baseId, onSelect }: { tabs: TabInfo[]; selected: SynthesisTab; baseId: string; onSelect: (k: SynthesisTab, focus?: boolean) => void }) {
+  const barRef = useRef<HTMLDivElement>(null);
+  // On a phone the bar scrolls sideways: keep the selected tab in view (t/1154). Only the bar scrolls, never the page.
+  useEffect(() => {
+    const bar = barRef.current;
+    const tab = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!bar || !tab) return;
+    if (tab.offsetLeft < bar.scrollLeft) bar.scrollLeft = tab.offsetLeft;
+    else if (tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = tab.offsetLeft + tab.offsetWidth - bar.clientWidth;
+  }, [selected]);
   const onKeyDown = (e: React.KeyboardEvent) => {
     const i = tabs.findIndex(t => t.key === selected);
     const next = e.key === 'ArrowRight' ? (i + 1) % tabs.length
@@ -530,7 +539,7 @@ function TabBar({ tabs, selected, baseId, onSelect }: { tabs: TabInfo[]; selecte
     onSelect(tabs[next].key, true);
   };
   return (
-    <div className="syn-tabs" role="tablist" aria-label="Synthesis sections" onKeyDown={onKeyDown}>
+    <div ref={barRef} className="syn-tabs" role="tablist" aria-label="Synthesis sections" onKeyDown={onKeyDown}>
       {tabs.map(t => {
         const on = t.key === selected;
         const label = TAB_LABEL[t.key];

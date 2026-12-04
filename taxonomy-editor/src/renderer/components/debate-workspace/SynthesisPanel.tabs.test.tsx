@@ -98,6 +98,23 @@ describe('the tab bar (t/1154)', () => {
   });
 });
 
+describe('the tab bar on a phone (t/1154)', () => {
+  it('scrolls the bar so the selected tab is in view', () => {
+    mount();
+    const bar = screen.getByRole('tablist') as HTMLElement;
+    // jsdom has no layout: give the bar a 200px window and the tabs 100px slots.
+    Object.defineProperty(bar, 'clientWidth', { configurable: true, value: 200 });
+    for (const [i, t] of (screen.getAllByRole('tab') as HTMLElement[]).entries()) {
+      Object.defineProperty(t, 'offsetLeft', { configurable: true, value: i * 100 });
+      Object.defineProperty(t, 'offsetWidth', { configurable: true, value: 100 });
+    }
+    fireEvent.click(screen.getAllByRole('tab')[2]); // third tab: spans 200-300, past the 200px window
+    expect(bar.scrollLeft).toBe(100);
+    fireEvent.click(screen.getAllByRole('tab')[0]);
+    expect(bar.scrollLeft).toBe(0);
+  });
+});
+
 describe('skip links (t/1154)', () => {
   it('a section link selects its tab and moves focus to the pane heading; Disputes scrolls to the rows', () => {
     mount();
