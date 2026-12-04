@@ -58,10 +58,14 @@ describe('formatEvidenceBrief key-point order and labels (t/1129 c)', () => {
     expect(b).not.toContain('span one,span two');
   });
 
-  it('a single-span array and an empty array behave sensibly', () => {
+  it('a single-span array and an empty array behave sensibly (an empty one is no quote)', () => {
     const one = { 'saf-beliefs-001': { facts: [], keyPoints: [{ stance: 'supports', pov: 'safetyist', point: 'P.', verbatim: ['only span'], doc_id: 'doc-a' }] } } as unknown as SourceEvidenceIndex;
     expect(retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', one, 3, 2, TITLES as never).formattedBlock).toContain('[1] Quote: "only span"');
     const none = { 'saf-beliefs-001': { facts: [], keyPoints: [{ stance: 'supports', pov: 'safetyist', point: 'P.', verbatim: [], doc_id: 'doc-a' }] } } as unknown as SourceEvidenceIndex;
-    expect(retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', none, 3, 2, TITLES as never).formattedBlock).toContain('[1] Quote: ');
+    const nb = retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', none, 3, 2, TITLES as never).formattedBlock;
+    expect(nb).toContain('[1] Summary (interpretive, no quote available): P.');
+    expect(nb).not.toContain('Quote:');
+    const blank = { 'saf-beliefs-001': { facts: [], keyPoints: [{ stance: 'supports', pov: 'safetyist', point: 'P.', verbatim: ['', ''], doc_id: 'doc-a' }] } } as unknown as SourceEvidenceIndex;
+    expect(retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', blank, 3, 2, TITLES as never).formattedBlock).toContain('[1] Summary (interpretive, no quote available): P.');
   });
 });

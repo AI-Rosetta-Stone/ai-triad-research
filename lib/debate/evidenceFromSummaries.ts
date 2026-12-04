@@ -416,8 +416,9 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
       const kp = keyPoints[i];
       const meta = resolveMeta(kp.doc_id, docTitles);
       // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.
-      if (kp.verbatim) {
-        lines.push(`  [${facts.length + i + 1}] Quote: ${formatVerbatim(kp.verbatim)}`);
+      const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
+      if (quote) {
+        lines.push(`  [${facts.length + i + 1}] Quote: ${quote}`);
         lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.point}`);
       } else {
         lines.push(`  [${facts.length + i + 1}] Summary (interpretive, no quote available): ${kp.point}`);
