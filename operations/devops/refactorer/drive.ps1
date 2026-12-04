@@ -65,8 +65,10 @@
     the local one, not Claude, so a trailer naming an author is something the caller asks for, never a default (t/1074 S4).
 .PARAMETER LocalMaxCc
     Routing (t/1125): the largest packet cc the LOCAL model is given. Above it the packet routes to RefactorerComplex. Default 15.
+    Starting value (TL p/9#1279, t/1125), to be recalibrated from t/1124 timeout-by-size data; CC 15 is the pilot threshold.
 .PARAMETER LocalMaxLines
     Routing (t/1125): the largest packet file (in lines, in the worktree) the local model is given. Above it: RefactorerComplex. Default 600.
+    Starting value (TL p/9#1279, t/1125), to be recalibrated from t/1124 timeout-by-size data.
 .PARAMETER SkipMutation
     Do not run the pre-session mutation gate (tests, or a deliberate override). Default: the gate runs for TS/JS packets.
 .PARAMETER MutationCapMinutes
@@ -98,6 +100,7 @@ param(
     [switch]$SkipInstall,
     [switch]$SkipMutation,
     [double]$MutationCapMinutes = 10,
+    # Routing limits: starting values (TL p/9#1279, t/1125), to be recalibrated from t/1124 timeout-by-size data; CC 15 is the pilot threshold.
     [int]$LocalMaxCc = 15,
     [int]$LocalMaxLines = 600,
     [string]$InstallCommand = 'pnpm install --frozen-lockfile',
