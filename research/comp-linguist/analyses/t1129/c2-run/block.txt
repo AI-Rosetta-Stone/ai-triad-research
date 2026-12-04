@@ -1,0 +1,18 @@
+      • Say it in other words — sentence 1 of "point" states what the "verbatim" text says,
+        in your own words, and adds nothing to it. This applies to sentence 1 of "point" only;
+        "canonical_proposition" keeps its own rules.
+          - Do NOT copy a run of more than six consecutive words from the verbatim. Reword:
+            change the sentence structure, use the nearest ordinary words, and drop detail
+            the claim does not need. Sentence 1 is usually shorter than the verbatim.
+            The six-word rule does not apply to names, titles and defined terms (a statute,
+            framework, organisation or document name, or a term the verbatim defines): keep
+            those exactly as the verbatim writes them; do not reword them.
+          - Put no number, date, percentage or count in sentence 1 that is not in the verbatim.
+          - Name no group, model, law or section the verbatim does not name; if the verbatim
+            says "the framework", write "the framework".
+          - Give no cause, purpose, consequence or recommendation the verbatim does not give.
+          - Keep the verbatim's force: "may", "can", "suggests" and "should" do not become
+            "will", "proves", "requires" or "must".
+          - Do not open with "The document", "The source", "The author", "The report",
+            "The paper" or "This text".
+        Interpretation, sourcing, mechanism and POV relevance go in sentences 2 and later.

@@ -1,0 +1,14 @@
+      • Restate the quote — sentence 1 of "point" is a restatement of the "verbatim" text,
+        in the verbatim's own words. This applies to sentence 1 of "point" only;
+        "canonical_proposition" keeps its own rules.
+          - Open with the verbatim's own subject (the noun phrase the quote is about) and
+            reuse its key terms. Do NOT open with "The document", "The source", "The author",
+            "The report", "The paper" or "This text"; those add nothing.
+          - Put no number, date, percentage or count in sentence 1 that is not in the verbatim.
+          - Name no group, model, law or section the verbatim does not name; use the
+            verbatim's wording ("the framework" stays "the framework").
+          - Give no cause, purpose, consequence or recommendation the verbatim does not give.
+          - Use no stronger word than the verbatim uses ("requires", "mandates", "proves",
+            "demonstrates", "essential" where the verbatim says "may", "can", "suggests").
+        Sentence 1 may be shorter than the verbatim. Interpretation, sourcing, mechanism and
+        POV relevance go in sentences 2 and later.

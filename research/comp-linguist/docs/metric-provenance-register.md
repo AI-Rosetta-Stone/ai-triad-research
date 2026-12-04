@@ -536,6 +536,22 @@ The threshold below which a camp's grounding is flagged `lowCoverage` in `buildG
 O17 and O28 are evaluated at data `8d15d499`, because t/293 (PI-approved) later removed their deciding claims; every other item was checked at `655a614c`. Across the population, the only type change is O15 → OPPOSES. This lifts the `OrgClaimMatching` write-freeze (t/4572 C3) through the consumer's gate-key PR. The `direction_conflict` provenance class is unchanged (an observation).
 
 **Revisit when** the t/4545 held-out set reports. A pass on t/4545 lifts the `endorsement` tag's provenance from stipulated; a fail may mean another prompt revision or dropping the Y/P bar entirely in favor of the N-only use (reorder, never filter).
+## 23. Summarizer sentence 1 vs its quote: overreach rate and the prompt route (t/1129)
+
+Sentence 1 of a key_point `point` states more than its `verbatim` quote supports. **It isn't a `CalibrationDataPoint` field, so it's excluded from the §5 count.** Files: `research/comp-linguist/analyses/t1129/` (guides, sheets, keys, scripts, pre-registrations `b-preregistration.md`, `c2-preregistration.md`).
+
+| Item | Value | Provenance | Evidence / notes |
+|---|---|---|---|
+| Stored sentence-1 overreach rate | 74-87% on the strict reading; material overreach 73.6% (56.7-86.4%) | **stipulated** (guide-set; a ceiling, not a measured error rate) | t/1129#7 (60 items) and t/1129#10 (severity split, 53 items). The rate is set by the label guide's rule that one unsupported part is enough, and by one labeller (Historian). Read it as "material overreach is common", not as an exact figure. |
+| Imported-number flag (`s1_number_not_in_quote`, t/1146) | 2-digit number, decimal or % in sentence 1 that is not in the quote; WARN only, never a drop | **stipulated**; precision 28-30 of 30 on the flagged stratum | About 2% of quoted key_points (257 of 13,301 on 2026-12-04 data). It catches about 2% of sentence-1 overreach; it is an observation, not a quality fix. |
+| Prompt route: three registered attempts | **none found a usable effect that is not copying** | **human-validated labels, one labeller; thresholds stipulated** | (1) "Nothing added" line (t/1129#21, 11 documents, 30 items per arm): material difference +0.033 (-0.203 to +0.269). (2) Restate from the quote (b, frozen sha256 647b3bd9...): NOT PASS; material 25/60 vs 46/60 (d -0.35, 95% Newcombe -0.50 to -0.18), but all 15 near-copy items (overlap >= 0.9) were non-material; non-copy items 25/45 vs 46/60 (d -0.21, -0.38 to -0.03, post-hoc). (3) Paraphrase, copying barred (c2, frozen sha256 4b142b14...): NOT PASS; material 44/60 vs 46/60 (d -0.033, -0.185 to +0.121); criterion 4 failed literally by one item (0.049 vs 0.044; likely mis-specified). Anchors 20/20 agree but all were marked `seen`. |
+
+**Limits.** One labeller for every sheet; 29 of the 80 c2 items and 11 of the 120 (b) items repeat earlier pairs and are consistency checks, not independent reads; 20 c2 items were marked unsure; n = 60 per arm cannot see an effect under about 0.15 (stated in advance); the model for all arms was flash-lite; per-document cap 8 on the (b) and c2 draws was not in the (b) pre-registration. A miss means "no detectable effect at this size", not "no effect".
+
+**Consequence.** The prompt route for sentence 1 is closed (TL, t/1129). Mitigations that stand: the evidence block shows the quote first and labels the point interpretive (PR #5881, #5887), the t/1146 WARN guard, and the t/1147 chunk-prompt port. No stored summary is changed. Non-prompt options (accept and mitigate, a per-point model check, extraction-based sentence 1) are with the PI.
+
+**Revisit when** the PI picks a non-prompt option, or the summarizer model changes: re-measure the stored rate with the same guide before any claim.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).

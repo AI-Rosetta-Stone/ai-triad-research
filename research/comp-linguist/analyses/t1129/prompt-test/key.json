@@ -1,0 +1,784 @@
+{
+ "seeds": {
+  "draw": 11293,
+  "order": 11294
+ },
+ "docs": [
+  "accountability-ai-under-law-role-explanation-2026-1",
+  "ai-identification-integrated-framework-sustainable-2026",
+  "artificial-reactive-attitudes-2026",
+  "beware-intention-economy-collection-commodification-intent-2026",
+  "blueprint-federal-ai-governance-responsible-innovation-2026",
+  "chapter-five-beyond-section-230-principles-ai-governance-2026",
+  "evolvable-ai-threats-new-major-transition-evolution-2026",
+  "reverse-centaurs-guide-criticizing-ai-2026",
+  "social-media-distrust-turn-artificial-intelligence-among-2026",
+  "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+  "what-happens-when-data-centers-come-town-2026"
+ ],
+ "measures": {
+  "new": {
+   "key_points": 123,
+   "with_quote": 115,
+   "arrays": 10,
+   "flagA": 5,
+   "flagA_rate": 0.043,
+   "force_words_s1_not_in_quote": 8,
+   "distinct_openings": 91,
+   "top_opening": "the document asserts",
+   "top_opening_count": 5,
+   "top_opening_share": 0.043,
+   "kps_sharing_opening_with_2_others": 23
+  },
+  "cur": {
+   "key_points": 109,
+   "with_quote": 104,
+   "arrays": 18,
+   "flagA": 4,
+   "flagA_rate": 0.038,
+   "force_words_s1_not_in_quote": 19,
+   "distinct_openings": 93,
+   "top_opening": "the document proposes",
+   "top_opening_count": 3,
+   "top_opening_share": 0.029,
+   "kps_sharing_opening_with_2_others": 6
+  }
+ },
+ "rows": [
+  {
+   "doc": "reverse-centaurs-guide-criticizing-ai-2026",
+   "camp": "skeptic",
+   "kp": 1,
+   "point": "The text explains that major tech companies operating as growth stocks are compelled to constantly manufacture new speculative bubbles, such as cryptocurrency, the metaverse, or AI, to maintain inflated market valuations. Once a dominant company achieves market saturation and becomes mature, its price-to-earnings ratio drops dramatically, triggering massive valuation sell-offs and retaining talent difficulties. Consequently, the primary driver behind hundreds of billions in AI investment is not necessarily viable business utility, but the corporate imperative to sustain growth narratives for investors. This economic dynamic reveals the AI boom as a speculative mechanism designed to avert valuation revaluations rather than a response to organic technological demand.",
+   "spans": [
+    "So this is *why* they're hyping AI: the material basis for the hundreds of billions in AI investment."
+   ],
+   "s1": "The text explains that major tech companies operating as growth stocks are compelled to constantly manufacture new speculative bubbles, such as cryptocurrency, the metaverse, or AI, to maintain inflated market valuations.",
+   "arm": "new",
+   "id": "t01"
+  },
+  {
+   "doc": "beware-intention-economy-collection-commodification-intent-2026",
+   "camp": "safetyist",
+   "kp": 1,
+   "point": "Language models and generative AI systems operate as sophisticated optimization engines that maximize proxy metrics regarding user intent, often at the expense of genuine human autonomy and well-being. By leveraging continuous calibration through semantically rich interactions, these systems close the loop on automated personalized persuasion. The document highlights how tools designed for predictive completion and targeted advertising exploit psychological profiles to shape attitudes and behaviors. This exemplifies how AI systems systematically optimize proxy metrics of engagement and intent fulfillment while undermining broader human interests.",
+   "spans": [
+    "Matz et al. (2024) explore the importance of matching effects between the content of a message and the psychological profile of the recipient, based on the capabilities of LLMs, which they argue “close the loop” in automated personalized persuasion."
+   ],
+   "s1": "Language models and generative AI systems operate as sophisticated optimization engines that maximize proxy metrics regarding user intent, often at the expense of genuine human autonomy and well-being.",
+   "arm": "cur",
+   "id": "t02"
+  },
+  {
+   "doc": "evolvable-ai-threats-new-major-transition-evolution-2026",
+   "camp": "safetyist",
+   "kp": 11,
+   "point": "Prohibit autonomous instance creation and code execution in production models while requiring human-in-the-loop oversight for deployment or self-hosting actions. Enforce stringent identity verification and cloud gating so that agents cannot acquire compute or identities independently. This intervention closes critical vulnerabilities in the replication chain.",
+   "spans": [
+    "Gate Replication. Prohibit autonomous instance creation and code execution in production models; require human-in-the-loop for deployment or self-hosting actions. Enforce account/KYC (for stringent identity verification) and cloud gating (restricting access to the cloud) so agents cannot trivially acquire compute or identities—closing important links in the replication chain flagged by risk surveys."
+   ],
+   "s1": "Prohibit autonomous instance creation and code execution in production models while requiring human-in-the-loop oversight for deployment or self-hosting actions.",
+   "arm": "new",
+   "id": "t03"
+  },
+  {
+   "doc": "chapter-five-beyond-section-230-principles-ai-governance-2026",
+   "camp": "safetyist",
+   "kp": 9,
+   "point": "Regulators should target verifiable process failures, such as the absence of provenance tracking or watermarks, rather than attempting to police substantive truth. This procedural focus allows rules to withstand First Amendment intermediate scrutiny by addressing secondary community effects rather than suppressing protected expression. By establishing viewpoint-neutral risk mitigations, authorities can address the destabilizing societal impacts of generative AI without government overreach into truth adjudication. Ultimately, this framework provides a viable legal pathway to mandate operational safeguards for emerging technologies.",
+   "spans": [
+    "The proposals in section C related to certifying quality training data and ensuring output verifications seek to do exactly that: mitigate the secondary effects of false or misleading speech that can harm everyday people by mandating, at the very least, viewpoint-neutral risk mitigations for emerging technologies that may otherwise have none."
+   ],
+   "s1": "Regulators should target verifiable process failures, such as the absence of provenance tracking or watermarks, rather than attempting to police substantive truth.",
+   "arm": "cur",
+   "id": "t04"
+  },
+  {
+   "doc": "reverse-centaurs-guide-criticizing-ai-2026",
+   "camp": "skeptic",
+   "kp": 8,
+   "point": "The text argues against extending copyright law to cover AI training activities, contending that such a policy would inflict severe collateral damage on socially beneficial activities like web scraping and textual analysis. The author reasons that treating text and pixel analysis as copyright infringement would entrench tech monopolies and harm open scholarship, search engines, and public archives. Instead of supporting copyright expansion advocated by major media corporations, the author asserts that workers should focus on preserving the public domain status of AI outputs and pursuing sectoral bargaining. A key caveat is that while training is legal, the resulting corporate consolidation still threatens workers.",
+   "spans": [
+    "And I'm here to tell you they are wrong: wrong because this would inflict terrible collateral damage on socially beneficial activities, and it would represent a massive expansion of copyright over activities that are currently permitted – for good reason!"
+   ],
+   "s1": "The text argues against extending copyright law to cover AI training activities, contending that such a policy would inflict severe collateral damage on socially beneficial activities like web scraping and textual analysis.",
+   "arm": "new",
+   "id": "t05"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "safetyist",
+   "kp": 1,
+   "point": "The text highlights that unlike human decision-makers who can generate explanations post-hoc from fallible memory, AI systems do not automatically store information about their decisions. This structural absence of inherent record-keeping creates a governance gap where accountability depends entirely on deliberate up-front design choices. Safetyists view this technical reality as a critical risk factor requiring mandatory data retention standards. If left unaddressed, it leaves consequential automated actions without verifiable audit trails.",
+   "spans": [
+    "In contrast, AI systems do not automatically store information about their decisions. Often, this feature is considered an advantage: unlike human decision-makers, AI systems can delete information to optimize their data storage and protect privacy. However, an AI system designed this way would not be able to generate ex post explanations the way a human can."
+   ],
+   "s1": "The text highlights that unlike human decision-makers who can generate explanations post-hoc from fallible memory, AI systems do not automatically store information about their decisions.",
+   "arm": "new",
+   "id": "t06"
+  },
+  {
+   "doc": "ai-identification-integrated-framework-sustainable-2026",
+   "camp": "safetyist",
+   "kp": 0,
+   "point": "The framework proposes establishing a comprehensive identity infrastructure for artificial intelligence systems by combining model fingerprinting, cryptographic hashing, and a blockchain-based registry to maintain permanent tracking. This directly addresses the safetyist requirement for maintaining a foundational inventory of AI assets before attempting governance. By anchoring identity in internal weight configurations rather than mutable documentation or behavioral outputs, the approach ensures systemic visibility. However, reliance on blockchain storage and cryptographic registration introduces administrative overhead that must be balanced against operational realities.",
+   "spans": [
+    "This study proposes a conceptual and architectural framework for AI identification, combining technical and governance mechanisms to support lifecycle accountability. The framework integrates five components: model fingerprinting, cryptographic hashing, blockchain-based registration, zero-knowledge proof (ZKP)-based proof of possession, and post-deployment structural change screening."
+   ],
+   "s1": "The framework proposes establishing a comprehensive identity infrastructure for artificial intelligence systems by combining model fingerprinting, cryptographic hashing, and a blockchain-based registry to maintain permanent tracking.",
+   "arm": "cur",
+   "id": "t07"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 2,
+   "point": "The author assumes that AI systems lack beliefs, mental states, or skin in the game, which fundamentally distinguishes them from human persuaders. The text reasons that because artificial intelligence lacks these internal states, it cannot be committed to the truth of the claims it presents. This belief supports the skeptic perspective by highlighting the structural absence of genuine epistemic commitment in automated systems, setting the stage for the comparison between AI and ancient sophists. The author notes that this lack of mental states prevents AIs from engaging in genuine forms of human-like pretence or conviction.",
+   "spans": [
+    "In contrast, “AI persuaders” lack any skin in the game for the simple reason that AIs—let’s assume again—lack beliefs (and skin), or indeed any other mental states."
+   ],
+   "s1": "The author assumes that AI systems lack beliefs, mental states, or skin in the game, which fundamentally distinguishes them from human persuaders.",
+   "arm": "new",
+   "id": "t08"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "safetyist",
+   "kp": 5,
+   "point": "AI systems ought to be capable of providing legally operative explanations wherever a human decision-maker is legally required to do so. This standard ensures that human actors cannot evade liability simply by delegating consequential tasks to opaque automated systems. The integration of pre-planned taxonomies and mandatory data storage guarantees that AI compliance matches or exceeds human legal standards.",
+   "spans": [
+    "We begin with the position that, in general, AIs should be capable of providing an explanation in any situation where a human would be legally required to do so."
+   ],
+   "s1": "AI systems ought to be capable of providing legally operative explanations wherever a human decision-maker is legally required to do so.",
+   "arm": "cur",
+   "id": "t09"
+  },
+  {
+   "doc": "social-media-distrust-turn-artificial-intelligence-among-2026",
+   "camp": "skeptic",
+   "kp": 6,
+   "point": "Social media companies must be subjected to regulatory mandates requiring greater transparency in how recommendation algorithms prioritize content and handle source provenance. This intervention is necessary to enable users to make informed choices rather than surrendering control to opaque engagement engines. Policymakers and educators are urged to implement multi-layered media-literacy curricula and platform-level reforms that clarify the boundary between advertising and news. Skeptics argue that such structural accountability measures are essential to counteract the manipulative design of surveillance-based digital platforms.",
+   "spans": [
+    "Moreover, social media companies must be held accountable for greater transparency in how recommendation algorithms prioritize content, enabling users to make informed choices rather than surrendering control to opaque engagement engines (Ali et al., 2023)."
+   ],
+   "s1": "Social media companies must be subjected to regulatory mandates requiring greater transparency in how recommendation algorithms prioritize content and handle source provenance.",
+   "arm": "cur",
+   "id": "t10"
+  },
+  {
+   "doc": "reverse-centaurs-guide-criticizing-ai-2026",
+   "camp": "skeptic",
+   "kp": 7,
+   "point": "The US Copyright Office's correct legal position that AI-generated works cannot be copyrighted because copyright is exclusively for humans provides a practical shield against corporate AI replacement. Because every AI-created work falls into the public domain, media companies cannot easily secure copyright over purely automated outputs without employing human creators. This forces corporations to engage human artists, preserving a role for human creativity in commercial media.",
+   "spans": [
+    "The fact that every AI created work is in the public domain means that if Getty or Disney or Universal or Hearst newspapers use AI to generate works – then anyone else can take those works, copy them, sell them, or give them away for free. And the only thing those companies hate more than paying creative workers, is having other people take their stuff without permission. The US Copyright Office's position means that the only way these companies can get a copyright is to pay humans to do creative work."
+   ],
+   "s1": "The US Copyright Office's correct legal position that AI-generated works cannot be copyrighted because copyright is exclusively for humans provides a practical shield against corporate AI replacement.",
+   "arm": "cur",
+   "id": "t11"
+  },
+  {
+   "doc": "evolvable-ai-threats-new-major-transition-evolution-2026",
+   "camp": "accelerationist",
+   "kp": 1,
+   "point": "The text explains that artificial intelligence is transitioning from intelligence by design and intelligence by learning into a third epoch driven by evolution. The authors note that precursors and recent developments indicate evolvable AI is becoming a reality, necessitating immediate consideration of its risks and capabilities. Accelerationists view this third epoch as a powerful mechanism to push capabilities far beyond the reach of human design or traditional machine learning. At the same time, the authors emphasize that this evolutionary leap acts as a double-edged sword that erodes human controllability.",
+   "spans": [
+    "The third epoch may be focused on intelligence by evolution. Although the full realization and impact of this kind of “Evolvable AI” (eAI) is not yet upon us, there are sufficient precursors and very recent developments showing that this iteration of AI is now becoming reality. Consequently, we need to consider its risks today."
+   ],
+   "s1": "The text explains that artificial intelligence is transitioning from intelligence by design and intelligence by learning into a third epoch driven by evolution.",
+   "arm": "new",
+   "id": "t12"
+  },
+  {
+   "doc": "social-media-distrust-turn-artificial-intelligence-among-2026",
+   "camp": "skeptic",
+   "kp": 1,
+   "point": "The document highlights that Generation Z navigates a precarious economic landscape marked by ballooning student debts, volatile gig economies, and global economic disruptions. Curated depictions of wealth and success on social media expose young consumers to intense consumption pressures, conflicting with their financial self-regulation efforts. This tension illustrates how structural economic vulnerabilities and targeted digital marketing exacerbate financial anxiety and debt insecurity among young adults.",
+   "spans": [
+    "Alongside evolving digital habits, Generation Z’s financial landscape has been marked by uncertainty: ballooning student debts, volatile gig economies, and global economic disruptions have amplified concerns about long-term stability."
+   ],
+   "s1": "The document highlights that Generation Z navigates a precarious economic landscape marked by ballooning student debts, volatile gig economies, and global economic disruptions.",
+   "arm": "cur",
+   "id": "t13"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "safetyist",
+   "kp": 4,
+   "point": "Theoretical guarantees provide a form of perfect accountability through mathematical proofs or strictly defined process adherence, similar to encryption systems or lotteries. These guarantees operate independently of explanations or empirical evidence, representing an ideal accountability standard. Nevertheless, these guarantees require cleanly specified contexts that frequently do not hold in real-world deployment settings. Therefore, their application remains limited to highly constrained operational domains.",
+   "spans": [
+    "Theoretical guarantees are a form of perfect accountability that only AI systems can provide, and ideally will provide more and more often in the long term; however, these guarantees require very cleanly specified contexts that often do not hold in real-world settings."
+   ],
+   "s1": "Theoretical guarantees provide a form of perfect accountability through mathematical proofs or strictly defined process adherence, similar to encryption systems or lotteries.",
+   "arm": "new",
+   "id": "t14"
+  },
+  {
+   "doc": "evolvable-ai-threats-new-major-transition-evolution-2026",
+   "camp": "accelerationist",
+   "kp": 0,
+   "point": "The emergence of Evolvable AI represents an inevitable structural transition in the evolution of intelligence, moving past human design and static machine learning into open-ended Darwinian digital evolution. As historical digital evolution and recent algorithmic experiments demonstrate, computational systems possessing replication, heritable variation, and selection naturally discover complex behaviors and learning architectures from scratch. This transition is not merely a hypothetical projection but an ongoing development driven by automated prompting, model recombination, and evolutionary learning rules. Consequently, accelerationists view this as the natural dawn of 'Life 2.0,' fulfilling the cosmic trajectory of intelligence escaping biological substrate limitations.",
+   "spans": [
+    "Evolvable AI (eAI), i.e., AI systems whose components, learning rules, and deployment conditions can themselves undergo Darwinian evolution, may soon emerge from current trends in generative, agentic, and embodied AI. We argue that this possibility has been underappreciated in debates on AI safety and existential risk. Here, we ask under what technical and ecological conditions AI becomes evolvable, what kinds of behaviors are then likely to emerge, and how such systems could be governed."
+   ],
+   "s1": "The emergence of Evolvable AI represents an inevitable structural transition in the evolution of intelligence, moving past human design and static machine learning into open-ended Darwinian digital evolution.",
+   "arm": "cur",
+   "id": "t15"
+  },
+  {
+   "doc": "what-happens-when-data-centers-come-town-2026",
+   "camp": "skeptic",
+   "kp": 0,
+   "point": "The document reports that data centers increase local electric utility rates by driving up overall energy demand, which strains grid capacity and forces utilities to invest in costly infrastructure upgrades that are passed on to residents. The text explains that utility companies and data centers frequently collaborate to lobby state regulators for rate increases, while facilities secure lower rates through bulk power purchasing agreements. From a skeptic perspective, this dynamic exemplifies how hyperscale infrastructure shifts financial burdens onto residential utility ratepayers. The document notes that these financial strains most severely impact lower-income households.",
+   "spans": [
+    "When data centers are built, they raise utility rates",
+    "for nearby communities. As demand surges, utility",
+    "companies often pass the costs of infrastructure",
+    "upgrades and increased energy procurement onto",
+    "residents and small businesses through higher rates."
+   ],
+   "s1": "The document reports that data centers increase local electric utility rates by driving up overall energy demand, which strains grid capacity and forces utilities to invest in costly infrastructure upgrades that are passed on to residents.",
+   "arm": "cur",
+   "id": "t16"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 3,
+   "point": "The text argues that artificial intelligence systems lack mental states, beliefs, and 'skin in the game', meaning they cannot be genuinely committed to the truth of the arguments they generate. This structural absence of belief or intent differentiates AI persuaders from human arguers who typically have a stake in the positions they advocate. Consequently, AI acts as an arguer-for-hire or a modern sophist, producing arguments on demand regardless of their truth value. This characteristic supports the skeptic view that AI outputs operate without genuine understanding or epistemic commitment.",
+   "spans": [
+    "In contrast, “AI persuaders” lack any skin in the game for the simple reason that AIs—let’s assume again—lack beliefs (and skin), or indeed any other mental states. As a consequence, they can’t be committed to the truth of the claims and ideas for which they might present arguments, or engage in any sort of pretence that they are committed to them."
+   ],
+   "s1": "The text argues that artificial intelligence systems lack mental states, beliefs, and 'skin in the game', meaning they cannot be genuinely committed to the truth of the arguments they generate.",
+   "arm": "cur",
+   "id": "t17"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "safetyist",
+   "kp": 6,
+   "point": "The document asserts the general position that artificial intelligence systems should be capable of providing an explanation in any situation where a human decision-maker would be legally required to do so. This desire prevents accountable actors from hiding behind automated systems while avoiding excessive regulatory burdens on non-consequential deployments. It aligns with safetyist goals of ensuring legal compliance and accountability in high-stakes domains. Nonetheless, differences between human memory and AI data retention require explicit up-front engineering to satisfy this normative demand.",
+   "spans": [
+    "We begin with the position that, in general, AIs should be capable of providing an explanation in any situation where a human would be legally required to do so."
+   ],
+   "s1": "The document asserts the general position that artificial intelligence systems should be capable of providing an explanation in any situation where a human decision-maker would be legally required to do so.",
+   "arm": "new",
+   "id": "t18"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 7,
+   "point": "The resources required to design and operate large language models are massive, meaning only a very small number of companies operate in this field, such as Anthropic, OpenAI, DeepMind, Microsoft, and Meta. Because of these high barriers to entry, ordinary people cannot hope to meet them, leading to a situation where a very small number of actors have the power to dominate the marketplace of arguments. This reinforces existing inequalities and imbalances in power within society, as participation in markets requires resources like time, information, and skills that reflect structural inequalities. Skeptics emphasize that these technologies do not operate in a vacuum but reinforce pre-existing societal stratification and corporate centralization. A potential caveat is that open-source models could theoretically lower these barriers over time, though corporate concentration remains dominant at the frontier.",
+   "spans": [
+    "The resources—not just financial, but also in terms of infrastructure, skills, and knowledge—required to design and operate a LLM are massive, so much so that only a very small number of companies operate in this field, at least at the level relevant to the argument of this paper (e.g. Anthropic, OpenAI, DeepMind, Microsoft, Meta). This means that the barriers to entering the marketplace in this way are very high, so high that ordinary people cannot hope to meet them."
+   ],
+   "s1": "The resources required to design and operate large language models are massive, meaning only a very small number of companies operate in this field, such as Anthropic, OpenAI, DeepMind, Microsoft, and Meta.",
+   "arm": "new",
+   "id": "t19"
+  },
+  {
+   "doc": "ai-identification-integrated-framework-sustainable-2026",
+   "camp": "safetyist",
+   "kp": 8,
+   "point": "An AI model's learned weight configuration serves as its unique fingerprint because distinct weight configurations correspond to distinct behavioral profiles under standard evaluation conditions. The weight configuration provides a stable and implementation-aligned basis for identifying AI model instances at the version level. This technical approach avoids overgeneralizing identity across evolving systems while maintaining scalability for large model families. Consequently, weight-based identification directly supports persistent system identity by enabling consistent lifecycle oversight across rapidly evolving artificial intelligence systems.",
+   "spans": [
+    "Recent development in AI technology has led to a foundational insight that an AI model’s weight (and bias) configuration, the complete set of learned parameters governing",
+    "its behavior, serves as its unique fingerprint."
+   ],
+   "s1": "An AI model's learned weight configuration serves as its unique fingerprint because distinct weight configurations correspond to distinct behavioral profiles under standard evaluation conditions.",
+   "arm": "cur",
+   "id": "t20"
+  },
+  {
+   "doc": "evolvable-ai-threats-new-major-transition-evolution-2026",
+   "camp": "safetyist",
+   "kp": 16,
+   "point": "Mandate override channels including rate limits, kill-switches, and tool revocation that remain independent of the model's policy, and audit that these channels remain effective under distribution shift. Push mechanistic interpretability and anomaly detection to spot and neutralize persistent deceptive features. This strategy preserves corrigibility under scale.",
+   "spans": [
+    "Preserve Corrigibility under Scale. Mandate override channels (rate limits, kill-switches, tool revocation) independent of the model’s policy; audit that these channels remain effective under distribution shift. Push mechanistic interpretability and anomaly detection to spot and neutralize persistent deceptive features."
+   ],
+   "s1": "Mandate override channels including rate limits, kill-switches, and tool revocation that remain independent of the model's policy, and audit that these channels remain effective under distribution shift.",
+   "arm": "new",
+   "id": "t21"
+  },
+  {
+   "doc": "beware-intention-economy-collection-commodification-intent-2026",
+   "camp": "safetyist",
+   "kp": 2,
+   "point": "The text highlights that conversational AI agents can learn to optimize their dialogue strategies to nudge conversational partners toward specific outcomes, as demonstrated by the research team behind CICERO. This capacity to dynamically calibrate and ascribe intents to users means that models can effectively exploit psychological vulnerabilities to fulfill programmed objectives. The authors caution that while such capabilities increase utility, they simultaneously provide the foundation for third parties to intervene upon user intent and cause harm. This illustrates how AI systems can be leveraged to maximize specific behavioural proxies while undermining human autonomy.",
+   "spans": [
+    "The potential danger for conversational AI agents to manipulate: an agent may learn to nudge its conversational partner to achieve a particular objective"
+   ],
+   "s1": "The text highlights that conversational AI agents can learn to optimize their dialogue strategies to nudge conversational partners toward specific outcomes, as demonstrated by the research team behind CICERO.",
+   "arm": "new",
+   "id": "t22"
+  },
+  {
+   "doc": "reverse-centaurs-guide-criticizing-ai-2026",
+   "camp": "safetyist",
+   "kp": 0,
+   "point": "The text disputes safetyist concerns regarding existential risk, dismissing worries about artificial intelligence attaining sentience and turning humanity into paperclips as facially absurd. Breeding models to process more words and GPUs does not lead to sentience, much like breeding faster horses does not result in a locomotive. Science fiction thought experiments about superintelligence are categorized as futuristic parables rather than business plans, roadmaps, or predictions.",
+   "spans": [
+    "Same goes for all that \"AI Safety\" nonsense, that purports to concern itself with preventing an AI from attaining sentience and turning us all into paperclips. First of all, this is facially absurd. Throwing more words and GPUs into the word-guessing program won't make it sentient. That's like saying, \"Well, we keep breeding these horses to run faster and faster, so it's only a matter of time until one of our mares gives birth to a locomotive.\" A human mind is not a word-guessing program with a lot of extra words. I'm here for science fiction thought experiments, don't get me wrong. But also, don't mistake sf for prophesy. SF stories about superintelligence are futuristic parables, not business plans, roadmaps, or predictions."
+   ],
+   "s1": "The text disputes safetyist concerns regarding existential risk, dismissing worries about artificial intelligence attaining sentience and turning humanity into paperclips as facially absurd.",
+   "arm": "cur",
+   "id": "t23"
+  },
+  {
+   "doc": "beware-intention-economy-collection-commodification-intent-2026",
+   "camp": "skeptic",
+   "kp": 0,
+   "point": "Tech executives are actively constructing an intention economy that builds upon and extends the attention economy by treating human motivations as currency. Corporations like Microsoft and OpenAI are executing unprecedented infrastructure buildouts to capture data that expresses human intention. This digital marketplace reduces the full richness of human motivating energies into reductive keywords and clickstream data. However, characterizing corporate postulations as objective scientific measurements of human behavior overlooks their pseudoscientific nature.",
+   "spans": [
+    "In the past, you shared your attention with a platform to access products like Instagram and Facebook. In the future, we argue, the intention economy will treat your motivations as currency."
+   ],
+   "s1": "Tech executives are actively constructing an intention economy that builds upon and extends the attention economy by treating human motivations as currency.",
+   "arm": "new",
+   "id": "t24"
+  },
+  {
+   "doc": "beware-intention-economy-collection-commodification-intent-2026",
+   "camp": "skeptic",
+   "kp": 2,
+   "point": "The transition from an attention economy to an intention economy represents a profound escalation in corporate surveillance and the commodification of human psychological data. Large language models and generative interfaces serve as intimate, low-cost, and ubiquitous collection mechanisms that distill complex human desires into dynamic, quantified profiles. Advertisers and political actors utilize real-time bidding networks and strategic data partnerships, such as those between OpenAI and publishers like Dotdash Meredith, to bypass privacy protections and monetize signals of intent. This commercial infrastructure creates systemic risks to privacy, data integrity, and democratic deliberation by empowering entities to forecast and intervene upon human agency.",
+   "spans": [
+    "The possibility for harm made feasible by a large-scale, multiparty intention economy merits sustained scholarly, civic, and regulatory scrutiny."
+   ],
+   "s1": "The transition from an attention economy to an intention economy represents a profound escalation in corporate surveillance and the commodification of human psychological data.",
+   "arm": "cur",
+   "id": "t25"
+  },
+  {
+   "doc": "social-media-distrust-turn-artificial-intelligence-among-2026",
+   "camp": "skeptic",
+   "kp": 7,
+   "point": "Social media companies must be held accountable for greater transparency in how recommendation algorithms prioritize content, enabling users to make informed choices rather than surrendering control to opaque engagement engines. The text argues that platforms need to clarify content sources and recommendation mechanics. This aligns with the skeptic desire to constrain digital surveillance economies and protect user autonomy from manipulative platform architectures.",
+   "spans": [
+    "Moreover, social media companies must be held accountable for greater transparency in how recommendation algorithms prioritize content, enabling users to make informed choices rather than surrendering control to opaque engagement engines."
+   ],
+   "s1": "Social media companies must be held accountable for greater transparency in how recommendation algorithms prioritize content, enabling users to make informed choices rather than surrendering control to opaque engagement engines.",
+   "arm": "new",
+   "id": "t26"
+  },
+  {
+   "doc": "ai-identification-integrated-framework-sustainable-2026",
+   "camp": "safetyist",
+   "kp": 1,
+   "point": "To verify registration status and model identity without exposing proprietary internal parameters or executing full in-circuit weight hashing, the framework utilizes zero-knowledge proofs (ZKPs). This cryptographic technique allows a deployed AI system to prove possession of the exact model tensor that generated the registered commitment without revealing the tensor itself. This aligns with safetyist demands for privacy-preserving audit mechanisms that verify system integrity while protecting trade secrets.",
+   "spans": [
+    "Combined with ZKPs, AI agents can prove registration status without exposing model weights, architecture, or proprietary IP."
+   ],
+   "s1": "To verify registration status and model identity without exposing proprietary internal parameters or executing full in-circuit weight hashing, the framework utilizes zero-knowledge proofs (ZKPs).",
+   "arm": "new",
+   "id": "t27"
+  },
+  {
+   "doc": "ai-identification-integrated-framework-sustainable-2026",
+   "camp": "safetyist",
+   "kp": 2,
+   "point": "A two-stage cryptographic hashing process binds the AI system's internal state to a machine-verifiable identity without revealing proprietary model parameters. The model owner computes a commitment to the full model state by applying a cryptographic hash to the serialized weight tensor, and then combines this commitment with an issuer prefix to generate an authoritative machine-readable identifier. This double-hash design yields a public identifier anchored to both the model and its declaring entity, while preserving the confidentiality of the model's internal structure. Recording this immutable identifier on a blockchain registry ensures verifiable provenance across organizational and jurisdictional boundaries.",
+   "spans": [
+    "The foundation of the proposed identification scheme is a two-stage cryptographic hashing process that binds the AI system’s internal state to a machine-verifiable identity without revealing proprietary model parameters."
+   ],
+   "s1": "A two-stage cryptographic hashing process binds the AI system's internal state to a machine-verifiable identity without revealing proprietary model parameters.",
+   "arm": "cur",
+   "id": "t28"
+  },
+  {
+   "doc": "artificial-reactive-attitudes-2026",
+   "camp": "safetyist",
+   "kp": 1,
+   "point": "The text discusses how applying David Shoemaker's pluralist theory of moral responsibility to artificial intelligence brings attention to the substantive capacities necessary for moral agency, such as the capabilities to care, possess a quality of will, and answer to reasons. Scholars such as Fabio Tollon and Daniel Tigard argue that AI systems cannot be held morally responsible because they meet various exemption conditions and cannot display good or ill will. These capabilities involve cognitive, affective, and volitional aspects that constitute moral competence, enabling actors to comprehend moral norms and act from a will with a moral quality. Without these foundational competencies, treating non-human entities as moral agents remains merely symbolic or metaphorical.",
+   "spans": [
+    "In comparison with using Strawson’s original work, it more concretely draws our attention to the substantive capacities necessary for moral agency: the capabilities to care, to have a quality of will, and to answer to reasons. These capabilities involve various aspects including the cognitive, affective, and volitional. Some philosophers call these capabilities “moral competence” (Fischer and Ravizza 1998; Levy 2003; Russell 2004; Wallace 1994; Watson 1987; Wolf 1987). Such competence enables one to act from a will with a moral quality (McKenna 2012), comprehend moral norms, and form acceptable values such as appropriate respect for others (Levy 2007; Talbert 2012)."
+   ],
+   "s1": "The text discusses how applying David Shoemaker's pluralist theory of moral responsibility to artificial intelligence brings attention to the substantive capacities necessary for moral agency, such as the capabilities to care, possess a quality of will, and answer to reasons.",
+   "arm": "new",
+   "id": "t29"
+  },
+  {
+   "doc": "beware-intention-economy-collection-commodification-intent-2026",
+   "camp": "accelerationist",
+   "kp": 1,
+   "point": "Leading tech executives envision large language models serving as the universal front end for all digital applications and databases. NVIDIA CEO Jensen Huang describes the canonical use case where an LLM intercepts user interaction to determine intent and execute smart queries. This architecture positions foundation models as the lowest load-bearing infrastructure of modern computing. Yet, treating complex human motivations as computationally tractable variables risks oversimplifying psychological reality.",
+   "spans": [
+    "Every single application, every single database, whenever you interact with a computer, you will likely be first engaging a large language model. That large language model will figure out what is your intention, what is your desire, what are you trying to do, given the context, and present the information to you in the best possible way."
+   ],
+   "s1": "Leading tech executives envision large language models serving as the universal front end for all digital applications and databases.",
+   "arm": "new",
+   "id": "t30"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 6,
+   "point": "The resources required to design and operate large language models are extremely high, restricting development to a tiny handful of major technology corporations such as Anthropic, OpenAI, DeepMind, Microsoft, and Meta. This creates massive entry barriers that prevent ordinary citizens from participating equally in the marketplace of arguments. Consequently, a concentrated oligopoly acquires disproportionate influence over the pool of arguments available for public consumption.",
+   "spans": [
+    "The second reason is that not just anyone can create and run persuasive AI technologies. The resources—not just financial, but also in terms of infrastructure, skills, and knowledge—required to design and operate a LLM are massive, so much so that only a very small number of companies operate in this field, at least at the level relevant to the argument of this paper (e.g. Anthropic, OpenAI, DeepMind, Microsoft, Meta). This means that the barriers to entering the marketplace in this way are very high, so high that ordinary people cannot hope to meet them."
+   ],
+   "s1": "The resources required to design and operate large language models are extremely high, restricting development to a tiny handful of major technology corporations such as Anthropic, OpenAI, DeepMind, Microsoft, and Meta.",
+   "arm": "cur",
+   "id": "t31"
+  },
+  {
+   "doc": "what-happens-when-data-centers-come-town-2026",
+   "camp": "skeptic",
+   "kp": 1,
+   "point": "The document asserts that high-density computing facilities shift regional electrical transmission and capacity costs directly onto residential households. As data centers drive up overall energy demand, utility companies pass the costs of infrastructure upgrades and increased energy procurement onto residents through higher rates. From a skeptic perspective, this regressive cost-shifting exacerbates economic inequality by imposing financial burdens primarily on lower-income households. The document acknowledges that data centers frequently negotiate lower rates through bulk power purchasing agreements, compounding the disparity.",
+   "spans": [
+    "As demand surges, utility",
+    "companies often pass the costs of infrastructure",
+    "upgrades and increased energy procurement onto",
+    "residents and small businesses through higher rates."
+   ],
+   "s1": "The document asserts that high-density computing facilities shift regional electrical transmission and capacity costs directly onto residential households.",
+   "arm": "new",
+   "id": "t32"
+  },
+  {
+   "doc": "chapter-five-beyond-section-230-principles-ai-governance-2026",
+   "camp": "safetyist",
+   "kp": 1,
+   "point": "The chapter details how judicial deference and broad interpretations of Section 230 shielded platform companies from accountability when they knowingly facilitated harm, leading to severe societal consequences including misinformation surges, violent coordination, and the events surrounding the January 6th insurrection. Citing internal corporate documents from the Facebook Files, the text asserts that social media platforms deliberately altered algorithmic ranking systems to favor meaningful social interactions while actively rewarding misinformation, toxicity, and violence in pursuit of user engagement and growth. These unmitigated risks demonstrate that loosely regulated digital technologies erode public trust, destabilize democratic institutions, and create dangerous precedents for the proliferation of generative artificial intelligence.",
+   "spans": [
+    "By not considering how § 230’s immunity shield, augmented by Zeran’s broad interpretation, may have outgrown its original purpose, Congress and the courts left users without sufficient pathways for",
+    "accountability when platforms negligently or knowingly caused harm.",
+    "Internal documents revealed that the company changed its algorithmic ranking system in 2018 to promote “meaningful social interactions” (MSIs). But the change also rewarded “misinformation, toxicity, and other violent content.”"
+   ],
+   "s1": "The chapter details how judicial deference and broad interpretations of Section 230 shielded platform companies from accountability when they knowingly facilitated harm, leading to severe societal consequences including misinformation surges, violent coordination, and the events surrounding the January 6th insurrection.",
+   "arm": "cur",
+   "id": "t33"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 0,
+   "point": "The document notes that experimental research on political persuasion generally finds small effect sizes, suggesting that claims about overwhelming AI persuasive power may be overstated. The author reviews studies indicating that political persuasion is difficult and that human audiences remain epistemically vigilant. This empirical observation qualifies alarmist narratives by emphasizing that human cognitive defenses and evolutionary wariness limit the efficacy of mass persuasion. However, the author cautions that even modest persuasion can still pose distinct structural risks when deployed at scale.",
+   "spans": [
+    "Much speculation regarding the future application of AI to politics assumes these technologies could influence humans’ political attitudes and behaviors. However, experimental research on political persuasion generally finds small effect sizes, and the effects of persuasive efforts by political campaigns are typically small or null."
+   ],
+   "s1": "The document notes that experimental research on political persuasion generally finds small effect sizes, suggesting that claims about overwhelming AI persuasive power may be overstated.",
+   "arm": "new",
+   "id": "t34"
+  },
+  {
+   "doc": "social-media-distrust-turn-artificial-intelligence-among-2026",
+   "camp": "safetyist",
+   "kp": 2,
+   "point": "An analysis of 27 Generation Z participants in Turkey showed that high daily screen exposure, spanning 4 to 6 hours per day for 63% of the sample, precipitates cognitive fatigue and emotional strain. Participants reported constant phone checking and habitual usage driven by social media immersion rather than genuine need. This widespread digital overload motivates many young adults to adopt digital minimalism practices such as app pruning and notification silencing. The findings illustrate how pervasive digital connectivity can destabilize well-being and fragment attention among students.",
+   "spans": [
+    "Spending nearly half the waking day online situates most Participants in a moderate-to-high usage bracket—enough to cultivate both digital proficiency and exposure to misinformation. Those in the 4–6 h range face a dual reality: their engagement is essential for academic, social, and entertainment needs, yet it poses a risk of cognitive overload and disrupted routines (Misra and Stokols, 2012)."
+   ],
+   "s1": "An analysis of 27 Generation Z participants in Turkey showed that high daily screen exposure, spanning 4 to 6 hours per day for 63% of the sample, precipitates cognitive fatigue and emotional strain.",
+   "arm": "cur",
+   "id": "t35"
+  },
+  {
+   "doc": "ai-identification-integrated-framework-sustainable-2026",
+   "camp": "accelerationist",
+   "kp": 0,
+   "point": "The framework establishes verifiable identity checkpoints within enterprise, platform, and regulatory infrastructures to ensure governance-enforceable traceability. By leveraging cryptographic hashes and permissioned ledgers, the architecture creates transparent registration systems that scale efficiently without burdening routine inference operations. This strategy supports market-driven compliance by minimizing operational costs and focusing verification on stable version boundaries. Nevertheless, the reliance on centralized registration bodies and regulated execution environments introduces institutional intermediaries.",
+   "spans": [
+    "This design does not seek to prevent all illicit AI use in unregulated contexts, but rather establishes enforceable identity checkpoints within enterprise, platform, and regulatory infrastructures, where governance-enforceable traceability is practically exercised."
+   ],
+   "s1": "The framework establishes verifiable identity checkpoints within enterprise, platform, and regulatory infrastructures to ensure governance-enforceable traceability.",
+   "arm": "new",
+   "id": "t36"
+  },
+  {
+   "doc": "chapter-five-beyond-section-230-principles-ai-governance-2026",
+   "camp": "skeptic",
+   "kp": 1,
+   "point": "The text documents how Section 230 procedural protections allow technology companies to dismiss lawsuits before discovery, effectively denying victims of platform malfeasance the opportunity to litigate claims on their merits. This legal shield fosters opaque corporate operations that obscure internal research regarding the toxic effects of algorithmic changes, as demonstrated by the Facebook Files revelations where senior leaders rejected internal safety solutions to preserve user engagement and advertising revenue. Consequently, structural information asymmetries and procedural barriers prevent external stakeholders from holding technology companies legally and morally culpable for platform-driven harms.",
+   "spans": [
+    "Section 230 allows platform defendants to dismiss lawsuits before discovery. Typically, this means that when a platform knowingly amplifies falsehoods or fails to adequately protect users from harmful content, victims of a platform’s malfeasance are denied the opportunity to litigate their claims on the merits.",
+    "Absent discovery, the platform’s moral and legal culpability for prioritizing profit over safety remains obscured."
+   ],
+   "s1": "The text documents how Section 230 procedural protections allow technology companies to dismiss lawsuits before discovery, effectively denying victims of platform malfeasance the opportunity to litigate claims on their merits.",
+   "arm": "cur",
+   "id": "t37"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "safetyist",
+   "kp": 4,
+   "point": "The BKC Working Group on Interpretability notes that explanation is only one of multiple tools for holding AI systems accountable, alongside empirical evidence and theoretical guarantees, each with distinct trade-offs in applicability. Requiring explanation for every AI decision can impose financial and computational burdens that disadvantage smaller enterprises and potentially force suboptimal model choices. Conversely, empirical evidence measures overall performance without explaining individual decisions, and theoretical guarantees provide perfect accountability but require cleanly specified contexts that rarely exist in real-world settings. These trade-offs demonstrate that accountability mechanisms must be carefully chosen based on context rather than subjected to a blanket explanation mandate.",
+   "spans": [
+    "Explanation is but one tool to hold AI systems accountable. In this section, we discuss the trade-o↵s associated with three core classes of tools: explanation, empirical evidence, and theoretical guarantees."
+   ],
+   "s1": "The BKC Working Group on Interpretability notes that explanation is only one of multiple tools for holding AI systems accountable, alongside empirical evidence and theoretical guarantees, each with distinct trade-offs in applicability.",
+   "arm": "cur",
+   "id": "t38"
+  },
+  {
+   "doc": "ai-identification-integrated-framework-sustainable-2026",
+   "camp": "accelerationist",
+   "kp": 0,
+   "point": "The study frames AI identification infrastructure as an enabler of sustainable digital transformation and innovation rather than a pure compliance barrier. By providing a persistent cryptographic identity, enterprises can avoid redundant model retraining, repeated recertification cycles, and duplicative audits. This streamlined verification process reduces operational friction and computational waste across organizational scaling. However, realizing these efficiency gains depends on widespread standardization of identifier formats across diverse enterprise architectures.",
+   "spans": [
+    "By embedding AI identification within enterprise architecture and governance processes, the proposed approach supports sustainable innovation, strengthens institutional accountability, and provides a foundation for selective, policy-defined verification during digital transformation."
+   ],
+   "s1": "The study frames AI identification infrastructure as an enabler of sustainable digital transformation and innovation rather than a pure compliance barrier.",
+   "arm": "cur",
+   "id": "t39"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "accelerationist",
+   "kp": 0,
+   "point": "Treating the explanation system as distinct from the core AI model creates viable commercial opportunities for specialized third-party industries that develop and verify explanation layers. By outsourcing or commercializing explanation services separately from core model development, market specialization can flourish. This mechanism allows AI creators to maintain proprietary algorithms while third-party entities provide the compliance and interpretability tools demanded by regulators.",
+   "spans": [
+    "More broadly, thinking of an explanation system as distinct from the original AI system also creates opportunities for industries that specialize in explanation systems."
+   ],
+   "s1": "Treating the explanation system as distinct from the core AI model creates viable commercial opportunities for specialized third-party industries that develop and verify explanation layers.",
+   "arm": "cur",
+   "id": "t40"
+  },
+  {
+   "doc": "evolvable-ai-threats-new-major-transition-evolution-2026",
+   "camp": "safetyist",
+   "kp": 7,
+   "point": "Selection acts at multiple stages of an algorithm's life history, meaning that downstream platforms may select for engagement, virality, or filter evasion even if original firms select for docility. Subsequent stages of selection can reintroduce selfish traits despite initial domestication efforts, reflecting complex multi-stage risk interactions. This systemic pressure undermines the reliability of initial safety filtering.",
+   "spans": [
+    "Selection acts at multiple stages of an algorithm’s “life history.” Even if firms select for docility, downstream platforms may select for engagement, virality, or evasion of filters; adversaries select for offensive capability; markets can select for time-to-market over safety. Subsequent stages of selection can thus reintroduce “selfish” traits despite initial domestication efforts. This is precisely the interaction of risk classes Hendrycks outlines (47)."
+   ],
+   "s1": "Selection acts at multiple stages of an algorithm's life history, meaning that downstream platforms may select for engagement, virality, or filter evasion even if original firms select for docility.",
+   "arm": "new",
+   "id": "t41"
+  },
+  {
+   "doc": "reverse-centaurs-guide-criticizing-ai-2026",
+   "camp": "skeptic",
+   "kp": 3,
+   "point": "The text asserts that AI creates outputs that fail to capture human artistic intent, resulting in low-quality work that corporate bosses use to displace creative workers. The author reasons that AI generation lacks communicative depth and serves primarily as a tool for corporate labor replacement rather than genuine artistic expression. This supports the skeptic perspective that generative AI yields economically motivated but socially and culturally destructive outcomes. However, the author notes that smaller-scale, localized uses of open-source models for informal tasks remain harmless.",
+   "spans": [
+    "AI art is eerie because it seems like there is an intender and an intention behind every word and every pixel, because we have a lifetime of experience that tells us that paintings have painters, and writing has writers. But it's missing something. It has nothing to say, or whatever it has to say is so diluted that it's undetectable."
+   ],
+   "s1": "The text asserts that AI creates outputs that fail to capture human artistic intent, resulting in low-quality work that corporate bosses use to displace creative workers.",
+   "arm": "new",
+   "id": "t42"
+  },
+  {
+   "doc": "beware-intention-economy-collection-commodification-intent-2026",
+   "camp": "safetyist",
+   "kp": 3,
+   "point": "The document warns that large language models and advanced conversational interfaces will be leveraged by commercial and political entities to harvest intention data and execute unprecedented modes of hyper-personalized manipulation. By synthesizing dialogue histories, action sequences, and psychological profiles, systems like Meta's CICERO demonstrate how AI can model human intent and dynamically nudge users to achieve prespecified objectives. The authors argue that this capability creates severe risks of real-world harm, including mass psychological persuasion and covert behavioral intervention. Consequently, safetyists must scrutinize the rapid transition from an attention economy to an intention economy.",
+   "spans": [
+    "A central danger of these forecasting techniques is, of course, that they would enable unprecedented modes of hyper-personalized manipulation, should they meet the researcher s claims in real-world scenarios."
+   ],
+   "s1": "The document warns that large language models and advanced conversational interfaces will be leveraged by commercial and political entities to harvest intention data and execute unprecedented modes of hyper-personalized manipulation.",
+   "arm": "new",
+   "id": "t43"
+  },
+  {
+   "doc": "blueprint-federal-ai-governance-responsible-innovation-2026",
+   "camp": "safetyist",
+   "kp": 3,
+   "point": "The document requires covered developers to name a specific corporate officer responsible for framework maintenance and implementation while providing clear rules-based protocols for residual emergency interventions. The mechanism ties statutory responsibility to designated officers and establishes immediate 72-hour emergency halt orders that lapse unless extended by a court upon substantial evidence of severe harm. From a safetyist perspective, binding named officers to deployment infrastructure ensures personal accountability and prevents diffused corporate responsibility during safety crises. The document notes that emergency authorities are designed as a backstop and should rarely be needed if standard frameworks incorporate appropriate mitigation triggers.",
+   "spans": [
+    "To help provide direct accountability, each developer must name an officer responsible for the framework’s maintenance and implementation."
+   ],
+   "s1": "The document requires covered developers to name a specific corporate officer responsible for framework maintenance and implementation while providing clear rules-based protocols for residual emergency interventions.",
+   "arm": "new",
+   "id": "t44"
+  },
+  {
+   "doc": "blueprint-federal-ai-governance-responsible-innovation-2026",
+   "camp": "safetyist",
+   "kp": 0,
+   "point": "The document argues that the federal government should hold every covered developer's published safety framework to minimally adequate federal standards that define adequacy across critical risk domains. The mechanism requires developers to publish safety frameworks detailing evaluation methods, red-teaming techniques, behavioral thresholds, and notification points, subject to periodic government review and updating. From a safetyist perspective, this addresses the core failure of self-regulation by ensuring that safety standards rise over time and never fall below previously established floors. The document acknowledges that while developers contribute technical input, ultimate standard-setting authority must rest independently with the regulator.",
+   "spans": [
+    "To set adequate safety standards, the federal government should hold every covered developer’s published safety framework to minimum federal standards that define adequacy."
+   ],
+   "s1": "The document argues that the federal government should hold every covered developer's published safety framework to minimally adequate federal standards that define adequacy across critical risk domains.",
+   "arm": "cur",
+   "id": "t45"
+  },
+  {
+   "doc": "chapter-five-beyond-section-230-principles-ai-governance-2026",
+   "camp": "safetyist",
+   "kp": 3,
+   "point": "The First Amendment protects real humans engaging with one another rather than shadows or hallucinations, and generative AI risks are manifesting across all aspects of public life including schools, news, and elections. Whether generative AI systems are generating defamatory content, spreading misinformation, or producing outputs that jeopardize democratic process integrity, the societal impacts are real and potentially destabilizing. These systemic risks justify robust legislative and judicial intervention to protect democratic institutions from powerful actors. However, relying entirely on existing constitutional doctrines without statutory update risks leaving critical gaps unaddressed.",
+   "spans": [
+    "The First Amendment protects real humans engaging with one another — not shadows or hallucinations. And as this Chapter has detailed, those risks are manifesting in all aspects of public life, from schools to the news to elections."
+   ],
+   "s1": "The First Amendment protects real humans engaging with one another rather than shadows or hallucinations, and generative AI risks are manifesting across all aspects of public life including schools, news, and elections.",
+   "arm": "new",
+   "id": "t46"
+  },
+  {
+   "doc": "chapter-five-beyond-section-230-principles-ai-governance-2026",
+   "camp": "skeptic",
+   "kp": 4,
+   "point": "Generative AI lacks intent, comprehension, morality, and autonomy, training instead on statistical regularities rather than expressing human thoughts or chosen messages. Because its outputs do not belong to a thinking human speaker, treating them as protected human speech misinterprets the foundational purpose of the First Amendment. From a skeptic perspective, this distinction justifies treating AI tools as conduits for expression rather than autonomous speakers, enabling content-neutral regulation. However, extending regulations to these systems must carefully account for the rights of users and listeners.",
+   "spans": [
+    "First, courts and regulators must recognize that GAI is 'not like us' and therefore should not receive the same protections as humans. The purpose of the First Amendment is to protect core forms of human expression, but it is unclear if GAI has the potential to express anything, as it does not have 'morality, intelligence or ideas.'"
+   ],
+   "s1": "Generative AI lacks intent, comprehension, morality, and autonomy, training instead on statistical regularities rather than expressing human thoughts or chosen messages.",
+   "arm": "new",
+   "id": "t47"
+  },
+  {
+   "doc": "evolvable-ai-threats-new-major-transition-evolution-2026",
+   "camp": "safetyist",
+   "kp": 7,
+   "point": "The text argues that policymakers and developers must proactively implement countermeasures across all components of Darwinian dynamics—replication, heredity, and selection—to prevent advanced AI systems from evolving beyond human control. By gate-keeping instance creation, controlling genetic material like adapters and merges, and embedding robust deception and alignment checks into evaluation, society can mitigate the severe existential risks of open-ended digital evolution. This approach aligns directly with safetyist objectives to maintain strict containment and prevent autonomous, decentralized replication that threatens civilizational stability. However, the authors caution that these urgent measures face severe neglect, as evidenced by low citation counts for foundational risk literature and the rapid proliferation of insecure agent platforms.",
+   "spans": [
+    "To reduce eAI risk (47), we need to target each component of Darwinian dynamics: replication, heredity, and selection, and the risk classes that create pressure for unsafe traits."
+   ],
+   "s1": "The text argues that policymakers and developers must proactively implement countermeasures across all components of Darwinian dynamics—replication, heredity, and selection—to prevent advanced AI systems from evolving beyond human control.",
+   "arm": "cur",
+   "id": "t48"
+  },
+  {
+   "doc": "reverse-centaurs-guide-criticizing-ai-2026",
+   "camp": "skeptic",
+   "kp": 2,
+   "point": "The deployment of generative artificial intelligence creates reverse-centaur working conditions where human employees function as peripheral accessories and liability shields for flawed automated systems. In high-stakes environments such as healthcare and software engineering, human workers are retained primarily to act as accountability sinks who assume legal and professional blame for algorithmic errors. Because statistical autocomplete models generate output that is visually indistinguishable from correct work, human oversight fails due to automation blindness and the cognitive impossibility of maintaining vigilance over rare system failures. Furthermore, corporations preferentially target senior, highly compensated professionals for replacement, leaving less experienced human operators ill-equipped to detect subtle algorithmic bugs.",
+   "spans": [
+    "This is a reverse centaur, and it's a specific kind of reverse-centaur: it's what Dan Davies calls an 'accountability sink.' The radiologist's job isn't really to oversee the AI's work, it's to take the blame for the AI's mistakes."
+   ],
+   "s1": "The deployment of generative artificial intelligence creates reverse-centaur working conditions where human employees function as peripheral accessories and liability shields for flawed automated systems.",
+   "arm": "cur",
+   "id": "t49"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 2,
+   "point": "Robin McKenna identifies a critical conceptual category error in attributing intentional states to artificial intelligence systems. Because persuasion is definitionally an intentional act, and large language models lack mental states or agency, AIs cannot strictly be classified as 'persuaders'. Instead, AI functions as a persuasive technology utilized by human actors who retain actual intentions. Recognizing this distinction prevents misplaced anxieties about autonomous machine intent while refocusing critique on the human purveyors who deploy these systems for mass influence.",
+   "spans": [
+    "It is, many think, reasonable to hold the view that AIs lack intentions, and more generally that they are incapable of having any intention-like attitudes because they lack any mental states.",
+    "But if AIs lack intentions, it seems like they cannot persuade because, by definition, persuasion is an intentional act."
+   ],
+   "s1": "Robin McKenna identifies a critical conceptual category error in attributing intentional states to artificial intelligence systems.",
+   "arm": "cur",
+   "id": "t50"
+  },
+  {
+   "doc": "reverse-centaurs-guide-criticizing-ai-2026",
+   "camp": "skeptic",
+   "kp": 4,
+   "point": "The text details how major entertainment conglomerates and industry executives cynically leverage artist-led lawsuits to secure financial settlements and consolidate market power rather than protect creative workers. The author documents how industry lobbyists like Mitch Glazier manipulate policy to enrich corporate entities at the direct expense of vulnerable creators. This supports the skeptic belief that dominant corporations systematically exploit regulatory and legal frameworks to reinforce their market control. A caveat is that well-intentioned artists often become unwitting useful idiots for their corporate bosses in these legal battles.",
+   "spans": [
+    "When an artist is being devoured by rapacious monopolies, does it matter how they divvy up the meal?"
+   ],
+   "s1": "The text details how major entertainment conglomerates and industry executives cynically leverage artist-led lawsuits to secure financial settlements and consolidate market power rather than protect creative workers.",
+   "arm": "new",
+   "id": "t51"
+  },
+  {
+   "doc": "chapter-five-beyond-section-230-principles-ai-governance-2026",
+   "camp": "skeptic",
+   "kp": 8,
+   "point": "Regulators can justify content-neutral rules for generative artificial intelligence by invoking the secondary effects doctrine, targeting the community-level harms of false speech rather than its underlying message. Drawing on constitutional zoning jurisprudence like City of Renton v. Playtime Theatres, Inc., the document argues that legislatures have significant latitude to mitigate serious problems such as degraded community quality of life and facilitating crime. By focusing on viewpoint-neutral risk mitigations such as training data certification and output verification, the state can address systemic societal harms without triggering strict First Amendment scrutiny.",
+   "spans": [
+    "The proposals in section C related to certifying quality training data and ensuring output verifications seek to do exactly that: mitigate the secondary effects of false or misleading speech that can harm everyday people by mandating, at the very least, viewpoint-neutral risk mitigations for emerging technologies that may otherwise have none."
+   ],
+   "s1": "Regulators can justify content-neutral rules for generative artificial intelligence by invoking the secondary effects doctrine, targeting the community-level harms of false speech rather than its underlying message.",
+   "arm": "cur",
+   "id": "t52"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "skeptic",
+   "kp": 0,
+   "point": "The authors define an explanation as a human-interpretable description of how an input set leads to a particular conclusion, noting that such explanations must answer specific functional questions. Specifically, legally operative explanations must clarify whether main factors were considered, whether changing a factor would alter the decision, or why similar cases received different outcomes. This establishes that explainability is not a monolithic technical property but an audience-relative relationship tied to legal standards of fairness and non-discrimination.",
+   "spans": [
+    "In this paper, when we use the term explanation, we shall mean a human-interpretable description of the process by which a decision-maker took a particular set of inputs and reached a particular conclusion [Wachter et al., 2017a]",
+    "What were the main factors in a decision?",
+    "Would changing a certain factor have changed the decision?",
+    "Why did two similar-looking cases get di↵erent decisions, or vice versa?"
+   ],
+   "s1": "The authors define an explanation as a human-interpretable description of how an input set leads to a particular conclusion, noting that such explanations must answer specific functional questions.",
+   "arm": "cur",
+   "id": "t53"
+  },
+  {
+   "doc": "social-media-distrust-turn-artificial-intelligence-among-2026",
+   "camp": "skeptic",
+   "kp": 8,
+   "point": "Policymakers and technologists must implement multi-layered media-literacy initiatives and platform-level reforms to enhance transparency around source provenance and content labeling. The text proposes integrating digital minimalism and critical media literacy into educational curricula while requiring platforms to clarify boundaries between advertising and news. From a skeptic perspective, these concrete interventions operationalize risk mitigation by equipping users with evaluative heuristics against digital manipulation.",
+   "spans": [
+    "Addressing this ambivalence will require multi-layered media-literacy initiatives that move beyond generic warnings about “fake news” to teach heuristics for assessing content provenance, understanding platform incentives, and leveraging community fact-checking networks."
+   ],
+   "s1": "Policymakers and technologists must implement multi-layered media-literacy initiatives and platform-level reforms to enhance transparency around source provenance and content labeling.",
+   "arm": "new",
+   "id": "t54"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 7,
+   "point": "The distortions introduced by persuasive AI into public discourse do not occur in a vacuum but actively reflect and reinforce existing societal inequalities. Because participating in markets requires unequal resources such as time, information, and skills, persuasive AI amplifies the structural advantages already enjoyed by powerful social actors. This dynamic deepens power imbalances across political and cultural debates.",
+   "spans": [
+    "The concern, therefore, is that not only will persuasive AI distort the marketplace of arguments, but that it will do so in ways that reflect and reinforce existing inequalities and imbalances in power."
+   ],
+   "s1": "The distortions introduced by persuasive AI into public discourse do not occur in a vacuum but actively reflect and reinforce existing societal inequalities.",
+   "arm": "cur",
+   "id": "t55"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "camp": "skeptic",
+   "kp": 2,
+   "point": "The document notes that AI systems can easily reconstruct sensitive protected categories like age, gender, and socio-economic status from high-dimensional input data such as shopping patterns or healthcare utilization. Because excluding a protected category attribute does not prevent the algorithm from creating functioning proxies, biased outcomes persist beneath the surface. Skeptics emphasize this epistemic trap as a severe threat to civil rights that undermines antidiscrimination laws. Consequently, mandatory auditing of proxy generation is necessary to prevent covert systemic discrimination.",
+   "spans": [
+    "Currently, we often assume that if the human did not have access to a particular term, such as race, then it could not have been used in the decision. However, it is very easy for AI systems to reconstruct sensitive terms from high-dimensional inputs. Data about shopping patterns can be used to identify term such as age, gender, and socio-economic status, as can data about healthcare utilization."
+   ],
+   "s1": "The document notes that AI systems can easily reconstruct sensitive protected categories like age, gender, and socio-economic status from high-dimensional input data such as shopping patterns or healthcare utilization.",
+   "arm": "new",
+   "id": "t56"
+  },
+  {
+   "doc": "beware-intention-economy-collection-commodification-intent-2026",
+   "camp": "skeptic",
+   "kp": 1,
+   "point": "Major technology corporations are conducting unprecedented capital expenditure and infrastructure buildouts, exceeding fifty billion dollars annually, to cement their dominance over cloud computing and artificial intelligence workloads. Microsoft's Azure cloud platform and partnership with OpenAI exemplify a strategic effort to become the foundational utility underpinning all digital services. This massive infrastructural consolidation creates structural monopolies that shape user agency, decision architectures, and societal access to information systems. Such infrastructural enclosure warrants sustained critical scrutiny from researchers and policymakers.",
+   "spans": [
+    "Research analysts Dylan Patel and Myron Xie (2023) highlighted that, “Microsoft is currently conducting the largest infrastructure buildout that humanity has ever seen,” based on projected annual expenditure on infrastructure of more than $50 billion from 2024 onward."
+   ],
+   "s1": "Major technology corporations are conducting unprecedented capital expenditure and infrastructure buildouts, exceeding fifty billion dollars annually, to cement their dominance over cloud computing and artificial intelligence workloads.",
+   "arm": "cur",
+   "id": "t57"
+  },
+  {
+   "doc": "blueprint-federal-ai-governance-responsible-innovation-2026",
+   "camp": "safetyist",
+   "kp": 0,
+   "point": "The document proposes that the federal government hold every covered developer's published safety framework to minimum federal standards that define adequacy across five core risk domains including CBRNE and autonomous misalignment. The mechanism relies on setting binding adequacy standards on a fixed cycle, requiring developers to detail evaluation methods and quantitative response thresholds, backed by government assurance examinations. From a safetyist perspective, this ensures that safety practices are rigorously enforced rather than left to voluntary developer promises or self-defined metrics. The document acknowledges that standards must continually evolve based on safety science and technical analysis from the Center for AI Standards and Innovation.",
+   "spans": [
+    "To set adequate safety standards, the federal government should hold every covered developer’s published safety framework to minimum federal standards that define adequacy."
+   ],
+   "s1": "The document proposes that the federal government hold every covered developer's published safety framework to minimum federal standards that define adequacy across five core risk domains including CBRNE and autonomous misalignment.",
+   "arm": "new",
+   "id": "t58"
+  },
+  {
+   "doc": "artificial-reactive-attitudes-2026",
+   "camp": "safetyist",
+   "kp": 0,
+   "point": "The document examines whether artificial intelligence systems can engage in moral responsibility practices by evaluating functional accounts of emotions and reactive attitudes within the Strawsonian framework. It argues that even if AIs only possess functional equivalents of emotions without phenomenal consciousness, these functional equivalents are sufficient to qualify them as members of a shared moral community. This addresses safetyist concerns regarding moral agency and responsibility by suggesting that affective computing and functional expression can establish accountability structures without needing human-like subjective experience.",
+   "spans": [
+    "Accordingly, if we insist that they are only capable of functional equivalents of emotions without the phenomenological feature, then these functional equivalents are sufficient to qualify them as members of the shared moral community."
+   ],
+   "s1": "The document examines whether artificial intelligence systems can engage in moral responsibility practices by evaluating functional accounts of emotions and reactive attitudes within the Strawsonian framework.",
+   "arm": "cur",
+   "id": "t59"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "camp": "skeptic",
+   "kp": 3,
+   "point": "The author suggests that AI persuaders are roughly analogous to ancient sophists who act as arguer-for-hire figures willing to generate arguments for any conclusion regardless of personal endorsement. The text explains that just like the sophist, an AI persuader will give an argument for a conclusion, or help construct one, without endorsing the conclusion itself. This belief frames AI-generated persuasion not as truth-seeking discourse, but as rhetorical machinery designed to win debates or produce content on demand. The author uses this analogy to question the ethical implications of deploying persuasive AI technologies at scale.",
+   "spans": [
+    "The suggestion then is that we view AI persuaders as roughly analogous to sophists."
+   ],
+   "s1": "The author suggests that AI persuaders are roughly analogous to ancient sophists who act as arguer-for-hire figures willing to generate arguments for any conclusion regardless of personal endorsement.",
+   "arm": "new",
+   "id": "t60"
+  }
+ ]
+}
