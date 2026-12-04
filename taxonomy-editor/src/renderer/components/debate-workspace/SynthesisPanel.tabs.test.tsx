@@ -120,6 +120,11 @@ describe('CSS contracts (t/1154, Design p/14#242)', () => {
   it('the tab focus ring is drawn inside the tab and beats the panel-wide button rule', async () => {
     expect(await css()).toMatch(/\.syn-panel \.syn-tab:focus-visible \{[^}]*outline-offset: -\d+px/);
   });
+  it('the selected-tab underline uses a token every theme defines (--focus-ring), not an undefined --accent', async () => {
+    const c = await css();
+    expect(c).toMatch(/\.syn-tab\[aria-selected="true"\][^}]*border-bottom-color: var\(--focus-ring\)/);
+    expect(c).not.toMatch(/var\(--accent/);
+  });
   it('the verdict and type chips keep their words on one line', async () => {
     expect(await css()).toMatch(/\.syn-dispute-chips > \.syn-type-chip, \.syn-dispute-chips > \.syn-verdict-chip \{[^}]*white-space: nowrap/);
   });

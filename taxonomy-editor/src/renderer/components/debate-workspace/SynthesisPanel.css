@@ -223,7 +223,7 @@
   color: var(--text-primary); font: inherit; font-size: var(--text-sm); cursor: pointer; white-space: nowrap;
 }
 /* The selected tab is bold as well as underlined, so the accent colour is not the only cue. */
-.syn-tab[aria-selected="true"] { font-weight: 700; border-bottom-color: var(--accent, var(--focus-ring)); }
+.syn-tab[aria-selected="true"] { font-weight: 700; border-bottom-color: var(--focus-ring); }
 .syn-tab-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; font-weight: 400; }
 .syn-tab-short { display: none; }
 .syn-tabpanel[hidden] { display: none; }
