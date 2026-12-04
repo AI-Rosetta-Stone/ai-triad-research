@@ -225,8 +225,11 @@
 .syn-tab-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; font-weight: 400; }
 .syn-tab-short { display: none; }
 .syn-tabpanel[hidden] { display: none; }
-.syn-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* Inside the tab: the scrolling bar clips anything drawn outside it, and `.syn-panel button:focus-visible` (offset 2px) would win on specificity. */
+.syn-panel .syn-tab:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -4px; }
 @media (max-width: 480px) {
+  /* A collapsed row shows at most three lines of its question; opening the row shows it in full. */
+  .syn-dispute:not([data-open]) .syn-dispute-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .syn-tab-full { display: none; }
   .syn-tab-short { display: inline; }
   .syn-tab { padding: 0 var(--sp-2); }
