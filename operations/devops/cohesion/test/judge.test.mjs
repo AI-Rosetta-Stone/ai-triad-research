@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Ledger, PHASE1_CAP_USD, isBudgetStop, loadRegistry, priceTokens, resolveUsage } from '../budget.mjs';
+import { INVALID_BUDGET_CODE, Ledger, PHASE1_CAP_USD, isBudgetStop, loadRegistry, priceTokens, resolveUsage } from '../budget.mjs';
 import { candidateFacts, checkCoverage, checkCycle, checkSchema, checkSymbols, runChecks } from '../checks.mjs';
 import { MAX_RANGE_LINES, buildPrefix, extractJson, judgeCandidate, loadPrompt, main as judgeMain } from '../judge.mjs';
 import { DEFAULT_TIER_USAGES, TIER_ORDER, buildReplayInput, makeReplayer, planRuns, runTiers, selectTier, tierStats, varianceReport, wilson } from '../tiers.mjs';
@@ -395,13 +395,13 @@ test('CLI: --dry-run prices the run from the registry without a model; a real ru
   fs.writeFileSync(candFile, JSON.stringify(candidate()));
   const sigFile = path.join(dir, 'signals.json');
   fs.writeFileSync(sigFile, JSON.stringify(signalsFor()));
-  const base = [candFile, '--usage', 'cohesion-judge-mid', '--signals', sigFile, '--registry', registryDir(), '--ledger', path.join(dir, 'l.jsonl'), '--out-dir', dir];
+  const base = [candFile, '--usage', 'cohesion-judge-mid', '--signals', sigFile, '--registry', registryDir(), '--out-dir', dir];
   const out = []; const orig = process.stdout.write.bind(process.stdout);
   process.stdout.write = (s) => { out.push(String(s)); return true; };
-  try { await judgeMain([...base, '--dry-run'], { readFile: () => sourceText() }); } finally { process.stdout.write = orig; }
+  try { await judgeMain([...base, '--dry-run'], { readFile: () => sourceText(), ledgerPath: path.join(dir, 'l.jsonl') }); } finally { process.stdout.write = orig; }
   assert.match(out.join(''), /dry-run: candidate c41f9e2a07bd, usage cohesion-judge-mid, prompt v1/);
-  await assert.rejects(judgeMain(base, { readFile: () => sourceText() }), (e) => e.name === 'ActionableError' && /no callModel adapter/.test(e.message));
-  const res = await judgeMain(base, { readFile: () => sourceText(), callModel: stub([reply(good())]), warn: makeWarn([], true) });
+  await assert.rejects(judgeMain(base, { readFile: () => sourceText(), ledgerPath: path.join(dir, 'l.jsonl') }), (e) => e.name === 'ActionableError' && /no callModel adapter/.test(e.message));
+  const res = await judgeMain(base, { readFile: () => sourceText(), ledgerPath: path.join(dir, 'l.jsonl'), callModel: stub([reply(good())]), warn: makeWarn([], true) });
   assert.equal(res.status, 'proposal');
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'proposals', 'cohesion-judge-mid', `${ID}.json`), 'utf8'));
   assert.equal(saved.usage, 'cohesion-judge-mid');
@@ -542,4 +542,56 @@ test('replay wiring: held-out tickets and refs from signals; a judge partition t
   assert.equal(rec.partitionSource, 'judge');
   const { detail, ...schemaRecord } = rec;
   assertValid('replay-result', schemaRecord, 'test');
+});
+
+// ---- guard inputs (Quality-TechLead t/1142#5, TL p/9#1314): the guard cannot be switched off by its inputs -------------------------
+
+test('reserve refuses a NaN, Infinity, negative or non-number estimate before any ledger write; a bad cap too', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'l.jsonl');
+  const ledger = new Ledger(file);
+  const invalid = (e) => e.name === 'ActionableError' && e.code === INVALID_BUDGET_CODE;
+  for (const estimateUsd of [NaN, Infinity, -Infinity, -0.01, '1', undefined, null]) assert.throws(() => ledger.reserve({ estimateUsd }), invalid, String(estimateUsd));
+  for (const cap of [NaN, Infinity, 0, -5, 20.01, 1000, '20', null]) assert.throws(() => ledger.reserve({ cap, estimateUsd: 1 }), invalid, String(cap));
+  assert.equal(fs.existsSync(file), false, 'nothing written');
+});
+
+test('reserve: a normal reservation under the cap works, a lower cap is allowed, and cap 20 still refuses a $500 estimate', () => {
+  const ledger = new Ledger(path.join(tmp(), 'l.jsonl'));
+  const h = ledger.reserve({ estimateUsd: 0.5 });
+  assert.equal(ledger.total(), 0.5);
+  h.done({ inputTokens: 1, outputTokens: 0 }, { inputPer1M: 0, outputPer1M: 0, cachedInputPer1M: 0 });
+  assert.equal(ledger.total(), 0);
+  assert.throws(() => ledger.reserve({ cap: 1, estimateUsd: 1.5 }), isBudgetStop);
+  assert.throws(() => ledger.reserve({ cap: 20, estimateUsd: 500 }), isBudgetStop);
+  assert.throws(() => ledger.reserve({ estimateUsd: 500 }), isBudgetStop);
+});
+
+test('CLI: --cap abc, --cap 1000, --cap 0 and a negative --cap are refused before any ledger write; a lower cap is accepted', async () => {
+  const dir = tmp();
+  const candFile = path.join(dir, `${ID}.json`);
+  fs.writeFileSync(candFile, JSON.stringify(candidate()));
+  const sigFile = path.join(dir, 'signals.json');
+  fs.writeFileSync(sigFile, JSON.stringify(signalsFor()));
+  const ledgerFile = path.join(dir, 'l.jsonl');
+  const base = [candFile, '--usage', 'cohesion-judge-mid', '--signals', sigFile, '--registry', registryDir(), '--out-dir', dir];
+  const model = stub([reply(good())]);
+  for (const cap of ['abc', '1000', '20.5', '0', '-1', '']) {
+    await assert.rejects(judgeMain([...base, '--cap', cap], { readFile: () => sourceText(), ledgerPath: ledgerFile, callModel: model }), (e) => e.name === 'ActionableError' && e.code === INVALID_BUDGET_CODE, cap);
+  }
+  assert.equal(model.calls.length, 0);
+  assert.equal(fs.existsSync(ledgerFile), false);
+  const res = await judgeMain([...base, '--cap', '5'], { readFile: () => sourceText(), ledgerPath: ledgerFile, callModel: model, warn: makeWarn([], true) });
+  assert.equal(res.status, 'proposal');
+});
+
+test('CLI: there is no --ledger flag (it would restart the cumulative cap); an unknown flag is an ActionableError and writes nothing', async () => {
+  const dir = tmp();
+  const candFile = path.join(dir, 'c.json');
+  fs.writeFileSync(candFile, JSON.stringify(candidate()));
+  const other = path.join(dir, 'x');
+  for (const extra of [['--ledger', other], ['--bogus', '1'], ['--ledger']]) {
+    await assert.rejects(judgeMain([candFile, '--usage', 'cohesion-judge-mid', ...extra], { callModel: stub([reply(good())]) }), (e) => e.name === 'ActionableError' && /unknown flag/.test(e.message), extra.join(' '));
+  }
+  assert.equal(fs.existsSync(other), false);
 });

@@ -14,6 +14,17 @@ export const PHASE1_CAP_USD = 20; // PI t/1130#6, TL t/1130#7
 export const DEFAULT_REGISTRY_DIR = path.resolve(TOOL_DIR, '..', '..', '..');
 export const DEFAULT_LEDGER_PATH = path.join(DEFAULT_OUT_DIR, 'ledger.jsonl');
 export const BUDGET_STOP_CODE = 'COHESION_BUDGET_STOP';
+export const INVALID_BUDGET_CODE = 'COHESION_INVALID_BUDGET';
+
+/** A cap is valid only as a finite number with 0 < cap <= PHASE1_CAP_USD: it may lower the Phase 1 cap, never raise it, and never falls back. */
+export function assertValidCap(cap) {
+  if (typeof cap !== 'number' || !Number.isFinite(cap) || cap <= 0 || cap > PHASE1_CAP_USD) {
+    const err = actionableError({ goal: 'Set the Phase 1 budget cap', problem: `cap ${JSON.stringify(cap)} is not a finite number with 0 < cap <= ${PHASE1_CAP_USD}`, location: 'operations/devops/cohesion/budget.mjs', nextSteps: [`Use a cap between 0 and ${PHASE1_CAP_USD} exclusive of 0 (only the PI can raise ${PHASE1_CAP_USD}, t/1130#6)`, 'Omit --cap to use the Phase 1 cap'] });
+    err.code = INVALID_BUDGET_CODE;
+    throw err;
+  }
+  return cap;
+}
 const LOC = 'operations/devops/cohesion/budget.mjs';
 
 /** Loads the registry. `dir` holds ai-models.json and ai-usages.json (usages may also sit under `usages` in the models file). */
@@ -100,6 +111,12 @@ export class Ledger {
    * caller stops and reports, it never asks). Otherwise writes the reservation and returns a handle to settle after the call.
    */
   reserve({ cap = PHASE1_CAP_USD, estimateUsd, label = {} }) {
+    assertValidCap(cap);
+    if (typeof estimateUsd !== 'number' || !Number.isFinite(estimateUsd) || estimateUsd < 0) {
+      const err = actionableError({ goal: 'Reserve budget for a model call', problem: `estimate ${JSON.stringify(estimateUsd)} is not a finite number >= 0`, location: this.file, nextSteps: ['Check the usage maxTokens and the pricing in the registry', 'No call is made and nothing is written to the ledger'] });
+      err.code = INVALID_BUDGET_CODE;
+      throw err;
+    }
     const spent = this.total();
     if (round9(spent + estimateUsd) > cap) {
       const err = actionableError({

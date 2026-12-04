@@ -4,7 +4,8 @@
 // t/1142 (Cohesion P1-1): Judge. One run per candidate; the output is a Proposal (config/schemas/proposal.schema.json) or no_action.
 //
 //   node judge.mjs <candidate.json> --usage <name> [--signals <file>] [--repo <dir>] [--out-dir <dir>] [--registry <dir>]
-//                  [--ledger <file>] [--cap <usd>] [--dry-run]
+//                  [--config <file>] [--cap <usd>] [--dry-run]
+// The ledger is always .cohesion/ledger.jsonl (no flag): a different file would restart the cumulative $20 cap.
 //
 // Every model call goes through an injected `callModel` (this file names no provider and no model id; the usage name resolves through the
 // registry, see budget.mjs). callModel({ model, usageName, system, prefix, messages, tools, maxTokens, usage }) resolves to
@@ -18,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git } from './lib/git-cochange/index.mjs';
-import { Ledger, DEFAULT_LEDGER_PATH, PHASE1_CAP_USD, estimateCost, estimateTokens, loadRegistry, resolveUsage } from './budget.mjs';
+import { Ledger, DEFAULT_LEDGER_PATH, PHASE1_CAP_USD, assertValidCap, estimateCost, estimateTokens, loadRegistry, resolveUsage } from './budget.mjs';
 import { candidateFacts, runChecks } from './checks.mjs';
 import { assertValid, readCandidate } from './contracts.mjs';
 import { DEFAULT_CONFIG_PATH, DEFAULT_OUT_DIR, TOOL_DIR, actionableError, loadConfig, makeWarn, sha256, toJson } from './util.mjs';
@@ -172,9 +173,11 @@ export async function judgeCandidate({ candidate, facts, readFile, resolved, cal
 function parseArgs(argv) {
   const o = { _: [] };
   const flags = new Set(['dry-run']);
+  const valued = new Set(['usage', 'signals', 'repo', 'out-dir', 'registry', 'config', 'cap']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) { o._.push(a); continue; }
+    if (!flags.has(a.slice(2)) && !valued.has(a.slice(2))) throw actionableError({ goal: 'Parse arguments', problem: `unknown flag ${a}`, location: LOC, nextSteps: [`Use one of: ${[...valued, ...flags].map((f) => `--${f}`).join(', ')}`, a === '--ledger' ? 'There is no --ledger flag: the ledger is fixed at .cohesion/ledger.jsonl so the cumulative $20 cap cannot be restarted' : 'See the usage line at the top of judge.mjs'] });
     if (flags.has(a.slice(2))) o[a.slice(2)] = true;
     else if (i + 1 < argv.length) o[a.slice(2)] = argv[++i];
     else throw actionableError({ goal: 'Parse arguments', problem: `${a} needs a value`, location: LOC, nextSteps: ['See the usage line at the top of judge.mjs'] });
@@ -196,8 +199,8 @@ export async function main(argv, deps = {}) {
   const repo = path.resolve(args.repo ?? process.cwd());
   const readFile = deps.readFile ?? ((p) => git(repo, ['show', `${candidate.commit}:${p}`]));
   const prompt = loadPrompt();
-  const ledger = new Ledger(path.resolve(args.ledger ?? DEFAULT_LEDGER_PATH), { warn });
-  const cap = args.cap ? Number(args.cap) : PHASE1_CAP_USD;
+  const ledger = new Ledger(deps.ledgerPath ?? DEFAULT_LEDGER_PATH, { warn }) /* deps.ledgerPath: tests only */;
+  const cap = args.cap === undefined ? PHASE1_CAP_USD : assertValidCap(Number(args.cap)); // --cap may only lower the cap; no fallback
   if (args['dry-run']) {
     const sources = new Map(candidate.files.map((f) => [f, readFile(f)]));
     const lines = [...sources.values()].reduce((a, t) => a + t.split('\n').length, 0);
