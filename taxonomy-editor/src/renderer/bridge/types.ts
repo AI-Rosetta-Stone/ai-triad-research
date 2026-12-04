@@ -55,6 +55,9 @@ export interface SourceDocumentResolution {
   signInRequired?: boolean;
 }
 
+/** t/1170: which search served a grounded-search result (server PR #5900). Optional: an older server, and the desktop path, send none. */
+export type SearchGrounding = 'google' | 'tavily' | 'none';
+
 export interface GroundingCitation {
   uri: string;
   title: string;
@@ -554,6 +557,7 @@ export interface AppAPI {
     text: string;
     searchQueries?: string[];
     citations?: GroundingCitation[];
+    grounding?: SearchGrounding;
   }>;
   startChatStream: (systemInstruction: string, messages: { role: 'user' | 'model'; content: string }[], model?: string, temperature?: number, urlContext?: boolean, context?: { chatSessionId?: string; linkedDebateId?: string }) => Promise<string>;
   onChatStreamChunk: (callback: (chunk: string) => void) => () => void;

@@ -1,0 +1,35 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1175 (t/1170, Design spec t/1170#2): says so when a grounded-search result fell back.
+//   'none'   -> one inline info line (role=note) on the fact-check card: no web sources, the result rests on the model's own knowledge.
+//   'tavily' -> nothing in the Simple view; a muted "Sources from fallback search" label in the Advanced view.
+//   'google' or absent (old data, desktop path, or a check that never asked for web search) -> nothing. Absent is never read as 'none'.
+// Presentational only: the caller passes the value kept on the fact-check / synthesis it belongs to.
+
+import './GroundingNotice.css';
+
+export type GroundingKind = 'google' | 'tavily' | 'none';
+
+export const NO_WEB_SOURCES_TEXT = "No web sources for this claim check. Web search was unavailable, so this result rests on the model's own knowledge.";
+export const FALLBACK_SOURCES_TEXT = 'Sources from fallback search';
+
+/** Narrows the untyped server value; anything unknown counts as absent. */
+export function groundingOf(value: unknown): GroundingKind | undefined {
+  return value === 'google' || value === 'tavily' || value === 'none' ? value : undefined;
+}
+
+export function GroundingNotice({ grounding, advanced = false }: { grounding: GroundingKind | undefined; advanced?: boolean }) {
+  if (grounding === 'none') {
+    return (
+      <p className="debate-grounding-notice" role="note">
+        <span className="debate-grounding-notice-icon" aria-hidden="true">i</span>
+        <span>{NO_WEB_SOURCES_TEXT}</span>
+      </p>
+    );
+  }
+  if (grounding === 'tavily' && advanced) {
+    return <p className="debate-grounding-label">{FALLBACK_SOURCES_TEXT}</p>;
+  }
+  return null;
+}

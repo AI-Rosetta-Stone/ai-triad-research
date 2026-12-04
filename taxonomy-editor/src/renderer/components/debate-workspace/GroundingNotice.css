@@ -1,0 +1,13 @@
+/* t/1175: grounded-search fallback notice. Neutral info style, no warning colour (nothing is broken). */
+.debate-grounding-notice {
+  display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-tertiary);
+  color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.4;
+}
+.debate-grounding-notice-icon {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px;
+  border: 1px solid currentColor; border-radius: 50%; font-size: var(--text-xs); font-weight: 700; font-style: italic; line-height: 1;
+}
+.debate-grounding-label { margin: 0 0 var(--sp-1); font-size: var(--text-xs); color: var(--text-muted); }
+/* Collapsed fact-check card: the note is not shown there, so the tag says it (Design p/14#264). */
+.debate-fact-check-no-sources { font-size: var(--text-xs); color: var(--text-secondary); font-style: italic; white-space: nowrap; }
