@@ -75,6 +75,11 @@ function WithDisputeRefs({ text }: { text: string }) {
   return <>{text.split(/(D\d+)/).map((part, i) => (/^D\d+$/.test(part) ? <DisputeRef key={i} n={part} /> : part))}</>;
 }
 
+/** Under 480px every dispute row starts collapsed (the first would push the tab bar two screens down); wider, the first starts open. Read once, when the panel mounts. */
+function isPhone(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches === true;
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
@@ -627,7 +632,7 @@ export interface SynthesisPanelViewProps {
 function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>) {
   // t/1154: the tab shown (null: the first), and which dispute rows are open (the first, to start).
   const [selectedTab, setSelectedTab] = useState<SynthesisTab | null>(null);
-  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(view.disputes.slice(0, 1).map(d => d.n)));
+  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(isPhone() ? [] : view.disputes.slice(0, 1).map(d => d.n)));
   // A hit in a hidden tab opens its tab. Adjusted while rendering, so the tab is open in the same commit that the
   // page scrolls to the match.
   const findKey = find?.query ? `${find.query}|${find.current}` : null;
