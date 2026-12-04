@@ -9,3 +9,5 @@
   border: 1px solid currentColor; border-radius: 50%; font-size: var(--text-xs); font-weight: 700; font-style: italic; line-height: 1;
 }
 .debate-grounding-label { margin: 0 0 var(--sp-1); font-size: var(--text-xs); color: var(--text-muted); }
+/* Collapsed fact-check card: the note is not shown there, so the tag says it (Design p/14#264). */
+.debate-fact-check-no-sources { font-size: var(--text-xs); color: var(--text-secondary); font-style: italic; white-space: nowrap; }
