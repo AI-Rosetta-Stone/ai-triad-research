@@ -7,6 +7,40 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 export type NodeDetailTabGroup = 'what' | 'why' | 'how';
 
+let anonymousSkipLogged = false;
+
+/**
+ * t/1172: an anonymous reader cannot save preferences (the server answers PUT /api/preferences with 403
+ * anon_route_blocked), so the view and tab choice stay in memory for the visit. Logs one WARN per page load.
+ * A failed check persists anyway, as before (the server refuses it if the reader really is anonymous).
+ */
+async function skipPersistForAnonymous(api: { checkAnonymousSession: () => Promise<boolean> }): Promise<boolean> {
+  let anonymous = false;
+  try {
+    anonymous = await api.checkAnonymousSession();
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'preferencesStore', level: 'warn',
+      message: 'Anonymous check failed before saving view preferences; saving them as signed-in (WARN: fallback, the server refuses it if the reader is anonymous)',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return false;
+  }
+  if (anonymous && !anonymousSkipLogged) {
+    anonymousSkipLogged = true;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'preferencesStore', level: 'warn',
+      message: 'Skipped saving view preferences because the reader is anonymous (PUT /api/preferences is not allowed anonymously); the choice lasts for this visit (t/1172)',
+    });
+  }
+  return anonymous;
+}
+
+/** Test seam: forget that the anonymous skip was already logged. */
+export function resetAnonymousSkipLoggedForTests(): void {
+  anonymousSkipLogged = false;
+}
+
 const VALID_TAB_GROUPS: readonly NodeDetailTabGroup[] = ['what', 'why', 'how'];
 
 interface PreferencesState {
@@ -36,6 +70,7 @@ export const usePreferencesStore = create<PreferencesState>()((set, get) => ({
     set({ viewMode: mode });
     try {
       const { api } = await import('@bridge'); // alias — resolves to web-bridge on web, electron-bridge on desktop (t/2651)
+      if (await skipPersistForAnonymous(api)) return;
       const state = get();
       await api.setPreferences({ viewMode: mode, nodeDetailTabGroup: state.nodeDetailTabGroup });
     } catch (err) {
@@ -47,6 +82,7 @@ export const usePreferencesStore = create<PreferencesState>()((set, get) => ({
     set({ nodeDetailTabGroup: group, nodeDetailTabGroupTouched: true });
     try {
       const { api } = await import('@bridge');
+      if (await skipPersistForAnonymous(api)) return;
       const state = get();
       await api.setPreferences({ viewMode: state.viewMode, nodeDetailTabGroup: group });
     } catch (err) {

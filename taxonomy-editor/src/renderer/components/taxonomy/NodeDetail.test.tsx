@@ -139,6 +139,9 @@ vi.mock('../../hooks/useCanEditPovTags', () => ({ useCanEditPovTags: () => tagPe
 // written against the pre-t/4559 always-visible menu — are unaffected).
 const adminState = vi.hoisted(() => ({ isAdmin: true }));
 vi.mock('../../hooks/useIsAdmin', () => ({ useIsAdmin: () => adminState.isAdmin }));
+// t/1172: whether the reader may edit (default: may, so the other tests are unaffected).
+const writeState = vi.hoisted(() => ({ canWrite: true }));
+vi.mock('../../hooks/useCanWrite', () => ({ useReadOnlyUnlessCanWrite: (ro?: boolean) => !!ro || !writeState.canWrite }));
 vi.mock('../conflict/edit-conflicts', () => ({
   EditConflictBadge: () => null,
 }));
@@ -810,5 +813,33 @@ describe('NodeDetail Facts tab: source document viewer states (t/678)', () => {
     await pickFactWith({ available: false, type: null });
     await screen.findByText('Source document not available for this fact.');
     expect(screen.queryByText(/Sign in to read the full text/)).toBeNull();
+  });
+});
+
+// t/1172: an anonymous or read-only reader gets the reading view: no Edit, no Regenerate (Advanced view), no Remove.
+describe('NodeDetail editing controls for a reader who cannot write (t/1172)', () => {
+  beforeEach(() => {
+    mockPrefsState.viewMode = 'advanced';
+    mockPrefsState.nodeDetailTabGroup = 'what';
+    writeState.canWrite = true;
+    vi.clearAllMocks();
+  });
+
+  const renderNode = () => render(
+    <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.' } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
+  );
+
+  it('shows Edit and Regenerate when the reader can write', () => {
+    renderNode();
+    expect(screen.getByRole('button', { name: /regenerate/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Edit$/ })).toBeInTheDocument();
+  });
+
+  it('hides Edit, Regenerate and the Delete action when the reader cannot write', () => {
+    writeState.canWrite = false;
+    renderNode();
+    expect(screen.queryByRole('button', { name: /regenerate/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Edit$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(delete|remove)/i })).toBeNull();
   });
 });

@@ -19,6 +19,7 @@ import { SearchPreview } from '../edge-browser/SearchPreview';
 import { EdgeDetailPanel } from '../edge-browser/EdgeDetailPanel';
 import { ToolbarPaneRenderer, isFullWidthPanel, PhoneToolClose } from '../shared/ToolbarPaneRenderer';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { useCanWrite } from '../../hooks/useCanWrite';
 import { getLineageInfo } from '../../data/lineageLookup';
 import { getCategoryLabel } from '../../data/lineageCategories';
 import { POV_KEYS } from '@lib/debate/types';
@@ -61,6 +62,17 @@ interface SituationsListPaneProps {
   toggleGroup: (key: string) => void;
   selectedNodeId: string | null;
   setSelectedNodeId: (id: string | null) => void;
+}
+
+/** t/1172: '+ New' is for readers who can write; an anonymous or read-only reader would only get a 403. */
+export function NewSituationButton({ onCreate }: { onCreate: () => void }) {
+  const canWrite = useCanWrite();
+  if (!canWrite) return null;
+  return (
+    <button className="btn btn-sm" onClick={onCreate}>
+      + New
+    </button>
+  );
 }
 
 // Pane 1: node list OR promoted toolbar panel.
@@ -133,9 +145,7 @@ function SituationsListPane({
             >
               {hierarchyView ? 'Tree' : 'Flat'}
             </button>
-            <button className="btn btn-sm" onClick={createSituationNode}>
-              + New
-            </button>
+            <NewSituationButton onCreate={createSituationNode} />
             <button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
           </div>
         </div>
