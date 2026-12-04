@@ -79,7 +79,7 @@ Base scores by epistemic type:
 | `interpretive_lens` | 0.50 | 0.50 | 0.50 |
 | `definitional` | 0.50 | 0.50 | 0.50 |
 
-`assignBeliefConfidences()` runs this for all Belief nodes in a POV, sets `node.confidence` and creates the first `confidence_history` entry.
+`assignBeliefConfidences()` runs this for all Belief nodes in a POV and returns the result as a **diagnostic**: it writes nothing. Stored Belief confidence is official and the formula never overwrites it (PI decision t/1093#18, option A; t/1117). The 154 Beliefs with no stored value stay empty.
 
 ### 1.2 Doctrinal Anchoring (`doctrinalAnchoring.ts`)
 
@@ -107,7 +107,7 @@ Prevents core POV beliefs from being scored as speculative merely due to low sou
 
 CLI entry point: `npx tsx lib/debate/assignWeights.ts [--dry-run]`
 
-Runs all three computations per POV, writes updated nodes back to disk. Outputs summary stats: avg/min/max confidence, anchoring counts, priority distribution.
+Runs all three computations per POV. Belief confidence is **diagnostic only and never written** (stored values are official, t/1093#18); the confidence floor is computed on copies and not written; the `doctrinally_anchored` flag, Desire priority and Intention operationality are still written back to disk. Outputs summary stats: avg/min/max formula confidence (labelled DIAGNOSTIC, with how many Beliefs have a stored value), anchoring counts, priority distribution.
 
 ---
 
