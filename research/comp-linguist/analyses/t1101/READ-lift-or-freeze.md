@@ -1,0 +1,30 @@
+# t/1101: is lifting the PolarityGatePass freeze worth it at this prevalence? (CL draft; PowerShell to add section 4)
+
+Condition 5 of the TL's go (t/1101#14). Provenance of every number: observed, one rater (Historian, blind, guide v1/v1.1), single-labelled until the PI's 40 are in. Intervals are Clopper-Pearson 95%, one-sided where marked.
+
+## 1. Prevalence (lead)
+- Real pairs labelled: 301 (120 + 120 + 61). Opposes: 3 (1.0%; 95% interval 0.2% to 2.9%). Two came from the stored-'opposed' stratum, which is not the gate's input pool; one (m067) from the uniform draw of the pool.
+- Gate pool, uniform draws only (60 from sheet 1, 61 from the third sheet): 1 opposes in 121 (0.8%; 0.02% to 4.5%).
+- On the 9,938-pair pool that is roughly 100 true oppositions at the point estimate (3 of 301), about 20 to 290 within the interval. The data cannot narrow it without labelling thousands of pairs.
+
+## 2. Stage 1 (deberta) adds nothing measurable
+- Precision: 0 of 60 sampled gate flags (s >= 1.0, 433 in the pool; verbatim representation only, production also flags on canonical_proposition and attribution_text) are oppositions; upper bound 4.9% (one-sided). 15 of the 60 are agreements the gate would flip.
+- Recall: the one real opposition found (m067, s = -7.5, deberta labelled it entailment) was not flagged. The bins below the threshold hold 0 of 60 other oppositions. One datum, so no recall figure; it is a counterexample to "stage 1 catches inversions".
+- So the gate's recall comes from nowhere that is measured, and its flags are nearly all wrong. Whatever value lifting has rests on the stage-2 judge disposing of 433 flags correctly.
+
+## 3. What the data can and cannot say about the judge (not yet run; no spend)
+- Constructed inversions (39, written by CL from real claims): the blind labeller read 32 as opposes (82%; 66% to 92%). That checks my construction, not a judge. Seven were not read as opposes (m001, m002, m003, m035, m045, m054, m081). m003 reads like a labeller slip (the claim denies the discovery power the node demands); I list it for adjudication and have not changed it.
+- Recall on this set, once run, is an optimistic bound: flat denials that mirror the node's wording are the easy case (Historian's note on m007, m010, m063, m094, m098). Not corpus recall.
+- False-flip: 298 real labelled non-opposes (301 less the 3 real opposes) give a one-sided 95% upper bound of about 1.0% if the judge flips none of them. The <=2% bar is therefore reachable on the real negatives, but only with zero flips on all 433 flags plus the labelled negatives.
+
+## 4. Cost and benefit of lifting (PowerShell, t/1101#18; read of origin/main 141b26283, nothing run)
+- **What the freeze blocks.** Only the key `PolarityGatePass` (Test-NliDirectionalGateFrozen.ps1:11-16). Invoke-PolarityGatePass.ps1:322 returns zero counts before stage 1, so on every summary finalize there is no stance_polarity_flag, no flip to strongly_opposed, and no self-heal of an earlier flip (Update-PolarityStances:211-216 runs only when unfrozen). A WARN is logged each pass. QbafConflictAnalysis is a separate key and stays frozen regardless.
+- **Code risk of lifting.** (1) One string added to the HashSet turns on a destructive write on every future finalize across all camps: a confirmed flip sets stance='strongly_opposed' and stance_polarity_flag=true, original kept in stance_pre_gate. (2) Stage 2 (unanimous 3 of 3 at temp 0.3; API error, bad JSON or split vote keeps) is the only backstop; with no key or a down model the gate is a no-op, but a working judge that errs as stage 1 does will flip. (3) Stage 1 is 0 of 60 precise on verbatim, so the decision rests on an unmeasured judge. (4) The gate also pairs canonical_proposition and attribution_text and flags a key_point if ANY representation opposes (Build-PolarityDirectionalPairs:96, Resolve-PolarityVerdicts). The 433 flags and the 0 of 60 are verbatim-only, so production would flag at least that many key_points, probably more, and the other two representations are unmeasured. (5) Five test files mock the freeze to $false; the freeze test pins the set, so a lifting PR changes it deliberately.
+- **Rollback.** Code: revert the one-line addition. Data: a corpus re-finalize writes flips into summaries (a /data-mutation, frozen record, T2). Each flip is reversible by design (stance_pre_gate; Reset-PolarityKpSelfHeal), but self-heal runs only while unfrozen, so re-freezing after bad flips leaves them in place. Plan any lift as: dry run on a frozen copy, count flips, record, then write.
+- **What stays frozen on any lift.** QbafConflictAnalysis; any corpus-wide re-finalize that writes flips (its own go). Only the PolarityGatePass key moves, in one PR reviewed by CL and Quality with the TL at the head.
+- **Cost (corrected).** Judge stage on the 433 verbatim flags x 3 draws is about 1,300 gemini-3.1-pro calls, roughly $7 at the t/837#4 rate (about $6 per 1,080 calls; worst case several times that), not the ~150 calls and $0.2 to $1.0 estimated in t/1101#4, which assumed about 50 flagged pairs. Unmeasured. The 298 labelled real negatives add calls only where they are not already among the flags.
+- **Frozen is not free.** Flips already in the corpus (if any) are not self-healed while frozen; PowerShell can count key_points with stance_pre_gate in the current summaries at $0 on request.
+
+## 5. CL recommendation (draft; PowerShell may change section 4)
+Keep PolarityGatePass frozen. At ~1% prevalence with a stage 1 that flags the wrong pairs, the expected gain is at most tens of correct flips against a risk of mis-flipping agrees pairs, and no measurement here shows the judge removes that risk. Run the judge on the 433 flags and the labelled negatives only if the PI wants the t/837 judge validation for its own sake; then lifting is a separate decision after the false-flip result. Keeping the freeze is a legitimate outcome (TL).
+Open item: kappa on the PI's 40 (constructed, real and pooled; real-25 must reach 0.40) is still pending.
