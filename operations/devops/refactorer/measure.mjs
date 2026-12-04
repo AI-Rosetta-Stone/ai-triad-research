@@ -202,6 +202,24 @@ export async function topLevelSpans(repoRoot, file, text, { toolsRoot = repoRoot
   return ast.body.map((n) => ({ sl: n.loc.start.line, el: n.loc.end.line }));
 }
 
+/**
+ * t/1111. The comment LINES of a TS/JS source, trimmed (a block comment's leading `*` is dropped, blank lines are skipped), as
+ * { text, line }. With `range` ({ startLine, endLine }) only comments lying wholly inside those lines are returned.
+ */
+export async function commentLines(repoRoot, file, text, opts = {}, range = null) {
+  const ast = await parseTs(repoRoot, file, text, opts);
+  const out = [];
+  for (const c of ast.comments ?? []) {
+    if (range && !(c.loc.start.line >= range.startLine && c.loc.end.line <= range.endLine)) continue;
+    const raw = String(c.value).split(/\r?\n/);
+    raw.forEach((l, i) => {
+      const t = (c.type === 'Block' ? l.replace(/^\s*\*+/, '') : l).trim();
+      if (t) out.push({ text: t, line: c.loc.start.line + i });
+    });
+  }
+  return out;
+}
+
 /** PURE. The literals whose count differs between two multisets, as { text, before, after }, in a stable order. */
 export function diffStringLiterals(before, after) {
   const out = [];

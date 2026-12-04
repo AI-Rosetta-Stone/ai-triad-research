@@ -22,6 +22,8 @@
 // String literals (t/1081): for TS/JS packets the MULTISET of string and template-literal text in the packet file must equal the one at
 // HEAD of the worktree (`git show HEAD:<file>`), reported as `strings=ok|changed`; a refactor does not edit, add or drop a message. Known cost:
 // moving a literal into a constant keeps the text and passes, but splitting or joining a literal fails (a false FAIL; the Refactorer reruns).
+// Comments (t/1111): every comment line inside the original function must still appear in the refactored file (moved is fine, dropped or
+// reworded is `comments=missing`: FAIL, naming it). TS/JS only; --baseline does not check it.
 // PowerShell packets are not checked (no field) until a PS version exists; --baseline does not check it.
 //
 // Scope (t/1095): for TS/JS packets the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine)
@@ -46,7 +48,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runMutation, DEFAULT_CAP_MIN } from './mutation.mjs';
-import { actionableError, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals, topLevelSpans } from './measure.mjs';
+import { actionableError, commentLines, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals, topLevelSpans } from './measure.mjs';
 import { importsFile, namesPsFunction } from './packets.mjs';
 
 export const DETAIL_MAX = 20;
@@ -216,7 +218,7 @@ const lastLines = (text, n) => String(text).split(/\r?\n/).filter((l) => l.trim(
  * Verifies one packet. Returns { pass, line, detail[] } and never throws for a FAIL; throws an actionable error when verify
  * itself cannot run. `run` and `lint` are injectable for tests.
  */
-export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true, checkScope = true, maxCommandChars = defaultMaxCommandChars() }) {
+export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEOUT_MIN * 60000, run = runShell, lint = null, measure = measureFile, measureOpts = {}, baseline = false, checkStrings = true, checkComments = checkStrings, checkScope = true, maxCommandChars = defaultMaxCommandChars() }) {
   const abs = path.resolve(repoRoot, packet.file);
   // t/1078 item 4: a packet file that is GONE is what the model did to it (a verdict: FAIL), not a verify crash (which drive.ps1 reads as ERROR).
   if (!fs.existsSync(abs)) {
@@ -303,6 +305,24 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     for (const c of changed.slice(0, 5)) detail.push(`String literal ${show(c.text)}: ${c.before} at HEAD, ${c.after} now.`);
     if (changed.length > 5) detail.push(`... ${changed.length - 5} more changed literal(s) not shown`);
   }
+  // t/1111: every comment LINE inside the original function (HEAD's startLine..endLine) must still be somewhere in the refactored file (a
+  // refactor may move a comment, not drop or reword it). A set, not a count: a comment line that appeared twice needs to survive once.
+  let comments = null;
+  if (!baseline && checkComments && isTsFile(packet.file)) {
+    if (!Number.isInteger(packet.startLine) || !Number.isInteger(packet.endLine)) {
+      throw actionableError({ goal: `Compare the comments of ${packet.file}`, problem: 'the packet has no integer startLine and endLine', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs'] });
+    }
+    const headC = spawnSync('git', ['-C', repoRoot, 'show', `HEAD:${packet.file.split(path.sep).join('/')}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (headC.status !== 0) {
+      throw actionableError({ goal: `Compare the comments of ${packet.file}`, problem: `git could not read the file at HEAD: ${(headC.stderr || headC.error?.message || '').trim().slice(0, 200)}`, location: repoRoot, nextSteps: ['Run verify in the packet worktree (a git checkout that has the file at HEAD)'] });
+    }
+    const was = await commentLines(repoRoot, packet.file, headC.stdout, measureOpts, { startLine: packet.startLine, endLine: packet.endLine });
+    const nowSet = new Set((await commentLines(repoRoot, packet.file, fs.readFileSync(abs, 'utf8'), measureOpts)).map((c) => c.text));
+    const lost = was.filter((c) => !nowSet.has(c.text));
+    comments = lost.length ? 'missing' : 'ok';
+    for (const c of lost.slice(0, 5)) detail.push(`Comment dropped or reworded (HEAD line ${c.line}): ${JSON.stringify(c.text.length > 80 ? `${c.text.slice(0, 77)}...` : c.text)}`);
+    if (lost.length > 5) detail.push(`... ${lost.length - 5} more comment line(s) missing, not shown`);
+  }
   // t/1095 part 2: the packet file's diff against HEAD may touch only the packet function's lines (HEAD's startLine..endLine) plus pure
   // insertions at top level (a new helper, a new import it needs). A blank line deleted elsewhere, an existing line edited elsewhere, or an
   // insertion inside another declaration is `scope=outside`. Cost: the range is the PACKET's, so a packet with stale lines false-FAILs.
@@ -323,9 +343,9 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     for (const h of outside.slice(0, 5)) detail.push(`changes outside the function: ${h.oldCount ? `HEAD lines ${h.oldStart}-${h.oldStart + h.oldCount - 1} edited or removed` : `lines inserted after HEAD line ${h.oldStart}, inside another declaration`}; the function is HEAD lines ${packet.startLine}-${packet.endLine}.`);
     if (outside.length > 5) detail.push(`... ${outside.length - 5} more hunk(s) outside the function not shown`);
   }
-  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed' && scope !== 'outside';
+  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed' && comments !== 'missing' && scope !== 'outside';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${scope ? ` scope=${scope}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${comments ? ` comments=${comments}` : ''}${scope ? ` scope=${scope}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
 }
 
 export function parseArgs(argv) {

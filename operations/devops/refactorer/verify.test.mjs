@@ -184,6 +184,39 @@ test('t/1081 --baseline: judges ONLY tests and lint on untouched code (cc and fi
   } finally { done(); }
 });
 
+test('t/1111: comments=ok|missing: every comment line of the original function must survive (git fixture)', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    const git = (...a) => execFileSync('git', ['-C', r, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))) });
+    const ifs = Array.from({ length: 6 }, (_, i) => '  if (x === ' + i + ') { r += ' + i + '; }').join('\n');
+    const C1 = '  // keep the zero case first: callers rely on it\n';
+    const C2 = '  /* the loop bound is\n   * inclusive on purpose */\n';
+    const head = 'export function big(x: number): number {\n' + C1 + '  let r = 0;\n' + ifs + '\n' + C2 + '  return r;\n}\n';
+    git('init', '-q'); put('taxonomy-editor/src/a.ts', head); git('add', '-A'); git('commit', '-q', '-m', 'base');
+    const check = async (text) => { put('taxonomy-editor/src/a.ts', text); return V(r, packet({ testCommand: 'node stub.mjs pass' }), { checkStrings: true }); };
+    const same = await check(head);
+    assert.match(same.line, /^PASS .* comments=ok/, 'unchanged comments pass');
+    const dropped = await check(head.replace(C1, ''));
+    assert.equal(dropped.pass, false);
+    assert.match(dropped.line, /comments=missing/, 'a refactor that drops a comment fails');
+    assert.ok(dropped.detail.some((l) => /keep the zero case first/.test(l)), 'the detail names the comment');
+    const droppedBlock = await check(head.replace(C2, ''));
+    assert.match(droppedBlock.line, /comments=missing/, 'a dropped block comment fails');
+    assert.ok(droppedBlock.detail.some((l) => /inclusive on purpose/.test(l)));
+    const reworded = await check(head.replace('callers rely on it', 'callers use it'));
+    assert.match(reworded.line, /comments=missing/, 'a reworded comment fails');
+    // Moving a comment (inside the function, or above it) passes; adding one passes; the baseline does not check.
+    const movedIn = await check(head.replace(C1, '').replace('  return r;', C1 + '  return r;'));
+    assert.match(movedIn.line, /comments=ok/, 'moving a comment inside the function passes');
+    const movedOut = await check(head.replace(C1, '').replace('export function big', C1.trim() + '\nexport function big'));
+    assert.match(movedOut.line, /comments=ok/, 'a comment moved above the function is still in the file');
+    const added = await check(head.replace('  return r;', '  // a new note\n  return r;'));
+    assert.match(added.line, /comments=ok/);
+    const base = await V(r, packet({ fileBaseline: undefined }), { baseline: true, checkStrings: true });
+    assert.doesNotMatch(base.line, /comments=/);
+  } finally { done(); }
+});
+
 test('t/1081 change 7: strings=ok|changed compares the multiset of string literals against HEAD (git fixture)', needEslint, async () => {
   const { r, put, done } = scratch();
   try {
@@ -194,7 +227,7 @@ test('t/1081 change 7: strings=ok|changed compares the multiset of string litera
     git('init', '-q'); put('taxonomy-editor/src/a.ts', head); git('add', '-A'); git('commit', '-q', '-m', 'base');
     const check = async (text) => { put('taxonomy-editor/src/a.ts', text); return V(r, packet({ testCommand: 'node stub.mjs pass' }), { checkStrings: true }); };
     const same = await check(head);
-    assert.equal(same.line, 'PASS cc=7/10 tests=ok lint=ok strings=ok', 'unchanged literals pass');
+    assert.equal(same.line, 'PASS cc=7/10 tests=ok lint=ok strings=ok comments=ok', 'unchanged literals pass');
     const edited = await check(head.replace('processing started', 'processing begun'));
     assert.equal(edited.pass, false);
     assert.match(edited.line, /strings=changed/);
@@ -407,7 +440,7 @@ test('main: prints the summary line then the detail, and exits 0 only on PASS', 
     // The real lint command (pnpm eslint in taxonomy-editor) is not available in a scratch repo; a lint that cannot start is reported, not passed.
     const code = await main([path.join(r, 'packet.json'), '--repo', r], { log: (l) => lines.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT } });
     assert.equal(code, 1);
-    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error) strings=ok scope=ok$/);
+    assert.match(lines[0], /^FAIL cc=13\/10 tests=ok lint=(failed|error) strings=ok comments=ok scope=ok$/);
   } finally { done(); }
 });
 
