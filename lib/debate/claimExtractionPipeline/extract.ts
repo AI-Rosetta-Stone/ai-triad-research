@@ -20,7 +20,7 @@ import {
   processExtractedClaims,
   factCheckToBaseStrength,
   computeClaimTaxonomyAttribution,
-  sampleNodesForEntailment,
+  pickEntailmentSample,
 } from '../argumentNetwork.js';
 import type { RawExtractedClaim } from '../argumentNetwork.js';
 import { computeQbafStrengths, computeQbafConvergence } from '../qbaf.js';
@@ -176,7 +176,7 @@ export async function extractClaims(
   if (claimsResult.newNodes.length > 0) {
     // t/1106: at most ENTAILMENT_MAX_PER_ENTRY checks per entry. The BDI rates sample ~30% of claims, so a
     // 5-8 claim entry cost 1-3 calls; a Quick Take (12 entries) spent 12-36 of its ~180 calls here.
-    const sampled = sampleNodesForEntailment(claimsResult.newNodes).slice(0, ENTAILMENT_MAX_PER_ENTRY);
+    const sampled = pickEntailmentSample(claimsResult.newNodes, ctx.entailmentRng, ENTAILMENT_MAX_PER_ENTRY);
     for (const node of sampled) {
       try {
         const eprompt = entailmentRepairPrompt(statement, node.text);

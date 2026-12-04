@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { processExtractedClaims, normalizeExtractedClaim, beliefVerificationToStrength, overlapToExtractionConfidence, sampleNodesForEntailment } from './argumentNetwork.js';
+import { processExtractedClaims, normalizeExtractedClaim, beliefVerificationToStrength, overlapToExtractionConfidence, sampleNodesForEntailment, pickEntailmentSample } from './argumentNetwork.js';
 import type { BeliefVerification } from './argumentNetwork.js';
 import type { ArgumentNetworkNode } from './types.js';
 
@@ -934,5 +934,33 @@ describe('processExtractedClaims — extraction-trace math invariant (t/1616)', 
     expect(result.accepted.length + result.rejected.length).toBe(claims.length);
     expect(result.rejectionReasons['truncated']).toBe(2);
     expect(result.rejected.filter(r => r.reason === 'truncated')).toHaveLength(2);
+  });
+});
+
+// ── pickEntailmentSample (t/1106) ───────────────────────
+
+describe('pickEntailmentSample', () => {
+  const nodes = (n: number): ArgumentNetworkNode[] => Array.from({ length: n }, (_, i) => ({
+    id: `AN-${i + 1}`, text: `claim ${i + 1}`, speaker: 'safetyist', source_entry_id: 'e1',
+    taxonomy_refs: [], turn_number: 1, bdi_category: 'intention',
+  }) as ArgumentNetworkNode);
+
+  it('returns at most max nodes, never more', () => {
+    expect(pickEntailmentSample(nodes(6), () => 0, 1)).toHaveLength(1);
+    expect(pickEntailmentSample(nodes(6), () => 0, 3)).toHaveLength(3);
+    expect(pickEntailmentSample(nodes(6), () => 0.99, 1)).toHaveLength(0); // none sampled
+  });
+
+  it('does not favour early claims: a uniform rng picks each sampled claim equally often', () => {
+    const counts = new Map<string, number>();
+    // sample all 6 (rng < 0.5 for the sampling pass), then vary the pick across the 6 slots
+    for (let k = 0; k < 6; k++) {
+      const seq = [...Array(6).fill(0.1), (k + 0.5) / 6];
+      let i = 0;
+      const rng = () => seq[i++] ?? 0.1;
+      const [picked] = pickEntailmentSample(nodes(6), rng, 1);
+      counts.set(picked.id, (counts.get(picked.id) ?? 0) + 1);
+    }
+    expect([...counts.values()]).toEqual([1, 1, 1, 1, 1, 1]);
   });
 });

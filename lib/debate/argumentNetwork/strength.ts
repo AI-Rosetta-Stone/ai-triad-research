@@ -151,6 +151,26 @@ export function sampleNodesForEntailment(
 }
 
 /**
+ * t/1106: the BDI-sampled nodes, reduced to at most `max` by a random pick. Taking the first `max` in
+ * entry order would favour early claims (Quality's simulation: claim 1 checked 34% of the time, claim 6
+ * 6%), so the survivors are drawn uniformly without replacement (partial Fisher-Yates).
+ */
+export function pickEntailmentSample(
+  nodes: ArgumentNetworkNode[],
+  rng: () => number = Math.random,
+  max = 1,
+): ArgumentNetworkNode[] {
+  const sampled = sampleNodesForEntailment(nodes, rng);
+  const keep = Math.max(0, max);
+  if (sampled.length <= keep) return sampled;
+  for (let i = 0; i < keep; i++) {
+    const j = i + Math.floor(rng() * (sampled.length - i));
+    [sampled[i], sampled[j]] = [sampled[j], sampled[i]];
+  }
+  return sampled.slice(0, keep);
+}
+
+/**
  * Normalize a raw extracted claim from discrete categorical outputs to numeric floats.
  * Accepts both legacy float format (passthrough) and NLI-style discrete categories.
  */
