@@ -115,6 +115,27 @@ describe('the tab bar on a phone (t/1154)', () => {
   });
 });
 
+describe('CSS contracts (t/1154, Design p/14#242)', () => {
+  const css = async () => (await import('node:fs')).readFileSync((await import('node:path')).join(__dirname, 'SynthesisPanel.css'), 'utf8');
+  it('the tab focus ring is drawn inside the tab and beats the panel-wide button rule', async () => {
+    expect(await css()).toMatch(/\.syn-panel \.syn-tab:focus-visible \{[^}]*outline-offset: -\d+px/);
+  });
+  it('a collapsed dispute question is clamped to 3 lines on a phone; an open row is not', async () => {
+    expect(await css()).toMatch(/@media \(max-width: 480px\) \{[^@]*\.syn-dispute:not\(\[data-open\]\) \.syn-dispute-text \{[^}]*-webkit-line-clamp: 3/);
+  });
+});
+
+describe('a synthesis with no disputes (t/1154)', () => {
+  it('shows the Bottom line and the tabs, with no contested section, no Disputes skip link and no Expand all', () => {
+    mount(synthesis({ areas_of_disagreement: [], preferences: [] }));
+    expect(screen.queryByText(/What is still contested/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).toBeNull();
+    expect(within(screen.getByRole('navigation', { name: 'Synthesis sections' })).queryByRole('link', { name: /Disputes/ })).toBeNull();
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Bottom line' })).toBeTruthy();
+  });
+});
+
 describe('skip links (t/1154)', () => {
   it('a section link selects its tab and moves focus to the pane heading; Disputes scrolls to the rows', () => {
     mount();
