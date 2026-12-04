@@ -10,12 +10,17 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { actionableError, analyze } from './index.mjs';
 
+const KNOWN = ['repo', 'until', 'window-days', 'train-days', 'config', 'out'];
+
 export function parseArgs(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) throw actionableError({ goal: 'Parse arguments', problem: `unexpected argument ${a}`, location: 'cli.mjs', nextSteps: ['Use --repo, --until, --window-days, --train-days, --config, --out'] });
-    const key = a.slice(2); const val = argv[++i];
+    const key = a.slice(2);
+    // t/1141: an unknown flag (a typo like --windows-days) used to be accepted and ignored, silently running with defaults.
+    if (!KNOWN.includes(key)) throw actionableError({ goal: 'Parse arguments', problem: `unknown argument ${a}`, location: 'cli.mjs', nextSteps: [`Use ${KNOWN.map((k) => `--${k}`).join(', ')}`] });
+    const val = argv[++i];
     if (val === undefined) throw actionableError({ goal: 'Parse arguments', problem: `${a} needs a value`, location: 'cli.mjs', nextSteps: [`Pass a value after ${a}`] });
     o[key] = val;
   }
