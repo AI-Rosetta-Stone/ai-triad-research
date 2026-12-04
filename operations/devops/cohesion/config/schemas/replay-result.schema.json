@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "cohesion/replay-result.schema.json",
+  "title": "Replay result (Replay to Report)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidateId", "partitionSource", "heldOutTickets", "readCostChange", "interval90", "randomPercentile", "beatsBaseline", "verdict"],
+  "properties": {
+    "candidateId": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "partitionSource": { "type": "string", "minLength": 1 },
+    "heldOutTickets": { "type": "integer", "minimum": 0 },
+    "readCostChange": { "type": ["number", "null"] },
+    "interval90": { "type": ["array", "null"], "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "randomPercentile": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+    "beatsBaseline": { "type": ["boolean", "null"] },
+    "verdict": { "enum": ["pass", "fail", "watchlist"] },
+    "detail": { "type": "object" }
+  }
+}

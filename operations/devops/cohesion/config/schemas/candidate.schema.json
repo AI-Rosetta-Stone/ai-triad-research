@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "cohesion/candidate.schema.json",
+  "title": "Candidate (Nominate to Judge)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind", "files", "commit", "signals", "baselinePartition"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "kind": { "enum": ["split", "merge", "bad_split", "ceiling"] },
+    "files": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lines", "editSetWeight"],
+      "properties": {
+        "lines": { "type": "integer", "minimum": 0 },
+        "changeClusters": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["symbols", "tickets"],
+            "properties": { "symbols": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "tickets": { "type": "integer", "minimum": 0 } }
+          }
+        },
+        "clusterOverlap": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "modularity": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+        "fanIn": { "type": "integer", "minimum": 0 },
+        "editSetWeight": { "type": "number", "minimum": 0 },
+        "trainTickets": { "type": "integer", "minimum": 0 },
+        "coChange": { "type": "object" },
+        "family": { "type": "object" },
+        "sizeState": { "type": "object" }
+      }
+    },
+    "baselinePartition": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["symbols"],
+        "properties": { "symbols": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "targetPath": { "type": "string" } }
+      }
+    }
+  }
+}
