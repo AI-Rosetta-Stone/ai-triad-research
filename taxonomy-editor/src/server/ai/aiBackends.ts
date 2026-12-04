@@ -1172,7 +1172,6 @@ async function embedNodeBatchViaWorker(texts: string[]): Promise<number[][]> {
 export async function updateNodeEmbeddings(nodes: { id: string; text: string; pov: string; exclusionText?: string }[]): Promise<void> {
   if (nodes.length === 0) return;
   const filePath = getEmbeddingsPath();
-
   // t/1641: encode a batch of {id,text} to an id→vector map. Local Python
   // sentence-transformers is primary when present; the in-process ONNX
   // all-MiniLM-L6-v2 fallback (shared lib t/1651) covers the hosted case where
@@ -1206,31 +1205,7 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
   const exclVectors: Record<string, number[]> = exclNodes.length > 0
     ? await encodeBatch(exclNodes.map(n => ({ id: n.id, text: n.exclusionText! })))
     : {};
-
-  let data: EmbeddingsFile;
-  try {
-    const buf = await readDataFile(EMBEDDINGS_REL_PATH, { largeFile: true });
-    data = JSON.parse(buf.toString('utf-8')) as EmbeddingsFile;
-  }
-  catch (err) {
-    // t/3176 (Fallback-Path Logging): a read failure here silently starts from an EMPTY baseline —
-    // this write only re-adds the current nodes, so any embeddings the file held for OTHER nodes are
-    // dropped until the next full re-embed. That data-losing degradation must not be silent. WARN.
-    // e/134 #2: the FR record is mandatory in server scope (docs/error-handling.md) — the Pino WARN
-    // alone doesn't reach a flight-recorder dump; record both.
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'ai-backends', level: 'warn',
-      message: 'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      data: { path: EMBEDDINGS_REL_PATH },
-    });
-    log.api.warn(
-      { err: (err as Error).message, path: EMBEDDINGS_REL_PATH },
-      'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
-    );
-    data = { model: 'all-MiniLM-L6-v2', dimension: 384, node_count: 0, nodes: {} };
-  }
-
+  const data = await loadEmbeddingsBaseline();
   for (const node of nodes) {
     if (vectors[node.id]) {
       data.nodes[node.id] = {
@@ -1272,6 +1247,32 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
   }
   embeddingsCache = null;
   embeddingsLoadInFlight = null; // bust any in-flight read that would return the stale file
+}
+
+/** The embeddings.json updateNodeEmbeddings merges into: the stored file, or (WARN, data-losing) an EMPTY baseline when it cannot be read. */
+async function loadEmbeddingsBaseline(): Promise<EmbeddingsFile> {
+  try {
+    const buf = await readDataFile(EMBEDDINGS_REL_PATH, { largeFile: true });
+    return JSON.parse(buf.toString('utf-8')) as EmbeddingsFile;
+  }
+  catch (err) {
+    // t/3176 (Fallback-Path Logging): a read failure here silently starts from an EMPTY baseline —
+    // this write only re-adds the current nodes, so any embeddings the file held for OTHER nodes are
+    // dropped until the next full re-embed. That data-losing degradation must not be silent. WARN.
+    // e/134 #2: the FR record is mandatory in server scope (docs/error-handling.md) — the Pino WARN
+    // alone doesn't reach a flight-recorder dump; record both.
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'ai-backends', level: 'warn',
+      message: 'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      data: { path: EMBEDDINGS_REL_PATH },
+    });
+    log.api.warn(
+      { err: (err as Error).message, path: EMBEDDINGS_REL_PATH },
+      'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
+    );
+    return { model: 'all-MiniLM-L6-v2', dimension: 384, node_count: 0, nodes: {} };
+  }
 }
 
 /** The in-process ONNX arm of updateNodeEmbeddings' encodeBatch: warm up (or throw the no-encoder ActionableError), then embed in bounded sub-batches. */
