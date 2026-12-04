@@ -232,8 +232,8 @@ function Invoke-ReleaseProdPreflightStep {
     # The guide §5.1 checklists for bicep/env and serialize-path releases.
     $cmp = Get-ReleaseCompare -Ctx $Ctx -Base $prd.BuildSha -Head $Sha
     # @() on both: a function that returns nothing or one string yields $null or a scalar, and .Count on that throws under StrictMode (P6)
-    $bicepHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'envWiringGlobs' -Default @('deploy/azure/**')))
-    $serialHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyValue -Ctx $Ctx -Name 'serializePathGlobs' -Default @()))
+    $bicepHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyRequired -Ctx $Ctx -Name 'envWiringGlobs'))
+    $serialHits = @(Test-ReleaseTouchesPaths -Files $cmp.Files -Globs @(Get-ReleasePolicyRequired -Ctx $Ctx -Name 'serializePathGlobs'))
     if ($cmp.FilesIncomplete) {
         # Fail closed: an incomplete file list cannot show that deploy wiring or the serialize path were untouched, so
         # BOTH attestations are required, as if they had been touched.
