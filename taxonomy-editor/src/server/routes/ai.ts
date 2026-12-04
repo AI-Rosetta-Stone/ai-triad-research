@@ -1028,27 +1028,37 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       // anon callers get [] → fail. Embeddings stay key-free (true local ONNX, no fallback).
       const gate = freeTierEmbeddingGate(req, res);
       if (gate.blocked) return;
-      // t/4489: BYOK user with their own Gemini key should use it directly, not the free pool.
-      // If no BYOK key provided, fall back to free pool (same as before).
-      let nliKeys: string[] | undefined;
-      if (clientKey) {
-        // t/4489: BYOK user with their own key — use it, skip free pool entirely (and its geo gate).
-        nliKeys = [clientKey];
-      } else {
-        // t/204: a signed-in user's stored Settings key comes before the free pool.
-        const stored = await getStoredUserKeysBeforeFreePool('gemini');
-        if (stored.length > 0) nliKeys = stored;
-        // t/4486: the ONLY other injection site besides resolveExplicitAiKey — must go through
-        // the same geo-gated accessor (TL review, t/4486#2: this route bypassed
-        // resolveGenerationContext entirely, so a guard placed only there would miss it).
-        else if (proxyTiers.freeTierEnabled()) {
-          const poolResult = await getFreePoolKeys(req, res);
-          if (!poolResult.ok) return; // 403 free_pool_region already written
-          nliKeys = poolResult.keys;
-        }
-      }
+      const resolved = await resolveNliKeys(req, res, clientKey);
+      if (resolved.blocked) return;
+      const nliKeys = resolved.keys;
       const results = await ai.classifyNli(pairs, nliKeys && nliKeys.length > 0 ? nliKeys : undefined);
       json(res, { results });
     } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to classify NLI pairs', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }
   }));
+}
+
+/** Resolves the Gemini keys POST /api/nli/classify hands classifyNli: a request (BYOK) key, else the signed-in user's stored key, else the geo-gated free pool; blocked when the pool refused (403 already written). */
+async function resolveNliKeys(
+  req: http.IncomingMessage, res: http.ServerResponse, clientKey: string | undefined,
+): Promise<{ blocked: true } | { blocked: false; keys: string[] | undefined }> {
+  // t/4489: BYOK user with their own Gemini key should use it directly, not the free pool.
+  // If no BYOK key provided, fall back to free pool (same as before).
+  let nliKeys: string[] | undefined;
+  if (clientKey) {
+    // t/4489: BYOK user with their own key — use it, skip free pool entirely (and its geo gate).
+    nliKeys = [clientKey];
+  } else {
+    // t/204: a signed-in user's stored Settings key comes before the free pool.
+    const stored = await getStoredUserKeysBeforeFreePool('gemini');
+    if (stored.length > 0) nliKeys = stored;
+    // t/4486: the ONLY other injection site besides resolveExplicitAiKey — must go through
+    // the same geo-gated accessor (TL review, t/4486#2: this route bypassed
+    // resolveGenerationContext entirely, so a guard placed only there would miss it).
+    else if (proxyTiers.freeTierEnabled()) {
+      const poolResult = await getFreePoolKeys(req, res);
+      if (!poolResult.ok) return { blocked: true }; // 403 free_pool_region already written
+      nliKeys = poolResult.keys;
+    }
+  }
+  return { blocked: false, keys: nliKeys };
 }

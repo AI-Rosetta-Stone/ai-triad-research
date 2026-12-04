@@ -349,13 +349,11 @@ function normalizeExplicitKeys(explicitApiKey: string | string[] | undefined): s
 // fallback models get their own value, not the primary's (t/2108).
 function buildGenerateOptions(
   options: { temperature?: number; signal?: AbortSignal; responseSchema?: Record<string, unknown>; maxTokens?: number } | undefined,
-  timeoutMs: number | undefined,
-  currentModel: string,
-  entryMap: Record<string, ModelEntry>,
+  timeoutMs: number | undefined, currentModel: string, entryMap: Record<string, ModelEntry>,
 ): GenerateOptions {
   const entry = entryMap[currentModel];
   return {
-    temperature: options?.temperature ?? _debateTemperature ?? 0.7,
+    temperature: resolveTemperature(options?.temperature),
     timeoutMs: resolveTimeout(timeoutMs, currentModel, getModelRegistry()), // t/3644: floor-enforced
     ...(entry?.fixedTemperature != null ? { fixedTemperature: entry.fixedTemperature } : {}),
     // t/2510: caller cancellation (client disconnect) → callProvider passes this into
@@ -370,6 +368,7 @@ function buildGenerateOptions(
     identityRegistry: getModelRegistry(), // t/4019: served-identity classifier cross-check
   };
 }
+function resolveTemperature(explicit: number | undefined): number { return explicit ?? _debateTemperature ?? 0.7; } // explicit > debate override > 0.7
 
 export async function generateText(
   prompt: string,
@@ -1173,7 +1172,6 @@ async function embedNodeBatchViaWorker(texts: string[]): Promise<number[][]> {
 export async function updateNodeEmbeddings(nodes: { id: string; text: string; pov: string; exclusionText?: string }[]): Promise<void> {
   if (nodes.length === 0) return;
   const filePath = getEmbeddingsPath();
-
   // t/1641: encode a batch of {id,text} to an id→vector map. Local Python
   // sentence-transformers is primary when present; the in-process ONNX
   // all-MiniLM-L6-v2 fallback (shared lib t/1651) covers the hosted case where
@@ -1183,7 +1181,6 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
     const ids = batch.map(b => b.id);
     const texts = batch.map(b => b.text);
     let vecs: number[][] | null = null;
-
     if (await isPythonEmbeddingAvailable()) {
       try {
         vecs = await computeBatchViaLocalPython(texts, ids);
@@ -1196,40 +1193,8 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
         _pythonAvailable = false;
       }
     }
-
     if (!vecs && isEmbeddingWorkerOffloadEnabled()) vecs = await embedNodeBatchViaWorker(texts); // t/520: one session
-    if (!vecs) {
-      if (!(await onnxTryWarmup())) {
-        throw new ActionableError({
-          goal: 'Update node embeddings',
-          problem: 'No local embedding encoder available — the Python sentence-transformers venv is absent and the in-process ONNX all-MiniLM-L6-v2 fallback failed to initialize',
-          location: 'aiBackends.updateNodeEmbeddings',
-          nextSteps: [
-            'Verify the baked ONNX model directory is present (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
-            'Or install Python with sentence-transformers: pip install sentence-transformers',
-          ],
-        });
-      }
-      try {
-        vecs = await computeInSubBatches(texts, ONNX_MISS_BATCH, 'update-node-embeddings', (b) => onnxComputeEmbeddings(b));
-      } catch (err) {
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'ai-backends', level: 'error',
-          message: 'In-process ONNX batch embedding failed',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        throw new ActionableError({
-          goal: 'Update node embeddings',
-          problem: 'The in-process ONNX all-MiniLM-L6-v2 encoder failed while embedding a node batch',
-          location: 'aiBackends.updateNodeEmbeddings',
-          nextSteps: [
-            'Verify the baked ONNX model directory is intact (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
-            'Or install Python with sentence-transformers: pip install sentence-transformers',
-          ],
-        });
-      }
-    }
-
+    if (!vecs) vecs = await encodeViaOnnx(texts);
     const map: Record<string, number[]> = {};
     ids.forEach((id, i) => { map[id] = vecs![i]; });
     return map;
@@ -1240,31 +1205,7 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
   const exclVectors: Record<string, number[]> = exclNodes.length > 0
     ? await encodeBatch(exclNodes.map(n => ({ id: n.id, text: n.exclusionText! })))
     : {};
-
-  let data: EmbeddingsFile;
-  try {
-    const buf = await readDataFile(EMBEDDINGS_REL_PATH, { largeFile: true });
-    data = JSON.parse(buf.toString('utf-8')) as EmbeddingsFile;
-  }
-  catch (err) {
-    // t/3176 (Fallback-Path Logging): a read failure here silently starts from an EMPTY baseline —
-    // this write only re-adds the current nodes, so any embeddings the file held for OTHER nodes are
-    // dropped until the next full re-embed. That data-losing degradation must not be silent. WARN.
-    // e/134 #2: the FR record is mandatory in server scope (docs/error-handling.md) — the Pino WARN
-    // alone doesn't reach a flight-recorder dump; record both.
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'ai-backends', level: 'warn',
-      message: 'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      data: { path: EMBEDDINGS_REL_PATH },
-    });
-    log.api.warn(
-      { err: (err as Error).message, path: EMBEDDINGS_REL_PATH },
-      'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
-    );
-    data = { model: 'all-MiniLM-L6-v2', dimension: 384, node_count: 0, nodes: {} };
-  }
-
+  const data = await loadEmbeddingsBaseline();
   for (const node of nodes) {
     if (vectors[node.id]) {
       data.nodes[node.id] = {
@@ -1308,6 +1249,65 @@ export async function updateNodeEmbeddings(nodes: { id: string; text: string; po
   embeddingsLoadInFlight = null; // bust any in-flight read that would return the stale file
 }
 
+/** The embeddings.json updateNodeEmbeddings merges into: the stored file, or (WARN, data-losing) an EMPTY baseline when it cannot be read. */
+async function loadEmbeddingsBaseline(): Promise<EmbeddingsFile> {
+  try {
+    const buf = await readDataFile(EMBEDDINGS_REL_PATH, { largeFile: true });
+    return JSON.parse(buf.toString('utf-8')) as EmbeddingsFile;
+  }
+  catch (err) {
+    // t/3176 (Fallback-Path Logging): a read failure here silently starts from an EMPTY baseline —
+    // this write only re-adds the current nodes, so any embeddings the file held for OTHER nodes are
+    // dropped until the next full re-embed. That data-losing degradation must not be silent. WARN.
+    // e/134 #2: the FR record is mandatory in server scope (docs/error-handling.md) — the Pino WARN
+    // alone doesn't reach a flight-recorder dump; record both.
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'ai-backends', level: 'warn',
+      message: 'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      data: { path: EMBEDDINGS_REL_PATH },
+    });
+    log.api.warn(
+      { err: (err as Error).message, path: EMBEDDINGS_REL_PATH },
+      'updateNodeEmbeddings: embeddings file unreadable — continuing with an EMPTY baseline (other nodes’ stored embeddings are discarded this write; they re-populate on the next full embed)',
+    );
+    return { model: 'all-MiniLM-L6-v2', dimension: 384, node_count: 0, nodes: {} };
+  }
+}
+
+/** The in-process ONNX arm of updateNodeEmbeddings' encodeBatch: warm up (or throw the no-encoder ActionableError), then embed in bounded sub-batches. */
+async function encodeViaOnnx(texts: string[]): Promise<number[][]> {
+  if (!(await onnxTryWarmup())) {
+    throw new ActionableError({
+      goal: 'Update node embeddings',
+      problem: 'No local embedding encoder available — the Python sentence-transformers venv is absent and the in-process ONNX all-MiniLM-L6-v2 fallback failed to initialize',
+      location: 'aiBackends.updateNodeEmbeddings',
+      nextSteps: [
+        'Verify the baked ONNX model directory is present (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
+        'Or install Python with sentence-transformers: pip install sentence-transformers',
+      ],
+    });
+  }
+  try {
+    return await computeInSubBatches(texts, ONNX_MISS_BATCH, 'update-node-embeddings', (b) => onnxComputeEmbeddings(b));
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'ai-backends', level: 'error',
+      message: 'In-process ONNX batch embedding failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    throw new ActionableError({
+      goal: 'Update node embeddings',
+      problem: 'The in-process ONNX all-MiniLM-L6-v2 encoder failed while embedding a node batch',
+      location: 'aiBackends.updateNodeEmbeddings',
+      nextSteps: [
+        'Verify the baked ONNX model directory is intact (AI_TRIAD_ONNX_MODEL_DIR points to model.onnx + tokenizer.json + tokenizer_config.json)',
+        'Or install Python with sentence-transformers: pip install sentence-transformers',
+      ],
+    });
+  }
+}
+
 // ── NLI classification ──
 
 const NLI_TIMEOUT_MS = 30_000;
@@ -1330,17 +1330,7 @@ interface NliFields {
 function classifyNliViaPython(pairs: { text_a: string; text_b: string }[]): Promise<unknown[]> {
   return new Promise((resolve, reject) => {
     const child = execFile(PYTHON, [EMBED_SCRIPT, 'nli-classify'], { timeout: NLI_TIMEOUT_MS, maxBuffer: 50 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
-      if (err) {
-        const isTimeout = !!(err as { killed?: boolean }).killed || /ETIMEDOUT|timed?\s*out/i.test(err.message);
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'ai-backends', level: 'warn',
-          message: `NLI classify (local Python) failed: ${isTimeout ? 'timeout' : 'subprocess error'} — trying API fallback`,
-          error: { name: err.name ?? 'Error', message: err.message, stack: err.stack },
-          data: { pairCount: pairs.length, isTimeout, stderr: stderr?.slice(0, 500), backend: 'local-python' },
-        });
-        reject(err);
-        return;
-      }
+      if (err) { recordNliSubprocessFailure(err, stderr, pairs.length); reject(err); return; }
       try { resolve(JSON.parse(stdout)); } catch (e) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'ai-backends', level: 'warn',
@@ -1353,6 +1343,16 @@ function classifyNliViaPython(pairs: { text_a: string; text_b: string }[]): Prom
     });
     child.stdin!.write(JSON.stringify(pairs));
     child.stdin!.end();
+  });
+}
+
+/** Records the warn for a failed local-Python NLI subprocess (a timeout or any other error); the caller then rejects so classifyNli falls back. */
+function recordNliSubprocessFailure(err: Error, stderr: string | undefined, pairCount: number): void {
+  const isTimeout = !!(err as { killed?: boolean }).killed || /ETIMEDOUT|timed?\s*out/i.test(err.message);
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'ai-backends', level: 'warn', message: `NLI classify (local Python) failed: ${isTimeout ? 'timeout' : 'subprocess error'} — trying API fallback`,
+    error: { name: err.name ?? 'Error', message: err.message, stack: err.stack },
+    data: { pairCount, isTimeout, stderr: stderr?.slice(0, 500), backend: 'local-python' },
   });
 }
 
