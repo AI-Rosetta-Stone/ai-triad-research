@@ -427,6 +427,17 @@ function Invoke-ReleaseSoakStep {
         throw (New-ReleaseStop -Ctx $Ctx -Class Unknown -Goal 'Soak' -Problem "The prod run concluded '$($w.Run.conclusion)' after the traffic shift." `
                 -NextSteps @("Inspect: https://github.com/$($Ctx.Repo)/actions/runs/$RunId") -RunId $RunId)
     }
+    # t/974 item 1: no alert is not proof. The soak step itself (workflow step id `soak`) must have concluded success.
+    $soakStep = $null
+    if ($retire -and $retire.PSObject.Properties['steps'] -and $retire.steps) {
+        $soakStep = @($retire.steps) | Where-Object { $_.name -like 'Soak*15 minutes*' } | Select-Object -First 1
+    }
+    $soakConclusion = if ($soakStep -and $soakStep.PSObject.Properties['conclusion'] -and $soakStep.conclusion) { "$($soakStep.conclusion)" } elseif ($soakStep) { 'no conclusion' } else { 'step not found' }
+    if ($soakConclusion -ne 'success') {
+        throw (New-ReleaseStop -Ctx $Ctx -Class GateRefused -Goal 'Soak' `
+                -Problem "The soak result is not positively confirmed: the 'Soak - 15 minutes of health + full smoke' step of the retire-previous-revision job in run $RunId is '$soakConclusion' (expected 'success'), although no soak alert was seen. Not reporting the soak as passed." `
+                -NextSteps @("Inspect the retire-previous-revision job: $($StepState['runUrl'])", 'If the soak did run and pass, confirm it in the job log, then resume; otherwise decide with DevOps whether to roll back', "Roll back: Deploy-TaxEditorRelease -Rollback -RevisionName $($Ctx.RollbackTarget)") -RunId $RunId -RowId 'P9' -OwningAgent 'DevOps')
+    }
     $StepState['result'] = 'soak passed, previous revision retired, known-good tagged'
     return @{ SoakPassed = $true }
 }
