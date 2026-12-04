@@ -15,6 +15,7 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertUniqueIds, fileFromTitle, importsFile, main, namesPsFunction, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
 import { measureFile, measurePs, measureTs, parseComplexityMessage } from './measure.mjs';
+import { findFunction } from './verify.mjs';
 
 const REAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 // ESLint comes from this tree's taxonomy-editor/node_modules, or from REFACTOR_TOOLS_ROOT when set (a worktree without them).
@@ -85,6 +86,33 @@ test('measureTs: every function with its complexity and real end line', needEsli
     assert.equal(by.three.startLine, 1);
     assert.equal(by.three.endLine, 1 + 1 + 2 + 1 + 1, 'the end line is the closing brace, not the head line');
     assert.ok(by.sixteen.endLine > by.sixteen.startLine);
+  } finally { done(); }
+});
+
+test('t/1174: an outer arrow and the inner async callback that start on the same line and end on the same line are two functions with their own identities (the ai.ts shape: cc 1 outer, cc N inner)', needEslint, async () => {
+  const { r, put, done } = scratchRepo();
+  try {
+    const inner = Array.from({ length: 10 }, (_, i) => `    if (x === ${i}) { y += ${i}; }`).join('\n');
+    put('taxonomy-editor/src/a.ts', `declare function post(p: string, h: (req: number, res: number) => unknown): void;\ndeclare function wrap(res: number, f: () => Promise<void>): unknown;\n// the route\npost('/x', (req, res) => wrap(res, async () => {\n    let y = 0;\n    const x = req;\n${inner}\n    void y;\n}));\nexport function other() { return 1; }\n`);
+    const m = await measureTs(r, 'taxonomy-editor/src/a.ts', TOOLS);
+    const arrows = m.filter((f) => f.function.startsWith('<anonymous@4'));
+    assert.equal(arrows.length, 2, JSON.stringify(m));
+    // Same line span (both start on line 4 and end on the closing line), but two DIFFERENT names: the start column is the identity.
+    assert.equal(arrows[0].startLine, arrows[1].startLine);
+    assert.equal(arrows[0].endLine, arrows[1].endLine);
+    assert.notEqual(arrows[0].function, arrows[1].function);
+    assert.match(arrows[0].function, /^<anonymous@4:\d+>$/);
+    assert.match(arrows[1].function, /^<anonymous@4:\d+>$/);
+    const [outer, innerFn] = arrows.sort((a, b) => Number(a.function.split(':')[1].slice(0, -1)) - Number(b.function.split(':')[1].slice(0, -1)));
+    assert.equal(outer.cc, 1, 'the outer arrow is the cc-1 one');
+    assert.ok(innerFn.cc >= 10, `the inner async callback keeps its own cc: ${innerFn.cc}`);
+    // A function whose name and line are unique keeps its old name (no other packet id moves).
+    assert.ok(m.some((f) => f.function === 'other'));
+    // The packet for the inner callback finds exactly that function, with no ambiguity error.
+    const pk = packetsFor({ repoRoot: r, file: 'taxonomy-editor/src/a.ts', measured: m, ticket: 't/1', issue: 1, limit: 5 });
+    assert.equal(pk.length, 1);
+    assert.equal(pk[0].function, innerFn.function);
+    assert.equal(findFunction(m, pk[0]).cc, innerFn.cc);
   } finally { done(); }
 });
 
