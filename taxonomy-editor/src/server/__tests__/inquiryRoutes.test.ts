@@ -31,6 +31,12 @@ const h = vi.hoisted(() => ({
   releaseSlot: vi.fn(),
   lockKinds: [] as string[],
   claimArgs: [] as Array<Record<string, unknown>>,
+  ctxModels: [] as Array<string | undefined>,
+  idemLocalArgs: [] as unknown[][],
+  durableArgs: [] as unknown[][],
+  livenessKinds: [] as string[],
+  isLiveSentinel: async () => true,
+  pipelineSentinel: (() => undefined) as unknown,
 }));
 
 vi.mock('../security/userContext.js', () => ({
@@ -41,7 +47,7 @@ vi.mock('../security/rateLimiter.js', () => ({
   checkRequestRate: () => ({ allowed: h.rpmAllowed, retryAfterMs: 1000 }),
 }));
 vi.mock('../routes/generationContext.js', () => ({
-  resolveGenerationContext: () => ({ tier: { limits: { requestsPerMinute: 100 } }, limitKey: 'alice', backend: 'gemini' }),
+  resolveGenerationContext: (_req: unknown, model?: string) => { h.ctxModels.push(model); return { tier: { limits: { requestsPerMinute: 100 } }, limitKey: 'alice', backend: 'gemini' }; },
   enforceBackendAllowed: (res: ServerResponse) => { if (h.backendBlocked) { (res as unknown as { writeHead: (n: number) => void }).writeHead(403); (res as unknown as { end: (s?: string) => void }).end(JSON.stringify({ error: 'backend' })); return true; } return false; },
 }));
 vi.mock('../ai/aiBackends.js', () => ({ isRegisteredModel: () => h.registered }));
@@ -54,7 +60,7 @@ vi.mock('../inquiryJobs.js', async () => ({
   getInquiryJob: (jobId: string, userId: string) => { const j = h.jobById.get(jobId); return j && (j.userId === userId || j.userId === undefined) ? j : null; },
   hasInquiryJob: (jobId: string) => h.hasById.has(jobId) || h.jobById.has(jobId),
   countRunningInquiryJobs: () => h.running,
-  findIdempotentInquiryJob: () => h.idempotent,
+  findIdempotentInquiryJob: (...a: unknown[]) => { h.idemLocalArgs.push(a); return h.idempotent; },
   deriveTruncation: (r: { truncated?: boolean }) => ({ truncated: !!r.truncated, terminationReason: r.truncated ? 'api_ceiling' : undefined }),
   buildPollView: (p: { jobId: string; status: string; resultId: string | null; error: string | null; debateId: string | null; terminationReason: string | null }) => ({
     jobId: p.jobId, status: p.status, progressPct: 0, terminationReason: p.terminationReason, resultId: p.resultId, error: p.error, debateId: p.debateId,
@@ -81,8 +87,9 @@ vi.mock('../storage/jobSlots.js', () => ({
   releaseJobSlot: async (...a: unknown[]) => { h.releaseSlot(...a); },
 }));
 vi.mock('../storage/jobCapChecker.js', () => ({
-  slotHolderLiveness: () => async () => true,
-  findRunningJobByIdempotencyKey: async (_userId: string, _kind: string, idempotencyKey: string | undefined, _debateId: string | undefined, _isRunning: (r: unknown) => boolean) => {
+  slotHolderLiveness: (kind: string) => { h.livenessKinds.push(kind); return h.isLiveSentinel; },
+  findRunningJobByIdempotencyKey: async (userId: string, kind: string, idempotencyKey: string | undefined, debateId: string | undefined, isRunning: (r: unknown) => boolean) => {
+    h.durableArgs.push([userId, kind, idempotencyKey, debateId, isRunning]);
     if (!idempotencyKey) return null;
     return h.durableIdempotent;
   },
@@ -96,7 +103,7 @@ vi.mock('../storage/inquiryResultStore.js', () => ({
   renameInquiryResult: (jobId: string, title: string) => renameInquiryResult(jobId, title),
   deleteInquiryResult: (jobId: string) => deleteInquiryResult(jobId),
 }));
-vi.mock('../inquiryPipelineDeps.js', () => ({ buildInquiryRunPipeline: () => vi.fn() }));
+vi.mock('../inquiryPipelineDeps.js', () => ({ buildInquiryRunPipeline: () => h.pipelineSentinel }));
 const recordMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 
@@ -129,6 +136,7 @@ beforeEach(() => {
   startInquiryJob.mockClear();
   recordMock.mockClear();
   h.releaseSlot.mockClear(); h.lockKinds.length = 0; h.claimArgs.length = 0;
+  h.ctxModels.length = 0; h.idemLocalArgs.length = 0; h.durableArgs.length = 0; h.livenessKinds.length = 0;
   dropInquiryJob.mockClear();
   renameInquiryResult.mockClear();
   deleteInquiryResult.mockClear();
@@ -285,6 +293,33 @@ describe('t/1124 — POST /api/inquiry characterization', () => {
     expect(started.userId).toBe('alice');
     expect(started.idempotencyKey).toBe('k9');
     expect(h.claimArgs[0].jobId).toBe(started.jobId);
+  });
+
+  it('the rate limiter context is resolved for the debaters model override (undefined without one)', async () => {
+    await post()(req('/api/inquiry'), res(), { ...VALID, models: { debaters: 'm-deb' } });
+    await post()(req('/api/inquiry'), res(), VALID);
+    expect(h.ctxModels).toEqual(['m-deb', undefined]);
+  });
+
+  it('the idempotency lookups are keyed by the user and the Idempotency-Key header, and only live records count', async () => {
+    await post()(req('/api/inquiry', { 'idempotency-key': 'k7' }), res(), VALID);
+    expect(h.idemLocalArgs).toEqual([['alice', 'k7']]);
+    const [userId, kind, key, debateId, isRunning] = h.durableArgs[0] as [string, string, string, unknown, (r: { status: string }) => boolean];
+    expect([userId, kind, key, debateId]).toEqual(['alice', 'inquiry', 'k7', undefined]);
+    expect(isRunning({ status: 'debating' })).toBe(true);
+    expect(isRunning({ status: 'queued' })).toBe(true);
+    expect(isRunning({ status: 'done' })).toBe(false);
+    expect(isRunning({ status: 'failed' })).toBe(false);
+  });
+
+  it('the slot claim uses the inquiry liveness kind, the per-user jobs dir, and the job gets the built pipeline', async () => {
+    await post()(req('/api/inquiry'), res(), VALID);
+    expect(h.livenessKinds).toEqual(['inquiry']);
+    expect(h.claimArgs[0].isLive).toBe(h.isLiveSentinel);
+    expect(String(h.claimArgs[0].jobsDir)).toContain('alice');
+    expect(h.claimArgs[0].backend).toBeDefined();
+    const started = startInquiryJob.mock.calls[0][0] as unknown as { runPipeline: unknown };
+    expect(started.runPipeline).toBe(h.pipelineSentinel);
   });
 
   it('the 429 cap body says an inquiry is already running', async () => {
