@@ -8,7 +8,7 @@
  * Belief confidence is NEVER written (PI decision t/1093#18, option A; t/1117): stored Belief
  * confidence is official, the formula only shows what it would give, and the doctrinal-anchoring
  * floor is computed on copies, so neither the 154 Beliefs without a stored value nor the stored
- * values change.
+ * values change. The doctrinally_anchored flag (not a confidence value) is still persisted.
  *
  * Usage:
  *   npx tsx lib/debate/assignWeights.ts [--dry-run]
@@ -193,6 +193,9 @@ async function main(): Promise<void> {
       anchoringResults = computeDoctrinalAnchoring(
         diagnosticNodes, be.vectors, nodeEmbeddings, undefined, undefined, be.isRejection,
       );
+      // The anchored FLAG is not a confidence value and is read downstream (edge modulation, reflection
+      // prompts), so it is still persisted as before. The confidence floor and evidential_confidence are not.
+      diagnosticNodes.forEach((copy, i) => { nodes[i].doctrinally_anchored = copy.doctrinally_anchored; });
       const anchored = anchoringResults.filter(r => r.anchored).length;
       const floored = anchoringResults.filter(r => r.floorApplied).length;
       totalAnchored += anchored;
