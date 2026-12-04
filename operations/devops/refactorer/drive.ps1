@@ -22,6 +22,11 @@
       2. Model session. -ModelCommand (or $env:REFACTOR_MODEL_COMMAND; absent is an error) is a command line run by `pwsh -Command`
          in the worktree. Its ONLY task is the packet: it gets $env:REFACTOR_PACKET (the path of a read-only private COPY of the packet, never the queue file; t/1095) and $env:REFACTOR_WORKTREE.
          The real local-model launcher is wired by the TL / Refactorer; tests use a stub.
+      2b. Tripwire (t/1110). Just before and just after the session the driver snapshots (read-only) the repo's `git worktree list`, the names
+         under .worktrees/, each OTHER worktree's HEAD and whether its .git exists, and the shared checkout's tracked status and HEAD. A worktree
+         or folder that existed before and is gone or different after, a shared checkout HEAD that moved other than by fast-forward, or any change in its tracked status, is ERROR 'outside-touch' (report only: no
+         commit, nothing restored or deleted, exit 2). A NEW sibling worktree is not a touch, and neither is a fast-forward of the shared HEAD. A
+         legitimate concurrent change by another agent (uncommitted edits in the shared checkout, a worktree removed by its owner) can false-trip it; run the packet again.
       3. Cap. -CapMinutes (default 60). Past it the session's whole process tree is killed and the result is TIMEOUT.
       4. Verify. `node verify.mjs <packet> --repo <worktree>` runs when the session ends or is killed; its first line is recorded.
       5. PASS: commit with a PATHSPEC (the packet's file, plus its characterization test when it has one; never -a, never add -A),
@@ -134,6 +139,60 @@ function Get-DriveChangedPaths {
         if ($entry[0] -in 'R', 'C' -or $entry[1] -in 'R', 'C') { $i++; if ($i -lt $parts.Count) { $paths.Add($parts[$i].Replace('\', '/')) } }
     }
     @($paths)
+}
+
+function Get-DriveOutsideSnapshot {
+    # t/1110 tripwire: what lives OUTSIDE the packet's own worktree, read-only and cheap: the repo's worktree list (path, HEAD, branch, locked, whether
+    # .git exists), the names under <repo>/.worktrees, and the shared checkout's tracked status and HEAD. Returns an ordered key -> value table.
+    param([string]$RepoRoot, [string]$OwnLeaf)
+    $snap = [ordered]@{}
+    $listing = (Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('worktree', 'list', '--porcelain')).Out
+    $first = $true
+    foreach ($block in @($listing -split "(?:\r?\n){2,}")) {
+        $isMain = $first; $first = $false   # the first entry is the shared checkout: its HEAD and status are the 'shared' keys below (a fast-forward is allowed there)
+        if ($isMain) { continue }
+        $lines = @($block -split "\r?\n" | Where-Object { $_ })
+        $pathLine = $lines | Where-Object { $_ -like 'worktree *' } | Select-Object -First 1
+        if (-not $pathLine) { continue }
+        $path = $pathLine.Substring(9).Replace('\', '/').TrimEnd('/')
+        if ($path -like "*/.worktrees/$OwnLeaf") { continue }   # the packet's own worktree changes by design
+        # Siblings are compared on registered + .git present only: their HEAD, branch and locked lines change with every commit or checkout there.
+        $hasGit = Test-Path -LiteralPath (Join-Path $path '.git')
+        $snap["worktree $path"] = "registered git=$hasGit"
+    }
+    $wtRoot = Join-Path $RepoRoot '.worktrees'
+    if (Test-Path -LiteralPath $wtRoot) {
+        foreach ($d in @(Get-ChildItem -LiteralPath $wtRoot -Force -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            if ($d.Name -ne $OwnLeaf) { $snap["folder .worktrees/$($d.Name)"] = 'present' }
+        }
+    }
+    $snap['shared HEAD'] = (Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('rev-parse', 'HEAD')).Out.Trim()
+    $snap['shared status'] = (Invoke-DriveGitChecked -Dir $RepoRoot -Arguments @('status', '--porcelain', '--untracked-files=no')).Out.Trim()
+    $snap
+}
+
+function Compare-DriveOutsideSnapshot {
+    # Items that existed BEFORE and are gone or different now. A NEW worktree or folder is not a touch; any change of the shared status is.
+    param($Before, $After, [string]$RepoRoot)
+    $found = [System.Collections.Generic.List[string]]::new()
+    foreach ($k in $Before.Keys) {
+        if ($k -eq 'shared status') {
+            if ($Before[$k] -ne $After[$k]) {
+                $diff = @(Compare-Object -ReferenceObject @($Before[$k] -split "\r?\n" | Where-Object { $_ }) -DifferenceObject @($After[$k] -split "\r?\n" | Where-Object { $_ }) | ForEach-Object { "$($_.SideIndicator -eq '<=' ? 'was' : 'now'): $($_.InputObject)" })
+                $found.Add("the shared checkout's status changed ($($diff -join '; '))")
+            }
+        }
+        elseif ($k -eq 'shared HEAD') {
+            # The shared checkout is fast-forwarded routinely (sync, every merge) during a 60 minute session: a fast-forward is not a touch.
+            if ($Before[$k] -ne $After[$k]) {
+                $ff = Invoke-DriveGit -Dir $RepoRoot -Arguments @('merge-base', '--is-ancestor', $Before[$k], $After[$k])
+                if ($ff.Code -ne 0) { $found.Add("the shared checkout's HEAD moved from $($Before[$k]) to $($After[$k]), which is not a fast-forward") }
+            }
+        }
+        elseif (-not $After.Contains($k)) { $found.Add("removed: $k") }
+        elseif ($Before[$k] -ne $After[$k]) { $found.Add("changed: $k (was $($Before[$k]); now $($After[$k]))") }
+    }
+    @($found)
 }
 
 function Get-DrivePacket {
@@ -380,12 +439,22 @@ try {
     $sessionHash = (Get-FileHash -LiteralPath $sessionPacket -Algorithm SHA256).Hash
 
     # --- Model session, capped -------------------------------------------------------------------------------------------------
+    $outsideBefore = Get-DriveOutsideSnapshot -RepoRoot $RepoRoot -OwnLeaf $leaf   # t/1110
     $env:REFACTOR_PACKET = $sessionPacket   # the private read-only copy, never the queue path (t/1095)
     $env:REFACTOR_WORKTREE = $wt
     $session = Invoke-DriveProcess -CommandLine $ModelCommand -Dir $wt -LogPath $log -TimeoutMinutes $CapMinutes
     $timedOut = $session.TimedOut
     if ($timedOut) { Write-Warning "drive.ps1: the model session ran past the $CapMinutes minute cap; killed its process tree (pid $($session.ProcessId))." }
     Remove-Item Env:REFACTOR_PACKET, Env:REFACTOR_WORKTREE -ErrorAction SilentlyContinue
+
+    # t/1110 tripwire (TL p/9#1230): report-only detection that the session touched anything outside its own worktree. Nothing is restored or deleted.
+    $touched = @(Compare-DriveOutsideSnapshot -Before $outsideBefore -After (Get-DriveOutsideSnapshot -RepoRoot $RepoRoot -OwnLeaf $leaf) -RepoRoot $RepoRoot)
+    if ($touched.Count -gt 0) {
+        $shown = @($touched | Select-Object -First 10)
+        $more = if ($touched.Count -gt 10) { " (+$($touched.Count - 10) more)" } else { '' }
+        $verifyLine = "outside-touch: session touched paths outside its worktree: $($shown -join '; ')$more"
+        Stop-Drive -Goal "Check that the session for packet $id stayed in its worktree" -Problem "session touched paths outside its worktree: $($shown -join '; ')$more. Nothing was committed, restored or deleted by the driver." -Location $RepoRoot -NextSteps @('Look at what changed, and at the session log', 'A legitimate change by someone else at the same time (another agent creating or removing a worktree, committing in the shared checkout) can trip this; if so, run the packet again')
+    }
 
     # t/1074 B1: the live packet must be what it was. (A packet that vanished or cannot be read counts as changed.)
     $liveHash = try { (Get-FileHash -LiteralPath $packetFull -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' }
