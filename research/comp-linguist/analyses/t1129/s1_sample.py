@@ -14,7 +14,7 @@ def s1_numbers(t):
         if len(re.sub(r'\D','',k))<2 and '.' not in k and not n.endswith('%'): continue
         out.add(k)
     return out
-ABBR=re.compile(r'(?:U\.S|U\.K|U\.N|e\.g|i\.e|etc|vs|Dr|Mr|Mrs|Ms|Inc|Corp|Co|Ltd|Fig|al|No|St|Sec|Art|Ch|p|pp|Prof|Sen|Rep|Gov|Jr|Sr|U\.S\.C|[A-Z])$')
+ABBR=re.compile(r'(?:\bU\.S|\bU\.K|\bU\.N|\be\.g|\bi\.e|\betc|\bvs|\bDr|\bMr|\bMrs|\bMs|\bInc|\bCorp|\bCo|\bLtd|\bFig|\bal|\bNo|\bSt|\bSec|\bArt|\bCh|\bp|\bpp|\bProf|\bSen|\bRep|\bGov|\bJr|\bSr|\bU\.S\.C|\b[A-Z])$')
 def first_sentence(t):
     t=t.strip()
     for m in re.finditer(r'[.!?]["”’)\]]*\s+(?=[A-Z“"\(])',t):
