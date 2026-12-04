@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { analyze as analyze0, assignTickets, commitSymbols, fileCochange, filterCommits as filterCommits0, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows as splitWindows0, symbolChanges, ticketsOf as ticketsOf0, TOP_LEVEL } from './index.mjs';
 import { defaultExtractors, pythonExtractor, symbolsFromAst } from './extractors.mjs';
-import { compare as compare0 } from './crosscheck.mjs';
+import { compare as compare0, compilePattern } from './crosscheck.mjs';
 
 // The library has no repo-specific defaults, so the tests supply their own example config (it happens to look like this repo's).
 const RULES = { ticketRegex: /(?<![\w/])t\/(\d+)\b/gi, maxFiles: 20, isDocsFile: (p) => /\.(?:md|mdx|txt|rst)$/i.test(p) || /^docs\//i.test(p) };
@@ -251,6 +251,12 @@ test('crosscheck: the independent count agrees with fileCochange on a scripted r
   } finally { f.done(); }
 });
 
+test('crosscheck: an invalid or over-long operator pattern is an ActionableError, not a raw SyntaxError', () => {
+  assert.throws(() => compilePattern('(', 'i', 'docs regex'), (e) => e.actionable === true && /not a valid regular expression/.test(e.message));
+  assert.throws(() => compilePattern('x'.repeat(300), 'i', 'ticket regex'), (e) => e.actionable === true && /over the 200 limit/.test(e.message));
+  assert.ok(compilePattern('t/([0-9]+)', 'gi', 'ticket regex').test('t/12'));
+});
+
 test('a ticket straddling the split is assigned by its first commit and dropped from both sides', async () => {
   const f = fixture();
   try {
@@ -348,7 +354,7 @@ test('a .ps1 that does not parse is a WARN naming file and commit; the good file
     const out = await commitSymbols(f.dir, C, { extractors: defaultExtractors({ measure: m, toolsRoot: TOOLS_ROOT }), warn });
     assert.deepEqual(out, [{ file: 'good.ps1', symbols: ['Get-One'] }]);
     assert.equal(warn.list.length, 1);
-    assert.match(warn.list[0], new RegExp(`bad\.ps1 at ${C.slice(0, 10)}: unparsable`));
+    assert.match(warn.list[0], new RegExp(`bad[.]ps1 at ${C.slice(0, 10)}: unparsable`));
   } finally { f.done(); }
 });
 

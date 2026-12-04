@@ -13,10 +13,27 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { actionableError, fileCochange, filterCommits, groupByTicket, loadCommits } from './index.mjs';
 
+const MAX_PATTERN_LENGTH = 200;
+
+/**
+ * Compiles an operator-supplied pattern. regex is operator-supplied config by design (t/1131); local dev tool, not run in CI.
+ * An over-long or invalid pattern is an ActionableError, never a raw SyntaxError.
+ */
+export function compilePattern(source, flags, what) {
+  const text = String(source);
+  if (text.length > MAX_PATTERN_LENGTH) {
+    throw actionableError({ goal: `Compile the ${what}`, problem: `the pattern is ${text.length} characters, over the ${MAX_PATTERN_LENGTH} limit`, location: 'crosscheck.mjs compilePattern', nextSteps: ['Use a shorter pattern'] });
+  }
+  try { return new RegExp(text, flags); } // regex is operator-supplied config by design (t/1131); local dev tool, not run in CI
+  catch (e) {
+    throw actionableError({ goal: `Compile the ${what}`, problem: `it is not a valid regular expression (${e.message})`, location: 'crosscheck.mjs compilePattern', nextSteps: ['Fix the pattern (JavaScript regex syntax)'] });
+  }
+}
+
 /** The independent reference count: Map 'a|b' -> shared tickets. */
 export function referenceCount(repo, since, { ticketRegex, maxFiles = Infinity, isDocsFile = () => false, ticketId = (m) => m[0].toLowerCase() } = {}) {
   if (!ticketRegex) throw actionableError({ goal: 'Cross-check co-change', problem: 'no ticketRegex given', location: 'crosscheck.mjs referenceCount', nextSteps: ['Pass ticketRegex (and maxFiles, isDocsFile) as the git-cochange config uses them'] });
-  const re = new RegExp(ticketRegex instanceof RegExp ? ticketRegex.source : ticketRegex, 'gi');
+  const re = compilePattern(ticketRegex instanceof RegExp ? ticketRegex.source : ticketRegex, 'gi', 'ticket regex');
   const args = ['log', '--no-merges', '--no-renames', '--name-only', '--format=@@@%n%s%n%b%n###'];
   if (since) args.push(`--since=${since}`);
   const lines = execFileSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 30 }).split(/\r?\n/);
@@ -65,7 +82,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const r = compare(path.resolve(get('--repo', '.')), {
     since: get('--since'), top: Number(get('--top', '200')), ticketRegex: get('--ticket-regex'),
     maxFiles: get('--max-files') === undefined ? undefined : Number(get('--max-files')),
-    isDocsFile: docs === undefined ? undefined : (p) => new RegExp(docs, 'i').test(p),
+    isDocsFile: docs === undefined ? undefined : ((re) => (p) => re.test(p))(compilePattern(docs, 'i', 'docs regex')),
   });
   process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
   process.exit(r.totalDiff <= 0.05 && r.worstTopPairDiff <= 0.05 ? 0 : 1);
