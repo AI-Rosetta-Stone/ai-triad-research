@@ -372,6 +372,21 @@ EXAMPLE KEY POINTS:
       "extraction_confidence": 0.90
     }
 
+  Multi-span example — the point rests on two passages from different places in the document (verbatim is an array of two strings, in document order, no "..." between them):
+    {
+      "point": "The document reports that the evaluations developers run today were not built to support licensing decisions, and that regulators nevertheless have begun to ask for evaluation results before a model is released. Developers reply that the evaluations they run today were designed for research, not for approval decisions. From a skeptic perspective, this gap shows that evidence requirements are being imposed before the measurement tools to meet them exist. The document does not say whether purpose-built licensing evaluations are feasible.",
+      "canonical_proposition": "Regulators now request evaluation results that existing developer evaluations were never designed to supply.",
+      "attribution_text": "A Belief within skeptic discourse that regulatory demands for pre-release evaluation results have outrun the measurement tools developers have, because current evaluations were built for research rather than for approval decisions. Encompasses: pre-release evaluation requests, evaluation design limits, licensing evidence gaps.",
+      "taxonomy_node_id": "skp-beliefs-006",
+      "category": "Beliefs",
+      "stance": "aligned",
+      "verbatim": [
+        "Regulators in several countries have begun to ask for evaluation results before a model is released.",
+        "Developers answer that the evaluations they run today were never designed to support a licensing decision."
+      ],
+      "extraction_confidence": 0.85
+    }
+
   Directional stance example — topically matched, propositionally OPPOSED (stance: strongly_opposed):
     {
       "point": "The document argues that mandatory opt-in consent for biometric data collection should be replaced by an opt-out default, contending that opt-in regimes impose compliance costs disproportionate to any demonstrated privacy benefit and suppress beneficial uses of the technology. It cites lower fraud-detection rates in opt-in jurisdictions as supporting evidence. This passage is topically matched to the skeptic node on biometric-privacy protection, but it argues the NEGATION of that node's proposition: the node holds that biometric collection ought to require affirmative opt-in consent, whereas the document advocates removing that requirement — hence strongly_opposed, not aligned, even though both concern the same skeptic-camp topic. The document acknowledges its opt-out default shifts the burden onto individuals to protect their own data.",
@@ -543,14 +558,20 @@ RULES:
     where applicable, with the appropriate lens and stance.
   - For each key_point, the "verbatim" field contains the source text that
     grounds the point. Two formats are accepted:
-      Single span: a string of 1-5 contiguous sentences copied EXACTLY from
-        the document (word-for-word).
-      Multiple spans: an array of 2-4 non-contiguous quotes when the argument
-        is distributed across the document. Each span must be copied exactly.
+      One string: 1 to 5 consecutive sentences copied exactly from the document
+        (word-for-word).
+      An array of 2 to 4 strings: when the point needs sentences from different
+        places in the document, one string for each consecutive passage, copied
+        exactly, in the order they appear in the document.
         Example: ["Quote from paragraph 2.", "Supporting data from paragraph 7."]
-    Use single span when a contiguous passage captures the point. Use multiple
-    spans when the argument requires evidence from different locations. Do NOT
+    Use one string when a consecutive passage captures the point. Use an array
+    when the argument requires evidence from different locations. Do NOT
     paraphrase, summarize, or alter any text.
+    Never join two passages with "...", "[...]" or the ellipsis character inside
+    one string. If you need two passages, use an array with one string per passage.
+    Do not shorten a passage by cutting words out of the middle: end it at a
+    sentence boundary or start a new string. Each string must be a passage you
+    could find with a text search.
   - When a source document supports or implies a policy action, reference the policy
     by its pol-NNN ID from the registry if possible. Use the POLICY REGISTRY context
     provided below the taxonomy to match actions. If no registry entry fits, omit the
@@ -569,8 +590,8 @@ RULES:
     due to truncation, extract what is available and set extraction_confidence to 0.3-0.5
     to flag it for human review.
   - SENTENCE 1 FIDELITY REMINDER: The first sentence of each key_point "point" must
-    faithfully paraphrase the "verbatim" quote (or the first span, if multiple spans
-    are provided) — preserve all qualifiers, all list items, all hedging language,
+    faithfully paraphrase the "verbatim" quote (all of its spans together, when verbatim
+    is an array); every claim in sentence 1 must be stated by at least one span — preserve all qualifiers, all list items, all hedging language,
     and all scope boundaries. Do not broaden, strengthen, or simplify. Sentences 2+
     add interpretation freely.
 

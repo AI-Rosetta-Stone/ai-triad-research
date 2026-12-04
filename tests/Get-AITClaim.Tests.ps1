@@ -193,6 +193,13 @@ Describe 'Get-AITClaim' -Tag 'ingestion' {
         $kp[0].Verbatim | Should -Be 'Quote from paragraph 2. [...] Supporting data from paragraph 7.'
     }
 
+    It 'keeps the spans of a multi-span verbatim as separate quotes (t/1109); a string is one span' {
+        $kp = Get-AITClaim -Pov skeptic | Where-Object Category -eq 'Intentions'
+        @($kp[0].VerbatimSpans) | Should -Be @('Quote from paragraph 2.', 'Supporting data from paragraph 7.')
+        $one = Get-AITClaim -Pov accelerationist
+        @($one[0].VerbatimSpans) | Should -Be @('We must accelerate.')
+    }
+
     It 'warns when summaries directory does not exist' {
         Mock Get-SummariesDir { Join-Path $TestDrive 'nonexistent' } -ModuleName AITriad
         Get-AITClaim -WarningVariable w -WarningAction SilentlyContinue

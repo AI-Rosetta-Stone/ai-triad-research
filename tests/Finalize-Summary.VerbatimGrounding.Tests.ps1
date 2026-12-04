@@ -86,7 +86,7 @@ Describe 'Repair-SummaryKeyPointVerbatim (t/389)' -Tag 'summarization' {
         $Kept.verbatim | Should -BeNullOrEmpty
     }
 
-    It 'handles a list mixing exact, near and paraphrase quotes' {
+    It 'an array mixing exact, near and paraphrase spans is dropped as a whole (t/1109: all or nothing)' {
         $Exact = 'Briggs argues that the systems are used by a human operator'
         # Near: one word changed in the middle ("a" for the source's "by a"): snapped to the source's text.
         $Near = 'the systems are used by the human operator who keeps final control'
@@ -96,12 +96,13 @@ Describe 'Repair-SummaryKeyPointVerbatim (t/389)' -Tag 'summarization' {
             param($S, $Sum)
             Repair-SummaryKeyPointVerbatim -SummaryObject $Sum -SnapshotText $S -ThisDocId 'doc-mix'
         }
-        # The near quote changes a word, so it drops with the paraphrase (t/389#56); the exact one stays.
+        # The near span changes a word (t/389#56), so it fails; under t/1109 one failed span drops the whole value,
+        # the exact span with it. The key point stays. The array is one quote.
         $R.Snapped | Should -Be 0
-        $R.Dropped | Should -Be 2
-        $Stored = @($Sum.pov_summaries.accelerationist.key_points[0].verbatim)
-        $Stored.Count | Should -Be 1
-        $Stored[0] | Should -Be $Exact
+        $R.Dropped | Should -Be 1
+        $R.Quotes | Should -Be 1
+        $Sum.pov_summaries.accelerationist.key_points[0].verbatim | Should -BeNullOrEmpty
+        $Sum.pov_summaries.accelerationist.key_points[0].point | Should -Be 'p'
     }
 
     It 'snaps a quote across a corrupted word (t/389#5 row 44): the source keeps its own corrupted text' {
@@ -225,15 +226,15 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
         $Out.Stored | Should -BeNullOrEmpty
     }
 
-    It 'keeps a list a list, and adds the segments of an elided entry in place' {
+    It 'an elision mark inside an array element is not split: the whole array is dropped (t/1109; a single string keeps the elided-quote rules)' {
         $Verbatim = @(
             'Developers answer that the evaluations they run today',
             'Regulators in several countries have begun to ask for evaluation results [...] access to the model weights is the only way to check such claims.'
         )
         $Out = & $script:Run $script:Long $Verbatim 'doc-elide-list'
-        @($Out.Stored).Count | Should -Be 3
-        $Out.Stored[0] | Should -Be 'Developers answer that the evaluations they run today'
-        $Out.R.Quotes | Should -Be 2
+        $Out.R.Quotes | Should -Be 1
+        $Out.R.Dropped | Should -Be 1
+        $Out.Stored | Should -BeNullOrEmpty
     }
 
     It 'stores a quote as its source pieces when a two-column layout puts other text between its lines, in order' {
@@ -328,9 +329,15 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
     }
 
     It 'counts the quotes it examined' {
-        $Out = & $script:Run $script:Long @('Developers answer that the evaluations they run today', 'A sentence the source does not have at all, about something else.') 'doc-count'
-        $Out.R.Quotes | Should -Be 2
-        $Out.R.Dropped | Should -Be 1
+        $Sum = New-VerbatimSummary @(
+            [pscustomobject]@{ point = 'p'; verbatim = 'Developers answer that the evaluations they run today' },
+            [pscustomobject]@{ point = 'q'; verbatim = 'A sentence the source does not have at all, about something else.' })
+        $R = InModuleScope AITriad -Parameters @{ S = $script:Long; Sum = $Sum } {
+            param($S, $Sum)
+            Repair-SummaryKeyPointVerbatim -SummaryObject $Sum -SnapshotText $S -ThisDocId 'doc-count' 3>$null
+        }
+        $R.Quotes | Should -Be 2
+        $R.Dropped | Should -Be 1
     }
 
     It 'decides 40 near quotes against a 300,000-character snapshot in under 20 seconds' {
@@ -338,7 +345,8 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
         $Src = $Sentences -join ' '
         $Src.Length | Should -BeGreaterThan 300000
         $Quotes = 1..40 | ForEach-Object { ($Sentences[$_ * 70] -replace 'answered', 'had answered') }
-        $Sum = New-VerbatimSummary @([pscustomobject]@{ point = 'p'; verbatim = @($Quotes) })
+        # One key point per quote: an array of more than 4 spans is rejected outright (t/1109).
+        $Sum = New-VerbatimSummary @($Quotes | ForEach-Object { [pscustomobject]@{ point = 'p'; verbatim = $_ } })
         $Sw = [System.Diagnostics.Stopwatch]::StartNew()
         $R = InModuleScope AITriad -Parameters @{ S = $Src; Sum = $Sum } {
             param($S, $Sum)
@@ -1164,7 +1172,11 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
         It 'one quote the matcher cannot decide is dropped with a WARN and does not fail the summary; a non-text entry is dropped with a WARN' {
             $Src = "Regulators in several countries have begun to ask for evaluation results before a model is released.`n"
             $Good = 'Regulators in several countries have begun to ask for evaluation results before a model is released.'
-            $Sum = New-VerbatimSummary @([pscustomobject]@{ point = 'p'; verbatim = @($Good, 'A quote the matcher will throw on, standing in for a defect.', 42) })
+            # One key point per entry: an array holding a bad span is dropped as a whole (t/1109).
+            $Sum = New-VerbatimSummary @(
+                [pscustomobject]@{ point = 'p'; verbatim = $Good },
+                [pscustomobject]@{ point = 'q'; verbatim = 'A quote the matcher will throw on, standing in for a defect.' },
+                [pscustomobject]@{ point = 'r'; verbatim = 42 })
             $Out = InModuleScope AITriad -Parameters @{ S = $Src; Sum = $Sum } {
                 param($S, $Sum)
                 # One mock with no filter: a filtered mock alone has no default, so Pester refuses the other
@@ -1183,6 +1195,7 @@ Describe 'Repair-SummaryKeyPointVerbatim: elided, interleaved and noisy quotes (
             $Out.R.Quotes | Should -Be 3
             $Out.R.Dropped | Should -Be 2
             @($Sum.pov_summaries.accelerationist.key_points[0].verbatim) | Should -Be @($Good)
+            $Sum.pov_summaries.accelerationist.key_points[1].verbatim | Should -BeNullOrEmpty
             ($Out.Warnings -join "`n") | Should -Match 'could not be checked against the snapshot \(boom\)'
             ($Out.Warnings -join "`n") | Should -Match 'verbatim entry dropped: it is a Int32, not text'
         }

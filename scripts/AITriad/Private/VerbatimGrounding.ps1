@@ -2161,6 +2161,13 @@ function Repair-SummaryKeyPointVerbatim {
             if ($null -eq $Raw) { continue }
             $IsList = $Raw -is [System.Collections.IList]
             if ($null -eq $Source) { $Source = Get-VerbatimSource -Text $SnapshotText }
+            if ($IsList -and @($Raw).Count -ne 1) {
+                # An array of spans (t/1109): each span is verified on its own and the value is all or nothing.
+                Invoke-VerbatimSpanArray -Source $Source -KeyPoint $Kp -Spans @($Raw) -Counts $Result -Where "$ThisDocId $Camp key_points[$I]"
+                continue
+            }
+            # A 1-element array is a string (t/1109).
+            if ($IsList) { $Raw = @($Raw)[0]; $IsList = $false }
             $Kept = [System.Collections.Generic.List[string]]::new()
             foreach ($Quote in @($Raw)) {
                 if ($null -eq $Quote -or ($Quote -is [string] -and [string]::IsNullOrWhiteSpace($Quote))) { continue }

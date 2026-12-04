@@ -185,7 +185,8 @@ class AITClaim {
     [string]   $Specificity     # evidence_criteria.specificity (FactualClaim only)
     [bool]     $HasWarrant      # evidence_criteria.has_warrant (FactualClaim only)
     [string]   $EvidenceLevel   # evidence_criteria.category_criteria.evidence_level (FactualClaim only)
-    [string]   $Verbatim        # verbatim quote (KeyPoint only)
+    [string]   $Verbatim        # verbatim quote (KeyPoint only); several spans are joined here for text matching only
+    [string[]] $VerbatimSpans   # the separate quotes of a multi-span verbatim, one per span (t/1109); show these, never the joined Verbatim
     [string]   $Via             # a marked copy's exact id when the claim came from it (t/4337 spec 7.4); DocId is then the canonical. Provenance only.
 }
 
