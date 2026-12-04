@@ -265,8 +265,10 @@ function Get-AITClaim {
                     if ($kp.PSObject.Properties['verbatim'] -and $null -ne $kp.verbatim) {
                         if ($kp.verbatim -is [array]) {
                             $claim.Verbatim = ($kp.verbatim -join ' [...] ')
+                            $claim.VerbatimSpans = @($kp.verbatim | ForEach-Object { [string]$_ })
                         } else {
                             $claim.Verbatim = $kp.verbatim
+                            $claim.VerbatimSpans = @([string]$kp.verbatim)
                         }
                     }
                     $claim.Via = $Via
