@@ -126,6 +126,7 @@ describe('computeQueryEmbedding: the Python failure path (t/1100)', () => {
     expect(rec).toBeTruthy();
     expect(rec).toMatchObject({ type: 'system.error', component: 'ai-backends', level: 'warn' });
     expect(h.onnxCompute).toHaveBeenCalledTimes(1);
+    expect(h.onnxCompute).toHaveBeenCalledWith(q);
     expect(await computeQueryEmbedding(q)).toEqual([0.1, 0.2]);
     expect(h.onnxCompute).toHaveBeenCalledTimes(1); // cached
   });

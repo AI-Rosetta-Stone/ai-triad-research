@@ -165,3 +165,70 @@ describe('classifyNli: both paths fail (t/1100)', () => {
     expect(err.problem).toContain('plain string rejection, bad request');
   });
 });
+
+describe('classifyNli: the fallback output is coerced into the four canonical fields (t/1100, Quality t/1100#3)', () => {
+  type Out = { text_a: string; nli_label: string; nli_entailment: number; nli_neutral: number; nli_contradiction: number };
+  const viaApi = async (rows: unknown, pairs = PAIRS): Promise<Out[]> => {
+    pyFails('python unavailable');
+    apiReturns(JSON.stringify(rows));
+    return await classifyNli(pairs, KEY) as Out[];
+  };
+
+  it('clamps scores into [0,1] and turns non-numbers into 0; numeric strings are accepted', async () => {
+    const [a, b] = await viaApi([
+      { index: 0, nli_label: 'entailment', nli_entailment: 1.7, nli_neutral: -0.2, nli_contradiction: 'abc' },
+      { index: 1, nli_label: 'neutral', nli_entailment: '0.4', nli_neutral: 0.25, nli_contradiction: null },
+    ]);
+    expect([a.nli_entailment, a.nli_neutral, a.nli_contradiction]).toEqual([1, 0, 0]);
+    expect([b.nli_entailment, b.nli_neutral, b.nli_contradiction]).toEqual([0.4, 0.25, 0]);
+  });
+
+  it('accepts the short field names (entailment, neutral, contradiction, label) and prefers the nli_ ones', async () => {
+    const [a, b] = await viaApi([
+      { entailment: 0.1, neutral: 0.2, contradiction: 0.7, label: 'contradiction' },
+      { nli_entailment: 0.9, entailment: 0.1, nli_neutral: 0.05, nli_contradiction: 0.05, nli_label: 'entailment', label: 'neutral' },
+    ]);
+    expect(a).toMatchObject({ nli_label: 'contradiction', nli_entailment: 0.1, nli_neutral: 0.2, nli_contradiction: 0.7 });
+    expect(b).toMatchObject({ nli_label: 'entailment', nli_entailment: 0.9 });
+  });
+
+  it('lower-cases and trims a valid label, and keeps it even when the scores disagree', async () => {
+    const [a] = await viaApi([{ label: '  ENTAILMENT ', nli_entailment: 0.1, nli_neutral: 0.1, nli_contradiction: 0.8 }], [PAIRS[0]]);
+    expect(a.nli_label).toBe('entailment');
+  });
+
+  it('derives the label from the highest score when the label is missing or garbled; a tie goes to the first of entailment, neutral, contradiction', async () => {
+    const out = await viaApi([
+      { label: 'maybe', nli_entailment: 0.2, nli_neutral: 0.7, nli_contradiction: 0.1 },
+      { nli_entailment: 0.1, nli_neutral: 0.2, nli_contradiction: 0.9 },
+      { nli_entailment: 0.5, nli_neutral: 0.5, nli_contradiction: 0.1 },
+      { nli_entailment: 0.1, nli_neutral: 0.4, nli_contradiction: 0.4 },
+      {},
+    ], [...PAIRS, { text_a: 'a3', text_b: 'b3' }, { text_a: 'a4', text_b: 'b4' }, { text_a: 'a5', text_b: 'b5' }]);
+    expect(out.map(o => o.nli_label)).toEqual(['neutral', 'contradiction', 'entailment', 'neutral', 'entailment']);
+    expect([out[4].nli_entailment, out[4].nli_neutral, out[4].nli_contradiction]).toEqual([0, 0, 0]);
+  });
+
+  it('maps rows back to pairs by their declared index (out of order), keeps the first of a duplicate, and falls back to position when there is no index', async () => {
+    const reordered = await viaApi([
+      { index: 1, nli_label: 'contradiction', nli_contradiction: 0.9 },
+      { index: 0, nli_label: 'entailment', nli_entailment: 0.9 },
+    ]);
+    expect(reordered.map(o => [o.text_a, o.nli_label])).toEqual([['a1', 'entailment'], ['a2', 'contradiction']]);
+    const dup = await viaApi([
+      { index: 0, nli_label: 'neutral' }, { index: 0, nli_label: 'contradiction' }, { index: 1, nli_label: 'entailment' },
+    ]);
+    expect(dup.map(o => o.nli_label)).toEqual(['neutral', 'entailment']);
+    // Declared indexes that match no pair (here 7): each pair takes the row at its own position.
+    const strayIndex = await viaApi([{ index: 7, nli_label: 'neutral' }, { index: 7, nli_label: 'contradiction' }]);
+    expect(strayIndex.map(o => o.nli_label)).toEqual(['neutral', 'contradiction']);
+    const positional = await viaApi([{ nli_label: 'contradiction' }, { nli_label: 'neutral' }]);
+    expect(positional.map(o => o.nli_label)).toEqual(['contradiction', 'neutral']);
+  });
+
+  it('accepts the {results:[...]} wrapper, and a pair with no row gets zeros (label by argmax of zeros)', async () => {
+    const out = await viaApi({ results: [{ index: 0, nli_label: 'contradiction', nli_contradiction: 1 }] });
+    expect(out[0]).toMatchObject({ nli_label: 'contradiction', nli_contradiction: 1 });
+    expect(out[1]).toMatchObject({ text_a: 'a2', nli_label: 'entailment', nli_entailment: 0, nli_neutral: 0, nli_contradiction: 0 });
+  });
+});
