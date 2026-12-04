@@ -4744,6 +4744,8 @@ jobs:
   # The head ref is untrusted: it reaches the script only through `env:`, never interpolated into the `run:` script.
   # pull_request only (opened, synchronize, reopened, edited come from the workflow's `types`); it skips on push,
   # merge_group, schedule and workflow_dispatch, where there is no head ref to check.
+  # It emits NO gate, verdict or reason of its own (no check-run output, no status description, no label, no comment): the job's
+  # pass/fail and its log are the whole signal, so nothing may read it as a gate input (gate-signal-integrity.md).
   landing-vehicle-check:
     name: landing-vehicle-check
     if: github.event_name == 'pull_request'

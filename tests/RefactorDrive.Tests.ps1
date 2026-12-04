@@ -107,9 +107,9 @@ process.exit(1);
         }
 
         # Runs drive.ps1 as a child process. Returns Code, Out (stdout + stderr) and the parsed results lines.
-        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall, [switch]$RealVerify, [switch]$NoSh, [switch]$WithMutation) {
+        function Invoke-Drive($S, [string]$Model, [hashtable]$Extra = @{}, [string]$PacketPath = $null, [switch]$WithInstall, [switch]$RealVerify, [switch]$NoSh, [switch]$WithMutation, [string]$VerifyOverride = $null) {
             $argsList = @('-NoProfile', '-NonInteractive', '-File', $script:Drive, $(if ($PacketPath) { $PacketPath } else { $S.Packet }),
-                '-RepoRoot', $S.Repo, '-VerifyScript', $(if ($RealVerify) { Join-Path $script:Src 'operations/devops/refactorer/verify.mjs' } else { $script:StubVerify }), '-ToolsRoot', $(if ($RealVerify) { $script:Src } else { $S.Repo }), '-BaseRef', 'main')
+                '-RepoRoot', $S.Repo, '-VerifyScript', $(if ($VerifyOverride) { $VerifyOverride } elseif ($RealVerify) { Join-Path $script:Src 'operations/devops/refactorer/verify.mjs' } else { $script:StubVerify }), '-ToolsRoot', $(if ($RealVerify) { $script:Src } else { $S.Repo }), '-BaseRef', 'main')
             if (-not $WithInstall) { $argsList += '-SkipInstall' }
             if (-not $WithMutation) { $argsList += '-SkipMutation' }   # the mutation gate has its own tests; the stub verify only answers it when asked   # the install step has its own tests; the real pnpm never runs here
             if ($Model) { $argsList += @('-ModelCommand', $Model) }
@@ -124,7 +124,7 @@ process.exit(1);
             $env:STUB_ARGLOG = Join-Path $S.Repo 'verify.args'; $env:STUB_MUTLOG = Join-Path $S.Repo 'mutation.args'
             try { $out = & $script:Pwsh @argsList 2>&1; $code = $LASTEXITCODE } finally { $env:REFACTOR_MODEL_COMMAND = $saved; $env:STUB_ARGLOG = $null; $env:STUB_MUTLOG = $null; $env:PATH = $savedPath }
             $rp = Join-Path $S.Repo '.refactor-queue/results.jsonl'
-            $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() }
+            $results = if (Test-Path -LiteralPath $rp) { @(Get-Content -LiteralPath $rp | Where-Object { $_ } | ForEach-Object { try { $o = $_ | ConvertFrom-Json -ErrorAction Stop; if ($o -is [pscustomobject] -and $o.PSObject.Properties['id'] -and $o.PSObject.Properties['result'] -and $o.PSObject.Properties['route']) { $o } } catch { $null } }) } else { @() }   # tolerant: the routing tests plant junk lines; only the driver's own lines (with route) count
             [pscustomobject]@{ Code = $code; Out = (ConvertTo-FlatText (@($out) -join "`n")); Results = $results }
         }
     }
@@ -407,6 +407,48 @@ process.exit(1);
         $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ LocalMaxCc = 99 }
         $r.Results[-1].result | Should -Be 'PASS' -Because $r.Out
         $r.Results[-1].route | Should -Be 'local'
+    }
+
+    It 't/1125 routing: a packet file that cannot be read routes complex (reason: could not read the file), never local on a line count of 0' -Skip:(-not $hasNode) {
+        $s = New-Scratch
+        # The packet's file is a DIRECTORY at HEAD: it exists, but ReadAllLines throws. An always-PASS verify stub lets the run reach the routing step.
+        $passVerify = Join-Path (New-Temp 't1125-pass') 'verify-pass.mjs'
+        Set-Content -LiteralPath $passVerify -Value "console.log('PASS baseline tests=ok lint=ok'); process.exit(0);"
+        $null = Invoke-TestGit $s.Repo @('rm', '-q', '-f', 'taxonomy-editor/src/a.ts')
+        New-Item -ItemType Directory -Force -Path (Join-Path $s.Repo 'taxonomy-editor/src/a.ts') | Out-Null
+        Set-Content -LiteralPath (Join-Path $s.Repo 'taxonomy-editor/src/a.ts/x.txt') -Value 'x'
+        $null = Invoke-TestGit $s.Repo @('add', '-A')
+        $null = Invoke-TestGit $s.Repo @('commit', '-q', '-m', 'file becomes a directory')
+        $ran = ($s.Repo -replace '\\', '/') + '/model.ran'
+        $r = Invoke-Drive $s "Set-Content '$ran' 'yes'" @{ LocalMaxCc = 99 } -VerifyOverride $passVerify
+        $r.Code | Should -Be 0 -Because $r.Out
+        $r.Results[-1].result | Should -Be 'ROUTED'
+        $r.Results[-1].route | Should -Be 'complex'
+        $r.Results[-1].routeReason | Should -Match '^could not read the file taxonomy-editor/src/a\.ts'
+        $r.Out | Should -Match 'routing could not read taxonomy-editor/src/a\.ts'
+        Test-Path $ran | Should -BeFalse -Because 'no local session'
+    }
+
+    It 't/1125 routing: a truncated line, a non-object line and an id-less line in results.jsonl are skipped with a WARN; the packet still routes by its own history' -Skip:(-not $hasNode) {
+        $junk = @('{"id":"9b18718e5d4b","result":"FA', '42', '"just a string"', '{}', '[]', 'null', '{"id":"aaaaaaaaaaaa","result":"FAIL"}', '{"result":"FAIL"}', '{"id":"9b18718e5d4b"}')
+        # No FAIL of THIS packet among the junk: it routes local and runs, with the WARNs in the output.
+        $s = New-Scratch
+        New-Item -ItemType Directory -Force -Path (Join-Path $s.Repo '.refactor-queue') | Out-Null
+        Set-Content -LiteralPath (Join-Path $s.Repo '.refactor-queue/results.jsonl') -Value $junk
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ LocalMaxCc = 99 }
+        $r.Code | Should -Be 0 -Because $r.Out
+        $r.Results[-1].result | Should -Be 'PASS' -Because $r.Out
+        $r.Results[-1].route | Should -Be 'local'
+        $r.Out | Should -Match 'skipped an unreadable \(truncated or malformed\) line'
+        $r.Out | Should -Match 'skipped a line in .* that is not a result line \(no id or result\)'
+        # A real FAIL of this packet after the junk still routes complex.
+        $s2 = New-Scratch
+        New-Item -ItemType Directory -Force -Path (Join-Path $s2.Repo '.refactor-queue') | Out-Null
+        Set-Content -LiteralPath (Join-Path $s2.Repo '.refactor-queue/results.jsonl') -Value ($junk + '{"id":"9b18718e5d4b","result":"FAIL"}')
+        $r2 = Invoke-Drive $s2 "Set-Content taxonomy-editor/src/a.ts '// GOOD'" @{ LocalMaxCc = 99 }
+        $r2.Code | Should -Be 0 -Because $r2.Out
+        $r2.Results[-1].result | Should -Be 'ROUTED'
+        $r2.Results[-1].routeReason | Should -Match 'ended FAIL'
     }
 
     It 't/1125 routing red arm: an UNDEFENDED packet never launches the model command, even one that would route local; its line says complex' -Skip:(-not $hasNode) {

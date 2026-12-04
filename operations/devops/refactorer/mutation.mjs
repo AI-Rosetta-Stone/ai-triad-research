@@ -138,7 +138,8 @@ export function generateMutants(ast, source, { startLine, endLine }, cap = MAX_M
   all.sort((a, b) => a.line - b.line || a.start - b.start || a.op.localeCompare(b.op) || a.replacement.localeCompare(b.replacement));
   const seen = new Set();
   const unique = all.filter((m) => { const k = `${m.start}:${m.end}:${m.replacement}`; if (seen.has(k)) return false; seen.add(k); return true; });
-  const { picked, bands } = stratifiedSample(unique, { startLine, endLine, cap, seedText: `${startLine}:${endLine}:${source.slice(0, 4096)}` });
+  const fnText = source.split(String.fromCharCode(10)).slice(startLine - 1, endLine).join(String.fromCharCode(10));   // the function's whole text seeds the draw
+  const { picked, bands } = stratifiedSample(unique, { startLine, endLine, cap, seedText: `${startLine}:${endLine}:${fnText}` });
   const mutants = picked.map((m, i) => ({ ...m, id: i + 1, before: clip(source.slice(m.start, m.end)), after: clip(m.replacement) }));
   const used = new Set(unique.map((m) => m.op));
   return { mutants, totalSites: unique.length, skipped: OPERATORS.filter((o) => !used.has(o)), bands };
@@ -160,7 +161,8 @@ function seededRandom(seedText) {
  * PURE (t/1144). At most `cap` of the sites, STRATIFIED over the function: [startLine, endLine] is split into N = min(cap, BANDS) equal line
  * bands, and the sample is drawn round-robin from the bands (each band's sites in a seeded, reproducible order), so a long function is
  * judged on its whole extent, not on its first `cap` sites in source order. A function with `cap` sites or fewer keeps ALL of them. The
- * result is sorted by line (then offset) again. `bands`: { covered, of } = bands that contributed a mutant, of N.
+ * result is sorted by line (then offset) again. The draw WEIGHTS by band: bands are equal in lines, not in sites, so a band with few sites is
+ * fully sampled while a dense one is thinned; `bands` says how many bands were covered, not how evenly. The seed is the function's whole text. `bands`: { covered, of } = bands that contributed a mutant, of N.
  */
 export function stratifiedSample(sites, { startLine, endLine, cap = MAX_MUTANTS, seedText = '' }) {
   const n = Math.max(1, Math.min(cap, BANDS));

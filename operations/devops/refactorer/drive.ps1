@@ -445,19 +445,30 @@ try {
 
     # --- Routing (t/1125): local model or RefactorerComplex, from measured facts, before any session -----------------------------------
     # The first rule that fires names the reason. A complex route starts no session and changes nothing: result ROUTED, exit 0.
-    $fileLines = 0
+    $fileLines = $null; $fileReadError = $null
     $fileAbs = Join-Path $wt ([string]$pkt.file)
-    if (Test-Path -LiteralPath $fileAbs) { $fileLines = @([System.IO.File]::ReadAllLines($fileAbs)).Count }
-    else { Write-Warning "drive.ps1: routing could not count the lines of $($pkt.file): it is not in the worktree; counting 0." }
-    $priorBad = @()
+    try { $fileLines = @([System.IO.File]::ReadAllLines($fileAbs)).Count }
+    catch { $fileReadError = $_.Exception.Message.Split("`n")[0]; Write-Warning "drive.ps1: routing could not read $($pkt.file) to count its lines ($fileReadError); the packet routes complex, never local on a guess." }
+    $priorBad = @(); $resultsReadError = $null
     if (Test-Path -LiteralPath $resultsPath) {
-        $priorBad = @(Get-Content -LiteralPath $resultsPath | Where-Object { $_ } | ForEach-Object {
-                try { $_ | ConvertFrom-Json -ErrorAction Stop } catch { Write-Warning "drive.ps1: routing skipped an unreadable line in $resultsPath."; $null }
-            } | Where-Object { $_ -and $_.id -eq $id -and $_.result -in 'TIMEOUT', 'FAIL' })
+        try {
+            $priorBad = @(Get-Content -LiteralPath $resultsPath -ErrorAction Stop | Where-Object { $_ } | ForEach-Object {
+                    $obj = $null
+                    try { $obj = $_ | ConvertFrom-Json -ErrorAction Stop } catch { Write-Warning "drive.ps1: routing skipped an unreadable (truncated or malformed) line in $resultsPath."; return }
+                    # A valid JSON line need not be a result line (`{}`, `42`, `"x"`): under StrictMode reading `.id` on it would throw and ERROR every later packet.
+                    if ($obj -isnot [pscustomobject] -or -not $obj.PSObject.Properties['id'] -or -not $obj.PSObject.Properties['result']) {
+                        Write-Warning "drive.ps1: routing skipped a line in $resultsPath that is not a result line (no id or result)."; return
+                    }
+                    $obj
+                } | Where-Object { [string]$_.id -eq $id -and [string]$_.result -in 'TIMEOUT', 'FAIL' })
+        }
+        catch { $resultsReadError = $_.Exception.Message.Split("`n")[0]; Write-Warning "drive.ps1: routing could not read $resultsPath ($resultsReadError); the packet routes complex." }
     }
     $routeReason = $null
     if ($ccBefore -gt $LocalMaxCc) { $routeReason = "cc $ccBefore is over the local limit $LocalMaxCc" }
+    elseif ($fileReadError) { $routeReason = "could not read the file $($pkt.file) ($fileReadError)" }
     elseif ($fileLines -gt $LocalMaxLines) { $routeReason = "the file has $fileLines lines, over the local limit $LocalMaxLines" }
+    elseif ($resultsReadError) { $routeReason = "could not read results.jsonl ($resultsReadError)" }
     elseif ($priorBad.Count -gt 0) { $routeReason = "an earlier local run of this packet ended $(($priorBad | ForEach-Object { $_.result } | Select-Object -Last 1)) (results.jsonl)" }
     if ($routeReason) {
         $route = 'complex'
