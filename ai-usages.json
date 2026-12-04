@@ -622,7 +622,7 @@
   },
   "cohesion-judge-mid": {
     "description": "Cohesion Review Judge (t/1130), mid tier: proposes one partition for a candidate file or returns no_action",
-    "model": "claude-sonnet-5-5",
+    "model": "gemini-4-hydrogen",
     "temperature": 0,
     "maxTokens": 4096,
     "timeoutMs": 300000,
@@ -632,7 +632,7 @@
   },
   "cohesion-judge-top": {
     "description": "Cohesion Review Judge (t/1130), top tier: proposes one partition for a candidate file or returns no_action",
-    "model": "claude-opus-5-5",
+    "model": "gemini-4-carbon",
     "temperature": 0,
     "maxTokens": 4096,
     "timeoutMs": 300000,
