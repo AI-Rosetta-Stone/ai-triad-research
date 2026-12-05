@@ -107,6 +107,28 @@ jobs:
       image_ref: ${{ steps.resolve_digest.outputs.image_ref }}
       digest: ${{ steps.resolve_digest.outputs.digest }}
     steps:
+      - name: Mask repository-variable values in this job's log (t/1252)
+        # t/1252: repository variables (vars.*) are NOT auto-masked, only secrets are, and this repo
+        # is PUBLIC. ADMIN_USERS, IDENTITY_MAP and ALERT_EMAIL carry identities and a personal address
+        # that later steps' expanded `run:` text and tool output would print. Runs FIRST in the job,
+        # values come in through env (never inlined), and each whole value plus each element is masked
+        # (an element can surface alone, e.g. inside an ARM createObject(...)). Elements under 6
+        # characters are not masked: they would blank ordinary words in the log.
+        env:
+          MASK_ADMIN_USERS: ${{ vars.ADMIN_USERS }}
+          MASK_IDENTITY_MAP: ${{ vars.IDENTITY_MAP }}
+          MASK_ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          mask() { v="$1"; [ "${#v}" -ge 6 ] || return 0; echo "::add-mask::$v"; }
+          for name in MASK_ADMIN_USERS MASK_IDENTITY_MAP MASK_ALERT_EMAIL; do
+            val="${!name}"
+            [ -n "$val" ] || continue
+            mask "$val"
+            # split on , ; = : and whitespace; one element per line
+            printf '%s' "$val" | tr ',;=: \t' '\n\n\n\n\n\n' | while IFS= read -r el; do mask "$el"; done
+          done
+          echo "t/1252: log masks registered for ADMIN_USERS, IDENTITY_MAP and ALERT_EMAIL (values not printed)."
+
       - name: Reject staging dispatches
         if: inputs.environment == 'staging'
         run: |
@@ -266,6 +288,28 @@ jobs:
       ac2_failed: ${{ steps.ac2.outputs.failed }}
       earlier_rollback: ${{ steps.earlier_rollback.outputs.fired }}
     steps:
+      - name: Mask repository-variable values in this job's log (t/1252)
+        # t/1252: repository variables (vars.*) are NOT auto-masked, only secrets are, and this repo
+        # is PUBLIC. ADMIN_USERS, IDENTITY_MAP and ALERT_EMAIL carry identities and a personal address
+        # that later steps' expanded `run:` text and tool output would print. Runs FIRST in the job,
+        # values come in through env (never inlined), and each whole value plus each element is masked
+        # (an element can surface alone, e.g. inside an ARM createObject(...)). Elements under 6
+        # characters are not masked: they would blank ordinary words in the log.
+        env:
+          MASK_ADMIN_USERS: ${{ vars.ADMIN_USERS }}
+          MASK_IDENTITY_MAP: ${{ vars.IDENTITY_MAP }}
+          MASK_ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          mask() { v="$1"; [ "${#v}" -ge 6 ] || return 0; echo "::add-mask::$v"; }
+          for name in MASK_ADMIN_USERS MASK_IDENTITY_MAP MASK_ALERT_EMAIL; do
+            val="${!name}"
+            [ -n "$val" ] || continue
+            mask "$val"
+            # split on , ; = : and whitespace; one element per line
+            printf '%s' "$val" | tr ',;=: \t' '\n\n\n\n\n\n' | while IFS= read -r el; do mask "$el"; done
+          done
+          echo "t/1252: log masks registered for ADMIN_USERS, IDENTITY_MAP and ALERT_EMAIL (values not printed)."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         with:
           fetch-depth: 0  # t/4194: full history, so the refuse-older-than-running guard's
@@ -670,7 +714,14 @@ jobs:
               budgetAlertEmail=${{ vars.ALERT_EMAIL }} \
               stagingLoadTestSize=${{ inputs.staging_load_test_size == 'true' && 'true' || 'false' }} \
             --no-pretty-print 2>&1) || true
-          echo "$RESULT"
+          # t/1252: NEVER echo the what-if text. This repo is public, and the result names resource ids,
+          # principals, env values (ADMIN_USERS, IDENTITY_MAP) and the alert contact address. Counts only.
+          if printf '%s' "$RESULT" | grep -q '"changeType"'; then
+            echo "what-if change counts (text withheld from the public log, t/1252):"
+            printf '%s' "$RESULT" | grep -o '"changeType":"[A-Za-z]*"' | sort | uniq -c
+          else
+            echo "::warning::WARN t/1252: the what-if produced no changeType entries (az failed or the output changed); its text is withheld from the public log (${#RESULT} chars). Re-run the what-if locally to read it."
+          fi
 
           # Fail on unexpected deletes (but allow NoChange and Modify)
           if echo "$RESULT" | grep -q '"changeType":"Delete"'; then
