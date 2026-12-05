@@ -425,3 +425,41 @@ Describe 'Test-CitationLinkIntegrity leg e, source-summary parity (t/1214)' -Tag
         $e.sourcesChecked | Should -Be 0
     }
 }
+
+Describe 'Test-CitationLinkIntegrity accepted-orphan list (t/1218)' -Tag 'config' {
+    BeforeAll {
+        $script:AoDir = Join-Path ([System.IO.Path]::GetTempPath()) ("ao-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Force -Path $script:AoDir | Out-Null
+        function script:AoFile($name, $text) { $p = Join-Path $script:AoDir $name; Set-Content -LiteralPath $p -Value $text -Encoding utf8NoBOM; $p }
+        function script:Load($path) { & (Get-Module AITriad) { param($p) Get-CitationAcceptedOrphan -Path $p } $path }
+    }
+    AfterAll { Remove-Item -Recurse -Force $script:AoDir -ErrorAction SilentlyContinue }
+
+    It 'reads the committed docs/specs file: the 3 baseline orphans, each with its reason from the JSON' {
+        $r = @(& (Get-Module AITriad) { Get-CitationAcceptedOrphan })
+        $r.Count | Should -Be 3
+        ($r | Where-Object source_id -eq 'practical-tech-leader-2026').reason | Should -Match 'accepted-baseline CL t/3598#8'
+    }
+    It 'reads a custom file: the reason text comes from the file, not the script' {
+        $p = script:AoFile 'ok.json' '{"version":1,"accepted":[{"source_id":"x-1","reason":"because r1"},{"source_id":"x-2","reason":"because r2"}]}'
+        $r = @(script:Load $p)
+        ($r | ForEach-Object source_id) -join ',' | Should -Be 'x-1,x-2'
+        $r[1].reason | Should -Be 'because r2'
+    }
+    It 'a missing file is an ActionableError, never an empty allowlist' {
+        { script:Load (Join-Path $script:AoDir 'nope.json') } | Should -Throw -ExpectedMessage '*does not exist*'
+    }
+    It 'invalid JSON, no accepted array, a blank source_id, a missing reason and a duplicate all refuse' {
+        { script:Load (script:AoFile 'bad1.json' '{ not json') } | Should -Throw -ExpectedMessage '*not valid JSON*'
+        { script:Load (script:AoFile 'bad2.json' '{"version":1}') } | Should -Throw -ExpectedMessage "*no 'accepted' array*"
+        { script:Load (script:AoFile 'bad3.json' '{"accepted":[{"source_id":" ","reason":"r"}]}') } | Should -Throw -ExpectedMessage '*no source_id*'
+        { script:Load (script:AoFile 'bad4.json' '{"accepted":[{"source_id":"a"}]}') } | Should -Throw -ExpectedMessage '*has no reason*'
+        { script:Load (script:AoFile 'bad5.json' '{"accepted":[{"source_id":"a","reason":"r"},{"source_id":"a","reason":"r"}]}') } | Should -Throw -ExpectedMessage '*listed twice*'
+    }
+    It 'the cmdlet refuses (throws) on a missing accepted-orphan file instead of running with no allowlist' {
+        $fx = Join-Path $script:AoDir 'fx'
+        New-Item -ItemType Directory -Force -Path (Join-Path $fx 'taxonomy'), (Join-Path $fx 'summaries') | Out-Null
+        { Test-CitationLinkIntegrity -SummariesDir (Join-Path $fx 'summaries') -TaxonomyDir (Join-Path $fx 'taxonomy') -SkipSourceResolution -AcceptedOrphansPath (Join-Path $script:AoDir 'nope.json') -WarningAction SilentlyContinue } | Should -Throw -ExpectedMessage '*accepted-orphan*'
+    }
+}
+
