@@ -308,3 +308,48 @@ describe('patchDebateDelta (t/1035)', () => {
     expect(err.nextSteps).toEqual(TIMEOUT_STEPS);
   });
 });
+
+describe('mutationRequest cancellation, telemetry and non-DOM aborts (t/1035)', () => {
+  it('a telemetry POST is not critical', async () => {
+    rf.mockImplementation(async () => json(200, {}));
+    api.trackEvent('t' as never, 'v' as never, {} as never);
+    await vi.waitFor(() => expect(rf).toHaveBeenCalled());
+    expect(lastOpts()).toEqual({ timeoutMs: 180_000, maxRetries: 0, critical: false, category: 'telemetry', signal: undefined });
+  });
+
+  it('a caller-cancelled POST becomes a tagged cancellation, with no system.error recorded', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { anonymous: false })));
+    const ctrl = new AbortController();
+    ctrl.abort();
+    rf.mockRejectedValue(new TypeError('socket closed'));
+    const err = await caught(api.generateText('hi', 'gemini-3.5-flash-lite', 30_000, 0.8, { signal: ctrl.signal } as never));
+    expect(err.name).toBe('AbortError');
+    expect(err.message).toBe('POST /api/ai/generate cancelled by caller');
+    expect((err as Error & { cancelled?: boolean }).cancelled).toBe(true);
+    expect(records.filter(r => r.type === 'system.error')).toEqual([]);
+    expect(lastOpts()).toMatchObject({ signal: ctrl.signal });
+  });
+
+  it('an AbortError that is not a DOMException is rethrown as is, never a timeout', async () => {
+    const odd = Object.assign(new Error('odd'), { name: 'AbortError' });
+    rf.mockRejectedValue(odd);
+    expect(await caught(api.validateApiKey('k', 'gemini' as never))).toBe(odd);
+    expect(await caught(api.saveEdges({} as never))).toBe(odd);
+    expect(await caught(api.loadPovTagProposals())).toBe(odd);
+  });
+
+  it('a DOMException that is not an AbortError is rethrown as is', async () => {
+    const other = new DOMException('nope', 'NetworkError');
+    rf.mockRejectedValue(other);
+    expect(await caught(api.validateApiKey('k', 'gemini' as never))).toBe(other);
+    expect(await caught(api.saveEdges({} as never))).toBe(other);
+    expect(await caught(api.loadPovTagProposals())).toBe(other);
+  });
+
+  it('the recorded error carries name, message text and stack', async () => {
+    const boom = new TypeError('offline');
+    rf.mockRejectedValue(boom);
+    await caught(api.validateApiKey('k', 'gemini' as never));
+    expect(records[0].error).toEqual({ name: 'TypeError', message: 'TypeError: offline', stack: boom.stack });
+  });
+});
