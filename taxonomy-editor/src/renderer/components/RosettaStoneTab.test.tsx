@@ -132,7 +132,12 @@ describe('RosettaStoneTab (t/4543)', () => {
     mockGoToPath.mockClear();
     fireEvent.click(link, { ctrlKey: true }); // a modified click keeps the browser's default (a new tab)
     fireEvent.click(link, { metaKey: true });
+    fireEvent.click(link, { shiftKey: true });
+    fireEvent.click(link, { button: 1 });
     expect(mockGoToPath).not.toHaveBeenCalled();
+    // a plain click is handled in the app: its default (a full page load) is prevented; a modified one is not
+    expect(fireEvent.click(link)).toBe(false);
+    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: HOME_ASK_YOUR_OWN }));
     expect(mockSetActiveTab).toHaveBeenCalledWith('inquiry');
   });
@@ -207,5 +212,12 @@ describe('RosettaStoneTab (t/4543)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
     expect(mockOpenSettings).toHaveBeenCalledWith('apiKeys');
     expect(mockSetActiveTab).not.toHaveBeenCalled();
+  });
+
+  it('t/1189/t/1194: the card text and image alts say perspective, not camp or POV character', () => {
+    const { container } = render(<RosettaStoneTab />);
+    const text = container.textContent ?? '';
+    const alts = Array.from(container.querySelectorAll('img')).map(i => i.alt).join(' ');
+    expect(`${text} ${alts}`).not.toMatch(/\bcamps?\b|POV character/i);
   });
 });

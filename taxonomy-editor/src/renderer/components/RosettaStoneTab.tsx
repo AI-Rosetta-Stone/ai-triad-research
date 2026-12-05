@@ -61,7 +61,7 @@ export function RosettaStoneTab() {
       heading: 'Chat with Perspectives',
       body: "One-on-one conversation with any perspective. Use Brainstorm mode to explore ideas, Inform mode to learn a position's reasoning, or Decide mode to work through a specific question.",
       cta: 'Open Chat',
-      image: { src: publicAsset('onboarding/onboarding-chat.png'), alt: 'Chat interface showing a conversation with a POV character and mode selector' },
+      image: { src: publicAsset('onboarding/onboarding-chat.png'), alt: 'Chat interface showing a conversation with a perspective and mode selector' },
       onOpen: () => setActiveTab('chat'),
     },
     {
@@ -69,13 +69,13 @@ export function RosettaStoneTab() {
       heading: 'Op-Ed Studies',
       body: 'Generate an op-ed from any perspective, styled after a real outlet — The Washington Post, The New York Times, The Wall Street Journal — with that outlet’s length and framing built in. Open, export, or share from your My / Community library.',
       cta: 'Open Op-Ed Studies',
-      image: { src: publicAsset('onboarding/onboarding-opeds.png'), alt: 'Op-ed reader showing an Accelerationist piece with camp tabs and the outlet byline' },
+      image: { src: publicAsset('onboarding/onboarding-opeds.png'), alt: 'Op-ed reader showing an Accelerationist piece with perspective tabs and the outlet byline' },
       onOpen: () => setActiveTab('opeds'),
     },
     {
       id: 'inquiry',
       heading: 'Ask a Question',
-      body: 'Ask a plain-language research question and get a grounded answer broken out by camp — Accelerationist, Safetyist, Skeptic — with the full debate replay one click away.',
+      body: 'Ask a plain-language research question and get a grounded answer broken out by perspective — Accelerationist, Safetyist, Skeptic — with the full debate replay one click away.',
       cta: 'Open Ask a Question',
       image: { src: publicAsset('onboarding/onboarding-inquiry.png'), alt: 'New question dialog showing a research question box and model options' },
       onOpen: () => setActiveTab('inquiry'),
@@ -85,7 +85,7 @@ export function RosettaStoneTab() {
       heading: 'Run AI Debates',
       body: 'Stage structured debates between AI-powered characters who argue from each perspective. Choose a topic, select debaters, and watch them engage in real-time.',
       cta: 'Open Debate',
-      image: { src: publicAsset('onboarding/onboarding-debate.png'), alt: 'New debate dialog showing the topic field, fidelity presets, and the three camps selected' },
+      image: { src: publicAsset('onboarding/onboarding-debate.png'), alt: 'New debate dialog showing the topic field, fidelity presets, and the three perspectives selected' },
       onOpen: () => setActiveTab('debate'),
     },
     {
