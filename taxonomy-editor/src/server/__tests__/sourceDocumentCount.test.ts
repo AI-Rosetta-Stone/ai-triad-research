@@ -6,12 +6,13 @@ import fsSync from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const { listMock, warnMock, recordMock } = vi.hoisted(() => ({ listMock: vi.fn(), warnMock: vi.fn(), recordMock: vi.fn() }));
-vi.mock('../storage/fileIO.js', () => ({ getBackend: () => ({ listDirectory: listMock }) }));
+const { listMock, detailedMock, warnMock, recordMock, flags } = vi.hoisted(() => ({ listMock: vi.fn(), detailedMock: vi.fn(), warnMock: vi.fn(), recordMock: vi.fn(), flags: { detailed: false } }));
+vi.mock('../storage/fileIO.js', () => ({ getBackend: () => (flags.detailed ? { listDirectory: listMock, listDirectoryDetailed: detailedMock } : { listDirectory: listMock }) }));
 vi.mock('../logger.js', () => ({ log: { server: { warn: warnMock, info: vi.fn(), error: vi.fn() } } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 
 import { countBaseDocuments, parseAcceptedOrphans, countSourceDocuments } from '../sourceDocumentCount.js';
+import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..', '..', '..');
@@ -52,7 +53,7 @@ describe('the accepted-orphan file (t/1217)', () => {
 });
 
 describe('countSourceDocuments (reads the real manifests, a fake summaries folder)', () => {
-  beforeEach(() => { listMock.mockReset(); warnMock.mockClear(); recordMock.mockClear(); });
+  beforeEach(() => { listMock.mockReset(); detailedMock.mockReset(); flags.detailed = false; warnMock.mockClear(); recordMock.mockClear(); });
 
   it('counts the folder: json files only, chunks folded, orphans dropped', async () => {
     const chunkIds = Object.keys(chunksFile.chunks);
@@ -102,5 +103,34 @@ describe('countSourceDocuments (reads the real manifests, a fake summaries folde
     listMock.mockRejectedValue(new Error('blob unreachable'));
     expect(await countSourceDocuments()).toEqual({ unavailable: true });
     expect(warnMock.mock.calls[0][0]).toMatchObject({ reason: 'the summaries folder could not be listed' });
+  });
+});
+
+describe('countSourceDocuments with a backend that reports truncation (t/1220: listDirectoryDetailed)', () => {
+  beforeEach(() => { listMock.mockReset(); detailedMock.mockReset(); flags.detailed = true; warnMock.mockClear(); recordMock.mockClear(); });
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => `doc-${i}.json`);
+
+  it('a complete listing over the old 1000 cap is counted, not refused', async () => {
+    detailedMock.mockResolvedValue({ names: mk(1200), degraded: null });
+    expect(await countSourceDocuments()).toEqual({ count: 1200 });
+  });
+  it.each(['listing-truncated', 'api-unavailable', 'circuit-breaker-open'])('a listing degraded as %s is unavailable with a WARN naming it', async (flag) => {
+    detailedMock.mockResolvedValue({ names: mk(500), degraded: flag });
+    expect(await countSourceDocuments()).toEqual({ unavailable: true });
+    expect(warnMock.mock.calls.some(c => String(c[0].reason).includes(flag))).toBe(true);
+    expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ component: 'source-document-count' }));
+  });
+  it('lists the summaries folder pinned to the base branch ref, and never uses the plain listing', async () => {
+    detailedMock.mockResolvedValue({ names: mk(3), degraded: null });
+    await countSourceDocuments();
+    expect(detailedMock).toHaveBeenCalledTimes(1);
+    expect(detailedMock.mock.calls[0][1]).toEqual({ ref: BASE_BRANCH_REF });
+    expect(listMock).not.toHaveBeenCalled();
+  });
+  it('a plain-backend listing keeps its ref pin too', async () => {
+    flags.detailed = false;
+    listMock.mockResolvedValue(mk(3));
+    await countSourceDocuments();
+    expect(listMock.mock.calls[0][1]).toEqual({ ref: BASE_BRANCH_REF });
   });
 });
