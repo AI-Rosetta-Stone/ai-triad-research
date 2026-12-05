@@ -60,14 +60,14 @@ describe('SummariesTab (t/1025)', () => {
       />,
     );
 
-    it('renders an array verbatim as quoted spans joined by " ... "', () => {
+    it('renders an array verbatim as typographic-quoted spans joined by " ... "', () => {
       const { container } = renderView(['first span', 'second span']);
-      expect(container.querySelector('.sumt-verbatim')?.textContent?.trim()).toBe('"first span" ... "second span"');
+      expect(container.querySelector('.sumt-verbatim')?.textContent?.trim()).toBe('“first span” ... “second span”');
     });
 
     it('renders a plain string verbatim as one quoted span', () => {
       const { container } = renderView('only span');
-      expect(container.querySelector('.sumt-verbatim')?.textContent?.trim()).toBe('"only span"');
+      expect(container.querySelector('.sumt-verbatim')?.textContent?.trim()).toBe('“only span”');
     });
 
     it('renders no verbatim block for undefined or an empty array', () => {
