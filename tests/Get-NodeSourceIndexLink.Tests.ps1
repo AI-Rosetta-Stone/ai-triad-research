@@ -47,6 +47,14 @@ Describe 'Get-NodeSourceIndexLink' {
         $r[0].payload.quote | Should -BeExactly 'First span. Second span.'
     }
 
+    It 'drops a blank span from an array verbatim before joining (t/1112)' {
+        $kp = [pscustomobject]@{ taxonomy_node_id = 'acc-x-004'; verbatim = @('', 'x'); point = 'POINT' }
+        $block = [pscustomobject]@{ key_points = @($kp) }
+        $summary = New-Summary -PovSummaries ([pscustomobject]@{ acc = $block }) -FactualClaims $null
+        $r = @(Get-NodeSourceIndexLink -Summary $summary -SourceId 'src1' -Live (New-Live 'acc-x-004'))
+        $r[0].quote | Should -BeExactly 'x'
+    }
+
     It 'uses point as comparison quote when verbatim is whitespace, payload quote keeps the verbatim' {
         $kp = [pscustomobject]@{ taxonomy_node_id = 'acc-x-002'; verbatim = '   '; point = 'POINT' }
         $block = [pscustomobject]@{ key_points = @($kp) }
