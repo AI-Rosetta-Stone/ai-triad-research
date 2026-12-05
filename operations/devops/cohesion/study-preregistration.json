@@ -1,0 +1,18 @@
+{
+  "cutoff": {
+    "iso": "2026-12-04T12:55:55Z",
+    "sha": "518c2448c10fbcca419d3001d44207662bb058fe"
+  },
+  "mdeFile": ".cohesion/study/mde.json",
+  "mdeSha256": "5bb007e70b3dd9e0d1425f26e58bb2ae7a2a7597d5b4a3edf0507bcb23e38890",
+  "plan": {
+    "blobSha": "df78d5aeb4e71ead69d79a91f2c9dd80fb52a233",
+    "commit": "7356273eee7ec870d6a01965a24b6f7c3e7ee651",
+    "file": "operations/devops/cohesion/study-analysis-plan.md"
+  },
+  "planBlobSha": "df78d5aeb4e71ead69d79a91f2c9dd80fb52a233",
+  "planCommit": "7356273eee7ec870d6a01965a24b6f7c3e7ee651",
+  "predictionFile": ".cohesion/study/prediction.json",
+  "predictionSha256": "0ab25350ebf758f069d2212bd9841383c6fd5ea58f493b0d8ff256d674311b2d",
+  "schema": "cohesion-study-preregistration/1"
+}
