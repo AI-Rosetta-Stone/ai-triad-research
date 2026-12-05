@@ -154,10 +154,13 @@ export const PRESET_DEFAULTS: Record<BuiltInPresetId, {
   socratic: { protocolId: 'socratic',     dialecticalStyle: 'integrative',  confrontationRounds: 2, argumentationRounds: 4, concludingRounds: 2, stepMode: true  },
 };
 
+// t/1173: the summary counts every phase (opening + argument + closing, as in PRESET_DEFAULTS). The old
+// '~4 / ~12 / ~20 min' estimates were wrong (a Quick take staging run took 46 min), so no time is shown
+// until runs are timed; estimatedMinutes stays optional for that.
 const SCREEN_A_PRESETS: { id: BuiltInPresetId; label: string; summary: string; estimatedMinutes?: number }[] = [
-  { id: 'quick',    label: 'Quick take', summary: '1+1 rounds',                 estimatedMinutes: 4  },
-  { id: 'deep',     label: 'Deep dive',  summary: '1+3 rounds',               estimatedMinutes: 12 },
-  { id: 'socratic', label: 'Socratic',   summary: '2+4 rounds · step-by-step',   estimatedMinutes: 20 },
+  { id: 'quick',    label: 'Quick take', summary: '1+1+1 rounds' },
+  { id: 'deep',     label: 'Deep dive',  summary: '1+3+1 rounds' },
+  { id: 'socratic', label: 'Socratic',   summary: '2+4+2 rounds · step-by-step' },
 ];
 
 function countSettingsDiff(
