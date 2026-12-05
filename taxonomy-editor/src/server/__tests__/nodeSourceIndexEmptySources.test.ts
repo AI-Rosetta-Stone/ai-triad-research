@@ -64,4 +64,22 @@ describe('nodeSourceIndex: an empty sources listing is not a complete index (t/1
     const status = await buildStatus();
     expect(status).toMatchObject({ built: true, summaryReadFailures: 0, complete: true });
   });
+  it('a new or changed sources-index.json rebuilds the index without a restart or a summary change (t/1278)', async () => {
+    writeSummary('doc-1');
+    const mod = await import('../storage/nodeSourceIndex.js');
+    mod.resetNodeSourceIndexCacheForTests();
+    await mod.getNodeSources('n1');
+    const v1 = mod.getNodeSourceIndexStatus()?.indexVersion;
+    await mod.getNodeSources('n1'); // nothing changed: the cache is reused
+    expect(mod.getNodeSourceIndexStatus()?.indexVersion).toBe(v1);
+    const indexPath = path.join(dataRoot, 'taxonomy', 'Origin', 'sources-index.json');
+    fs.mkdirSync(path.dirname(indexPath), { recursive: true });
+    fs.writeFileSync(indexPath, JSON.stringify({ schema_version: 1, docs: [] })); // appears on the base branch
+    await mod.getNodeSources('n1');
+    const v2 = mod.getNodeSourceIndexStatus()?.indexVersion;
+    expect(v2).toBeGreaterThan(v1 as number);
+    fs.writeFileSync(indexPath, JSON.stringify({ schema_version: 1, docs: [], note: 'changed' }));
+    await mod.getNodeSources('n1');
+    expect(mod.getNodeSourceIndexStatus()?.indexVersion).toBeGreaterThan(v2 as number);
+  });
 });

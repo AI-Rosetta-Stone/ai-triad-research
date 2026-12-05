@@ -33,7 +33,7 @@ import { getBackend, getSourcesDir, readFilesBatchOrEmpty } from './fileIO.js';
 import {
   type SnapshotHashCache, gitBlobSha, loadSnapshotHashCache, lookupCachedHash, recordHash, pruneAndSaveSnapshotHashCache,
 } from './snapshotHashCache.js';
-import { loadSourcesIndex } from './sourcesIndexReader.js';
+import { loadSourcesIndex, sourcesIndexVersion } from './sourcesIndexReader.js';
 import type { SourcesIndexFile } from '../../../../lib/sourceIndex/sourcesIndexSchema.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 
@@ -730,7 +730,8 @@ let nodeSourceIndexFirstRequestLogged = false;
 async function currentInvalidationSignature(): Promise<string> {
   const summariesDir = resolveDataPath(loadDataConfig().summaries_dir);
   const files = await getBackend().listDirectory(summariesDir, { ref: BASE_BRANCH_REF });
-  return files.slice().sort().join('|');
+  // t/1278: the sources-index.json version too, or a changed file is not seen until a restart or a summary add/remove.
+  return `${files.slice().sort().join('|')}#sources-index:${await sourcesIndexVersion()}`;
 }
 
 function buildCardMetaByCanonicalId(index: NodeSourceIndex, metaCache: Record<string, NodeSourceMeta>): Record<string, SourceCardMeta> {

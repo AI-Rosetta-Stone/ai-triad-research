@@ -30,6 +30,7 @@
  */
 
 import path from 'path';
+import { createHash } from 'crypto';
 import { loadDataConfig, resolveDataPath } from '../config.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -56,6 +57,23 @@ function warnSourcesIndexUnusable(reason: string, detail: Record<string, unknown
  *  catches a hand-edited or wrong-schema file, not just a parse error. */
 function looksLikeSourcesIndexFile(value: unknown): value is { schema_version: unknown; docs: unknown } {
   return typeof value === 'object' && value !== null && 'schema_version' in value && 'docs' in value;
+}
+
+/** t/1278: the base branch's current version of sources-index.json ('' when the file is absent), cheap enough
+ *  to read on every index-cache check. The node source index folds it into its invalidation signature, so a
+ *  new or changed sources-index.json rebuilds the index without a restart. A read failure returns a fixed
+ *  'unreadable' token (WARN logged) rather than throwing into a request. */
+export async function sourcesIndexVersion(): Promise<string> {
+  const indexPath = sourcesIndexPath();
+  const backend = getBackend();
+  try {
+    if (backend.readFileWithVersion) return (await backend.readFileWithVersion(indexPath, { ref: BASE_BRANCH_REF }))?.version ?? '';
+    const raw = await backend.readFile(indexPath, { ref: BASE_BRANCH_REF, optional: true });
+    return raw === null ? '' : createHash('sha1').update(raw).digest('hex');
+  } catch (err) {
+    log.server.warn({ indexPath, err: String(err) }, 'sources-index.json version unreadable while checking the node source index; keeping the last signature token (t/1278)');
+    return 'unreadable';
+  }
 }
 
 /** Returns the parsed index, or `null` (WARN-logged) when it's missing,
