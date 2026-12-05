@@ -49,3 +49,26 @@ Describe 'Build-NodeSourceIndex array quote order (t/1112)' -Tag 'config' {
         $q | Should -Be @('[a|b]', '[a|z]', '[b|c]', 'a b', 'x')
     }
 }
+
+Describe 'Build-NodeSourceIndex blank spans (CL p/70#379)' -Tag 'config' {
+    It 'keeps a blank span as stored and warns once with the count' {
+        $fx = Join-Path ([System.IO.Path]::GetTempPath()) ("bnsi-blank-" + [guid]::NewGuid().ToString('N'))
+        try {
+            $tax = Join-Path $fx 'taxonomy'; $sum = Join-Path $fx 'summaries'
+            New-Item -ItemType Directory -Force -Path $tax, $sum | Out-Null
+            function script:W($path, $obj) { Set-Content -LiteralPath $path -Value ($obj | ConvertTo-Json -Depth 12) -Encoding utf8NoBOM }
+            script:W (Join-Path $tax 'safetyist.json') @{ pov = 'saf'; nodes = @(@{ id = 'saf-beliefs-201' }) }
+            script:W (Join-Path $tax 'accelerationist.json') @{ pov = 'acc'; nodes = @() }
+            script:W (Join-Path $tax 'skeptic.json') @{ pov = 'skp'; nodes = @() }
+            script:W (Join-Path $sum 'doc.json') ([ordered]@{ doc_id = 'src-b'; pov_summaries = @{ saf = @{ key_points = @(
+                @{ taxonomy_node_id = 'saf-beliefs-201'; verbatim = @('x', ''); extraction_confidence = 0.5 }
+                @{ taxonomy_node_id = 'saf-beliefs-201'; verbatim = @('p', '', 'q'); extraction_confidence = 0.6 }) } }; factual_claims = @() })
+            $out = Join-Path $fx 'source_index.json'
+            $w = @(Build-NodeSourceIndex -SummariesDir $sum -TaxonomyDir $tax -OutputPath $out 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            $w.Count | Should -Be 1
+            $w[0].Message | Should -Match '2 blank span'
+            $e = @((Get-Content -Raw -LiteralPath $out | ConvertFrom-Json).index.'saf-beliefs-201')
+            (@($e | Where-Object { $_.extraction_confidence -eq 0.5 })[0].quote).Count | Should -Be 2   # stored as written
+        } finally { Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+    }
+}
