@@ -61,7 +61,23 @@ async function readDebateIndex(): Promise<DebateIndexEntry[] | null> {
   const backend = getUserContentBackend();
   const raw = await backend.readFile(path.join(getDebatesDir(), DEBATE_INDEX_FILE));
   if (raw === null) return null;
-  try { return JSON.parse(raw); } catch { /* telemetry — silent by design */ return null; }
+  let parsed: DebateIndexEntry[];
+  try { parsed = JSON.parse(raw); } catch { /* telemetry — silent by design */ return null; }
+  return Array.isArray(parsed) ? dedupeDebateEntries(parsed) : null;
+}
+
+/** t/1198: one row per debate id. The index is a read-modify-write file, so two concurrent first saves of a new id (or two replicas)
+ *  can each append it and leave the SAME id listed twice (prod: 959fab38). Keep the row with the latest updated_at (the later row on a
+ *  tie), at the position of the first occurrence. Pure; also heals the file on the next write, since every writer reads through here. */
+export function dedupeDebateEntries<T extends { id: string; updated_at?: string }>(entries: T[]): T[] {
+  const at = new Map<string, number>();
+  const out: T[] = [];
+  for (const e of entries) {
+    const i = at.get(e.id);
+    if (i === undefined) { at.set(e.id, out.length); out.push(e); continue; }
+    if ((e.updated_at ?? '') >= (out[i].updated_at ?? '')) out[i] = e;
+  }
+  return out;
 }
 
 /** Write the debate index to disk. */
@@ -73,13 +89,21 @@ async function writeDebateIndex(entries: DebateIndexEntry[]): Promise<void> {
   );
 }
 
+// t/1198: upserts are queued one after another within this process, so concurrent saves cannot interleave their read-modify-write and
+// append the same id twice. (Across replicas the dedupe in readDebateIndex covers it.)
+let upsertChain: Promise<unknown> = Promise.resolve();
+
 /** Upsert a single debate entry in the index. */
-async function upsertDebateIndex(summary: DebateIndexEntry): Promise<void> {
-  const entries = (await readDebateIndex()) ?? [];
-  const idx = entries.findIndex(e => e.id === summary.id);
-  if (idx >= 0) entries[idx] = summary;
-  else entries.push(summary);
-  await writeDebateIndex(entries);
+function upsertDebateIndex(summary: DebateIndexEntry): Promise<void> {
+  const run = upsertChain.then(async () => {
+    const entries = (await readDebateIndex()) ?? [];
+    const idx = entries.findIndex(e => e.id === summary.id);
+    if (idx >= 0) entries[idx] = summary;
+    else entries.push(summary);
+    await writeDebateIndex(entries);
+  });
+  upsertChain = run.catch(() => undefined); // a failed upsert must not wedge the queue; the caller still sees its own rejection
+  return run;
 }
 
 /** Remove a debate entry from the index by ID. */
@@ -205,10 +229,10 @@ export async function listDebateSessions(): Promise<unknown[]> {
   });
   const indexEntries = (await readDebateIndex()) ?? [];
   for (const entry of indexEntries) {
-    if (entry.origin_mode === 'inquiry') summaries.push(entry);
+    if (entry.origin_mode === 'inquiry') summaries.push(entry); // t/1198: an id the scan also found is collapsed below, the richer index row winning the tie
   }
 
-  return summaries.sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''));
+  return dedupeDebateEntries(summaries).sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''));
 }
 
 function extractTitle(raw: Record<string, unknown>): string {
