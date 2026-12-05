@@ -42,7 +42,6 @@ import { LibraryListPage } from '../shared/LibraryListPage';
 import type { LibraryEditModeAction, LibraryRowEditAction } from '../shared/LibraryListPage.types';
 import { useDialog } from '../shared/useDialog'; // t/4901
 import { buildDebateLibraryConfig, debateSafeTitle } from './debateLibraryConfig';
-import { DebateInPlaceHint } from './DebateInPlaceHint';
 import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
 import { loadDocument } from '../../utils/loadDocument';
 import './DebateTab.css';
@@ -619,7 +618,6 @@ export function DebateTab() {
         <NewDebateDialogHost
           prefill={debatePrefill}
           onClose={closeNewDebateDialog}
-          onAtCap={() => setQuotaError('Close a debate window — max 5 open')}
         />
       )}
       {pendingExportFormat && (
@@ -735,12 +733,11 @@ function ToolbarLeftPanel({
 // Thin host so the debatePrefill?.topic / debatePrefill?.povers optional-chains live in their
 // own function scope, not DebateTab's own complexity count (local/complexity-budget) — mirrors
 // ChatTab's NewChatDialogHost.
-function NewDebateDialogHost({ prefill, onClose, onAtCap }: {
+function NewDebateDialogHost({ prefill, onClose }: {
   prefill: DebatePrefill | null;
   onClose: () => void;
-  onAtCap: () => void;
 }) {
-  return <NewDebateDialog onClose={onClose} onAtCap={onAtCap} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} />;
+  return <NewDebateDialog onClose={onClose} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} />;
 }
 
 // t/4691: the left pane's own branching (toolbar-panel/collapsed handled by the caller; this
@@ -794,7 +791,6 @@ function DebateTableDetail({
 }) {
   return (
     <div className="debate-tab-table-detail">
-      <DebateInPlaceHint />
       {lastOpenedVariant === 'community' && selectedCommunityDebate ? (
         <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
       ) : activeDebate ? (
