@@ -1,6 +1,6 @@
 // @vitest-environment node
 // t/1217: GET /api/corpus/source-count: shape, anonymous readability (allowlist classification), caching.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const { countMock } = vi.hoisted(() => ({ countMock: vi.fn() }));
 vi.mock('../sourceDocumentCount.js', () => ({ countSourceDocuments: countMock }));
@@ -61,5 +61,45 @@ describe('GET /api/corpus/source-count (t/1217)', () => {
   });
   it('is classified shared (anonymous-readable): one public number, no document text', () => {
     expect(ANON_GET_ROUTES['/api/corpus/source-count']?.class).toBe('shared');
+  });
+});
+
+describe('cache expiry (t/1217, Quality survivors; fake clock)', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-05T12:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+  const advance = (ms: number) => vi.setSystemTime(new Date(Date.now() + ms));
+
+  it('a count is recounted after 10 minutes, not before', async () => {
+    countMock.mockResolvedValue({ count: 5 });
+    const h = handler();
+    await call(h);
+    advance(10 * 60 * 1000 - 1);
+    await call(h);
+    expect(countMock).toHaveBeenCalledTimes(1);
+    advance(2);
+    countMock.mockResolvedValue({ count: 6 });
+    expect((await call(h)).body).toEqual({ count: 6 });
+    expect(countMock).toHaveBeenCalledTimes(2);
+  });
+  it('an unavailable answer is retried after 30 seconds, not before', async () => {
+    countMock.mockResolvedValue({ unavailable: true });
+    const h = handler();
+    await call(h);
+    advance(29_999);
+    await call(h);
+    expect(countMock).toHaveBeenCalledTimes(1);
+    advance(2);
+    countMock.mockResolvedValue({ count: 8 });
+    expect((await call(h)).body).toEqual({ count: 8 });
+  });
+  it('after a recount finishes, the next expiry recounts again (the in-flight latch is released)', async () => {
+    countMock.mockResolvedValue({ count: 1 });
+    const h = handler();
+    await call(h);
+    advance(11 * 60 * 1000);
+    await call(h);
+    advance(11 * 60 * 1000);
+    await call(h);
+    expect(countMock).toHaveBeenCalledTimes(3);
   });
 });
