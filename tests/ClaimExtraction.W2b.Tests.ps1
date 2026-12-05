@@ -65,6 +65,20 @@ Describe 'Invoke-ClaimWindowExtraction (mock model)' -Tag 'ingestion' {
         $r2.Result.Claims[0].status | Should -Be 'rejected'
         @($r2.Calls).Count | Should -Be 2
     }
+    It 'a p-only repair keeps the original attribution, speech act and unresolved list (CL #5989)' {
+        $fx = Fx 'num-percent-vs-points'
+        $bad = '{"claims":[{"p":"Critics argue visits dropped 10 percent.","e":["s1"],"t":"emp","a":"rep_disputed","s":"hyp","u":["Critics"]}]}'
+        $fix = '{"action":"fix","p":"Critics argue visits fell by 10 percentage points."}'
+        $r = Run $fx @($bad, $fix)
+        $c = $r.Result.Claims[0]
+        $c.repaired | Should -BeTrue
+        $c.attribution | Should -Be 'reported_disputed'
+        $c.speech_act | Should -Be 'hypothetical'
+        @($c.unresolved) | Should -Be @('Critics')
+        $c.status | Should -Be 'unresolved'   # u kept, so it is still unresolved (no retry context supplied)
+        $r2 = Run $fx @($bad, $fix, '{"claims":[]}') { param($cl) 'ctx' }
+        @($r2.Calls).Count | Should -Be 3     # extraction, repair, then the unresolved retry runs
+    }
     It 'accepts an evidence-only repair (the other fields keep their values) and logs a drop' {
         $fx = Fx 'ref-antecedent-prior-window'
         # the model cites s50 only (context, not owned) -> check 1 fails -> repair returns only e

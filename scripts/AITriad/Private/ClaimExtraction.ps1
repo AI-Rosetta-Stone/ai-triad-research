@@ -145,6 +145,12 @@ function Invoke-ClaimWindowExtraction {
             $rj = if ($rr -and -not $rr.FinishedByLength) { ConvertFrom-ClaimModelJson $rr.Text } else { $null }
             if ($rj -and $rj.PSObject.Properties['action'] -and [string]$rj.action -eq 'fix') {
                 $merged = [ordered]@{ p = $c.proposition; e = @($c.evidence); t = (@{ empirical = 'emp'; normative = 'norm'; strategic = 'strat' }[$c.type]) }
+                # carry the original's s, a and u too (wire form): otherwise Expand-ClaimWire defaults them, turning a reported claim into the document's own
+                foreach ($pair in @(@('s', 'speech_act', $script:ClaimWireActs), @('a', 'attribution', $script:ClaimWireAttr))) {
+                    $wk = @($pair[2].Keys | Where-Object { $pair[2][$_] -eq $c.($pair[1]) })
+                    if ($wk.Count -eq 1) { $merged[$pair[0]] = $wk[0] }
+                }
+                if (@($c.unresolved).Count -gt 0) { $merged['u'] = @($c.unresolved) }
                 foreach ($k in 'p', 'e', 't', 's', 'a', 'u') { if ($rj.PSObject.Properties[$k] -and $null -ne $rj.$k -and -not ($rj.$k -is [string] -and $rj.$k -eq '')) { $merged[$k] = $rj.$k } }
                 try { $fixed = Expand-ClaimWire ([pscustomobject]$merged) } catch { $log.Add("repair_invalid: $($_.Exception.Message -replace '\s+', ' ')") }
             }
