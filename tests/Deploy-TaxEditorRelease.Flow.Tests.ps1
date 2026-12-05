@@ -594,6 +594,21 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             # t/949: the production dispatch carries go_ref (the recorded go), which deploy-azure.yml's preflight now requires.
             $global:RelFake.Dispatches[0] | Should -Match "go_ref=t/946#9 go sha $global:RelSha"
         }
+        It 'prod step (t/949#10 item 3): falling back to Ctx.Go.Ref logs a WARN saying it was taken and why' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 605 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (production, sha-$global:RelSha)" -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/605"
+            }
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI'; Ref = "t/946#9 go sha $global:RelSha" }
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                try { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } catch { }
+                $w = @(Get-Content -LiteralPath $script:TestCtx.LogPath | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'go-ref-fallback' } | ForEach-Object { $_.detail })
+                ($w -join ' ') | Should -Match 'no -GoRef was passed.*Ctx\.Go\.Ref.*Taken because'
+            }
+        }
         It 'prod step (t/949): the go to send comes from -GoRef when given, and with NO recorded go nothing is dispatched' {
             $global:RelFake.OnDispatch = {
                 param($wf, $args2)

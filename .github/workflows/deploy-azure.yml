@@ -120,8 +120,10 @@ jobs:
       # (Test-DeployGoRef), as the older-than-running override below and as Deploy-TaxEditorRelease's Test-ReleaseGoRef, so a go the
       # cmdlet accepts is never refused here. go_ref is written to the run summary on EVERY production run, valid or not, so the
       # record of who said go is on the run itself. Both values are read from env, never interpolated into the script (M14).
+      # Fail closed: the check runs for EVERY environment except an explicit 'staging' (which the step above already rejects), so a new
+      # environment value added later is gated too, never silently skipped.
       - name: Require a recorded go for a production dispatch (t/949)
-        if: inputs.environment == 'production'
+        if: inputs.environment != 'staging'
         shell: pwsh
         env:
           GO_REF: ${{ inputs.go_ref }}

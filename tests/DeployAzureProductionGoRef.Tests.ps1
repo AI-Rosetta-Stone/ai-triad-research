@@ -52,7 +52,7 @@ BeforeAll {
 Describe 'deploy-azure.yml: the production go step (t/949), wiring' {
     It 'exists in preflight, runs only for environment=production, before the digest resolution, and reads its inputs from env' {
         $script:Step | Should -Not -BeNullOrEmpty
-        $script:Header | Should -Match "if: inputs\.environment == 'production'"
+        $script:Header | Should -Match "if: inputs\.environment != 'staging'" -Because 'fail closed: every environment except an explicit staging is checked'
         $script:Header | Should -Match 'GO_REF: \$\{\{ inputs\.go_ref \}\}'
         $script:Header | Should -Match 'DEPLOY_SHA: \$\{\{ inputs\.sha \}\}'
         $script:RunScript | Should -Not -Match '\$\{\{' -Because 'no expression is interpolated into the script text (M14)'
@@ -69,6 +69,20 @@ Describe 'deploy-azure.yml: the production go step (t/949), wiring' {
     It 'writes go_ref to the summary BEFORE it can refuse, sanitized like the guard override summary' {
         $script:RunScript | Should -Match "-replace '\[\\r\\n``\]', ''"
         $script:RunScript.IndexOf('GITHUB_STEP_SUMMARY') | Should -BeLessThan $script:RunScript.IndexOf('exit 1')
+    }
+    It 'fail closed (SO p/233#634): staging is still rejected by the staging-reject step with its own message, which runs BEFORE the go step; an unknown environment reaches the go step and is refused there' {
+        $rej = [regex]::Match($script:Workflow, "(?ms)^      - name: Reject staging dispatches\n        if: inputs\.environment == 'staging'\n(?<b>.*?)(?=^      - (?:name|uses): )")
+        $rej.Success | Should -BeTrue
+        $rej.Groups['b'].Value | Should -Match 'This workflow is production-only'
+        $script:Workflow.IndexOf('Reject staging dispatches') | Should -BeLessThan $script:Workflow.IndexOf('Require a recorded go for a production dispatch (t/949)')
+        # The only declared environment option is production, so staging and any unknown value can only come from a future edit.
+        $script:Workflow | Should -Match "(?s)\n      environment:\n.*?options:\n          - production\n      sha:"
+        # The go step's condition is the negation of the reject step's: staging -> only the reject step runs; production or an unknown value -> the go step runs.
+        $script:Header | Should -Match "if: inputs\.environment != 'staging'"
+        # An unknown environment with no go_ref (the step never reads the environment) is refused by the go step's script.
+        $r = Invoke-GoStep -GoRef ''
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match 't/949: a production dispatch needs a recorded go'
     }
     It 'go_ref is documented as required for production in the input description' {
         $script:Workflow | Should -Match "(?s)\n      go_ref:\n        description: '[^\n]*REQUIRED for every production dispatch \(t/949\)"

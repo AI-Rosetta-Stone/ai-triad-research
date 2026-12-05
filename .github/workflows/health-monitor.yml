@@ -570,7 +570,7 @@ jobs:
                   '',
                   'Ordinary `deploy-staging` runs never apply Bicep, so this does NOT revert on its own — it reverts only on the next `deploy-azure.yml` run (prod Bicep apply).',
                   '',
-                  '**To revert explicitly now:** dispatch `deploy-azure.yml` with `staging_load_test_size: false` (same input used to turn it on). This still re-applies the full template — check for an active prod deploy hold first.',
+                  '**To revert explicitly now:** dispatch `deploy-azure.yml` with `-f staging_load_test_size=false -f sha=<full-40-hex-commit> -f go_ref="t/N#M <go comment> <sha>"` (same input used to turn it on; t/949: a production dispatch needs the sha and a recorded go, or preflight refuses it). This still re-applies the full template — check for an active prod deploy hold first.',
                   '',
                   `This issue stays open and is escalated (\`alert-escalated\`) if it persists past ${ESCALATE_AFTER_HOURS}h.`,
                 ].join('\n'),

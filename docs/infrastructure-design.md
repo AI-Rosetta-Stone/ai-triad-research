@@ -393,7 +393,8 @@ For the complete technical specification, see [GitHub API-First Implementation P
    └─ container.yml builds and pushes Docker image
 
 5. Manual: trigger deploy-azure.yml (workflow_dispatch) with the built commit —
-   `-f sha=<commit>` (t/3679 deploy-by-digest; `sha` is required, no `:latest` path)
+   `-f sha=<full-40-hex-commit> -f go_ref='t/N#M <go comment> <sha>'` (t/3679 deploy-by-digest; `sha` is required, no `:latest` path;
+   t/949: a production dispatch is refused in preflight without a go_ref that starts with the ticket comment and names the full sha)
 ```
 
 ### 6.2 Version Consistency Checks
