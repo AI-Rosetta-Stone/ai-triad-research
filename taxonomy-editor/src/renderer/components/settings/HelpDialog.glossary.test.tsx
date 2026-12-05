@@ -64,3 +64,21 @@ describe('Help "For developers" group (t/1191)', () => {
     expect(tabNames()).toContain('Licenses');
   });
 });
+
+describe('Help Overview lists the rail, not the support tabs, as Main Tabs (t/1186, Design t/1162 item 5)', () => {
+  const section = (title: string) => {
+    const h = Array.from(document.querySelectorAll('h4')).find(el => el.textContent === title)!;
+    const names: string[] = [];
+    for (let n = h.nextElementSibling; n && n.tagName !== 'H4'; n = n.nextElementSibling) names.push(n.textContent ?? '');
+    return names.join(' ');
+  };
+
+  it('Main Tabs names the primary entries and not Situations, Conflicts or Cruxes; those sit under Other Tools', () => {
+    render(<HelpDialog onClose={() => {}} initialTab="overview" />);
+    const main = section('Main Tabs');
+    for (const name of ['Rosetta Stone', 'Debate', 'Ask a Question', 'Chat']) expect(main).toContain(name);
+    for (const name of ['Situations', 'Conflicts', 'Cruxes']) expect(main).not.toContain(name);
+    const other = section('Other Tools (Advanced view)');
+    for (const name of ['Situations', 'Conflicts', 'Cruxes']) expect(other).toContain(name);
+  });
+});
