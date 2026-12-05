@@ -35,6 +35,22 @@ Describe 'Metadata line and definitions (step 2)' -Tag 'ingestion' {
         $r.Definitions[0].text | Should -Be $fx.segments[0].text
         $r.Definitions[0].segment | Should -Be 's60'
     }
+    It 'finds a definition as the snapshots hold it: U+FFFD quote marks, doubled spaces, and the unquoted "The term X means" form (line from the Algorithmic Accountability Act)' {
+        $f = [string][char]0xFFFD
+        $line = "(2) AUTOMATED DECISION SYSTEM.${f}The term ${f}${f}automated  decision system${f}${f} means any system that makes a decision."
+        $d = In { param($l) Find-ClaimDefinitions -Segments @([pscustomobject]@{ id = 's9'; text = $l }) } @($line)
+        @($d).Count | Should -Be 1
+        $d[0].term | Should -Be 'automated decision system'
+        $d[0].text | Should -Be $line
+        $u = In { Find-ClaimDefinitions -Segments @([pscustomobject]@{ id = 's1'; text = 'In this Act, the term critical decision means a decision about housing.' }) }
+        $u[0].term | Should -Be 'critical decision'
+        @(In { Find-ClaimDefinitions -Segments @([pscustomobject]@{ id = 's2'; text = 'Clinics keep records of visits.' }) }).Count | Should -Be 0
+    }
+    It 'matches a defined term as a whole word (AI does not match inside maintain)' {
+        $d = @([pscustomobject]@{ term = 'AI'; segment = 's1'; text = '"AI" means a machine-based system.' })
+        @((In { param($d) (Select-ClaimDefinitions -Definitions $d -WindowText 'Providers maintain records.').Definitions } @(, $d))).Count | Should -Be 0
+        @((In { param($d) (Select-ClaimDefinitions -Definitions $d -WindowText 'Providers of AI shall register.').Definitions } @(, $d))).Count | Should -Be 1
+    }
     It 'does not inject a definition whose term is absent, and caps by tokens with the dropped term reported' {
         $r = In {
             $defs = @([pscustomobject]@{ term = 'alpha'; segment = 's1'; text = ('x' * 800) }, [pscustomobject]@{ term = 'beta'; segment = 's2'; text = ('y' * 800) }, [pscustomobject]@{ term = 'gamma'; segment = 's3'; text = 'z' })
@@ -63,6 +79,16 @@ Describe 'Windows (step 3)' -Tag 'ingestion' {
         @($w[-1].context_after).Count | Should -Be 0
         # context is never owned by the same window
         @($w[1].context_before | Where-Object { $_ -in @($w[1].owned) }).Count | Should -Be 0
+    }
+    It 'packs by paragraph: a window does not close mid-paragraph, and warns when one unit exceeds the limit' {
+        $p1 = 1..4 | ForEach-Object { [pscustomobject]@{ id = "a$_"; kind = 'sentence'; text = ('w' * 40); heading_path = 'A'; block = 'p1' } }
+        $p2 = 1..4 | ForEach-Object { [pscustomobject]@{ id = "b$_"; kind = 'sentence'; text = ('w' * 40); heading_path = 'A'; block = 'p2' } }
+        $w = In { param($s) New-ClaimWindows -Segments $s -MaxTokens 50 3>$null } @(, @($p1 + $p2))
+        @($w).Count | Should -Be 2
+        ($w[0].owned -join ',') | Should -Be 'a1,a2,a3,a4'
+        $one = @([pscustomobject]@{ id = 'z1'; kind = 'sentence'; text = ('w' * 200); heading_path = 'A' })
+        $warn = In { param($s) New-ClaimWindows -Segments $s -MaxTokens 20 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } } @(, $one)
+        @($warn).Count | Should -BeGreaterThan 0
     }
     It 'starts a new window at a heading-path change' {
         $s = @(Segs 2 'A') + @(Segs 2 'B' | ForEach-Object { $_.id = "b$($_.id)"; $_ })
@@ -97,6 +123,12 @@ Describe 'Wire expansion' -Tag 'ingestion' {
         $d = In { Expand-ClaimWire ([pscustomobject]@{ p = 'Critics argue X.'; e = @('s7'); t = 'norm'; s = 'hyp'; a = 'rep_disputed'; u = @('this') }) }
         $d.type | Should -Be 'normative'; $d.speech_act | Should -Be 'hypothetical'; $d.attribution | Should -Be 'reported_disputed'; $d.unresolved | Should -Be @('this')
     }
+    It 'refuses an unknown non-empty s, a or a non-list u (an off-schema attribution must not become the document''s own claim)' {
+        { In { Expand-ClaimWire ([pscustomobject]@{ p = 'X'; e = @('s1'); t = 'emp'; a = 'rep_agrees' }) } } | Should -Throw
+        { In { Expand-ClaimWire ([pscustomobject]@{ p = 'X'; e = @('s1'); t = 'emp'; a = 'reported' }) } } | Should -Throw
+        { In { Expand-ClaimWire ([pscustomobject]@{ p = 'X'; e = @('s1'); t = 'emp'; s = 'question' }) } } | Should -Throw
+        { In { Expand-ClaimWire ([pscustomobject]@{ p = 'X'; e = @('s1'); t = 'emp'; u = 'this' }) } } | Should -Throw
+    }
     It 'refuses a claim missing a required field' {
         { In { Expand-ClaimWire ([pscustomobject]@{ p = 'X'; t = 'emp' }) } } | Should -Throw
         { In { Expand-ClaimWire ([pscustomobject]@{ p = 'X'; e = @('s1'); t = 'bogus' }) } } | Should -Throw
@@ -121,6 +153,11 @@ Describe 'Hard checks (step 5)' -Tag 'ingestion' {
     It 'flags but does not reject a dropped denominator word (fixture num-denominator)' {
         $fx = Fx 'num-denominator'
         (Check $fx $fx.expect.hard_check_flags_not_rejects[0]).Passed | Should -BeTrue
+    }
+    It 'treats 1.5 million and 1,500,000 as the same numeral' {
+        $fx = [pscustomobject]@{ segments = @([pscustomobject]@{ id = 's1'; text = 'About 1.5 million people were affected.' }) }
+        (Check $fx '1,500,000 people were affected.').Passed | Should -BeTrue
+        (Check $fx '1.5 billion people were affected.').Passed | Should -BeFalse
     }
     It 'normalises thousands separators and number formats' {
         $fx = [pscustomobject]@{ segments = @([pscustomobject]@{ id = 's1'; text = 'The study covered 2,000 clinics and 3.50 percent of visits.' }) }
@@ -163,6 +200,17 @@ Describe 'Overlap de-duplication (step 4)' -Tag 'ingestion' {
         $r = In { param($c) Remove-ClaimOverlapDuplicates -Claims $c -Similarity { param($a, $b) 0.9 } } @(, $claims)
         @($r.Kept.proposition | Sort-Object) | Should -Be @('earlier', 'other')
         $r.Dropped[0].dropped.proposition | Should -Be 'later'
+        # t/4472: the numbers must agree, and the attribution must be equal, before a claim is dropped
+        $nums = @(
+            [pscustomobject]@{ window_index = 0; proposition = 'Asian adults (57%) say AI will help them'; evidence = @('s1'); attribution = 'document' }
+            [pscustomobject]@{ window_index = 1; proposition = 'Asian adults (36%) say AI will help them'; evidence = @('s1'); attribution = 'document' }
+        )
+        @((In { param($c) (Remove-ClaimOverlapDuplicates -Claims $c -Similarity { param($a, $b) 0.99 }).Kept } @(, $nums))).Count | Should -Be 2
+        $attr = @(
+            [pscustomobject]@{ window_index = 0; proposition = 'Critics argue X.'; evidence = @('s1'); attribution = 'reported_disputed' }
+            [pscustomobject]@{ window_index = 1; proposition = 'Critics argue X.'; evidence = @('s1'); attribution = 'reported_endorsed' }
+        )
+        @((In { param($c) (Remove-ClaimOverlapDuplicates -Claims $c -Similarity { param($a, $b) 0.99 }).Kept } @(, $attr))).Count | Should -Be 2
         $r2 = In { param($c) Remove-ClaimOverlapDuplicates -Claims $c -Similarity { param($a, $b) 0.5 } } @(, $claims)
         @($r2.Kept).Count | Should -Be 3
     }

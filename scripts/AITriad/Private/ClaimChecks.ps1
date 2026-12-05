@@ -15,14 +15,21 @@ function Expand-ClaimWire {
     param([Parameter(Mandatory)]$Wire)
     $p = [string](Get-CwField $Wire 'p'); $e = @(Get-CwField $Wire 'e' | Where-Object { $_ }); $t = [string](Get-CwField $Wire 't')
     $s = [string](Get-CwField $Wire 's'); $a = [string](Get-CwField $Wire 'a'); $u = @(Get-CwField $Wire 'u' | Where-Object { $_ })
-    if ([string]::IsNullOrWhiteSpace($p) -or $e.Count -eq 0 -or -not $script:ClaimWireTypes.ContainsKey($t)) {
-        throw (New-ActionableError -AsErrorRecord -Goal 'Expand an extractor claim' -Problem "A claim lacks p, e or a valid t (p='$p', t='$t', e=$($e.Count)). The wire schema (spec Appendix B) requires all three." `
+    # read raw by plain assignment: an if-expression or Get-CwField would unroll a one-item list into a string
+    $uRaw = $null
+    if ($Wire -is [System.Collections.IDictionary]) { if ($Wire.Contains('u')) { $uRaw = $Wire['u'] } }
+    elseif ($Wire.PSObject.Properties['u']) { $uRaw = $Wire.PSObject.Properties['u'].Value }
+    $uBad = ($null -ne $uRaw -and ($uRaw -is [string] -or @($uRaw | Where-Object { $_ -isnot [string] }).Count -gt 0))
+    # An ABSENT s or a may default; a present but unknown one is off-schema and must not become 'assertion' or 'document' (an off-schema attribution would become the document's own claim).
+    $sBad = ($s -and -not $script:ClaimWireActs.ContainsKey($s)); $aBad = ($a -and -not $script:ClaimWireAttr.ContainsKey($a))
+    if ($sBad -or $aBad -or $uBad -or [string]::IsNullOrWhiteSpace($p) -or $e.Count -eq 0 -or -not $script:ClaimWireTypes.ContainsKey($t)) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Expand an extractor claim' -Problem "A claim is off-schema (p='$p', t='$t', s='$s', a='$a', e=$($e.Count), u list of strings: $(-not $uBad)). The wire schema (spec Appendix B): p, e and t required; s, a and u optional with the listed values." `
             -Location 'ClaimChecks.ps1 Expand-ClaimWire' -NextSteps @('Treat the window output as invalid and re-run the window', 'Check the schema passed to the model'))
     }
     [pscustomobject]@{
         proposition = $p; evidence = $e; type = $script:ClaimWireTypes[$t]
-        speech_act  = $(if ($s -and $script:ClaimWireActs.ContainsKey($s)) { $script:ClaimWireActs[$s] } else { 'assertion' })
-        attribution = $(if ($a -and $script:ClaimWireAttr.ContainsKey($a)) { $script:ClaimWireAttr[$a] } else { 'document' })
+        speech_act  = $(if ($s) { $script:ClaimWireActs[$s] } else { 'assertion' })
+        attribution = $(if ($a) { $script:ClaimWireAttr[$a] } else { 'document' })
         unresolved  = $u
     }
 }
@@ -38,7 +45,7 @@ function Select-ClaimOwnedEvidence {
 }
 
 # --- numerals -----------------------------------------------------------------------------------------------------
-$script:ClaimNumeralPattern = [regex]::new('(?<![\w.])(?<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?<u>\s*(?:%|percentage\s+points?|pp\b|per\s*cent\b|percent\b))?', 'IgnoreCase')
+$script:ClaimNumeralPattern = [regex]::new('(?<![\w.])(?<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s+(?<sc>thousand|million|billion|trillion)\b)?(?<u>\s*(?:%|percentage\s+points?|pp\b|per\s*cent\b|percent\b))?', 'IgnoreCase')
 
 function Get-ClaimNumerals {
     # Returns { Number; Unit } pairs. Number has thousands separators removed and a trailing .0 stripped.
@@ -48,6 +55,11 @@ function Get-ClaimNumerals {
     $out = [System.Collections.Generic.List[object]]::new()
     foreach ($m in $script:ClaimNumeralPattern.Matches([string]$Text)) {
         $n = $m.Groups['n'].Value.Replace(',', '')
+        $sc = $m.Groups['sc'].Value.ToLowerInvariant()
+        if ($sc) {   # '1.5 million' and '1,500,000' are the same numeral
+            $mult = @{ thousand = 1e3; million = 1e6; billion = 1e9; trillion = 1e12 }[$sc]
+            $n = ([decimal]::Parse($n, [System.Globalization.CultureInfo]::InvariantCulture) * [decimal]$mult).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+        }
         if ($n -match '\.') { $n = $n.TrimEnd('0').TrimEnd('.') }
         $u = $m.Groups['u'].Value.Trim().ToLowerInvariant()
         $unit = if ($u -match 'point|^pp') { 'points' } elseif ($u -match '%|percent|per\s*cent') { 'percent' } else { '' }
@@ -135,6 +147,9 @@ function Remove-ClaimOverlapDuplicates {
         foreach ($k in $kept) {
             if ([int]$k.window_index -eq [int]$c.window_index) { continue }
             if (@($k.evidence | Where-Object { $_ -in @($c.evidence) }).Count -eq 0) { continue }
+            # t/4472: cosine alone never decides (57% vs 36% score above 0.88); the numeric guard and equal attribution apply first.
+            if ([string](Get-CwField $k 'attribution') -ne [string](Get-CwField $c 'attribution')) { continue }
+            if (-not (Test-ClaimNumericAgreement @(Get-CmNumericTokens ([string]$c.proposition)) @(Get-CmNumericTokens ([string]$k.proposition)))) { continue }
             if ((& $Similarity $k.proposition $c.proposition) -ge $Threshold) { $dup = $k; break }
         }
         if ($dup) { $dropped.Add([pscustomobject]@{ dropped = $c; kept = $dup }) } else { $kept.Add($c) }

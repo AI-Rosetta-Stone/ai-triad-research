@@ -36,7 +36,11 @@ function Get-ClaimMetadataLine {
 }
 
 # 'term' means ...; "term" means ...; "term" has the meaning ...; "term" refers to ...
-$script:ClaimDefinitionPattern = [regex]::new('(?<q>[''"\u2018\u201c])(?<term>[^''"\u2019\u201d]{2,80})[''"\u2019\u201d]\s+(?:means|shall mean|has the meaning|refers to|is defined as)\b', 'IgnoreCase')
+$script:ClaimDefinitionQuote = '[''"\u2018\u2019\u201C\u201D\uFFFD]'
+# 'term' means ...; "term" shall mean ...; ''term'' (1 to 3 quote or U+FFFD characters, as the snapshots hold them); and the unquoted 'The term X means ...'.
+$script:ClaimDefinitionVerb = '(?:means|shall mean|has the meaning|have the meaning|refers to|is defined as|includes)\b'
+$script:ClaimDefinitionPattern = [regex]::new("$($script:ClaimDefinitionQuote){1,3}(?<term>[^''""\u2018\u2019\u201C\u201D\uFFFD]{2,80}?)$($script:ClaimDefinitionQuote){1,3}\s+$($script:ClaimDefinitionVerb)", 'IgnoreCase')
+$script:ClaimDefinitionUnquoted = [regex]::new("\b(?:the\s+)?terms?\s+(?<term>[^,;:.""''\u2018\u2019\u201C\u201D\uFFFD]{2,80}?)\s+$($script:ClaimDefinitionVerb)", 'IgnoreCase')
 
 function Find-ClaimDefinitions {
     [CmdletBinding()]
@@ -45,8 +49,9 @@ function Find-ClaimDefinitions {
     foreach ($s in $Segments) {
         $text = [string](Get-CwField $s 'text')
         $m = $script:ClaimDefinitionPattern.Match($text)
+        if (-not $m.Success) { $m = $script:ClaimDefinitionUnquoted.Match($text) }
         if ($m.Success) {
-            $defs.Add([pscustomobject]@{ term = $m.Groups['term'].Value.Trim(); segment = [string](Get-CwField $s 'id'); text = $text })
+            $defs.Add([pscustomobject]@{ term = ($m.Groups['term'].Value -replace '\s+', ' ').Trim(); segment = [string](Get-CwField $s 'id'); text = $text })
         }
     }
     @($defs)
@@ -62,7 +67,7 @@ function Select-ClaimDefinitions {
     $used = 0
     foreach ($d in @($Definitions)) {
         if ($null -eq $d) { continue }
-        if ($WindowText.IndexOf($d.term, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+        if (-not [regex]::IsMatch($WindowText, '(?<!\w)' + [regex]::Escape($d.term) + '(?!\w)', 'IgnoreCase')) { continue }   # whole word: 'AI' must not match inside 'maintain'
         $cost = Get-ClaimTokenEstimate $d.text
         if (($used + $cost) -gt $CapTokens) { $dropped.Add($d.term); continue }
         $used += $cost
@@ -100,6 +105,9 @@ function New-ClaimWindows {
             while ($j -lt $segs.Count -and [string](Get-CwField $segs[$j] 'kind') -eq $kind -and [string](Get-CwField $segs[$j] 'heading_path') -eq $hp -and
                    ($null -eq $blk -or (Get-CwField $segs[$j] 'block') -eq $blk) -and ($kind -ne 'table_row' -or [string](Get-CwField $segs[$j] 'table_caption') -eq [string](Get-CwField $s 'table_caption'))) { $j++ }
         }
+        elseif ($kind -eq 'sentence' -and $null -ne $blk) {
+            while ($j -lt $segs.Count -and [string](Get-CwField $segs[$j] 'kind') -eq 'sentence' -and (Get-CwField $segs[$j] 'block') -eq $blk -and [string](Get-CwField $segs[$j] 'heading_path') -eq $hp) { $j++ }
+        }
         else { $j = $i + 1 }
         $units.Add([pscustomobject]@{ From = $i; To = $j - 1; Kind = $kind; HeadingPath = $hp })
         $i = $j
@@ -110,7 +118,11 @@ function New-ClaimWindows {
         $cost = 0; for ($k = $u.From; $k -le $u.To; $k++) { $cost += Get-ClaimTokenEstimate ([string](Get-CwField $segs[$k] 'text')) }
         $hdr = [string](Get-CwField $segs[$u.From] 'table_header'); $cap = [string](Get-CwField $segs[$u.From] 'table_caption')
         $overhead = if ($u.Kind -eq 'table_row') { Get-ClaimTokenEstimate ($hdr + $cap) } else { 0 }
-        if ($u.Kind -eq 'list_item' -or ($cost + $overhead) -le $MaxTokens -or $u.From -eq $u.To) { $work.Add($u); continue }
+        if ($u.Kind -eq 'list_item' -or ($cost + $overhead) -le $MaxTokens -or $u.From -eq $u.To) {
+            if ($u.Kind -ne 'list_item' -and ($cost + $overhead) -gt $MaxTokens) { Write-Warning "New-ClaimWindows: a single unit of $($cost + $overhead) tokens exceeds the window limit of $MaxTokens (segment $([string](Get-CwField $segs[$u.From] 'id')))." }
+            elseif ($u.Kind -eq 'list_item' -and $cost -gt $MaxTokens) { Write-Warning "New-ClaimWindows: a whole list of $cost tokens exceeds the window limit of $MaxTokens (starts at $([string](Get-CwField $segs[$u.From] 'id'))); lists stay whole by rule." }
+            $work.Add($u); continue
+        }
         $from = $u.From; $acc = $overhead
         for ($k = $u.From; $k -le $u.To; $k++) {
             $c = Get-ClaimTokenEstimate ([string](Get-CwField $segs[$k] 'text'))
