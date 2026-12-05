@@ -83,6 +83,12 @@ export function AnonymousBanner() {
         {ANONYMOUS_SHORT_LINE}
         {freePool && <>{' '}{FREE_TIER_SHORT_LINE}</>}
       </span>
+      {/* t/1185 (Design p/25#559): the close sits on the message row, so on a phone it never wraps onto its own row of the links. */}
+      {!needsAck && served !== null && (
+        <button type="button" className="anonymous-banner-btn anonymous-banner-close" aria-label="Dismiss notice" onClick={dismiss}>
+          &times;
+        </button>
+      )}
       {/* t/844: one group, so at <=767px it drops to its own row and the message keeps the full width. */}
       <span className="anonymous-banner-actions">
         <button type="button" className="anonymous-banner-btn" aria-expanded={expanded} aria-controls={DETAILS_ID}
@@ -96,11 +102,6 @@ export function AnonymousBanner() {
         )}
         <a href="/api/auth/fresh-login/github" className="anonymous-banner-link">Sign in with GitHub</a>
         <a href="/api/auth/fresh-login/google" className="anonymous-banner-link anonymous-banner-link-alt">Sign in with Google</a>
-        {!needsAck && served !== null && (
-          <button type="button" className="anonymous-banner-btn anonymous-banner-close" aria-label="Dismiss notice" onClick={dismiss}>
-            &times;
-          </button>
-        )}
       </span>
       {expanded && (
         <div id={DETAILS_ID} className="anonymous-banner-details">
