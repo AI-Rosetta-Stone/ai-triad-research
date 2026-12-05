@@ -190,7 +190,7 @@ Describe 'Get-AITClaim' -Tag 'ingestion' {
     It 'joins multi-span verbatim arrays into single string' {
         $kp = Get-AITClaim -Pov skeptic | Where-Object Category -eq 'Intentions'
         $kp.Count | Should -Be 1
-        $kp[0].Verbatim | Should -Be 'Quote from paragraph 2. [...] Supporting data from paragraph 7.'
+        $kp[0].Verbatim | Should -Be 'Quote from paragraph 2. ... Supporting data from paragraph 7.'
     }
 
     It 'keeps the spans of a multi-span verbatim as separate quotes (t/1109); a string is one span' {

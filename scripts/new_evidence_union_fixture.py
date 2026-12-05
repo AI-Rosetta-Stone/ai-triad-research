@@ -76,6 +76,11 @@ def links(summary):
             v = o.get(n) if isinstance(o, dict) else None
             if isinstance(v, str) and v.strip():
                 return v
+            if isinstance(v, list):
+                # t/1112: a multi-span verbatim compares as its spans joined with one space (never displayed).
+                parts = [s for s in v if isinstance(s, str) and s.strip()]
+                if parts:
+                    return " ".join(parts)
         return ""
     is_node = lambda v: isinstance(v, str) and len(v) > 0
     for _pov, block in (summary.get("pov_summaries") or {}).items():
@@ -152,6 +157,14 @@ NEAR_INPUTS = [
     ("length-difference bound: lev=4 with 3 deletions is not near", A20, "xbcdefghijklmnopq"),
     ("tokens compare as sets (repeats don't count twice)", "risk risk risk policy", "policy risk"),
 ]
+
+ARRAY_SUMMARY = {
+    "doc_id": "arr-2026",
+    "pov_summaries": {"skeptic": {"key_points": [
+        {"taxonomy_node_id": "skp-beliefs-002", "verbatim": ["First span.", "Second span.", ""], "point": "Not this."},
+        {"taxonomy_node_id": "skp-beliefs-003", "verbatim": ["", "  "], "point": "Falls back to the point."},
+        {"taxonomy_node_id": "skp-beliefs-004", "verbatim": ["Only span."]}]}},
+}
 
 EXTRACT_SUMMARY = {
     "doc_id": "ex-2026",
@@ -479,11 +492,13 @@ def _resolve_case(name, docs, manifest, doc_id, expected):
 def main():
     fixture = {
         "spec": "docs/specs/source-identity.md section 7",
-        "version": 5,
+        "version": 6,
         "generator": "scripts/new_evidence_union_fixture.py",
         "key_cases": [{"name": n, "quote": q, "expected_key": key(q)} for n, q in KEY_INPUTS],
         "near_cases": [{"name": n, "a": a, "b": b, "expected": near(a, b)} for n, a, b in NEAR_INPUTS],
-        "link_cases": [{"name": "the C9 link fields, in file order", "summary": EXTRACT_SUMMARY, "expected_links": links(EXTRACT_SUMMARY)}],
+        "link_cases": [{"name": "the C9 link fields, in file order", "summary": EXTRACT_SUMMARY, "expected_links": links(EXTRACT_SUMMARY)},
+                       # v6 (t/1112): a multi-span verbatim compares as its non-empty spans joined with one space.
+                       {"name": "an array verbatim compares as its spans joined with one space, never the point", "summary": ARRAY_SUMMARY, "expected_links": links(ARRAY_SUMMARY)}],
         "union_cases": [{"name": n, "canonical": c, "members": [{"id": i, "links": ls} for i, ls in m.items()],
                          "expected": union(c, m)} for n, c, m in UNION_INPUTS],
         # v2 (spec 7.7, TL p/360#661): the mention-container form of the union, and the derived-key test.

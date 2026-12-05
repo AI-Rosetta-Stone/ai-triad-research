@@ -124,6 +124,13 @@ function firstNonEmptyText(obj: unknown, names: readonly string[]): string {
   for (const name of names) {
     const v = rec[name];
     if (typeof v === 'string' && v.trim() !== '') return v;
+    // t/1112: an array verbatim (several spans) compares as its non-empty string spans joined with ONE space, in
+    // order. Comparison text only: never displayed or stored as the quote. An array never falls back to 'point'
+    // while it holds a non-empty span. Mirrors the PowerShell and Python twins.
+    if (Array.isArray(v)) {
+      const spans = v.filter((s): s is string => typeof s === 'string' && s.trim() !== '');
+      if (spans.length > 0) return spans.join(' ');
+    }
   }
   return '';
 }
