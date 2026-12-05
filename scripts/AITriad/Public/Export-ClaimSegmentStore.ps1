@@ -55,7 +55,7 @@ function Export-ClaimSegmentStore {
     if ($PSCmdlet.ShouldProcess($path, 'Write the claim segment store')) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         $json = $store | ConvertTo-Json -Depth 8
-        [System.IO.File]::WriteAllText($path, ($json -replace "`r`n", "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+        Write-Utf8NoBom -Path $path -Value $json   # the guarded funnel: LF, UTF-8 no BOM, trailing newline
         Write-Verbose "Export-ClaimSegmentStore: $($store.segments.Count) segment(s), $(@($store.segments | Where-Object eligible).Count) eligible, parse_version $($store.parse_version.Substring(0, 12)) -> $path"
     }
     if ($PassThru) { $store }
