@@ -11,6 +11,7 @@ import { mockApi, makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { createClarificationSlice } from '../slices/clarificationSlice';
 import { isLineageDataLoaded } from '../../../data/lineageCategories';
+import * as guards from '../shared/guards';
 import { makeCancellationError } from '../shared/guards';
 
 const records = vi.hoisted(() => [] as Array<Record<string, any>>); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -225,5 +226,24 @@ describe('beginDebate document analysis (t/1035)', () => {
     expect(call[1]).toBe('Final topic');
     expect(call[2]).toEqual(['accelerationist', 'skeptic']);
     expect(call[3]).toBe('mock-taxonomy-sample');
+  });
+
+  it('the analysis starts a fresh abort controller', async () => {
+    docSession();
+    guards.cancelAndResetAbort();
+    const before = guards._abortController;
+    await s().beginDebate();
+    expect(guards._abortController).not.toBeNull();
+    expect(guards._abortController).not.toBe(before);
+  });
+
+  it('saves after the analysis even when it fails, and again before moving on', async () => {
+    mockApi.generateText.mockRejectedValue(new TypeError('x'));
+    docSession();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockApi.saveDebateSession.mockClear();
+    await s().beginDebate();
+    warn.mockRestore();
+    expect(mockApi.saveDebateSession.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
