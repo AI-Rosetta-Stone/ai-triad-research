@@ -29,6 +29,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import {
   deriveModelsByBackend,
+  modelPickerLabel,
   deriveBackends,
   resolveStoredModel,
   resolveStoredBackend,
@@ -284,5 +285,33 @@ describe('generatedAIModelIds.ts staleness (t/3517)', () => {
       committed,
       'generatedAIModelIds.ts is stale — run: node scripts/generate-ai-model-union.cjs',
     ).toBe(fresh);
+  });
+});
+
+// t/1189 item 6 (TL p/157#50): `picker.purpose` is optional and sourced in the registry (t/1215).
+describe('picker purpose label (t/1189)', () => {
+  const config = {
+    backends: [{ id: 'azure', label: 'Azure' }],
+    models: [
+      { id: 'azure-gpt-4o-mini', label: 'Azure GPT-4o Mini', backend: 'azure', picker: { label: 'GPT-4o Mini', order: 10, purpose: 'fastest' as const } },
+      { id: 'azure-gpt-4o', label: 'Azure GPT-4o', backend: 'azure', picker: { label: 'GPT-4o', order: 20 } },
+      { id: 'azure-gpt-x', label: 'Azure X', backend: 'azure', picker: { label: 'GPT-X', order: 30, purpose: 'best quality' as const } },
+    ],
+    defaults: {},
+  };
+
+  it('shows "Fastest · <name>" when the registry gives a purpose, and the name alone when it does not', () => {
+    const labels = deriveModelsByBackend(config).azure.map(m => m.label);
+    expect(labels).toEqual(['Fastest · GPT-4o Mini', 'GPT-4o', 'Best quality · GPT-X']);
+  });
+
+  it('shows a value this build does not know as the name alone (never a guessed label)', () => {
+    const odd = { ...config, models: [{ id: 'azure-q', label: 'Q', backend: 'azure', picker: { label: 'Q', order: 1, purpose: 'cheapest' as never } }] };
+    expect(deriveModelsByBackend(odd).azure.map(m => m.label)).toEqual(['Q']);
+  });
+
+  it('modelPickerLabel covers the three purposes', () => {
+    expect(modelPickerLabel({ label: 'A', purpose: 'balanced' })).toBe('Balanced · A');
+    expect(modelPickerLabel({ label: 'A' })).toBe('A');
   });
 });

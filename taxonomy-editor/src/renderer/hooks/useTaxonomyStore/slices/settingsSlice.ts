@@ -202,9 +202,21 @@ export function getStoredModel(): AIModel {
   return model;
 }
 
+/** t/1189 item 6 (TL p/157#50): a picker model's optional purpose, supplied and sourced in ai-models.json
+ *  (`picker.purpose`, t/1215), never inferred from the model's name. */
+export type ModelPurpose = 'fastest' | 'balanced' | 'best quality';
+const PURPOSE_LABEL: Record<ModelPurpose, string> = { fastest: 'Fastest', balanced: 'Balanced', 'best quality': 'Best quality' };
+
+/** 'Fastest · GPT-4o Mini' when the registry gives a purpose; the picker label alone when it doesn't
+ *  (or gives a value this build doesn't know). */
+export function modelPickerLabel(picker: { label: string; purpose?: string }): string {
+  const purpose = picker.purpose ? PURPOSE_LABEL[picker.purpose as ModelPurpose] : undefined;
+  return purpose ? `${purpose} · ${picker.label}` : picker.label;
+}
+
 interface AIModelsConfig {
   backends: { id: string; label: string }[];
-  models: { id: string; label: string; backend: string; picker?: { label: string; order: number } }[];
+  models: { id: string; label: string; backend: string; picker?: { label: string; order: number; purpose?: ModelPurpose } }[];
   defaults: Record<string, string>;
   debateTiers?: Record<string, Record<string, string>>;
   fallbackChains?: Record<string, string[]>;
@@ -222,7 +234,7 @@ export function deriveModelsByBackend(config: AIModelsConfig): Record<AIBackend,
   const buckets: Record<string, { value: AIModel; label: string; order: number }[]> = {};
   for (const m of config.models) {
     if (!m.picker) continue;
-    (buckets[m.backend] ??= []).push({ value: m.id as AIModel, label: m.picker.label, order: m.picker.order });
+    (buckets[m.backend] ??= []).push({ value: m.id as AIModel, label: modelPickerLabel(m.picker), order: m.picker.order });
   }
   // t/3328: keyspace = config.backends ∪ known backend keys. Iterating only the known keys would
   // silently drop a backend added to ai-models.json (with picker models) whose key the renderer's
