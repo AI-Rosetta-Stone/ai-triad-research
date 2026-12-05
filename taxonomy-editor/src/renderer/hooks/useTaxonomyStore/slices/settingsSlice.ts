@@ -205,23 +205,33 @@ export function getStoredModel(): AIModel {
 /** t/1189 item 6 (TL p/157#50): a picker model's optional purpose, supplied and sourced in ai-models.json
  *  (`picker.purpose`, t/1215), never inferred from the model's name. */
 export type ModelPurpose = 'fastest' | 'balanced' | 'best quality';
-const PURPOSE_LABEL: Record<ModelPurpose, string> = { fastest: 'Fastest', balanced: 'Balanced', 'best quality': 'Best quality' };
-// Wording from the TL (t/1215#6, p/157#51).
-const PURPOSE_TITLE: Record<ModelPurpose, string> = {
-  fastest: 'The quickest model this provider offers here.',
-  balanced: "A middle choice between this provider's fastest and most capable models.",
-  'best quality': 'The most capable model this provider offers here.',
-};
+// Wording from the TL (t/1215#6, p/157#51). These are FUNCTIONS, not top-level consts, on purpose: MODELS_BY_BACKEND's
+// initializer (above) runs deriveModelsByBackend while this module is still initializing, and a `const` map declared below
+// that call is still in its temporal dead zone ('Cannot access PURPOSE_LABEL before initialization', the merge-group failure
+// that ejected #5918 once the registry first carried a picker.purpose). Function declarations are hoisted, so this is safe at load.
+function purposeLabel(purpose?: string): string | undefined {
+  switch (purpose) {
+    case 'fastest': return 'Fastest';
+    case 'balanced': return 'Balanced';
+    case 'best quality': return 'Best quality';
+    default: return undefined;
+  }
+}
 
 /** The hover text for a purpose, or undefined when there is none (or this build doesn't know it). */
 export function modelPurposeTitle(purpose?: string): string | undefined {
-  return purpose ? PURPOSE_TITLE[purpose as ModelPurpose] : undefined;
+  switch (purpose) {
+    case 'fastest': return 'The quickest model this provider offers here.';
+    case 'balanced': return "A middle choice between this provider's fastest and most capable models.";
+    case 'best quality': return 'The most capable model this provider offers here.';
+    default: return undefined;
+  }
 }
 
 /** 'Fastest · GPT-4o Mini' when the registry gives a purpose; the picker label alone when it doesn't
  *  (or gives a value this build doesn't know). */
 export function modelPickerLabel(picker: { label: string; purpose?: string }): string {
-  const purpose = picker.purpose ? PURPOSE_LABEL[picker.purpose as ModelPurpose] : undefined;
+  const purpose = purposeLabel(picker.purpose);
   return purpose ? `${purpose} · ${picker.label}` : picker.label;
 }
 
