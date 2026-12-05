@@ -63,8 +63,26 @@ async function readDebateIndex(): Promise<DebateIndexEntry[] | null> {
   if (raw === null) return null;
   let parsed: DebateIndexEntry[];
   try { parsed = JSON.parse(raw); } catch { /* telemetry — silent by design */ return null; }
-  return Array.isArray(parsed) ? dedupeDebateEntries(parsed) : null;
+  if (!Array.isArray(parsed)) return null;
+  const deduped = dedupeDebateEntries(parsed);
+  warnDroppedDuplicates(parsed, deduped);
+  return deduped;
 }
+
+// t/1177 (TL p/16#724): a duplicate row in the index means some writer appended an id twice. Reads heal it silently, so say so, once per
+// process per id: a recurring duplicate writer stays visible instead of being quietly healed.
+const warnedDuplicateIds = new Set<string>();
+function warnDroppedDuplicates(before: DebateIndexEntry[], after: DebateIndexEntry[]): void {
+  if (after.length === before.length) return;
+  const kept = new Map<string, number>();
+  for (const e of before) kept.set(e.id, (kept.get(e.id) ?? 0) + 1);
+  const dupes = [...kept.entries()].filter(([id, n]) => n > 1 && !warnedDuplicateIds.has(id));
+  if (dupes.length === 0) return;
+  for (const [id] of dupes) warnedDuplicateIds.add(id);
+  log.server.warn({ droppedRows: before.length - after.length, ids: dupes.map(([id, n]) => ({ id, rows: n })) },
+    'Debate index held the same id more than once; reads collapse it to one row (t/1198). A writer is appending duplicates.');
+}
+export function _resetWarnedDuplicateIdsForTest(): void { warnedDuplicateIds.clear(); }
 
 /** t/1198: one row per debate id. The index is a read-modify-write file, so two concurrent first saves of a new id (or two replicas)
  *  can each append it and leave the SAME id listed twice (prod: 959fab38). Keep the row with the latest updated_at (the later row on a

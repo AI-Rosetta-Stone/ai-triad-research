@@ -20,7 +20,8 @@ const { _store, mockBackend } = vi.hoisted(() => {
 });
 
 vi.mock('../config.js', () => ({ resolveDataPath: (rel: string) => `/data/${rel}`, getDataRoot: () => '/data' }));
-vi.mock('../logger.js', () => ({ log: { server: { info: vi.fn(), warn: vi.fn() } } }));
+const warnMock = vi.hoisted(() => vi.fn());
+vi.mock('../logger.js', () => ({ log: { server: { info: vi.fn(), warn: warnMock } } }));
 vi.mock('../security/userContext.js', () => ({
   getStorageUserId: vi.fn(() => 'user-1'),
   isAnonymousUser: vi.fn(() => false),
@@ -34,14 +35,14 @@ vi.mock('../storage/fileIO.js', () => ({
 }));
 
 import path from 'path';
-import { dedupeDebateEntries, listDebateSessionsMeta, saveDebateSession } from '../storage/debateStore.js';
+import { dedupeDebateEntries, listDebateSessionsMeta, saveDebateSession, _resetWarnedDuplicateIdsForTest } from '../storage/debateStore.js';
 
 const DIR = path.join('/data', 'users/user-1/debates');
 const INDEX = path.join(DIR, '_index.json');
 const row = (id: string, updated_at: string, extra: Record<string, unknown> = {}) =>
   ({ id, title: `t-${id}`, created_at: '2026-11-01T00:00:00Z', updated_at, phase: 'closed', turn_count: 3, ...extra });
 
-beforeEach(() => { _store.clear(); vi.clearAllMocks(); });
+beforeEach(() => { _store.clear(); vi.clearAllMocks(); _resetWarnedDuplicateIdsForTest(); });
 
 describe('dedupeDebateEntries (t/1198)', () => {
   it('keeps one row per id, the latest updated_at, at the first occurrence position', () => {
@@ -57,6 +58,68 @@ describe('dedupeDebateEntries (t/1198)', () => {
     const a = row('bdee8b62', '2026-11-03', { title: 'Same title' });
     const b = row('01a5b764', '2026-11-03', { title: 'Same title' });
     expect(dedupeDebateEntries([a, b]).map(e => e.id)).toEqual(['bdee8b62', '01a5b764']);
+  });
+});
+
+describe('dedupeDebateEntries edge cases (t/1177, Quality on #5906)', () => {
+  it('a LATER row with an OLDER updated_at loses', () => {
+    const out = dedupeDebateEntries([row('a', '2026-11-05', { turn_count: 9 }), row('a', '2026-11-01', { turn_count: 1 })]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ updated_at: '2026-11-05', turn_count: 9 });
+  });
+  it('a later row MISSING updated_at does not replace a present one', () => {
+    const out = dedupeDebateEntries([row('a', '2026-11-05', { turn_count: 9 }), { id: 'a', turn_count: 1 } as never]);
+    expect(out[0]).toMatchObject({ updated_at: '2026-11-05', turn_count: 9 });
+  });
+  it('three ids with a NON-first duplicate keep the first-occurrence positions', () => {
+    const out = dedupeDebateEntries([row('a', '1'), row('b', '1'), row('c', '1'), row('b', '2')]);
+    expect(out.map(e => e.id)).toEqual(['a', 'b', 'c']);
+    expect(out[1].updated_at).toBe('2');
+  });
+});
+
+describe('a dropped duplicate is visible, not silently healed (t/1177, TL p/16#724)', () => {
+  it('an index holding an id twice logs ONE WARN naming the id and the dropped count; a second read does not repeat it', async () => {
+    _store.set(INDEX, JSON.stringify([row('959fab38', '2026-11-04'), row('959fab38', '2026-11-04'), row('other', '2026-11-03')]));
+    _store.set(path.join(DIR, 'debate-959fab38.json'), '{}');
+    _store.set(path.join(DIR, 'debate-other.json'), '{}');
+    await listDebateSessionsMeta();
+    await listDebateSessionsMeta();
+    const calls = warnMock.mock.calls.filter(c => /same id more than once/.test(String(c[1])));
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toMatchObject({ droppedRows: 1, ids: [{ id: '959fab38', rows: 2 }] });
+  });
+  it('a clean index logs no duplicate WARN', async () => {
+    _store.set(INDEX, JSON.stringify([row('a', '1'), row('b', '1')]));
+    _store.set(path.join(DIR, 'debate-a.json'), '{}');
+    _store.set(path.join(DIR, 'debate-b.json'), '{}');
+    await listDebateSessionsMeta();
+    expect(warnMock.mock.calls.some(c => /same id more than once/.test(String(c[1])))).toBe(false);
+  });
+});
+
+describe('concurrent saves of DIFFERENT ids all reach the index (t/1177, Quality on #5906)', () => {
+  it('four different ids saved at once: four rows, none lost; the queue survives a failed upsert', async () => {
+    const mk = (id: string) => ({ id, title: id, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:01Z', phase: 'closed', transcript: [] });
+    await Promise.all(['d1', 'd2', 'd3', 'd4'].map(id => saveDebateSession(mk(id) as never)));
+    await new Promise(r => setTimeout(r, 200));
+    const ids = (JSON.parse(_store.get(INDEX) ?? '[]') as { id: string }[]).map(e => e.id).sort();
+    expect(ids).toEqual(['d1', 'd2', 'd3', 'd4']);
+    // one failed index write must not wedge later upserts
+    const realWrite = mockBackend.writeFile.getMockImplementation()!;
+    let failed = false;
+    mockBackend.writeFile.mockImplementation(async (p: string, c: string) => {
+      if (p === INDEX && !failed) { failed = true; throw new Error('boom'); } // exactly one failed INDEX write
+      return realWrite(p, c);
+    });
+    await saveDebateSession(mk('d5') as never).catch(() => undefined);
+    await new Promise(r => setTimeout(r, 100));
+    await saveDebateSession(mk('d6') as never);
+    await new Promise(r => setTimeout(r, 200));
+    mockBackend.writeFile.mockImplementation(realWrite);
+    expect(failed).toBe(true); // the failure really hit the index
+    const after = (JSON.parse(_store.get(INDEX) ?? '[]') as { id: string }[]).map(e => e.id);
+    expect(after).toContain('d6');
   });
 });
 

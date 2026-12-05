@@ -24,7 +24,7 @@ import { logGenerateOutcome } from './generateOutcomeLog.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { parseJsonRobust } from '../../../../lib/debate/helpers.js';
 import { readFileWithMtime } from './fsCache.js';
-import { getCurrentUserId } from '../security/userContext.js';
+import { getCurrentUserId, isAnonymousUser } from '../security/userContext.js';
 import { readDataFile } from '../storage/readDataFile.js';
 import { resolveEmbeddings, type EmbeddingFallback } from '../../../../lib/embeddings/embeddingResolver.js';
 import type { EmbeddingsFile } from '../../../../lib/electron-shared/embeddingIO.js';
@@ -481,11 +481,17 @@ export async function generateTextWithSearch(
   const backend = resolveBackend(resolved, getModelRegistry());
 
   if (backend !== 'gemini') {
-    const tavilyKey = await getApiKey('tavily');
+    // t/1177 (TL p/16#717): an ANONYMOUS visitor's text never goes to Tavily on any path while the app has no privacy notice.
+    // isAnonymousUser() is true with no request context, so this fails closed.
+    const configuredTavilyKey = await getApiKey('tavily');
+    const anonymous = isAnonymousUser();
+    const tavilyKey = anonymous ? null : configuredTavilyKey;
     if (tavilyKey) return generateWithTavilySearch(prompt, resolved, tavilyKey, generatePlain);
     // t/3176 (Fallback-Path Logging): no Tavily key → search is silently omitted and we degrade to
     // plain generation. WARN so a missing-key regression (answers ungrounded) is visible, not silent.
-    log.api.warn({ model: resolved, backend }, 'generateTextWithSearch: no Tavily key — falling back to plain generation (search omitted)');
+    log.api.warn({ model: resolved, backend, anonymous }, anonymous && configuredTavilyKey
+      ? 'generateTextWithSearch: anonymous caller — Tavily not used, falling back to plain generation (search omitted)'
+      : 'generateTextWithSearch: no Tavily key — falling back to plain generation (search omitted)');
     const result = await generateText(prompt, resolved, undefined, undefined, explicitApiKey);
     return { text: result.text, grounding: 'none' };
   }
