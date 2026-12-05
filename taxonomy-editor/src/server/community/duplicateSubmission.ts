@@ -9,6 +9,7 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 
 export interface SubmissionKey { type: string; originalId: unknown; status: string }
 
@@ -47,6 +48,15 @@ export async function assertNotDuplicateSubmission(
     if (await readFile(itemPath(id)) !== null) throw duplicateSubmissionError('already-community-item', type);
   } catch (err) {
     if ((err as { statusCode?: number }).statusCode === 409) throw err;
-    log.server.warn({ type }, 'Community duplicate check could not read the item file; continuing (t/1204)');
+    // Fail open, but never silently (t/1205, SO condition 1): the WARN names the source id (truncated) and the error.
+    const sourceId = id.slice(0, 80);
+    log.server.warn({ type, id: sourceId, err: (err as Error).message }, 'Community duplicate check could not read the item file; continuing (t/1204)');
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'community',
+      level: 'warn',
+      message: `Community duplicate check skipped (fail-open) for ${type} ${sourceId}`,
+      error: { name: (err as Error).name ?? 'Error', message: (err as Error).message ?? String(err), stack: (err as Error).stack },
+    });
   }
 }
