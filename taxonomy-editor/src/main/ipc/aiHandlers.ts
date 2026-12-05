@@ -18,9 +18,9 @@ import { refreshModelsRequestSchema } from './refreshModelsRequestSchema.js';
 import type { RefreshModelsRequestInput } from './refreshModelsRequestSchema.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { DEFAULT_TEMPERATURE, resolveBackend, DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
+import { resolveBackend, DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 import type { UrlContextMetadata } from '../../../../lib/ai-client/index.js';
-import { DEFAULT_RELEVANCE_THRESHOLD } from '../../../../lib/debate/constants.js';
+import { captureSnapshot } from '../../../../lib/debate/calibrationLogger.js';
 import { buildEmbeddingFailureError } from '../embeddingErrors.js';
 import { fetchUrlForPrompt } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { extractHttpUrls } from '../../../../lib/url-fetch/extractHttpUrls.js';
@@ -478,31 +478,9 @@ export function registerAiHandlers(): void {
         try { history = JSON.parse(fs.readFileSync(histPath, 'utf-8')); } catch { /* telemetry — silent by design;  corrupt */ }
       }
 
-      // Capture current snapshot from provisional-weights.json
-      const weightsPath = path.join(PROJECT_ROOT, 'lib', 'debate', 'provisional-weights.json');
-      let weights: Record<string, unknown> = {};
-      try { weights = JSON.parse(fs.readFileSync(weightsPath, 'utf-8')); } catch { /* telemetry — silent by design;  use defaults */ }
-
-      const current = {
-        exploration_exit: (weights?.thresholds as Record<string, number>)?.exploration_exit ?? 0.65,
-        relevance_threshold: DEFAULT_RELEVANCE_THRESHOLD,
-        attack_weights: [1.0, 1.1, 1.2],
-        draft_temperature: DEFAULT_TEMPERATURE,
-        saturation_weights: (weights?.saturation as Record<string, number>) ?? {
-          recycling_pressure: 0.30, crux_maturity: 0.25, concession_plateau: 0.15,
-          engagement_fatigue: 0.15, pragmatic_convergence: 0.05, scheme_stagnation: 0.10,
-        },
-        recent_window: 8,
-        gc_trigger: (weights?.network as Record<string, number>)?.gc_trigger ?? 175,
-        polarity_resolved: 0.85,
-        max_nodes_cap: 50,
-        semantic_recycling_threshold: 0.85,
-        cluster_min_similarity: 0.55,
-        duplicate_similarity_threshold: 0.85,
-        fire_confidence_threshold: 0.7,
-        cohesion_clear_theme: 0.60,
-        kp_divisor: 500,
-      };
+      // t/1262: the same snapshot the web route returns (lib captureSnapshot), read from calibration-config.json.
+      // The path is explicit, as at the other calibration-config.json read above, so a packed build finds the file.
+      const current = captureSnapshot(path.join(PROJECT_ROOT, 'lib', 'debate', 'calibration-config.json'));
 
       return { current, history };
     } catch (err) {
