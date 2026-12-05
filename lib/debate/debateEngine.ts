@@ -82,7 +82,8 @@ import { extractClaimsPrompt, classifyClaimsPrompt, formatArgumentNetworkContext
 import { embedDoctrinalBoundaries, computeDoctrinalAnchoring, checkThresholdAnomalies, type BoundaryEmbeddings, type DoctrinalAnchoringConfig } from './doctrinalAnchoring.js';
 import { extractCalibrationData, appendCalibrationLog, readCalibrationLog } from './calibrationLogger.js';
 import { DEFAULT_ATTACK_WEIGHTS } from './qbaf.js';
-import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_RELEVANCE_THRESHOLD } from './constants.js';
+import { DEFAULT_AI_TIMEOUT_MS } from './constants.js';
+import { liveRelevanceThreshold } from './liveRelevanceThreshold.js';
 import { CLAIM_VERIFY_SETTLE_TIMEOUT_MS, EVALUATOR_TEMPERATURE, SUMMARIZATION_TEMPERATURE, SUMMARIZATION_MAX_TOKENS, SUMMARIZATION_TIMEOUT_MS } from './debateConfig.js';
 import { computeStrategicHints } from './strategicHints.js';
 import { resolveSouls } from './debateEngine/soulResolution.js';
@@ -660,7 +661,7 @@ export class DebateEngine {
       const dataRoot = resolveDataRoot(repoRoot), conflicts = loadConflicts(repoRoot);
       const dataPoint = extractCalibrationData(this.session, 'local', {
         argumentationExitThreshold: weights.thresholds.argumentation_exit,
-        relevanceThreshold: DEFAULT_RELEVANCE_THRESHOLD,
+        relevanceThreshold: liveRelevanceThreshold(weights),
         draftTemperature: DEFAULT_TEMPERATURE,
         attackWeights: [DEFAULT_ATTACK_WEIGHTS.rebut, DEFAULT_ATTACK_WEIGHTS.undercut, DEFAULT_ATTACK_WEIGHTS.undermine],
         argumentativeSaturationWeights: weights.argumentative_saturation,
