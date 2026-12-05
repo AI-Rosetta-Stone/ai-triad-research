@@ -308,14 +308,14 @@ async function assertMutationOk(method: string, path: string, res: Response, goa
   }
 }
 
+const rateLimitMessage = (data: Record<string, unknown>): string => typeof data.message === 'string' && data.message ? data.message : data.limitType === 'tokens_per_day' ? 'Daily token limit exceeded. Try again tomorrow or use your own API key.' : `Rate limit exceeded. Retry in ${Math.ceil((data.retryAfterMs as number || 60000) / 1000)}s.`; // t/916: the server's own wording first
+
 /** post's 429 interceptor (t/86, extracted for the complexity budget): rate-limit → ActionableError with limit details. */
 async function handleRateLimitResponse(res: Response, budgetWarning: string | null): Promise<void> {
   if (res.status !== 429) return;
   const data = await res.json().catch(bridgeWarn('Failed to parse rate-limit response body', {})) as Record<string, unknown>;
   if (data.limitType === 'tokens_per_day' && !budgetWarning) onQuotaMilestone(100, (data.resetsAt as string | undefined));
-  const msg = typeof data.message === 'string' && data.message ? data.message : data.limitType === 'tokens_per_day' // t/916: the server's own wording first
-    ? 'Daily token limit exceeded. Try again tomorrow or use your own API key.'
-    : `Rate limit exceeded. Retry in ${Math.ceil((data.retryAfterMs as number || 60000) / 1000)}s.`;
+  const msg = rateLimitMessage(data);
   const err = new ActionableError({
     goal: 'Call AI backend',
     problem: msg,
