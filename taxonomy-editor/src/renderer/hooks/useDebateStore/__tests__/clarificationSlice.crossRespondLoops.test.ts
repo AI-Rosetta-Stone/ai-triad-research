@@ -19,6 +19,12 @@ vi.mock('@lib/flight-recorder/index', async (importOriginal) => {
   return { ...actual, getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { records.push(r); }, setEventContext: () => {} }) };
 });
 
+const compression = vi.hoisted(() => ({ due: false }));
+vi.mock('../shared/compressionTrigger', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/compressionTrigger')>();
+  return { ...actual, isCompressionDue: (d: unknown) => (compression.due ? true : actual.isCompressionDue(d as never)) };
+});
+
 type PT = typeof import('@lib/debate/phaseTransitions');
 type Entry = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const s = () => useDebateStore.getState();
@@ -31,6 +37,7 @@ const entry = (id: string, type: string): Entry => ({ id, timestamp: 't', type, 
 
 beforeEach(async () => {
   records.length = 0;
+  compression.due = false;
   const actual = await vi.importActual<PT>('@lib/debate/phaseTransitions');
   vi.mocked(loadProvisionalWeights).mockImplementation(actual.loadProvisionalWeights);
   vi.mocked(effectiveRoundCap).mockImplementation(actual.effectiveRoundCap);
@@ -396,5 +403,33 @@ describe('runAdaptiveLoop and processAdaptiveIteration (t/1035)', () => {
     synth();
     await s().runOpeningStatements();
     for (const c of cross.mock.calls) expect(c[0]).toMatchObject({ caller: 'adaptive-loop' });
+  });
+
+  it('a debate unloaded during the between-rounds compression ends the next iteration as debate_null, cleanly', async () => {
+    seed(adaptive());
+    compression.due = true;
+    const compress = vi.spyOn(useDebateStore.getState(), 'compressOldTranscript').mockImplementation(async () => { useDebateStore.setState({ activeDebate: null }); });
+    const cross = stubCross((n) => statement(n));
+    synth();
+    await s().runOpeningStatements();
+    expect(compress).toHaveBeenCalledTimes(1);
+    expect(cross).toHaveBeenCalledTimes(1);
+    expect(ended()!.data).toMatchObject({ exit_reason: 'debate_null', iterations: 2 });
+    expect(s().debateError).toBeNull();
+  });
+
+  it('compression runs between rounds only while the debate is due for it', async () => {
+    seed(adaptive());
+    compression.due = false;
+    const compress = vi.spyOn(useDebateStore.getState(), 'compressOldTranscript').mockResolvedValue(undefined);
+    stubCross((n) => (n <= 2 ? statement(n) : undefined));
+    synth();
+    await s().runOpeningStatements();
+    expect(compress).not.toHaveBeenCalled();
+    compression.due = true;
+    seed(adaptive());
+    stubCross((n) => (n <= 2 ? statement(n) : undefined));
+    await s().runOpeningStatements();
+    expect(compress).toHaveBeenCalled();
   });
 });
