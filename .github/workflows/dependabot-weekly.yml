@@ -11,8 +11,9 @@
 #        arms minor/patch bumps and dependabot-enqueue-sweep.yml enqueues them.
 # After: Monitor the triggered Container Image workflow run in the Actions tab.
 #        When satisfied, manually trigger deploy-azure.yml for production with the built
-#        commit: gh workflow run deploy-azure.yml -f environment=production -f sha=<commit>
-#        (t/3679 deploy-by-digest: `sha` is required — there is no image_tag/:latest path).
+#        commit: gh workflow run deploy-azure.yml -f environment=production -f sha=<full-40-hex-commit> -f go_ref='t/N#M <go> <sha>'
+#        (t/3679 deploy-by-digest: `sha` is required — there is no image_tag/:latest path; t/949: a production dispatch also needs go_ref,
+#        the ticket comment that records the go as t/N#M plus the full sha).
 
 name: Dependabot Weekly
 
@@ -65,7 +66,7 @@ jobs:
   # ── Step 2: Build a fresh container image ──────────────────────────────────
   # Skipped when no Dependabot PRs merged in the last 7 days, or in dry-run mode.
   # Production deploy is NOT triggered here — run deploy-azure.yml manually with the built
-  # commit: gh workflow run deploy-azure.yml -f environment=production -f sha=<commit> (t/3679).
+  # commit: gh workflow run deploy-azure.yml -f environment=production -f sha=<full-40-hex-commit> -f go_ref='t/N#M <go> <sha>' (t/3679; t/949: go_ref required).
   build-image:
     needs: [count-merges]
     if: needs.count-merges.outputs.merged_count > 0 && inputs.dry_run != true
@@ -115,4 +116,4 @@ jobs:
           echo "=== Dependabot Weekly summary ==="
           echo "  Dependabot PRs merged (last 7 days): ${{ needs.count-merges.outputs.merged_count }}"
           echo "  Container build: triggered and completed"
-          echo "  Production:      NOT auto-deployed — run: gh workflow run deploy-azure.yml -f environment=production -f sha=<commit> (t/3679; sha required)"
+          echo "  Production:      NOT auto-deployed — run: gh workflow run deploy-azure.yml -f environment=production -f sha=<full-40-hex-commit> -f go_ref='t/N#M <go> <sha>' (t/3679; sha required; t/949: go_ref required)"

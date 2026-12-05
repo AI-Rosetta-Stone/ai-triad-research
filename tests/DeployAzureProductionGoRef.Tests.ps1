@@ -93,6 +93,7 @@ Describe 'deploy-azure.yml: the production go step (t/949), both arms, the real 
             @{ Name = 'ping-style prefix'; Go = "ping p/9#1 go sha $($script:Sha)"; Sha = $script:Sha; Why = 't/N#M' },
             @{ Name = 'wrong sha'; Go = "t/949#6 go sha $($script:Other)"; Sha = $script:Sha; Why = 'full sha being deployed' },
             @{ Name = 'abbreviated sha in go_ref'; Go = "t/949#6 go sha $($script:Sha.Substring(0, 12))"; Sha = $script:Sha; Why = 'full sha being deployed' },
+            @{ Name = 'EMPTY sha input (fails closed: no sha, so no go can name it)'; Go = "t/949#6 go sha $($script:Sha)"; Sha = ''; Why = 'full 40-hex sha' },
             @{ Name = 'abbreviated dispatched sha'; Go = "t/949#6 go sha $($script:Sha.Substring(0, 12))"; Sha = $script:Sha.Substring(0, 12); Why = 'full 40-hex sha' })
         foreach ($c in $cases) {
             $r = Invoke-GoStep -GoRef $c.Go -InputSha $c.Sha
@@ -102,6 +103,11 @@ Describe 'deploy-azure.yml: the production go step (t/949), both arms, the real 
             $r.Summary | Should -Match '- verdict: REFUSED' -Because "the summary is written on every production run: $($c.Name)"
             $r.Summary | Should -Match '### Production go \(t/949\)' -Because $c.Name
         }
+    }
+    It 'an empty or abbreviated sha input fails closed even with a well-formed go_ref (the step never reads a sha it cannot trust), and an empty go_ref with an empty sha too' {
+        (Invoke-GoStep -GoRef "t/949#6 go sha $($script:Sha)" -InputSha '').ExitCode | Should -Be 1
+        (Invoke-GoStep -GoRef '' -InputSha '').ExitCode | Should -Be 1
+        (Invoke-GoStep -GoRef '' -InputSha '').Summary | Should -Match '- sha: ``'
     }
     It 'a go_ref with newlines or backticks cannot forge summary lines or workflow commands' {
         $evil = "t/949#6 go sha $($script:Sha)`n::error::forged`n- verdict: accepted``x"
