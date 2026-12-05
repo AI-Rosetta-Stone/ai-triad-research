@@ -581,7 +581,7 @@ function DebateTranscriptColumn({
       <div className="debate-transcript-column">
       {activeDebate.transcript.length > 0 && (
         <div className="debate-transcript-head">
-          <h3 className="debate-transcript-title">Transcript</h3>
+          <h3 id="debate-transcript-heading" tabIndex={-1} className="debate-transcript-title">Transcript</h3>
           <TurnCollapseButton debateId={activeDebate.id} transcript={activeDebate.transcript} />
         </div>
       )}

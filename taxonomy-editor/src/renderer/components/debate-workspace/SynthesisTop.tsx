@@ -61,8 +61,10 @@ export function panelFindOffsets(top: SynthesisTopData | null, query: string): {
   return top ? synthesisFindOffsets(top.view, query) : { total: 0, offsets: new Map() };
 }
 
+/** The Transcript heading (t/1195) is the target; a debate without one falls back to the first entry. */
 function skipToTranscript(): void {
-  const first = document.querySelector<HTMLElement>('.debate-transcript-column [id^="debate-entry-"]');
+  const first = document.getElementById('debate-transcript-heading')
+    ?? document.querySelector<HTMLElement>('.debate-transcript-column [id^="debate-entry-"]');
   if (!first) return;
   first.tabIndex = -1;
   first.scrollIntoView({ block: 'start' });
