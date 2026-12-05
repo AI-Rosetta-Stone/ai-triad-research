@@ -968,7 +968,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
                   onChange={(e) => setGeminiModel(e.target.value as AIModel)}
                 >
                   {models.map((m) => (
-                    <option key={m.value} value={m.value}>{m.label}</option>
+                    <option key={m.value} value={m.value} title={m.title}>{m.label}</option>
                   ))}
                 </select>
                 <button

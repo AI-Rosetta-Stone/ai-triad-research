@@ -45,7 +45,7 @@ describe('TaxonomyRefDetail — policy view (t/3401)', () => {
         policyReferencingNodes={[]}
       />,
     );
-    expect(screen.getByText(/No loaded node currently references this policy/)).toBeInTheDocument();
+    expect(screen.getByText(/No loaded item currently references this policy/)).toBeInTheDocument();
   });
 
   it('falls back to "Node not found" when neither node nor policy is provided (regression guard)', () => {

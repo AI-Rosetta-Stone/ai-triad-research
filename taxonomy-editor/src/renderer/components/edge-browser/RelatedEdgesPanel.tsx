@@ -7,6 +7,7 @@ import { allNodesById, isSuperseded, povOfNode } from '../../hooks/useTaxonomySt
 import type { Edge, EdgeType, EdgeStatus } from '../../types/taxonomy';
 import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { TheoryLink } from '../shared/TheoryLink';
+import { useEdgeWording } from '../shared/edgeWording';
 import './RelatedEdgesPanel.css';
 
 interface RelatedEdgesPanelProps {
@@ -217,6 +218,7 @@ function sortEdgeGroupsByPriority(groups: Map<EdgeType, Edge[]>): Map<EdgeType, 
 }
 
 export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
+  const wording = useEdgeWording(); // t/1189: 'Related links' in Simple view, 'Related Edges' in Advanced
   const { edgesFile, edgesLoading, relatedNodeId, showRelatedEdges, selectedEdge, selectEdge } = useTaxonomyStore();
   const [collapsed, setCollapsed] = useState(false);
   const [statusFilter, setStatusFilter] = useState<EdgeStatus | ''>('');
@@ -311,8 +313,8 @@ export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
 
   if (collapsed) {
     return (
-      <div className="pane-collapsed" onClick={() => setCollapsed(false)} title="Expand Related Edges">
-        <span className="pane-collapsed-label">Related Edges</span>
+      <div className="pane-collapsed" onClick={() => setCollapsed(false)} title={wording.expandRelated}>
+        <span className="pane-collapsed-label">{wording.relatedTitle}</span>
       </div>
     );
   }
@@ -327,7 +329,7 @@ export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
       </div>
       <div className="related-edges-header">
         <div className="related-edges-title">
-          <h3>Related Edges</h3>
+          <h3>{wording.relatedTitle}</h3>
           <span className="related-edges-count">{totalEdges}</span>
           <TheoryLink docPath="docs/pov-edges.md" size={12} label="Open POV Edges doc in GitHub" />
         </div>

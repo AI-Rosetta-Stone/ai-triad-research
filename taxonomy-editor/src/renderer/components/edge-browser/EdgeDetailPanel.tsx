@@ -9,6 +9,7 @@ import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superse
 import type { Edge } from '../../types/taxonomy';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { TheoryLink } from '../shared/TheoryLink';
+import { useEdgeWording } from '../shared/edgeWording';
 import './EdgeDetailPanel.css';
 
 interface EdgeDetailPanelProps {
@@ -170,6 +171,7 @@ function RationaleSection({ rationale, loading, clamped, onToggleClamp }: {
 }
 
 export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
+  const wording = useEdgeWording();
   const [collapsed, setCollapsed] = useState(false);
   const [rationaleClamped, setRationaleClamped] = useState(true);
   const store = useTaxonomyStore();
@@ -184,8 +186,8 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
 
   if (collapsed) {
     return (
-      <div className="pane-collapsed" onClick={() => setCollapsed(false)} title="Expand Edge Detail">
-        <span className="pane-collapsed-label">Edge Detail</span>
+      <div className="pane-collapsed" onClick={() => setCollapsed(false)} title={wording.expandDetail}>
+        <span className="pane-collapsed-label">{wording.detailTitle}</span>
       </div>
     );
   }
@@ -210,7 +212,7 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
   return (
     <div className="edge-detail-panel" style={{ flex: 1, minWidth: 280 }}>
       <div className="edge-detail-header">
-        <h3>Edge Detail</h3>
+        <h3>{wording.detailTitle}</h3>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <button className="pane-collapse-btn" onClick={() => setCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
           <button
@@ -282,8 +284,8 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
               <span
                 className="edge-detail-wc-label"
                 tabIndex={0}
-                title="Weight: how strongly this edge relationship is asserted — a measure of the logical or rhetorical force connecting source to target node within the POV camp's argument structure."
-                aria-label="Weight: how strongly this edge relationship is asserted — a measure of the logical or rhetorical force connecting source to target node within the POV camp's argument structure."
+                title={wording.weightHint}
+                aria-label={wording.weightHint}
               >w</span>
               <div className="edge-detail-confidence-track">
                 <div className="edge-detail-confidence-fill edge-detail-weight-fill" style={{ width: `${wPct}%` }} />
@@ -295,8 +297,8 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
             <span
               className="edge-detail-wc-label"
               tabIndex={0}
-              title="Confidence: how certain the annotator/system is that this edge is correct — reflects evidentiary support or annotation reliability, not the claim's truth."
-              aria-label="Confidence: how certain the annotator/system is that this edge is correct — reflects evidentiary support or annotation reliability, not the claim's truth."
+              title={wording.confidenceHint}
+              aria-label={wording.confidenceHint}
             >c</span>
             <div className="edge-detail-confidence-track">
               <div className="edge-detail-confidence-fill" style={{ width: `${pct}%` }} />
