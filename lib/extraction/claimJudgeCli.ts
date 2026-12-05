@@ -18,7 +18,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createAIClient } from '../ai-client/client.js';
-import { loadModelRegistry, resolveModel, resolvePricingKey } from '../ai-client/registry.js';
+import { loadModelRegistry, resolveModel, resolvePricingKey, type ModelRegistry } from '../ai-client/registry.js';
 import { batchByWindow, createMemoryJudgeCache, STOPPED_REASON, type JudgeCache, type JudgeCall, type JudgeVerdict } from './claimJudge.js';
 import { gateItemsOf, judgeGateItems } from './claimJudgeGate.js';
 
@@ -49,6 +49,26 @@ function fileCache(file: string | undefined): { cache: JudgeCache; save: () => v
   return { cache, save: () => file && fs.writeFileSync(file, JSON.stringify(Object.fromEntries(store), null, 1)) };
 }
 
+function apiKeyFor(registry: ModelRegistry, model: string): string {
+  const { backend } = resolveModel(registry, model);
+  const envName = ENV_KEYS[backend];
+  const key = envName ? process.env[envName] : undefined;
+  return key ?? fail(`no API key for backend ${backend}: set ${envName ?? 'its key variable'}`);
+}
+
+/** The --max-usd cap, or undefined when none was given. Refuses a bad number and a model with no price (an unpriced
+ *  call adds nothing to the running cost, so a cap on it would never trip). */
+function spendCap(registry: ModelRegistry, model: string): number | undefined {
+  const raw = arg('max-usd');
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!(n > 0)) fail(`--max-usd must be a positive number, got ${raw}`);
+  if (!resolvePricingKey(registry, model)) {
+    fail(`model ${model} has no price in ai-models.json, so a --max-usd cap cannot be enforced; add its pricing or drop --max-usd`);
+  }
+  return n;
+}
+
 async function main(): Promise<void> {
   const itemsPath = arg('items');
   const outDir = arg('out-dir');
@@ -68,16 +88,8 @@ async function main(): Promise<void> {
   }
 
   const registry = loadModelRegistry(path.resolve(arg('repo-root') ?? process.cwd()));
-  const { backend } = resolveModel(registry, model);
-  const envName = ENV_KEYS[backend];
-  const key = envName ? process.env[envName] : undefined;
-  if (!key) fail(`no API key for backend ${backend}: set ${envName ?? 'its key variable'}`);
-  const maxUsdArg = arg('max-usd');
-  const maxUsd = maxUsdArg === undefined ? undefined : Number(maxUsdArg);
-  if (maxUsd !== undefined && !(maxUsd > 0)) fail(`--max-usd must be a positive number, got ${maxUsdArg}`);
-  if (maxUsd !== undefined && !resolvePricingKey(registry, model)) {
-    fail(`model ${model} has no price in ai-models.json, so a --max-usd cap cannot be enforced; add its pricing or drop --max-usd`);
-  }
+  const key = apiKeyFor(registry, model);
+  const maxUsd = spendCap(registry, model);
   const client = createAIClient({ fetch: globalThis.fetch, resolveApiKey: () => key, onRetryLog: (m) => console.warn(`WARN ${m}`) }, registry);
   const call: JudgeCall = async (req) => {
     const r = await client.generateText(req.user, req.model, { temperature: 0, jsonMode: true, systemMessage: req.system, maxTokens: 8192, ...(maxUsd !== undefined ? { maxCostUsd: maxUsd } : {}) });
