@@ -75,6 +75,19 @@ describe('countSourceDocuments (reads the real manifests, a fake summaries folde
     expect(await countSourceDocuments()).toEqual({ unavailable: true });
   });
 
+  it.each(['source-identity-legacy-chunks.json', 'source-identity-accepted-orphans.json'])('an unreadable %s is unavailable with a WARN, never a guessed number', async (name) => {
+    listMock.mockResolvedValue(['a.json', 'b.json']);
+    const real = fsSync.readFileSync;
+    const spy = vi.spyOn(fsSync, 'readFileSync').mockImplementation(((p: unknown, ...rest: unknown[]) => {
+      if (String(p).endsWith(name)) throw new Error('ENOENT: not shipped in the image');
+      return (real as (...a: unknown[]) => unknown)(p, ...rest);
+    }) as never);
+    try {
+      expect(await countSourceDocuments()).toEqual({ unavailable: true });
+      expect(warnMock).toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+
   it('a listing failure is unavailable with a WARN, not a throw', async () => {
     listMock.mockRejectedValue(new Error('blob unreachable'));
     expect(await countSourceDocuments()).toEqual({ unavailable: true });

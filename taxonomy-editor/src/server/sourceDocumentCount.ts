@@ -18,6 +18,7 @@ import fsSync from 'fs';
 import path from 'path';
 import { loadLegacyChunkManifest, type LegacyChunkManifest } from '../../../lib/sourceIndex/evidenceUnion.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { ActionableError } from '../../../lib/debate/errors.js';
 import { getProjectRoot, loadDataConfig, resolveDataPath } from './config.js';
 import { getBackend } from './storage/fileIO.js';
 import { BASE_BRANCH_REF } from './storage/baseBranchRef.js';
@@ -45,7 +46,12 @@ export function countBaseDocuments(
 export function parseAcceptedOrphans(json: unknown): Set<string> {
   const list = (json as { accepted?: unknown } | null)?.accepted;
   if (!Array.isArray(list) || !list.every(e => typeof (e as { source_id?: unknown })?.source_id === 'string' && (e as { source_id: string }).source_id.length > 0)) {
-    throw new Error('accepted-orphans file must be { accepted: [{ source_id: string, ... }] }');
+    throw new ActionableError({
+      goal: 'Read the accepted-orphan list',
+      problem: 'The file must be { accepted: [{ source_id: string, ... }] }.',
+      location: 'sourceDocumentCount.ts: parseAcceptedOrphans',
+      nextSteps: ['Check docs/specs/source-identity-accepted-orphans.json'],
+    });
   }
   return new Set(list.map(e => (e as { source_id: string }).source_id));
 }
@@ -54,9 +60,10 @@ function readJson(rel: string): unknown {
   return JSON.parse(fsSync.readFileSync(path.join(getProjectRoot(), rel), 'utf-8'));
 }
 
-function unavailable(reason: string, err?: unknown): { unavailable: true } {
-  log.server.warn({ reason, err: err === undefined ? undefined : String((err as Error)?.message ?? err) },
-    'Source-document count unavailable (t/1217); Home shows no number');
+const UNAVAILABLE_MSG = 'Source-document count unavailable (t/1217); Home shows no number';
+
+/** The flight-recorder half of an "unavailable" answer; the caller logs the WARN itself (the log call stays literally in each catch, ADR-003). */
+function recordUnavailable(reason: string, err?: unknown): { unavailable: true } {
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'source-document-count', level: 'warn', message: `source-document count unavailable: ${reason}`,
     ...(err === undefined ? {} : { error: { name: (err as Error)?.name ?? 'Error', message: String((err as Error)?.message ?? err), stack: (err as Error)?.stack } }),
@@ -72,12 +79,26 @@ export async function countSourceDocuments(): Promise<SourceDocumentCount> {
     const entries = await getBackend().listDirectory(summariesDir, { ref: BASE_BRANCH_REF });
     docIds = entries.filter(f => f.endsWith('.json')).map(f => f.slice(0, -'.json'.length));
   } catch (err) {
-    return unavailable('the summaries folder could not be listed', err);
+    const reason = 'the summaries folder could not be listed';
+    log.server.warn({ reason, err: String((err as Error)?.message ?? err) }, UNAVAILABLE_MSG);
+    return recordUnavailable(reason, err);
   }
-  if (docIds.length === 0) return unavailable('the summaries folder is missing or empty');
+  if (docIds.length === 0) {
+    const reason = 'the summaries folder is missing or empty';
+    log.server.warn({ reason }, UNAVAILABLE_MSG);
+    return recordUnavailable(reason);
+  }
   let chunks: LegacyChunkManifest;
-  try { chunks = loadLegacyChunkManifest(readJson(CHUNKS_REL)); } catch (err) { return unavailable('the legacy-chunk manifest could not be read', err); }
+  try { chunks = loadLegacyChunkManifest(readJson(CHUNKS_REL)); } catch (err) {
+    const reason = 'the legacy-chunk manifest could not be read';
+    log.server.warn({ reason, err: String((err as Error)?.message ?? err) }, UNAVAILABLE_MSG);
+    return recordUnavailable(reason, err);
+  }
   let orphans: Set<string>;
-  try { orphans = parseAcceptedOrphans(readJson(ORPHANS_REL)); } catch (err) { return unavailable('the accepted-orphan list could not be read', err); }
+  try { orphans = parseAcceptedOrphans(readJson(ORPHANS_REL)); } catch (err) {
+    const reason = 'the accepted-orphan list could not be read';
+    log.server.warn({ reason, err: String((err as Error)?.message ?? err) }, UNAVAILABLE_MSG);
+    return recordUnavailable(reason, err);
+  }
   return { count: countBaseDocuments(docIds, chunks, orphans) };
 }
