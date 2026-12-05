@@ -1,0 +1,35 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1230: the return target carried through the login page's "Browse without an account" link
+// (GET /.auth/anonymous?next=<path>). It is an open-redirect surface, so only a same-origin
+// RELATIVE path is accepted; anything else falls back to '/' (the caller WARNs).
+
+const MAX_LEN = 2048;
+// A control character, or any whitespace other than a plain space, in the target.
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+function unsafeShape(p: string): boolean {
+  if (!p.startsWith('/')) return true;            // absolute URL, scheme, or bare word
+  if (p.startsWith('//')) return true;            // scheme-relative
+  if (p.includes('\\')) return true;              // browsers treat \ as /
+  if (CONTROL.test(p)) return true;               // CR/LF/TAB are stripped by URL parsers: '/\t/evil'
+  return false;
+}
+
+/** The path when it is a safe same-origin relative path, else null. Checks the raw text and every
+ *  percent-decoding of it (up to 3 rounds), so '/%2Fevil.com', '/%5Cevil.com' and '%2F%2Fevil.com' are refused. */
+export function sanitizeReturnPath(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_LEN) return null;
+  let cur = raw;
+  for (let i = 0; i < 4; i++) {
+    if (unsafeShape(cur)) return null;
+    let next: string;
+    try { next = decodeURIComponent(cur); } catch { return null; } // malformed escape: refuse
+    if (next === cur) break;
+    cur = next;
+  }
+  // The auth endpoints and API are never a page to land on (and would loop).
+  if (raw === '/.auth' || raw.startsWith('/.auth/') || raw.startsWith('/api/')) return null;
+  return raw;
+}

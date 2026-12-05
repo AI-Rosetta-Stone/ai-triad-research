@@ -15,6 +15,7 @@ import http from 'http';
 import crypto from 'crypto';
 import { hasEasyAuthSessionCookie, expiredAuthCookies } from './security/accessControl.js';
 import { parseCookies } from './httpCookies.js';
+import { sanitizeReturnPath } from './returnPath.js';
 import {
   INTRO_TITLE, INTRO_TAGLINE_LINES, INTRO_QUESTION, INTRO_VOICES, INTRO_CODA,
   type IntroSegment,
@@ -95,7 +96,7 @@ const SW_HEAL_SCRIPT =
   `}).catch(function(){});}catch(e){}})();` +
   `(function(){try{var h=location.hash;if(!h)return;function run(){` +
   `var a=document.querySelector('.anon-link');if(!a)return;` +
-  `var target='/.auth/anonymous'+h;a.setAttribute('href',target);` +
+  `var target=(a.getAttribute('href')||'/.auth/anonymous')+h;a.setAttribute('href',target);` +
   `if(h.indexOf('#debate-window')===0){var go=false;` +
   `try{if(sessionStorage.getItem('anon_autocontinue')!=='1'){sessionStorage.setItem('anon_autocontinue','1');go=true;}}catch(e){go=false;}` +
   `if(go)location.replace(target);}}` +
@@ -103,7 +104,11 @@ const SW_HEAL_SCRIPT =
   `}catch(e){}})();`;
 export const SW_HEAL_SCRIPT_CSP_HASH = `'sha256-${crypto.createHash('sha256').update(SW_HEAL_SCRIPT).digest('base64')}'`;
 
-export function buildLoginPage(showAnonymous: boolean): string {
+export function buildLoginPage(showAnonymous: boolean, returnPath?: string | null): string {
+  // t/1230: carry the requested path so the anonymous link lands the visitor back on it. Re-validated here
+  // (the endpoint validates again); encodeURIComponent leaves nothing that can break out of the attribute.
+  const safeReturn = sanitizeReturnPath(returnPath);
+  const anonHref = safeReturn && safeReturn !== '/' ? `/.auth/anonymous?next=${encodeURIComponent(safeReturn)}` : '/.auth/anonymous';
   // t/1416 (login-redesign.md): "Specimen" front door — dark jacket with static
   // debate specimen, warm-white paper sign-in card. DOM order puts paper first so
   // keyboard/SR users reach the door before the ornament; flex-direction reverses
@@ -111,7 +116,7 @@ export function buildLoginPage(showAnonymous: boolean): string {
   // users — one bright page against a dark jacket is the book metaphor.
   const anonymousSection = showAnonymous ? `
       <div class="divider"><span>or</span></div>
-      <a class="anon-link" href="/.auth/anonymous">Browse without an account</a>
+      <a class="anon-link" href="${anonHref}">Browse without an account</a>
       <p class="anon-note">Read-only: explore the full taxonomy and debate archive. Sign in to run debates and edit.</p>` : '';
 
   return `<!DOCTYPE html>
