@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { verbatimSpans, formatVerbatim, previewVerbatim, comparisonText } from './verbatim.js';
+import { verbatimSpans, formatVerbatim, formatVerbatimDisplay, previewVerbatim, comparisonText } from './verbatim.js';
 
 const CASES: { name: string; v: Parameters<typeof verbatimSpans>[0] }[] = [
   { name: 'a string', v: 'One span.' },
@@ -42,6 +42,22 @@ describe('formatVerbatim (the display form)', () => {
 
   it('never prints a bare join (a,b)', () => {
     expect(formatVerbatim(['a', 'b'])).not.toContain('a,b');
+  });
+});
+
+describe('formatVerbatimDisplay (typographic quotes, t/1235)', () => {
+  it.each([
+    ['a string', 'One span.', '“One span.”'],
+    ['a multi-span array', ['First.', 'Second.'], '“First.” ... “Second.”'],
+    ['an empty array', [], ''],
+    ['blank spans', ['', '  ', 'Kept.'], '“Kept.”'],
+    ['undefined', undefined, ''],
+  ])('%s', (_n, v, out) => {
+    expect(formatVerbatimDisplay(v as never)).toBe(out);
+  });
+
+  it('leaves formatVerbatim on straight quotes', () => {
+    expect(formatVerbatim(['a'])).toBe('"a"');
   });
 });
 
