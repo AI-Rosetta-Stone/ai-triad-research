@@ -10,10 +10,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_TEMPERATURE } from '../../ai-client/defaults.js';
 import { DEFAULT_ATTACK_WEIGHTS } from '../qbaf.js';
 import { POLARITY_RESOLVED_THRESHOLD, SEMANTIC_RECYCLING_THRESHOLD, ATTACK_DEDUP_THRESHOLD } from '../constants.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { liveRelevanceThreshold } from '../liveRelevanceThreshold.js';
 
 // ── Parameter snapshots & history ────────────────────────────
 
@@ -73,15 +75,21 @@ export function captureSnapshot(weightsPath?: string): ParameterSnapshot {
   // Resolve relative to this file — use import.meta.url for ESM compatibility.
   // This module lives in lib/debate/calibrationLogger/, so calibration-config.json
   // (in lib/debate/) is one directory up.
-  const thisDir = path.dirname(new URL(import.meta.url).pathname);
+  const thisDir = path.dirname(fileURLToPath(import.meta.url)); // not URL.pathname: on Windows that gives /C:/... and a doubled drive letter, so the read always failed (t/1262)
   const wPath = weightsPath ?? path.resolve(thisDir, '..', 'calibration-config.json');
   try {
     weights = JSON.parse(fs.readFileSync(wPath, 'utf-8'));
-  } catch { /* use defaults */ }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'calibration-history', level: 'warn',
+      message: `parameter snapshot: could not read ${wPath}, so every field is the hard-coded default (${(err as Error).message}) (t/1262)`,
+    });
+  }
 
   return {
     argumentation_exit: weights?.thresholds?.argumentation_exit ?? 0.65,
-    relevance_threshold: 0.45,
+    // t/1260/t/1262: the value the selector reads (config relevance.embedding_threshold), not a constant.
+    relevance_threshold: liveRelevanceThreshold(weights),
     attack_weights: [DEFAULT_ATTACK_WEIGHTS.rebut, DEFAULT_ATTACK_WEIGHTS.undercut, DEFAULT_ATTACK_WEIGHTS.undermine],
     draft_temperature: DEFAULT_TEMPERATURE,
     argumentative_saturation_weights: weights?.argumentative_saturation ?? {

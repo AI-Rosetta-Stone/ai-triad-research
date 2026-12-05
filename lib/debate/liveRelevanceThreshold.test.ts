@@ -35,3 +35,12 @@ describe('liveRelevanceThreshold', () => {
     expect(records[0].message).toContain('t/1260');
   });
 });
+
+describe('the engine passes the live value to the calibration extract (t/1260, Quality)', () => {
+  it('debateEngine.ts hands extractCalibrationData liveRelevanceThreshold(weights), not a constant', async () => {
+    const fs = await import('node:fs');
+    const src = fs.readFileSync(new URL('./debateEngine.ts', import.meta.url), 'utf-8');
+    expect(src).toMatch(/relevanceThreshold:\s*liveRelevanceThreshold\(weights\)/);
+    expect(src).not.toMatch(/relevanceThreshold:\s*(DEFAULT_RELEVANCE_THRESHOLD|0\.\d+)/);
+  });
+});
