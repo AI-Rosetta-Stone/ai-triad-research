@@ -212,3 +212,161 @@
 .rosetta-tab-card-cta {
   align-self: flex-start;
 }
+
+/* ── t/1192 (t/1178 Home): intro, how it works, specimen links, Start here, collapsed Who it's for, More row. Layout: Design t/1192#2. ── */
+.rosetta-tab-intro {
+  margin: 0 0 24px;
+  max-width: 64ch;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.rosetta-tab-how {
+  margin: 0 0 24px;
+}
+
+.rosetta-tab-how-label {
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* Two or three equal cards in one row from 900 px, stacked below 640 px (the row wraps in between). */
+.rosetta-tab-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+
+.rosetta-tab-step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: start;
+  padding: 12px 14px;
+  background: var(--bg-secondary, #fff);
+  border: 1px solid var(--border-color, rgba(17, 26, 40, 0.12));
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.rosetta-tab-step-badge {
+  grid-row: 1 / span 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  /* An outlined badge: white on the accent failed AA in the dark theme (contrast-check, 2.54:1); the text colour is a text token. */
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--focus-ring);
+}
+
+.rosetta-tab-step-title {
+  color: var(--text-primary);
+  font-size: 0.875rem;
+}
+
+.rosetta-tab-specimen-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 14px 0 0;
+}
+
+.rosetta-tab-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  /* A text token, not --focus-ring: the accent is 3.5:1 on the third theme's page background (Design p/25#536). The underline marks it as a link. */
+  color: var(--text-primary);
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rosetta-tab-card-start {
+  border-color: var(--focus-ring);
+}
+
+.rosetta-tab-start-label {
+  align-self: flex-start;
+  margin: -2px 0 8px;
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  border: 1px solid var(--focus-ring);
+  border-radius: 999px;
+}
+
+.rosetta-tab-whofor {
+  margin: 0 0 28px;
+}
+
+.rosetta-tab-whofor-toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 4px;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.rosetta-tab-whofor-label {
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rosetta-tab-whofor-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+#rosetta-tab-whofor-body {
+  padding-top: 16px;
+}
+
+.rosetta-tab-more-heading {
+  margin-top: 8px;
+}
+
+@media (max-width: 639px) {
+  .rosetta-tab-intro,
+  .rosetta-tab-how { margin-bottom: 16px; }
+  .rosetta-tab-link { min-height: 44px; }
+}
