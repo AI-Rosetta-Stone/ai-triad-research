@@ -24,13 +24,24 @@
      "Board"
     ],
     "e": [
-     "s1",
-     "s2"
+     "s1"
     ],
     "t": "strat",
     "a": "rep_endorsed"
    }
   ]
  },
- "note": "Agreement stays reported_endorsed; it is never 'document'."
+ "note": "Agreement stays reported_endorsed; it is never 'document'.",
+ "post_hoc": {
+  "ref": "t/1268#8",
+  "date": "2026-12-05",
+  "note": "Post-hoc correction, 2026-12-05, from the CL read of the W2b smoke (t/1268#8), applied by Comp-Linguist 2 (t/1302). It is a correction of the fixture, never counted as a pass of the model.",
+  "why": "The fixture has one segment, s1; s2 did not exist.",
+  "original_expectation": {
+   "e": [
+    "s1",
+    "s2"
+   ]
+  }
+ }
 }

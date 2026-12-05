@@ -7,9 +7,11 @@ import report
 DOCS = {'bill-1': {'stratum': 'statutory', 'source_tokens': 1000},
         'paper-1': {'stratum': 'paper', 'source_tokens': 3000}}
 
-def claim(i, doc, status='accepted', traceable=True, ev=('s1',), hard=(), flags=()):
-    return dict(id=i, doc=doc, status=status, traceable=traceable, evidence=list(ev) if traceable else [],
-                hard_check_failures=list(hard), flags=list(flags))
+def claim(i, doc, status='accepted', traceable=True, ev=('s1',), hard=(), flags=(), kind=None):
+    c = dict(id=i, doc=doc, status=status, traceable=traceable, evidence=list(ev) if traceable else [],
+             hard_check_failures=list(hard), flags=list(flags))
+    if kind: c.update(kind=kind, camp='safetyist')
+    return c
 
 ARMS = {
     'A': dict(run={'model': 'small', 'window': 1500, 'docs': {
@@ -23,13 +25,16 @@ ARMS = {
               verdicts={'A1': {'verdict': 'accept'}, 'A2': {'verdict': 'fail', 'label': 'wrong_number_or_date', 'reason': 'x'},
                         'A3': {'verdict': 'fail', 'label': 'strength_changed', 'reason': 'x'},
                         'A5': {'verdict': 'error', 'reason': 'timeout'}}),
-    'baseline': dict(run={'model': 'stored', 'window': None, 'docs': {
-                         'bill-1': {'input_tokens': 0, 'output_tokens': None, 'extract_cost_usd': 0, 'judge_cost_usd': 0.10},
-                         'paper-1': {'input_tokens': 0, 'output_tokens': None, 'extract_cost_usd': 0, 'judge_cost_usd': 0.10}}},
-                     claims=[claim('B1', 'bill-1', ev=('s2', 's1')),   # same evidence as A1 -> same pool cluster
-                             claim('B2', 'paper-1', status='unjudged', traceable=False),
-                             claim('B3', 'paper-1', ev=('s30',))],
-                     verdicts={'B1': {'verdict': 'accept'}, 'B3': {'verdict': 'accept'}}),
+    # A13: the stored baseline has no repair, so its status stays 'unjudged' and acceptance comes from the first verdict.
+    # Its judge spend is a run total (0.30 over 3 judged items = 0.10 each); per-doc judge_cost_usd is ignored then.
+    'baseline': dict(run={'model': 'stored', 'window': None, 'totals': {'judge_usd': 0.30, 'cached_items': 1}, 'docs': {
+                         'bill-1': {'input_tokens': 0, 'output_tokens': None, 'extract_cost_usd': 0, 'judge_cost_usd': 9.99},
+                         'paper-1': {'input_tokens': 0, 'output_tokens': None, 'extract_cost_usd': 0, 'judge_cost_usd': 9.99}}},
+                     claims=[claim('B1', 'bill-1', status='unjudged', ev=('s2', 's1'), kind='key_point'),   # same evidence as A1
+                             claim('B2', 'paper-1', status='unjudged', traceable=False, kind='key_point'),
+                             claim('B3', 'paper-1', status='unjudged', ev=('s30',), kind='key_point'),
+                             claim('B4', 'paper-1', status='unjudged', traceable=False, kind='factual_claim')],
+                     verdicts={'B1': {'verdict': 'accept'}, 'B3': {'verdict': 'accept'}, 'B4': {'verdict': 'accept'}}),
 }
 
 def dump(obj, path):
@@ -96,11 +101,55 @@ class ReportTest(unittest.TestCase):
         self.assertAlmostEqual(a['cost_usd'], 1.0)                               # 0.1+0.2+0.3+0.4
         self.assertAlmostEqual(a['cost_per_accepted_claim']['rate'], 1.0 / 3)    # accepted A1, A3, A5
 
+    def test_a13_baseline_key_points_only(self):
+        b = self.m('baseline')
+        self.assertEqual(b['claims'], 3)                                          # B1-B3; the factual claim B4 is not here
+        self.assertEqual((b['final_accepted_share']['k'], b['final_accepted_share']['n']), (2, 3))  # by first verdict
+        self.assertEqual((b['judge_first_pass_acceptance']['k'], b['judge_first_pass_acceptance']['n']), (2, 2))
+        f = self.res['arms']['baseline']['factual_claims']['all types']
+        self.assertEqual((f['claims'], f['traceable_share']['k']), (1, 0))       # untraceable by construction
+        self.assertEqual((f['final_accepted_share']['k'], f['final_accepted_share']['n']), (1, 1))
+        self.assertIsNone(f['pooled_recall'])                                     # factual claims never pool
+        self.assertNotIn('factual_claims', self.res['arms']['A'])
+
+    def test_a13_judge_cost_from_totals(self):
+        b, f = self.m('baseline'), self.res['arms']['baseline']['factual_claims']['all types']
+        self.assertAlmostEqual(b['judge_cost_usd'], 0.20)                         # B1, B3 at 0.30 / 3 each; 9.99 ignored
+        self.assertAlmostEqual(b['cost_per_accepted_claim']['rate'], 0.10)        # 0.20 / 2
+        self.assertAlmostEqual(f['cost_usd'], 0.10)                               # B4's share, no extraction cost
+        self.assertEqual(self.res['arms']['baseline']['cached_items'], 1)
+
+    def test_a13_warn_when_judged_arm_costs_nothing(self):
+        import contextlib, io
+        arms = {k: v for k, v in ARMS.items()}
+        arms['A'] = dict(ARMS['A'], run=dict(ARMS['A']['run'], totals={'judge_usd': 0, 'cached_items': 0}))
+        tmp = tempfile.mkdtemp(); write(tmp, arms); err = io.StringIO()
+        with contextlib.redirect_stderr(err): r = report.build(tmp)
+        self.assertIn('arm A: 3 items judged but judge cost is 0', err.getvalue())
+        self.assertAlmostEqual(r['arms']['A']['by_type']['all types']['cost_usd'], 0.40)   # extraction only
+
+    def test_unresolved_judged_accept_is_not_accepted(self):
+        # constructed: an unresolved claim the judge accepted is held back (CL p/399#12)
+        arms = dict(ARMS, A=dict(ARMS['A'], claims=ARMS['A']['claims'] + [claim('A6', 'bill-1', status='unresolved', ev=('s40',))],
+                                 verdicts=dict(ARMS['A']['verdicts'], A6={'verdict': 'accept'})))
+        tmp = tempfile.mkdtemp(); write(tmp, arms); r = report.build(tmp)['arms']['A']['by_type']['all types']
+        self.assertEqual((r['judge_first_pass_acceptance']['k'], r['judge_first_pass_acceptance']['n']), (2, 4))  # A1, A6 of 4
+        self.assertEqual((r['final_accepted_share']['k'], r['final_accepted_share']['n']), (3, 6))  # A1, A3, A5; not A6
+        self.assertEqual(r['pooled_recall']['k'], 3)                              # A6 {s40} not pooled
+        self.assertEqual(r['cost_per_accepted_claim']['n'], 3)
+
+    def test_a13_baseline_needs_kind(self):
+        arms = dict(ARMS, baseline=dict(ARMS['baseline'], claims=[claim('B9', 'bill-1', status='unjudged')]))
+        tmp = tempfile.mkdtemp(); write(tmp, arms)
+        with self.assertRaises(SystemExit): report.build(tmp)
+
     def test_markdown_shows_counts(self):
         md = report.markdown(self.res)
         self.assertIn('1.25 (5/4000)', md)
         self.assertIn('0.333 (1/3)', md)
         self.assertIn('n/a', md)
+        self.assertIn('Factual claims (own line', md)
+        self.assertIn('cached items 1', md)
 
 if __name__ == '__main__':
     unittest.main()
