@@ -19,6 +19,7 @@ import {
   shownTier, lengthTier, copyPromptForGemini,
 } from './utils';
 import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
+import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
 import { buildMoreItems } from './debateMoreItems';
 import { useDiagnosticsAdvancedOnly } from './useDiagnosticsAdvancedOnly';
@@ -258,6 +259,8 @@ function DebateContextMenu({
   const { factCheckSelection, debateGenerating } = useDebateStore(
     useShallow(s => ({ factCheckSelection: s.factCheckSelection, debateGenerating: s.debateGenerating }))
   );
+  // t/1231: Fact check adds an entry and Add Comment writes the comments file; neither is offered in a read-only (community) session.
+  const canEdit = useCanEditDebate();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -330,7 +333,7 @@ function DebateContextMenu({
       }}>
         Explain&hellip;
       </button>
-      {menu.isPoverStatement && (
+      {canEdit && menu.isPoverStatement && (
         <button
           className="debate-context-menu-item debate-context-menu-fact-check"
           onClick={handleFactCheck}
@@ -339,7 +342,7 @@ function DebateContextMenu({
           Fact check
         </button>
       )}
-      {menu.entryId && (
+      {canEdit && menu.entryId && (
         <button className="debate-context-menu-item" onClick={onComment}>
           Add Comment
         </button>

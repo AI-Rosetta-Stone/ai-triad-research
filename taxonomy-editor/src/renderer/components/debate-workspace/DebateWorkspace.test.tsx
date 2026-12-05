@@ -1240,6 +1240,40 @@ describe('selection context menu', () => {
     expect(container.querySelector('.debate-context-menu')).toBeNull();
   });
 
+  // t/1231: Fact check (adds an entry) and Add Comment (writes the comments file) are not offered in a read-only session.
+  describe('write items in the menu (t/1231)', () => {
+    function selectInStatement(): HTMLElement {
+      const host = document.createElement('div');
+      host.dataset.entryId = 'e-pover';
+      host.dataset.isPover = 'true';
+      const inner = document.createElement('span');
+      host.appendChild(inner);
+      document.body.appendChild(host);
+      mockSelection('hello world');
+      (window.getSelection as unknown as () => { anchorNode: Node | null }) = vi.fn(() => ({ toString: () => 'hello world', anchorNode: inner, rangeCount: 0 })) as never;
+      return host;
+    }
+    const viewers = [
+      { who: 'the owner (personal session)', readOnly: false, sees: true },
+      { who: 'a signed-in non-owner (community session)', readOnly: true, sees: false },
+      { who: 'an anonymous reader (community session)', readOnly: true, sees: false },
+    ];
+    for (const v of viewers) {
+      it(`${v.who}: Fact check and Add Comment ${v.sees ? 'are' : 'are not'} offered; Explain stays`, () => {
+        mockStore.communityReadOnly = v.readOnly;
+        const host = selectInStatement();
+        const { container } = render(<DebateWorkspace />);
+        fireEvent.contextMenu(container.querySelector('.debate-scroll-content')!);
+        expect(container.querySelector('.debate-context-menu')).toBeTruthy();
+        expect(!!screen.queryByText('Fact check')).toBe(v.sees);
+        expect(!!screen.queryByText('Add Comment')).toBe(v.sees);
+        expect(screen.getByText('Explain…')).toBeTruthy();
+        mockStore.communityReadOnly = false;
+        host.remove();
+      });
+    }
+  });
+
   // t/4514: right-click "Explain…" routes through the same inline in-app panel the card's
   // "Explain" button uses, via explainRequestBus — not clipboard+browser directly.
   describe('"Explain…"', () => {
