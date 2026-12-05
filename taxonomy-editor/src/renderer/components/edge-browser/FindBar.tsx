@@ -6,6 +6,7 @@ import { useTaxonomyStore, type SearchMode } from '../../hooks/useTaxonomyStore'
 import type { PovNode, CrossCuttingNode, ConflictFile, TabId, Category } from '../../types/taxonomy';
 import { interpretationText } from '../../types/taxonomy';
 import { buildSearchRegex } from '../../utils/searchRegex';
+import { PovShortLegend } from '../shared/PovShortLegend';
 
 interface SearchResult {
   id: string;
@@ -349,6 +350,7 @@ export function FindBar() {
       </div>
 
       <div className="find-scopes">
+        <PovShortLegend />
         <div className="find-scope-group">
           <span className="find-scope-label">Perspective</span>
           {POV_SCOPES.map(s => (
