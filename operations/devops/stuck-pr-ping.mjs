@@ -113,6 +113,7 @@ export const TRAIN_OWNERS = Object.freeze({
   powershell: '73fad27e-2c27-4559-be5e-8f2757bd4c58', // PowerShell
   security: 'f76282c8-cab4-442b-8e99-cc75b188af2e', // Security
   config: 'bc7da50b-e160-41ae-979e-299be1e700c7', // AI Rosetta Stone (ai-models.json, t/1215)
+  lib: 'e51f8b91-a0bf-4ad8-8a15-78f685498b4b', // Shared Lib (lib/**, TL p/9#1384)
   'docs-weekly': 'bc7da50b-e160-41ae-979e-299be1e700c7', // AI Rosetta Stone (docs/weekly-*)
 });
 /** PURE. The train area of a branch ('devops', 'docs-weekly', ...), or null if it is not a train branch. */
