@@ -71,4 +71,16 @@ Report must also state: (i) the eight splits (22 and 27 July) share almost the s
 
 ## Amendments
 
-None yet.
+### Amendment 1 (2026-12-05, before any outcome is computed): history source (t/1145; TL p/9#1286)
+
+Reason. Area trains reached main as SQUASH commits, so a train's several tickets and commits collapsed into one commit with one author date. The pre-window (120 days before each July split) is mostly pre-train history, in which commits are individual; the post-window (after the splits) is largely train-era. Using the squashed history would therefore make P (commits to land) look LOWER after the splits only because train commits are fewer by construction: a spurious reduction of the same kind as the cost-model circularity in section 1.
+
+Change. For both windows and for every family (treated, control, placebo), the history is `git log` of main with each merged train PR's squash commit REPLACED by that PR's pre-squash commits (read from `refs/pr/<N>`, fetched with `git fetch origin '+refs/pull/*/head:refs/pr/*'`), dated by AUTHOR date, deduplicated against commits already on main and against each other by `git patch-id --stable`, and then passed through the same git-cochange exclusions (2+ tickets, over 20 files, docs-only, Refactorer trailer). Code: t/1145, merged in #5899 (267473b70). On this repo at that merge, 191 of 191 merged train PRs had their head refs (812 commits recovered, 6 duplicates, none missing); a PR without a ref keeps its squash and is counted in the report.
+
+Consequences, stated before computing:
+1. P counts pre-squash commits per ticket in the family. The definition of P (commits carrying the ticket id that touch the family) is unchanged; only the source of the commits changed.
+2. S1 (lines changed) and S2 (fix-up commits within 14 days) are computed on the same replaced history; S2's 14-day clock uses author dates.
+3. The report adds, per window per family, the number of train-squash commits replaced and the number of pre-squash commits recovered, beside the exclusion shares already required in section 7, so a window whose commits are mostly recovered is visible.
+4. The data cut-off, the windows, the matching, the winsorising, the statistics and the pre-registration order are unchanged. The prediction hash (section 5) is computed on this history, after this amendment is approved.
+
+Not changed: nothing in sections 1 to 7. The amendment is approved by Comp-Linguist at the head that carries it; until then no outcome and no prediction is computed.
