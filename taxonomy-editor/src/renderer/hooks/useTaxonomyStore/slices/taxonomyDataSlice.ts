@@ -577,6 +577,31 @@ function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
 
 // ── Slice creator ──
 
+function policyActionForId(state: TaxonomyDataSlice, id: string): string {
+  const pol = state.policyRegistry?.find(p => p.id === id);
+  return pol?.action || '';
+}
+
+function situationLabelForId(state: TaxonomyDataSlice, id: string): string {
+  const node = state.situations?.nodes.find(n => n.id === id);
+  return node?.label || '';
+}
+
+function conflictLabelForId(state: TaxonomyDataSlice, id: string): string {
+  const conflict = state.conflicts.find(c => c.claim_id === id);
+  return conflict?.claim_label || '';
+}
+
+function policyDescriptionForId(state: TaxonomyDataSlice, id: string): string {
+  const pol = state.policyRegistry?.find(p => p.id === id);
+  return pol?.description || '';
+}
+
+function situationDescriptionForId(state: TaxonomyDataSlice, id: string): string {
+  const node = state.situations?.nodes.find(n => n.id === id);
+  return node?.description || '';
+}
+
 export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], TaxonomyDataSlice> = (set, get) => ({
   accelerationist: null,
   safetyist: null,
@@ -651,16 +676,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     ];
     set({ loading: true, backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
 
-    const track = <T,>(label: string, promise: Promise<T>): Promise<T> =>
-      promise.then((result) => {
-        set((s) => ({
-          loadingProgress: {
-            ...s.loadingProgress,
-            completed: [...s.loadingProgress.completed, label],
-          },
-        }));
-        return result;
-      });
+    const track = makeLoadTracker(set);
 
     try {
       // t/4187: an editor load — sets the bridge's version cell so save() can carry If-Match.
@@ -668,17 +684,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       // loadTaxonomyFile (never touch the cell) or the precondition would always pass.
       const acc = await track(steps[0], api.loadTaxonomyFileForEdit('accelerationist'));
       const accFile = normalizeLoadedPovFile(acc as PovTaxonomyFile, 'accelerationist') as PovTaxonomyFile;
-      set({
-        ...splitForState(get(), { accelerationist: accFile }), // t/4355: superseded nodes held out of selection
-        povTagsBaseline: buildPovTagBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
-        policyIdsBaseline: buildPolicyIdBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
-        loading: false,
-        backgroundLoading: true,
-        dirty: new Set(),
-        embeddingCache: new Map(),
-        embeddingDirty: true,
-      });
-      markFilesAsBaseline([accFile]);
+      applyFirstFileLoaded(set, get, accFile);
 
       const [saf, skp, cc, polReg] = await Promise.all([
         track(steps[1], api.loadTaxonomyFileForEdit('safetyist')),
@@ -686,44 +692,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
         track(steps[3], api.loadTaxonomyFileForEdit('situations')),
         track(steps[4], api.loadPolicyRegistry()),
       ]);
-      // Defer conflict file load — on cold starts this triggers 1,242 individual
-      // API reads (5s). Let critical taxonomy data render first; the server-side
-      // cache warm will likely complete before this fires.
-      setTimeout(() => {
-        void api.loadConflictFiles().then((c) => set({ conflicts: c as ConflictFile[] })).catch((err) => {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        });
-      }, 3000);
-      void api.loadConflictClusters().then((d) => {
-        const clusters = d && typeof d === 'object' && Array.isArray((d as { clusters: unknown }).clusters)
-          ? (d as { clusters: { label: string; nodeIds: string[] }[] }).clusters : null;
-        set({ conflictClusters: clusters });
-      }).catch((err) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict clusters (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      });
-      void api.loadAggregatedCruxes().then((d) => {
-        const cruxes = d && typeof d === 'object' && Array.isArray((d as { cruxes: unknown }).cruxes)
-          ? (d as { cruxes: AggregatedCrux[] }).cruxes : null;
-        set({ aggregatedCruxes: cruxes });
-      }).catch((err) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load aggregated cruxes (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      });
-      void loadLineageCategoriesData();
-      void loadLineageInfoData();
-      const regData = polReg as { policies: PolicyRegistryEntry[] } | null;
-      for (const povFile of [saf, skp] as PovTaxonomyFile[]) normalizeLoadedPovFile(povFile, povFile?.pov);
-      const situationsFile = coerceSituationDivergence(cc) as SituationsFile; // t/3002: guard interpretation_divergence type at load
-      set({
-        ...splitForState(get(), { safetyist: saf as PovTaxonomyFile, skeptic: skp as PovTaxonomyFile }),
-        situations: situationsFile,
-        situationsBaseline: buildSituationBaseline(situationsFile?.nodes ?? []),
-        povTagsBaseline: { ...get().povTagsBaseline, ...buildPovTagBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? [])]) },
-        policyIdsBaseline: { ...get().policyIdsBaseline, ...buildPolicyIdBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? []), ...(situationsFile?.nodes ?? [])]) },
-        policyRegistry: regData?.policies ?? null,
-        backgroundLoading: false,
-        embeddingDirty: true,
-      });
-      markFilesAsBaseline([saf as PovTaxonomyFile, skp as PovTaxonomyFile, situationsFile]);
+      startDeferredLoads(set);
+      applyRemainingLoaded(set, get, saf as PovTaxonomyFile, skp as PovTaxonomyFile, cc, polReg);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load taxonomy data', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       const msg = mapErrorToUserMessage(err);
@@ -780,99 +750,16 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     const { errors, bdi, orphanedTagNodeIds } = validateDirtyFiles(dirtyKeys, state);
 
     if (Object.keys(errors).length > 0) {
-      const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [state.accelerationist, state.safetyist, state.skeptic, state.situations]);
-      getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'schema', error_count: Object.keys(errors).length, situation_bdi_error_count: Object.keys(bdi.errors).length, errors, ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
-      set({ validationErrors: errors, staleBranchHint: v.hint, saveError: schemaFailureMessage(v, bdi, Object.keys(errors).length) });
+      await failSchemaValidation(set, state, errors, bdi, saveStart);
       return;
     }
 
-    const allFiles = getRequiredTaxonomyFiles(state);
-    if (allFiles) {
-      const taxData = {
-        accelerationist: { nodes: allFiles.accelerationist.nodes },
-        safetyist: { nodes: allFiles.safetyist.nodes },
-        skeptic: { nodes: allFiles.skeptic.nodes },
-        situations: { nodes: allFiles.situations.nodes },
-        edges: state.edgesFile?.edges ?? [],
-      };
-      const integrity: ValidationResult = validateTaxonomy(taxData);
-      const integrityErrors = integrity.issues.filter(i => i.severity === 'error');
-      if (integrityErrors.length > 0) {
-        const errorSummary = buildIntegrityErrorSummary(integrityErrors);
-        const v = await assessValidationFailure(integrityErrors.map(i => i.entityId), [allFiles.accelerationist, allFiles.safetyist, allFiles.skeptic, allFiles.situations]);
-        getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'integrity', error_count: integrityErrors.length, entities: integrityErrors.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
-        set({
-          validationErrors: errors,
-          integrityIssues: integrityErrors,
-          staleBranchHint: v.hint,
-          saveError: integrityFailureMessage(v, `Integrity check failed (${integrityErrors.length} error${integrityErrors.length > 1 ? 's' : ''}):\n${errorSummary}`),
-        });
-        return;
-      }
-      const integrityWarnings = integrity.issues.filter(i => i.severity === 'warning');
-      if (integrityWarnings.length > 0) {
-        // t/4325: the save proceeds, so the branch context is attached when it arrives rather than awaited.
-        void readBranchContext().then(ctx => getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.validation', data: { stage: 'integrity', warning_count: integrityWarnings.length, entities: integrityWarnings.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...ctx } }));
-      }
-    }
+    if (await failIntegrityValidation(set, state, errors, saveStart)) return;
 
     set({ saveError: null, staleBranchHint: null, validationErrors: {} });
 
     try {
-      // New-edge persistence (t/1816): edges branch in buildSavePromises writes the whole file.
-      const promises = buildSavePromises(dirtyKeys, state);
-      await Promise.all(promises);
-      // t/4034: recount the registry for policy ids this save changed, BEFORE the commit so it lands with the edit.
-      const policyRecount = await runPolicyRecount(affectedPolicyIds(savedPolicyNodes(dirtyKeys, state), allPolicyNodes(state), state.policyIdsBaseline), api.recountPolicyMembers, { leavesRegistryUncommitted: import.meta.env.VITE_TARGET !== 'web' });
-
-      const commitResult = await api.syncCommit();
-      // save.completed = file write + git commit done — the durable save point (`dirty` is
-      // cleared next). The post-save embedding refresh below is a SEPARATE, non-fatal phase
-      // that emits its own save.embedding-refresh-{dispatched,failed} events, never
-      // save.failed. So save.failed can ONLY be a file-write/commit failure and fires
-      // BEFORE this event — never after it. (t/1710; the non-fatal boundary is t/1707.)
-      getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.completed', data: { files_written: promises.length, duration_ms: Math.round(performance.now() - saveStart), commitSha: commitResult.commitSha, filesCommitted: commitResult.filesCommitted } });
-      api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
-      // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
-      markFilesAsBaseline([state.accelerationist, state.safetyist, state.skeptic, state.situations]); // t/4325: the saved nodes are the new baseline
-      set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
-
-      // Post-save embedding refresh — NON-FATAL, own boundary (t/1707).
-      // The file write, commit, and `dirty` clear above have already succeeded. A throw
-      // while building or dispatching the embedding batch must NOT surface as
-      // "Save failed" (a trust-eroding false negative — the edit IS saved). Record it as
-      // a non-blocking event and leave `saveError` untouched.
-      try {
-        const nodesToEmbed = buildEmbeddingBatch(dirtyKeys, state);
-        if (nodesToEmbed.length > 0) {
-          // Positive marker that the post-save embedding phase started — distinct from
-          // save.completed (file write), pairs with save.embedding-refresh-failed (t/1710).
-          getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.embedding-refresh-dispatched', data: { node_count: nodesToEmbed.length } });
-          // t/2064: consume the resolved { staleNodeIds } instead of swallowing the outcome.
-          // Non-blocking (per TL): the durable file-save already succeeded above — any degradation
-          // is surfaced via the embeddingsStale store flag (a coarse banner), never as saveError.
-          api.updateNodeEmbeddings(nodesToEmbed)
-            .then((result) => {
-              const stale = result?.staleNodeIds ?? [];
-              if (stale.length > 0) {
-                getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-stale', data: { stale_count: stale.length, node_count: nodesToEmbed.length } });
-                set({ embeddingsStale: true, staleEmbeddingNodeIds: stale });
-              } else if (get().embeddingsStale) {
-                set({ embeddingsStale: false, staleEmbeddingNodeIds: [] }); // full success clears prior degradation
-              }
-            })
-            .catch((err) => {
-              // Reject: cannot confirm the refresh — degrade (flag) rather than swallow (t/2064).
-              getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to update node embeddings after save', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-              console.warn('[save] Failed to update embeddings:', err);
-              set({ embeddingsStale: true, staleEmbeddingNodeIds: nodesToEmbed.map(n => n.id) });
-            });
-        }
-      } catch (embedErr) {
-        // Non-fatal: the save already succeeded. Surface as a warning, never as saveError.
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-failed', error: { name: (embedErr as Error).name ?? 'Error', message: String(embedErr), stack: (embedErr as Error).stack } });
-        console.warn('[save] Post-save embedding refresh failed (save itself succeeded):', embedErr);
-      }
+      await persistSave(set, get, state, dirtyKeys, orphanedTagNodeIds, saveStart);
     } catch (err) {
       getGlobalRecorder()?.record(saveFailureRecord(err, saveStart));
       set({ saveError: saveErrorText(err) });
@@ -898,15 +785,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       const newNodes = file.nodes.map(n => {
         if (n.id !== nodeId) return n;
         const patched = { ...n, ...updates };
-        if ('label' in updates && updates.label !== n.label) {
-          const entry: TextHistoryEntry = { date, previous: n.label, value: updates.label!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
-          patched.label_history = [...(n.label_history ?? []), entry];
-        }
-        if ('description' in updates && updates.description !== n.description) {
-          const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
-          patched.description_history = [...(n.description_history ?? []), entry];
-          patched.plain_description = null;
-        }
+        applyLabelHistory(patched, n, updates, date, source, editSource);
+        applyDescriptionHistory(patched, n, updates, date, source, editSource);
         return patched;
       });
       const newFile: PovTaxonomyFile = {
@@ -1327,31 +1207,16 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
   getLabelForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) {
-      const pol = state.policyRegistry?.find(p => p.id === id);
-      return pol?.action || '';
-    }
-    if (nodeTypeFromId(id) === 'situation') {
-      const node = state.situations?.nodes.find(n => n.id === id);
-      return node?.label || '';
-    }
-    if (id.startsWith('conflict-')) {
-      const conflict = state.conflicts.find(c => c.claim_id === id);
-      return conflict?.claim_label || '';
-    }
+    if (id.startsWith('pol-')) return policyActionForId(state, id);
+    if (nodeTypeFromId(id) === 'situation') return situationLabelForId(state, id);
+    if (id.startsWith('conflict-')) return conflictLabelForId(state, id);
     return allNodesById(state).get(id)?.label ?? ''; // t/4355: the exact node, superseded included (cited ids)
   },
 
   getDescriptionForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) {
-      const pol = state.policyRegistry?.find(p => p.id === id);
-      return pol?.description || '';
-    }
-    if (nodeTypeFromId(id) === 'situation') {
-      const node = state.situations?.nodes.find(n => n.id === id);
-      return node?.description || '';
-    }
+    if (id.startsWith('pol-')) return policyDescriptionForId(state, id);
+    if (nodeTypeFromId(id) === 'situation') return situationDescriptionForId(state, id);
     return allNodesById(state).get(id)?.description ?? ''; // t/4355: exact node, superseded included
   },
 
@@ -1444,3 +1309,190 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   cruxDetailId: null,
   showCruxDetail: (id) => set({ cruxDetailId: id }),
 });
+
+type NodeEditSource = { source: TextEditSource; debateId?: string; reason?: string };
+
+function applyLabelHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
+  if ('label' in updates && updates.label !== n.label) {
+    const entry: TextHistoryEntry = { date, previous: n.label, value: updates.label!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
+    patched.label_history = [...(n.label_history ?? []), entry];
+  }
+}
+
+function applyDescriptionHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
+  if ('description' in updates && updates.description !== n.description) {
+    const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
+    patched.description_history = [...(n.description_history ?? []), entry];
+    patched.plain_description = null;
+  }
+}
+
+type SliceSet = Parameters<typeof createTaxonomyDataSlice>[0];
+type SliceGet = Parameters<typeof createTaxonomyDataSlice>[1];
+
+function makeLoadTracker(set: SliceSet) {
+  return <T,>(label: string, promise: Promise<T>): Promise<T> =>
+    promise.then((result) => {
+      set((s) => ({
+        loadingProgress: {
+          ...s.loadingProgress,
+          completed: [...s.loadingProgress.completed, label],
+        },
+      }));
+      return result;
+    });
+}
+
+function applyFirstFileLoaded(set: SliceSet, get: SliceGet, accFile: PovTaxonomyFile): void {
+  set({
+    ...splitForState(get(), { accelerationist: accFile }), // t/4355: superseded nodes held out of selection
+    povTagsBaseline: buildPovTagBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
+    policyIdsBaseline: buildPolicyIdBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
+    loading: false,
+    backgroundLoading: true,
+    dirty: new Set(),
+    embeddingCache: new Map(),
+    embeddingDirty: true,
+  });
+  markFilesAsBaseline([accFile]);
+}
+
+function startDeferredLoads(set: SliceSet): void {
+  // Defer conflict file load — on cold starts this triggers 1,242 individual
+  // API reads (5s). Let critical taxonomy data render first; the server-side
+  // cache warm will likely complete before this fires.
+  setTimeout(() => {
+    void api.loadConflictFiles().then((c) => set({ conflicts: c as ConflictFile[] })).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+  }, 3000);
+  void api.loadConflictClusters().then((d) => {
+    const clusters = d && typeof d === 'object' && Array.isArray((d as { clusters: unknown }).clusters)
+      ? (d as { clusters: { label: string; nodeIds: string[] }[] }).clusters : null;
+    set({ conflictClusters: clusters });
+  }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict clusters (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+  void api.loadAggregatedCruxes().then((d) => {
+    const cruxes = d && typeof d === 'object' && Array.isArray((d as { cruxes: unknown }).cruxes)
+      ? (d as { cruxes: AggregatedCrux[] }).cruxes : null;
+    set({ aggregatedCruxes: cruxes });
+  }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load aggregated cruxes (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+  void loadLineageCategoriesData();
+  void loadLineageInfoData();
+}
+
+function applyRemainingLoaded(set: SliceSet, get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile, cc: unknown, polReg: unknown): void {
+  const regData = polReg as { policies: PolicyRegistryEntry[] } | null;
+  for (const povFile of [saf, skp] as PovTaxonomyFile[]) normalizeLoadedPovFile(povFile, povFile?.pov);
+  const situationsFile = coerceSituationDivergence(cc) as SituationsFile; // t/3002: guard interpretation_divergence type at load
+  set({
+    ...splitForState(get(), { safetyist: saf as PovTaxonomyFile, skeptic: skp as PovTaxonomyFile }),
+    situations: situationsFile,
+    situationsBaseline: buildSituationBaseline(situationsFile?.nodes ?? []),
+    povTagsBaseline: remainingPovTags(get, saf, skp), policyIdsBaseline: remainingPolicyIds(get, saf, skp, situationsFile),
+    policyRegistry: regData?.policies ?? null,
+    backgroundLoading: false,
+    embeddingDirty: true,
+  });
+  markFilesAsBaseline([saf as PovTaxonomyFile, skp as PovTaxonomyFile, situationsFile]);
+}
+
+function remainingPovTags(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile) {
+  return { ...get().povTagsBaseline, ...buildPovTagBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? [])]) };
+}
+
+function remainingPolicyIds(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile, situationsFile: SituationsFile) {
+  return { ...get().policyIdsBaseline, ...buildPolicyIdBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? []), ...(situationsFile?.nodes ?? [])]) };
+}
+
+async function failSchemaValidation(set: SliceSet, state: SaveState, errors: ValidationErrors, bdi: SituationBdiRefusal, saveStart: number): Promise<void> {
+  const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [state.accelerationist, state.safetyist, state.skeptic, state.situations]);
+  getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'schema', error_count: Object.keys(errors).length, situation_bdi_error_count: Object.keys(bdi.errors).length, errors, ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
+  set({ validationErrors: errors, staleBranchHint: v.hint, saveError: schemaFailureMessage(v, bdi, Object.keys(errors).length) });
+}
+
+async function failIntegrityValidation(set: SliceSet, state: SaveState, errors: ValidationErrors, saveStart: number): Promise<boolean> {
+  const allFiles = getRequiredTaxonomyFiles(state);
+  if (allFiles) {
+    const taxData = {
+      accelerationist: { nodes: allFiles.accelerationist.nodes },
+      safetyist: { nodes: allFiles.safetyist.nodes },
+      skeptic: { nodes: allFiles.skeptic.nodes },
+      situations: { nodes: allFiles.situations.nodes },
+      edges: state.edgesFile?.edges ?? [],
+    };
+    const integrity: ValidationResult = validateTaxonomy(taxData);
+    const integrityErrors = integrity.issues.filter(i => i.severity === 'error');
+    if (integrityErrors.length > 0) {
+      const errorSummary = buildIntegrityErrorSummary(integrityErrors);
+      const v = await assessValidationFailure(integrityErrors.map(i => i.entityId), [allFiles.accelerationist, allFiles.safetyist, allFiles.skeptic, allFiles.situations]);
+      getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'integrity', error_count: integrityErrors.length, entities: integrityErrors.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
+      set({ validationErrors: errors, integrityIssues: integrityErrors, staleBranchHint: v.hint,
+        saveError: integrityFailureMessage(v, `Integrity check failed (${integrityErrors.length} error${integrityErrors.length > 1 ? 's' : ''}):\n${errorSummary}`) });
+      return true;
+    }
+    const integrityWarnings = integrity.issues.filter(i => i.severity === 'warning');
+    if (integrityWarnings.length > 0) {
+      // t/4325: the save proceeds, so the branch context is attached when it arrives rather than awaited.
+      void readBranchContext().then(ctx => getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.validation', data: { stage: 'integrity', warning_count: integrityWarnings.length, entities: integrityWarnings.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...ctx } }));
+    }
+  }
+  return false;
+}
+
+async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirtyKeys: Set<string>, orphanedTagNodeIds: string[], saveStart: number): Promise<void> {
+  // New-edge persistence (t/1816): edges branch in buildSavePromises writes the whole file.
+  const promises = buildSavePromises(dirtyKeys, state);
+  await Promise.all(promises);
+  // t/4034: recount the registry for policy ids this save changed, BEFORE the commit so it lands with the edit.
+  const policyRecount = await runPolicyRecount(affectedPolicyIds(savedPolicyNodes(dirtyKeys, state), allPolicyNodes(state), state.policyIdsBaseline), api.recountPolicyMembers, { leavesRegistryUncommitted: import.meta.env.VITE_TARGET !== 'web' });
+
+  const commitResult = await api.syncCommit();
+  // save.completed = file write + git commit done — the durable save point (`dirty` is
+  // cleared next). The post-save embedding refresh below is a SEPARATE, non-fatal phase
+  // that emits its own save.embedding-refresh-{dispatched,failed} events, never
+  // save.failed. So save.failed can ONLY be a file-write/commit failure and fires
+  // BEFORE this event — never after it. (t/1710; the non-fatal boundary is t/1707.)
+  getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.completed', data: { files_written: promises.length, duration_ms: Math.round(performance.now() - saveStart), commitSha: commitResult.commitSha, filesCommitted: commitResult.filesCommitted } });
+  api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
+  // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
+  markFilesAsBaseline([state.accelerationist, state.safetyist, state.skeptic, state.situations]); // t/4325: the saved nodes are the new baseline
+  set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
+  refreshEmbeddingsAfterSave(set, get, state, dirtyKeys);
+}
+
+function refreshEmbeddingsAfterSave(set: SliceSet, get: SliceGet, state: SaveState, dirtyKeys: Set<string>): void {
+  // Post-save embedding refresh — NON-FATAL, own boundary (t/1707).
+  // The file write, commit, and `dirty` clear above have already succeeded. A throw
+  // while building or dispatching the embedding batch must NOT surface as
+  // "Save failed" (a trust-eroding false negative — the edit IS saved). Record it as
+  // a non-blocking event and leave `saveError` untouched.
+  try {
+    const nodesToEmbed = buildEmbeddingBatch(dirtyKeys, state);
+    if (nodesToEmbed.length > 0) {
+      // Positive marker that the post-save embedding phase started — distinct from
+      // save.completed (file write), pairs with save.embedding-refresh-failed (t/1710).
+      getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.embedding-refresh-dispatched', data: { node_count: nodesToEmbed.length } });
+      // t/2064: consume the resolved { staleNodeIds } instead of swallowing the outcome.
+      // Non-blocking (per TL): the durable file-save already succeeded above — any degradation
+      // is surfaced via the embeddingsStale store flag (a coarse banner), never as saveError.
+      api.updateNodeEmbeddings(nodesToEmbed)
+        .then((result) => {
+          const stale = result?.staleNodeIds ?? [];
+          if (stale.length > 0) {
+            getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-stale', data: { stale_count: stale.length, node_count: nodesToEmbed.length } });
+            set({ embeddingsStale: true, staleEmbeddingNodeIds: stale });
+          } else if (get().embeddingsStale) {
+            set({ embeddingsStale: false, staleEmbeddingNodeIds: [] }); // full success clears prior degradation
+          }
+        })
+        .catch((err) => {
+          // Reject: cannot confirm the refresh — degrade (flag) rather than swallow (t/2064).
+          getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to update node embeddings after save', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+          console.warn('[save] Failed to update embeddings:', err);
+          set({ embeddingsStale: true, staleEmbeddingNodeIds: nodesToEmbed.map(n => n.id) });
+        });
+    }
+  } catch (embedErr) {
+    // Non-fatal: the save already succeeded. Surface as a warning, never as saveError.
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-failed', error: { name: (embedErr as Error).name ?? 'Error', message: String(embedErr), stack: (embedErr as Error).stack } });
+    console.warn('[save] Post-save embedding refresh failed (save itself succeeded):', embedErr);
+  }
+}
