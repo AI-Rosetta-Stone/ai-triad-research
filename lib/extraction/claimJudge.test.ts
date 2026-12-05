@@ -113,6 +113,18 @@ describe('judgeClaims', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
+  it('a changed prompt hash misses the cache; the same prompt hash hits (t/1282)', async () => {
+    const cache = createMemoryJudgeCache();
+    const call = vi.fn<JudgeCall>(async () => reply({ v: 'accept' }));
+    await judgeClaims([claim('a')], { model: 'm', call, cache, promptHash: 'p1' });
+    await judgeClaims([claim('a')], { model: 'm', call, cache, promptHash: 'p1' });
+    expect(call).toHaveBeenCalledTimes(1);
+    const changed = await judgeClaims([claim('a')], { model: 'm', call, cache, promptHash: 'p2' });
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(changed[0]).toEqual({ verdict: 'accept', cached: false });
+    expect(cache.size()).toBe(2);
+  });
+
   it('re-asks a skipped claim once, then reports error and caches nothing', async () => {
     const cache = createMemoryJudgeCache();
     const call = vi.fn<JudgeCall>(async () => 'garbage');

@@ -165,6 +165,9 @@ export interface JudgeDeps {
   call: JudgeCall;
   cache?: JudgeCache;
   maxPerBatch?: number;
+  /** The hash of the prompt in use, part of every cache key (default: this module's JUDGE_PROMPT_HASH). A changed
+   *  prompt must miss the cache; tests override it to prove that. */
+  promptHash?: string;
   /** Where WARN lines go (default console.warn). Every path that gives up on a call or a response logs one. */
   warn?: (line: string) => void;
   /** Checked before every call (batch and re-ask). When it returns true the run stops: the claims not yet judged
@@ -187,7 +190,7 @@ export type JudgeOutcome = (JudgeVerdict & { cached: boolean }) | { verdict: 'er
  *  (as their own batch). Returns outcomes aligned with `claims`. */
 export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps): Promise<JudgeOutcome[]> {
   const out: (JudgeOutcome | undefined)[] = new Array(claims.length).fill(undefined);
-  const keys = claims.map((c) => cacheKey(claimHash(c), deps.model));
+  const keys = claims.map((c) => cacheKey(claimHash(c), deps.model, deps.promptHash));
   const pending: number[] = [];
   claims.forEach((_c, i) => {
     const hit = deps.cache?.get(keys[i]);
