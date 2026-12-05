@@ -1,0 +1,12 @@
+WARN cohesion: unresolved import "../lib/debate/taxonomyLoader.js" in scripts/archive/apply-dolce-refinements.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../lib/debate/taxonomyTypes.js" in scripts/archive/apply-dolce-refinements.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../lib/debate/taxonomyLoader.js" in scripts/archive/propose-dolce-refinements.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../lib/debate/aiAdapter.js" in scripts/archive/propose-dolce-refinements.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../lib/debate/helpers.js" in scripts/archive/propose-dolce-refinements.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../lib/debate/taxonomyTypes.js" in scripts/archive/propose-dolce-refinements.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../lib/debate/topics.js" in scripts/archive/run-caching-envelope.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../preload.cjs" in taxonomy-editor/src/main/__typecheck__/preloadElectronApiContract.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../../renderer/types/electron.js" in taxonomy-editor/src/main/__typecheck__/preloadElectronApiContract.ts: the reference is dropped from the graph
+WARN cohesion: unresolved import "../../../types/electron" in taxonomy-editor/src/renderer/components/debate-diagnostics/window/OverviewTabRouter.tsx: the reference is dropped from the graph
+signals: C:\tmp\c\coh-run\signals.json (commit 87733994cb, 2740 source files, 93 at 800+ lines, 10 WARN)
+history: 275 train PRs replaced by 1074 pre-squash commits (6 duplicates skipped, 0 PRs without a ref kept as squash, 0 WARN)

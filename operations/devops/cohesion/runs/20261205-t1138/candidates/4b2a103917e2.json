@@ -1,0 +1,159 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "DebateEngine",
+        "DebateEngine.addEntry",
+        "DebateEngine.docTitles",
+        "DebateEngine.emitSnapshot",
+        "DebateEngine.loadDocTitles",
+        "DebateEngine.loadSourceEvidenceIndex",
+        "DebateEngine.resume",
+        "DebateEngine.run",
+        "DebateEngine.sourceEvidenceIndex"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateEngine._computeModelFingerprint",
+        "DebateEngine.checkAborted",
+        "DebateEngine.getKnownNodeIds",
+        "DebateEngine.getResolveRef",
+        "DebateEngine.initSession",
+        "DebateEngine.recordDiagnostic"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateEngine._internal",
+        "DebateEngine._rescoreSituations",
+        "DebateEngine.buildFailoverChain",
+        "DebateEngine.clearRateLimitBackoff",
+        "DebateEngine.constructor",
+        "DebateEngine.executeWithModelFailover",
+        "DebateEngine.recordRateLimit",
+        "DebateEngine.resolveStageModel",
+        "DebateEngine.runOpeningStatements",
+        "DebateEngine.seedExplorationSummary",
+        "DebateEngine.summarizeEntry",
+        "DebateEngine.updateSituationCitations",
+        "DebateEngine.warn"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateEngine.briefProgress",
+        "DebateEngine.earlyReturn",
+        "DebateEngine.getPolicyIds",
+        "DebateEngine.getSoulForSpeaker",
+        "DebateEngine.getSuppressedHints",
+        "DebateEngine.isRateLimitError",
+        "DebateEngine.updateHintStreaks"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateEngine.generate",
+        "DebateEngine.generateViaUsage",
+        "DebateEngine.generateWithEvaluator",
+        "DebateEngine.generateWithModel",
+        "DebateEngine.progress",
+        "DebateEngine.stageGenerate",
+        "DebateEngine.throttle"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "lib/debate/debateEngine.ts"
+  ],
+  "id": "4b2a103917e2",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "DebateEngine.run"
+        ],
+        "tickets": 12
+      },
+      {
+        "symbols": [
+          "DebateConfig",
+          "DebateEngine",
+          "DebateEngine.buildLineageContext",
+          "DebateEngine.cacheOpeningClaims",
+          "DebateEngine.cacheOpeningEmbeddings",
+          "DebateEngine.compressContext",
+          "DebateEngine.computeTopicDriftState",
+          "DebateEngine.decomposeResolutionIntoClauses",
+          "DebateEngine.detectSycophancy",
+          "DebateEngine.embedResolutionAnchors",
+          "DebateEngine.extractClaims",
+          "DebateEngine.extractTopicScope",
+          "DebateEngine.generateViaUsage",
+          "DebateEngine.hashString",
+          "DebateEngine.looksTruncated",
+          "DebateEngine.resume",
+          "DebateEngine.runAdaptiveCrossRespond",
+          "DebateEngine.runClarification",
+          "DebateEngine.runCrossCuttingProposalPass",
+          "DebateEngine.runDialecticTracePass",
+          "DebateEngine.runDiversityRound",
+          "DebateEngine.runEvidenceQbaf",
+          "DebateEngine.runExtractionCoverage",
+          "DebateEngine.runFixedCrossRespond",
+          "DebateEngine.runGapInjection",
+          "DebateEngine.runMissingArgumentsPass",
+          "DebateEngine.runNeutralCheckpoint",
+          "DebateEngine.runOpeningStatements",
+          "DebateEngine.runPostDebateCalibration",
+          "DebateEngine.runResponsiveGapCheck",
+          "DebateEngine.runSituationRefExtraction",
+          "DebateEngine.runSynthesis",
+          "DebateEngine.runTaxonomyGapAnalysisPass",
+          "DebateEngine.runTaxonomyRefinementPass",
+          "DebateEngine.runTopicCritique",
+          "DebateEngine.shouldTriggerDiversityRound",
+          "DebateEngine.trackPerClaimDrift",
+          "DebateEngine.trackPositionDrift",
+          "DebateEngine.updateExtractionSummary",
+          "DebateEngine.validateSteelmans",
+          "DebateEngine.verifyPreciseClaims"
+        ],
+        "tickets": 10
+      },
+      {
+        "symbols": [
+          "DebateEngine.initSession"
+        ],
+        "tickets": 5
+      },
+      {
+        "symbols": [
+          "DebateEngine.runCrossRespondRound"
+        ],
+        "tickets": 4
+      },
+      {
+        "symbols": [
+          "DebateEngine.constructor"
+        ],
+        "tickets": 3
+      }
+    ],
+    "clusterOverlap": 0,
+    "editSetWeight": 40284,
+    "fanIn": 3,
+    "lines": 1492,
+    "modularity": 0.3595,
+    "sizeState": {
+      "ceiling": 1500,
+      "exempt": false,
+      "growth": null,
+      "lines": 1492,
+      "nearDays": 242
+    },
+    "trainTickets": 27
+  }
+}

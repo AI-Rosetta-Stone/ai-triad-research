@@ -1,0 +1,207 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "lib/ai-client/cache-pricing-cli.ts#byId",
+        "lib/ai-client/cache-pricing-cli.ts#checked",
+        "lib/ai-client/cache-pricing-cli.ts#issues",
+        "lib/ai-client/cache-pricing-cli.ts#repoRootFromArgs",
+        "lib/ai-client/registry.ts#CACHE_REPORTING_BACKENDS",
+        "lib/ai-client/registry.ts#_resetCacheRateWarnMemoForTests",
+        "lib/ai-client/registry.ts#estimateCost",
+        "lib/ai-client/registry.ts#findPricingMissingCacheRate",
+        "lib/ai-client/registry.ts#warnFullRateCachedTokens",
+        "lib/ai-client/registry.ts#warnedFullRateCacheModels"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/cache-pricing-cli.ts#keyAll",
+        "lib/ai-client/cache-pricing-cli.ts#keyInfo",
+        "lib/ai-client/cache-pricing-cli.ts#keyIssues",
+        "lib/ai-client/cache-pricing-cli.ts#slim",
+        "lib/ai-client/registry.ts#ConfigIssue",
+        "lib/ai-client/registry.ts#ConfigIssueSeverity",
+        "lib/ai-client/registry.ts#assertModelConfigValid",
+        "lib/ai-client/registry.ts#assertReachableModelsHaveTimeoutFloor",
+        "lib/ai-client/registry.ts#buildModelIdMap",
+        "lib/ai-client/registry.ts#findPricingKeyIssues",
+        "lib/ai-client/registry.ts#findReachableModelsMissingTimeoutFloor",
+        "lib/ai-client/registry.ts#forEachReachableReference",
+        "lib/ai-client/registry.ts#getApiModelId",
+        "lib/ai-client/registry.ts#parseVersionedModelId",
+        "lib/ai-client/registry.ts#validateModelConfig",
+        "lib/ai-client/usageTypes.ts#CurrencyCheckResult",
+        "lib/ai-client/usageTypes.ts#checkUsageCurrency"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/cache-pricing-cli.ts#registry",
+        "lib/ai-client/registry.ts#ModelEntry",
+        "lib/ai-client/registry.ts#ModelPricing",
+        "lib/ai-client/registry.ts#ModelRegistry",
+        "lib/ai-client/registry.ts#PICKER_PURPOSES",
+        "lib/ai-client/registry.ts#PickerPurpose",
+        "lib/ai-client/registry.ts#PickerPurposeSource",
+        "lib/ai-client/registry.ts#SYSTEM_DEFAULTS",
+        "lib/ai-client/registry.ts#buildModelEntryMap",
+        "lib/ai-client/registry.ts#filterByCapabilities",
+        "lib/ai-client/registry.ts#findPickerPurposeViolations",
+        "lib/ai-client/registry.ts#getModelCapabilities",
+        "lib/ai-client/registry.ts#isPurposeSource",
+        "lib/ai-client/registry.ts#loadModelRegistry",
+        "lib/ai-client/registry.ts#modelPurposeProblems",
+        "lib/ai-client/registry.ts#resolvePricingKey",
+        "lib/ai-client/types.ts#ModelCapabilities"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/client.ts#AIClient",
+        "lib/ai-client/client.ts#AICostSummary",
+        "lib/ai-client/client.ts#createAIClient",
+        "lib/ai-client/retry.ts#MAX_RESPONSE_BYTES",
+        "lib/ai-client/retry.ts#RATE_LIMIT_MIN_DELAY_S",
+        "lib/ai-client/retry.ts#SERVER_RETRY_CONFIG",
+        "lib/ai-client/retry.ts#abortableSleep",
+        "lib/ai-client/retry.ts#makeFetchSignal",
+        "lib/ai-client/retry.ts#parseRateLimitHeaders",
+        "lib/ai-client/retry.ts#parseRateLimitType",
+        "lib/ai-client/retry.ts#retryableFetch",
+        "lib/ai-client/retry.ts#withRetry",
+        "lib/ai-client/types.ts#RateLimitHeaders",
+        "lib/ai-client/types.ts#RateLimitType",
+        "lib/ai-client/types.ts#RetryProgress"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/client.ts#AIClientDeps",
+        "lib/ai-client/retry.ts#RetryConfig",
+        "lib/ai-client/types.ts#FetchFn",
+        "lib/ai-client/usageRegistry.ts#UsageCallDeps"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/client.ts#callProvider",
+        "lib/ai-client/client.ts#dispatchProvider",
+        "lib/ai-client/instrumentation.ts#fetchWithDiagnostics",
+        "lib/ai-client/instrumentation.ts#readMetricsHeaders",
+        "lib/ai-client/instrumentation.ts#utf8ByteLength",
+        "lib/ai-client/retry.ts#withTimeout",
+        "lib/ai-client/servedIdentity.ts#attachServedIdentitySummary",
+        "lib/ai-client/servedIdentity.ts#recordersWithSummary",
+        "lib/ai-client/types.ts#GeminiContent",
+        "lib/ai-client/types.ts#GeminiContentPart",
+        "lib/ai-client/types.ts#GenerateOptions",
+        "lib/ai-client/types.ts#ProviderCallDiagnostics",
+        "lib/ai-client/types.ts#ProviderResult",
+        "lib/ai-client/types.ts#StopReason",
+        "lib/ai-client/types.ts#TokenUsage",
+        "lib/ai-client/types.ts#ToolCall",
+        "lib/ai-client/types.ts#UrlContextEntry",
+        "lib/ai-client/types.ts#UrlContextMetadata"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/defaults.ts#DEFAULT_MODEL",
+        "lib/ai-client/defaults.ts#DEFAULT_TEMPERATURE",
+        "lib/ai-client/types.ts#ToolResult"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/registry.ts#PREFIX_BACKENDS",
+        "lib/ai-client/registry.ts#baseTimeout",
+        "lib/ai-client/registry.ts#getDefaultTimeout",
+        "lib/ai-client/registry.ts#getModelMinTimeout",
+        "lib/ai-client/registry.ts#inferBackend",
+        "lib/ai-client/registry.ts#resolveBackend",
+        "lib/ai-client/registry.ts#resolveModel",
+        "lib/ai-client/registry.ts#resolveTimeout",
+        "lib/ai-client/types.ts#ALL_API_KEY_BACKENDS",
+        "lib/ai-client/types.ts#ALL_API_KEY_BACKENDS_MAP",
+        "lib/ai-client/types.ts#ApiKeyBackend",
+        "lib/ai-client/types.ts#BackendId"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/retry.ts#CLI_RETRY_CONFIG",
+        "lib/ai-client/types.ts#ToolDefinition",
+        "lib/ai-client/usageRegistry.ts#_cachedModelRegistry",
+        "lib/ai-client/usageRegistry.ts#_cachedRepoRoot",
+        "lib/ai-client/usageRegistry.ts#_cachedUsageRegistry",
+        "lib/ai-client/usageRegistry.ts#callByUsage",
+        "lib/ai-client/usageRegistry.ts#clearUsageRegistryCache",
+        "lib/ai-client/usageRegistry.ts#getOrLoadRegistries",
+        "lib/ai-client/usageRegistry.ts#getUsage",
+        "lib/ai-client/usageRegistry.ts#listUsages",
+        "lib/ai-client/usageTypes.ts#META_FIELDS",
+        "lib/ai-client/usageTypes.ts#UsageConfig",
+        "lib/ai-client/usageTypes.ts#UsageRegistry",
+        "lib/ai-client/usageTypes.ts#UsageValidationError",
+        "lib/ai-client/usageTypes.ts#loadUsageRegistry",
+        "lib/ai-client/usageTypes.ts#renderTemplate",
+        "lib/ai-client/usageTypes.ts#validateUsageConfig"
+      ]
+    },
+    {
+      "symbols": [
+        "lib/ai-client/servedIdentity.ts#OBSERVED_IDENTITY_ADAPTERS",
+        "lib/ai-client/servedIdentity.ts#ServedIdentityInput",
+        "lib/ai-client/servedIdentity.ts#ServedIdentityObservation",
+        "lib/ai-client/servedIdentity.ts#ServedIdentityReason",
+        "lib/ai-client/servedIdentity.ts#ServedIdentityState",
+        "lib/ai-client/servedIdentity.ts#ServedIdentityVerdict",
+        "lib/ai-client/servedIdentity.ts#UNOBSERVED_IDENTITY_ADAPTERS",
+        "lib/ai-client/servedIdentity.ts#_resetServedIdentityStateForTests",
+        "lib/ai-client/servedIdentity.ts#backendsSeen",
+        "lib/ai-client/servedIdentity.ts#classifyServedIdentity",
+        "lib/ai-client/servedIdentity.ts#counts",
+        "lib/ai-client/servedIdentity.ts#dateRelation",
+        "lib/ai-client/servedIdentity.ts#divergentSeen",
+        "lib/ai-client/servedIdentity.ts#getServedIdentitySummary",
+        "lib/ai-client/servedIdentity.ts#observeServedIdentity",
+        "lib/ai-client/servedIdentity.ts#providerSuffix",
+        "lib/ai-client/servedIdentity.ts#resolveSynthesizedAlias",
+        "lib/ai-client/servedIdentity.ts#splitDateSuffix",
+        "lib/ai-client/servedIdentity.ts#validDate",
+        "lib/ai-client/servedIdentity.ts#validMonthDay",
+        "lib/ai-client/servedIdentity.ts#verdict"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "lib/ai-client/cache-pricing-cli.ts",
+    "lib/ai-client/client.ts",
+    "lib/ai-client/defaults.ts",
+    "lib/ai-client/index.ts",
+    "lib/ai-client/instrumentation.ts",
+    "lib/ai-client/registry.ts",
+    "lib/ai-client/retry.ts",
+    "lib/ai-client/servedIdentity.ts",
+    "lib/ai-client/types.ts",
+    "lib/ai-client/usageRegistry.ts",
+    "lib/ai-client/usageTypes.ts"
+  ],
+  "id": "ee6efaeb57c7",
+  "kind": "bad_split",
+  "signals": {
+    "editSetWeight": 14430,
+    "family": {
+      "commits": 24,
+      "contained": 0.3333,
+      "dir": "lib/ai-client",
+      "siblingCochange": 0.625,
+      "siblingRefShare": 0.8182
+    },
+    "fanIn": 148,
+    "lines": 2274,
+    "trainTickets": 45
+  }
+}

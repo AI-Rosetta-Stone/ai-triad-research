@@ -1,0 +1,24 @@
+✔ case 1: two unrelated modules concatenated are nominated as a split, and the baseline partition cuts at the join (54299.8616ms)
+✔ case 2: one cohesive module spread over always-changing siblings is flagged as a bad split (its pair merges are subsumed) (0.3336ms)
+✔ case 3: strong structure, no separation in change history: not nominated (0.2239ms)
+✔ case 4: separated change history, no structural seam: not nominated (0.1067ms)
+✔ case 5: one cohesive file: no_action (0.1078ms)
+✔ case 6: a file that is one class is nominated as a split on Class.method symbols, the shell is the residual, and the ceiling is evidence on the same candidate (0.2491ms)
+✔ the suite nominates exactly the known findings, ranked by tickets x lines (0.1408ms)
+✔ collect: window, exclusions and the edit set are what the scripted history says (0.3811ms)
+✔ collect: a file that does not parse is WARNed and skipped, never silent (0.1671ms)
+✔ collect: imports resolve through the barrel to the defining file (0.245ms)
+✔ nominate never reads the held-out side: removing it changes nothing (3.0995ms)
+✔ reproducibility: a second run on the same commit is byte-identical (signals, index, every candidate) (47832.8906ms)
+✔ the finding id is independent of line numbers: padding a file above its functions keeps it (3.0517ms)
+✔ baseline.json content: family co-change and modelled read cost, deterministic (1.019ms)
+✔ ticket floor (B2): a candidate of ANY kind with fewer train tickets than the floor goes to the watchlist, not the ranking (5.7581ms)
+✔ finding id of a split does not depend on the change windows: it is the file symbols, so the same file gives the same id (2.4334ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 153849.8674

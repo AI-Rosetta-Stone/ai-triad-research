@@ -1,0 +1,140 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "ADVANCED_ONLY_TABS",
+        "TAB_GROUPS",
+        "useTabGroupSwitch",
+        "visibleTabs"
+      ]
+    },
+    {
+      "symbols": [
+        "ALL_CATEGORIES",
+        "ALL_POVS",
+        "CRUX_TYPE_COLORS",
+        "CruxChip",
+        "NodeDetail",
+        "NodeDetailAccentRow",
+        "NodeDetailAccentRowProps",
+        "NodeDetailDeleteDialog",
+        "NodeDetailDeleteDialogProps",
+        "NodeDetailProps",
+        "NodeDetailTabContent",
+        "NodeDetailTabContentProps",
+        "NodeDetailTabId",
+        "NodeLastEditedLine",
+        "POV_LABELS",
+        "RelatedCruxes",
+        "firstLineageLabel"
+      ]
+    },
+    {
+      "symbols": [
+        "BDI_GUIDANCE",
+        "NodeDetailMetaLine",
+        "NodeDetailMetaLineProps",
+        "NodeDetailTabGroupToggle",
+        "NodeDetailTabGroupToggleProps",
+        "TAB_GROUP_ORDER"
+      ]
+    },
+    {
+      "symbols": [
+        "NodeDetailAphorismSection",
+        "NodeDetailAphorismSectionProps",
+        "NodeDetailAttributesTab",
+        "NodeDetailAttributesTabProps",
+        "NodeDetailFactsTab",
+        "NodeDetailFactsTabProps",
+        "NodeDetailHeaderTop",
+        "NodeDetailHeaderTopProps",
+        "NodeDetailResearchTab",
+        "NodeDetailResearchTabProps",
+        "NodeDetailTabBar",
+        "NodeDetailTabBarProps",
+        "SourceDocumentViewer",
+        "TabCountPill",
+        "getEditHistoryLength",
+        "highlightClaim"
+      ]
+    },
+    {
+      "symbols": [
+        "NodeDetailIssueTypeChips",
+        "NodeDetailIssueTypeChipsProps",
+        "formatIssueTypeConfidence"
+      ]
+    },
+    {
+      "symbols": [
+        "NodeMetricsRow",
+        "NodeMetricsRowProps"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx"
+  ],
+  "id": "ea1d4e0353d4",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "NodeDetail"
+        ],
+        "tickets": 15
+      },
+      {
+        "symbols": [
+          "BeliefsMetricsRow",
+          "BeliefsMetricsRowProps",
+          "DescriptionSection",
+          "DescriptionSectionProps",
+          "IntellectualLineageSection",
+          "IntellectualLineageSectionProps",
+          "LineageChip",
+          "NodeDetailAphorismSection",
+          "NodeDetailAphorismSectionProps",
+          "NodeDetailAttributesTab",
+          "NodeDetailAttributesTabProps",
+          "NodeDetailContentTab",
+          "NodeDetailContentTabProps",
+          "NodeDetailFactsTab",
+          "NodeDetailFactsTabProps",
+          "NodeDetailHeaderTop",
+          "NodeDetailHeaderTopProps",
+          "NodeDetailRelatedTab",
+          "NodeDetailRelatedTabProps",
+          "NodeDetailResearchTab",
+          "NodeDetailResearchTabProps",
+          "NodeDetailTabBar",
+          "NodeDetailTabBarProps",
+          "SteelmanVulnerabilitySection",
+          "SteelmanVulnerabilitySectionProps",
+          "getEditHistoryLength",
+          "getNodeAphorism"
+        ],
+        "tickets": 9
+      },
+      {
+        "symbols": [
+          "CruxChip",
+          "EvidenceGraphSection",
+          "OverflowMenu",
+          "RelatedCruxes",
+          "buildOverflowEntries"
+        ],
+        "tickets": 3
+      }
+    ],
+    "clusterOverlap": 0,
+    "editSetWeight": 28161,
+    "fanIn": 7,
+    "lines": 1341,
+    "modularity": 0.6311,
+    "trainTickets": 21
+  }
+}

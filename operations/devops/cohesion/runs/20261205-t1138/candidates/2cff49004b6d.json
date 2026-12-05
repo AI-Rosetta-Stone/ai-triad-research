@@ -1,0 +1,163 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "BackendAvailability",
+        "_debateTiersCache",
+        "_defaultsCache",
+        "_fallbackChainCache",
+        "_modelConfigMtime",
+        "_modelEntryCache",
+        "_rawRegistryCache",
+        "buildGenerateOptions",
+        "computeAvailableBackends",
+        "deriveCallLogStatus",
+        "generateText",
+        "generateTextWithSearch",
+        "generateTextWithSearchByUsage",
+        "getApiModelId",
+        "getModelRegistry",
+        "getResolvedApiModelId",
+        "isRegisteredModel",
+        "loadModelConfig",
+        "loadModelMap",
+        "normalizeExplicitKeys",
+        "reportProviderRetry",
+        "resolveDebateTierModel"
+      ]
+    },
+    {
+      "symbols": [
+        "EMBEDDINGS_REL_PATH",
+        "EMBEDDINGS_RESOLUTION_CANARY",
+        "EMBEDDING_DIM",
+        "_resetEmbeddingsCacheForTest",
+        "embeddingsCache",
+        "embeddingsLoadInFlight",
+        "encodeViaOnnx",
+        "getEmbeddingsCacheStatus",
+        "getEmbeddingsPath",
+        "getEmbeddingsResolution",
+        "loadEmbeddingsBaseline",
+        "loadEmbeddingsFileAsync",
+        "prewarmEmbeddingsCache",
+        "updateNodeEmbeddings"
+      ]
+    },
+    {
+      "symbols": [
+        "EMBEDDINGS_REQUEST_TIMEOUT_MS",
+        "EMBEDDING_COMPUTE_CHUNK",
+        "NOVEL_TEXT_DEMAND_BASELINE",
+        "computeEmbeddings",
+        "resolveEmbeddingsChunked"
+      ]
+    },
+    {
+      "symbols": [
+        "GenerateResult",
+        "NLI_LABELS",
+        "NliFields",
+        "NliLabel",
+        "TokenUsage",
+        "classifyNliViaApi",
+        "coerceNliFields",
+        "generateTextByUsage",
+        "mapUsage",
+        "normNliScore"
+      ]
+    },
+    {
+      "symbols": [
+        "GenerateTextProgress",
+        "require"
+      ]
+    },
+    {
+      "symbols": [
+        "NLI_TIMEOUT_MS",
+        "PYTHON",
+        "_pythonAvailable",
+        "_resetPythonAvailableForTest",
+        "_setPythonAvailableForTest",
+        "classifyNli",
+        "classifyNliViaPython",
+        "computeBatchViaLocalPython",
+        "computeQueryViaLocalPython",
+        "isPythonEmbeddingAvailable",
+        "recordNliSubprocessFailure",
+        "tryPythonEmbedding"
+      ]
+    },
+    {
+      "symbols": [
+        "QUERY_CACHE_MAX",
+        "_queryCache",
+        "computeQueryEmbedding",
+        "embedNodeBatchViaWorker",
+        "getCachedQueryEmbedding",
+        "logWorkerPoolShedIfApplicable",
+        "setCachedQueryEmbedding",
+        "tryOnnxEmbedding",
+        "tryWorkerEmbedding"
+      ]
+    },
+    {
+      "symbols": [
+        "_debateTemperature",
+        "getDebateTemperature",
+        "resolveTemperature",
+        "setDebateTemperature"
+      ]
+    },
+    {
+      "symbols": [
+        "buildModelsToTry",
+        "chainModelsToTry",
+        "filterChainForExplicitKey",
+        "getFallbackChain"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/server/ai/aiBackends.ts"
+  ],
+  "id": "2cff49004b6d",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "computeEmbeddings"
+        ],
+        "tickets": 6
+      },
+      {
+        "symbols": [
+          "ModelRegistry",
+          "_modelEntryCache",
+          "buildGenerateOptions",
+          "computeAvailableBackends",
+          "generateText",
+          "loadModelConfig",
+          "loadModelMap"
+        ],
+        "tickets": 4
+      }
+    ],
+    "clusterOverlap": 0,
+    "editSetWeight": 23968,
+    "fanIn": 17,
+    "lines": 1498,
+    "modularity": 0.6725,
+    "sizeState": {
+      "ceiling": 1500,
+      "exempt": false,
+      "growth": null,
+      "lines": 1498,
+      "nearDays": 45
+    },
+    "trainTickets": 16
+  }
+}

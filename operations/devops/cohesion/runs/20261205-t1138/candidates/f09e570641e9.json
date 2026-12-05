@@ -1,0 +1,145 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "ALLOWED_ORIGINS",
+        "BIND_HOST",
+        "STREAMED_BODY_ROUTES",
+        "applyResponseSecurityHeaders",
+        "clearAnonCookiesOnSignin",
+        "dispatchMatchedRoute",
+        "enforceWriteRateLimit",
+        "getCorsOrigin",
+        "handleRequestInner",
+        "logRequestCompletionOnFinish",
+        "resolvePrincipalIdentity",
+        "resolveRequestUserContext",
+        "wss"
+      ]
+    },
+    {
+      "symbols": [
+        "AUTH_CACHE_TTL",
+        "AUTH_GATE_DEPS",
+        "authorizedUsersCache",
+        "authorizedUsersCacheTime",
+        "getAuthorizedUsers",
+        "isUserAuthorized"
+      ]
+    },
+    {
+      "symbols": [
+        "AZURE_AUTH_ENABLED",
+        "SERVER_START_TIME",
+        "SERVER_VERSION",
+        "emitToUser",
+        "ensureSessionBranch",
+        "getWebSocketUserId",
+        "githubBackend",
+        "isTerminalWebSocketAllowed",
+        "isWebSocketAuthorized",
+        "serverCtx",
+        "sessionManager",
+        "userEventClients"
+      ]
+    },
+    {
+      "symbols": [
+        "STATIC_DIR",
+        "__dirname",
+        "__filename"
+      ]
+    },
+    {
+      "symbols": [
+        "TAXONOMY_POV_FILES",
+        "broadcastEvent",
+        "broadcastTaxonomyUpdate",
+        "eventClients",
+        "povKeyForPath"
+      ]
+    },
+    {
+      "symbols": [
+        "_baseServerRecord",
+        "appendServerLogs",
+        "handleRequest",
+        "handleTerminalConnection",
+        "isShuttingDown",
+        "server",
+        "serverRecorder",
+        "shutdown",
+        "stopAnonOpedSweep",
+        "stopDraftSweeper",
+        "stopSharedOverlayDrain",
+        "terminalProcess"
+      ]
+    },
+    {
+      "symbols": [
+        "del",
+        "get",
+        "matchRoute",
+        "patch",
+        "post",
+        "put",
+        "router",
+        "routes"
+      ]
+    },
+    {
+      "symbols": [
+        "require"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/server/server.ts"
+  ],
+  "id": "f09e570641e9",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "handleRequestInner"
+        ],
+        "tickets": 11
+      },
+      {
+        "symbols": [
+          "BACKEND_DISPLAY",
+          "FORBIDDEN_PAGE",
+          "SERVER_VERSION",
+          "SW_HEAL_SCRIPT",
+          "SW_HEAL_SCRIPT_CSP_HASH",
+          "callerIdentity",
+          "conflictsCache",
+          "escapeHtml",
+          "freeTierEmbeddingGate",
+          "loginPageHeaders"
+        ],
+        "tickets": 3
+      },
+      {
+        "symbols": [
+          "buildLoginPage"
+        ],
+        "tickets": 3
+      },
+      {
+        "symbols": [
+          "serverCtx"
+        ],
+        "tickets": 3
+      }
+    ],
+    "clusterOverlap": 0,
+    "editSetWeight": 65366,
+    "fanIn": 0,
+    "lines": 1334,
+    "modularity": 0.628,
+    "trainTickets": 49
+  }
+}

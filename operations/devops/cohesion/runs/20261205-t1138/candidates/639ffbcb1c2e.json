@@ -1,0 +1,135 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "AIBackend",
+        "ChatMessage",
+        "NliPair",
+        "NodeEmbeddingInput"
+      ]
+    },
+    {
+      "symbols": [
+        "BATCH_SIZE",
+        "EXPECTED_DIMENSION",
+        "GEMINI_MODEL",
+        "GeminiBatchResponse",
+        "MAX_RETRIES",
+        "callGeminiBatchApi",
+        "computeEmbeddingsViaApi",
+        "computeQueryViaApi"
+      ]
+    },
+    {
+      "symbols": [
+        "EMBED_SCRIPT",
+        "NLI_BATCH_SIZE",
+        "NLI_LOW_MEMORY_THRESHOLD",
+        "NliResult",
+        "PYTHON",
+        "classifyNli",
+        "classifyNliBatch",
+        "findEmbedScript"
+      ]
+    },
+    {
+      "symbols": [
+        "EXCLUDES_RE",
+        "stripExcludes"
+      ]
+    },
+    {
+      "symbols": [
+        "GenerateTextCallOptions",
+        "_debateTemperature",
+        "_lastLoggedModel",
+        "electronFetch",
+        "findModelsConfig",
+        "fixedTempOverride",
+        "generateChatStream",
+        "generateText",
+        "generateTextWithSearch",
+        "generateWithTavily",
+        "resolveAiCallLogContext",
+        "resolveAiCallLogKeySource",
+        "resolveModelEntry",
+        "resolveRegistry",
+        "setDebateTemperature"
+      ]
+    },
+    {
+      "symbols": [
+        "GenerateTextProgress",
+        "RateLimitType"
+      ]
+    },
+    {
+      "symbols": [
+        "GroundedCandidate",
+        "GroundingCitation",
+        "GroundingSegment",
+        "GroundingSupport",
+        "attachGroundingSegments",
+        "buildGroundingResult",
+        "embedItems",
+        "updateNodeEmbeddings"
+      ]
+    },
+    {
+      "symbols": [
+        "WORKER_OFFLOAD",
+        "_onnxReady",
+        "_warmupDone",
+        "computeEmbeddings",
+        "computeQueryEmbedding",
+        "disposeEmbeddingModel",
+        "getEmbeddingInfo",
+        "io",
+        "warmupEmbeddingModel"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/main/embeddings.ts"
+  ],
+  "id": "639ffbcb1c2e",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "GroundedCandidate",
+          "GroundingSupport",
+          "WORKER_OFFLOAD",
+          "attachGroundingSegments",
+          "buildGroundingResult",
+          "computeEmbeddings",
+          "computeQueryEmbedding",
+          "computeQueryViaLocalPython",
+          "disposeEmbeddingModel",
+          "embedItems",
+          "generateTextWithSearch",
+          "generateWithTavily",
+          "getEmbeddingInfo",
+          "io",
+          "updateNodeEmbeddings",
+          "warmupEmbeddingModel"
+        ],
+        "tickets": 5
+      },
+      {
+        "symbols": [
+          "generateText"
+        ],
+        "tickets": 4
+      }
+    ],
+    "clusterOverlap": 0.125,
+    "editSetWeight": 11140,
+    "fanIn": 6,
+    "lines": 1114,
+    "modularity": 0.627,
+    "trainTickets": 10
+  }
+}
