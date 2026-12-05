@@ -1,0 +1,243 @@
+{
+ "seed": 12511,
+ "population": 644,
+ "sample": [
+  {
+   "doc": "when-bad-data-leads-good-models-2026",
+   "pdf": "2505.pdf",
+   "bytes": 75898,
+   "arrays": 1,
+   "tertile": 1,
+   "stratum": "interleaved-t1"
+  },
+  {
+   "doc": "social-media-distrust-turn-artificial-intelligence-among-2026",
+   "pdf": "frai-9-1684312.pdf",
+   "bytes": 72612,
+   "arrays": 3,
+   "tertile": 1,
+   "stratum": "interleaved-t1"
+  },
+  {
+   "doc": "accountability-ai-under-law-role-explanation-2026-1",
+   "pdf": "2017-11_aiexplainability-1.pdf",
+   "bytes": 60526,
+   "arrays": 4,
+   "tertile": 1,
+   "stratum": "interleaved-t1"
+  },
+  {
+   "doc": "sophistry-steroids-ethics-epistemology-politics-persuasive-2026",
+   "pdf": "sophistry.pdf",
+   "bytes": 68678,
+   "arrays": 2,
+   "tertile": 1,
+   "stratum": "interleaved-t1"
+  },
+  {
+   "doc": "ai-identification-integrated-framework-sustainable-2026",
+   "pdf": "sustainability-18-01750.pdf",
+   "bytes": 77652,
+   "arrays": 1,
+   "tertile": 1,
+   "stratum": "interleaved-t1"
+  },
+  {
+   "doc": "limitations-compute-thresholds-as-governance-strategy-2026",
+   "pdf": "On_the_Limitations_of_Compute_Thresholds_as_a_Gove.pdf",
+   "bytes": 194322,
+   "arrays": 7,
+   "tertile": 2,
+   "stratum": "interleaved-t2"
+  },
+  {
+   "doc": "ai-security-cyber-risk-iot-systems-2026",
+   "pdf": "fdata-07-1402745.pdf",
+   "bytes": 188840,
+   "arrays": 2,
+   "tertile": 2,
+   "stratum": "interleaved-t2"
+  },
+  {
+   "doc": "debt-behind-ai-boom-large-scale-empirical-study-ai-2026",
+   "pdf": "2603.28592v2.pdf",
+   "bytes": 98116,
+   "arrays": 3,
+   "tertile": 2,
+   "stratum": "interleaved-t2"
+  },
+  {
+   "doc": "dream-rsi-recursive-self-improvement-through-evolving-worlds-2026",
+   "pdf": "2609.14858v1.pdf",
+   "bytes": 159976,
+   "arrays": 2,
+   "tertile": 2,
+   "stratum": "interleaved-t2"
+  },
+  {
+   "doc": "adoption-ai-utility-td-sector-use-cases-consequence-2026",
+   "pdf": "Adoption-of-AI-in-the-Utility-TD-Sector.pdf",
+   "bytes": 144133,
+   "arrays": 5,
+   "tertile": 2,
+   "stratum": "interleaved-t2"
+  },
+  {
+   "doc": "as-ai-makes-strides-mathematics-mathematicians-urge-caution-2026",
+   "pdf": "As A.I. Makes Strides in Mathematics, Mathematicians Urge Caution - The New York Times.pdf",
+   "bytes": 11557,
+   "arrays": 0,
+   "tertile": 0,
+   "stratum": "none-t0"
+  },
+  {
+   "doc": "artificial-intelligence-trial-2026",
+   "pdf": "Section 230 immunity for AI chatbot lawsuits 2026 _ Moody's.pdf",
+   "bytes": 15129,
+   "arrays": 0,
+   "tertile": 0,
+   "stratum": "none-t0"
+  },
+  {
+   "doc": "context-decay-orchestration-drift-rise-silent-failures-ai-2026",
+   "pdf": "Context decay, orchestration drift, and the rise of silent failures in AI systems _ VentureBeat.pdf",
+   "bytes": 18488,
+   "arrays": 0,
+   "tertile": 0,
+   "stratum": "none-t0"
+  },
+  {
+   "doc": "someone-finally-wants-hire-philosophers-2026",
+   "pdf": "I Think, Therefore I Am Getting Paid by an AI Company - The Atlantic.pdf",
+   "bytes": 9572,
+   "arrays": 0,
+   "tertile": 0,
+   "stratum": "none-t0"
+  },
+  {
+   "doc": "why-new-mexico-v-meta-matters-2026",
+   "pdf": "Why New Mexico v. Meta Matters _ TechPolicy.Press.pdf",
+   "bytes": 12039,
+   "arrays": 0,
+   "tertile": 0,
+   "stratum": "none-t0"
+  },
+  {
+   "doc": "transform-before-you-query-privacy-preserving-approach-2026",
+   "pdf": "2507.18518v1.pdf",
+   "bytes": 47826,
+   "arrays": 0,
+   "tertile": 1,
+   "stratum": "none-t1"
+  },
+  {
+   "doc": "ai-agents-law-2026",
+   "pdf": "2508.08544v1.pdf",
+   "bytes": 57656,
+   "arrays": 0,
+   "tertile": 1,
+   "stratum": "none-t1"
+  },
+  {
+   "doc": "ethics-ai-classification-power-bias-technical-worldview-2026",
+   "pdf": "brown_march2025.pdf",
+   "bytes": 68825,
+   "arrays": 0,
+   "tertile": 1,
+   "stratum": "none-t1"
+  },
+  {
+   "doc": "intentonomy-dataset-study-towards-human-intent-understanding-2026",
+   "pdf": "Jia_Intentonomy_A_Dataset_and_Study_Towards_Human_Intent_Understanding_CVPR_2021_paper.pdf",
+   "bytes": 76487,
+   "arrays": 0,
+   "tertile": 1,
+   "stratum": "none-t1"
+  },
+  {
+   "doc": "best-open-source-api-integration-platforms-ai-agents-2026-2026",
+   "pdf": "Best open-source API integration platforms for AI agents in 2026 _ Nango Blog.pdf",
+   "bytes": 24693,
+   "arrays": 0,
+   "tertile": 1,
+   "stratum": "none-t1"
+  },
+  {
+   "doc": "bold-dataset-metrics-measuring-biases-open-ended-language-2026",
+   "pdf": "2101.11718v1.pdf",
+   "bytes": 83989,
+   "arrays": 0,
+   "tertile": 2,
+   "stratum": "none-t2"
+  },
+  {
+   "doc": "ai-index-report-2026-chapter-3-responsible-ai-2026",
+   "pdf": "ai_index_report_2026_chapter_3_responsible_ai.pdf",
+   "bytes": 95499,
+   "arrays": 0,
+   "tertile": 2,
+   "stratum": "none-t2"
+  },
+  {
+   "doc": "rethinking-ai-sovereignty-pathways-competitiveness-through-2026",
+   "pdf": "WEF_Rethinking_AI_Sovereignty_Pathways_to_Competitiveness_through_Strategic_Investments_2026.pdf",
+   "bytes": 93526,
+   "arrays": 0,
+   "tertile": 2,
+   "stratum": "none-t2"
+  },
+  {
+   "doc": "auditing-fairness-clinical-ai-systems-using-provenance-2026",
+   "pdf": "frai-9-1756023.pdf",
+   "bytes": 103126,
+   "arrays": 0,
+   "tertile": 2,
+   "stratum": "none-t2"
+  },
+  {
+   "doc": "managing-risks-from-internal-ai-systems-2026",
+   "pdf": "Managing+Risks+from+Internal+AI+Systems.pdf",
+   "bytes": 140190,
+   "arrays": 0,
+   "tertile": 2,
+   "stratum": "none-t2"
+  }
+ ],
+ "failure_arm": [
+  {
+   "doc": "burnett-vigils-peace-seitz-volume-chapter-final-2026",
+   "pdf": "Burnett-Vigils-for-Peace-Seitz-Volume-Chapter-Final.pdf",
+   "bytes": 816
+  },
+  {
+   "doc": "cybernetic-attention-all-watched-over-ed-watch-2026",
+   "pdf": "Cybernetic-Attention_-All-Watched-over-.ed-to-Watch-\u2014-The-Public-Domain-Review.pdf",
+   "bytes": 870
+  },
+  {
+   "doc": "ftc-order-will-ban-avast-from-selling-browsing-data-2026",
+   "pdf": "FTC Order Will Ban Avast from Selling Browsing Data for Advertising Purposes, Require It to Pay $16.5 Million Over Charges the Firm Sold Browsing Data After Claiming Its Products Would Block Online Tracking _ Federal Trade Commission.pdf",
+   "bytes": 1230
+  },
+  {
+   "doc": "office-public-affairs-weight-management-companies-kurbo-inc-2026",
+   "pdf": "Office of Public Affairs _ Weight Management Companies Kurbo Inc. and WW International Inc. Agree to $1.5 Million Civil Penalty and Injunction for Alleged Violations of Children\u2019s Privacy Laws _ United States Department of Justice.pdf",
+   "bytes": 1532
+  },
+  {
+   "doc": "randliability-2026",
+   "pdf": "RandLiability.pdf",
+   "bytes": 664
+  },
+  {
+   "doc": "weight-management-companies-kurbo-inc-ww-international-inc-2026",
+   "pdf": "Office of Public Affairs _ Weight Management Companies Kurbo Inc. and WW International Inc. Agree to $1.5 Million Civil Penalty and Injunction for Alleged Violations of Children\u2019s Privacy Laws _ United States Department of Justice.pdf",
+   "bytes": 1402
+  },
+  {
+   "doc": "when-government-pulls-ai-model-what-fable-5-mythos-5-2026",
+   "pdf": "When a Government Pulls an AI Model_ What the Fable 5 and Mythos 5 Suspension Means for Security Teams _ Snyk.pdf",
+   "bytes": 1034
+  }
+ ]
+}
