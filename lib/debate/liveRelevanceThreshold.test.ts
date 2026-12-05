@@ -8,7 +8,7 @@ vi.mock('../flight-recorder/index.js', async (orig) => {
   return { ...mod, getGlobalRecorder: () => ({ record: (e: { level?: string; message?: string }) => { records.push(e); } }) };
 });
 
-import { liveRelevanceThreshold } from './debateEngine.js';
+import { liveRelevanceThreshold } from './liveRelevanceThreshold.js';
 import { DEFAULT_RELEVANCE_THRESHOLD } from './constants.js';
 import { loadProvisionalWeights } from './phaseTransitions.js';
 

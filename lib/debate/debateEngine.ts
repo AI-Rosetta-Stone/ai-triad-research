@@ -82,7 +82,8 @@ import { extractClaimsPrompt, classifyClaimsPrompt, formatArgumentNetworkContext
 import { embedDoctrinalBoundaries, computeDoctrinalAnchoring, checkThresholdAnomalies, type BoundaryEmbeddings, type DoctrinalAnchoringConfig } from './doctrinalAnchoring.js';
 import { extractCalibrationData, appendCalibrationLog, readCalibrationLog } from './calibrationLogger.js';
 import { DEFAULT_ATTACK_WEIGHTS } from './qbaf.js';
-import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_RELEVANCE_THRESHOLD } from './constants.js';
+import { DEFAULT_AI_TIMEOUT_MS } from './constants.js';
+import { liveRelevanceThreshold } from './liveRelevanceThreshold.js';
 import { CLAIM_VERIFY_SETTLE_TIMEOUT_MS, EVALUATOR_TEMPERATURE, SUMMARIZATION_TEMPERATURE, SUMMARIZATION_MAX_TOKENS, SUMMARIZATION_TIMEOUT_MS } from './debateConfig.js';
 import { computeStrategicHints } from './strategicHints.js';
 import { resolveSouls } from './debateEngine/soulResolution.js';
@@ -182,22 +183,6 @@ export type { DebateConfig, DebateProgress, LifecycleStage } from './debateEngin
 import { initTalmudicCorpusFromConfig } from './talmudicReferences.js';
 
 // ── Engine ────────────────────────────────────────────────
-
-/**
- * t/1260: the calibration record must log the threshold the selector actually used. Selection reads
- * calibration-config.json relevance.embedding_threshold; logging the constant DEFAULT_RELEVANCE_THRESHOLD
- * made the record disagree with it and made the optimizer step from the constant, not the live value.
- * Falls back to the constant, with a WARN, only when the config has no relevance block.
- */
-export function liveRelevanceThreshold(weights: { relevance?: { embedding_threshold?: number } }): number {
-  const live = weights.relevance?.embedding_threshold;
-  if (typeof live === 'number' && Number.isFinite(live)) return live;
-  getGlobalRecorder()?.record({
-    type: 'system.error', component: 'debate-engine', level: 'warn',
-    message: `calibration record: calibration-config.json has no relevance.embedding_threshold, so the logged relevance_threshold is the default ${DEFAULT_RELEVANCE_THRESHOLD}, not a value the selector read (t/1260)`,
-  });
-  return DEFAULT_RELEVANCE_THRESHOLD;
-}
 
 export class DebateEngine {
   /** @internal Narrow accessor exposing the members the extracted phase/helper
