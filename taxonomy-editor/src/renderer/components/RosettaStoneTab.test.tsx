@@ -220,4 +220,10 @@ describe('RosettaStoneTab (t/4543)', () => {
     const alts = Array.from(container.querySelectorAll('img')).map(i => i.alt).join(' ');
     expect(`${text} ${alts}`).not.toMatch(/\bcamps?\b|POV character/i);
   });
+
+  it('D-16 (t/1194#9): the journalists line is the PI wording, with no balanced / citeable claim', () => {
+    render(<RosettaStoneTab />);
+    expect(screen.getByText('Generate framing for a story from three perspectives, with the sources recorded for each position.')).toBeInTheDocument();
+    expect(screen.queryByText(/balanced framing|citeable/)).toBeNull();
+  });
 });
