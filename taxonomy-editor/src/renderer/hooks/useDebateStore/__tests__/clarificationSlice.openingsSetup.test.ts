@@ -11,6 +11,8 @@ import { useDebateStore } from '../../useDebateStore';
 import { createClarificationSlice } from '../slices/clarificationSlice';
 import { setTopicScope } from '@lib/debate/prompts';
 import { runOpeningPipelineWithRepair, assembleOpeningPipelineResult } from '@lib/debate/turnPipeline';
+import { POVER_INFO } from '../../../types/debate';
+import * as guards from '../shared/guards';
 
 const records = vi.hoisted(() => [] as Array<Record<string, any>>); // eslint-disable-line @typescript-eslint/no-explicit-any
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { records.push(r); } }), setGlobalRecorder: vi.fn() }));
@@ -259,5 +261,49 @@ describe('runOpeningStatements: finalization and hand-offs (t/1035)', () => {
     setActive();
     await s().runOpeningStatements();
     expect(mockApi.generateText.mock.calls.some(c => c[0] === 'mock-narrative-voicing-prompt')).toBe(false);
+  });
+
+  it('each prior speaker is introduced with their own label and their own statement', async () => {
+    arrange();
+    capture();
+    const A = 'Accelerationist opening statement that is long enough to count as delivered here.';
+    const S = 'Safetyist opening statement that is long enough to count as delivered here too.';
+    setActive({
+      active_povers: ['accelerationist', 'safetyist', 'skeptic'],
+      transcript: [
+        { id: 'o1', timestamp: 't', type: 'opening', speaker: 'accelerationist', content: A, taxonomy_refs: [] },
+        { id: 'o2', timestamp: 't', type: 'opening', speaker: 'safetyist', content: S, taxonomy_refs: [] },
+      ],
+    });
+    useDebateStore.setState({ openingOrder: ['accelerationist', 'safetyist', 'skeptic'] as never });
+    await s().runOpeningStatements();
+    expect(pipelineInputs).toHaveLength(1);
+    expect(pipelineInputs[0].priorSpeakerLabels).toEqual([POVER_INFO.accelerationist.label, POVER_INFO.safetyist.label]);
+    expect(pipelineInputs[0].priorStatements).toContain(`${POVER_INFO.accelerationist.label}:
+${A}`);
+    expect(pipelineInputs[0].priorStatements).toContain(`${POVER_INFO.safetyist.label}:
+${S}`);
+  });
+
+  it('a run starts a fresh abort controller', async () => {
+    arrange();
+    setActive();
+    guards.cancelAndResetAbort();
+    const before = guards._abortController;
+    await s().runOpeningStatements();
+    expect(guards._abortController).not.toBeNull();
+    expect(guards._abortController).not.toBe(before);
+  });
+
+  it('called directly with no active debate or while generating, it records and returns', async () => {
+    arrange();
+    const lease = {} as never;
+    await s()._runOpeningStatementsLeased(lease);
+    expect(rec('runOpeningStatements called with no activeDebate')).toMatchObject({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn' });
+    expect(rec('runOpeningStatements called with no activeDebate')!.data).toBeUndefined();
+    setActive();
+    useDebateStore.setState({ debateGenerating: 'skeptic' as never });
+    await s()._runOpeningStatementsLeased(lease);
+    expect(rec('runOpeningStatements skipped — already generating')).toMatchObject({ component: 'debate-store', level: 'warn' });
   });
 });
