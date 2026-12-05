@@ -335,20 +335,64 @@ describe('toolbar', () => {
     mockStore.activeDebate = makeDebate();
   });
 
-  it('renders Diagnostics button', () => {
+  // t/1195 (Design t/1195#2/#3): the header holds Export, Share, the labelled View control and More; the rest is in More.
+  const openMore = () => fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+  const menuLabels = () => screen.getAllByRole('menuitem').map(i => i.textContent);
+
+  it('Simple view: More holds Details and Comments (no count); Diagnostics is not rendered at all', () => {
+    usePreferencesStore.setState({ viewMode: 'simple' });
     render(<DebateWorkspace />);
-    expect(screen.getByText('Diagnostics')).toBeInTheDocument();
+    expect(screen.queryByText('Diagnostics')).toBeNull();
+    openMore();
+    expect(menuLabels()).toEqual(['Details', 'Comments']);
+    expect(screen.queryByRole('menuitem', { name: 'Diagnostics' })).toBeNull();
   });
 
-  it('shows diagnostics ON label when diagnosticsEnabled is true', () => {
+  it('Advanced view: More holds Setup, Comments (n) and Diagnostics, in that order', () => {
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+    render(<DebateWorkspace />);
+    openMore();
+    expect(menuLabels()).toEqual(['Setup', 'Comments (0)', 'Diagnostics']);
+  });
+
+  it('shows the diagnostics ON label in the menu when diagnosticsEnabled is true', () => {
+    usePreferencesStore.setState({ viewMode: 'advanced' });
     mockStore.diagnosticsEnabled = true;
     render(<DebateWorkspace />);
-    expect(screen.getByText('Diagnostics ON')).toBeInTheDocument();
+    openMore();
+    expect(screen.getByRole('menuitem', { name: 'Diagnostics ON' })).toBeInTheDocument();
   });
 
-  it('renders Comments button', () => {
+  it('choosing Diagnostics in More toggles it and closes the menu', () => {
+    usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
-    expect(screen.getByText('Comments (0)')).toBeInTheDocument();
+    openMore();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Diagnostics' }));
+    expect(mockStore.toggleDiagnostics).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('More: arrow keys move, Escape closes and returns focus to the button', () => {
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+    render(<DebateWorkspace />);
+    const more = screen.getByRole('button', { name: /^More/ });
+    expect(more.getAttribute('aria-haspopup')).toBe('menu');
+    openMore();
+    const items = screen.getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'End' });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("the view control carries a visible 'View' label and is a radiogroup named by it", () => {
+    render(<DebateWorkspace />);
+    expect(screen.getByText('View')).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'View' })).toBeInTheDocument();
   });
 
   it('renders the three-mode control: Text | Why | How (t/4625)', () => {
@@ -406,6 +450,8 @@ describe('toolbar', () => {
     mockStore.activeDebate = makeDebate({ id: 'collapse-toolbar', transcript: [1, 2, 3, 4, 5].map(turn) });
     // The cards are mocked in this file; which turns collapse is covered in StatementCard.collapse.test.tsx.
     render(<DebateWorkspace />);
+    // t/1195: the control sits on the transcript's own heading row, not in the header.
+    expect(screen.getByRole('button', { name: 'Expand all turns' }).closest('.debate-transcript-head')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand all turns' }));
     expect(screen.queryByRole('button', { name: 'Expand all turns' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse earlier turns' }));
@@ -549,14 +595,18 @@ describe('read-only community debate (t/4905)', () => {
 
   it('own debate: Setup and the action region (composer, continue controls) render', () => {
     mockStore.communityReadOnly = false;
+    usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
-    expect(screen.getAllByText('Setup').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByRole('menuitem', { name: 'Setup' })).toBeInTheDocument();
     expect(screen.getByTestId('debate-actions')).toBeInTheDocument();
   });
 
   it('read-only community debate: no Setup and no action region', () => {
     mockStore.communityReadOnly = true;
+    usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
     expect(screen.queryByText('Setup')).not.toBeInTheDocument();
     expect(screen.queryByTestId('debate-actions')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/Ask the debater/)).not.toBeInTheDocument();
@@ -565,23 +615,38 @@ describe('read-only community debate (t/4905)', () => {
   it('read-only community debate: Details opens the view-only dialog titled Debate Details (t/4906)', () => {
     mockStore.communityReadOnly = true;
     render(<DebateWorkspace />);
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
+    expect(screen.getByRole('dialog', { name: 'Debate Details' })).toBeInTheDocument();
+  });
+
+  it('own debate in the Simple view: the item is Details (the view-only name), not Setup (t/1195)', () => {
+    mockStore.communityReadOnly = false;
+    usePreferencesStore.setState({ viewMode: 'simple' });
+    render(<DebateWorkspace />);
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Setup' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
     expect(screen.getByRole('dialog', { name: 'Debate Details' })).toBeInTheDocument();
   });
 
   it('own debate: Setup opens the same dialog titled Debate Setup (t/4906)', () => {
     mockStore.communityReadOnly = false;
+    usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
-    expect(screen.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Setup' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Details' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Setup' }));
     expect(screen.getByRole('dialog', { name: 'Debate Setup' })).toBeInTheDocument();
   });
 
   it('read-only community debate keeps the read-only tools: Comments and Diagnostics', () => {
     mockStore.communityReadOnly = true;
+    usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
-    expect(screen.getByText('Comments (0)')).toBeInTheDocument();
-    expect(screen.getByText('Diagnostics')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByRole('menuitem', { name: 'Comments (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Diagnostics' })).toBeInTheDocument();
   });
 });
 

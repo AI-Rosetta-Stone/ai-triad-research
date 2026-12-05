@@ -35,8 +35,9 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
 
 /** t/4906: this dialog is view-only (no edit controls), so read-only community readers get it
  *  too, named Details; own debates keep Setup. */
-export function setupNamingFor(communityReadOnly: boolean): { label: string; title: string } {
-  return communityReadOnly ? { label: 'Details', title: 'Debate Details' } : { label: 'Setup', title: 'Debate Setup' };
+export function setupNamingFor(communityReadOnly: boolean, advancedView = true): { label: string; title: string } {
+  // t/1195: Setup is the owner's name for it and shows in the Advanced view only; everyone else gets Details.
+  return communityReadOnly || !advancedView ? { label: 'Details', title: 'Debate Details' } : { label: 'Setup', title: 'Debate Setup' };
 }
 
 export function DebateSetupDialog({
