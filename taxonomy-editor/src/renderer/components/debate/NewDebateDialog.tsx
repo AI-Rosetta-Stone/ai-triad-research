@@ -49,7 +49,7 @@ const STYLE_PRESETS: { id: DialecticalStyle; label: string; desc: string }[] = [
 ];
 
 interface NewDebateDialogProps {
-  onClose: () => void; onAtCap?: () => void; initialTopic?: string; initialPovers?: readonly SpeakerId[]; // t/4563 starter-chip prefill (mirrors NewChatDialog); omitted ⇒ unprefilled
+  onClose: () => void; initialTopic?: string; initialPovers?: readonly SpeakerId[]; // t/4563 starter-chip prefill (mirrors NewChatDialog); omitted ⇒ unprefilled
   /** t/831: the source debate's audience ('Debate this question'); omitted ⇒ the last-used audience. */
   initialAudience?: DebateAudience;
 }
@@ -963,7 +963,7 @@ function DebateStartHint({ activeModelExcluded }: DebateStartHintProps) {
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
 
-export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers, initialAudience }: NewDebateDialogProps) {
+export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialAudience }: NewDebateDialogProps) {
   const { createDebate, loadDebate } = useDebateStore(
     useShallow(s => ({ createDebate: s.createDebate, loadDebate: s.loadDebate }))
   );
@@ -1201,11 +1201,8 @@ export function NewDebateDialog({ onClose, onAtCap, initialTopic, initialPovers,
       const store = useDebateStore.getState();
       store.updatePhase('clarification');
       await store.saveDebate('NewDebateDialog:create');
-      const popoutResult = await api.openDebateWindow(id).catch((err: Error) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'new-debate-dialog', level: 'warn', message: 'Failed to open debate popout window', error: { name: err.name ?? 'Error', message: String(err), stack: err.stack } });
-        return undefined;
-      });
-      if (popoutResult?.atCap) onAtCap?.();
+      // t/1188: the new debate opens in this page (loadDebate above made it the active debate). No second window:
+      // the pop-out stays a choice, from the library row's pop-out button.
 
       // Generate title via model call (Q5 resolved); announce for screen readers
       try {
