@@ -14,16 +14,23 @@ import './ParameterHistoryPanel.css';
 // ── Types (mirrored from calibrationLogger) ──
 
 interface ParameterSnapshot {
-  exploration_exit: number;
+  argumentation_exit: number;
   relevance_threshold: number;
   attack_weights: [number, number, number];
   draft_temperature: number;
-  saturation_weights: Record<string, number>;
+  argumentative_saturation_weights: Record<string, number>;
   recent_window: number;
   gc_trigger: number;
   polarity_resolved: number;
   max_nodes_cap: number;
   semantic_recycling_threshold: number;
+  cluster_min_similarity?: number;
+  duplicate_similarity_threshold?: number;
+  fire_confidence_threshold?: number;
+  cohesion_clear_theme?: number;
+  kp_divisor?: number;
+  budget_hard_multiplier?: number;
+  situation_max_nodes?: number;
 }
 
 interface ParameterChange {
@@ -36,7 +43,7 @@ interface ParameterChange {
 
 interface ParameterHistoryEntry {
   timestamp: string;
-  source: 'initial' | 'optimizer' | 'manual';
+  source: 'initial' | 'optimizer' | 'manual' | 'evaluator-cutover';
   data_points: number;
   before: ParameterSnapshot;
   after: ParameterSnapshot;
@@ -47,11 +54,11 @@ interface ParameterHistoryEntry {
 
 const PARAM_LABELS: Record<string, string> = {
   // Debate (1-10)
-  exploration_exit: 'Exploration Exit',
+  argumentation_exit: 'Exploration Exit',
   relevance_threshold: 'Relevance Threshold',
   attack_weights: 'Attack Weights',
   draft_temperature: 'Draft Temperature',
-  saturation_weights: 'Saturation Weights',
+  argumentative_saturation_weights: 'Saturation Weights',
   recent_window: 'Compression Window',
   gc_trigger: 'GC Trigger',
   polarity_resolved: 'Crux Resolution',
@@ -152,7 +159,7 @@ export function ParameterHistoryPanel({ onClose }: ParameterHistoryPanelProps) {
   const sparklines = useMemo(() => {
     const result: Record<string, number[]> = {};
     const simpleKeys = [
-      'exploration_exit', 'relevance_threshold', 'draft_temperature',
+      'argumentation_exit', 'relevance_threshold', 'draft_temperature',
       'recent_window', 'gc_trigger', 'polarity_resolved', 'max_nodes_cap',
       'semantic_recycling_threshold', 'cluster_min_similarity',
       'duplicate_similarity_threshold', 'fire_confidence_threshold',
