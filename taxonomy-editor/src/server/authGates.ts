@@ -71,7 +71,8 @@ export function enforceOptionalAuthGate(req: http.IncomingMessage, res: http.Ser
     }
   }
   res.writeHead(200, loginPageHeaders(req));
-  res.end(buildLoginPage(true));
+  // t/1230: a GET page navigation carries its path+query to the anonymous link (validated inside buildLoginPage).
+  res.end(buildLoginPage(true, (req.method || 'GET') === 'GET' ? req.url : null));
   return true;
 }
 

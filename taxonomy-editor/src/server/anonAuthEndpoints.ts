@@ -12,6 +12,7 @@
 import type http from 'http';
 import { anonSessionCookiesWithCreated } from './routes/session.js';
 import { log } from './logger.js';
+import { sanitizeReturnPath } from './returnPath.js';
 import { limiterKeyIp } from './httpKit.js';
 import { checkRate } from './security/rateLimiter.js';
 import { getConfig } from './runtimeConfig.js';
@@ -30,6 +31,18 @@ function refuseUnavailable(res: http.ServerResponse, asJson: boolean, err: unkno
   }
   res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '60' });
   res.end(`<!doctype html><meta charset="utf-8"><title>Unavailable</title><p>${UNAVAILABLE_MESSAGE}</p><p><a href="/">Back</a></p>`);
+}
+
+/** t/1230: where the anonymous link sends the visitor: the validated `next` path, else '/'. A present but refused
+ *  `next` is WARNed (the value is not logged: it is attacker-controlled). */
+function returnLocation(req: http.IncomingMessage): string {
+  let next: string | null;
+  try { next = new URL(req.url ?? '/', 'http://local').searchParams.get('next'); } catch { log.server.warn({ component: 'anon-session', reason: 'return_path_unparseable_url' }, 'GET /.auth/anonymous: request URL not parseable, redirecting to / (t/1230)'); return '/'; }
+  if (next === null) return '/';
+  const safe = sanitizeReturnPath(next);
+  if (safe) return safe;
+  log.server.warn({ component: 'anon-session', reason: 'return_path_refused', length: next.length }, 'GET /.auth/anonymous: refused a non-relative return path, redirecting to / (t/1230)');
+  return '/';
 }
 
 const MINT_WINDOW_MS = 3_600_000;
@@ -63,7 +76,7 @@ export function handleAnonAuthEndpoints(req: http.IncomingMessage, res: http.Ser
     if (refuseOverMintLimit(req, res, false)) return true;
     try {
       const cookies = anonSessionCookiesWithCreated(req); // t/2464 (id) + t/2493 (created marker on fresh mint)
-      res.writeHead(302, { 'Location': '/', 'Set-Cookie': cookies });
+      res.writeHead(302, { 'Location': returnLocation(req), 'Set-Cookie': cookies });
       res.end();
     } catch (err) { log.server.warn({ component: 'anon-session' }, 'GET /.auth/anonymous: could not mint a session'); refuseUnavailable(res, false, err); }
     return true;
