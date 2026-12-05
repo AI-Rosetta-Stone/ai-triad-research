@@ -26,7 +26,7 @@ function Set-BatchDocCurrent {
             $MetaUpdated['summary_version'] = $TaxonomyVersion
             # t/1246: flag an under-extracted summary here too (needs the stored total_claims; absent = not tested, WARN).
             $StoredClaims = if ($MetaUpdated.Contains('total_claims')) { $MetaUpdated['total_claims'] } else { $null }
-            $Under = Get-SummaryStatusForClaimCount -SnapshotFile $(if ($Item.ContainsKey('SnapshotFile')) { $Item['SnapshotFile'] } else { '' }) -FactualClaimCount $StoredClaims -DocId $Item['DocId']
+            $Under = Get-SummaryStatusForClaimCount -Doc $Item -FactualClaimCount $StoredClaims
             $MetaUpdated['summary_status']  = $Under.Status
             $MetaUpdated['summary_updated'] = $Now
             Write-Utf8NoBom -Path $Item.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10)

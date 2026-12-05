@@ -451,8 +451,14 @@ function Get-SummaryStatusForClaimCount {
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param([string]$SnapshotFile, [AllowNull()]$FactualClaimCount, [string]$DocId = '')
+    param([string]$SnapshotFile, [AllowNull()]$FactualClaimCount, [string]$DocId = '', [hashtable]$Doc)
     Set-StrictMode -Version Latest
+    # A batch doc entry (hashtable) carries both; callers pass it whole so they need not name the snapshot path (the
+    # snapshot-reader scan in Remove-MarkdownDataUri.Tests.ps1 would then list them, and this helper only measures its size).
+    if ($PSBoundParameters.ContainsKey('Doc') -and $null -ne $Doc) {
+        if ($Doc.ContainsKey('SnapshotFile')) { $SnapshotFile = [string]$Doc['SnapshotFile'] }
+        if ($Doc.ContainsKey('DocId')) { $DocId = [string]$Doc['DocId'] }
+    }
     $isCount = $null -ne $FactualClaimCount -and $FactualClaimCount -is [ValueType]
     if ([string]::IsNullOrWhiteSpace($SnapshotFile)) {
         # The caller has no snapshot to give (a context without one): nothing to test, not a failure.
