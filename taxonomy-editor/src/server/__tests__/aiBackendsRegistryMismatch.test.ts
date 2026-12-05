@@ -64,6 +64,7 @@ vi.mock('../../../../lib/search/tavily.js', () => ({
 }));
 
 import { generateTextWithSearch, filterChainForExplicitKey, getModelRegistry } from '../ai/aiBackends.js';
+import { runWithUser } from '../security/userContext.js';
 
 beforeEach(() => {
   mockGeminiGroundedSearch.mockReset();
@@ -86,7 +87,9 @@ describe('generateTextWithSearch: backend is the registry value, not a prefix gu
   });
 
   it("an id prefixed 'gemini' but registered as 'claude' takes the non-Gemini (Tavily) branch", async () => {
-    await generateTextWithSearch('prompt', 'gemini-lookalike-t4196'); // model-lint:allow-nonselect synthetic registry entry (t/4196)
+    // t/1177: Tavily is for signed-in callers only, so the registry-branch check runs as one
+    await runWithUser({ principalName: 'p', idp: 'github', storageUserId: 'u1', isAnonymous: false } as never,
+      () => generateTextWithSearch('prompt', 'gemini-lookalike-t4196')); // model-lint:allow-nonselect synthetic registry entry (t/4196)
     expect(mockGeminiGroundedSearch).not.toHaveBeenCalled();
     expect(mockTavilySearch).toHaveBeenCalledTimes(1);
   });
