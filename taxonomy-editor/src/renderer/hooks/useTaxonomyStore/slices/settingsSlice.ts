@@ -47,7 +47,7 @@ const KNOWN_BACKENDS: ReadonlySet<AIBackend> = new Set(['gemini', 'claude', 'gro
 // sonnet-5/fable-5 ids this ticket exists to stop needing — superseded by the generated
 // union, which already includes them since they're in ai-models.json's models[].)
 
-export interface AIModelEntry { value: AIModel; label: string }
+export interface AIModelEntry { value: AIModel; label: string; /** Hover text for a model that has a purpose (t/1189 item 6). */ title?: string }
 
 // -- Exported constants --
 
@@ -206,6 +206,17 @@ export function getStoredModel(): AIModel {
  *  (`picker.purpose`, t/1215), never inferred from the model's name. */
 export type ModelPurpose = 'fastest' | 'balanced' | 'best quality';
 const PURPOSE_LABEL: Record<ModelPurpose, string> = { fastest: 'Fastest', balanced: 'Balanced', 'best quality': 'Best quality' };
+// Wording from the TL (t/1215#6, p/157#51).
+const PURPOSE_TITLE: Record<ModelPurpose, string> = {
+  fastest: 'The quickest model this provider offers here.',
+  balanced: "A middle choice between this provider's fastest and most capable models.",
+  'best quality': 'The most capable model this provider offers here.',
+};
+
+/** The hover text for a purpose, or undefined when there is none (or this build doesn't know it). */
+export function modelPurposeTitle(purpose?: string): string | undefined {
+  return purpose ? PURPOSE_TITLE[purpose as ModelPurpose] : undefined;
+}
 
 /** 'Fastest · GPT-4o Mini' when the registry gives a purpose; the picker label alone when it doesn't
  *  (or gives a value this build doesn't know). */
@@ -231,10 +242,10 @@ interface AIModelsConfig {
  * selectable models (e.g. deepseek) derives to [] — rendered gracefully; getStoredModel guards the default.
  */
 export function deriveModelsByBackend(config: AIModelsConfig): Record<AIBackend, AIModelEntry[]> {
-  const buckets: Record<string, { value: AIModel; label: string; order: number }[]> = {};
+  const buckets: Record<string, { value: AIModel; label: string; title?: string; order: number }[]> = {};
   for (const m of config.models) {
     if (!m.picker) continue;
-    (buckets[m.backend] ??= []).push({ value: m.id as AIModel, label: modelPickerLabel(m.picker), order: m.picker.order });
+    (buckets[m.backend] ??= []).push({ value: m.id as AIModel, label: modelPickerLabel(m.picker), title: modelPurposeTitle(m.picker.purpose), order: m.picker.order });
   }
   // t/3328: keyspace = config.backends ∪ known backend keys. Iterating only the known keys would
   // silently drop a backend added to ai-models.json (with picker models) whose key the renderer's
@@ -246,7 +257,7 @@ export function deriveModelsByBackend(config: AIModelsConfig): Record<AIBackend,
   ]);
   const out = {} as Record<AIBackend, AIModelEntry[]>;
   for (const backend of backends) {
-    out[backend] = (buckets[backend] ?? []).sort((a, b) => a.order - b.order).map(({ value, label }) => ({ value, label }));
+    out[backend] = (buckets[backend] ?? []).sort((a, b) => a.order - b.order).map(({ value, label, title }) => (title ? { value, label, title } : { value, label }));
   }
   return out;
 }

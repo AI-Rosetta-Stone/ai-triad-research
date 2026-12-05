@@ -238,7 +238,7 @@ export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose,
     <>
       {AI_BACKENDS.map(b => (
         <optgroup key={b.value} label={b.label}>
-          {(MODELS_BY_BACKEND[b.value] ?? []).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+          {(MODELS_BY_BACKEND[b.value] ?? []).map(m => <option key={m.value} value={m.value} title={m.title}>{m.label}</option>)}
         </optgroup>
       ))}
     </>
