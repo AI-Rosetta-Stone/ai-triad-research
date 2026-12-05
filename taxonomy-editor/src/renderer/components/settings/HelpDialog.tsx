@@ -634,7 +634,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
 
             <h4>Libraries &amp; Sharing</h4>
             <p><strong>My / Community</strong> — Chat, Debate, Op-Ed, and Question each keep a library of saved items; toggle between your own (<strong>My</strong>) and shared (<strong>Community</strong>).</p>
-            <p><strong>Public share links</strong> — Create a link to share an op-ed, an answer, or a taxonomy node publicly (web only).</p>
+            <p><strong>Public share links</strong> — Create a link to share an op-ed, an answer, or a taxonomy item publicly (web only).</p>
             <p><strong>Issue types</strong> — Chips under a node's category name the kind of AI issue it concerns ({ISSUE_TYPE_SAMPLE}, &hellip;). Advanced view adds the classifier's confidence and method.</p>
 
             <h4>Toolbar Panels</h4>

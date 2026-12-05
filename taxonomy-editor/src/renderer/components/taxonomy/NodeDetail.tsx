@@ -1203,7 +1203,7 @@ function RelatedCruxes({ nodeId, mode = 'compact' }: { nodeId: string; mode?: 'c
 
   if (mode === 'full') {
     if (related.length === 0) {
-      return <div className="related-cruxes-empty">No cruxes pivot on this node yet.</div>;
+      return <div className="related-cruxes-empty">No cruxes pivot on this item yet.</div>;
     }
     return (
       <div className="related-cruxes related-cruxes-full">

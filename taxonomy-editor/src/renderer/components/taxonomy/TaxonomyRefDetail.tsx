@@ -313,7 +313,7 @@ function PolicyView({ policy, referencingNodes }: { policy: TaxRefPolicy; refere
         <span className="taxref-related-count-badge">{referencingNodes.length}</span>
       </div>
       {referencingNodes.length === 0 ? (
-        <div className="taxref-empty-msg">No loaded node currently references this policy.</div>
+        <div className="taxref-empty-msg">No loaded item currently references this policy.</div>
       ) : (
         referencingNodes.map(n => (
           <div key={n.id} className="taxref-attr-block">
