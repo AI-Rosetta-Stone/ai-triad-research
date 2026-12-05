@@ -148,10 +148,10 @@ describe('EvidenceTab', () => {
     expect(screen.getByText('lecun-2022')).toBeInTheDocument();
   });
 
-  // t/1228 (t/1222): a key point's verbatim is a string or an array of spans; both go through formatVerbatim.
+  // t/1228 (t/1222): a key point's verbatim is a string or an array of spans; both go through formatVerbatimDisplay.
   it.each([
-    ['a string', 'one span', '"one span"'],
-    ['an array', ['first span', 'second span'], '"first span" ... "second span"'],
+    ['a string', 'one span', '“one span”'],
+    ['an array', ['first span', 'second span'], '“first span” ... “second span”'],
   ])('renders a key point verbatim given %s', (_label, verbatim, expected) => {
     const { container } = render(
       <EvidenceTab
@@ -201,6 +201,30 @@ describe('EvidenceTab', () => {
     );
     expect(screen.getByText('A point')).toBeInTheDocument();
     expect(container.querySelector('.evid-verbatim')).toBeNull();
+  });
+
+  // t/1276 (Design p/86#8): the meta row wraps between items, never inside a model name or node id.
+  it('meta row keeps the model, duration, each node id and the candidate note unbroken, text unchanged', () => {
+    const { container } = render(
+      <EvidenceTab
+        {...makeProps({
+          diag: {
+            stage_diagnostics: [
+              {
+                stage: 'evidence',
+                model: 'gemini-1.5-pro',
+                response_time_ms: 1200,
+                work_product: { facts: [], keyPoints: [], nodesCovered: ['acc-B-001', 'saf-B-002'], totalCandidates: 2 },
+              },
+            ],
+          } as any,
+        })}
+      />,
+    );
+    const row = container.querySelector('.evid-meta-row') as HTMLElement;
+    expect(row.textContent).toBe('gemini-1.5-pro1.2sNodes covered: acc-B-001, saf-B-002(2 candidates screened)');
+    const unbroken = Array.from(row.querySelectorAll('.evid-nowrap')).map(n => n.textContent);
+    expect(unbroken).toEqual(['gemini-1.5-pro', '1.2s', 'Nodes covered:', 'acc-B-001,', 'saf-B-002', '(2 candidates screened)']);
   });
 
   it('renders extraction funnel when extraction_trace has candidates', () => {
