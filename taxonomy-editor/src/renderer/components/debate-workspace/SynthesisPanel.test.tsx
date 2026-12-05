@@ -302,6 +302,19 @@ describe('SynthesisTop placement (spec §12)', () => {
     expect(screen.getByRole('heading', { name: /What is still contested/ })).toBeTruthy();
   });
 
+  it('Skip to transcript moves focus to the Transcript heading when there is one (t/1195)', () => {
+    const top = { entry: entry('concluding') as never, view: viewOf() };
+    render(
+      <>
+        <SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />
+        <div className="debate-transcript-column"><h3 id="debate-transcript-heading">Transcript</h3><div id="debate-entry-e1">first</div></div>
+      </>,
+    );
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByRole('link', { name: 'Skip to transcript' }));
+    expect(document.activeElement?.id).toBe('debate-transcript-heading');
+  });
+
   it('Skip to transcript moves focus to the first transcript entry', () => {
     const top = { entry: entry('concluding') as never, view: viewOf() };
     render(

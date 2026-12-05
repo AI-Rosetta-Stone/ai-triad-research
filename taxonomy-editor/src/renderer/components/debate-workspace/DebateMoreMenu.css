@@ -16,7 +16,9 @@
 .debate-view-group { display: inline-flex; align-items: center; gap: var(--sp-2); }
 @media (max-width: 767px) {
   .debate-more-btn, .debate-more-item { min-height: 44px; }
-  .debate-view-group { flex: 1 1 100%; }
+  /* Row 1: Export, Share, More. Row 2: the View group, full width (Design t/1195#2). */
+  .debate-hdr-actions .debate-more-wrap { order: 1; }
+  .debate-hdr-actions .debate-view-group { order: 2; flex: 1 1 100%; flex-wrap: wrap; }
   .debate-view-group .debate-mode-group { flex: 1 1 auto; }
   .debate-view-group .debate-mode-seg { flex: 1 1 0; justify-content: center; min-height: 44px; }
 }
