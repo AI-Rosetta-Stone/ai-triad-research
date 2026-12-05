@@ -1,0 +1,24 @@
+/* t/1195: the debate header's More menu and the labelled View group. Tokens only. */
+.debate-more-wrap { position: relative; display: inline-block; }
+.debate-more-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 50; min-width: 180px; display: flex; flex-direction: column;
+  padding: var(--sp-1); border: 1px solid var(--border-color); border-radius: var(--radius-md);
+  background: var(--bg-primary); box-shadow: var(--shadow-2);
+}
+.debate-more-item {
+  min-height: 32px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-sm); background: none;
+  color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; white-space: nowrap;
+}
+.debate-more-item:hover, .debate-more-item:focus-visible { background: var(--bg-tertiary); }
+.debate-more-item-active { font-weight: 700; }
+.debate-more-item-active::after { content: ' \2713'; }
+.debate-view-label { font-size: var(--text-xs); font-weight: 700; color: var(--text-secondary); }
+.debate-view-group { display: inline-flex; align-items: center; gap: var(--sp-2); }
+@media (max-width: 767px) {
+  .debate-more-btn, .debate-more-item { min-height: 44px; }
+  .debate-view-group { flex: 1 1 100%; }
+  .debate-view-group .debate-mode-group { flex: 1 1 auto; }
+  .debate-view-group .debate-mode-seg { flex: 1 1 0; justify-content: center; min-height: 44px; }
+}
+.debate-transcript-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0 0 var(--sp-2); }
+.debate-transcript-title { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--text-secondary); }
