@@ -69,3 +69,22 @@ describe('formatEvidenceBrief key-point order and labels (t/1129 c)', () => {
     expect(retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', blank, 3, 2, TITLES as never).formattedBlock).toContain('[1] Summary (interpretive, no quote available): P.');
   });
 });
+
+// t/1229 follow-up (Quality, #6009): the shared formatVerbatim trims each span and drops whitespace-only spans.
+describe('formatEvidenceBrief verbatim spans use the shared formatter (t/1229)', () => {
+  const blockFor = (verbatim: unknown) => {
+    const idx = { 'saf-beliefs-001': { facts: [], keyPoints: [{ stance: 'supports', pov: 'safetyist', point: 'The point.', verbatim, doc_id: 'doc-a' }] } } as unknown as SourceEvidenceIndex;
+    return retrieveSourceEvidence(['saf-beliefs-001'], 'safetyist', idx, 3, 2, TITLES as never).formattedBlock;
+  };
+
+  it('a span with surrounding whitespace prints trimmed inside the quote marks', () => {
+    expect(blockFor('  padded text  ')).toContain('[1] Quote: "padded text"');
+    expect(blockFor(['  a ', ' b'])).toContain('Quote: "a" ... "b"');
+  });
+
+  it('a whitespace-only span or quote falls to the no-quote layout', () => {
+    expect(blockFor('   ')).toContain('[1] Summary (interpretive, no quote available): The point.');
+    expect(blockFor(['  ', ''])).not.toContain('Quote: ');
+    expect(blockFor(['  ', 'kept'])).toContain('Quote: "kept"');
+  });
+});
