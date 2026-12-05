@@ -296,34 +296,7 @@ export function registerOpEdHandlers(): void {
     } else if (url) {
       isUrlMode = true;
       send({ set_id: setId, stage: 'preparing-source' });
-      let tempPath: string | undefined;
-      try {
-        const fetched = await fetchOpEdSourceBytes(url, getVoiceTimeoutMs());
-        tempPath = fetched.tempPath;
-        try {
-          const sourcePrep = await runGetOpEdConvert(fetched.tempPath, fetched.contentType, controller.signal, url);
-          // Extract markdown text for the lib/oped sourceMaterial slot ({{SOURCE_MATERIAL}}).
-          sourceBrief = sourcePrep.SourceMarkdown != null ? String(sourcePrep.SourceMarkdown) : undefined;
-        } finally {
-          if (tempPath) fs.rmSync(tempPath, { force: true });
-        }
-      } catch (err) {
-        activeOpEdRuns.delete(setId);
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'opedHandlers', level: 'error',
-          message: `Stage A source prep failed for set ${setId}: ${(err as Error).message}`,
-          error: { name: (err as Error).name ?? 'Error', message: String((err as Error).message ?? err), stack: (err as Error).stack },
-        });
-        // Surface the ActionableError directly — fetch/convert already set correct goal/problem/nextSteps.
-        if (err instanceof ActionableError) throw err;
-        throw new ActionableError({
-          goal: 'Prepare source material for op-ed set',
-          problem: err instanceof ActionableError ? err.problem : errorMessage(err),
-          location: 'opedHandlers create-oped-set Stage A',
-          nextSteps: ['Check that the URL is publicly accessible'],
-          innerError: err,
-        });
-      }
+      sourceBrief = await prepareUrlSource(setId, url, controller.signal);
     }
 
     // Source provenance (t/2897/t/2899 + t/275): source mode can be topic, url, or document.
@@ -364,65 +337,19 @@ export function registerOpEdHandlers(): void {
     };
 
     const completedMembers: OpEdMember[] = [];
-    let finalized = false;
+    const run: OpEdRun = {
+      setId, topic, params, createdAt, send, provenanceFields, completedMembers, finalized: false,
+      setKeyClaimsCount: (n) => { sourceKeyClaimsCount = n; },
+    };
 
     try {
       for await (const evt of generateOpEdSet(request, deps)) {
-        switch (evt.type) {
-          case 'source_brief_done':
-            // url mode only — capture for the handler-built temp/partial literals below.
-            sourceKeyClaimsCount = evt.keyClaimsCount;
-            break;
-          case 'grounding_done':
-            send({ set_id: setId, stage: 'grounding' });
-            break;
-          case 'grounding_failed':
-            getGlobalRecorder()?.record({
-              type: 'system.error', component: 'opedHandlers', level: 'warn',
-              message: `Grounding failed for set ${setId}: ${evt.error} — continuing voice-only`,
-            });
-            break;
-          case 'voice_start':
-            send({ set_id: setId, voice: evt.pov, stage: 'generating' });
-            break;
-          case 'voice_complete': {
-            completedMembers.push(evt.member);
-            try {
-              saveOpEdSetTemp({ schema_version: 1, set_id: setId, topic, params, created_at: createdAt, opeds: [...completedMembers], ...provenanceFields() });
-            } catch { /* telemetry — silent by design; temp save is best-effort */ }
-            send({ set_id: setId, voice: evt.pov, stage: 'complete' });
-            getGlobalRecorder()?.record({
-              type: 'system.info', component: 'opedHandlers', level: 'info',
-              message: `Op-ed voice complete for set ${setId} pov=${evt.pov}: wordCount=${evt.member.wordCount} grounding=${evt.member.grounding.length}`,
-            });
-            break;
-          }
-          case 'voice_failed': {
-            const failed: OpEdMember = { pov: evt.pov, status: 'failed', headline: '', subtitle: '', body: '', wordCount: 0, grounding: [], byline: '', disclosure: '', rhetorical_meta: '' };
-            completedMembers.push(failed);
-            getGlobalRecorder()?.record({
-              type: 'system.error', component: 'opedHandlers', level: 'error',
-              message: `Op-ed voice failed for set ${setId} pov=${evt.pov}: ${evt.error}`,
-            });
-            send({ set_id: setId, voice: evt.pov, stage: 'failed', error: evt.error });
-            break;
-          }
-          case 'voice_cancelled': {
-            const cancelled: OpEdMember = { pov: evt.pov, status: 'cancelled', headline: '', subtitle: '', body: '', wordCount: 0, grounding: [], byline: '', disclosure: '', rhetorical_meta: '' };
-            completedMembers.push(cancelled);
-            send({ set_id: setId, voice: evt.pov, stage: 'cancelled' });
-            break;
-          }
-          case 'complete':
-            finalizeOpEdSet(evt.set);
-            finalized = true;
-            break;
-        }
+        handleOpEdEvent(evt, run);
       }
     } finally {
       activeOpEdRuns.delete(setId);
       // Abort before complete: persist partial set so completed voices aren't lost.
-      if (!finalized && completedMembers.length > 0) {
+      if (!run.finalized && completedMembers.length > 0) {
         try {
           finalizeOpEdSet({ schema_version: 1, set_id: setId, topic, params, created_at: createdAt, opeds: completedMembers, ...provenanceFields() });
         } catch { /* telemetry — silent by design */ }
@@ -488,4 +415,110 @@ export function registerOpEdHandlers(): void {
     fs.writeFileSync(result.filePath, renderOpEdSetMarkdown(set), 'utf-8');
     return { cancelled: false, filePath: result.filePath };
   });
+}
+
+async function prepareUrlSource(setId: string, url: string, signal: AbortSignal): Promise<string | undefined> {
+  let tempPath: string | undefined;
+  try {
+    const fetched = await fetchOpEdSourceBytes(url, getVoiceTimeoutMs());
+    tempPath = fetched.tempPath;
+    try {
+      const sourcePrep = await runGetOpEdConvert(fetched.tempPath, fetched.contentType, signal, url);
+      // Extract markdown text for the lib/oped sourceMaterial slot ({{SOURCE_MATERIAL}}).
+      return sourcePrep.SourceMarkdown != null ? String(sourcePrep.SourceMarkdown) : undefined;
+    } finally {
+      if (tempPath) fs.rmSync(tempPath, { force: true });
+    }
+  } catch (err) {
+    activeOpEdRuns.delete(setId);
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'opedHandlers', level: 'error',
+      message: `Stage A source prep failed for set ${setId}: ${(err as Error).message}`,
+      error: { name: (err as Error).name ?? 'Error', message: String((err as Error).message ?? err), stack: (err as Error).stack },
+    });
+    // Surface the ActionableError directly — fetch/convert already set correct goal/problem/nextSteps.
+    if (err instanceof ActionableError) throw err;
+    throw new ActionableError({
+      goal: 'Prepare source material for op-ed set',
+      problem: err instanceof ActionableError ? err.problem : errorMessage(err),
+      location: 'opedHandlers create-oped-set Stage A',
+      nextSteps: ['Check that the URL is publicly accessible'],
+      innerError: err,
+    });
+  }
+}
+
+type OpEdGenEvent = ReturnType<typeof generateOpEdSet> extends AsyncGenerator<infer E, any, any> ? E : never; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+interface OpEdRun {
+  setId: string;
+  topic: string;
+  params: OpEdParams;
+  createdAt: string;
+  send: (data: OpEdProgressEvent) => void;
+  provenanceFields: () => ReturnType<typeof sourceProvenance>;
+  completedMembers: OpEdMember[];
+  finalized: boolean;
+  setKeyClaimsCount: (n: number) => void;
+}
+
+function handleOpEdEvent(evt: OpEdGenEvent, run: OpEdRun): void {
+  switch (evt.type) {
+    case 'source_brief_done':
+      // url mode only — capture for the handler-built temp/partial literals below.
+      run.setKeyClaimsCount(evt.keyClaimsCount);
+      break;
+    case 'grounding_done':
+      run.send({ set_id: run.setId, stage: 'grounding' });
+      break;
+    case 'grounding_failed':
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'opedHandlers', level: 'warn',
+        message: `Grounding failed for set ${run.setId}: ${evt.error} — continuing voice-only`,
+      });
+      break;
+    case 'complete':
+      finalizeOpEdSet(evt.set);
+      run.finalized = true;
+      break;
+    default:
+      handleVoiceEvent(evt, run);
+      break;
+  }
+}
+
+function handleVoiceEvent(evt: OpEdGenEvent, run: OpEdRun): void {
+  switch (evt.type) {
+    case 'voice_start':
+      run.send({ set_id: run.setId, voice: evt.pov, stage: 'generating' });
+      break;
+    case 'voice_complete': {
+      run.completedMembers.push(evt.member);
+      try {
+        saveOpEdSetTemp({ schema_version: 1, set_id: run.setId, topic: run.topic, params: run.params, created_at: run.createdAt, opeds: [...run.completedMembers], ...run.provenanceFields() });
+      } catch { /* telemetry — silent by design; temp save is best-effort */ }
+      run.send({ set_id: run.setId, voice: evt.pov, stage: 'complete' });
+      getGlobalRecorder()?.record({
+        type: 'system.info', component: 'opedHandlers', level: 'info',
+        message: `Op-ed voice complete for set ${run.setId} pov=${evt.pov}: wordCount=${evt.member.wordCount} grounding=${evt.member.grounding.length}`,
+      });
+      break;
+    }
+    case 'voice_failed': {
+      const failed: OpEdMember = { pov: evt.pov, status: 'failed', headline: '', subtitle: '', body: '', wordCount: 0, grounding: [], byline: '', disclosure: '', rhetorical_meta: '' };
+      run.completedMembers.push(failed);
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'opedHandlers', level: 'error',
+        message: `Op-ed voice failed for set ${run.setId} pov=${evt.pov}: ${evt.error}`,
+      });
+      run.send({ set_id: run.setId, voice: evt.pov, stage: 'failed', error: evt.error });
+      break;
+    }
+    case 'voice_cancelled': {
+      const cancelled: OpEdMember = { pov: evt.pov, status: 'cancelled', headline: '', subtitle: '', body: '', wordCount: 0, grounding: [], byline: '', disclosure: '', rhetorical_meta: '' };
+      run.completedMembers.push(cancelled);
+      run.send({ set_id: run.setId, voice: evt.pov, stage: 'cancelled' });
+      break;
+    }
+  }
 }
