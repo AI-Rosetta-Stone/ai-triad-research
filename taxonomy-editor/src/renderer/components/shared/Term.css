@@ -1,0 +1,49 @@
+/* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
+/* t/1191: glossary Term in running text. Defined tokens only. */
+
+.glossary-term {
+  position: relative;
+  display: inline;
+}
+
+.glossary-term-trigger {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.glossary-term-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.glossary-term-tooltip {
+  /* The padding bridges the gap to the term, so the pointer can move onto the card without closing it (WCAG 1.4.13). */
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 60;
+  padding-bottom: 6px;
+  width: max-content;
+  max-width: min(280px, 80vw);
+}
+
+.glossary-term-card {
+  display: block;
+  padding: 6px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 12px var(--dialog-shadow, rgba(0, 0, 0, 0.2));
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  text-align: left;
+  white-space: normal;
+}
