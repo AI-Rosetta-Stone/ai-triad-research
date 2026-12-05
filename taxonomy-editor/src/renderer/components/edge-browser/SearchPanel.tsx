@@ -430,6 +430,7 @@ function RelatedInputArea({
                 <label key={key} className="search-panel-type-filter" title={full}>
                   <input
                     type="checkbox"
+                    aria-label={full}
                     checked={relatedTypeFilters[key] !== false}
                     onChange={(e) => setRelatedTypeFilters(prev => ({ ...prev, [key]: e.target.checked }))}
                   />

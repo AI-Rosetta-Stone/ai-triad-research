@@ -8,6 +8,7 @@
 
 import type { PovKey } from '../../../../../lib/oped/types';
 import { resolveCampKey } from './povResolve';
+import { PovShortLabel } from '../shared/PovShortLabel';
 import './OpEdCampTags.css';
 
 const CAMP_LABEL: Record<'acc' | 'saf' | 'skp', string> = {
@@ -25,9 +26,9 @@ export function OpEdCampTags({ camps }: { camps: PovKey[] }) {
         const camp = resolveCampKey(pov);
         if (!camp) return null;
         return (
-          <span key={pov} className={`oped-camptag oped-camptag-${camp}`} title={CAMP_FULL[camp]}>
+          <span key={pov} className={`oped-camptag oped-camptag-${camp}`}>
             <span className="oped-camptag-dot" aria-hidden="true" />
-            {CAMP_LABEL[camp]}
+            <PovShortLabel short={CAMP_LABEL[camp]} full={CAMP_FULL[camp]} />
           </span>
         );
       })}

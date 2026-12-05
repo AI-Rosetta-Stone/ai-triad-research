@@ -374,6 +374,7 @@ function SearchDropdown(props: SearchDropdownProps) {
               className={`find-scope-chip ${povScopes.has(s.id) ? 'active' : ''}`}
               data-tab={s.id}
               title={s.title}
+              aria-label={s.title}
               onClick={() => onTogglePovScope(s.id)}
             >
               {s.label}

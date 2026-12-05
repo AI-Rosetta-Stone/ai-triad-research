@@ -23,6 +23,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint';
 import type { PromptCatalogEntry } from '../../data/promptCatalog';
 import { PROMPT_CATALOG } from '../../data/promptCatalog';
 import { cruxDominantState } from './cruxState';
+import { Term } from '../shared/Term';
 
 type CruxType = 'empirical' | 'values' | 'definitional';
 type ResolutionFilter = 'all' | 'active' | 'resolved' | 'irreducible';
@@ -233,7 +234,7 @@ function CruxListPane({
       style={{ width }}
     >
       <div className="list-panel-header">
-        <h2>Cruxes</h2>
+        <h2><Term term="Crux">Cruxes</Term></h2> {/* t/1191 */}
         <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-cruxes.md" label="Theory of success: Cruxes" tooltip="Open the Cruxes theory-of-success doc in GitHub" />
         <div className="list-panel-header-actions">
           <span className="crux-count-label">{filteredCruxes.length} of {cruxes.length}</span>

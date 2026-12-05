@@ -389,6 +389,23 @@ describe('toolbar', () => {
     expect(document.activeElement).toBe(more);
   });
 
+  it('a debate with no transcript entries has no Transcript heading row (t/1212)', () => {
+    mockStore.activeDebate = makeDebate({ transcript: [] });
+    const { container } = render(<DebateWorkspace />);
+    expect(container.querySelector('.debate-transcript-head')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Transcript' })).toBeNull();
+  });
+
+  it('switching from Advanced to Simple with Diagnostics on turns it off once (t/1212)', () => {
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+    mockStore.diagnosticsEnabled = true;
+    mockStore.toggleDiagnostics.mockClear();
+    render(<DebateWorkspace />);
+    expect(mockStore.toggleDiagnostics).not.toHaveBeenCalled();
+    act(() => { usePreferencesStore.setState({ viewMode: 'simple' }); });
+    expect(mockStore.toggleDiagnostics).toHaveBeenCalledTimes(1);
+  });
+
   it("the view control carries a visible 'View' label and is a radiogroup named by it", () => {
     render(<DebateWorkspace />);
     expect(screen.getByText('View')).toBeInTheDocument();

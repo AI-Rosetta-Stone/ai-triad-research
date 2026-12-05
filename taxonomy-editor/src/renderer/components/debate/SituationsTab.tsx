@@ -30,6 +30,7 @@ import { api } from '@bridge';
 import { sortSituationNodes, type SitSortMode } from './situationSort';
 import { SituationListItem } from './SituationListItem';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
+import { Term } from '../shared/Term';
 import './SituationsTab.css';
 
 // --- Presentational sub-components (props in → JSX out, NO hooks) ---------
@@ -125,7 +126,7 @@ function SituationsListPane({
         style={{ width }}
       >
         <div className="list-panel-header">
-          <h2>Situations</h2>
+          <h2><Term term="Situation">Situations</Term></h2> {/* t/1191 */}
           <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-situations.md" label="Theory of success: Situations" tooltip="Open the Situations theory-of-success doc in GitHub" />
           <div className="list-panel-header-actions">
             <select

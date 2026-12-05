@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { Fragment, useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { api } from '@bridge';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -15,6 +15,9 @@ import { POV_KEYS, POV_META } from '@lib/electron-shared/povMeta';
 import { ISSUE_TYPES, getLabelForIssueType } from '@lib/schema/issueTypes';
 import { THEME_OPTIONS } from './themeOptions';
 import { useDialog } from '../shared/useDialog'; // t/4901
+import { usePreferencesStore } from '../../store/preferencesStore';
+import { GLOSSARY } from '../shared/glossary';
+import { Term } from '../shared/Term';
 import './HelpDialog.css';
 
 declare const __APP_VERSION__: string;
@@ -137,18 +140,23 @@ const isWeb = import.meta.env.VITE_TARGET === 'web';
 /** t/163 (Design t/163#6): zoom shortcuts in platform copy, ⌘ on macOS, Ctrl elsewhere. */
 const ZOOM_KEY = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
 
-export type HelpTab = 'about' | 'overview' | 'documentation' | 'methods' | 'shortcuts' | 'sbom' | 'licenses' | 'changelog' | 'my-cases';
+export type HelpTab = 'about' | 'overview' | 'glossary' | 'documentation' | 'methods' | 'shortcuts' | 'sbom' | 'licenses' | 'changelog' | 'my-cases';
 
-const TABS: { id: HelpTab; label: string }[] = [
+// t/1191 (Design p/25#494): the 'For developers' group (SBOM, Licenses, Documentation, Methods: the tabs that name QBAF,
+// AIF, DOLCE, Electron and the rest) shows in Advanced view on every build and is hidden in Simple view, not rendered
+// rather than removed: every tab stays reachable (attribution lives in SBOM and Licenses), and a caller that opens one
+// by `initialTab` still gets it.
+const TABS: { id: HelpTab; label: string; dev?: true }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'documentation', label: 'Documentation' },
-  { id: 'methods', label: 'Methods' },
+  { id: 'glossary', label: 'Glossary' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'changelog', label: "What's New" },
-  { id: 'sbom', label: 'SBOM' },
-  { id: 'licenses', label: 'Licenses' },
   { id: 'about', label: 'About' },
   ...(isWeb ? [{ id: 'my-cases' as const, label: 'My Cases' }] : []),
+  { id: 'documentation', label: 'Documentation', dev: true },
+  { id: 'methods', label: 'Methods', dev: true },
+  { id: 'sbom', label: 'SBOM', dev: true },
+  { id: 'licenses', label: 'Licenses', dev: true },
 ];
 
 type SortCol = 'name' | 'version' | 'license';
@@ -430,8 +438,38 @@ interface HelpDialogProps {
   initialTab?: HelpTab;
 }
 
+/** t/1191: every glossary entry with its long line, filtered by what the reader types. */
+function GlossaryPanel() {
+  const [filter, setFilter] = useState('');
+  const q = filter.trim().toLowerCase();
+  const entries = GLOSSARY.filter((e) => !q || `${e.term} ${e.tooltip} ${e.longer}`.toLowerCase().includes(q));
+  return (
+    <div className="help-section helpdialog-prose">
+      <input
+        type="search"
+        className="helpdialog-glossary-search"
+        placeholder="Search the glossary…"
+        aria-label="Search the glossary"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+      <dl className="helpdialog-glossary">
+        {entries.map((e) => (
+          <div key={e.term} className="helpdialog-glossary-entry">
+            <dt>{e.term}</dt>
+            <dd>{e.tooltip} {e.longer}</dd>
+          </div>
+        ))}
+      </dl>
+      {entries.length === 0 && <p>No term matches &ldquo;{filter}&rdquo;.</p>}
+    </div>
+  );
+}
+
 export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
   const [activeTab, setActiveTab] = useState<HelpTab>(initialTab ?? 'overview');
+  const advanced = usePreferencesStore((st) => st.viewMode) === 'advanced';
+  const visibleTabs = TABS.filter((t) => !t.dev || advanced || t.id === activeTab);
   const [showSupportForm, setShowSupportForm] = useState(false);
   const { unreadCount, fetchCases: fetchSupportCases } = useSupportStore();
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -521,9 +559,10 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
 
         <div className="helpdialog-body">
           <div className="helpdialog-tabs">
-            {TABS.map(t => (
+            {visibleTabs.map((t, i) => (
+              <Fragment key={t.id}>
+              {t.dev && !visibleTabs[i - 1]?.dev && <div className="helpdialog-tab-group">For developers</div>}
               <button
-                key={t.id}
                 onClick={() => setActiveTab(t.id)}
                 className="helpdialog-tab"
                 // eslint-disable-next-line local/no-inline-style -- borderLeft/background/color computed from active tab
@@ -540,6 +579,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
                   </span>
                 )}
               </button>
+              </Fragment>
             ))}
             <div className="helpdialog-tab-sep" />
             <button
@@ -573,11 +613,13 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
           </div>
         )}
 
+        {activeTab === 'glossary' && <GlossaryPanel />}
+
         {activeTab === 'overview' && (
           <div className="help-section helpdialog-prose">
             <p>
-              AI Rosetta Stone manages the AI Triad taxonomy across three perspectives
-              (Accelerationist, Safetyist, Skeptic), situations shared
+              AI Rosetta Stone manages the AI Triad <Term term="Taxonomy">taxonomy</Term> across three <Term term="Perspective">perspectives</Term>
+              (<Term term="Accelerationist" />, <Term term="Safetyist" />, <Term term="Skeptic" />), situations shared
               across perspectives, and documented conflicts between positions.
             </p>
 

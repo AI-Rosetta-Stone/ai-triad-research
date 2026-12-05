@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { groupByDocument, sortDocumentGroups } from './sourceGrouping';
+import { PovShortLabel } from '../shared/PovShortLabel';
 import { SourcesSortControl, useSourcesSortMode } from './SourcesSortControl';
 import './PolicySourcesPanel.css';
 
@@ -139,7 +140,7 @@ export function PolicySourcesPanel({ policyId }: PolicySourcesPanelProps) {
                     <span className={`policy-sources-stance policy-sources-stance-${r.stance}`}>
                       {STANCE_LABELS[r.stance] ?? r.stance}
                     </span>
-                    <span className="policy-sources-pov" title={POV_FULL[r.pov]}>{POV_LABELS[r.pov] ?? r.pov}</span>
+                    <span className="policy-sources-pov">{POV_FULL[r.pov] ? <PovShortLabel short={POV_LABELS[r.pov]} full={POV_FULL[r.pov]} /> : r.pov}</span>
                     <span className="policy-sources-node-id">{r.nodeId}</span>
                   </div>
                 ))}
