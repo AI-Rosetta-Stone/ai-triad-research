@@ -16,7 +16,9 @@ export interface StatementRefs {
   statement: TranscriptEntry;
   /** Highest relevance score first; refs without a score keep their order after the scored ones. Length <= MAX_SOURCE_NODES. */
   shown: TaxonomyRef[];
-  /** How many more refs the statement has beyond `shown`. */
+  /** The refs beyond `shown`, in the same order; fetched only when the reader asks for them. */
+  rest: TaxonomyRef[];
+  /** `rest.length`. */
   more: number;
 }
 
@@ -43,5 +45,5 @@ export function refsForStatement(transcript: readonly TranscriptEntry[] | undefi
   });
   if (!entry) return null;
   const sorted = unique.map((r, i) => ({ r, i })).sort(byScoreDesc).map(x => x.r);
-  return { entryId, statement: entry, shown: sorted.slice(0, MAX_SOURCE_NODES), more: Math.max(0, sorted.length - MAX_SOURCE_NODES) };
+  return { entryId, statement: entry, shown: sorted.slice(0, MAX_SOURCE_NODES), rest: sorted.slice(MAX_SOURCE_NODES), more: Math.max(0, sorted.length - MAX_SOURCE_NODES) };
 }

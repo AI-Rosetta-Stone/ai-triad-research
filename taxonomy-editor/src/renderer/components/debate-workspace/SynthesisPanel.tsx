@@ -14,6 +14,10 @@ import { readCheckedQuestions, writeCheckedQuestions } from './synthesisStorage'
 import { synthesisFindTabAt, type SynthesisTab } from './synthesisFind';
 import { buildDisputeLinkIndex, cruxChipText, questionChipText, EMPTY_LINKS, type DisputeLinkIndex } from './synthesisDisputeLinks';
 import { CampText } from './campText';
+import type { TranscriptEntry } from '@lib/debate/types';
+import { refsForStatement } from './synthesisSourceRefs';
+import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
+import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { setTurnCollapsed } from './turnCollapse';
 import './SynthesisPanel.css';
 
@@ -34,6 +38,23 @@ function useFindOpen(): boolean {
 
 /** t/824 (spec §13.2): opens the New Debate dialog with a question prefilled; absent = no button. */
 const DebateTopicContext = createContext<((topic: string) => void) | null>(null);
+
+/** t/1201: opens the 'What this drew on' drawer for a statement. Absent (no transcript) = no links. */
+interface DrewOnApi { transcript: readonly TranscriptEntry[]; open: (entryId: string, opener: HTMLElement) => void }
+const DrewOnContext = createContext<DrewOnApi | null>(null);
+
+/** The link on a dispute position or Strongest argument; hidden when there is no statement to open (nothing implied). */
+function DrewOnLink({ entryId, camp, statementLabel }: { entryId: string; camp: string; statementLabel?: string }) {
+  const api = useContext(DrewOnContext);
+  const refs = api ? refsForStatement(api.transcript, entryId) : null;
+  if (!api || !refs) return null;
+  return (
+    <button type="button" className="syn-link-chip syn-drew-link" aria-haspopup="dialog" aria-label={drewOnLinkLabel(camp, statementLabel)}
+      onClick={e => api.open(entryId, e.currentTarget)}>
+      {drewOnLinkText(refs.shown.length + refs.more)}
+    </button>
+  );
+}
 
 /** The debate the panel belongs to, so Show in transcript can open a collapsed statement (t/848). */
 const DebateIdContext = createContext<string | null>(null);
@@ -211,6 +232,7 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
                 <CampChip camp={p.camp} />
                 <p><Hl k={`${d.n}.pos${i}`} text={p.stance} /></p>
                 {p.sourceEntryId && <TranscriptLink entryId={p.sourceEntryId} text={p.stance} />}
+                {p.sourceEntryId && <DrewOnLink entryId={p.sourceEntryId} camp={p.camp.label} statementLabel={p.statementLabel} />}
               </div>
             ))}
           </div>
@@ -541,6 +563,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
                       <p><Hl k={`arg.${c.camp.id}.${a.id}`} text={a.text} /></p>
                       {line && <p className="syn-arg-meta">{line}</p>}
                       <TranscriptLink entryId={a.sourceEntryId} text={a.text} />
+                      <DrewOnLink entryId={a.sourceEntryId} camp={c.camp.label} />
                     </li>
                   );
                 })}
@@ -675,6 +698,8 @@ function ExpandedSections({ view, ids, debateId, onExportBrief, selected, onSele
 export interface SynthesisPanelViewProps {
   view: SynthesisView;
   debateId: string;
+  /** The debate's transcript; without it the 'What this drew on' links are hidden (t/1201). */
+  transcript?: readonly TranscriptEntry[];
   find?: PanelFind | null;
   /** When omitted the panel has no collapse button (always expanded). */
   collapsed?: boolean;
@@ -758,7 +783,18 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
   return { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter };
 }
 
-export function SynthesisPanelView({ view, debateId, find = null, collapsed = false, onToggleCollapsed, onSkip, onExportBrief, onDebateTopic }: SynthesisPanelViewProps) {
+/** t/1201: the drawer's state: which statement is open, and the opener that gets focus back on close. */
+function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: DrewOnApi | null; drawer: React.ReactNode } {
+  const [entryId, setEntryId] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const open = useCallback((id: string, el: HTMLElement) => { opener.current = el; setEntryId(id); }, []);
+  const close = useCallback(() => { setEntryId(null); window.requestAnimationFrame(() => opener.current?.focus()); }, []);
+  const refs = entryId ? refsForStatement(transcript, entryId) : null;
+  const api = useMemo(() => (transcript ? { transcript, open } : null), [transcript, open]);
+  return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} /> : null };
+}
+
+export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onExportBrief, onDebateTopic }: SynthesisPanelViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const ids: Record<SectionKey, string> = {
@@ -767,6 +803,7 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
   // A find in progress shows everything, so every counted match has an element.
   const isCollapsed = collapsed && !find?.query;
   const { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef);
+  const drewOn = useDrewOn(transcript);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
   return (
     <FindContext.Provider value={find}>
@@ -774,6 +811,7 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
      <DebateTopicContext.Provider value={onDebateTopic ?? null}>
      <DebateIdContext.Provider value={debateId}>
      <DisputeFilterContext.Provider value={disputeFilter}>
+     <DrewOnContext.Provider value={drewOn.api}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2" data-collapsed={isCollapsed || undefined}>
         <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} onExportBrief={onExportBrief} />
         <div id={bodyId} className="syn-body">
@@ -785,6 +823,8 @@ export function SynthesisPanelView({ view, debateId, find = null, collapsed = fa
           )}
         </div>
       </div>
+      {drewOn.drawer}
+     </DrewOnContext.Provider>
      </DisputeFilterContext.Provider>
      </DebateIdContext.Provider>
      </DebateTopicContext.Provider>
