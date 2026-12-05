@@ -228,6 +228,10 @@ Describe 'Segmenter rules pinned (Quality p/43#337)' -Tag 'ingestion' {
         @($list.segments | Where-Object kind -eq 'footnote').Count | Should -Be 0
         @($list.segments | Where-Object kind -eq 'list_item').Count | Should -Be 2
     }
+    It 'a table that is only a header and a separator (no data rows) does not crash step 1 (found on the pilot sample)' {
+        $st = script:Store "Intro paragraph here.`n`n| Item | Value |`n|---|---|`n`nAfter the table."
+        @($st.segments).Count | Should -BeGreaterThan 0
+    }
     It 'stratum thresholds: 25 table rows is table_heavy and 24 is not; 4 section references and 3 definitions make an act statutory, 3 references do not' {
         InModuleScope AITriad {
             $rows = { param($n) (1..$n | ForEach-Object { "| a$_ | b |" }) -join "`n" }
