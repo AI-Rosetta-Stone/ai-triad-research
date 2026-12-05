@@ -1,0 +1,410 @@
+{
+  "baseConfigSha": "f766f66c4540939c",
+  "cells": [
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.1,
+      "minTrainTickets": 3,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.15,
+      "minTrainTickets": 3,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.2,
+      "minTrainTickets": 3,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.25,
+      "minTrainTickets": 3,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.3,
+      "minTrainTickets": 3,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.1,
+      "minTrainTickets": 4,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.15,
+      "minTrainTickets": 4,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.2,
+      "minTrainTickets": 4,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.25,
+      "minTrainTickets": 4,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.3,
+      "minTrainTickets": 4,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.1,
+      "minTrainTickets": 5,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.15,
+      "minTrainTickets": 5,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.2,
+      "minTrainTickets": 5,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.25,
+      "minTrainTickets": 5,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 4,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.3,
+      "minTrainTickets": 5,
+      "nominated": 21,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.1,
+      "minTrainTickets": 6,
+      "nominated": 20,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.15,
+      "minTrainTickets": 6,
+      "nominated": 20,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.2,
+      "minTrainTickets": 6,
+      "nominated": 20,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.25,
+      "minTrainTickets": 6,
+      "nominated": 20,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 15
+      },
+      "minModularity": 0.3,
+      "minTrainTickets": 6,
+      "nominated": 20,
+      "objective": 10,
+      "partitionCandidates": 17
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.1,
+      "minTrainTickets": 7,
+      "nominated": 19,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.15,
+      "minTrainTickets": 7,
+      "nominated": 19,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.2,
+      "minTrainTickets": 7,
+      "nominated": 19,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.25,
+      "minTrainTickets": 7,
+      "nominated": 19,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 3,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.3,
+      "minTrainTickets": 7,
+      "nominated": 19,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 2,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.1,
+      "minTrainTickets": 8,
+      "nominated": 18,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 2,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.15,
+      "minTrainTickets": 8,
+      "nominated": 18,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 2,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.2,
+      "minTrainTickets": 8,
+      "nominated": 18,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 2,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.25,
+      "minTrainTickets": 8,
+      "nominated": 18,
+      "objective": 10,
+      "partitionCandidates": 16
+    },
+    {
+      "byKind": {
+        "bad_split": 2,
+        "ceiling": 2,
+        "merge": 0,
+        "split": 14
+      },
+      "minModularity": 0.3,
+      "minTrainTickets": 8,
+      "nominated": 18,
+      "objective": 10,
+      "partitionCandidates": 16
+    }
+  ],
+  "proxy": 16,
+  "signalsCommit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "winner": {
+    "byKind": {
+      "bad_split": 2,
+      "ceiling": 2,
+      "merge": 0,
+      "split": 14
+    },
+    "minModularity": 0.3,
+    "minTrainTickets": 8,
+    "nominated": 18,
+    "objective": 10,
+    "partitionCandidates": 16
+  }
+}
