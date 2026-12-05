@@ -154,7 +154,7 @@ export function RosettaStoneTab() {
           </div>
           <div className="rosetta-tab-whofor-item">
             <h3>Journalists covering AI policy</h3>
-            <p>Generate balanced framing for a story, with citeable sourced claims per POV instead of one-sided quotes.</p>
+            <p>Generate balanced framing for a story, with citeable sourced claims per perspective instead of one-sided quotes.</p>
           </div>
           <div className="rosetta-tab-whofor-item">
             <h3>Academic researchers (AI safety/governance)</h3>

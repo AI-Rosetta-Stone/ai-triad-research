@@ -130,7 +130,7 @@ describe('EngagementDashboard', () => {
     mockBridgeGet(FIXTURE_RESULT);
     render(<EngagementDashboard />);
     await waitFor(() => expect(screen.getByText(/engaged time over time/i)).toBeTruthy());
-    expect(screen.getByText(/camp distribution/i)).toBeTruthy();
+    expect(screen.getByText(/perspective distribution/i)).toBeTruthy();
     expect(screen.getByText(/leaderboards/i)).toBeTruthy();
   });
 
@@ -182,7 +182,7 @@ describe('EngagementDashboard', () => {
     mockAdmin(false);
     mockBridgeGet(FIXTURE_RESULT);
     render(<EngagementDashboard />);
-    await waitFor(() => expect(screen.getByText(/camp distribution/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/perspective distribution/i)).toBeTruthy());
     expect(screen.queryByText(/per-user engagement/i)).toBeNull();
     expect(screen.queryByText(/heuristic health/i)).toBeNull();
   });
@@ -201,7 +201,7 @@ describe('EngagementDashboard', () => {
     mockAdmin(false);
     mockBridgeGet(FIXTURE_RESULT);
     render(<EngagementDashboard />);
-    await waitFor(() => expect(screen.getByText(/camp distribution/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/perspective distribution/i)).toBeTruthy());
     expect(screen.queryByPlaceholderText(/filter by user/i)).toBeNull();
   });
 
@@ -295,12 +295,12 @@ describe('EngagementDashboard tab bar', () => {
 
   it('clicking Overview tab after Hierarchy restores Overview content', async () => {
     render(<EngagementDashboard />);
-    await waitFor(() => expect(screen.getByText(/camp distribution/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/perspective distribution/i)).toBeTruthy());
     fireEvent.click(screen.getByRole('tab', { name: /hierarchy/i }));
     await waitFor(() => expect(screen.getByTestId('usage-hierarchy-stub')).toBeTruthy());
     fireEvent.click(screen.getByRole('tab', { name: /overview/i }));
     expect(screen.queryByTestId('usage-hierarchy-stub')).toBeNull();
-    expect(screen.getByText(/camp distribution/i)).toBeTruthy();
+    expect(screen.getByText(/perspective distribution/i)).toBeTruthy();
   });
 
   it('date preset buttons remain visible when switching tabs', async () => {

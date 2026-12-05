@@ -294,7 +294,7 @@ function OpEdSettingsDrawer({
                     id="oped-s-thesis"
                     className="oped-textarea"
                     rows={3}
-                    placeholder="Leave blank to let the camp's values derive one"
+                    placeholder="Leave blank to let the perspective's values derive one"
                     value={thesis}
                     onChange={e => setThesis(e.target.value)}
                   />

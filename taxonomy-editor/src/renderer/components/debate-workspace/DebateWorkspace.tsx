@@ -179,7 +179,7 @@ function DebateSimilarPovPanel({ query, onClose }: { query: string; onClose: () 
       {searching ? (
         <div className="debate-similar-pov-status">Searching…</div>
       ) : rows.length === 0 ? (
-        <div className="debate-similar-pov-status">No similar POVs found.</div>
+        <div className="debate-similar-pov-status">No similar perspectives found.</div>
       ) : (
         <div className="debate-similar-pov-rows">
           {rows.map(r => {

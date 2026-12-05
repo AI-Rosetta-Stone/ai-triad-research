@@ -115,7 +115,7 @@ describe('ConcludingSections — camp chips (spec §5, AC4)', () => {
   it('renders "All three" for a bullet ending in all three camp names', () => {
     render(<ConcludingSections content="- The harm is real and documented (Skeptic, Safetyist, Accelerationist)" mdComponents={{}} />);
     expect(screen.getByText('All three')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Held by all three camps' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Held by all three perspectives' })).toBeInTheDocument();
     expect(screen.getByText('The harm is real and documented')).toBeInTheDocument();
   });
 

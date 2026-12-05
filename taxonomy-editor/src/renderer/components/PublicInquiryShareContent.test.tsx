@@ -144,7 +144,7 @@ describe('PublicInquiryShareContent direct answer and debated topic (t/286)', ()
     const { container } = render(<PublicInquiryShareContent doc={withCamps(doc)} />);
     const group = container.querySelector('.pov-inquiry-headline-group')!;
     const prov = container.querySelector('.pov-inquiry-prov')!;
-    const camps = screen.getByText('How each camp draws the line');
+    const camps = screen.getByText('How each perspective draws the line');
     expect(prov.nextElementSibling).toBe(group);
     expect(group.compareDocumentPosition(camps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Why (and How after it) come after the group, so the answer no longer reads as part of How.

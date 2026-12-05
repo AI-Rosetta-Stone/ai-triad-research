@@ -67,7 +67,7 @@ export function InquiryTagPicker({ value, onChange }: { value: TagSelection | un
     <div className="inquiry-tag-picker" role="group" aria-label="POV tag">
       <span className="inquiry-mlab">POV tag</span>
       {povs.length > 1 && (
-        <select className="inquiry-msel" aria-label="Tag camp" value={pov} onChange={(e) => pickPov(e.target.value as PovName)}>
+        <select className="inquiry-msel" aria-label="Tag perspective" value={pov} onChange={(e) => pickPov(e.target.value as PovName)}>
           {povs.map(p => <option key={p} value={p}>{POV_LABELS[p]}</option>)}
         </select>
       )}
