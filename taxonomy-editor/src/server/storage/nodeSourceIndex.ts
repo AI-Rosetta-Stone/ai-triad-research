@@ -23,8 +23,9 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import {
   groupSourceIdentities, computeSourceContentHash,
   type SourceReference, type SourceCardMeta, type NodeSourceIndex, type SourceIdentityDoc, type SourceIdentityMeta,
-  type SourceUrlConflict,
+  type SourceUrlConflict, type Verbatim,
 } from '../../../../lib/sourceIndex/types.js';
+import { verbatimSpans } from '../../../../lib/sourceIndex/verbatim.js';
 import {
   mergeGroupEvidence, loadLegacyChunkManifest, type EvidenceUnionMember, type GroupMemberKind, type LegacyChunkManifest,
 } from '../../../../lib/sourceIndex/evidenceUnion.js';
@@ -289,7 +290,7 @@ type SummaryDoc = {
   pov_summaries?: Record<string, {
     key_points?: Array<{
       taxonomy_node_id?: string | null;
-      point?: string; stance?: string; verbatim?: string; excerpt_context?: string;
+      point?: string; stance?: string; verbatim?: Verbatim; excerpt_context?: string; // t/1225: a string or an array of spans, carried as written
     }>;
   }>;
 };
@@ -309,7 +310,7 @@ function applySummaryToIndex(
         docId, canonicalDocId: docId, title: meta.title, pov,
         stance: kp.stance || 'neutral',
         point: kp.point || '',
-        verbatim: kp.verbatim || '',
+        verbatim: kp.verbatim || '', // a string[] is carried unchanged (t/1225)
         excerptContext: kp.excerpt_context || '',
         url: meta.url, sourceType: meta.sourceType, datePublished: meta.datePublished,
       });
@@ -549,8 +550,10 @@ function compareMembers(a: GroupMemberRef, b: GroupMemberRef): number {
  *  helper needs (`lib/sourceIndex/evidenceUnion.ts`, spec section 7).
  *  `node` is constant within one call (one nodeId at a time, below);
  *  `quote` is the same text spec 7.1's table picks for a key_point
- *  (`verbatim`, else `point`) — this index only ever carries key_points. */
-type SourceEvidenceLink = SourceReference & { node: string; quote: string };
+ *  (`verbatim`, else `point`) — this index only ever carries key_points.
+ *  A `Verbatim` (string or span array, t/1225) is carried as written; the shared union compares it
+ *  through `comparisonText`, so an array is never joined here. */
+type SourceEvidenceLink = SourceReference & { node: string; quote: Verbatim };
 
 /** One resolved-id group within one node (spec 7.1's group — duplicate_of
  *  marks only, never the section-4 hash/suffix grouping that already set
@@ -575,7 +578,8 @@ function resolveGroupRefs(
     const bucket = byDocId.get(r.docId);
     if (bucket) bucket.push(r); else byDocId.set(r.docId, [r]);
   }
-  const toLink = (r: SourceReference) => ({ ...r, node: nodeId, quote: r.verbatim || r.point });
+  // `verbatim`, else `point` when it holds no non-blank span (an empty or blank array falls back like an empty string).
+  const toLink = (r: SourceReference) => ({ ...r, node: nodeId, quote: verbatimSpans(r.verbatim).length > 0 ? r.verbatim : r.point });
   // t/586: a member is a marked copy, a chunk of the canonical (chunk_D) or a chunk of a marked copy (chunk_copy).
   const others = [...byDocId.entries()]
     .map(([docId, docRefs]) => ({ id: docId, links: docRefs.map(toLink), ...memberKind(docId, resolvedId, manifest) }))
