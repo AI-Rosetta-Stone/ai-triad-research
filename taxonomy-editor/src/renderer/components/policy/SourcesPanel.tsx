@@ -9,7 +9,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceIndex/types';
-import { comparisonText, formatVerbatim } from '../../../../../lib/sourceIndex/verbatim'; // t/1226: the one shared Verbatim helper
+import { comparisonText, formatVerbatimDisplay } from '../../../../../lib/sourceIndex/verbatim'; // t/1226: the one shared Verbatim helper
 import { groupByDocument, sortDocumentGroups, type DocumentGroup } from './sourceGrouping';
 import { SourceCard, safeExternalUrl } from './SourceCard';
 import { PovShortLabel } from '../shared/PovShortLabel';
@@ -169,7 +169,7 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
                 {ref.excerptContext && <span className="sources-panel-ref-context">{ref.excerptContext}</span>}
               </div>
               <div className="sources-panel-ref-point">{ref.point}</div>
-              {formatVerbatim(ref.verbatim) && <blockquote className="sources-panel-ref-verbatim">{formatVerbatim(ref.verbatim)}</blockquote>}
+              {formatVerbatimDisplay(ref.verbatim) && <blockquote className="sources-panel-ref-verbatim">{formatVerbatimDisplay(ref.verbatim)}</blockquote>}
             </div>
           ))}
         </div>
