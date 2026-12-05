@@ -22,6 +22,25 @@ AITriad imports: the ticket pattern, exclusions and symbol extractors are config
    commits are excluded with reason `straddling_ticket`, so no ticket is both fitted and replayed. (`assignTickets` also records each ticket's
    first commit, but the first commit does not decide a side.) The default `until` is the newest author date across the log.
 
+## Pre-squash history (t/1145)
+
+A squash merge hides the PR's own commits: their ticket ids, author dates and per-ticket file sets (a multi-ticket train would be dropped whole by
+`multi_ticket`). `pre-squash.mjs` replaces the squash commit by the PR's own commits, read from a local ref namespace:
+
+- `squashCandidates(commits, prRegex)` (pure): commits whose subject yields a PR number (one capture group, e.g. `/\(#(\d+)\)\s*$/`).
+- `selectByHeadRef(candidates, headRefs, headRefRegex)` (pure): keeps the PRs whose head branch matches (e.g. `/^train\//`); `headRefs` is prNumber -> branch for MERGED PRs.
+  The caller supplies it (collect.mjs uses `gh pr list --state merged`). Both rules are config; the lib knows no repository.
+- `fetchPrRefs(repo, { remote, refspec })` (the only network call): `git fetch origin '+refs/pull/*/head:refs/pr/*'`. Never called by the pure
+  functions; failure is an ActionableError (collect.mjs downgrades it to a WARN and uses the refs already local). Refresh the refs by running it
+  again; do not prune: `refs/pr/*` is shared by every worktree of the clone.
+- `backfillPreSquash(repo, commits, prs, { namespace, since, until, warn })`: the PR's own commits are `git log refs/pr/N --not <squash>^`
+  (the squash's first parent is the base on main), no merges. Dates are AUTHOR dates. Dedupe: a commit already in `commits` (same sha) or
+  patch-identical (`git patch-id --stable`) to one already counted (main's own commits first, then PRs oldest number first) counts once. A PR whose ref
+  is missing keeps its squash and logs a WARN naming the PR. Returns `{ commits, summary: { prs, replaced, recovered, duplicates, missingRef, warnings,
+  replacedPrs, missingPrs } }`. Recovered commits carry `viaPr`. The exclusions then apply to each recovered commit through the same `filterCommits`.
+- `analyze(repo, { history: { prs, namespace } })` applies it and returns `history` (the summary). collect.mjs: `--backfill` / `--fetch`,
+  summary in `signals.json` under `history`; rules in `config/aitriad.json` `prHistory`.
+
 ## Extractors
 
 `extractors` is `{ '.ext': (file, text) => [{ name, startLine, endLine }] }` (sync or async). They are injected so tests can stub them.

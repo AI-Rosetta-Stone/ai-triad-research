@@ -7,6 +7,7 @@
 // empty of commits, which is an error).
 
 import { execFileSync } from 'node:child_process';
+import { backfillPreSquash } from './pre-squash.mjs';
 
 const DAY_MS = 86400000;
 
@@ -289,7 +290,13 @@ export async function symbolChanges(repo, kept, opts) {
 export async function analyze(repo, config = {}) {
   const until = config.until ?? newestCommitDate(repo);
   const windows = splitWindows({ until, windowDays: config.windowDays, trainDays: config.trainDays });
-  const commits = loadCommits(repo, { since: windows.start, until: windows.end });
+  let commits = loadCommits(repo, { since: windows.start, until: windows.end });
+  // t/1145: config.history = { prs: [{ prNumber, squashSha }], namespace } replaces those squash commits by the PRs' own commits (see pre-squash.mjs).
+  let history = null;
+  if (config.history?.prs?.length) {
+    const r = backfillPreSquash(repo, commits, config.history.prs, { namespace: config.history.namespace, since: windows.start, until: windows.end, warn: config.warn });
+    commits = r.commits; history = r.summary;
+  }
   const inWindow = splitCommits(commits, windows);
   const filterOpts = { ticketRegex: config.ticketRegex, ticketId: config.ticketId, maxFiles: config.maxFiles, isDocsFile: config.isDocsFile, isRefactorerCommit: config.isRefactorerCommit };
   // Exclusions first, over the whole window; then each ticket goes to ONE side by its first kept commit, straddlers are dropped.
@@ -306,5 +313,5 @@ export async function analyze(repo, config = {}) {
     if (config.extractors) res.symbolChanges = await symbolChanges(repo, keptSide, { extractors: config.extractors, warn: config.warn, includeFile: config.includeFile });
     return res;
   };
-  return { windows, straddlers: assigned.straddlers, train: await side(inWindow.train, assigned.train), heldOut: await side(inWindow.heldOut, assigned.heldOut) };
+  return { windows, ...(history ? { history } : {}), straddlers: assigned.straddlers, train: await side(inWindow.train, assigned.train), heldOut: await side(inWindow.heldOut, assigned.heldOut) };
 }

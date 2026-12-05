@@ -14,7 +14,8 @@ import { createRequire } from 'node:module';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { analyze as analyze0, assignTickets, commitSymbols, fileCochange, filterCommits as filterCommits0, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows as splitWindows0, symbolChanges, ticketsOf as ticketsOf0, TOP_LEVEL } from './index.mjs';
 import { defaultExtractors, pythonExtractor, symbolsFromAst } from './extractors.mjs';
-import { compare as compare0, compilePattern } from './crosscheck.mjs';
+import { compare as compare0, compilePattern, checkCrosscheckArgs } from './crosscheck.mjs';
+import { parseArgs as parseCliArgs } from './cli.mjs';
 
 // The library has no repo-specific defaults, so the tests supply their own example config (it happens to look like this repo's).
 const RULES = { ticketRegex: /(?<![\w/])t\/(\d+)\b/gi, maxFiles: 20, isDocsFile: (p) => /\.(?:md|mdx|txt|rst)$/i.test(p) || /^docs\//i.test(p) };
@@ -249,6 +250,38 @@ test('crosscheck: the independent count agrees with fileCochange on a scripted r
     assert.equal(r.worstTopPairDiff, 0);
     assert.ok(r.pairs > 0);
   } finally { f.done(); }
+});
+
+test('t/1141 crosscheck: the date basis is the AUTHOR date (a commit authored before --since but committed after it is excluded by both counts)', () => {
+  const f = fixture();
+  try {
+    f.commit({ day: 1, msg: 't/1: a', files: { 'a.ts': '1', 'b.ts': '1' } });
+    f.commit({ day: 2, msg: 't/1: b', files: { 'a.ts': '2', 'b.ts': '2' } });
+    // authored on day 3, committed on day 30: the old reference (git --since = committer date) counted it, the lib (author date) did not.
+    const log = execFileSync('git', ['log', '--format=%aI', '-1'], { cwd: f.dir, encoding: 'utf8' }).trim();
+    const t = Date.parse(log);
+    const authored = new Date(t - 5 * 86400000).toISOString(); // before `since`
+    const committed = new Date(t + 20 * 86400000).toISOString(); // after `since`
+    fs.writeFileSync(path.join(f.dir, 'x.ts'), 'late'); fs.writeFileSync(path.join(f.dir, 'y.ts'), 'late');   // a pair no other ticket touches
+    const e = { ...process.env, GIT_AUTHOR_DATE: authored, GIT_COMMITTER_DATE: committed, GIT_CONFIG_NOSYSTEM: '1' };
+    execFileSync('git', ['add', '-A'], { cwd: f.dir, env: e });
+    execFileSync('git', ['commit', '-q', '-m', 't/9: backdated author'], { cwd: f.dir, env: e });
+    const since = new Date(t - 1 * 86400000).toISOString();
+    const r = compare0(f.dir, { since, ...RULES });
+    assert.equal(r.totalDiff, 0, JSON.stringify(r));
+    assert.equal(r.worstTopPairDiff, 0);
+    assert.equal(r.refPairs, r.pairs, 'the backdated pair is in neither count');
+  } finally { f.done(); }
+});
+
+test('t/1141 unknown CLI flags and a stray or valueless argument are ActionableErrors in cli.mjs and crosscheck.mjs', () => {
+  assert.deepEqual(parseCliArgs(['--repo', '.', '--window-days', '30']), { repo: '.', 'window-days': '30' });
+  assert.throws(() => parseCliArgs(['--windows-days', '30']), (e) => e.actionable === true && /unknown argument --windows-days/.test(e.message));
+  assert.throws(() => parseCliArgs(['--repo']), /needs a value/);
+  assert.doesNotThrow(() => checkCrosscheckArgs(['--repo', '.', '--since', '2026-01-01T00:00:00Z']));
+  assert.throws(() => checkCrosscheckArgs(['--sinse', 'x']), (e) => e.actionable === true && /unknown or misplaced argument --sinse/.test(e.message));
+  assert.throws(() => checkCrosscheckArgs(['--repo']), /needs a value/);
+  assert.throws(() => checkCrosscheckArgs(['stray']), /unknown or misplaced/);
 });
 
 test('crosscheck: an invalid or over-long operator pattern is an ActionableError, not a raw SyntaxError', () => {

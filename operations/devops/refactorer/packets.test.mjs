@@ -151,7 +151,7 @@ test('a function exactly at the limit is NOT emitted; one over is; the packet ha
     const measured = await measureFile(r, 'taxonomy-editor/src/a.ts', TOOLS);
     const packets = packetsFor({ repoRoot: r, file: 'taxonomy-editor/src/a.ts', measured, ticket: 't/1032', issue: 5065 });
     assert.deepEqual(packets.map((p) => p.function), ['overLimit']);
-    assert.deepEqual(Object.keys(packets[0]), ['id', 'file', 'function', 'startLine', 'endLine', 'cc', 'targetCc', 'testCommand', 'characterizationTest', 'ticket', 'issue', 'fileBaseline']);
+    assert.deepEqual(Object.keys(packets[0]), ['id', 'file', 'function', 'qname', 'startLine', 'endLine', 'cc', 'targetCc', 'testCommand', 'characterizationTest', 'ticket', 'issue', 'fileBaseline']);   // t/1153: qname is part of the packet
     // t/1074 S1: the baseline is EVERY function in the file over the target when the packet was made (here just overLimit; atLimit is not over).
     assert.deepEqual(packets[0].fileBaseline.map((b) => [b.function, b.cc]), [['overLimit', 11]]);
     assert.equal(packets[0].cc, 11);

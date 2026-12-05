@@ -19,6 +19,10 @@
 // part (writing it is the model's first job): tests=skipped, lint still counts.
 // Exit 0 only on PASS; 1 on a FAIL; 2 when verify itself could not run (an unreadable packet and so on: an actionable error).
 //
+// Flaky tests (t/1153): a packet test command that FAILS or TIMES OUT is run once more. A pass on the retry reads `tests=ok-after-retry` (never plain
+// `ok`: gate-signal-integrity.md rule 1, item 3, a hidden flake masks a real failure) with the first failure's last 5 lines in the detail and a WARN on
+// stderr; the verdict is still PASS. A retry that fails too keeps the first result. A missing test file or a command that cannot start is not retried.
+// Function lookup (t/1153): by qualified name (Class.method) and start line; a name that still fits several functions is an ActionableError.
 // String literals (t/1081): for TS/JS packets the MULTISET of string and template-literal text in the packet file must equal the one at
 // HEAD of the worktree (`git show HEAD:<file>`), reported as `strings=ok|changed`; a refactor does not edit, add or drop a message. Known cost:
 // moving a literal into a constant keeps the text and passes, but splitting or joining a literal fails (a false FAIL; the Refactorer reruns).
@@ -122,11 +126,33 @@ export function readPacket(file) {
   return p;
 }
 
-/** PURE. The measured function the packet means: same name, nearest the packet's startLine. null when there is none. */
+/**
+ * PURE (t/1153). The measured function the packet means, by QUALIFIED name (Class.method, enclosing function, binding) when the packet and the
+ * measurement both carry one, else by short name; a start-line match resolves what the name leaves open. null when nothing has the name. When
+ * more than one function still fits, that is an ActionableError: picking the nearest one used to read the wrong (trivial) function's CC
+ * (cc=1 for refactored functions, t/1124) and a CC gate that reads 1 passes any refactor.
+ */
 export function findFunction(measured, packet) {
-  const same = measured.filter((f) => f.function === packet.function);
+  let same = measured.filter((f) => f.function === packet.function);
+  if (same.length > 1 && packet.qname) {
+    const q = same.filter((f) => f.qname === packet.qname);
+    if (q.length) same = q;
+  }
   if (!same.length) return null;
-  return same.sort((a, b) => Math.abs(a.startLine - packet.startLine) - Math.abs(b.startLine - packet.startLine))[0];
+  if (same.length === 1) return same[0];
+  const atLine = same.filter((f) => f.startLine === packet.startLine);
+  if (atLine.length === 1) return atLine[0];
+  // Two functions can start on the same line (an arrow callback and the function it wraps): the end line, which the packet records, tells them apart.
+  if (atLine.length > 1 && Number.isInteger(packet.endLine)) {
+    const span = atLine.filter((f) => f.endLine === packet.endLine);
+    if (span.length === 1) return span[0];
+  }
+  throw actionableError({
+    goal: `Find ${packet.qname ?? packet.function} in ${packet.file}`,
+    problem: `${same.length} functions fit the name '${packet.qname ?? packet.function}' (${same.map((f) => `${f.qname ?? f.function} at line ${f.startLine}, cc ${f.cc}`).join('; ')}), so the complexity of the packet's function cannot be told from another's; verify does not pick one`,
+    location: packet.file,
+    nextSteps: ['Regenerate the packet with packets.mjs (it records the qualified name)', 'Or give the functions distinct names'],
+  });
 }
 
 /**
@@ -249,6 +275,7 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
 
   // Tests.
   let tests;
+  let flakeDetail = [];   // t/1153: set only when the tests passed on the retry; shown even on a PASS
   const ct = packet.characterizationTest;
   if (baseline && ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
     tests = 'skipped'; // t/1081: the characterization test is the model's first job; the tests part of the baseline does not apply
@@ -261,12 +288,28 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     detail.push(`The characterization test ${ct.path} exists but does not ${isPsFile(packet.file) ? `name ${packet.function}` : `import ${packet.file}`}, so it characterizes nothing; it must exercise the function before the function is judged.`);
   } else {
     assertCommandFits(packet.testCommand, packet, maxCommandChars);   // t/1084: before the run, in the baseline too (same runner)
-    const r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+    let r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+    let retried = null;
+    // t/1153 (low): a packet test command can flake under machine load. A FAILED or TIMED-OUT run (not a missing test file, not a command that
+    // cannot start) is run ONCE more. A pass on the retry is NOT a plain ok (gate-signal-integrity.md rule 1, item 3: a hidden flake masks a real
+    // failure): the verdict says tests=ok-after-retry in its first line, the FIRST failure's last lines are kept in the detail, and a WARN goes to stderr.
+    if (r.timedOut || (!r.spawnError && r.status !== 0 && parseTestCounts(r.out)?.failed > 0)) {
+      const first = r.timedOut ? 'timed out' : `failed (exit ${r.status})`;
+      const firstLines = lastLines(r.out, 5);
+      const again = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+      if (!again.timedOut && !again.spawnError && again.status === 0) {
+        console.warn(`WARN: verify: the packet's test command ${first} once and passed on the single retry (${packet.id}); treating it as a flake: ${String(packet.testCommand).slice(0, 120)}`);
+      } else console.warn(`WARN: verify: the packet's test command ${first} and the single retry did not pass either (${packet.id}); the first run's result stands.`);
+      if (again.status === 0 && !again.timedOut && !again.spawnError) { r = again; retried = { first, lines: firstLines }; }
+    }
     if (r.timedOut) { tests = 'timeout'; detail.push(`The test command ran over ${Math.round(timeoutMs / 1000)}s and was stopped.`, ...lastLines(r.out, 5)); }
     else if (r.spawnError) { tests = 'error'; detail.push(`The test command could not start: ${r.spawnError.message}`); }
     else {
       const counts = parseTestCounts(r.out);
-      if (r.status === 0 && counts && counts.passed > 0 && counts.failed === 0) tests = 'ok';
+      if (r.status === 0 && counts && counts.passed > 0 && counts.failed === 0) {
+        tests = retried ? 'ok-after-retry' : 'ok';
+        if (retried) { flakeDetail = [`The packet's test command ${retried.first} on the first run and passed on the single retry (tests=ok-after-retry). The first failure's last lines:`, ...retried.lines]; }
+      }
       else if (/No test files found/i.test(r.out) && !(counts?.failed > 0)) { tests = 'none'; detail.push('No test file matched the command.', ...lastLines(r.out, 5)); }
       else if (r.status === 0 && (!counts || counts.passed === 0)) { tests = 'none'; detail.push('The test command exited 0 but ran no tests (no matching test file?).', ...lastLines(r.out, 5)); }
       else if (counts && counts.failed > 0) { tests = `${counts.failed} failed`; detail.push(...lastLines(r.out, 14)); }
@@ -344,9 +387,9 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     for (const h of outside.slice(0, 5)) detail.push(`changes outside the function: ${h.oldCount ? `HEAD lines ${h.oldStart}-${h.oldStart + h.oldCount - 1} edited or removed` : `lines inserted after HEAD line ${h.oldStart}, inside another declaration`}; the function is HEAD lines ${packet.startLine}-${packet.endLine}.`);
     if (outside.length > 5) detail.push(`... ${outside.length - 5} more hunk(s) outside the function not shown`);
   }
-  const pass = ccOk && added.length === 0 && (tests === 'ok' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed' && comments !== 'missing' && scope !== 'outside';
+  const pass = ccOk && added.length === 0 && (tests === 'ok' || tests === 'ok-after-retry' || (baseline && tests === 'skipped')) && lintStatus === 'ok' && strings !== 'changed' && comments !== 'missing' && scope !== 'outside';
   const cut = detail.length > DETAIL_MAX ? [...detail.slice(0, DETAIL_MAX - 1), `... ${detail.length - (DETAIL_MAX - 1)} more line(s) cut`] : detail;
-  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${comments ? ` comments=${comments}` : ''}${scope ? ` scope=${scope}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? [] : cut };
+  return { pass, line: `${pass ? 'PASS' : 'FAIL'} ${baseline ? 'baseline' : `cc=${fn.cc}/${target}`} tests=${tests} lint=${lintStatus}${strings ? ` strings=${strings}` : ''}${comments ? ` comments=${comments}` : ''}${scope ? ` scope=${scope}` : ''}${added.length ? ` new-over=${added.length}` : ''}`, detail: pass ? flakeDetail : cut };
 }
 
 export function parseArgs(argv) {

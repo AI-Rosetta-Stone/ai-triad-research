@@ -14,7 +14,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { diffStringLiterals } from './measure.mjs';
+import { diffStringLiterals, measureTs } from './measure.mjs';
 import { defaultMaxCommandChars, findFunction, parseHunks, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -65,12 +65,82 @@ test('parseTestCounts: Vitest and Pester summaries; nothing recognisable is null
   assert.equal(parseTestCounts(''), null);
 });
 
-test('findFunction: same name, nearest the packet line; no name match is null', () => {
-  const m = [{ function: 'a', startLine: 1, endLine: 5, cc: 3 }, { function: 'dup', startLine: 10, endLine: 20, cc: 4 }, { function: 'dup', startLine: 100, endLine: 120, cc: 9 }];
-  assert.equal(findFunction(m, { function: 'dup', startLine: 95 }).cc, 9);
-  assert.equal(findFunction(m, { function: 'dup', startLine: 12 }).cc, 4);
+// ---- t/1153: the function is found by QUALIFIED name; an ambiguous name is an error, never a pick ----
+const ifsN = (n) => Array.from({ length: n }, (_, i) => `    if (x === ${i}) { r += ${i}; }`).join('\n');
+const TWO_GETS = `export class Big {\n  get(x: number): number {\n    let r = 0;\n${ifsN(8)}\n    return r;\n  }\n}\nexport class Tiny {\n  get(): number {\n    return 1;\n  }\n}\n`;
+
+test('t/1153: a packet test command that fails once and passes on the single retry is ok with a WARN; one that fails twice stays failed; lint is run once', needEslint, async () => {
+  const { r, put, done } = scratch();
+  const warns = [];
+  const origWarn = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  try {
+    put('taxonomy-editor/src/a.ts', tsFn('big', 7));
+    const failOut = { status: 1, out: '      Tests  1 failed | 6 passed (7)', timedOut: false, spawnError: null };
+    const passOut = { status: 0, out: '      Tests  7 passed (7)', timedOut: false, spawnError: null };
+    let testRuns = 0;
+    const clean = await V(r, packet(), { run: () => passOut });
+    assert.equal(clean.line, 'PASS cc=7/10 tests=ok lint=ok', 'pass first time: plain ok');
+    assert.deepEqual(clean.detail, []);
+    assert.equal(warns.length, 0);
+    const flaky = await V(r, packet(), { run: (cmd) => (cmd === LINT_OK ? passOut : (++testRuns === 1 ? { ...failOut, out: ['noise 1', 'noise 2', 'noise 3', 'FAIL x.test.ts > a', 'AssertionError: expected 1 to be 2', '      Tests  1 failed | 6 passed (7)'].join(String.fromCharCode(10)) } : passOut)) });
+    assert.equal(flaky.line, 'PASS cc=7/10 tests=ok-after-retry lint=ok', 'the marker is in the first line');
+    assert.equal(flaky.pass, true);
+    assert.ok(flaky.detail.some((l) => /failed \(exit 1\) on the first run and passed on the single retry/.test(l)), flaky.detail.join('|'));
+    assert.ok(flaky.detail.some((l) => /AssertionError: expected 1 to be 2/.test(l)), 'the first failures last lines are kept');
+    assert.ok(flaky.detail.length <= 6, 'at most 5 lines of the first failure');
+    assert.equal(testRuns, 2, 'one retry');
+    assert.ok(warns.some((w) => /failed \(exit 1\) once and passed on the single retry/.test(w)), warns.join('|'));
+    warns.length = 0; testRuns = 0;
+    const broken = await V(r, packet(), { run: (cmd) => (cmd === LINT_OK ? passOut : (testRuns++, failOut)) });
+    assert.equal(broken.pass, false); assert.match(broken.line, /tests=1 failed/);
+    assert.equal(testRuns, 2, 'never more than one retry');
+    assert.ok(warns.some((w) => /single retry did not pass either/.test(w)));
+    testRuns = 0;
+    const none = await V(r, packet(), { run: (cmd) => (cmd === LINT_OK ? passOut : (testRuns++, { status: 1, out: 'No test files found', timedOut: false, spawnError: null })) });
+    assert.match(none.line, /tests=none/); assert.equal(testRuns, 1, 'a missing test file is not retried');
+  } finally { console.warn = origWarn; done(); }
+});
+
+test('t/1153 findFunction: qname picks the target among same-named functions; legacy (no qname) ambiguity is an ActionableError, not a guess', () => {
+  const m = [
+    { function: 'get', qname: 'Big.get', startLine: 2, endLine: 14, cc: 9 },
+    { function: 'get', qname: 'Tiny.get', startLine: 16, endLine: 18, cc: 1 },
+  ];
+  assert.equal(findFunction(m, { function: 'get', qname: 'Big.get', startLine: 40 }).cc, 9, 'qname beats nearest line');
+  assert.equal(findFunction(m, { function: 'get', qname: 'Tiny.get', startLine: 2 }).cc, 1);
+  assert.equal(findFunction(m, { function: 'get', startLine: 16 }).cc, 1, 'no qname: an exact start-line match still identifies it');
+  assert.throws(() => findFunction(m, { function: 'get', startLine: 40 }), /Goal: Find get[\s\S]*2 functions fit the name 'get'[\s\S]*does not pick one[\s\S]*Next Steps/);
+  // Two anonymous functions starting on the SAME line (a callback and the one it wraps): the packet's end line picks the target; without one it is ambiguous.
+  const same = [{ function: '<anonymous@7>', startLine: 7, endLine: 9, cc: 1 }, { function: '<anonymous@7>', startLine: 7, endLine: 40, cc: 8 }];
+  assert.equal(findFunction(same, { function: '<anonymous@7>', startLine: 7, endLine: 40 }).cc, 8);
+  assert.equal(findFunction(same, { function: '<anonymous@7>', startLine: 7, endLine: 9 }).cc, 1);
+  assert.throws(() => findFunction(same, { function: '<anonymous@7>', startLine: 7 }), /2 functions fit/);
+  assert.throws(() => findFunction(same, { function: '<anonymous@7>', startLine: 7, endLine: 20 }), /2 functions fit/);
+  const dup = [{ function: 'h', qname: 'h', startLine: 1, cc: 5 }, { function: 'h', qname: 'h', startLine: 9, cc: 1 }];
+  assert.throws(() => findFunction(dup, { function: 'h', qname: 'h', startLine: 50 }), /2 functions fit/, 'identical qnames are ambiguous too');
   assert.equal(findFunction(m, { function: 'gone', startLine: 1 }), null);
 });
+
+test('t/1153: two classes with a method of the same short name in one file: verify reports the TARGET\'s CC (red arm: the old nearest-line pick read the other one)', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('taxonomy-editor/src/a.ts', TWO_GETS);
+    const m = await measureTs(r, 'taxonomy-editor/src/a.ts', { toolsRoot: TOOLS_ROOT });
+    const big = m.find((f) => f.qname === 'Big.get');
+    const tiny = m.find((f) => f.qname === 'Tiny.get');
+    assert.ok(big && tiny, JSON.stringify(m));
+    assert.equal(tiny.cc, 1);
+    assert.ok(big.cc >= 9, `Big.get cc ${big.cc}`);
+    // The packet points at Big.get, but its recorded line is stale (as after a refactor): the OLD code took the nearest line, i.e. Tiny.get (cc 1).
+    const pkt = packet({ function: 'get', qname: 'Big.get', startLine: tiny.startLine, endLine: tiny.endLine, cc: big.cc, targetCc: 20, fileBaseline: [] });
+    const res = await V(r, pkt);
+    assert.match(res.line, new RegExp(`^PASS cc=${big.cc}/20`), `the target's cc, not 1: ${res.line}`);
+    // A packet without a qname and a stale line is ambiguous: an error, not a cc=1 pass.
+    const legacy = { ...pkt }; delete legacy.qname; legacy.startLine = 1;
+    await assert.rejects(V(r, legacy), /2 functions fit the name 'get'/);
+  } finally { done(); }
+});
+
 
 test('lintCommandFor: ESLint from taxonomy-editor for TS (path relative to it), the syntax check for PowerShell', () => {
   assert.equal(lintCommandFor('taxonomy-editor/src/server/a.ts', null), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored src/server/a.ts');
