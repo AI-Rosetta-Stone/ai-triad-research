@@ -8,6 +8,8 @@ export interface EdgeWording {
   noContradicting: string;
   detailTitle: string;
   expandDetail: string;
+  relatedTitle: string;
+  expandRelated: string;
   weightHint: string;
   confidenceHint: string;
 }
@@ -19,6 +21,8 @@ export function edgeWording(advanced: boolean): EdgeWording {
       noContradicting: 'No contradiction edges found',
       detailTitle: 'Edge Detail',
       expandDetail: 'Expand Edge Detail',
+      relatedTitle: 'Related Edges',
+      expandRelated: 'Expand Related Edges',
       weightHint: "Weight: how strongly this edge relationship is asserted — a measure of the logical or rhetorical force connecting source to target node within the POV camp's argument structure.",
       confidenceHint: "Confidence: how certain the annotator/system is that this edge is correct — reflects evidentiary support or annotation reliability, not the claim's truth.",
     };
@@ -28,6 +32,8 @@ export function edgeWording(advanced: boolean): EdgeWording {
     noContradicting: 'No contradicting links found',
     detailTitle: 'Link Detail',
     expandDetail: 'Expand Link Detail',
+    relatedTitle: 'Related links',
+    expandRelated: 'Expand Related links',
     weightHint: "Weight: how strongly this link is asserted — a measure of the logical or rhetorical force connecting one item to another within a perspective's argument structure.",
     confidenceHint: "Confidence: how certain the annotator/system is that this link is correct — reflects evidentiary support or annotation reliability, not the claim's truth.",
   };

@@ -6,6 +6,7 @@ import { useDescriptionMode, resolveDescription } from '../shared/DescriptionTog
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { wordingSimilarity, WORDING_TITLE } from '../shared/wordingSimilarity';
 import { AiGeneratedNote } from '../shared/AiGeneratedNote';
+import { useEdgeWording } from '../shared/edgeWording';
 import './TaxonomyRefDetail.css';
 
 /** Raw node shape as loaded from POV JSON files, used read-only in Diagnostics. */
@@ -692,6 +693,7 @@ function NodeRelationChips({ node, hasEdges }: { node: TaxRefNode; hasEdges: boo
 }
 
 function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string; edges?: TaxRefEdge[] }) {
+  const edgeWords = useEdgeWording(); // t/1189
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.75);
   const [hiddenPovs, setHiddenPovs] = useState<Set<PovMetaKey>>(new Set());
@@ -758,7 +760,7 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
       {edges && edges.length > 0 && (
         <>
           <div className="taxref-section-header taxref-section-header-mt0 taxref-section-header-flex">
-            Related Edges
+            {edgeWords.relatedTitle}
             <span className="taxref-related-count-badge">{totalEdges}</span>
           </div>
 

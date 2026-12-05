@@ -8,6 +8,8 @@ describe('edgeWording (t/1189)', () => {
     expect(w.selectToView).toBe('Select a link to view details');
     expect(w.noContradicting).toBe('No contradicting links found');
     expect(w.detailTitle).toBe('Link Detail');
+    expect(w.relatedTitle).toBe('Related links');
+    expect(w.expandRelated).toBe('Expand Related links');
     expect(`${w.weightHint} ${w.confidenceHint}`).not.toMatch(/\bedge/i);
   });
 
@@ -16,5 +18,7 @@ describe('edgeWording (t/1189)', () => {
     expect(w.selectToView).toBe('Select an edge to view details');
     expect(w.noContradicting).toBe('No contradiction edges found');
     expect(w.detailTitle).toBe('Edge Detail');
+    expect(w.relatedTitle).toBe('Related Edges');
+    expect(w.expandRelated).toBe('Expand Related Edges');
   });
 });
