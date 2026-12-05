@@ -193,6 +193,27 @@ async function isAnonymous(): Promise<boolean> {
 
 // ── HTTP helpers ──
 
+async function assertGetOk(path: string, res: Response): Promise<void> {
+  if (!res.ok) {
+    const text = await res.text();
+    throwHttpError(res.status, new ActionableError({
+      goal: 'Fetch data from server', problem: `GET ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.get',
+      nextSteps: nextStepsForStatus(res.status, text),
+    }));
+  }
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('text/html')) {
+    throw new ActionableError({
+      goal: 'Load data from server', problem: 'Server returned a login page instead of JSON data — authentication may be required', location: `web-bridge.get ${path}`,
+      nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
+    });
+  }
+}
+
+function throwGetTimeoutIfAborted(path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError('GET', path, timeoutMs);
+}
+
 async function get<T = unknown>(path: string, opts?: FetchOptions): Promise<T> {
   const cat = categorizeEndpoint(path, 'GET');
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_READ_TIMEOUT_MS;
@@ -205,36 +226,12 @@ async function get<T = unknown>(path: string, opts?: FetchOptions): Promise<T> {
       category: cat,
     });
   } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `GET ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError('GET', path, timeoutMs);
-    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `GET ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwGetTimeoutIfAborted(path, timeoutMs, err);
     throw err;
   }
-  if (!res.ok) {
-    const text = await res.text();
-    throwHttpError(res.status, new ActionableError({
-      goal: 'Fetch data from server',
-      problem: `GET ${path} failed with HTTP ${res.status}: ${text}`,
-      location: 'web-bridge.get',
-      nextSteps: nextStepsForStatus(res.status, text),
-    }));
-  }
-  const ct = res.headers.get('content-type') || '';
-  if (ct.includes('text/html')) {
-    throw new ActionableError({
-      goal: 'Load data from server',
-      problem: 'Server returned a login page instead of JSON data — authentication may be required',
-      location: `web-bridge.get ${path}`,
-      nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
-    });
-  }
+  await assertGetOk(path, res);
   return res.json();
 }
 
