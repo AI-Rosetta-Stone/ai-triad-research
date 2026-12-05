@@ -16,13 +16,19 @@
     3. Keeps the higher-confidence version (or longer text as tiebreaker).
     4. Returns the deduplicated summary + metrics.
 
+    key_points are deduplicated per camp (not per category) by cosine alone; factual_claims by cosine plus
+    the numeric-token guard shared with Merge-ChunkSummaries (t/1246).
+
     Falls back to string-prefix dedup if the local embedding model is
     unavailable (same strategy as Merge-ChunkSummaries).
 .PARAMETER SummaryObject
     Parsed summary PSObject with pov_summaries and factual_claims.
 .PARAMETER SimilarityThreshold
     Cosine similarity above which two claims are considered duplicates.
-    Default: 0.85 (same as Merge-ChunkSummaries).
+    Default: 0.85. This is a stipulated cutoff with no calibration behind it (CL, t/1246). Merge-ChunkSummaries,
+    the chunked-document path, uses 0.90 for key points (t/4472 calibration) and 0.90/0.95 for factual claims;
+    the two paths never both run on one document (this one: Invoke-SummaryPipeline, the other:
+    Invoke-ChunkedSummary). Do not retune without CL's review and a provenance class.
 .OUTPUTS
     [hashtable] with keys:
       Summary  — the deduplicated summary object (mutated in place)
@@ -201,7 +207,10 @@ function Remove-DuplicateClaims {
                     if ($Vec) {
                         for ($j = 0; $j -lt $KeptVectors.Count; $j++) {
                             $Sim = Get-CosineSimilarity $Vec $KeptVectors[$j].Vector
-                            if ($Sim -gt $SimilarityThreshold) {
+                            # t/1246: cosine alone never decides a factual claim is a duplicate (t/4472); two claims with
+                            # numbers that do not contain each other (57% vs 36%) are different facts. The guard is shared
+                            # with Merge-ChunkSummaries (Test-ClaimNumericAgreement). The 0.85 cutoff is unchanged.
+                            if ($Sim -gt $SimilarityThreshold -and (Test-ClaimNumericAgreement (Get-CmNumericTokens ([string]$Claim.claim)) (Get-CmNumericTokens ([string]$KeptVectors[$j].Item.claim)))) {
                                 $Existing = $KeptVectors[$j]
                                 $ExistingConf = Get-ClaimConfidence $Existing.Item
                                 $NewConf = Get-ClaimConfidence $Claim
