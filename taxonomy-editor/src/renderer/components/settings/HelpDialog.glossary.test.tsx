@@ -76,9 +76,19 @@ describe('Help Overview lists the rail, not the support tabs, as Main Tabs (t/11
   it('Main Tabs names the primary entries and not Situations, Conflicts or Cruxes; those sit under Other Tools', () => {
     render(<HelpDialog onClose={() => {}} initialTab="overview" />);
     const main = section('Main Tabs');
-    for (const name of ['Rosetta Stone', 'Debate', 'Ask a Question', 'Chat']) expect(main).toContain(name);
+    for (const name of ['Rosetta Stone', 'Debate', 'Chat']) expect(main).toContain(name);
     for (const name of ['Situations', 'Conflicts', 'Cruxes']) expect(main).not.toContain(name);
     const other = section('Other Tools (Advanced view)');
     for (const name of ['Situations', 'Conflicts', 'Cruxes']) expect(other).toContain(name);
+  });
+
+  // t/1283 (PI D-20): Ask a Question never shows in Simple view, Help included; Advanced lists it.
+  it('Main Tabs omits Ask a Question in Simple view and lists it in Advanced', () => {
+    const { unmount } = render(<HelpDialog onClose={() => {}} initialTab="overview" />);
+    expect(section('Main Tabs')).not.toContain('Ask a Question');
+    unmount();
+    viewMode = 'advanced';
+    render(<HelpDialog onClose={() => {}} initialTab="overview" />);
+    expect(section('Main Tabs')).toContain('Ask a Question');
   });
 });

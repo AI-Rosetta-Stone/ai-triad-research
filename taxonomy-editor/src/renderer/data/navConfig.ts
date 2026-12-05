@@ -111,6 +111,11 @@ export interface NavVisibilityContext {
   viewMode?: 'simple' | 'advanced';
 }
 
+/** t/1283 (PI D-20): the view-mode half of the gate, shared by the rail, the More sheet and Help so no surface keeps its own copy of the rule. */
+export function isShownInView(item: NavItem, viewMode: 'simple' | 'advanced' | undefined): boolean {
+  return !item.gate?.advancedOnly || viewMode === 'advanced';
+}
+
 export function getVisibleNavItems(
   items: readonly NavItem[],
   ctx: NavVisibilityContext,
@@ -118,7 +123,7 @@ export function getVisibleNavItems(
   return items.filter(item => {
     if (!item.gate) return true;
     if (item.gate.adminOnly && !ctx.isAdmin) return false;
-    if (item.gate.advancedOnly && ctx.viewMode !== 'advanced') return false;
+    if (!isShownInView(item, ctx.viewMode)) return false;
     if (item.gate.flag && !ctx.flags[item.gate.flag]) return false;
     // OR-of-flags: hide unless at least one listed flag is truthy (t/2633).
     if (item.gate.anyFlag && !item.gate.anyFlag.some(f => ctx.flags[f])) return false;
