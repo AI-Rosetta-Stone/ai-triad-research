@@ -8,7 +8,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { rowCampChip } from './chatLibraryListConfig';
+import { rowCampChip, buildChatLibraryListConfig, type ChatLibraryListDeps } from './chatLibraryListConfig';
+import { visibleLibraryColumns } from '../shared/libraryColumnVisibility';
 import type { ChatSessionSummary } from '../../types/chat';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
 
@@ -49,5 +50,21 @@ describe('rowCampChip', () => {
 
   it('renders no chip for an unresolvable pover value rather than an empty chip', () => {
     expect(rowCampChip(myRow({ pover: 'not-a-real-pover' as ChatSessionSummary['pover'] }), 'my')).toBeNull();
+  });
+});
+
+// t/1184: the Model column is Advanced-only. Runs the real config through the shared visibility rule.
+describe('Chat list Model column (t/1184)', () => {
+  const config = buildChatLibraryListConfig({} as unknown as ChatLibraryListDeps);
+  const rows = [myRow({ id: 'a', chat_model: 'gemini-x' }), myRow({ id: 'b', chat_model: 'claude-y' })];
+  const keys = (mode: 'simple' | 'advanced') =>
+    visibleLibraryColumns(config.columns, rows, 'my', mode).map((c) => c.key);
+
+  it('hides Model in Simple view and keeps the other columns', () => {
+    expect(keys('simple')).toEqual(['camp', 'mode', 'updated']);
+  });
+
+  it('shows Model in Advanced view', () => {
+    expect(keys('advanced')).toEqual(['camp', 'mode', 'model', 'updated']);
   });
 });
