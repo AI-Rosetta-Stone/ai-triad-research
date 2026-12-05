@@ -128,6 +128,16 @@ class ReportTest(unittest.TestCase):
         self.assertIn('arm A: 3 items judged but judge cost is 0', err.getvalue())
         self.assertAlmostEqual(r['arms']['A']['by_type']['all types']['cost_usd'], 0.40)   # extraction only
 
+    def test_unresolved_judged_accept_is_not_accepted(self):
+        # constructed: an unresolved claim the judge accepted is held back (CL p/399#12)
+        arms = dict(ARMS, A=dict(ARMS['A'], claims=ARMS['A']['claims'] + [claim('A6', 'bill-1', status='unresolved', ev=('s40',))],
+                                 verdicts=dict(ARMS['A']['verdicts'], A6={'verdict': 'accept'})))
+        tmp = tempfile.mkdtemp(); write(tmp, arms); r = report.build(tmp)['arms']['A']['by_type']['all types']
+        self.assertEqual((r['judge_first_pass_acceptance']['k'], r['judge_first_pass_acceptance']['n']), (2, 4))  # A1, A6 of 4
+        self.assertEqual((r['final_accepted_share']['k'], r['final_accepted_share']['n']), (3, 6))  # A1, A3, A5; not A6
+        self.assertEqual(r['pooled_recall']['k'], 3)                              # A6 {s40} not pooled
+        self.assertEqual(r['cost_per_accepted_claim']['n'], 3)
+
     def test_a13_baseline_needs_kind(self):
         arms = dict(ARMS, baseline=dict(ARMS['baseline'], claims=[claim('B9', 'bill-1', status='unjudged')]))
         tmp = tempfile.mkdtemp(); write(tmp, arms)

@@ -38,9 +38,12 @@
 #   flag rate                        claims carrying that flag / traceable claims (flags never reject)
 #   judge acceptance (first pass)    first verdict accept / claims with a first verdict (errors excluded, counted apart)
 #   judge failure rate by label      first verdict fail with that label / claims with a first verdict
-#   accepted (A13)                   status accepted OR first verdict accept. The pilot has no judge-driven repair, so
-#                                    the final accepted share equals first-pass acceptance except for its denominator
-#                                    (all claims rather than claims with a verdict).
+#   accepted (A13)                   status accepted, OR status unjudged with first verdict accept. An UNRESOLVED claim
+#                                    the judge accepted is held back (not served), so it is NOT accepted: it counts in
+#                                    first-pass acceptance (A12) but not in accepted share, pooled recall or cost per
+#                                    accepted claim (CL p/399#12). With no judge-driven repair in the pilot, the final
+#                                    accepted share otherwise equals first-pass acceptance up to its denominator.
+#   judge cost share                 judge-error items carry no share of the judge cost (only accept/fail items do)
 #   final accepted share             accepted / claims
 #   pooled recall                    pool clusters holding >= 1 of the arm's accepted claims / all pool clusters, on the
 #                                    documents the arm covers
@@ -97,7 +100,7 @@ def load(pilot):
                 raise SystemExit(f"arm {arm} (baseline): claim {c['id']} has kind {c.get('kind')!r}; A13 needs 'key_point' or 'factual_claim'")
             c['_set'] = FACT if c.get('kind') == 'factual_claim' else MAIN
             v = verdicts.get(c['id'])
-            c['_accepted'] = c['status'] == 'accepted' or bool(v and v.get('verdict') == 'accept')
+            c['_accepted'] = c['status'] == 'accepted' or (c['status'] == 'unjudged' and bool(v and v.get('verdict') == 'accept'))
         judge_items = sum(1 for c in claims if (verdicts.get(c['id']) or {}).get('verdict') in ('accept', 'fail'))
         tot = run.get('totals') or {}
         judge_total = tot['judge_usd'] if 'judge_usd' in tot else sum((r.get('judge_cost_usd') or 0) for r in run.get('docs', {}).values())
@@ -215,9 +218,11 @@ def markdown(res):
          'Every rate is shown with its count (k/n). Judge numbers are agent-labelled, never human-validated (D-18).',
          f"Pool rule for recall: {res['pool_rule']}.",
          'Decision rule 1 (re-extract) uses FIRST-PASS judge acceptance (amendment A12). Final accepted share is '
-         'secondary. In the pilot there is no judge-driven repair, so a claim is accepted when its status is accepted or '
-         'its first verdict is accept (A13), and the final accepted share equals first-pass acceptance except for its '
-         'denominator (all claims, not claims with a verdict).',
+         'secondary. In the pilot there is no judge-driven repair, so a claim is accepted when its status is accepted, or '
+         'unjudged with a first verdict of accept (A13). An unresolved claim the judge accepted is held back: it counts in '
+         'first-pass acceptance but not in accepted share, recall or cost per accepted claim. Otherwise the final accepted '
+         'share equals first-pass acceptance up to its denominator (all claims, not claims with a verdict). Items where '
+         'the judge returned an error carry no share of the judge cost.',
          'The baseline rows are its KEY POINTS (A13). Stored factual claims carry no quote, so they are untraceable by '
          'construction; they are on their own lines below and enter no decision rule and no recall pool.', '']
     cols = ['arm', 'type', 'docs', 'claims/1k tok', 'out tok/claim', 'traceable', 'unresolved',

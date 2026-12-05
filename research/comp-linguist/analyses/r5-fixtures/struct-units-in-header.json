@@ -24,7 +24,7 @@
    {
     "p_contains": [
      "4.2",
-     "24"
+     "FLOP"
     ],
     "e": [
      "s12"
@@ -38,7 +38,7 @@
   "ref": "t/1268#8",
   "date": "2026-12-05",
   "note": "Post-hoc correction, 2026-12-05, from the CL read of the W2b smoke (t/1268#8), applied by Comp-Linguist 2 (t/1302). It is a correction of the fixture, never counted as a pass of the model.",
-  "why": "Accept the spelled form ('10 to the 24th power') as well as '10^24'. The matcher has no either/or, so the check is the substring '24', which both forms contain; the unit-from-header test is unchanged.",
+  "why": "Accept the spelled form ('10 to the 24th power') as well as '10^24'. The matcher has no either/or, so the check is now the unit 'FLOP', which lives only in the table header and is what this fixture tests; the smoke's claim carries it (CL p/399#12: '24' alone would match any date such as 2024).",
   "original_expectation": {
    "p_contains": [
     "4.2",
