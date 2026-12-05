@@ -37,7 +37,7 @@ export function formatVerbatimDisplay(v: Verbatim | undefined | null): string {
   return verbatimSpans(v).map((s) => `“${s}”`).join(' ... ');
 }
 
-const cpLength =(s: string): number => Array.from(s).length;
+const cpLength = (s: string): number => Array.from(s).length;
 
 /** The display form cut to at most `maxChars` code points (so a cut never splits a surrogate pair), with '…' after
  *  the cut. Replaces every `.slice()` on a verbatim, which would cut an array in the middle of the join (CL t/1222#2).
