@@ -11,6 +11,10 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 
+/** Longest source id, and longest error message, written to a log line or recorder event (submitter-controlled text). */
+const MAX_LOGGED_ID = 80;
+const MAX_LOGGED_MESSAGE = 200;
+
 export interface SubmissionKey { type: string; originalId: unknown; status: string }
 
 /** The existing pending or approved submission of the same type and source id, if any. */
@@ -48,15 +52,19 @@ export async function assertNotDuplicateSubmission(
     if (await readFile(itemPath(id)) !== null) throw duplicateSubmissionError('already-community-item', type);
   } catch (err) {
     if ((err as { statusCode?: number }).statusCode === 409) throw err;
-    // Fail open, but never silently (t/1205, SO condition 1): the WARN names the source id (truncated) and the error.
-    const sourceId = id.slice(0, 80);
-    log.server.warn({ type, id: sourceId, err: (err as Error).message }, 'Community duplicate check could not read the item file; continuing (t/1204)');
+    // Fail open, but never silently (t/1205, SO condition 1). Everything logged is bounded: the id is the submitter's
+    // text, and for an unsafe id assertSafeId's message embeds it whole (Security, t/1205).
+    const sourceId = id.slice(0, MAX_LOGGED_ID);
+    const message = String((err as Error).message ?? err).slice(0, MAX_LOGGED_MESSAGE);
+    log.server.warn({ type, id: sourceId, err: message }, 'Community duplicate check could not read the item file; continuing (t/1204)');
+    // An unsafe id (400) is a client mistake or probe: WARN only, so a submitter cannot flood the recorder ring.
+    if ((err as { statusCode?: number }).statusCode === 400) return;
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'community',
       level: 'warn',
       message: `Community duplicate check skipped (fail-open) for ${type} ${sourceId}`,
-      error: { name: (err as Error).name ?? 'Error', message: (err as Error).message ?? String(err), stack: (err as Error).stack },
+      error: { name: (err as Error).name ?? 'Error', message, stack: (err as Error).stack?.slice(0, 2000) },
     });
   }
 }

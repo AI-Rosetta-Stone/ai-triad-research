@@ -6,19 +6,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const files = new Map<string, string>();
-const { warnSpy, recordSpy, readSpy, state } = vi.hoisted(() => ({ warnSpy: vi.fn(), recordSpy: vi.fn(), readSpy: vi.fn(), state: { failReadFor: '' } }));
+const { warnSpy, recordSpy, readSpy, state } = vi.hoisted(() => ({ warnSpy: vi.fn(), recordSpy: vi.fn(), readSpy: vi.fn(), state: { failReadFor: '', failMessage: 'blob read failed' } }));
 const norm = (p: string) => p.split('\\').join('/');
 
 vi.mock('../storage/fileIO.js', () => ({
   getUserContentBackend: () => ({
-    readFile: vi.fn(async (p: string) => { readSpy(norm(p)); if (state.failReadFor && norm(p).includes(state.failReadFor)) throw new Error('blob read failed'); return files.get(norm(p)) ?? null; }),
+    readFile: vi.fn(async (p: string) => { readSpy(norm(p)); if (state.failReadFor && norm(p).includes(state.failReadFor)) throw new Error(state.failMessage); return files.get(norm(p)) ?? null; }),
     writeFile: vi.fn(async (p: string, c: string) => { files.set(norm(p), c); }),
     listDirectory: vi.fn(async (dir: string) => {
       const prefix = `${norm(dir)}/`;
       return [...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length)).filter(n => !n.includes('/'));
     }),
   }),
-  assertSafeId: (id: string, label: string) => { if (!id || id.includes('..') || id.includes('/')) throw new Error(`Unsafe ${label}`); },
+  assertSafeId: (id: string, label: string) => { if (!id || id.includes('..') || id.includes('/')) throw Object.assign(new Error(`Invalid ${label}: got "${id}"`), { statusCode: 400 }); }, // like fileIO.assertSafeId: 400, message embeds the id
 }));
 vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
 vi.mock('../logger.js', () => ({ log: { server: { warn: warnSpy, info: vi.fn(), debug: vi.fn() } } }));
@@ -37,7 +37,7 @@ const sub = (id: string, over: Record<string, unknown>) =>
   files.set(`/data/community/_submissions/sub-${id}.json`, JSON.stringify({ id, type: 'debate', originalId: 'd1', submittedBy: 'bob', submittedAt: 'x', status: 'pending', data: {}, ...over }));
 const debate = { id: 'd1', title: 'AI vs real-world Physics labs', transcript: [] };
 
-beforeEach(() => { files.clear(); warnSpy.mockClear(); recordSpy.mockClear(); readSpy.mockClear(); state.failReadFor = ''; });
+beforeEach(() => { files.clear(); warnSpy.mockClear(); recordSpy.mockClear(); readSpy.mockClear(); state.failReadFor = ''; state.failMessage = 'blob read failed'; });
 
 describe('submitToCommunity duplicate guard (t/1204)', () => {
   it('accepts a first submission', async () => {
@@ -75,14 +75,23 @@ describe('submitToCommunity duplicate guard (t/1204)', () => {
     await expect(submitToCommunity('debate', debate)).rejects.toMatchObject({ statusCode: 409 });
   });
 
-  it('an unsafe id is not treated as a community item: no throw, no item read, one WARN with the id, one event (t/1205)', async () => {
+  it('an unsafe id is not treated as a community item: no throw, no item read, one WARN with the id, NO event (t/1205)', async () => {
     await expect(submitToCommunity('debate', { id: '../x', title: 't' })).resolves.toBeTruthy();
     expect(readSpy.mock.calls.some(c => String(c[0]).includes('community/debates/'))).toBe(false); // assertSafeId stops the read
     const warns = warnSpy.mock.calls.filter(c => String(c[1]).includes('duplicate check'));
     expect(warns).toHaveLength(1);
     expect(warns[0][0]).toMatchObject({ type: 'debate', id: '../x' });
-    expect(recordSpy).toHaveBeenCalledTimes(1);
-    expect(recordSpy.mock.calls[0][0]).toMatchObject({ type: 'system.error', component: 'community', level: 'warn', error: { name: 'Error' } });
+    expect(recordSpy).not.toHaveBeenCalled(); // a 400 is WARN only: no recorder event, no stack
+  });
+
+  it('an unsafe id of 5000 characters logs a WARN with id and message each at most 200 chars, and records no event (Security)', async () => {
+    const long = `../${'a'.repeat(5000)}`;
+    await expect(submitToCommunity('debate', { id: long, title: 't' })).resolves.toBeTruthy();
+    const warns = warnSpy.mock.calls.filter(c => String(c[1]).includes('duplicate check'));
+    expect(warns).toHaveLength(1);
+    expect(warns[0][0].id).toHaveLength(80); // the id is cut to exactly 80
+    expect(warns[0][0].err.length).toBeLessThanOrEqual(200);
+    expect(recordSpy).not.toHaveBeenCalled();
   });
 
   it('an unreadable item file does not block: one WARN with id and error message, one event with the stack (t/1205)', async () => {
@@ -93,6 +102,28 @@ describe('submitToCommunity duplicate guard (t/1204)', () => {
     expect(warns[0][0]).toMatchObject({ type: 'debate', id: 'd1', err: 'blob read failed' });
     expect(recordSpy).toHaveBeenCalledTimes(1);
     expect(recordSpy.mock.calls[0][0].error).toMatchObject({ message: 'blob read failed', stack: expect.any(String) });
+  });
+
+  it('an id of 100 chars is logged as exactly its first 80 chars in the WARN and the recorder message (read failure)', async () => {
+    const id = 'b'.repeat(100);
+    state.failReadFor = `debate-${id}.json`;
+    await expect(submitToCommunity('debate', { id, title: 't' })).resolves.toBeTruthy();
+    const warn = warnSpy.mock.calls.find(c => String(c[1]).includes('duplicate check'));
+    expect(warn![0].id).toBe('b'.repeat(80));
+    expect(recordSpy).toHaveBeenCalledTimes(1);
+    const message = recordSpy.mock.calls[0][0].message as string;
+    expect(message.endsWith(` ${'b'.repeat(80)}`)).toBe(true);
+    expect(message).not.toContain('b'.repeat(81));
+  });
+
+  it('a read failure with a very long message is cut to 200 chars in the WARN and the event', async () => {
+    state.failReadFor = 'community/debates/debate-d1.json';
+    state.failMessage = 'x'.repeat(5000);
+    await expect(submitToCommunity('debate', debate)).resolves.toBeTruthy();
+    const warn = warnSpy.mock.calls.find(c => String(c[1]).includes('duplicate check'));
+    expect(warn![0].err.length).toBeLessThanOrEqual(200);
+    expect(recordSpy).toHaveBeenCalledTimes(1);
+    expect(recordSpy.mock.calls[0][0].error.message.length).toBeLessThanOrEqual(200);
   });
 
   it('a normal refusal and a normal accept record no event', async () => {
