@@ -25,7 +25,7 @@ vi.mock('../../hooks/useTaxonomyStore/slices/settingsSlice', () => ({
   MODELS_BY_BACKEND: {
     claude: [
       { value: 'claude-sonnet-5', label: 'Claude Sonnet 5' },
-      { value: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' },
+      { value: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', title: 'The quickest model this provider offers here.' },
     ],
     gemini: [
       { value: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
@@ -155,4 +155,13 @@ describe('ModelPicker — refresh (t/4770#3)', () => {
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'ModelPicker' }));
     expect(initAIModelsMock).not.toHaveBeenCalled();
   });
+
+describe('ModelPicker purpose hover (t/1221, t/1189 item 6)', () => {
+  it('an option whose registry entry has a purpose carries its hover text as the title attribute; the others have none', () => {
+    renderPicker();
+    const haiku = screen.getByRole('option', { name: /Claude Haiku 4\.5/ });
+    expect(haiku.getAttribute('title')).toBe('The quickest model this provider offers here.');
+    expect(screen.getByRole('option', { name: /Claude Sonnet 5/ }).hasAttribute('title')).toBe(false);
+  });
+});
 });
