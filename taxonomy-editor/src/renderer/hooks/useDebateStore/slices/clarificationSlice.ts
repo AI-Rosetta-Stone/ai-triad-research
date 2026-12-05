@@ -1077,10 +1077,15 @@ async function runWatchOnlyLoop(
     if (get().dailyLimitPaused) break;
     const post = get().activeDebate;
     if (!post || post.transcript.length === preLen) break;
-    const hasStatement = post.transcript.slice(preLen).some(e => e.type === 'statement');
-    const onlySystemEntries = post.transcript.slice(preLen).every(e => e.type === 'system');
-    if (!hasStatement && !onlySystemEntries) break;
+    if (roundIsDeadEnd(post.transcript, preLen)) break;
   }
+}
+
+/** A round whose new entries hold no debater statement and are not all system notes ends the watch-only loop. */
+function roundIsDeadEnd(transcript: TranscriptEntry[], preLen: number): boolean {
+  const hasStatement = transcript.slice(preLen).some(e => e.type === 'statement');
+  const onlySystemEntries = transcript.slice(preLen).every(e => e.type === 'system');
+  return !hasStatement && !onlySystemEntries;
 }
 
 async function runClarificationCore(
