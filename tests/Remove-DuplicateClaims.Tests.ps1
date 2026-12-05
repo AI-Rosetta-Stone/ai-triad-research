@@ -184,4 +184,53 @@ Describe 'Remove-DuplicateClaims' -Tag 'ingestion' {
             $Result.Metrics.points_after | Should -Be 2
         }
     }
+
+    # t/1246 (CL, R5): the numeric-token guard shared with Merge-ChunkSummaries. The 0.85 cutoff is unchanged.
+    It 'Keeps factual_claims whose numbers contradict even at cosine ~1 (57% vs 36%)' {
+        InModuleScope AITriad {
+            $Summary = [PSCustomObject]@{
+                pov_summaries = [PSCustomObject]@{ accelerationist = [PSCustomObject]@{ key_points = @() }; safetyist = [PSCustomObject]@{ key_points = @() }; skeptic = [PSCustomObject]@{ key_points = @() } }
+                factual_claims = @(
+                    [PSCustomObject]@{ claim = 'Asian adults (57%) say AI will help them'; claim_label = 'a'; extraction_confidence = 0.9 }
+                    [PSCustomObject]@{ claim = 'Asian adults (36%) say AI will help them'; claim_label = 'b'; extraction_confidence = 0.9 }
+                )
+            }
+            Mock Get-TextEmbedding { @{ 'fc-0' = [double[]](@(0.7) * 384); 'fc-1' = [double[]](@(0.7) * 383 + @(0.71)) } }
+            $Result = Remove-DuplicateClaims -SummaryObject $Summary
+            $Result.Metrics.claims_removed | Should -Be 0
+            $Result.Metrics.claims_after | Should -Be 2
+        }
+    }
+
+    It 'Still folds a near-identical claim when one side carries every number of the other' {
+        InModuleScope AITriad {
+            $Summary = [PSCustomObject]@{
+                pov_summaries = [PSCustomObject]@{ accelerationist = [PSCustomObject]@{ key_points = @() }; safetyist = [PSCustomObject]@{ key_points = @() }; skeptic = [PSCustomObject]@{ key_points = @() } }
+                factual_claims = @(
+                    [PSCustomObject]@{ claim = 'Asian adults (57%) say AI will help them'; claim_label = 'a'; extraction_confidence = 0.9 }
+                    [PSCustomObject]@{ claim = 'Asian adults (57%) of 2,000 surveyed say AI will help them in 2025'; claim_label = 'b'; extraction_confidence = 0.8 }
+                )
+            }
+            Mock Get-TextEmbedding { @{ 'fc-0' = [double[]](@(0.7) * 384); 'fc-1' = [double[]](@(0.7) * 383 + @(0.71)) } }
+            $Result = Remove-DuplicateClaims -SummaryObject $Summary
+            $Result.Metrics.claims_removed | Should -Be 1
+        }
+    }
+
+    It 'Key points are not number-guarded: two near-identical key points still fold (documented, t/1246)' {
+        InModuleScope AITriad {
+            $Summary = [PSCustomObject]@{
+                pov_summaries = [PSCustomObject]@{
+                    accelerationist = [PSCustomObject]@{ key_points = @(
+                        [PSCustomObject]@{ point = '57% of adults back open models'; taxonomy_node_id = 'acc-desires-001'; extraction_confidence = 0.9 }
+                        [PSCustomObject]@{ point = '36% of adults back open models'; taxonomy_node_id = 'acc-desires-001'; extraction_confidence = 0.8 }) }
+                    safetyist = [PSCustomObject]@{ key_points = @() }; skeptic = [PSCustomObject]@{ key_points = @() }
+                }
+                factual_claims = @()
+            }
+            Mock Get-TextEmbedding { @{ 'kp-accelerationist-0' = [double[]](@(0.7) * 384); 'kp-accelerationist-1' = [double[]](@(0.7) * 383 + @(0.71)) } }
+            (Remove-DuplicateClaims -SummaryObject $Summary).Metrics.points_removed | Should -Be 1
+        }
+    }
 }
+

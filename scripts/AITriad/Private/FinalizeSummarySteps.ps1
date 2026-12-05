@@ -946,7 +946,10 @@ function Update-SummaryMetadata {
         # running machine's offset.
         $MetaUpdated = ConvertFrom-JsonPreserveShape -Json $MetaRaw -AsOrderedHashtable
         $MetaUpdated['summary_version'] = $TaxonomyVersion
-        $MetaUpdated['summary_status']  = 'current'
+        # t/1246: the batch path flags an under-extracted summary as Invoke-POVSummary does (no re-extraction here).
+        $Under = Get-SummaryStatusForClaimCount -Doc $Doc -FactualClaimCount $FactualCount
+        $MetaUpdated['summary_status']  = $Under.Status
+        if ($Under.Flagged) { Write-Warning "Under-extraction detected for '$($Doc['DocId'])': $FactualCount claim(s) from a $($Under.SizeKB) KB snapshot; summary_status = needs_reextraction (run Invoke-POVSummary -ReExtract to re-process)." }
         $MetaUpdated['summary_updated'] = $Now
 
         # Summary statistics for Source objects
