@@ -480,8 +480,8 @@ function AttributionPanel({
             value={searchPov}
             onChange={e => setSearchPov(e.target.value as SearchPovFilter)}
           >
-            <option value="same">Same POV</option>
-            <option value="all">All POVs</option>
+            <option value="same">Same perspective</option>
+            <option value="all">All perspectives</option>
             <option value="accelerationist">Accelerationist</option>
             <option value="safetyist">Safetyist</option>
             <option value="skeptic">Skeptic</option>

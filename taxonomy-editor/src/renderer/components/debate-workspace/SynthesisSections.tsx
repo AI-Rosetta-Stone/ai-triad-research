@@ -91,7 +91,7 @@ function CampChipGroup({ camps }: { camps: CampName[] }) {
   if (camps.length === 0) return null;
   if (camps.length === 3) {
     return (
-      <span className="concluding-camp-chips" role="group" aria-label="Held by all three camps">
+      <span className="concluding-camp-chips" role="group" aria-label="Held by all three perspectives">
         <span className="concluding-camp-chip concluding-camp-chip-all">All three</span>
       </span>
     );

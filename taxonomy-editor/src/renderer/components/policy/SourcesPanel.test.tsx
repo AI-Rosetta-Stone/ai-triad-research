@@ -213,6 +213,18 @@ describe('SourcesPanel fault arms', () => {
     expect(screen.queryByText('No sources reference this node.')).toBeNull(); // a failure is not "no sources"
   });
 
+  it("a failed first load offers 'Try again', which refetches and shows the data (t/1202)", async () => {
+    getNodeSources.mockRejectedValueOnce(new Error('503 Service Unavailable'));
+    getNodeSources.mockResolvedValueOnce(TWO_REFS);
+    render(<SourcesPanel nodeId="acc-B-001-retry" />);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(getNodeSources).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+    await screen.findByText(/2 references across 1 document/);
+    expect(getNodeSources).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('a failed revalidation keeps the cached view, with system.error and a WARN', async () => {
     getNodeSources.mockResolvedValue(TWO_REFS);
     const { unmount } = render(<SourcesPanel nodeId="acc-B-001" />);

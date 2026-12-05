@@ -1,0 +1,10 @@
+.pov-short-legend {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+/* Inside a wrapping chip row the legend takes its own line above the chips. */
+.find-scopes > .pov-short-legend {
+  flex: 0 0 100%;
+}

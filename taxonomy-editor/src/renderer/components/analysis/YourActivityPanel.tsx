@@ -62,15 +62,15 @@ function CampBars({
 
   if (camps.length === 0) return (
     <div className="yap-panel">
-      <div className="yap-panel-title">Camp Distribution</div>
-      <div className="yap-empty">No camp data yet.</div>
+      <div className="yap-panel-title">Perspective Distribution</div>
+      <div className="yap-empty">No perspective data yet.</div>
     </div>
   );
 
   return (
     <div className="yap-panel">
-      <div className="yap-panel-title">Camp Distribution</div>
-      <div className="yap-camp-hint">Click a camp to see category breakdown</div>
+      <div className="yap-panel-title">Perspective Distribution</div>
+      <div className="yap-camp-hint">Click a perspective to see category breakdown</div>
       {camps.map(c => {
         const color = CAMP_COLORS[c.key] ?? '#6b7280';
         const label = CAMP_LABELS[c.key] ?? c.key;

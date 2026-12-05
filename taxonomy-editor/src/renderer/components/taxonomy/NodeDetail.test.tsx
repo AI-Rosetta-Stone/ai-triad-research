@@ -546,7 +546,7 @@ describe('NodeDetail — POV tag editing is admin-only (t/4167)', () => {
     openAttributesTab();
     expect(screen.getByText('Critical')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Remove tag/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Add POV tag' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Add tag' })).not.toBeInTheDocument();
   });
 
   it('without tag permission the rest of the node stays editable', () => {
@@ -560,7 +560,7 @@ describe('NodeDetail — POV tag editing is admin-only (t/4167)', () => {
     renderTagged();
     openAttributesTab();
     expect(screen.getByRole('button', { name: 'Remove tag Critical' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Add POV tag' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Add tag' })).toBeInTheDocument();
   });
 });
 

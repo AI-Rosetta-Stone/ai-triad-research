@@ -54,7 +54,7 @@ export function OpEdTagPicker({ voices, registry, choice, onChange, nodesFor }: 
     <div className="oped-tag-picker">
       <label className="oped-field-label" htmlFor="oped-tag-voice">POV wing (optional)</label>
       {candidates.length === 0 ? (
-        <p className="oped-field-hint">No POV tags yet for the selected voices.</p>
+        <p className="oped-field-hint">No tags yet for the selected voices.</p>
       ) : (
         <>
           <select
@@ -63,7 +63,7 @@ export function OpEdTagPicker({ voices, registry, choice, onChange, nodesFor }: 
             value={activePov ?? ''}
             onChange={e => onChange(e.target.value ? { pov: e.target.value as PovKey } : undefined)}
           >
-            <option value="">Whole camp (no wing)</option>
+            <option value="">Whole perspective (no wing)</option>
             {candidates.map(v => <option key={v} value={v}>{POV_META[v].label}</option>)}
           </select>
           {activePov && (

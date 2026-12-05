@@ -162,7 +162,7 @@ export function VocabularyPanel() {
         {activeTab === 'dictionary' && (
           <div className="vocab-filter-row">
             <select value={campFilter} onChange={e => setCampFilter(e.target.value as CampOrigin | 'all')}>
-              <option value="all">All camps</option>
+              <option value="all">All perspectives</option>
               <option value="accelerationist">Accelerationist</option>
               <option value="safetyist">Safetyist</option>
               <option value="skeptic">Skeptic</option>
@@ -225,7 +225,7 @@ export function VocabularyPanel() {
                   <div className="vocab-entry-detail">
                     <p className="definition">{term.definition}</p>
                     <div className="detail-row">
-                      <strong>Camp:</strong> {term.primary_camp_origin}
+                      <strong>Perspective:</strong> {term.primary_camp_origin}
                     </div>
                     <div className="detail-row">
                       <strong>Status:</strong> {term.coinage_status}

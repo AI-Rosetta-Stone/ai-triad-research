@@ -84,7 +84,7 @@ function recordFetchError(nodeId: string, err: unknown, keptCached: boolean): vo
 }
 
 /** Load a node's sources: the cached copy at once if there is one, then the server's (replacing it if newer). */
-function useNodeSources(nodeId: string): { data: NodeSources | null; error: string | null; loadedFor: string | null } {
+function useNodeSources(nodeId: string): { data: NodeSources | null; error: string | null; loadedFor: string | null; retry: () => void } {
   const [data, setData] = useState<NodeSources | null>(() => _nodeCache.get(nodeId) ?? null);
   const [error, setError] = useState<string | null>(null);
   // t/4919 fix (TL review on #4648, p/356#162): the node id `data`/`error` actually belong to.
@@ -92,6 +92,8 @@ function useNodeSources(nodeId: string): { data: NodeSources | null; error: stri
   // render (this effect hasn't fired yet) — a caller defaulting an "open the first X" state off
   // `data` alone defaults against stale, previous-node data. Gate on `loadedFor === nodeId`.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  // t/1202: bumping this re-runs the fetch below (the 'Try again' button on a failed load).
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,12 +113,12 @@ function useNodeSources(nodeId: string): { data: NodeSources | null; error: stri
     }, (err: unknown) => {
       if (cancelled) return;
       recordFetchError(nodeId, err, !!cached);
-      if (!cached) setError('Could not load the sources for this node. Try reopening the tab.');
+      if (!cached) setError('Could not load the sources for this node.');
     });
     return () => { cancelled = true; };
-  }, [nodeId]);
+  }, [nodeId, attempt]);
 
-  return { data, error, loadedFor };
+  return { data, error, loadedFor, retry: () => setAttempt((n) => n + 1) };
 }
 
 function DocumentRow({ group: g, card, expanded, onToggle }: {
@@ -179,7 +181,7 @@ interface SourcesPanelProps {
 }
 
 export function SourcesPanel({ nodeId }: SourcesPanelProps) {
-  const { data, error, loadedFor } = useNodeSources(nodeId);
+  const { data, error, loadedFor, retry } = useNodeSources(nodeId);
   const [expanded, setExpanded] = useState<string | null>(null);
   // t/4919: track which node's first group we've already defaulted open, so a background
   // revalidation (new `data` identity, same node) doesn't reopen a group the user collapsed.
@@ -204,7 +206,14 @@ export function SourcesPanel({ nodeId }: SourcesPanelProps) {
     }
   }, [loadedFor, groups, nodeId]);
 
-  if (error) return <div className="sources-panel-error" role="alert">{error}</div>;
+  if (error) {
+    return (
+      <div className="sources-panel-error" role="alert">
+        {error}{' '}
+        <button type="button" className="sources-panel-retry" onClick={retry}>Try again</button>
+      </div>
+    );
+  }
   if (!data) return <div className="sources-panel-loading">Loading source references...</div>;
   if (groups.length === 0) return <div className="sources-panel-empty">No sources reference this node.</div>;
 

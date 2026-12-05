@@ -146,7 +146,7 @@ export function usePrecache(activePov?: string) {
         await cacheEndpoints(ordered, versions, (p) => setProgress(p), cancelledRef);
 
         if (!cancelledRef.current) {
-          setProgress(p => ({ ...p, state: 'done', currentLabel: 'All POVs available offline' }));
+          setProgress(p => ({ ...p, state: 'done', currentLabel: 'All perspectives available offline' }));
           setTimeout(() => {
             setProgress(p => p.state === 'done' ? { ...p, state: 'idle' } : p);
           }, 3000);

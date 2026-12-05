@@ -318,7 +318,7 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
 
       {/* POV Alignment */}
       <div>
-        <h3 className="od-section-h3-md">POV Alignment</h3>
+        <h3 className="od-section-h3-md">Perspective Alignment</h3>
         <PovAlignmentBar alignment={org.pov_alignment} />
       </div>
 

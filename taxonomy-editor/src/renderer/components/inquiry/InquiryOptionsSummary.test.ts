@@ -64,7 +64,7 @@ describe('tagSummarySegment', () => {
   });
 
   it('a blocked reason wins over the normal tag text', () => {
-    expect(tagSummarySegment({ pov: 'skeptic', tag: 'critical', mode: 'scope' }, 'too small')).toBe('POV tag: too small');
+    expect(tagSummarySegment({ pov: 'skeptic', tag: 'critical', mode: 'scope' }, 'too small')).toBe('Tag: too small');
   });
 });
 

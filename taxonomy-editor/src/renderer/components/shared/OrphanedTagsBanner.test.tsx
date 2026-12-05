@@ -33,13 +33,13 @@ describe('OrphanedTagsBanner (t/3984)', () => {
     mockState.orphanedTagNodeIds = ['acc-beliefs-001'];
     render(<OrphanedTagsBanner />);
     const text = screen.getByRole('status').textContent ?? '';
-    expect(text).toContain('1 node carries POV tags no longer in the registry (acc-beliefs-001)');
+    expect(text).toContain('1 node carries tags no longer in the registry (acc-beliefs-001)');
   });
 
   it('names the first three and counts the rest', () => {
     mockState.orphanedTagNodeIds = ['acc-beliefs-001', 'acc-beliefs-002', 'saf-desires-003', 'skp-beliefs-004', 'skp-beliefs-005'];
     render(<OrphanedTagsBanner />);
-    expect(screen.getByRole('status').textContent).toContain('5 nodes carry POV tags no longer in the registry (acc-beliefs-001, acc-beliefs-002, saf-desires-003, +2 more)');
+    expect(screen.getByRole('status').textContent).toContain('5 nodes carry tags no longer in the registry (acc-beliefs-001, acc-beliefs-002, saf-desires-003, +2 more)');
   });
 
   it('dismiss clears the notice', () => {

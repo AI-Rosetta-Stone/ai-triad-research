@@ -19,7 +19,7 @@ export function PovMoveTagNotice({ nodeId }: { nodeId: string }) {
     <div className="pov-move-tag-notice" role="status">
       <span>
         Moved from {POV_META[report.sourcePov].label} to {POV_META[report.targetPov].label}.
-        {' '}Removed POV tag{report.strippedTags.length === 1 ? '' : 's'} <strong>{tags}</strong>: tags belong to one POV and don&apos;t carry across.
+        {' '}Removed tag{report.strippedTags.length === 1 ? '' : 's'} <strong>{tags}</strong>: tags belong to one perspective and don&apos;t carry across.
       </span>
       <button type="button" className="pov-move-tag-notice-dismiss" onClick={clear} aria-label="Dismiss">×</button>
     </div>

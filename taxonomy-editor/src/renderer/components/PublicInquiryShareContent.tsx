@@ -84,7 +84,7 @@ export function PublicInquiryShareContent({ doc }: { doc: PublicInquiryShare }) 
         <>
           {doc.campVerdicts.length > 0 && (
             <section className="pov-inquiry-sect">
-              <span className="pov-inquiry-eyebrow">How each camp draws the line</span>
+              <span className="pov-inquiry-eyebrow">How each perspective draws the line</span>
               <div className="pov-inquiry-camps">
                 {doc.campVerdicts.map((cv) => (
                   <div className={`pov-inquiry-camp pov-inquiry-camp-${cv.camp}`} key={cv.camp}>
