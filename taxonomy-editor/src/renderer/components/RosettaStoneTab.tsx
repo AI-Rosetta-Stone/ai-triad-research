@@ -22,10 +22,6 @@ import './RosettaStoneTab.css';
 // anonymous reader (TL p/10#546, t/1194). One named constant, so the pick changes in one place.
 export { HOME_REPLAY_PATH };
 
-// t/1192: steps 1 and 2 only until the claim-to-source link ships on prod (PI F3 decision 6; t/1196). Step 3, Explore, is
-// in HOME_HOW_IT_WORKS already; it is added here when the TL says so.
-const HOME_STEPS_SHOWN = 2;
-
 // t/1192: the task cards (the tools), then the quieter 'More' row of the three that are not tasks.
 const TASK_CARD_IDS = ['chat', 'opeds', 'inquiry', 'debate', 'taxonomy'];
 
@@ -214,13 +210,13 @@ function FeatureCards({ cards }: { cards: FeatureCard[] }) {
   );
 }
 
-/** t/1192: the how-it-works steps, an ordered list (the badge is decoration). Two steps until claim-to-source ships. */
+/** t/1192: the how-it-works steps, an ordered list (the badge is decoration). Step 3 (Explore) ships now that the claim-to-source drawer is on prod (t/1196, TL p/10#601). */
 function HowItWorks() {
   return (
     <section className="rosetta-tab-how" aria-labelledby="rosetta-tab-how-label">
       <p className="rosetta-tab-how-label" id="rosetta-tab-how-label">How it works</p>
       <ol className="rosetta-tab-steps">
-        {HOME_HOW_IT_WORKS.slice(0, HOME_STEPS_SHOWN).map((step, i) => (
+        {HOME_HOW_IT_WORKS.map((step, i) => (
           <li key={step.title} className="rosetta-tab-step">
             <span className="rosetta-tab-step-badge" aria-hidden="true">{i + 1}</span>
             <strong className="rosetta-tab-step-title">{step.title}</strong>
