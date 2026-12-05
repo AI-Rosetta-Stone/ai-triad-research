@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { assertUniqueIds, fileFromTitle, importsFile, main, namesPsFunction, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
+import { MAX_TEST_COMMAND_CHARS, assertUniqueIds, capTestFiles, fileFromTitle, importsFile, main, namesPsFunction, packetId, packetsFor, parseArgs, testPlan } from './packets.mjs';
 import { measureFile, measurePs, measureTs, parseComplexityMessage } from './measure.mjs';
 import { findFunction } from './verify.mjs';
 
@@ -348,4 +348,37 @@ test('the checked-in map holds exactly the TL\'s 11 issues (p/9#1140)', () => {
     5065: 't/1032', 4949: 't/1032', 4908: 't/1032', 4907: 't/1032', 3130: 't/1032', 3267: 't/1033', 4964: 't/1034',
     4275: 't/1035', 4088: 't/1035', 3254: 't/1035', 3255: 't/1035',
   }).sort());
+});
+
+test('capTestFiles (t/1292): under the cap the list is unchanged; over it, tests naming the function stay first and the command fits', () => {
+  const prefix = 'cd taxonomy-editor && pnpm exec vitest run ';
+  const few = ['src/a.test.ts', 'src/b.test.ts'];
+  assert.deepEqual(capTestFiles(few, { prefix }), { kept: few, dropped: 0 });
+  const many = Array.from({ length: 150 }, (_, i) => `src/server/storage/__tests__/some-long-directory-name/test-file-${String(i).padStart(3, '0')}.test.ts`);
+  assert.ok(prefix.length + many.join(' ').length > 7000, 'the fixture is longer than the 150-file case that cmd.exe refused');
+  const named = new Set([many[140], many[149]]);
+  const { kept, dropped } = capTestFiles(many, { prefix, named });
+  assert.ok((prefix + kept.join(' ')).length <= MAX_TEST_COMMAND_CHARS);
+  assert.equal(kept.length + dropped, 150);
+  assert.ok(dropped > 0);
+  assert.deepEqual(kept.slice(0, 2), [many[140], many[149]], 'the files naming the function come first');
+});
+
+test('testPlan (t/1292): a file with 150 importing tests gets a command under the cmd.exe limit and a WARN, the named test kept', () => {
+  const { r, put, done } = scratchRepo();
+  const warns = []; const realWrite = process.stderr.write;
+  try {
+    put('taxonomy-editor/src/server/storage/fileIO.ts', 'export const a = 1;\n');
+    for (let i = 0; i < 150; i += 1) {
+      const n = String(i).padStart(3, '0');
+      put(`taxonomy-editor/src/server/storage/__tests__/a-rather-long-directory-name-for-the-test-${n}/importer-${n}.test.ts`, `import { a } from '../../fileIO';\n${i === 120 ? '// readJsonFile\n' : ''}`);
+    }
+    process.stderr.write = (m) => { warns.push(String(m)); return true; };
+    const plan = testPlan(r, 'taxonomy-editor/src/server/storage/fileIO.ts', 'readJsonFile');
+    process.stderr.write = realWrite;
+    assert.ok(plan.testCommand.length <= MAX_TEST_COMMAND_CHARS, `command is ${plan.testCommand.length} chars`);
+    assert.match(plan.testCommand, /importer-120\.test\.ts/, 'the test naming the function is kept');
+    assert.equal(plan.characterizationTest, null);
+    assert.ok(warns.some((w) => /^WARN packets: .*do not fit one command line/.test(w)), 'the drop is a WARN');
+  } finally { process.stderr.write = realWrite; done(); }
 });

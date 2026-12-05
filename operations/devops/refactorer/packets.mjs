@@ -109,6 +109,23 @@ export function coveringPsTests(repoRoot, fn) {
   return found.sort();
 }
 
+/** t/1292: cmd.exe refuses a command line over 8191 characters; a widely imported file (fileIO.ts: 150 test files, 7,429 chars) made verify.mjs report a passing suite as failing. Stay well under it. */
+export const MAX_TEST_COMMAND_CHARS = 6000;
+
+/**
+ * PURE (t/1292). Keep the test files that fit `maxChars` once joined after `prefix`. Under the cap the list is returned unchanged and in its order.
+ * Over it, the files that name the function come first, then the rest, each group in the input order, and files are added while they fit.
+ * Returns { kept, dropped } (counts and the kept list), so the caller can say what it left out.
+ */
+export function capTestFiles(tests, { prefix, maxChars = MAX_TEST_COMMAND_CHARS, named = new Set() }) {
+  const fits = (list) => prefix.length + list.reduce((n, t) => n + t.length + 1, 0) <= maxChars;
+  if (fits(tests)) return { kept: tests, dropped: 0 };
+  const ranked = [...tests.filter((t) => named.has(t)), ...tests.filter((t) => !named.has(t))];
+  const kept = [];
+  for (const t of ranked) { if (!fits([...kept, t])) continue; kept.push(t); }
+  return { kept, dropped: tests.length - kept.length };
+}
+
 /** { testCommand, characterizationTest } for one function. */
 export function testPlan(repoRoot, file, fn) {
   if (isPsFile(file)) {
@@ -121,7 +138,14 @@ export function testPlan(repoRoot, file, fn) {
     };
   }
   const tests = coveringTsTests(repoRoot, file);
-  if (tests.length) return { testCommand: `cd taxonomy-editor && pnpm exec vitest run ${tests.join(' ')}`, characterizationTest: null };
+  if (tests.length) {
+    const prefix = 'cd taxonomy-editor && pnpm exec vitest run ';
+    const named = new Set(tests.filter((t) => { try { return namesPsFunction(fs.readFileSync(path.join(repoRoot, 'taxonomy-editor', t), 'utf8'), fn); } catch { return false; } }));
+    const { kept, dropped } = capTestFiles(tests, { prefix, named });
+    if (dropped) process.stderr.write(`WARN packets: ${file}: ${tests.length} covering test files do not fit one command line (cmd.exe limit); kept ${kept.length} (those naming ${fn} first), dropped ${dropped}
+`);
+    return { testCommand: `${prefix}${kept.join(' ')}`, characterizationTest: null };
+  }
   const dir = path.posix.dirname(posix(file));
   const base = path.basename(file).replace(/\.[^.]+$/, '');
   const ext = /\.tsx$/.test(file) ? 'tsx' : 'ts';
