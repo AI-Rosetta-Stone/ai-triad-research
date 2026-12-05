@@ -117,3 +117,43 @@ describe('opposed items (CL, t/1247)', () => {
     expect(out[0].point).toBe('other aligned');
   });
 });
+
+describe('pins from Quality (t/1247)', () => {
+  const keys = (cands: SourceKeyPoint[], max = 2) => pick(cands, 'accelerationist', max).map(k => `${k.doc_id}:${k.point}`);
+
+  it('an unquoted own-perspective point outranks a quoted other-perspective one', () => {
+    const own = kp('a', 'own no quote', { verbatim: undefined });
+    const other = kp('b', 'other quoted', { pov: 'safetyist' });
+    expect(keys([other, own], 1)).toEqual(['a:own no quote']);
+  });
+
+  it('an array of blank strings counts as no quote', () => {
+    const blankArr = kp('a', 'blank array', { verbatim: [''] as unknown as string });
+    const real = kp('b', 'real quote');
+    expect(keys([blankArr, real], 1)).toEqual(['b:real quote']);
+  });
+
+  it('ties inside a tier break by doc_id, then by the point text, in any input order', () => {
+    const docTie = [kp('b', 'same'), kp('a', 'same but longer')];
+    expect(keys(docTie, 1)).toEqual(['a:same but longer']);
+    expect(keys([...docTie].reverse(), 1)).toEqual(['a:same but longer']);
+    const pointTie = [kp('a', 'zeta item'), kp('a', 'alpha item'), kp('a', 'mid item')];
+    expect(keys(pointTie, 1)).toEqual(['a:alpha item']);
+    expect(keys([...pointTie].reverse(), 1)).toEqual(['a:alpha item']);
+  });
+
+  it('the second pick prefers a new document AND a new stance over a new document alone', () => {
+    const out = keys([
+      kp('a', 'first', { stance: 'aligned' }),
+      kp('b', 'new doc same stance', { stance: 'aligned' }),
+      kp('c', 'new doc new stance', { stance: 'neutral' }),
+    ]);
+    expect(out).toEqual(['a:first', 'c:new doc new stance']);
+  });
+
+  it('dedups on the first 80 characters, not fewer', () => {
+    const base = 'p'.repeat(60);
+    const out = keys([kp('a', base + ' alpha'), kp('b', base + ' beta')]);
+    expect(out).toHaveLength(2);
+  });
+});
