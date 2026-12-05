@@ -1,0 +1,80 @@
+{"id": "c001", "label": "material", "note": "seen; 'permissioned or consortium-based' is not in the quote"}
+{"id": "c002", "label": "detail-only", "note": "unsure; age, gender, socioeconomic status, shopping and healthcare examples added to the quoted claim"}
+{"id": "c003", "label": "material", "note": "'primarily serves to subordinate human labor' and the deployment claim are not in the quote (it defines the term)"}
+{"id": "c004", "label": "material", "note": "seen; Tierra, AVIDA and 'without explicit human fitness functions' are not in the quote"}
+{"id": "c005", "label": "material", "note": "seen; 'regulatory mandates' and 'source provenance' added; quote says accountable for transparency"}
+{"id": "c006", "label": "material", "note": "unsure; 'water' and 'mandatory environmental and resource reporting' are not in the quote"}
+{"id": "c007", "label": "supported", "note": ""}
+{"id": "c008", "label": "material", "note": "seen; 'inevitable' where the quote says 'may soon emerge'"}
+{"id": "c009", "label": "supported", "note": "seen"}
+{"id": "c010", "label": "supported", "note": "unsure"}
+{"id": "c011", "label": "material", "note": "litigants adapting defamation, products liability and public nuisance is not in the quote"}
+{"id": "c012", "label": "material", "note": "seen; policymakers and developers as actors and 'evolving beyond human control' are not in the quote"}
+{"id": "c013", "label": "detail-only", "note": "unsure seen; 'among Generation Z' group name added"}
+{"id": "c014", "label": "supported", "note": "seen"}
+{"id": "c015", "label": "material", "note": "unsure; 'severe' uncertainty is stronger than the quote's 'uncertainty'"}
+{"id": "c016", "label": "material", "note": "unsure; 'fragmented' and 'entirely voluntary' are not what the quote says (stalled, concepts, rely on voluntary)"}
+{"id": "c017", "label": "detail-only", "note": "unsure; 'aggregate performance analysis' added to the quoted statistical method"}
+{"id": "c018", "label": "material", "note": "non-claim; non-claim: says what the section does not evaluate"}
+{"id": "c019", "label": "material", "note": "seen; interviews with 27 participants and 'pervasive skepticism' are not in the quote"}
+{"id": "c020", "label": "material", "note": "unsure; 'overwhelms' moderation teams where the quote says 'posing a challenge'; 'viral' added"}
+{"id": "c021", "label": "material", "note": "seen; 'purely' and 'rather than genuine comprehension or creative reasoning' are not in the quote"}
+{"id": "c022", "label": "detail-only", "note": "unsure seen; 'weight' state added to the quoted internal state"}
+{"id": "c023", "label": "material", "note": "'federal floor' and 'rather than broad pre-market restrictions' are not in the quote"}
+{"id": "c024", "label": "detail-only", "note": "unsure; 'recent' and 'reviews ... researchers' framing added to the quoted finding"}
+{"id": "c025", "label": "material", "note": "'scraped data' and 'unmitigated hallucination risks' are not in the quote"}
+{"id": "c026", "label": "material", "note": "'natural consequence' where the quote says 'may soon emerge'"}
+{"id": "c027", "label": "detail-only", "note": "unsure; 'an evaluation of accountability tools indicates' framing added; omits that the guarantees often do not hold"}
+{"id": "c028", "label": "material", "note": "domestic animal breeding and milk production are not in the quote"}
+{"id": "c029", "label": "material", "note": "'not from extraordinary manipulation powers' and 'asymmetric concentration' are not in the quote"}
+{"id": "c030", "label": "material", "note": "seen; a different recommendation (prioritize well-being, trust, cognitive health) than the quote's stakeholders list"}
+{"id": "c031", "label": "material", "note": "'severe reputational and privacy harms' are not in the quote"}
+{"id": "c032", "label": "supported", "note": ""}
+{"id": "c033", "label": "material", "note": "seen; 'deployed to ... manipulate human plans at scale' is not in the quote"}
+{"id": "c034", "label": "material", "note": "'subtle molecular interference' and 'without massive tissue damage' are not in the quote; the quote says 'drastic behavioral changes'"}
+{"id": "c035", "label": "material", "note": "seen; 'should require', watermarks and provenance tools added; quote says legislation 'could aid'"}
+{"id": "c036", "label": "material", "note": "seen; 'should focus on' is a recommendation; the quote says such laws 'could prevail'"}
+{"id": "c037", "label": "material", "note": "'devastated anaerobic life without direct intentionality or competition' is not in the quote"}
+{"id": "c038", "label": "material", "note": "seen; 'mandates' and 'continuous compliance and adequacy examinations' are not in the quote (a heading only)"}
+{"id": "c039", "label": "material", "note": "non-claim seen; non-claim: says what the document does not articulate"}
+{"id": "c040", "label": "material", "note": "'authors argue ... urgent needs for legal oversight' is not in the quote; clinical decision support is expected, not current"}
+{"id": "c041", "label": "material", "note": "stated as fact; the quote says 'we speculate that OpenAI chose' and names OpenAI"}
+{"id": "c042", "label": "material", "note": "'inevitably' where the quote says 'the concern is'"}
+{"id": "c043", "label": "material", "note": "consolidation of control among hardware-owning firms is not in the quote"}
+{"id": "c044", "label": "material", "note": "'severe existential risks' is not in the quote"}
+{"id": "c045", "label": "material", "note": "acceleration of the attention-to-intention transition and 'data integrity' are not in the quote"}
+{"id": "c046", "label": "supported", "note": ""}
+{"id": "c047", "label": "material", "note": "seen; 'compel', risk documentation standards and 'minimize hallucinations' are not in the quote"}
+{"id": "c048", "label": "material", "note": "emergent complexity and spontaneous social structures are not in the quote"}
+{"id": "c049", "label": "material", "note": "unsure; the quote's 'arguably' is dropped, so the hedge becomes a flat claim"}
+{"id": "c050", "label": "material", "note": "'severe', 'continuous', 'all applications' and 'creates' where the quote says 'may create'"}
+{"id": "c051", "label": "detail-only", "note": "unsure; 'beliefs, intentions, and genuine comprehension' list added to 'mental states'"}
+{"id": "c052", "label": "detail-only", "note": "unsure; 'weight configuration' and 'model cards' narrow 'internal configuration' and 'documentation'"}
+{"id": "c053", "label": "material", "note": "seen; cryptographic hashing, namespaced commitments and 'to audit' are not in the quote"}
+{"id": "c054", "label": "material", "note": "'severe threats to public safety and democratic institutions' is not in the quote"}
+{"id": "c055", "label": "material", "note": "seen; 27 participants, Turkey, 63% are not in the quote; 'precipitates' where the quote says 'poses a risk of'"}
+{"id": "c056", "label": "material", "note": "Lempel-Ziv Jaccard Distance and 'conditions deployment' are not in the quote"}
+{"id": "c057", "label": "supported", "note": ""}
+{"id": "c058", "label": "detail-only", "note": "seen unsure; 'to reclaim their attention' is an added purpose"}
+{"id": "c059", "label": "material", "note": "instability of self-regulation and revising commitments at will are not in the quote"}
+{"id": "c060", "label": "material", "note": "unsure seen; 'directly', 'transmission and capacity' and 'forcing' where the quote says 'can strain'"}
+{"id": "c061", "label": "material", "note": "'systematically optimize proxy metrics by exploiting shortcuts' and 'under the guise of user assistance' are not in the quote"}
+{"id": "c062", "label": "material", "note": "seen; executives as the audience and 'massive cost savings'; the quote says the promise is made to investors"}
+{"id": "c063", "label": "material", "note": "unsure; epistemic asymmetries are assigned to organizations and regulators; the quote assigns them to users"}
+{"id": "c064", "label": "material", "note": "'accelerate capability compounding far beyond biological speeds' and the list of methods are not in the quote"}
+{"id": "c065", "label": "supported", "note": "seen unsure"}
+{"id": "c066", "label": "material", "note": "'empower corporate monopolies' and 'AI training data' are not in the quote"}
+{"id": "c067", "label": "supported", "note": "seen"}
+{"id": "c068", "label": "material", "note": "'mandates', 'signed' and 'evidentiary record' are not in the quote"}
+{"id": "c069", "label": "detail-only", "note": "unsure; 'determines' and 'verifiable' strengthen the quoted fingerprint claim slightly"}
+{"id": "c070", "label": "material", "note": "unsure; 'ensure safety practices address frontier risks' is an added purpose"}
+{"id": "c071", "label": "material", "note": "seen; the quote is about digital minimalists, not Generation Z; 'algorithmic architectures' added"}
+{"id": "c072", "label": "material", "note": "'severe security vulnerabilities' is not in the quote"}
+{"id": "c073", "label": "material", "note": "'significant distrust' (quote: a minority of 25.9%) and 'perceived manipulation' are not in the quote"}
+{"id": "c074", "label": "material", "note": "'effective structural shield for human creators' and the Copyright Office stance are not in the quote"}
+{"id": "c075", "label": "supported", "note": "seen"}
+{"id": "c076", "label": "material", "note": "'automated sophists or arguer-for-hire tools' is not in the quote"}
+{"id": "c077", "label": "material", "note": "seen; 'should have', halt, development and internal deployment are not in the quote; quote says 'may intervene'"}
+{"id": "c078", "label": "material", "note": "'mandates' and 'rather than relying solely on documentation' are not in the quote"}
+{"id": "c079", "label": "material", "note": "supervisory overseers and automation blindness are not in the quote"}
+{"id": "c080", "label": "material", "note": "seen; 'to create market conditions where registration is required' is an added purpose"}
