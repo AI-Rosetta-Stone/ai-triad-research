@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SituationListItem } from './SituationListItem';
+import { usePreferencesStore } from '../../store/preferencesStore';
 
 beforeAll(() => {
   // jsdom doesn't implement scrollIntoView; the component calls it when selected.
@@ -34,7 +35,8 @@ describe('SituationListItem', () => {
       <SituationListItem id="sit-4" label="Diverged" isSelected={false} onSelect={() => {}} divergence={0.55} />,
     );
     expect(container.querySelector('.node-item-divergence.high')).toBeTruthy();
-    expect(screen.getByText('0.55')).toBeTruthy();
+    expect(screen.getByText('different')).toBeTruthy();
+    expect(screen.queryByText('0.55')).toBeNull();
   });
 
   // t/2996 regression: string divergence from JSON must not crash (t/2994 failure class)
@@ -51,6 +53,14 @@ describe('SituationListItem', () => {
       <SituationListItem id="sit-6" label="Num div" isSelected={false} onSelect={() => {}} divergence={0.3} />,
     );
     expect(container.querySelector('.node-item-divergence.medium')).toBeTruthy();
+    expect(screen.getByText('partly')).toBeTruthy();
+    expect(screen.queryByText('0.30')).toBeNull();
+  });
+
+  it('shows the number in the Advanced view', () => {
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+    render(<SituationListItem id="sit-7" label="Adv" isSelected={false} onSelect={() => {}} divergence={0.3} />);
     expect(screen.getByText('0.30')).toBeTruthy();
+    usePreferencesStore.setState({ viewMode: 'simple' });
   });
 });
