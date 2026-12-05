@@ -338,14 +338,17 @@ function Invoke-ReleaseProdStep {
     if (-not $run) {
         # t/949: the workflow refuses a production dispatch without go_ref. The recorded go (Ctx.Go.Ref, set by the production preflight and
         # already judged by Test-ReleaseGoRef) goes with it. No go, no dispatch: never send a production dispatch the workflow would refuse.
-        $goRef = if ($GoRef) { $GoRef } elseif ($Ctx.Go -and $Ctx.Go.PSObject.Properties['Ref']) { [string]$Ctx.Go.Ref } else { '' }
-        if (-not $goRef) {
+        $goSent = if ($GoRef) { $GoRef } elseif ($Ctx.Go -and $Ctx.Go.PSObject.Properties['Ref']) { [string]$Ctx.Go.Ref } else { '' }
+        if (-not $GoRef -and $goSent) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'go-ref-fallback' -Detail 'WARN: no -GoRef was passed to the production step, so the go recorded by the production preflight (Ctx.Go.Ref) is sent as go_ref. Taken because the caller did not hand the go in directly; it already passed Test-ReleaseGoRef.' -Class 'Precondition' -Warn
+        }
+        if (-not $goSent) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production deploy' -Problem 'There is no recorded go (go_ref) to send with the production dispatch, and deploy-azure.yml refuses a production dispatch without one.' -NextSteps @("Pass -Go 't/N#M <the ticket comment that records the go> sha $Sha'", 'Nothing was dispatched'))
         }
         if (-not (Test-ReleaseShouldDispatch -Ctx $Ctx -Target "deploy-azure.yml production sha-$Sha" -Action 'Dispatch the PRODUCTION deploy' -Production)) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Cancelled -Goal 'Production deploy' -Problem 'The production dispatch was declined.' -NextSteps @('Nothing was dispatched'))
         }
-        $run = Invoke-ReleaseDispatch -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -Inputs @('environment=production', 'auth_mode=optional', "sha=$Sha", "go_ref=$goRef") -StepState $StepState
+        $run = Invoke-ReleaseDispatch -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -Inputs @('environment=production', 'auth_mode=optional', "sha=$Sha", "go_ref=$goSent") -StepState $StepState
     }
     # The run may have been attached by dispatch time while still unnamed: wait for its name before judging it (Deploy H, Deploy I).
     $run = Wait-ReleaseRunNameSettled -Ctx $Ctx -Run $run -Sha $Sha -Workflow 'deploy-azure.yml'

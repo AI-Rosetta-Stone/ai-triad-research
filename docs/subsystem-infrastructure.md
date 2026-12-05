@@ -12,7 +12,7 @@ The platform uses GitHub Actions for CI/CD, Docker for containerization, and Azu
 |---|---|---|---|
 | **CI** | `ci.yml` | Push/PR to main | Pester tests, TypeScript check, Electron build |
 | **Release** | `release.yml` | Tag `v*` | Multi-platform builds, PSGallery publish, GitHub release |
-| **Deploy** | `deploy-azure.yml` | Manual (workflow_dispatch, `-f sha=<commit>`) | Azure Container Apps deployment (t/3679: digest-pinned; `sha` required) |
+| **Deploy** | `deploy-azure.yml` | Manual (workflow_dispatch, `-f sha=<full-40-hex-commit> -f go_ref='t/N#M <go comment> <sha>'`) | Azure Container Apps deployment (t/3679: digest-pinned; `sha` required; t/949: a production dispatch also requires `go_ref`) |
 | **Container** | `container.yml` | Tag `v*` or manual | Docker multi-platform build, GHCR push |
 
 ### Supporting Pipelines
