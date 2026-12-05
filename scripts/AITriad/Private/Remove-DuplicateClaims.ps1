@@ -55,6 +55,8 @@ function Remove-DuplicateClaims {
         claims_after     = 0
         claims_removed   = 0
         used_embeddings  = $false
+        # t/1250: one entry per key point dropped by the cosine dedup (what was kept, what was dropped, the similarity); changes nothing about what is kept
+        dropped_point_pairs = [System.Collections.Generic.List[object]]::new()
     }
 
     # Cosine similarity via the shared Private Get-CosineSimilarity helper (t/1806).
@@ -156,8 +158,13 @@ function Remove-DuplicateClaims {
                             $Existing = $KeptVectors[$j]
                             $ExistingConf = Get-ClaimConfidence $Existing.Item
                             $NewConf = Get-ClaimConfidence $kp
+                            $ReplaceExisting = ($NewConf -gt $ExistingConf -or ($NewConf -eq $ExistingConf -and $kp.point.Length -gt $Existing.Item.point.Length))
+                            $DroppedKp = if ($ReplaceExisting) { $Existing.Item } else { $kp }
+                            $KeptKp    = if ($ReplaceExisting) { $kp } else { $Existing.Item }
+                            $Metrics.dropped_point_pairs.Add([pscustomobject]@{ camp = $Camp; cosine = [math]::Round([double]$Sim, 4); kept = [string]$KeptKp.point; dropped = [string]$DroppedKp.point })
+                            Write-Verbose "Remove-DuplicateClaims: key_point dropped (camp $Camp, cosine $([math]::Round([double]$Sim, 4))): kept '$($KeptKp.point)' / dropped '$($DroppedKp.point)'"
                             # Replace if new one has higher confidence, or same confidence but longer text
-                            if ($NewConf -gt $ExistingConf -or ($NewConf -eq $ExistingConf -and $kp.point.Length -gt $Existing.Item.point.Length)) {
+                            if ($ReplaceExisting) {
                                 $Idx = $Kept.IndexOf($Existing.Item)
                                 if ($Idx -ge 0) { $Kept[$Idx] = $kp }
                                 $Existing.Item = $kp
