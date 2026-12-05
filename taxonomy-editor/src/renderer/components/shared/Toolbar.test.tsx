@@ -281,21 +281,41 @@ describe('Toolbar — running-indicator dot (t/4772)', () => {
 describe('Toolbar — purpose hints, labelled Advanced switch and Help on the rail (t/1186)', () => {
   beforeEach(() => { mockFlags.value = { 'env-electron-opeds': true }; mockPrefsState.viewMode = 'simple'; });
 
-  it('every primary entry carries its purpose as a tooltip and as aria-description', () => {
+  const HINTS: Record<string, string> = {
+    'Rosetta Stone': 'Start here: what this is, with an example',
+    Debate: 'Understand a question: three perspectives argue it',
+    'Ask a Question': 'Type your own question',
+    Taxonomy: 'Browse what each perspective believes, wants and intends',
+    Chat: 'Talk a question through with one perspective',
+    'Op-Ed Studies': 'Read and draft op-eds from a debate',
+  };
+
+  it('every primary entry carries its purpose as aria-description', () => {
     render(<Toolbar />);
-    const expected: Record<string, string> = {
-      'Rosetta Stone': 'Start here: what this is, with an example',
-      Debate: 'Understand a question: three perspectives argue it',
-      'Ask a Question': 'Type your own question',
-      Taxonomy: 'Browse what each perspective believes, wants and intends',
-      Chat: 'Talk a question through with one perspective',
-      'Op-Ed Studies': 'Read and draft op-eds from a debate',
-    };
-    for (const [name, hint] of Object.entries(expected)) {
-      const b = screen.getByRole('button', { name });
-      expect(b.getAttribute('data-tooltip')).toBe(hint);
-      expect(b.getAttribute('aria-description')).toBe(hint);
+    for (const [name, hint] of Object.entries(HINTS)) {
+      expect(screen.getByRole('button', { name }).getAttribute('aria-description')).toBe(hint);
     }
+  });
+
+  it('the hint card shows on hover, leaves with the pointer, and is drawn outside the scrolling rail (a portal on document.body)', async () => {
+    render(<Toolbar />);
+    const debate = screen.getByRole('button', { name: 'Debate' });
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
+    await userEvent.hover(debate);
+    const card = document.querySelector('.toolbar-hint') as HTMLElement;
+    expect(card.textContent).toBe(HINTS.Debate);
+    expect(card.parentElement).toBe(document.body);
+    expect(card.getAttribute('aria-hidden')).toBe('true');
+    await userEvent.unhover(debate);
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
+  it('the hint card shows on keyboard focus and Escape dismisses it', async () => {
+    render(<Toolbar />);
+    await userEvent.tab(); // first rail button: Rosetta Stone
+    expect(document.querySelector('.toolbar-hint')?.textContent).toBe(HINTS['Rosetta Stone']);
+    await userEvent.keyboard('{Escape}');
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
   });
 
   it('the Advanced switch shows the word, and says Simple once in Advanced view', () => {

@@ -51,7 +51,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'taxonomy', label: 'Taxonomy', hint: 'Browse what each perspective believes, wants and intends', icon: LayoutGrid, tier: 'primary', action: { type: 'custom', id: 'taxonomy' } },
   { id: 'chat', label: 'Chat', hint: 'Talk a question through with one perspective', icon: MessageCircle, tier: 'primary', action: { type: 'switchTab', target: 'chat' } },
   { id: 'opeds', label: 'Op-Ed Studies', hint: 'Read and draft op-eds from a debate', icon: Newspaper, tier: 'primary', action: { type: 'switchTab', target: 'opeds' }, gate: { anyFlag: ['env-electron-opeds', 'env-web-opeds'] } },
-  { id: 'search', label: 'Search', hint: 'Find a node or claim', icon: Search, tier: 'primary', action: { type: 'togglePanel', target: 'search' } },
+  { id: 'search', label: 'Search', hint: 'Find an item or claim', icon: Search, tier: 'primary', action: { type: 'togglePanel', target: 'search' } },
 
   // ── Secondary tier — browse group ──
   { id: 'situations', label: 'Situations', icon: Crosshair, tier: 'secondary', group: 'browse', action: { type: 'switchTab', target: 'situations' } },
