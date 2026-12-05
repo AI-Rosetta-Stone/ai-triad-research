@@ -91,7 +91,7 @@ describe('SettingsDialog', () => {
     const user = userEvent.setup();
     render(<SettingsDialog onClose={onClose} />);
     expect(screen.getByText('Settings')).toBeInTheDocument();
-    expect(screen.getByText('AI Backend')).toBeInTheDocument();
+    expect(screen.getByText('AI provider')).toBeInTheDocument();
     expect(screen.getByText('Model')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Appearance' }));
     expect(screen.getByText('Theme')).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Description Display')).toBeInTheDocument();
   });
 
-  it('renders backend options in the AI Backend select', () => {
+  it('renders backend options in the AI provider select', () => {
     render(<SettingsDialog onClose={onClose} />);
     const backendSelect = screen.getAllByRole('combobox')[0];
     const options = Array.from(backendSelect.querySelectorAll('option'));

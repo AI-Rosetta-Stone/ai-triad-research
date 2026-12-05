@@ -11,10 +11,12 @@ import { resolveCampKey } from './povResolve';
 import './OpEdCampTags.css';
 
 const CAMP_LABEL: Record<'acc' | 'saf' | 'skp', string> = {
-  acc: 'ACC',
-  saf: 'SAF',
-  skp: 'SKP',
+  acc: 'Acc',
+  saf: 'Saf',
+  skp: 'Skp',
 };
+
+const CAMP_FULL: Record<'acc' | 'saf' | 'skp', string> = { acc: 'Accelerationist', saf: 'Safetyist', skp: 'Skeptic' };
 
 export function OpEdCampTags({ camps }: { camps: PovKey[] }) {
   return (
@@ -23,7 +25,7 @@ export function OpEdCampTags({ camps }: { camps: PovKey[] }) {
         const camp = resolveCampKey(pov);
         if (!camp) return null;
         return (
-          <span key={pov} className={`oped-camptag oped-camptag-${camp}`}>
+          <span key={pov} className={`oped-camptag oped-camptag-${camp}`} title={CAMP_FULL[camp]}>
             <span className="oped-camptag-dot" aria-hidden="true" />
             {CAMP_LABEL[camp]}
           </span>

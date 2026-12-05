@@ -158,12 +158,12 @@ function collectConflictResults(
   return all;
 }
 
-const POV_SCOPES: { id: TabId; label: string }[] = [
-  { id: 'accelerationist', label: 'Acc' },
-  { id: 'safetyist', label: 'Saf' },
-  { id: 'skeptic', label: 'Skp' },
-  { id: 'situations', label: 'CC' },
-  { id: 'conflicts', label: 'Conflicts' },
+const POV_SCOPES: { id: TabId; label: string; title: string }[] = [
+  { id: 'accelerationist', label: 'Acc', title: 'Accelerationist' },
+  { id: 'safetyist', label: 'Saf', title: 'Safetyist' },
+  { id: 'skeptic', label: 'Skp', title: 'Skeptic' },
+  { id: 'situations', label: 'Situations', title: 'Situations' },
+  { id: 'conflicts', label: 'Conflicts', title: 'Conflicts' },
 ];
 
 const ASPECT_SCOPES: { id: Category; label: string }[] = [
@@ -356,6 +356,7 @@ export function FindBar() {
               key={s.id}
               className={`find-scope-chip ${povScopes.has(s.id) ? 'active' : ''}`}
               data-tab={s.id}
+              title={s.title}
               onClick={() => togglePovScope(s.id)}
             >
               {s.label}

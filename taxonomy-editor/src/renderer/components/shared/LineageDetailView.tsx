@@ -93,7 +93,7 @@ interface LineageDetailViewProps {
 
 const POV_LABELS: Record<string, string> = {
   ...Object.fromEntries(Object.entries(POV_META).map(([k, v]) => [k, v.label])),
-  cross_cutting: 'Cross-cutting',
+  cross_cutting: 'Situations',
 };
 
 export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageDetailViewProps) {
