@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { saveInquiryDraft, takeInquiryDraft } from './inquiryDraft';
 
 const mockReset = vi.fn();
 const mockSetQuestion = vi.fn();
@@ -89,6 +90,7 @@ const { InquiryTab } = await import('./InquiryTab');
 describe('InquiryTab (t/4562, t/4666)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     mockScreen = 'list';
     authState.anonymous = false;
     capturedOnNew = undefined;
@@ -104,18 +106,37 @@ describe('InquiryTab (t/4562, t/4666)', () => {
     expect(screen.queryByText('ask-dialog')).not.toBeInTheDocument();
   });
 
-  it('t/719: an anonymous visitor gets no "+ New Question" and no My tab, and the intro is told so', () => {
+  it('t/1187: an anonymous visitor gets "+ New Question" and the examples, but still no My tab', () => {
     authState.anonymous = true;
     render(<InquiryTab />);
-    expect(capturedOnNew).toBeUndefined();
+    expect(capturedOnNew).toBeTypeOf('function');
     expect(capturedAnonymousHasMyContent).toBe(false);
-    expect(capturedIntroAnonymous).toBe(true);
+    expect(capturedIntroAnonymous).toBeFalsy();
   });
 
   it('t/719: a signed-in user keeps "+ New Question", and the intro keeps its examples', () => {
     render(<InquiryTab />);
     expect(capturedOnNew).toBeTypeOf('function');
-    expect(capturedIntroAnonymous).toBe(false);
+    expect(capturedIntroAnonymous).toBeFalsy();
+  });
+
+  it('t/1187: a question parked before sign-in reopens the box once for a signed-in visitor', () => {
+    saveInquiryDraft('Will AI take my job?');
+    const { unmount } = render(<InquiryTab />);
+    expect(mockSetQuestion).toHaveBeenCalledWith('Will AI take my job?');
+    expect(screen.getByText('ask-dialog')).toBeInTheDocument();
+    unmount();
+    mockSetQuestion.mockClear();
+    render(<InquiryTab />);
+    expect(mockSetQuestion).not.toHaveBeenCalled(); // taken: it does not come back twice
+  });
+
+  it('t/1187: an anonymous visitor does not consume the parked question', () => {
+    authState.anonymous = true;
+    saveInquiryDraft('kept');
+    render(<InquiryTab />);
+    expect(mockSetQuestion).not.toHaveBeenCalled();
+    expect(takeInquiryDraft()).toBe('kept');
   });
 
   it('"+ New Question" (LibraryListPage config.onNew) resets the store and opens the dialog over the list', () => {
