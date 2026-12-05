@@ -8,7 +8,7 @@
 # any run of digits, optionally with a decimal point or trailing '%'.
 $script:CmFactualFoldThreshold     = 0.90
 $script:CmFactualNoNumberThreshold = 0.95
-$script:CmNumericTokenPattern      = [regex]'\d+(?:\.\d+)?%?'
+# The numeric-token pattern and the guard live in SummaryClaimGuard.ps1 (shared with Remove-DuplicateClaims, t/1246).
 
 <#
 .SYNOPSIS
@@ -176,21 +176,6 @@ function Test-CmAnchorsDisjoint {
     if ($A.Count -eq 0 -or $B.Count -eq 0) { return $false }
     $SetB = [System.Collections.Generic.HashSet[string]]::new([string[]]$B, [System.StringComparer]::Ordinal)
     -not ($A | Where-Object { $SetB.Contains($_) })
-}
-
-# numeric-token helpers (t/4472 factual_claims guard).
-function Get-CmNumericTokens {
-    param([string]$Text)
-    if ([string]::IsNullOrWhiteSpace($Text)) { return @() }
-    @($script:CmNumericTokenPattern.Matches($Text) | ForEach-Object { $_.Value })
-}
-
-# True iff $A's numeric tokens are a (non-strict) superset of $B's.
-function Test-CmNumericSuperset {
-    param([string[]]$A, [string[]]$B)
-    if ($B.Count -eq 0) { return $true }
-    $SetA = [System.Collections.Generic.HashSet[string]]::new([string[]]$A, [System.StringComparer]::Ordinal)
-    -not ($B | Where-Object { -not $SetA.Contains($_) })
 }
 
 # Builds an ordered-hashtable copy of $Primary with $Overrides applied — safe to
@@ -457,10 +442,8 @@ function Test-CmClaimFold {
         return ($Sim -ge $script:CmFactualNoNumberThreshold)
     }
     if ($Sim -ge $script:CmFactualFoldThreshold) {
-        # Numeric-subset guard (t/4472): never cosine alone.
-        if ((Test-CmNumericSuperset $Tokens $PrimaryTokens) -or (Test-CmNumericSuperset $PrimaryTokens $Tokens)) {
-            return $true
-        }
+        # Numeric-subset guard (t/4472): never cosine alone (shared with Remove-DuplicateClaims, t/1246).
+        if (Test-ClaimNumericAgreement $Tokens $PrimaryTokens) { return $true }
     }
     return $false
 }
