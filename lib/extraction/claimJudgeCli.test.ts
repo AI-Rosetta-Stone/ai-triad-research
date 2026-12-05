@@ -1,0 +1,117 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runCli } from './claimJudgeCli.js';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const tmpDirs: string[] = [];
+
+function setup(): { dir: string; items: string; out: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claimjudge-'));
+  tmpDirs.push(dir);
+  const items = path.join(dir, 'items.json');
+  fs.writeFileSync(
+    items,
+    JSON.stringify({
+      mutations: [{ id: 'm1', type: 't', claim: 'c1', original: 'o', evidence: [{ id: 's1', text: 'x' }], window: 'w', expected: 'fail' }],
+      paraphrases: [{ id: 'p1', type: 't', claim: 'c2', original: 'o', evidence: [{ id: 's1', text: 'x' }], window: 'w', expected: 'accept' }],
+      skipped: [],
+    }),
+  );
+  return { dir, items, out: path.join(dir, 'out') };
+}
+
+const io = () => ({ log: vi.fn(), error: vi.fn() });
+
+afterEach(() => {
+  for (const d of tmpDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+
+describe('runCli (t/1282)', () => {
+  it('dry run: exit 0, no client created, no output directory', async () => {
+    const { items, out } = setup();
+    const createClient = vi.fn();
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot], {}, { createClient, ...io() });
+    expect(code).toBe(0);
+    expect(createClient).not.toHaveBeenCalled();
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it('refuses a missing --items or --out-dir with exit 2', async () => {
+    const e = io();
+    expect(await runCli(['--out-dir', 'x'], {}, e)).toBe(2);
+    expect(e.error).toHaveBeenCalledWith(expect.stringContaining('--items and --out-dir are required'));
+  });
+
+  it('refuses an unreadable items file with exit 2', async () => {
+    const { dir, out } = setup();
+    expect(await runCli(['--items', path.join(dir, 'nope.json'), '--out-dir', out], {}, io())).toBe(2);
+  });
+
+  it('--confirm-spend without --max-usd is refused (exit 2) before any client or key use', async () => {
+    const { items, out } = setup();
+    const createClient = vi.fn();
+    const e = io();
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend'], { GEMINI_API_KEY: 'k' }, { createClient, ...e });
+    expect(code).toBe(2);
+    expect(e.error).toHaveBeenCalledWith(expect.stringContaining('--max-usd'));
+    expect(createClient).not.toHaveBeenCalled();
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it('a bad --max-usd is refused (exit 2)', async () => {
+    const { items, out } = setup();
+    const createClient = vi.fn();
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '0'], { GEMINI_API_KEY: 'k' }, { createClient, ...io() });
+    expect(code).toBe(2);
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it('--confirm-spend with no API key exits 2 before any call', async () => {
+    const { items, out } = setup();
+    const createClient = vi.fn();
+    const e = io();
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], {}, { createClient, ...e });
+    expect(code).toBe(2);
+    expect(e.error).toHaveBeenCalledWith(expect.stringContaining('no API key'));
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it('a capped run with a stub client writes both verdict files and exits 0', async () => {
+    const { items, out } = setup();
+    const generateText = vi.fn(async () => ({ text: JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'unsupported', reason: 'r' }, { n: 2, v: 'accept' }] }) }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
+    expect(code).toBe(0);
+    expect(generateText).toHaveBeenCalledWith(expect.any(String), 'gemini-3.1-pro-preview', expect.objectContaining({ maxCostUsd: 3.9 }));
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'verdicts.json'), 'utf8'))).toEqual({ m1: 'fail', p1: 'accept' });
+  });
+
+  it('stops at the cap: writes what it has and exits 3', async () => {
+    const { dir, out } = setup();
+    const items = path.join(dir, 'two.json');
+    const mk = (id: string, window: string) => ({ id, type: 't', claim: id, original: 'o', evidence: [{ id: 's1', text: 'x' }], window, expected: 'fail' });
+    fs.writeFileSync(items, JSON.stringify({ mutations: [mk('a', 'w1'), mk('b', 'w2')], paraphrases: [] }));
+    let spent = 0;
+    const generateText = vi.fn(async () => {
+      spent = 1;
+      return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }) };
+    });
+    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: spent, pricedCalls: 1, unpricedCalls: 0 }) });
+    const e = io();
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '0.5'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...e });
+    expect(code).toBe(3);
+    expect(generateText).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'verdicts.json'), 'utf8'))).toEqual({ a: 'accept' });
+    expect(e.error).toHaveBeenCalledWith(expect.stringContaining('STOPPED'));
+  });
+
+  it('importing the module does not run the CLI', async () => {
+    expect(typeof runCli).toBe('function');
+  });
+});
