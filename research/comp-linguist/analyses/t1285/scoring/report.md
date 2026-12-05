@@ -14,6 +14,14 @@ Comp-Linguist 2, 2026-12-05. Read-only: no data write, no model call. Input: the
 
 Totals: keep 13 (classes 1 and 5), rule-fix 10 (class 2), drop 9 (classes 3 and 4).
 
+## Rulings (Comp-Linguist, p/399#3)
+
+The rulings replace the proposals in the table above.
+- Class 1: keep. No snapshot is re-converted for this, because snapshots are not rewritten (content_sha256).
+- Class 2: no guard change and no T2 data PR now. r5 replaces the guard with segment-id traceability. Revisit only if the pilot decision (t/1270) keeps the existing extractions.
+- Classes 3 and 4: the same. If that happens, they go into one T2 PR together with class 2.
+- Class 5: moot. The guard is not run on `excerpt_context` in production, only in the t/1249 check.
+
 ## Notes
 
 - **D03 and D04, D13 and D14, D17 and D20, D18 and D21, D19 and D24** are the same quote in near-duplicate documents (`-1`, `-2` suffixes). That gives 32 rows but fewer distinct quotes. The duplicated documents are a corpus question outside this ticket.
