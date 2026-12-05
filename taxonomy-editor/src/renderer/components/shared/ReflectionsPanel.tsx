@@ -590,7 +590,7 @@ function overrideToArm(result: { ok: boolean; refusedBy?: string }, unsupportedE
 }
 
 function applyButtonLabel(armed: ArmedOverrides): string {
-  if (armed.crossTag) return 'Apply anyway (cross-wing)';
+  if (armed.crossTag) return 'Apply anyway (different tag)';
   return armed.evidence ? 'Apply anyway (no evidence)' : 'Approve & Apply';
 }
 

@@ -235,18 +235,18 @@ describe('OpEdReader — wing scope (t/3992)', () => {
 
   it('Scope shows the wing and how many nodes without its tag were excluded', () => {
     render(<OpEdReader set={makeSet([tagged('scope', 31)])} />);
-    expect(screen.getByRole('note', { name: '' }).textContent).toBe('Skeptic · Critical wing (scope; 31 not tagged Critical excluded)');
+    expect(screen.getByRole('note', { name: '' }).textContent).toBe('Skeptic · Critical (scope; 31 not tagged Critical excluded)');
   });
 
   it('Prioritize shows no exclusion count (0 by construction would read as full coverage)', () => {
     render(<OpEdReader set={makeSet([tagged('prioritize', 0)])} />);
-    const line = screen.getByText(/Critical wing/);
-    expect(line.textContent).toBe('Skeptic · Critical wing (prioritized)');
+    const line = screen.getByText(/Critical \(prioritized/);
+    expect(line.textContent).toBe('Skeptic · Critical (prioritized)');
     expect(line.textContent).not.toMatch(/excluded/);
   });
 
   it('an untagged member shows no scope line', () => {
     render(<OpEdReader set={makeSet([member()])} />);
-    expect(screen.queryByText(/ wing \(/)).toBeNull();
+    expect(screen.queryByText(/ \((Scope|Prioritize)\)/)).toBeNull();
   });
 });

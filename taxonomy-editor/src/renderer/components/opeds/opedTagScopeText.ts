@@ -21,10 +21,10 @@ export function tagLabelFor(pov: string, tag: string, registry: PovTagRegistry |
  */
 export function opedTagScopeText(campLabel: string, tagLabel: string, applied: { mode: TagMode; excludedUntagged: number }): string {
   const detail = applied.mode === 'scope' ? `scope; ${applied.excludedUntagged} not tagged ${tagLabel} excluded` : 'prioritized';
-  return `${campLabel} · ${tagLabel} wing (${detail})`;
+  return `${campLabel} · ${tagLabel} (${detail})`;
 }
 
-/** The community list badge, e.g. "Skeptic · Critical wing (Scope)". The index entry carries no counts. */
+/** The community list badge, e.g. "Skeptic · Critical (Scope)". The index entry carries no counts. */
 export function opedCommunityTagText(campLabel: string, tag: { label: string; mode: TagMode }): string {
-  return `${campLabel} · ${tag.label} wing (${tag.mode === 'scope' ? 'Scope' : 'Prioritize'})`;
+  return `${campLabel} · ${tag.label} (${tag.mode === 'scope' ? 'Scope' : 'Prioritize'})`;
 }

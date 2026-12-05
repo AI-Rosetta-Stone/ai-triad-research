@@ -26,7 +26,7 @@ const TIERS: Record<ReviewTier['rank'], string> = {
   2: 'No tag proposed',
   3: 'Single tag, unsupported by its Value Hierarchy',
   4: 'No justification yet',
-  5: 'Both tags, a wing unsupported',
+  5: 'Both tags, one tag unsupported',
   6: 'An element cited in only one of two runs',
   7: 'Other',
 };

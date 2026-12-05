@@ -27,7 +27,7 @@ export function ProposalTagEditor({ options, value, onChange, disabled }: {
   const toggle = (id: string, on: boolean) => onChange(on ? [...value, id] : value.filter(t => t !== id));
   return (
     <fieldset className="rp-proposal-tags" disabled={disabled}>
-      <legend className="rp-proposal-tags-legend">Wing tags for the new node</legend>
+      <legend className="rp-proposal-tags-legend">Tags for the new node</legend>
       {options.map(o => (
         <label key={o.id} className="rp-proposal-tag-option">
           <input type="checkbox" checked={value.includes(o.id)} onChange={e => toggle(o.id, e.target.checked)} />
@@ -35,7 +35,7 @@ export function ProposalTagEditor({ options, value, onChange, disabled }: {
         </label>
       ))}
       <div className="rp-proposal-tags-hint">
-        {value.length === 0 ? untaggedHint(options) : 'The node belongs to the checked wing(s).'}
+        {value.length === 0 ? untaggedHint(options) : 'The node belongs to the checked tag(s).'}
       </div>
     </fieldset>
   );
@@ -45,5 +45,5 @@ export function ProposalTagEditor({ options, value, onChange, disabled }: {
 function untaggedHint(options: PovTagOption[]): string {
   const labels = options.map(o => o.label);
   const named = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}` : labels[0];
-  return `No wing tag: this node will be left out of ${named} Scope debates. To share it, tag ${labels.length === 2 ? 'both wings' : 'every wing'}.`;
+  return `No tag: this node will be left out of ${named} Scope debates. To share it, give it every tag of this perspective.`;
 }
