@@ -38,6 +38,7 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/taxonomy/:pov': { class: 'shared', why: 'core taxonomy (t/574#3 §1)' },
   '/api/taxonomy/synthetic/:pov': { class: 'shared', why: 'synthetic phrases panel' },
   '/api/edges': { class: 'shared', why: 'taxonomy edges' },
+  '/api/corpus/source-count': { class: 'shared', why: 'Home "N source documents": one public number, no document text (t/1217)' },
   '/api/edges/:index': { class: 'shared', why: 'edge detail' },
   '/api/conflicts': { class: 'shared', why: 'taxonomy conflicts' },
   '/api/conflicts/clusters': { class: 'shared', why: 'conflict clusters' },
