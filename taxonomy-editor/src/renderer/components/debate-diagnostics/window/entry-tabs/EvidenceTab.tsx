@@ -3,6 +3,8 @@
 
 import React from 'react';
 import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
+import type { Verbatim } from '@lib/sourceIndex/types';
+import { formatVerbatim } from '@lib/sourceIndex/verbatim';
 import { Highlight, Section, CopyButton } from '../helpers';
 import './EvidenceTab.css';
 
@@ -20,7 +22,7 @@ interface EvidenceWP {
     point: string;
     doc_id: string;
     pov: string;
-    verbatim?: string;
+    verbatim?: Verbatim;
   }[];
   nodesCovered?: string[];
   totalCandidates?: number;
@@ -176,9 +178,10 @@ function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }
               </a>
             </div>
             <div className="evid-claim">{kp.point}</div>
-            {kp.verbatim && (
+            {/* t/1228: a multi-span quote is an array; formatVerbatim quotes each span and joins them with ' ... ' (t/1222). */}
+            {formatVerbatim(kp.verbatim) && (
               <div className="evid-verbatim">
-                &ldquo;{kp.verbatim}&rdquo;
+                {formatVerbatim(kp.verbatim)}
               </div>
             )}
           </div>

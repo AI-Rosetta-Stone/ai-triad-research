@@ -9,13 +9,15 @@
 import type { DebateSession, TranscriptEntry, SpeakerId } from './types.js';
 import { POVER_INFO } from './types.js';
 import { nodePovFromId } from './nodeIdUtils.js';
+import type { Verbatim } from '../sourceIndex/types.js';
+import { verbatimSpans } from '../sourceIndex/verbatim.js';
 
 // ── Types ─────────────────────────────────────────────────
 
 export interface HarvestConflictItem {
   id: string;
   point: string;
-  verbatim?: string;
+  verbatim?: Verbatim;
   bdiLayer?: string;
   resolvability?: string;
   positions: { pover: string; stance: string }[];
@@ -97,7 +99,7 @@ export function extractConflictCandidates(debate: DebateSession): HarvestConflic
   const synthesis = synthEntry.metadata.synthesis as {
     areas_of_disagreement?: {
       point: string;
-      verbatim?: string;
+      verbatim?: Verbatim;
       bdi_layer?: string;
       resolvability?: string;
       positions?: { pover: string; stance: string }[];
@@ -121,7 +123,8 @@ export function extractConflictCandidates(debate: DebateSession): HarvestConflic
     return {
       id: `hc-${i}`,
       point: d.point,
-      verbatim: d.verbatim || undefined,
+      // An empty string, whitespace or [] is no quote (verbatimSpans); a multi-span quote stays an array.
+      verbatim: verbatimSpans(d.verbatim).length > 0 ? d.verbatim : undefined,
       bdiLayer: d.bdi_layer,
       resolvability: d.resolvability,
       positions: d.positions || [],

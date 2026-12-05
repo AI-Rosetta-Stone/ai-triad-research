@@ -9,6 +9,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceIndex/types';
+import { comparisonText, formatVerbatim } from '../../../../../lib/sourceIndex/verbatim'; // t/1226: the one shared Verbatim helper
 import { groupByDocument, sortDocumentGroups, type DocumentGroup } from './sourceGrouping';
 import { SourceCard, safeExternalUrl } from './SourceCard';
 import { PovShortLabel } from '../shared/PovShortLabel';
@@ -51,7 +52,8 @@ const POV_FULL: Record<string, string> = {
   situations: 'Situations',
 };
 
-const REF_KEY = (r: SourceReference) => `${r.point}\u0000${r.verbatim}`;
+// t/1226: a verbatim may be an array of spans; the key compares the spans joined by the shared rule, never a comma-join.
+const REF_KEY = (r: SourceReference) => `${r.point}\u0000${comparisonText(r.verbatim)}`;
 const group = (d: NodeSources) => groupByDocument(d.sources, { refKey: REF_KEY, component: 'sources-panel' });
 
 /**
@@ -167,7 +169,7 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
                 {ref.excerptContext && <span className="sources-panel-ref-context">{ref.excerptContext}</span>}
               </div>
               <div className="sources-panel-ref-point">{ref.point}</div>
-              {ref.verbatim && <blockquote className="sources-panel-ref-verbatim">{ref.verbatim}</blockquote>}
+              {formatVerbatim(ref.verbatim) && <blockquote className="sources-panel-ref-verbatim">{formatVerbatim(ref.verbatim)}</blockquote>}
             </div>
           ))}
         </div>

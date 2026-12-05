@@ -22,7 +22,7 @@ vi.mock('../../hooks/useResizablePanel', () => ({ useResizablePanel: () => ({ wi
 vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => 'desktop' }));
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => true }));
 
-const { SummariesTab } = await import('./SummariesTab');
+const { SummariesTab, SummaryContentView } = await import('./SummariesTab');
 
 describe('SummariesTab (t/1025)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
@@ -46,5 +46,33 @@ describe('SummariesTab (t/1025)', () => {
     render(<SummariesTab />);
     await waitFor(() => expect(screen.queryByText('No sources with summaries found.')).toBeNull());
     expect(() => fireEvent.click(screen.getByText('Title'))).not.toThrow();
+  });
+
+  describe('verbatim rendering (t/1227, t/1222)', () => {
+    const kp = (verbatim: string | string[] | undefined) => ({
+      stance: 'neutral', taxonomy_node_id: null, category: 'Beliefs', point: 'A point', verbatim, pov: 'accelerationist',
+    });
+    const renderView = (verbatim: string | string[] | undefined) => render(
+      <SummaryContentView
+        viewMode="key-points" keyPoints={[kp(verbatim)]} summary={{ key_points: [] } as never}
+        summariesFlag={false} snapshot={null} snapshotLoading={false} snapshotSignIn={false}
+        getLabelForId={() => ''} handleNodeClick={() => {}} addUnmappedToTaxonomy={() => {}}
+      />,
+    );
+
+    it('renders an array verbatim as quoted spans joined by " ... "', () => {
+      const { container } = renderView(['first span', 'second span']);
+      expect(container.querySelector('.sumt-verbatim')?.textContent?.trim()).toBe('"first span" ... "second span"');
+    });
+
+    it('renders a plain string verbatim as one quoted span', () => {
+      const { container } = renderView('only span');
+      expect(container.querySelector('.sumt-verbatim')?.textContent?.trim()).toBe('"only span"');
+    });
+
+    it('renders no verbatim block for undefined or an empty array', () => {
+      expect(renderView(undefined).container.querySelector('.sumt-verbatim')).toBeNull();
+      expect(renderView([]).container.querySelector('.sumt-verbatim')).toBeNull();
+    });
   });
 });
