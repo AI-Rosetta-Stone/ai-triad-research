@@ -750,99 +750,16 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     const { errors, bdi, orphanedTagNodeIds } = validateDirtyFiles(dirtyKeys, state);
 
     if (Object.keys(errors).length > 0) {
-      const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [state.accelerationist, state.safetyist, state.skeptic, state.situations]);
-      getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'schema', error_count: Object.keys(errors).length, situation_bdi_error_count: Object.keys(bdi.errors).length, errors, ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
-      set({ validationErrors: errors, staleBranchHint: v.hint, saveError: schemaFailureMessage(v, bdi, Object.keys(errors).length) });
+      await failSchemaValidation(set, state, errors, bdi, saveStart);
       return;
     }
 
-    const allFiles = getRequiredTaxonomyFiles(state);
-    if (allFiles) {
-      const taxData = {
-        accelerationist: { nodes: allFiles.accelerationist.nodes },
-        safetyist: { nodes: allFiles.safetyist.nodes },
-        skeptic: { nodes: allFiles.skeptic.nodes },
-        situations: { nodes: allFiles.situations.nodes },
-        edges: state.edgesFile?.edges ?? [],
-      };
-      const integrity: ValidationResult = validateTaxonomy(taxData);
-      const integrityErrors = integrity.issues.filter(i => i.severity === 'error');
-      if (integrityErrors.length > 0) {
-        const errorSummary = buildIntegrityErrorSummary(integrityErrors);
-        const v = await assessValidationFailure(integrityErrors.map(i => i.entityId), [allFiles.accelerationist, allFiles.safetyist, allFiles.skeptic, allFiles.situations]);
-        getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'integrity', error_count: integrityErrors.length, entities: integrityErrors.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
-        set({
-          validationErrors: errors,
-          integrityIssues: integrityErrors,
-          staleBranchHint: v.hint,
-          saveError: integrityFailureMessage(v, `Integrity check failed (${integrityErrors.length} error${integrityErrors.length > 1 ? 's' : ''}):\n${errorSummary}`),
-        });
-        return;
-      }
-      const integrityWarnings = integrity.issues.filter(i => i.severity === 'warning');
-      if (integrityWarnings.length > 0) {
-        // t/4325: the save proceeds, so the branch context is attached when it arrives rather than awaited.
-        void readBranchContext().then(ctx => getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.validation', data: { stage: 'integrity', warning_count: integrityWarnings.length, entities: integrityWarnings.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...ctx } }));
-      }
-    }
+    if (await failIntegrityValidation(set, state, errors, saveStart)) return;
 
     set({ saveError: null, staleBranchHint: null, validationErrors: {} });
 
     try {
-      // New-edge persistence (t/1816): edges branch in buildSavePromises writes the whole file.
-      const promises = buildSavePromises(dirtyKeys, state);
-      await Promise.all(promises);
-      // t/4034: recount the registry for policy ids this save changed, BEFORE the commit so it lands with the edit.
-      const policyRecount = await runPolicyRecount(affectedPolicyIds(savedPolicyNodes(dirtyKeys, state), allPolicyNodes(state), state.policyIdsBaseline), api.recountPolicyMembers, { leavesRegistryUncommitted: import.meta.env.VITE_TARGET !== 'web' });
-
-      const commitResult = await api.syncCommit();
-      // save.completed = file write + git commit done — the durable save point (`dirty` is
-      // cleared next). The post-save embedding refresh below is a SEPARATE, non-fatal phase
-      // that emits its own save.embedding-refresh-{dispatched,failed} events, never
-      // save.failed. So save.failed can ONLY be a file-write/commit failure and fires
-      // BEFORE this event — never after it. (t/1710; the non-fatal boundary is t/1707.)
-      getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.completed', data: { files_written: promises.length, duration_ms: Math.round(performance.now() - saveStart), commitSha: commitResult.commitSha, filesCommitted: commitResult.filesCommitted } });
-      api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
-      // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
-      markFilesAsBaseline([state.accelerationist, state.safetyist, state.skeptic, state.situations]); // t/4325: the saved nodes are the new baseline
-      set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
-
-      // Post-save embedding refresh — NON-FATAL, own boundary (t/1707).
-      // The file write, commit, and `dirty` clear above have already succeeded. A throw
-      // while building or dispatching the embedding batch must NOT surface as
-      // "Save failed" (a trust-eroding false negative — the edit IS saved). Record it as
-      // a non-blocking event and leave `saveError` untouched.
-      try {
-        const nodesToEmbed = buildEmbeddingBatch(dirtyKeys, state);
-        if (nodesToEmbed.length > 0) {
-          // Positive marker that the post-save embedding phase started — distinct from
-          // save.completed (file write), pairs with save.embedding-refresh-failed (t/1710).
-          getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.embedding-refresh-dispatched', data: { node_count: nodesToEmbed.length } });
-          // t/2064: consume the resolved { staleNodeIds } instead of swallowing the outcome.
-          // Non-blocking (per TL): the durable file-save already succeeded above — any degradation
-          // is surfaced via the embeddingsStale store flag (a coarse banner), never as saveError.
-          api.updateNodeEmbeddings(nodesToEmbed)
-            .then((result) => {
-              const stale = result?.staleNodeIds ?? [];
-              if (stale.length > 0) {
-                getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-stale', data: { stale_count: stale.length, node_count: nodesToEmbed.length } });
-                set({ embeddingsStale: true, staleEmbeddingNodeIds: stale });
-              } else if (get().embeddingsStale) {
-                set({ embeddingsStale: false, staleEmbeddingNodeIds: [] }); // full success clears prior degradation
-              }
-            })
-            .catch((err) => {
-              // Reject: cannot confirm the refresh — degrade (flag) rather than swallow (t/2064).
-              getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to update node embeddings after save', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-              console.warn('[save] Failed to update embeddings:', err);
-              set({ embeddingsStale: true, staleEmbeddingNodeIds: nodesToEmbed.map(n => n.id) });
-            });
-        }
-      } catch (embedErr) {
-        // Non-fatal: the save already succeeded. Surface as a warning, never as saveError.
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-failed', error: { name: (embedErr as Error).name ?? 'Error', message: String(embedErr), stack: (embedErr as Error).stack } });
-        console.warn('[save] Post-save embedding refresh failed (save itself succeeded):', embedErr);
-      }
+      await persistSave(set, get, state, dirtyKeys, orphanedTagNodeIds, saveStart);
     } catch (err) {
       getGlobalRecorder()?.record(saveFailureRecord(err, saveStart));
       set({ saveError: saveErrorText(err) });
@@ -1483,4 +1400,99 @@ function remainingPovTags(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyF
 
 function remainingPolicyIds(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile, situationsFile: SituationsFile) {
   return { ...get().policyIdsBaseline, ...buildPolicyIdBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? []), ...(situationsFile?.nodes ?? [])]) };
+}
+
+async function failSchemaValidation(set: SliceSet, state: SaveState, errors: ValidationErrors, bdi: SituationBdiRefusal, saveStart: number): Promise<void> {
+  const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [state.accelerationist, state.safetyist, state.skeptic, state.situations]);
+  getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'schema', error_count: Object.keys(errors).length, situation_bdi_error_count: Object.keys(bdi.errors).length, errors, ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
+  set({ validationErrors: errors, staleBranchHint: v.hint, saveError: schemaFailureMessage(v, bdi, Object.keys(errors).length) });
+}
+
+async function failIntegrityValidation(set: SliceSet, state: SaveState, errors: ValidationErrors, saveStart: number): Promise<boolean> {
+  const allFiles = getRequiredTaxonomyFiles(state);
+  if (allFiles) {
+    const taxData = {
+      accelerationist: { nodes: allFiles.accelerationist.nodes },
+      safetyist: { nodes: allFiles.safetyist.nodes },
+      skeptic: { nodes: allFiles.skeptic.nodes },
+      situations: { nodes: allFiles.situations.nodes },
+      edges: state.edgesFile?.edges ?? [],
+    };
+    const integrity: ValidationResult = validateTaxonomy(taxData);
+    const integrityErrors = integrity.issues.filter(i => i.severity === 'error');
+    if (integrityErrors.length > 0) {
+      const errorSummary = buildIntegrityErrorSummary(integrityErrors);
+      const v = await assessValidationFailure(integrityErrors.map(i => i.entityId), [allFiles.accelerationist, allFiles.safetyist, allFiles.skeptic, allFiles.situations]);
+      getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'integrity', error_count: integrityErrors.length, entities: integrityErrors.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
+      set({ validationErrors: errors, integrityIssues: integrityErrors, staleBranchHint: v.hint,
+        saveError: integrityFailureMessage(v, `Integrity check failed (${integrityErrors.length} error${integrityErrors.length > 1 ? 's' : ''}):\n${errorSummary}`) });
+      return true;
+    }
+    const integrityWarnings = integrity.issues.filter(i => i.severity === 'warning');
+    if (integrityWarnings.length > 0) {
+      // t/4325: the save proceeds, so the branch context is attached when it arrives rather than awaited.
+      void readBranchContext().then(ctx => getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.validation', data: { stage: 'integrity', warning_count: integrityWarnings.length, entities: integrityWarnings.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...ctx } }));
+    }
+  }
+  return false;
+}
+
+async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirtyKeys: Set<string>, orphanedTagNodeIds: string[], saveStart: number): Promise<void> {
+  // New-edge persistence (t/1816): edges branch in buildSavePromises writes the whole file.
+  const promises = buildSavePromises(dirtyKeys, state);
+  await Promise.all(promises);
+  // t/4034: recount the registry for policy ids this save changed, BEFORE the commit so it lands with the edit.
+  const policyRecount = await runPolicyRecount(affectedPolicyIds(savedPolicyNodes(dirtyKeys, state), allPolicyNodes(state), state.policyIdsBaseline), api.recountPolicyMembers, { leavesRegistryUncommitted: import.meta.env.VITE_TARGET !== 'web' });
+
+  const commitResult = await api.syncCommit();
+  // save.completed = file write + git commit done — the durable save point (`dirty` is
+  // cleared next). The post-save embedding refresh below is a SEPARATE, non-fatal phase
+  // that emits its own save.embedding-refresh-{dispatched,failed} events, never
+  // save.failed. So save.failed can ONLY be a file-write/commit failure and fires
+  // BEFORE this event — never after it. (t/1710; the non-fatal boundary is t/1707.)
+  getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.completed', data: { files_written: promises.length, duration_ms: Math.round(performance.now() - saveStart), commitSha: commitResult.commitSha, filesCommitted: commitResult.filesCommitted } });
+  api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
+  // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
+  markFilesAsBaseline([state.accelerationist, state.safetyist, state.skeptic, state.situations]); // t/4325: the saved nodes are the new baseline
+  set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
+  refreshEmbeddingsAfterSave(set, get, state, dirtyKeys);
+}
+
+function refreshEmbeddingsAfterSave(set: SliceSet, get: SliceGet, state: SaveState, dirtyKeys: Set<string>): void {
+  // Post-save embedding refresh — NON-FATAL, own boundary (t/1707).
+  // The file write, commit, and `dirty` clear above have already succeeded. A throw
+  // while building or dispatching the embedding batch must NOT surface as
+  // "Save failed" (a trust-eroding false negative — the edit IS saved). Record it as
+  // a non-blocking event and leave `saveError` untouched.
+  try {
+    const nodesToEmbed = buildEmbeddingBatch(dirtyKeys, state);
+    if (nodesToEmbed.length > 0) {
+      // Positive marker that the post-save embedding phase started — distinct from
+      // save.completed (file write), pairs with save.embedding-refresh-failed (t/1710).
+      getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.embedding-refresh-dispatched', data: { node_count: nodesToEmbed.length } });
+      // t/2064: consume the resolved { staleNodeIds } instead of swallowing the outcome.
+      // Non-blocking (per TL): the durable file-save already succeeded above — any degradation
+      // is surfaced via the embeddingsStale store flag (a coarse banner), never as saveError.
+      api.updateNodeEmbeddings(nodesToEmbed)
+        .then((result) => {
+          const stale = result?.staleNodeIds ?? [];
+          if (stale.length > 0) {
+            getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-stale', data: { stale_count: stale.length, node_count: nodesToEmbed.length } });
+            set({ embeddingsStale: true, staleEmbeddingNodeIds: stale });
+          } else if (get().embeddingsStale) {
+            set({ embeddingsStale: false, staleEmbeddingNodeIds: [] }); // full success clears prior degradation
+          }
+        })
+        .catch((err) => {
+          // Reject: cannot confirm the refresh — degrade (flag) rather than swallow (t/2064).
+          getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to update node embeddings after save', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+          console.warn('[save] Failed to update embeddings:', err);
+          set({ embeddingsStale: true, staleEmbeddingNodeIds: nodesToEmbed.map(n => n.id) });
+        });
+    }
+  } catch (embedErr) {
+    // Non-fatal: the save already succeeded. Surface as a warning, never as saveError.
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-failed', error: { name: (embedErr as Error).name ?? 'Error', message: String(embedErr), stack: (embedErr as Error).stack } });
+    console.warn('[save] Post-save embedding refresh failed (save itself succeeded):', embedErr);
+  }
 }
