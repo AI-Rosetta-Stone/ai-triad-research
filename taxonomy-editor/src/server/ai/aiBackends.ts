@@ -1097,9 +1097,8 @@ async function tryPythonEmbedding(text: string): Promise<number[] | undefined> {
   }
 }
 
-async function tryWorkerEmbedding(text: string): Promise<number[] | undefined> {
+async function tryWorkerEmbedding(text: string): Promise<number[]> {
   // t/520: offload on → the worker's session, the process's only one (t/520#13); no in-process fallback.
-  if (!isEmbeddingWorkerOffloadEnabled()) return undefined;
   const [vec] = await embedViaWorker([text], 'query').catch((err: unknown) => {
     logWorkerPoolShedIfApplicable(err, { requester: 'query', inputCount: 1 });
     log.api.error({ component: 'api', subsystem: 'ai-backends', requester: 'query', err: String(err) }, 'query embedding via the worker failed'); throw err;
@@ -1137,8 +1136,7 @@ export async function computeQueryEmbedding(text: string, _explicitApiKey?: stri
 
   const viaPython = await tryPythonEmbedding(text);
   if (viaPython) return viaPython;
-  const viaWorker = await tryWorkerEmbedding(text);
-  if (viaWorker) return viaWorker;
+  if (isEmbeddingWorkerOffloadEnabled()) return tryWorkerEmbedding(text);
   const viaOnnx = await tryOnnxEmbedding(text);
   if (viaOnnx) return viaOnnx;
 

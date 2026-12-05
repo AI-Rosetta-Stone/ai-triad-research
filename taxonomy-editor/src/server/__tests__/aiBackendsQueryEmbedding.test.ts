@@ -114,6 +114,14 @@ describe('computeQueryEmbedding: the happy paths and the cache (t/1100)', () => 
     expect(await computeQueryEmbedding(q)).toEqual([0.7, 0.8]);
     expect(h.worker).toHaveBeenCalledTimes(1);
   });
+
+  it('offload on: an empty worker result is returned as is and never falls back to ONNX (t/520#13)', async () => {
+    process.env.EMBEDDING_WORKER_OFFLOAD = '1';
+    h.worker.mockResolvedValue([]);
+    expect(await computeQueryEmbedding(fresh())).toBeUndefined();
+    expect(h.onnxWarmup).not.toHaveBeenCalled();
+    expect(h.onnxCompute).not.toHaveBeenCalled();
+  });
 });
 
 describe('computeQueryEmbedding: the Python failure path (t/1100)', () => {
