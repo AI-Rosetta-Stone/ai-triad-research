@@ -1,6 +1,7 @@
 # Design System — Taxonomy Editor
 
 **Author:** Design (Orca)
+**Last updated:** 2026-12-05
 **Status:** Living document — update as patterns evolve
 
 ## Themes
@@ -194,6 +195,24 @@ Replaces the triggering element's content with a Cancel/Confirm choice. No modal
 ### Bottom Sheet (mobile)
 
 Full-width panel sliding up from bottom of viewport. Semi-transparent backdrop. Touch-dismiss via swipe-down. Replaces popovers on phone viewports. Used for: feedback widget, confirmation dialogs on mobile.
+
+## Disclosure Rule
+
+*Source: Design, t/1182 item 4 (usability proposal, PI-approved; t/1178). Documentation edited the wording.*
+
+Three levels, applied the same way on every page.
+
+1. **The answer is always visible.** What a reader came for is on screen without a click. That means a debate's Bottom line, a page's main action with its one-line promise, and a node's description. Never put it in a tab, a menu or a collapsed section.
+2. **Detail is one click away and closed by default.** Supporting detail sits in a tab, an expandable row or a disclosure button. Examples are each perspective's position, the transcript, "Who it's for", evidence and extra columns. Use a real button with `aria-expanded`. The closed state shows what is inside, with a label plus a count or a one-line summary. Test for level 2: would a first-time reader miss it if it were closed? If so, it is level 1.
+3. **Tools and diagnostics live in Advanced.** Anything for researchers or developers (Diagnostics, Setup, Other Tools, the Model and Status columns) shows only in the Advanced view. It is not rendered in Simple view (not merely disabled) and stays reachable by link.
+
+**Not hidden by this rule:** Help (always on the left rail, and a visible icon in the phone header), the page's single main action, and anything the reader needs to avoid being misled, such as the "no web sources" notice (t/1170) and data-use notices.
+
+**Checks for a PR that follows the rule:**
+- The PR states which sections are closed by default.
+- Every disclosure has `aria-expanded`.
+- No information exists only inside a closed section without a visible pointer to it.
+- A screenshot shows the page in its closed state at 1280 px and at 390 px.
 
 ## Icons
 
