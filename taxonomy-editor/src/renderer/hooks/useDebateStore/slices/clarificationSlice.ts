@@ -296,6 +296,14 @@ function checkClarificationGuards(
   return null;
 }
 
+function recordSituationEvent(isSituation: boolean, event: any): void {
+  if (isSituation) getGlobalRecorder()?.record(event);
+}
+
+function clarificationPromptWithLineage(activeDebate: DebateSession): string {
+  return selectClarificationPrompt(activeDebate, buildLineageContext() ?? '');
+}
+
 // ── submitAnswersAndSynthesize helpers ────────────────────────────────
 
 type TopicScoringOutcome =
@@ -1129,7 +1137,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     // "trigger fired but declined to generate (with reason)" from "never fired".
     const skipReason = checkClarificationGuards(debateGenerating, activeDebate.transcript);
     if (skipReason) {
-      if (isSituation) getGlobalRecorder()?.record({ type: 'situation_debate.generation_skipped', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'situation_debate.generation_skipped', data: { reason: skipReason } });
+      recordSituationEvent(isSituation, { type: 'situation_debate.generation_skipped', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'situation_debate.generation_skipped', data: { reason: skipReason } });
       return;
     }
 
@@ -1138,32 +1146,21 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     const model = getConfiguredModel();
 
     set({ debateGenerating: 'system' as SpeakerId, debateStepStartedAt: Date.now() });
-    const lineageCtx = buildLineageContext() ?? '';
-    const prompt = selectClarificationPrompt(activeDebate, lineageCtx);
+    const prompt = clarificationPromptWithLineage(activeDebate);
     try {
       // t/3032: the clarification trigger point and question generation.
       await runClarificationCore(get, set, activeDebate, addTranscriptEntry, isStillValid, model, prompt, isSituation);
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly, no toast (helper logged info).
       if (isCancellationError(err)) { set({ debateGenerating: null, debateActivity: null }); return; }
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        debate_id: activeDebate?.id,
-        component: 'debate-store',
-        level: 'error',
-        message: 'Failed to generate clarifying questions',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
+      getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'error', message: 'Failed to generate clarifying questions',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       // t/3032: dedicated observability marker (greppable by type) so a dump distinguishes
       // trigger-fired-and-failed from trigger-never-fired. The ADR-003 system.error above
       // carries the stack; this marker carries the spec's { debate_id, error.name, error.message }.
-      if (isSituation) getGlobalRecorder()?.record({ type: 'situation_debate.generation_error', component: 'debate-store', level: 'error', debate_id: activeDebate?.id, message: 'situation_debate.generation_error', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-      addTranscriptEntry({
-        type: 'system',
-        speaker: 'system',
-        content: `Failed to generate clarifying questions: ${mapErrorToUserMessage(err, { kind: 'ai' })}`,
-        taxonomy_refs: [],
-      });
+      recordSituationEvent(isSituation, { type: 'situation_debate.generation_error', component: 'debate-store', level: 'error', debate_id: activeDebate?.id, message: 'situation_debate.generation_error', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+      addTranscriptEntry({ type: 'system', speaker: 'system', taxonomy_refs: [],
+        content: `Failed to generate clarifying questions: ${mapErrorToUserMessage(err, { kind: 'ai' })}` });
     }
 
     set({ debateGenerating: null });
