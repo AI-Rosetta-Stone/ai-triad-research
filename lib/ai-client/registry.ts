@@ -612,30 +612,44 @@ export function assertReachableModelsHaveTimeoutFloor(registry: ModelRegistry): 
  * and each backend has at most one 'fastest' and one 'best quality' model. Pure and non-throwing; the strings are the
  * messages a person fixes the registry from.
  */
+function isPurposeSource(src: unknown): boolean {
+  const o = src as { quote?: unknown; url?: unknown } | null | undefined;
+  return !!o && typeof o === 'object' && typeof o.quote === 'string' && o.quote.trim() !== '' && typeof o.url === 'string' && /^https:\/\/\S+/.test(o.url);
+}
+
+/** Problems with ONE model's purpose fields, as messages; `purpose` is the valid value when there is one. */
+function modelPurposeProblems(m: ModelEntry): { problems: string[]; purpose: PickerPurpose | null } {
+  const problems: string[] = [];
+  if ('purpose' in (m as object) || 'purposeSource' in (m as object)) {
+    problems.push(`${m.id}: "purpose" or "purposeSource" sits on the model; it belongs inside "picker", and only on a picker model`);
+  }
+  const p = m.picker as unknown;
+  if (p === null || typeof p !== 'object') return { problems, purpose: null };
+  const o = p as { purpose?: unknown; purposeSource?: unknown };
+  if (!('purpose' in o)) {
+    if ('purposeSource' in o) problems.push(`${m.id}: picker.purposeSource without picker.purpose`);
+    return { problems, purpose: null };
+  }
+  if (typeof o.purpose !== 'string' || !(PICKER_PURPOSES as readonly string[]).includes(o.purpose)) {
+    problems.push(`${m.id}: picker.purpose ${JSON.stringify(o.purpose)} is not one of ${PICKER_PURPOSES.join(' | ')}`);
+    return { problems, purpose: null };
+  }
+  if (!isPurposeSource(o.purposeSource)) {
+    problems.push(`${m.id}: picker.purpose "${o.purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
+  }
+  return { problems, purpose: o.purpose as PickerPurpose };
+}
+
 export function findPickerPurposeViolations(registry: ModelRegistry): string[] {
   const out: string[] = [];
   const seen = new Map<string, string>(); // `${backend}|${purpose}` -> first model id
   const bestQualityBackends = new Set<string>();
   const balanced: ModelEntry[] = [];
   for (const m of registry.models) {
-    if ('purpose' in (m as object) || 'purposeSource' in (m as object)) out.push(`${m.id}: "purpose" or "purposeSource" sits on the model; it belongs inside "picker", and only on a picker model`);
-    const p = m.picker as unknown;
-    if (p === null || typeof p !== 'object') continue;
-    const o = p as { purpose?: unknown; purposeSource?: unknown };
-    if (!('purpose' in o)) {
-      if ('purposeSource' in o) out.push(`${m.id}: picker.purposeSource without picker.purpose`);
-      continue;
-    }
-    const purpose = o.purpose;
-    if (typeof purpose !== 'string' || !(PICKER_PURPOSES as readonly string[]).includes(purpose)) {
-      out.push(`${m.id}: picker.purpose ${JSON.stringify(purpose)} is not one of ${PICKER_PURPOSES.join(' | ')}`);
-      continue;
-    }
-    const src = o.purposeSource as { quote?: unknown; url?: unknown } | null | undefined;
-    if (!src || typeof src !== 'object' || typeof src.quote !== 'string' || src.quote.trim() === '' || typeof src.url !== 'string' || !/^https:\/\/\S+/.test(src.url)) {
-      out.push(`${m.id}: picker.purpose "${purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
-    }
-    if (purpose === 'balanced') { balanced.push(m); continue; }
+    const { problems, purpose } = modelPurposeProblems(m);
+    out.push(...problems);
+    if (purpose === 'balanced') balanced.push(m);
+    if (purpose === null || purpose === 'balanced') continue;
     if (purpose === 'best quality') bestQualityBackends.add(m.backend);
     const key = `${m.backend}|${purpose}`;
     const first = seen.get(key);
