@@ -9,7 +9,7 @@ import ossData from '../../data/oss-licenses.json';
 import { SupportCaseForm } from '../support/SupportCaseForm';
 import { MyCases } from '../support/MyCases';
 import { useSupportStore } from '../../hooks/useSupportStore';
-import { NAV_ITEMS, type NavItem } from '../../data/navConfig';
+import { NAV_ITEMS, isShownInView, type NavItem } from '../../data/navConfig';
 import { AI_BACKENDS } from '../../hooks/useTaxonomyStore';
 import { POV_KEYS, POV_META } from '@lib/electron-shared/povMeta';
 import { ISSUE_TYPES, getLabelForIssueType } from '@lib/schema/issueTypes';
@@ -626,7 +626,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
             <h4>Main Tabs</h4>
             {/* t/1186: the main tabs are the rail's primary entries, in the rail's order; Situations, Conflicts, Cruxes and the
                 other support tabs are Advanced-view tools and are listed under their own heading (Design t/1162 item 5). */}
-            {OVERVIEW_TAB_ITEMS.filter(item => item.tier === 'primary').map(item => (
+            {OVERVIEW_TAB_ITEMS.filter(item => item.tier === 'primary' && isShownInView(item, advanced ? 'advanced' : 'simple')).map(item => (
               <OverviewFeatureLine key={item.id} item={item} description={OVERVIEW_TAB_DESCRIPTIONS[item.id] ?? ''} />
             ))}
             <p>

@@ -381,7 +381,8 @@ export function Toolbar() {
     <nav className="toolbar" aria-label="Primary">
       <div className="toolbar-top">
         {/* Primary nav — icon-over-label stacks. t/4535: reordered to Chat, Op-Ed Studies,
-            Ask a Question, Debate, Taxonomy (PI request, p/351#29; order only). */}
+            Ask a Question, Debate, Taxonomy (PI request, p/351#29; order only). t/1283: now Rosetta Stone, Debate,
+            Ask a Question (Advanced only), Chat, Op-Ed Studies, Taxonomy. */}
         {/* t/2813: Search removed from the nav rail; entry points now live in the
             Taxonomy panel header + POV detail header. toggle('search') still works. */}
         {/* t/4543: Rosetta Stone added topmost, ungated — every launch opens into it
@@ -404,6 +405,19 @@ export function Toolbar() {
             onClick={() => switchTab('inquiry')}
           />
         )}
+        <PrimaryNavButton
+          id="chat" ariaLabel="Chat" label="Chat"
+          icon={MessageCircle} activeTab={activeTab} toolbarPanel={toolbarPanel}
+          onClick={() => switchTab('chat')}
+          running={chatRunning}
+        />
+        {opedsVisible && (
+          <PrimaryNavButton
+            id="opeds" ariaLabel="Op-Ed Studies" label={<>Op-Ed<br />Studies</>}
+            icon={Newspaper} activeTab={activeTab} toolbarPanel={toolbarPanel}
+            onClick={() => switchTab('opeds')}
+          />
+        )}
         <button
           className={`toolbar-nav${isTaxonomyActive ? ' toolbar-nav-active' : ''}`}
           onClick={() => {
@@ -421,19 +435,6 @@ export function Toolbar() {
           <span className="toolbar-nav-label">Taxonomy</span>
           {taxonomyHint.card}
         </button>
-        <PrimaryNavButton
-          id="chat" ariaLabel="Chat" label="Chat"
-          icon={MessageCircle} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          onClick={() => switchTab('chat')}
-          running={chatRunning}
-        />
-        {opedsVisible && (
-          <PrimaryNavButton
-            id="opeds" ariaLabel="Op-Ed Studies" label={<>Op-Ed<br />Studies</>}
-            icon={Newspaper} activeTab={activeTab} toolbarPanel={toolbarPanel}
-            onClick={() => switchTab('opeds')}
-          />
-        )}
       </div>
       <div className="toolbar-bottom">
         <button

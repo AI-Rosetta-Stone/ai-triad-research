@@ -10,9 +10,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { HomeExampleBar } from './HomeExampleBar';
+import { usePreferencesStore } from '../../store/preferencesStore';
 import { HOME_REPLAY_DEBATE_ID, markOpenedFromHome, clearOpenedFromHome } from '../homeReplay';
 
-beforeEach(() => { sessionStorage.clear(); clearOpenedFromHome(); });
+beforeEach(() => { sessionStorage.clear(); clearOpenedFromHome(); usePreferencesStore.setState({ viewMode: 'advanced' }); });
 
 describe('HomeExampleBar (t/1192)', () => {
   it('shows on the featured debate when the URL carries from=home, with its text and button', () => {
@@ -46,5 +47,16 @@ describe('HomeExampleBar (t/1192)', () => {
     unmount();
     const again = render(<HomeExampleBar debateId={HOME_REPLAY_DEBATE_ID} search="?from=home" onAsk={vi.fn()} />);
     expect(again.container.innerHTML).toBe('');
+  });
+});
+
+describe('HomeExampleBar in Simple view (t/1283, D-20)', () => {
+  it('says only that it is an example: no ask line and no Ask button, dismiss kept', () => {
+    usePreferencesStore.setState({ viewMode: 'simple' });
+    render(<HomeExampleBar debateId={HOME_REPLAY_DEBATE_ID} search="?community=1&from=home" onAsk={vi.fn()} />);
+    expect(screen.getByRole('note').textContent).toContain('You are viewing an example. Try another debate, or open Chat, Op-Ed Studies or the Taxonomy.');
+    expect(screen.getByRole('note').textContent).not.toContain('ask your own question');
+    expect(screen.queryByRole('button', { name: 'Ask a question' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Dismiss example notice' })).toBeInTheDocument();
   });
 });

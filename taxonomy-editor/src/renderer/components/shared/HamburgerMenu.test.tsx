@@ -93,7 +93,7 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
 
   it('Simple view shows the main entries with their hint as a second line, and none of the support tools', () => {
     render(<HamburgerMenu isOpen onClose={vi.fn()} />);
-    expect(screen.getByText('Type your own question')).toBeInTheDocument();
+    expect(screen.queryByText('Type your own question')).not.toBeInTheDocument(); // t/1283: Ask a Question is Advanced only
     expect(screen.getByText('Start here: what this is, with an example')).toBeInTheDocument(); // Debate and Taxonomy are in the bottom bar
     for (const tool of ['Situations', 'Cruxes', 'Conflicts', 'Edge Browser', 'Vocabulary']) {
       expect(screen.queryByText(tool)).not.toBeInTheDocument();
@@ -103,6 +103,7 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
   it('Advanced view adds the support tools under their group headings', () => {
     mockViewMode = 'advanced';
     render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    expect(screen.getByText('Type your own question')).toBeInTheDocument();
     for (const tool of ['Situations', 'Cruxes', 'Conflicts', 'Edge Browser', 'Vocabulary']) {
       expect(screen.getByText(tool)).toBeInTheDocument();
     }

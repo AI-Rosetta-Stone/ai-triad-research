@@ -7,6 +7,7 @@
 
 import { useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { usePreferencesStore } from '../../store/preferencesStore';
 import { HOME_REPLAY_DEBATE_ID, openedFromHome, clearOpenedFromHome } from '../homeReplay';
 import './HomeExampleBar.css';
 
@@ -47,11 +48,12 @@ interface HomeExampleBarProps {
 
 export function HomeExampleBar({ debateId, search, onAsk }: HomeExampleBarProps) {
   const [dismissed, setDismissed] = useState(readDismissed);
+  const advanced = usePreferencesStore(state => state.viewMode) === 'advanced'; // t/1283 (D-20): no Ask in Simple view
   if (dismissed || debateId !== HOME_REPLAY_DEBATE_ID || !openedFromHome(search)) return null;
   return (
     <div className="home-example-bar" role="note">
-      <span className="home-example-bar-text">You are viewing an example. Now ask your own question.</span>
-      <button type="button" className="btn btn-secondary home-example-bar-ask" onClick={onAsk}>Ask a question</button>
+      <span className="home-example-bar-text">{advanced ? 'You are viewing an example. Now ask your own question.' : 'You are viewing an example. Try another debate, or open Chat, Op-Ed Studies or the Taxonomy.'}</span>
+      {advanced && <button type="button" className="btn btn-secondary home-example-bar-ask" onClick={onAsk}>Ask a question</button>}
       <button
         type="button"
         className="home-example-bar-dismiss"

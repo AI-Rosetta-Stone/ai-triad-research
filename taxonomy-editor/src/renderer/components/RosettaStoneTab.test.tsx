@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { usePreferencesStore } from '../store/preferencesStore';
 
 const mockSetActiveTab = vi.fn();
 const mockOpenSettings = vi.fn();
@@ -45,6 +46,7 @@ const CODA = '.rosetta-tab-specimen-coda';
 
 describe('RosettaStoneTab (t/4543)', () => {
   beforeEach(() => {
+    usePreferencesStore.setState({ viewMode: 'advanced' }); // t/1283: Ask a Question shows in Advanced only; Simple is tested below
     mockSetActiveTab.mockClear();
     mockOpenSettings.mockClear();
     mockOpenExternal.mockClear();
@@ -111,7 +113,7 @@ describe('RosettaStoneTab (t/4543)', () => {
       expect(el, sel).not.toBeNull();
       return Array.from(container.querySelectorAll('*')).indexOf(el as Element);
     };
-    const order = ['.rosetta-tab-title', '.rosetta-tab-intro', '.rosetta-tab-how', '.rosetta-tab-specimen', '.rosetta-tab-cards', '.rosetta-tab-whofor', '.rosetta-tab-more-heading'].map(pos);
+    const order = ['.rosetta-tab-title', '.rosetta-tab-intro', '.rosetta-tab-how', '.rosetta-tab-specimen', '.rosetta-tab-cards', '.rosetta-tab-whofor', '#rosetta-tab-more-body'].map(pos);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(screen.getByText(HOME_INTRO)).toBeInTheDocument();
   });
@@ -174,16 +176,29 @@ describe('RosettaStoneTab (t/4543)', () => {
     expect(screen.getByText('Grant-makers / philanthropy program officers')).toBeInTheDocument();
   });
 
-  it('t/1192: the five task cards come in rail order, then the More row holds Download Dataset, Bring Your Own AI Key, User Survey', () => {
+  it('t/1283: the four task cards are Debate, Chat, Op-Ed Studies, Taxonomy; More holds Ask a Question first, then Download Dataset, Bring Your Own AI Key, User Survey', () => {
     const { container } = render(<RosettaStoneTab />);
     const [tasks, more] = Array.from(container.querySelectorAll('.rosetta-tab-cards')) as HTMLElement[];
-    const h3 = (el: HTMLElement) => within(el).getAllByRole('heading', { level: 3 }).map(h => h.textContent);
-    expect(h3(tasks)).toEqual(['Chat with Perspectives', 'Op-Ed Studies', 'Ask a Question', 'Run AI Debates', 'Explore the Taxonomy']);
-    expect(h3(more)).toEqual(['Download Dataset', 'Bring Your Own AI Key', 'User Survey']);
+    const h3 = (el: HTMLElement) => within(el).getAllByRole('heading', { level: 3, hidden: true }).map(h => h.textContent);
+    expect(h3(tasks)).toEqual(['Run AI Debates', 'Chat with Perspectives', 'Op-Ed Studies', 'Explore the Taxonomy']);
+    expect(h3(more)).toEqual(['Ask a Question', 'Download Dataset', 'Bring Your Own AI Key', 'User Survey']);
+  });
+
+  it('t/1283: More is one collapsed disclosure labelled with a count, and opens in place (Ask a Question inside)', async () => {
+    render(<RosettaStoneTab />);
+    const toggle = screen.getByRole('button', { name: /^More\s*\(4\)/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe('rosetta-tab-more-body');
+    expect(document.getElementById('rosetta-tab-more-body')?.hidden).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Open Ask a Question' })).toBeNull(); // hidden content is not exposed
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Open Ask a Question' })).toBeInTheDocument();
   });
 
   it('routes the User Survey card to the survey via openExternal, with its image', async () => {
     render(<RosettaStoneTab />);
+    await userEvent.click(screen.getByRole('button', { name: /^More/ }));
     expect(screen.getByAltText(/System Demonstration Feedback/)).toHaveAttribute('src', expect.stringMatching(/onboarding\/onboarding-survey\.png$/));
     await userEvent.click(screen.getByRole('button', { name: 'Take the Survey' }));
     expect(mockOpenExternal).toHaveBeenCalledWith('https://jsnover.com/Survey');
@@ -192,6 +207,7 @@ describe('RosettaStoneTab (t/4543)', () => {
 
   it('routes the Download Dataset card to the ai-triad-data GitHub repo via openExternal', async () => {
     render(<RosettaStoneTab />);
+    await userEvent.click(screen.getByRole('button', { name: /^More/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Open GitHub' }));
     expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/AI-Rosetta-Stone/ai-triad-data');
     expect(mockSetActiveTab).not.toHaveBeenCalled();
@@ -211,6 +227,7 @@ describe('RosettaStoneTab (t/4543)', () => {
 
   it('routes the Bring Your Own AI Key card to Settings → API Keys, not a tab switch', async () => {
     render(<RosettaStoneTab />);
+    await userEvent.click(screen.getByRole('button', { name: /^More/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
     expect(mockOpenSettings).toHaveBeenCalledWith('apiKeys');
     expect(mockSetActiveTab).not.toHaveBeenCalled();
@@ -227,5 +244,30 @@ describe('RosettaStoneTab (t/4543)', () => {
     render(<RosettaStoneTab />);
     expect(screen.getByText('Generate framing for a story from three perspectives, with the sources recorded for each position.')).toBeInTheDocument();
     expect(screen.queryByText(/balanced framing|citeable/)).toBeNull();
+  });
+
+  // t/1283 (PI D-20): Ask a Question never shows in Simple view.
+  describe('Simple view (t/1283, D-20)', () => {
+    beforeEach(() => { usePreferencesStore.setState({ viewMode: 'simple' }); });
+
+    it('hides the Ask your own question link, the Ask a Question card and counts More without it', async () => {
+      render(<RosettaStoneTab />);
+      expect(screen.queryByRole('button', { name: HOME_ASK_YOUR_OWN })).toBeNull();
+      const toggle = screen.getByRole('button', { name: /^More\s*\(3\)/ });
+      await userEvent.click(toggle);
+      expect(screen.queryByRole('button', { name: 'Open Ask a Question' })).toBeNull();
+      expect(screen.queryByText('Ask a Question')).toBeNull();
+    });
+
+    it('uses Documentation’s Simple intro and step 1 (t/1283#9), with no Ask step and a ‘Now try Debate’ link', async () => {
+      const { container } = render(<RosettaStoneTab />);
+      expect(screen.queryByText(HOME_INTRO)).toBeNull();
+      expect(container.querySelector('.rosetta-tab-intro')?.textContent).toContain('Open a debate and see how three perspectives');
+      expect(container.querySelector('.rosetta-tab-intro')?.textContent).not.toMatch(/\bask\b/i);
+      const steps = Array.from(container.querySelectorAll('ol.rosetta-tab-steps > li strong')).map(s => s.textContent);
+      expect(steps[0]).toBe('Pick');
+      await userEvent.click(screen.getByRole('button', { name: 'Now try Debate' }));
+      expect(mockSetActiveTab).toHaveBeenCalledWith('debate');
+    });
   });
 });

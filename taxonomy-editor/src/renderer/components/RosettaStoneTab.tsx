@@ -15,6 +15,7 @@ import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { goToPath } from '../navigation/restore';
 import { HOME_REPLAY_PATH, markOpenedFromHome } from './homeReplay';
 import { useSettingsDialog } from '../hooks/useSettingsDialog';
+import { usePreferencesStore } from '../store/preferencesStore';
 import { api } from '@bridge';
 import './RosettaStoneTab.css';
 
@@ -23,7 +24,19 @@ import './RosettaStoneTab.css';
 export { HOME_REPLAY_PATH };
 
 // t/1192: the task cards (the tools), then the quieter 'More' row of the three that are not tasks.
-const TASK_CARD_IDS = ['chat', 'opeds', 'inquiry', 'debate', 'taxonomy'];
+// t/1283 (PI directive): the task cards in this order; Ask a Question leads the collapsed 'More' group, ahead of the cards that are not tasks.
+const TASK_CARD_IDS = ['debate', 'chat', 'opeds', 'taxonomy'];
+const MORE_CARD_IDS = ['inquiry', 'dataset', 'settings', 'survey'];
+
+// t/1283 (PI D-20): Ask a Question never shows in Simple view, so the Home lines that told a reader to ask send them to
+// Debate instead. Strings are Documentation's, reviewed by Comp-Linguist (t/1283#9). Advanced keeps the lib copy unchanged.
+const HOME_INTRO_SIMPLE =
+  'AI Rosetta Stone helps you understand the AI policy debate, not just pick a side. ' +
+  'Open a debate and see how three perspectives, Accelerationist, Safetyist and Skeptic, argue about a question, ' +
+  'each from positions drawn from published sources. See where they agree, where they truly disagree, and why. ' +
+  'The aim is not to hand you a verdict. It is to provoke thinking.';
+const HOME_STEP1_SIMPLE = { title: 'Pick', text: 'Choose a question about AI policy from the examples in Debate.' };
+const HOME_TRY_DEBATE = 'Now try Debate';
 
 const WHO_FOR_SUMMARY = 'Policy makers, journalists, researchers, analysts, AI lab teams, educators, grant-makers';
 
@@ -127,8 +140,12 @@ export function RosettaStoneTab() {
     markOpenedFromHome();
     goToPath(HOME_REPLAY_PATH);
   };
-  const taskCards = cards.filter(c => TASK_CARD_IDS.includes(c.id));
-  const moreCards = cards.filter(c => !TASK_CARD_IDS.includes(c.id));
+  const advanced = usePreferencesStore(state => state.viewMode) === 'advanced';
+  const cardById = (id: string) => cards.find(c => c.id === id);
+  const pick = (ids: string[]) => ids.map(cardById).filter((c): c is FeatureCard => !!c);
+  const taskCards = pick(TASK_CARD_IDS);
+  // t/1283 (D-20): the Ask a Question card exists only in Advanced view.
+  const moreCards = pick(MORE_CARD_IDS).filter(c => advanced || c.id !== 'inquiry');
 
   return (
     <div className="rosetta-tab">
@@ -148,7 +165,7 @@ export function RosettaStoneTab() {
           </p>
         </div>
 
-        <p className="rosetta-tab-intro">{HOME_INTRO}</p>
+        <p className="rosetta-tab-intro">{advanced ? HOME_INTRO : HOME_INTRO_SIMPLE}</p>
 
         <HowItWorks />
 
@@ -172,7 +189,9 @@ export function RosettaStoneTab() {
           </p>
           <p className="rosetta-tab-specimen-links">
             <a className="rosetta-tab-link" href={HOME_REPLAY_PATH} onClick={openReplay}>{HOME_SPECIMEN_LINK}</a>
-            <button type="button" className="rosetta-tab-link" onClick={() => setActiveTab('inquiry')}>{HOME_ASK_YOUR_OWN}</button>
+            {advanced
+              ? <button type="button" className="rosetta-tab-link" onClick={() => setActiveTab('inquiry')}>{HOME_ASK_YOUR_OWN}</button>
+              : <button type="button" className="rosetta-tab-link" onClick={() => setActiveTab('debate')}>{HOME_TRY_DEBATE}</button>}
           </p>
         </div>
 
@@ -181,8 +200,11 @@ export function RosettaStoneTab() {
 
         <WhoItsFor />
 
-        <h2 className="rosetta-tab-section-heading rosetta-tab-more-heading">More</h2>
-        <FeatureCards cards={moreCards} />
+        {moreCards.length > 0 && (
+          <Disclosure id="rosetta-tab-more-body" label="More" summary={`(${moreCards.length})`}>
+            <FeatureCards cards={moreCards} />
+          </Disclosure>
+        )}
       </div>
     </div>
   );
@@ -212,11 +234,13 @@ function FeatureCards({ cards }: { cards: FeatureCard[] }) {
 
 /** t/1192: the how-it-works steps, an ordered list (the badge is decoration). Step 3 (Explore) ships now that the claim-to-source drawer is on prod (t/1196, TL p/10#601). */
 function HowItWorks() {
+  const advanced = usePreferencesStore(state => state.viewMode) === 'advanced';
+  const steps = advanced ? HOME_HOW_IT_WORKS : [HOME_STEP1_SIMPLE, ...HOME_HOW_IT_WORKS.slice(1)]; // t/1283: Simple has no 'Ask' step
   return (
     <section className="rosetta-tab-how" aria-labelledby="rosetta-tab-how-label">
       <p className="rosetta-tab-how-label" id="rosetta-tab-how-label">How it works</p>
       <ol className="rosetta-tab-steps">
-        {HOME_HOW_IT_WORKS.map((step, i) => (
+        {steps.map((step, i) => (
           <li key={step.title} className="rosetta-tab-step">
             <span className="rosetta-tab-step-badge" aria-hidden="true">{i + 1}</span>
             <strong className="rosetta-tab-step-title">{step.title}</strong>
@@ -228,8 +252,8 @@ function HowItWorks() {
   );
 }
 
-/** t/1192: 'Who it's for', collapsed by default into one disclosure row (state not saved), after the task cards. */
-function WhoItsFor() {
+/** t/1192, t/1283: one disclosure row (button, chevron, label, muted summary) over a body; closed by default, state not saved. */
+function Disclosure({ id, label, summary, children }: { id: string; label: string; summary: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="rosetta-tab-whofor">
@@ -237,14 +261,24 @@ function WhoItsFor() {
         type="button"
         className="rosetta-tab-whofor-toggle"
         aria-expanded={open}
-        aria-controls="rosetta-tab-whofor-body"
+        aria-controls={id}
         onClick={() => setOpen(v => !v)}
       >
         <span className="rosetta-tab-whofor-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
-        <span className="rosetta-tab-whofor-label">Who it&rsquo;s for</span>
-        <span className="rosetta-tab-whofor-summary">{WHO_FOR_SUMMARY}</span>
+        <span className="rosetta-tab-whofor-label">{label}</span>
+        <span className="rosetta-tab-whofor-summary">{summary}</span>
       </button>
-      <div id="rosetta-tab-whofor-body" hidden={!open}>
+      <div id={id} className="rosetta-tab-disclosure-body" hidden={!open}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** t/1192: 'Who it's for', collapsed by default into one disclosure row (state not saved), after the task cards. */
+function WhoItsFor() {
+  return (
+    <Disclosure id="rosetta-tab-whofor-body" label={'Who it’s for'} summary={WHO_FOR_SUMMARY}>
             <p className="rosetta-tab-whofor-intro">
               <strong>AI Rosetta Stone tool</strong> is a multi-perspective research tool for AI policy/safety literature, built around a
               three-way debate engine (Accelerationist / Safetyist / Skeptic) plus a taxonomy editor over curated sources.
@@ -283,7 +317,6 @@ function WhoItsFor() {
               </div>
             </div>
 
-      </div>
-    </section>
+    </Disclosure>
   );
 }

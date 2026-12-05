@@ -165,7 +165,8 @@
 
 .rosetta-tab-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* t/1283 (Design): 4 across at >= 1100 px, 2 at 500-1099, one column below 500. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
   margin-bottom: 32px;
 }
@@ -357,12 +358,21 @@
   color: var(--text-secondary);
 }
 
-#rosetta-tab-whofor-body {
+#rosetta-tab-whofor-body,
+.rosetta-tab-disclosure-body {
   padding-top: 16px;
 }
 
 .rosetta-tab-more-heading {
   margin-top: 8px;
+}
+
+@media (max-width: 1099px) {
+  .rosetta-tab-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 499px) {
+  .rosetta-tab-cards { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 639px) {
