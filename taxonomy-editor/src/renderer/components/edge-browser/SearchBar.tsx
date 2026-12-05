@@ -10,6 +10,7 @@ import { buildSearchRegex } from '../../utils/searchRegex';
 import { ApiKeyDialog } from '../settings/ApiKeyDialog';
 import { ApiKeyErrorMessage } from '../settings/ApiKeyErrorMessage';
 import './SearchBar.css';
+import { PovShortLegend } from '../shared/PovShortLegend';
 
 interface SearchResult {
   id: string;
@@ -366,6 +367,7 @@ function SearchDropdown(props: SearchDropdownProps) {
       </div>
 
       <div className="find-scopes">
+        <PovShortLegend />
         <div className="find-scope-group">
           <span className="find-scope-label">Perspective</span>
           {POV_SCOPES.map(s => (
