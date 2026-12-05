@@ -1,218 +1,249 @@
-# Claim extraction: process specification (proposed, revision 2), for independent review
+# Claim extraction: process specification (proposed, revision 4: lean), for independent review
 
-**Status:** target design: how extraction will work. **Author:** Computational Linguist, 2026-12-05 (ticket t/1241). **Revision 2** applies the first outside review (section 9 lists what changed and what was declined). **Audience:** reviewers who do not know this project. Implementation names (scripts, files) are left out on purpose; this document describes the algorithms, techniques and prompt text. Every numeric parameter is **stipulated** (a starting value chosen by the author, not derived from data) unless it says otherwise.
+**Status:** target design: how extraction will work. **Author:** Computational Linguist, 2026-12-05 (ticket t/1241). **Revision 4** answers a third outside review whose central finding is that revisions 2 and 3 grew by absorbing every edge case two reviewers raised, until a small model was asked to fill a 25-field schema over large windows and several strong-model passes were added to police the result. Revision 4 **cuts** instead of adding: a minimal core, a named consumer for every field and stage, and a register of what was deferred and what would bring it back (section 9). **Audience:** reviewers who do not know this project. Implementation names are left out on purpose. Every numeric parameter is **stipulated** (a starting value chosen by the author, not derived from data) unless it says otherwise.
 
 ## 0. How to review this
 
-Please read sections 1 to 6, then answer the questions in section 10. Disagree specifically: name the step, say what is wrong, and say what you would do instead and why. I am most interested in (a) steps that will fail on real documents, (b) steps that can be removed without loss, (c) places where a stronger technique exists, and (d) anything in the prompts that will make a model do the wrong thing.
+Read sections 1 to 6 and answer section 10. Disagree specifically: name the step, say what is wrong, say what you would do instead and why. I am most interested in (a) steps that will fail on real documents, (b) steps that can still be removed, (c) anything in the prompts that will make a model do the wrong thing, and (d) whether the cost model in section 8 is wrong.
 
 ## 1. Context
 
-**The system.** A research platform for AI policy and safety literature. It ingests documents (about 900 today, mostly PDFs: reports, papers, bills, op-eds) and keeps a **taxonomy** of positions held by three perspectives: *Accelerationist* (favours fast development), *Safetyist* (prioritises safety, alignment and catastrophic risk), *Skeptic* (focuses on present-day harms, bias, labour and accountability). Each perspective's positions are nodes of three kinds, following a Belief/Desire/Intention scheme: **Belief** (an empirical claim: what is the case), **Desire** (a normative commitment: what ought to be), **Intention** (a strategy or policy approach: how to act). A fourth set, **Situations**, are concepts all three perspectives discuss but interpret differently.
+**The system.** A research platform for AI policy and safety literature: about 900 documents (reports, papers, bills, executive orders, op-eds), mostly PDFs, and a **taxonomy** of positions held by three perspectives (*Accelerationist*, *Safetyist*, *Skeptic*), each perspective's positions being nodes of three kinds after a Belief/Desire/Intention scheme, plus shared **Situations**.
 
-**What extraction is for.** From each document we want the *claims the document makes*, each tied to the exact text that supports it, and then tied to the taxonomy nodes it bears on. Downstream, AI debaters representing each perspective receive a few of these claims as evidence ("the document says X, here is the quote"), the taxonomy grows from concepts nothing maps to, and readers can follow a debate statement back to documents. So an extracted claim must be: **faithful** (not stronger, broader or more certain than the source), **self-contained** (understandable without the document), **traceable** (points to the exact source text), and **non-partisan in phrasing** (what the document says, not what a camp would say about it).
+**What extraction is for.** The *claims each document makes*, each tied to the exact text that supports it, then tied to the taxonomy nodes it bears on. AI debaters representing each perspective receive a few claims as evidence ("the document says X, here is the quote"); the taxonomy grows from concepts nothing maps to; readers follow a debate statement back to documents. A claim must be **faithful** (not stronger, broader, weaker or more certain than the source), **self-contained**, **traceable** (to the exact source text) and **non-partisan in phrasing**.
 
-**Constraints.** Cost matters (hundreds of documents, repeated runs): the extraction stages use a small model tier; a stronger model, from a different model family than the extractor, is available for judging and adjudication. Outputs are JSON. Documents are 1 page to 300 pages, converted to text of uneven quality (hyphen breaks, flattened tables, occasional encoding damage, multi-column reading-order errors). The taxonomy has about 900 nodes; a document sees a retrieved slice, not all of them.
+**Constraints.** Cost matters, and section 8 prices it. Outputs are JSON. Documents run from 1 to 300 pages, converted to text of uneven quality. The taxonomy has about 900 nodes.
 
 ## 2. Design principles
 
-1. **Separate finding from interpreting.** The extraction stages produce only what the document says. Anything that views it through a perspective is a different object, produced later, labelled as commentary.
-2. **Camp-neutral extraction, camp-aware mapping.** The document is read once for its claims. Which perspectives a claim bears on is decided afterwards, per claim, by retrieval and checks.
-3. **Cite by id, never by copy.** The model is shown numbered segments and returns ids. The quote is whatever those segments say, exact by construction. Because a segment can be wrong (section 4, step 0), the model also sees each segment's neighbours and heading, and a claim from a poorly segmented region is held back from high-stakes use (step 0.6).
-4. **Model proposes, code checks.** Each claim is verified by deterministic checks first, then local-model and strong-model checks on the survivors. A failed claim gets one repair attempt, then is dropped and logged; nothing is silently kept or silently lost.
-5. **Refuse rather than guess.** A sentence whose referents cannot be recovered from local context and the outline is not extracted; it is listed as unresolved with the reason.
-6. **No count targets in the prompt.** Count is an output, not an instruction. Salience is a later, separate step.
-7. **Reproducible.** Model id and version, prompt hash, parameters and window layout are recorded with every result.
+1. **Separate finding from interpreting.** Extraction produces only what the document says; anything viewed through a perspective is later, labelled commentary.
+2. **Camp-neutral extraction, camp-aware mapping.**
+3. **Cite by id, never by copy.** The model returns segment ids; the quote is whatever those segments say.
+4. **Model proposes, code checks, a judge confirms.** A failed claim gets one repair, then is `rejected` with its reason. Failure to verify is not evidence that the document lacks the claim.
+5. **The source is the only evidence.** Outline, glossary, heading path and neighbours can identify a referent; they never supply a predicate, relation or conclusion.
+6. **Recall-preserving.** Nothing is deleted for being hard: a claim that cannot be fully resolved is kept as `unresolved` after one automatic retry.
+7. **Explicit assertions only** in the primary corpus. Implications, presuppositions and rhetorical questions are kept apart (`implicit`), never promoted automatically, never shown to debaters as documentary fact.
+8. **No count targets in the prompt.**
+9. **The bloat gate (new).** A field, check or stage enters the design only if (a) a named consumer needs it, (b) an ablation can show whether it helps, and (c) its cost in tokens and failure surface has been counted. Anything that fails goes to the deferred register (section 9), not into the schema. The extractor's task is kept to the core fields; secondary metadata is computed after verification, on accepted claims only.
+10. **Minimal decontextualisation.** Replace a reference only as far as needed for the claim to be understood; do not enlarge a claim with background it does not need (longer claims are harder to verify and cost more tokens).
 
-## 3. Definitions
+## 3. Data model
 
-- **Segment**: a sentence, a list item, a table row, a footnote, a caption or a heading, with a stable id `sN` (N counts from 1 over the whole document, in reading order) and a `kind` (`sentence`, `list_item`, `table_row`, `footnote`, `caption`, `heading`). Segments belong to **blocks** (a paragraph, a list, a table with its header and caption, a footnote group).
-- **Evidence set**: one or more segment ids that support a claim. A claim drawn from a table row must include the table's header segment and its caption; a claim from a list item includes the list's lead-in; a claim from a footnote includes the sentence the footnote hangs on, when known.
-- **Claim**: one proposition the document asserts or endorses, with its qualifiers kept as fields, stated so that a reader who has not seen the document understands it, with no pronoun or deictic pointing outside it. *Atomic*: the core proposition can be true or false as a unit. A conditional ("if X then Y") is one claim, with the condition kept both in the text and in the `condition` field. "A and B" is two claims unless the document asserts them as one inseparable statement.
-- **Qualifiers** (first-class fields, copied from the evidence, empty when absent): `condition` (what the claim is conditional on), `scope` (population, setting, time or system class it is restricted to), `hedge` (the document's own hedge or force expression as a short span, such as "may", "it is possible that", "we cannot rule out", "must", "suggests"), and `quantifier` (some, most, all, a majority, none).
-- **Claim types** (from the content, not from any perspective): `empirical` (what is or was the case, including statistics, study findings and forecasts), `normative` (what ought to be), `strategic` (a proposed action, policy mechanism or method of reasoning). These map one to one onto Belief, Desire and Intention.
-- **Attribution**: `document` (the document asserts it in its own voice) or `reported` (the document reports someone else's view; the holder is named). A reported claim also carries `document_stance`: `endorses`, `disputes`, `neutral` or `unclear`, decided from the document's own words about the view. If the document reports and then disputes or qualifies a view, the evidence set contains both the report and the dispute.
-- **Salience tier**: assigned in a separate step (step 9) from claims already extracted: 1 (central thesis, explicit recommendation, core evidence-backed empirical claim, direct normative commitment), 2 (a causal argument, mechanism, repeated evidence or key assumption supporting a tier-1 claim), 3 (illustration, anecdote, hypothetical introducing a concept not otherwise covered).
+### 3.1 Segments and blocks
+A **segment** has a stable id `sN` (reading order), a `kind` (`sentence`, `list_item`, `table_row`, `footnote`, `caption`, `quotation`, `heading`), page number, bounding box where available, original and reconstructed text, and the section **heading path** (for example "4 > 4.2 > Obligations"). A **block** is a paragraph, list, footnote group, or a **table serialised whole** (header rows, units, caption and row text kept together as one block; rows keep ids so a claim can cite one row, and the whole table block travels with it as mandatory context). Figures are not read in this version: **figure-only claims are out of scope** and a figure caption is treated as text.
+
+### 3.2 Claim: core fields (the extractor fills these and no others)
+| Field | Content |
+|---|---|
+| `proposition` | the self-contained claim text (minimal decontextualisation) |
+| `evidence` | segment ids; for a table row, its table block; for a list item, its lead-in |
+| `type` | `empirical`, `normative`, `strategic` (compatible with the taxonomy kinds) |
+| `attribution` | `document` or `reported` |
+| `holder` | for `reported`: a name or a holder type (`unnamed_group`, `unknown_speaker`); never an invented identity |
+| `document_attitude` | for `reported`: `endorses`, `disputes`, `neutral`, `unclear`, with the ids that show it |
+| `condition` | the condition span, if the claim is conditional (with `if`/`unless`/`only_if`/`when`) |
+| `hedge` | the document's own hedge or force wording as a span, if any |
+| `resolution` | `resolved`, or `unresolved` with `unresolved_elements` |
+| `speech_act` | `assertion`, `hypothetical`, `definition`, `assumption` |
+
+Rules that govern the fields: **`reported` is always `reported`.** A document that endorses a reported view stays `attribution: reported` with `document_attitude: endorses`; endorsement lives only in `document_attitude`. `attribution: document` is for a proposition in the document's own voice. A statement that someone believes or asserts X yields a reported claim with that holder; it is never converted into the document's own claim that X is true.
+
+### 3.3 Secondary fields (computed after verification, on accepted claims only, and only when a consumer needs them)
+`scope`, `quantifier`, `temporal`, `threshold`, `exception`, `comparison`; structured `numbers` (value, unit, measure, population, time period, kind); salience `tier`; `evidence_relation`; `discourse_links`. These are **not requested from the small extractor**. They are filled by a second cheap pass over the accepted claim and its evidence **when**: a verification check needs them (numbers: always, when the claim contains a number), or a named downstream query needs them. The facet lists of revision 3 (nine epistemic modes, seven action modes) are deferred (section 9).
+
+### 3.4 Lifecycle and record
+Status: `extracted`, `accepted`, `needs_review`, `unresolved`, `rejected` (with reason; never deleted). Each claim stores its provenance chain (document version, page, block, segment, evidence span, claim), original and normalised wording, the check and judge outcomes, and the run that produced it. Runs are immutable.
+
+**Versioning.** A content-addressed chain: `raw_document_hash` then `parse_version` (segment hashes) then `extract_version` (model, prompt hash, schema hash) then `taxonomy_version`. A prompt change re-extracts and reuses parsed segments; a taxonomy change re-runs only step 7, and only on claims whose retrieved candidates include a changed node. Consumers read a materialised `current_accepted` view.
 
 ## 4. Process
 
 ### Step 0: text preparation (deterministic)
-1. Repair known encoding damage (a table of mis-decoded punctuation sequences, only when the damaged pattern is present).
-2. Join words split by a line-end hyphen when the joined form is a dictionary word or occurs elsewhere in the document; keep the hyphen otherwise.
-3. Remove running headers and footers: lines that repeat on at least 30% of pages with the same text after digit normalisation.
-4. **Structure first.** Use a layout-aware converter that returns reading order, tables (with header rows), captions, footnotes and list structure, not flat text. Segment within blocks: a rule-based sentence splitter that protects abbreviations, decimal numbers, citations ("et al.", "U.S.") and section numbers; table rows, list items, captions and footnotes are their own segments with a `kind`, and each table row stores a pointer to its header segment. Assign ids.
-5. **Context attached to every segment shown to a model:** the nearest preceding heading, the previous segment and the next segment (marked as context, not extractable) when they are in the same block, and for table rows the header.
-6. **Quality flags** per document and per block: fraction of segments with non-letter ratio above 0.4, fraction under 4 words, encoding-repair count, and a reading-order-suspect flag (a block whose segments interleave two columns, detected from the converter's layout output). Claims whose evidence lies in a flagged block carry `low_quality_source`, and **no claim with that flag drives a taxonomy proposal or is shown to debaters as evidence** until it is reviewed. They are still stored and reported separately.
+1. Repair known encoding damage; join line-end hyphen splits when the joined form is a dictionary word or occurs elsewhere.
+2. **Running headers and footers** are removed by geometry: lines inside the top and bottom margin bands (Y-coordinate clustering from the converter's layout output), which handles odd/even and chapter-specific headers. If the converter gives no coordinates, the repeated-line rule (same text after digit normalisation, at least 30% of pages) is the fallback and is logged as a fallback.
+3. Layout-aware conversion to blocks (3.1); sentence segmentation inside blocks with abbreviation, decimal and citation protection.
+4. **Deterministic non-claim filter:** headings, table-of-contents entries, bare citation lists, page furniture. Those segments are not sent to the model. (This replaces the separate selection call of revision 3.)
+5. Quality flags per document and block: non-letter ratio, very short segments, encoding repairs, reading-order-suspect blocks, truncated sentences at page breaks. Claims from flagged blocks carry `low_quality_source` and are excluded from taxonomy proposals and debate evidence until reviewed.
+6. Document type (report, bill, executive order, paper, op-ed, transcript) from metadata; every evaluation is stratified by it.
 
-### Step 1: document context (one cheap call per document)
-Input: headings in order, plus the first 600 words and the last 300 words. Output: `outline` (headings with a one-line gist each, at most 40 lines) and `thesis` (at most 80 words: what the document argues and for whom). This is passed to every window so that a claim whose subject was named earlier can be stated in full.
+### Step 1: document context (one cheap call, or deterministic where possible)
+- `outline`: headings with a one-line gist (at most 40 lines).
+- `definitions_and_scope`: for bills, orders and standards, a glossary of defined terms ("high-risk AI means ...") and applicability clauses, **copied from the text with segment ids**, extracted by a pattern pass over definition sections plus one cheap call. Whenever a defined term appears in a window, its definition (not a paraphrase) is injected as `referent_context_only`.
+- No thesis is passed to extraction (a model-written statement of the document's position steers ambiguous sentences). A thesis is tested in the ablation and added only if it helps.
 
 ### Step 2: windows
-Split on block boundaries into windows of at most **6,000 tokens** (stipulated), never splitting a table or a list; consecutive windows **overlap by 3 segments** so claims at a boundary are seen twice and merged in step 5. Documents of at most 6,000 tokens are one window. Every window prompt includes the outline, the thesis, the window's segments with global ids and context, and the position (window k of n).
+Section- and paragraph-aligned windows of at most **1,500 tokens** (stipulated; see section 8 for why this is a first-order parameter and is tested at 1,500, 3,000 and 6,000), never splitting a table or list, **overlapping by 3 segments**. Each window prompt carries the outline, the section heading path, the matched definitions and the window's segments with neighbours as context.
 
-### Step 3: extraction (three small calls per window, temperature 0.1)
-The single extraction call of the first draft is split, because each part has a different failure mode. All three are constrained by a JSON schema; if an output hits the length limit the window is split in two and re-run.
-- **3a. Selection.** For each segment: does it contain a claim the document asserts or endorses (`yes`), none (`no`), or is it unsafe to read alone (`needs_context`)? The output also gives `no_claim_segments` for the coverage measures.
-- **3b. Disambiguation.** For each `yes` or `needs_context` segment: list any referential ambiguity (a pronoun, "such", "these findings", "as noted above", an unresolved acronym) and structural ambiguity (a modifier or scope that attaches two ways), and state the resolved reading with the segment ids or outline line that supports it. If the correct reading cannot be recovered from the segment, its neighbours and the outline, answer `cannot_disambiguate` with the reason. Those segments produce no claim and are written to an `unresolved` list.
-- **3c. Decomposition and decontextualisation.** For each resolved segment: write one or more claims under the rules in Appendix A, with qualifiers, type, attribution, holder, `document_stance` for reported claims, and evidence ids.
-Salience is not asked for in any of these calls.
+### Step 3: extraction (one call per window)
+The model returns, for each segment that states something the document asserts, endorses or reports, the core fields of 3.2, or `[]` for a window with none. Ambiguous referents are resolved only from the window, neighbours, heading path, glossary or outline; otherwise the claim is returned with `resolution: unresolved`. Output is schema-constrained; if it hits the length limit the window is halved and re-run. **No separate selection stage and no ambiguity-listing stage** (a small model asked to list two-way modifier attachments invents ambiguities to satisfy the prompt); a two-call variant (extract, then resolve) is an ablation arm, not the default.
+- **One automated retry** for each `unresolved` claim with expanded context (the section's opening paragraph plus the glossary). Still unresolved: stored as `unresolved`, kept as cold metadata, excluded from mapping and debate evidence, **no human review queue** (human review was declined, D-18, and an unstaffed queue is a graveyard).
+- `implicit` segments (rhetorical questions, presuppositions) are listed with the reason and not verified.
 
-### Step 4: verification (cheap checks first, strong checks on survivors)
-For each claim, in order:
-1. **Ids and structure**: every cited id exists and lies in this window; a table claim cites its header and caption; a list claim cites its lead-in.
-2. **Numbers**: every numeric token in `text` (digits with optional decimal and percent sign, number words one to ten and "half", "double") appears in the evidence text after normalising thousands separators and spelled-out forms.
-3. **Coverage**: at least 70% of the claim's content words (non-stop words, stemmed) appear in the evidence text (stipulated). Names and acronyms in the claim must appear in the evidence or in the outline. A claim that fails coverage is not dropped at once if it passes steps 5 and 6: it is routed to the strong judge in step 7 (a legitimate paraphrase fails lexical coverage).
-4. **Modal and quantifier consistency**: the `hedge`, `quantifier` and `scope` fields must each appear in the evidence (as a span), and the claim text must not contain a modal or quantifier absent from them. A short list of **forbidden strengthenings** is applied: may/might/could/can to will/does/is; suggests/indicates/is associated with to shows/proves/causes; some/many/several to most/all/every; one example/one study to generally; "recommend" to "require"; and the reverse weakening for must/shall/will. Negation is checked: a negation word in the evidence that is missing from the claim, or the reverse, fails.
-5. **Self-containedness**: every referring expression in the claim resolves to a name or description that appears in the evidence or the outline. A list of pointing expressions ("it", "they", "this", "such", "these", "the document", "the authors", "the study", "as noted above") as a subject also fails.
-6. **Entailment on survivors.** A natural-language-inference model scores *evidence text entails claim text*. **The pass cut is not fixed until it is tuned** on labelled overreach data (section 7); until then the entailment score is stored and not used as a gate, and checks 4 and 7 are the gate.
-7. **Strong judge** (a different model family from the extractor) for: every tier-1 claim, every claim that failed coverage but passed the other checks, and every claim whose entailment score is within a stipulated band of the cut once the cut exists. It answers "does the evidence support exactly this claim, not more, not less", naming the element that differs.
-A claim that fails goes back to the model once, with the specific failure ("the claim says 40% but the cited sentences contain 14%"; "claim says 'will' but the evidence says 'may'"), asking for a corrected claim or a corrected evidence set. A second failure drops the claim; the drop and its reason are recorded. Check results, entailment score and repair count are stored with the claim.
+### Step 4: verification
+No step here uses salience (the tier is not known yet).
+1. **Ids and structure**: cited ids exist; a table claim carries its table block; a list claim its lead-in.
+2. **Numbers**: where the claim contains a number, a cheap pass fills the structured number, and the value, unit and population (the denominator) must match the evidence span, with percent and percentage points distinguished. "40% of surveyed researchers" to "40% of researchers" fails.
+3. **Hard polarity and forbidden-upgrade pairs only** (deterministic): negation words present in the evidence and missing from the claim, or the reverse (a flag, decided by the judge); may/might/could to will/does/is; suggests/indicates to shows/proves/causes; some/many to most/all; one study to generally. **Paraphrased modality is not checked by span matching** ("a requirement to disclose" to "must disclose" is legitimate): that is left to the judge.
+4. **Self-containedness**: no unresolved pointing expression ("it", "they", "this", "such", "these", "the authors") as the subject.
+5. **Element-level judge** (strong model, different family from the extractor), on **every claim eligible to be shown to a debater**, in one batched call per window. The judge receives the claim, the cited evidence, and the **referent context** (the heading path, matched definitions and the segments the extractor was allowed to use, each tagged `referent_context_only`), so a correctly resolved referent is not rejected as unsupported. It decomposes the claim into elements (subject, relation with modality, object or effect, scope, condition, exception, quantity with population, attribution) and rules each `supported`, `unsupported`, `overstated`, `understated` or `qualification_missing`, states polarity of claim and evidence, and says whether the evidence attaches a qualification the claim omits. Labels that drive the repair: `unsupported_assertion`, `overstated`, `missing_qualification`, `wrong_attribution`, `wrong_referent`, `wrong_causal_relation`, `wrong_time`, `wrong_number`.
+6. **Local entailment model: not used in the default pipeline.** Generic natural-language-inference models are weak on numbers, exceptions and deontic modality, and no pass cut has any evidence behind it. A groundedness checker trained for claim-level support (the MiniCheck family is the named candidate; not yet checked by the author against its paper) is an **ablation arm**: it replaces the judge on a cheap tier only if it matches the judge on the adversarial and perturbation sets (section 7) at a lower cost.
+One repair per failed claim, with the element and error label named; a second failure sets `rejected`. A claim that passes is `accepted`. Rejected claims are sampled (5 to 10%) by a second judge prompt to monitor false rejections.
 
-### Step 5: consolidation across windows
-Group claims from all windows. First **cluster** by sentence-embedding similarity at 0.75 (stipulated; specific to the embedding model) so that only plausible pairs are compared. Two claims are **merge candidates** if their evidence sets overlap, or their similarity is at least 0.85 (stipulated). A candidate pair is merged only if the numeric-token sets are compatible (one contains the other, or neither has numbers; two claims that differ in a figure stay apart), the `hedge`, `quantifier`, `scope` and `condition` fields agree, and attribution and `document_stance` agree. Pairs in the similarity band 0.75 to 0.85, pairs with overlapping evidence but differing numbers, and pairs that differ only in a qualifier go to one adjudication call (strong model; Appendix C): "same proposition, different proposition, or one refines the other". The merged claim keeps the more specific text, the union of evidence ids, and the list of merged claim ids. Contradictory claims stay separate.
+### Step 5: consolidation
+Within a document, duplicates are looked for only in (a) the window-overlap zones, and (b) pairs with embedding similarity of at least 0.88 (stipulated) that also share an entity or number, or have overlapping evidence. A pair is labelled by rule where fields decide it (identical qualifiers and numbers: `duplicate`) and by a batched judge call otherwise: `duplicate`, `refinement`, `related`. Only duplicates merge. Opposite polarity or incompatible values on the same proposition store a `contradicts` relation (no resolution; the document's own inconsistencies are preserved). No global clustering of all claims in a long report (shared domain vocabulary makes every claim similar to every other).
 
-### Step 6: recall and stability
-- **Second independent extraction.** Every document is extracted twice, the second time with a different segment order within the window and, where cost allows, a different small model. Claims are matched across the two runs by evidence overlap and similarity. A claim in both runs is marked `stable`. A claim in one run only is **not dropped**; it goes to step 4 as normal and is marked `single_run`. Segments cited by one run and not the other are the recall gap: they are sent once to the strong judge with the question "does this segment state a claim the document asserts; if so write it under the same rules".
-- The check-worthiness classifier of the first draft is **deferred**: it is run only on a document where the second extraction is not run.
-- The share of claims that are `stable` is the per-document stability measure (section 7).
+### Step 6: stability monitoring (sample, not universal)
+A second independent extraction (different model family, independently generated outline) runs on a stratified **5 to 10% sample** of documents, stratified by document type and quality flag, to estimate stability and recall, and on any document where the first run's unresolved or rejected rate is anomalous. Stability is a monitoring number; it is never used to rank or filter claims. The saved budget goes to the verification of step 4.5.
 
-### Step 7: assignment to the taxonomy (mostly retrieval, little generation)
-For each claim without the `low_quality_source` flag:
-1. **Candidate retrieval**: embed the claim text; take the top 20 nodes by cosine similarity from each perspective's nodes of the matching kind (empirical to Belief, normative to Desire, strategic to Intention), plus the top 5 Situation nodes. The claim text is embedded as written; it is **not** rewritten toward node vocabulary.
-2. **Rerank**: a cross-encoder reranker scores claim and node description; keep the top 5 per perspective.
-3. **Relevance gate**: keep a node only if its reranker score and embedding similarity both pass thresholds (stipulated; model-specific). A node with an "Excludes" clause whose excluded concept matches the claim better than the node's own description is vetoed.
-4. **Stance** toward each kept node's proposition, directionally: `supports` (the document asserts the node's proposition), `opposes` (the document asserts its negation or rebuts it), `neutral` (engages without taking a side). Decided by the NLI model on (claim, node proposition) in both directions, with a one-call strong-model tie-break when the two directional scores disagree or fall within 0.15 of each other; the margin's rate of use is monitored. For a `reported` claim the stance is that of the *holder*; it is recorded as a holder stance, and the node attachment is shown to a reader as "the document reports X holding this", never as the document's position unless `document_stance` is `endorses`.
-5. A claim may attach to nodes of several perspectives, each assessed independently. A claim attached to no node is an **unmapped** candidate.
-When labelled (claim, node, stance) triples exist in sufficient number (a stipulated floor of 500 across the three perspectives), a constrained-decoding classifier over the retrieved candidates is compared with this chain on the same triples; the taxonomy node id is never produced by free generation.
+### Step 7: assignment to the taxonomy
+For each `accepted` claim without `low_quality_source`:
+1. **Retrieval across all node kinds** (Belief, Desire, Intention, Situation), by hybrid retrieval: dense embedding similarity plus BM25, fused by reciprocal rank, so exact statutory and technical terms ("compute threshold", "open weights") are not missed. The claim type is a **feature for ranking, not a filter**: an empirical claim can oppose an Intention node and support a Desire node. Top 20 per perspective, then a cross-encoder rerank to the top 5, and an Excludes veto.
+2. **One batched judge call per claim** over its retained candidates (usually well under 15) returns, per candidate, one of four relations: `direct_support`, `direct_opposition`, `indirect_relevance` (with a one-sentence `bridge_inference` naming the inference the document does not make), `unrelated`. Only the two direct relations yield a stance (`supports`, `opposes`) and attach to a node in debate; an indirect relation is stored with its bridge and shown, if at all, labelled as an inference.
+3. A `reported` claim's stance is the holder's, shown as "the document reports X holding this", and as the document's own only when `document_attitude` is `endorses`.
+4. A claim with no mapping stores a reason: `no_similar_node`, `similar_but_not_aligned`, `too_ambiguous`, `out_of_scope`. Only the first and last feed concept proposals (step 9).
+The node id is never produced by free generation. The seven-way relation vocabulary of revision 3 is cut to four because three of the seven were unlikely to be separable by judges; the ablation tests four against seven if inter-judge agreement on four is high.
 
-### Step 8: interpretation (optional, on demand, labelled)
-Not generated in bulk. Produced only when a debate or a reader requests it for a tier-1 claim with at least one node, one short call per claim and perspective, a commentary of at most two sentences: why the claim matters to that perspective, given only the claim, its evidence and the node description (Appendix D). It is stored as `commentary` with its own checks: it must introduce no number, name or causal claim not present in the claim or evidence (checks 2, 3 and 6 on the commentary against claim plus evidence). Commentary is displayed as AI commentary, never as what the document says.
+### Step 8: enrichment and interpretation (after acceptance, on demand)
+- **Salience tier and secondary fields** (3.3): a cheap call over accepted claims; ranking policies are chosen by the consumer (importance by tier; counter-evidence by relevance to the debate; audit by verification outcome), never combined into one score.
+- **Commentary** (why a claim matters to a perspective): generated only when a debate or reader requests it, for an accepted claim with at least one direct mapping. It is checked by a **fact-injection check** only: it must introduce no number, name, date or causal claim absent from the claim and evidence, and each inferential step must be marked ("if so", "this would mean"). It is not run through the entailment judge of 4.5, because commentary is inference by design. Displayed as AI commentary, never as what the document says.
 
-### Step 9: salience tiers, ranking and budget
-A separate call per document, over the list of verified claims (not the source), assigns tier 1, 2 or 3 under the definitions in section 3, with a one-line reason. Claims are then ranked by tier, then `stable` over `single_run`, then entailment score, then number of independent evidence segments. Downstream consumers apply a budget by taking from the top: for example all tier 1, then tier 2 up to a per-document limit scaled by length. Extraction itself imposes no cap.
+### Step 9: unmapped concepts
+Cluster unmapped claims (reasons `no_similar_node`, `out_of_scope`) within a document; a cluster of two or more claims, or one claim that is central by tier, yields a concept proposal (a label of 3 to 8 words and a three-line genus-differentia definition). A proposal supported by claims from at least 3 distinct documents is surfaced for taxonomy review. `low_quality_source` claims do not count.
 
-### Step 10: unmapped concepts
-Cluster unmapped claims within a document by embedding similarity (0.75, stipulated). A cluster of at least 2 claims, or a single tier-1 claim, produces a concept proposal: a label of 3 to 8 words and a three-line genus-differentia definition ("A [belief|desire|intention] that ..."; "Encompasses: ..."; "Excludes: ..."), written from the claims only. Proposals are accumulated across documents, and a concept proposed by claims from at least 3 distinct documents is surfaced for taxonomy review. Claims flagged `low_quality_source` do not count.
+## 5. Parameters (all stipulated; each has an ablation arm)
 
-### Step 11: record
-Store for each claim: text, qualifiers, evidence ids and the exact evidence text, type, attribution, holder, `document_stance`, tier and its reason, checks and entailment score, judge verdicts, repair count, `stable` or `single_run`, merged ids, node triples, commentary; for each run: model ids and versions, prompt hashes, parameters, window layout, document and block quality flags, the `unresolved` list, and counts of claims dropped per reason.
+| Parameter | Value | Note |
+|---|---|---|
+| Window size | 1,500 tokens (arms: 3,000, 6,000) | first-order; sets recall of the small extractor |
+| Window overlap | 3 segments | boundary claims |
+| Duplicate similarity | 0.88 plus shared entity or number, or evidence overlap | embedding-model scale-dependent |
+| Retrieval k / rerank k | 20 / 5 per perspective | recall before precision |
+| Repair attempts | 1 | cost bound |
+| Unresolved retries | 1 | cost bound |
+| Stability sample | 5 to 10% of documents | monitoring |
+| Rejected-claim monitoring sample | 5 to 10% | false-rejection drift |
+| Local entailment cut | none (model not in default pipeline) | ablation only |
 
-## 5. Parameters (all stipulated)
+## 6. Failure modes the test suite covers (each constructed until an observed example is found, and labelled so)
 
-| Parameter | Value | Why this starting value | Depends on |
-|---|---|---|---|
-| Window size / overlap | 6,000 tokens / 3 segments | fits comfortably in a small model's reliable range; overlap catches boundary claims | none |
-| Claim content-word coverage in evidence | 0.70, a routing cut (fail goes to the strong judge, not to a drop) | blocks imported concepts, tolerates paraphrase | stemming |
-| Entailment pass score | **not set**; score stored, gate off until tuned (section 7) | a neutral 0.5 has no evidence behind it | NLI model |
-| Cluster / merge similarity | 0.75 / 0.85; adjudication band 0.75 to 0.85 | numeric and qualifier guards do most of the work | embedding model scale |
-| Retrieval k / rerank k | 20 / 5 per perspective | recall before precision | embedding model |
-| Stance tie-break margin | 0.15 | within noise of the NLI model | NLI model |
-| Repair attempts | 1 | cost bound | none |
-| Extractions per document | 2 (different order, optionally different model) | stability and recall estimate | cost |
-| Labelled triples before a learned linker is compared | 500 | none | corpus |
+- **Structure:** multi-column interleave; merged or hierarchical table headers; units in a header; a qualification in a footnote; truncated sentence at a page break.
+- **Logic and modality:** double negation; counterfactual turned prediction; "insufficient evidence that X" turned "X is false"; necessary versus sufficient condition; "except where"; concession ("although X, we believe Y"); comparative without baseline; "may" as permission versus possibility; nominalised obligation ("a requirement to disclose").
+- **Attribution:** reported then disputed; quotation; endorsed reported claim; unknown speaker; historical position; cited study versus own finding.
+- **Statutory documents:** a term defined in Section 2 governing an obligation in Section 40.
+- **Speech acts:** rhetorical question; hypothetical; definition; assumption.
+- **Evidence relation:** a survey of beliefs versus the belief's truth.
 
-## 6. Failure modes considered
+## 7. Evaluation (agent-labelled; no human annotation, D-18)
 
-- **Garbled or flattened text, tables, footnotes, columns**: handled first in step 0 (layout-aware conversion, typed segments, header and caption as mandatory evidence, block quality flags); claims from flagged blocks are held out of taxonomy proposals and debate evidence.
-- **Ambiguous sentences**: step 3b refuses rather than guesses; the refusals are counted and reported.
-- **Reported versus asserted claims** (a report quoting opponents, then disputing them): attribution, holder, `document_stance` and evidence that includes the dispute.
-- **Negation, modality and scope**: dedicated rule check (step 4.4) plus the strong judge on tier-1 claims; the small NLI model is not trusted alone.
-- **Windows that disagree**: consolidation merges; contradictory claims within one document are both kept with their evidence.
-- **Cheap-model variance**: two extractions per document, stability reported.
-- **Long chains of cause or condition that span sections**: the outline and thesis are a weak guard; claims that depend on an earlier section's condition carry that condition's segment ids in evidence. This is not solved by flat windows; discourse-structure segmentation is an open item (section 10, question 5).
-- **Prompt leakage from examples**: examples in the prompts use invented, topic-neutral subject matter.
+**Decision.** The PI declined human annotation (D-18); this revision does not reopen it. The consequence is stated plainly: results are **agent-labelled, never human-validated**, and every judge-based number carries its count and its calibration basis.
+**Measures**, reported per dimension and per document type, never as one aggregate: claim detection and coverage; atomicity; evidence precision and completeness; modality, scope and number fidelity; attribution fidelity; self-containedness; duplicate and contradiction correctness; mapping correctness; unresolved and rejection rates with reasons; cost per document and per accepted claim.
+**Judges.** At least two model families; two independent prompts and an adjudicator; used only after calibration on the labels we already hold (audited first for document types, difficulty and the sentence-versus-claim mismatch), agreement at least 0.80 with lower bound above 0.65, inter-judge agreement reported, degenerate all-same-label passes excluded.
+**Metamorphic perturbation testing** (replaces most of the hand-built adversarial list): take real accepted claims and mutate them programmatically (swap may for will, drop an "except" clause, change a denominator, strip an attribution wrapper, flip a negation); a judge must flag at least 95% of mutations and must remain invariant to meaning-preserving paraphrases. Limit stated: it tests the errors the mutations encode, not unknown ones.
+**Adversarial prosecutor pass** on debate outputs: a hostile checker is rewarded only for showing that a debater's cited claim misrepresents the raw source window. Run inside the end-to-end test (a debate agent argues from extracted claims; the prosecutor checks it against the source).
+**Ablations**, each reporting recall, faithfulness and cost: window size (1,500, 3,000, 6,000); the schema (core fields only versus the revision 3 schema); one call versus extract-then-resolve; the thesis; the glossary injection; the element judge on all eligible claims versus a sample; the local groundedness checker against the judge; hybrid retrieval versus dense only; four relations versus seven.
+**Operating point.** Precision for anything shown as documentary evidence (only `accepted` claims reach debaters); `needs_review`, `unresolved` and `implicit` kept for recall and later work.
 
-## 7. Evaluation (planned; agents run it, no human labelling)
+## 8. Cost model (new: the review asked whether the architecture was ever priced)
 
-**Measures.** Per document: *grounding* (share of claims passing step 4 on the first attempt), *faithfulness* (judge: does the evidence support exactly this claim, not more), *element-level coverage* (the verifiable elements of the source that the claims capture, and the unverifiable elements wrongly included), *outcome-based decontextualisation* (judge: can a fresh reader verify the claim without the document, and does the claim's truth value match the source's), *recall* (judge: given the document's sentences, what share of the claims a careful reader would list are present), *duplicate rate*, *stability* (share of claims marked `stable`), *refusal rate* of step 3b with its reasons, and cost.
-**Judges.** A stronger model, two independent prompts, a third adjudicating, with **at least one judge from a different model family than the extractor** (a same-family judge over-agrees on style and under-detects the extractor's own overreach). Used only after calibration against labels we already hold from earlier blind labelling (hundreds of sentence-versus-quote support labels, 70 labelled merge pairs, a small attribution set): a judge metric is used only if agreement with the labels is at least 0.80 with the lower bound of its interval above 0.65, and inter-judge agreement is reported next to it. Every reported statistic states the count it rests on. Results are reported as agent-labelled and calibrated, never as human-validated.
-**Ablations.** Remove each of: sentence-id citation, the document context, overlap, the entailment check, the second extraction, the disambiguation stage, the rule checks of step 4.4, the two-stage split. Report the effect of each on grounding, faithfulness and cost.
-**Entailment threshold (tuned first).** On the existing labelled overreach data, report precision and recall at several cuts, split by overreach type (strengthened modality, dropped scope, quantifier change, negation, added concept). Adopt the entailment gate only if the area under the curve is at least 0.75 with lower bound above 0.65; the rule checks of step 4.4 are evaluated on the same data and compared. A pass rule must also exclude the degenerate case where every item is labelled the same.
-**Cost** is reported per document and per accepted claim.
+**Observed.** The 905 source snapshots hold 9.34 million words, about 12.4 million tokens (words times 1.33; the estimate of tokens per word is an assumption). One read of the corpus by any model costs at least its input price on 12.4 million tokens. From the model registry's price list (read 2026-12-05, input / output per million tokens): gemini-3.1-flash-lite 0.25 / 1.5; gemini-3.1-pro-preview 2 / 12; claude-opus-5-5 4 / 20. **Constructed, assumptions stated:** if output is about 5% of input tokens, one pass costs roughly **$4** on flash-lite, **$32** on the 3.1 pro preview and **$62** on opus-5-5, before window overlap and prompt overhead (add 20 to 30%). The standing corpus envelope (t/1050) is $15, of which about $7.6 is used, so **any strong-model pass over the whole corpus needs a spend decision**; a small-tier pass fits.
+**What this means for the question "small extractor plus heavy verification, or a strong extractor once".** I have not run the spreadsheet that would settle it, and the revision 3 design was not priced when it was written; it grew from one assumption (use the cheap tier for the large read) that I had not re-checked. The experiment that settles it is an ablation on a stratified sample, costed in full: arms (a) lean schema on the small tier, (b) lean schema on a mid tier, (c) lean schema on a strong tier, each followed by the same deterministic checks, with the judge on all eligible claims and on a sample. Report cost per accepted claim and faithfulness for each arm. The result decides the extractor tier; this document does not.
+**Where the money goes.** The element judge on every eligible claim is the largest recurring cost: if the judge returns per-element verdicts for about 100 claims in each of 900 documents, its output is of the same order as an extraction pass. The design contains the cost by batching (one call per window), by keeping the judge output short (a verdict per claim, elements named only on failure), and by making "judge all" versus "judge a sample" an ablation. If the budget cannot carry it, the fallback is a stratified sample plus the metamorphic gate, with `accepted` claims from the unjudged remainder labelled `unjudged` and excluded from debate evidence.
+Cost is reported per document and per accepted claim in every run.
 
-## 8. What this specification deliberately does not do
+## 9. Deferred register and changes across revisions
 
-It does not rank or score the perspectives' positions, does not fix a number of claims per document, does not rewrite claims toward the taxonomy's vocabulary, and does not ask any model for a taxonomy node id or a confidence.
+**What revision 4 cut or deferred, and what brings it back.**
+| Item | Cut/deferred | Brought back if |
+|---|---|---|
+| Facets (`epistemic_mode`, `action_mode`, `temporal_orientation`) | cut from the extractor | a named query needs them; then computed after verification |
+| Secondary qualifiers, `evidence_relation`, `discourse_links` | moved to post-verification enrichment | a consumer needs them |
+| Separate selection call (3a) | replaced by a deterministic filter | the filter misses claim-bearing text on the test set |
+| Separate ambiguity-listing call (3b) | merged into extraction with one retry | the ablation shows the separate stage improves recall |
+| Thesis in extraction prompts | removed | the ablation shows a gain without added steering |
+| Content-word coverage check | cut (decontextualisation lowers overlap legitimately; dropping "not" does not lower it) | never, unless a use is shown |
+| Span-matching of every qualifier and modal | cut to hard polarity and forbidden-upgrade pairs | judge misses paraphrased modality in the perturbation set |
+| Universal second extraction | sampled 5 to 10% | the sample shows large instability |
+| Local NLI | removed from default | a groundedness checker beats the judge on cost at equal accuracy |
+| Seven node relations | cut to four | inter-judge agreement on four is high and seven separates a consumer need |
+| Hard kind filter (empirical to Belief, etc.) | cut to a ranking feature | never |
+| Run C (targeted omission pass) | dropped | the 5 to 10% sample shows a recurring missed category |
+| Human review queue for unresolved claims | not built (D-18) | a reviewer exists |
+| Global within-document clustering | replaced by overlap zones and a high-similarity pair rule | duplicates are missed in the sample |
+| Argument graph, cross-document proposition index, document-level causal pass | deferred; only the stored fields allow them later | a named analysis needs them (the causal pass is not recommended: models invent cross-section links on long documents) |
+| Figure-derived claims | out of scope | a figure-reading step is built |
+| Human-annotated gold set | declined (D-18) | the PI reverses it |
+| Node definitions with necessary conditions; cross-perspective concept graph | proposed to the taxonomy owner; not a dependency | taxonomy owner adopts |
 
-## 9. Changes from revision 1 after outside review
-
-**Adopted.** Qualifiers stored as fields; selection, disambiguation and decomposition split into three calls with an explicit refusal; salience moved out of extraction to its own step; `document_stance` added; table, list, caption and footnote structure treated as segmentation, with mandatory header and caption evidence and a hold on low-quality blocks; neighbour and heading context shown with each segment; cheap numeric, coverage and modal rules before NLI, with a strong judge from a different family on tier-1 claims; the 0.5 entailment cut withdrawn until tuned; a clustering step at 0.75 before merge; a second independent extraction replacing the check-worthiness pass; self-containedness stated positively; certainty cue as a copied span; commentary on demand only; element-level coverage and outcome-based decontextualisation as measures; inter-judge agreement reported.
-**Adopted with a change.** "Keep only claims that recur across runs": single-run claims are kept and marked, because recurrence measures stability, not truth, and dropping them would lower recall. Paragraph-level ids: segments stay sentence-level but carry neighbours and heading; a paragraph is the evidence unit only when a claim spans a block.
-**Not adopted yet.** Discourse-structure (RST-style) segmentation: no evidence yet that it beats the outline plus condition-carrying evidence; left as open question 5. A learned linking model: waits for labelled triples (floor in step 7). The reviewer's named reference method for the three-stage split was not checked against its paper by the author; the design here is stated on its own terms and the ablation in section 7 measures the split.
+**Revision 2 (first review):** qualifiers, staged extraction, a stronger judge from another family, withdrawal of the 0.5 entailment cut.
+**Revision 3 (second review):** facets, extended qualifiers, structured numbers, richer attribution, discourse links, lifecycle, element-level judge, recall-preserving stages, taxonomy relations, constructed adversarial set. Much of this is now deferred; see the register.
+**Revision 4 (third review), adopted:** cut the schema to ten core fields; section-aligned windows of 1,500 tokens as the default (tested); remove the selection call, coverage check, span-matching of qualifiers, thesis and local NLI from the default path; fix the tier circularity in verification; judge receives referent context; commentary checked by a fact-injection check; consolidation restricted to overlap zones and high-similarity pairs; retrieval across all node kinds with hybrid BM25 and dense fusion; four node relations; geometric header removal; tables serialised whole; figure-only claims out of scope; a statutory glossary injected by rule; reported claims always `reported`; one automatic retry and no review queue for unresolved claims; Run B sampled; metamorphic perturbation testing and a prosecutor pass; the versioning chain; a cost model.
+**Declined.** Reopening D-18 (the PI decided; the constructed set and the perturbation set are what is possible without it, and the limit is stated in section 7). Treating the reviewer's literature list as established: Claimify, Molecular Facts, VeriScore and MiniCheck were cited by the reviewer and **not checked by the author against the papers**; each enters only as an ablation arm or a design lean, not as a finding.
 
 ## 10. Questions for reviewers
 
-1. **Qualifiers.** Are `condition`, `scope`, `hedge` and `quantifier` the right fields? What qualifier types in policy documents (time limits, exemptions, thresholds, "unless") do they miss?
-2. **Disambiguation.** Is a refuse-and-list rule right for policy prose, or will it refuse too many sentences? What refusal rate would you expect, and what would you do with the unresolved list?
-3. **Verification.** Is the rule list of forbidden strengthenings (step 4.4) complete enough, and is a strong judge on tier-1 claims plus calibration sufficient to replace a fixed NLI gate?
-4. **Stability.** Does a second extraction with a different order and model give independent errors, or correlated ones? What would you vary instead?
-5. **Long-range structure.** For causal or conditional chains across sections, would you add discourse relations, a document-level claim graph pass, or leave it to evidence that carries the earlier condition?
-6. **Assignment.** Is the reported-claim handling in step 7.4 enough that the debate never shows a holder's view as the document's?
-7. **Evaluation.** With judges from two model families and calibration on existing labels, what remaining bias would you test for?
-8. **Anything we are still missing**, especially from claim-extraction, fact-checking and information-extraction work of the last two years.
+1. **Core schema.** Is anything in the ten core fields removable without harm, or missing from a consumer's point of view?
+2. **Window size.** At 1,500 tokens, is the loss of long-range context (cross-section conditions) acceptable given the heading path and glossary, or does it need a different aid?
+3. **Judge scope.** Is judging every debater-eligible claim justified against the cost in section 8, or would you judge a stratified sample plus the perturbation gate?
+4. **Merged extraction.** Does folding resolution into extraction, with one retry, lose claims a separate stage would catch?
+5. **Unresolved claims.** Is cold storage enough, or is there a cheap automatic use for them?
+6. **Evaluation without humans.** Beyond perturbation testing and a prosecutor pass, what else reduces correlated judge error without human labels?
+7. **Anything still removable.** Which step would you cut next?
 
-## Appendix A: extraction prompts (draft text)
+## Appendix A: prompts (draft text)
 
-**3a. Selection (system).**
-> You read numbered segments `[s123] text` from a document, with the nearest heading and neighbouring segments given as context. For each segment, answer `yes` if it states a claim the document asserts or endorses (including a view it reports from someone else), `no` if it is background, a transition, a citation list or a heading, and `needs_context` if it cannot be read alone. Return JSON matching the schema. No required number of `yes`.
-
-**3b. Disambiguation (system).**
-> For each segment marked `yes` or `needs_context`, list every pronoun, "such", "these", "this", "as noted above", unresolved acronym or two-way modifier attachment in it. For each, give the resolved reading and the segment id or outline line that supports it. If the correct reading cannot be recovered from the segment, its neighbours, the heading and the outline, answer `cannot_disambiguate` and give the reason. Do not guess.
-
-**3c. Decomposition (system).**
+**Extraction (system).**
 > You write the claims a document makes. You do not interpret them, judge them, or say what any group would think of them.
 >
-> You are given a document outline, a short statement of what the document argues, segments `[s123] text` with context, and for each segment its resolved readings. Return JSON matching the schema.
+> You are given an outline, the section heading path, definitions copied from the document (`referent_context_only`), and numbered segments `[s123] text` with neighbouring segments as context. Return JSON matching the schema, or `[]` if the window has no claim.
 >
-> A CLAIM is one proposition that the document asserts or endorses, written so that a reader who has not seen the document understands it. Rules:
-> 1. **One proposition per claim.** If a sentence states two things, write two claims. Keep a condition with its claim ("if X, then Y" is one claim) and also copy it into `condition`.
-> 2. **Stay inside the evidence.** Use only what the cited segments say. Do not add a number, a name, a cause, a purpose, a recommendation or a time that they do not give. Keep each hedge and quantifier as written: "may" stays "may", "some" stays "some", "for high-risk systems" stays "for high-risk systems". You may add a short phrase only to name a subject the outline or the segments name; never to change strength.
-> 3. **Numbers are copied exactly**, with their unit, population and date.
-> 4. **Self-contained.** Every referring expression in the claim must be replaced by the name or description that the evidence or the outline gives for it. This includes "it", "they", "this", "such", "these findings", "the authors", "the document", "the study", "as noted above". Give a year for every date.
-> 5. **Qualifiers.** Fill `condition`, `scope`, `hedge` and `quantifier` with the exact words from the evidence, or leave them empty. `hedge` can be a phrase such as "it is possible that" or "we cannot rule out".
-> 6. **Say who asserts it.** `attribution` is `document` when the document states it in its own voice or endorses it. It is `reported` when the document describes what someone else claims and does not endorse it; then set `holder`, and set `document_stance` to `endorses`, `disputes`, `neutral` or `unclear` from the document's own words about it. If the document disputes or qualifies the view, cite both the report and the dispute. Do not turn a reported view into the document's view.
-> 7. **Type.** `empirical` (what is or was the case, statistics, findings, forecasts), `normative` (what ought to be), `strategic` (a proposed action, policy mechanism or method). Decide from the content of the claim.
-> 8. **Evidence.** List the segment ids that together support the claim; for a table row include its header and caption, for a list item its lead-in. Prefer the fewest segments that suffice.
-> 9. **Do not use the names of any perspective, camp or school of thought in a claim**, unless the document itself does.
-> 10. There is no required number of claims. Do not pad.
+> A CLAIM is one proposition that the document asserts, endorses or reports. Rules:
+> 1. **One proposition per claim.** If a sentence states two things, write two claims. Keep a condition with its claim ("if X, then Y" is one claim) and copy it into `condition`.
+> 2. **Stay inside the evidence.** Use only what the cited segments say. Do not add a number, a name, a cause, a purpose, a recommendation or a time that they do not give. Do not infer a proposition from the document's overall position or surrounding argument: context may resolve who or what a word refers to, never supply what is claimed.
+> 3. **Keep every hedge, quantifier, scope, exception and number as the segments give it.** "may" stays "may" (or a faithful equivalent), "some" stays "some", "for high-risk systems" stays. Do not make a claim stronger, broader, weaker or more certain. A shorter claim is not acceptable if shortening changes who or what it applies to, how sure it is, or what it says.
+> 4. **Self-contained, minimally.** Replace "it", "they", "this", "such", "these findings", "the authors", "as noted above" with the name or description that the segments, heading path or definitions give. Add nothing else. If a date has no year in the text, keep it as written; do not guess a year.
+> 5. **Hedge** is the document's own wording, copied.
+> 6. **Say who asserts it.** `attribution` is `document` only when the document asserts it in its own voice. When it describes what someone else claims, `attribution` is `reported` **whether or not the document agrees**: set `holder` (a name, or `unnamed_group` or `unknown_speaker`; never invent one) and `document_attitude` (`endorses`, `disputes`, `neutral`, `unclear`) with the ids of the words that show it. If the document disputes or qualifies the view, cite the report and the dispute. Never turn a reported view into the document's own claim.
+> 7. **If you cannot tell what a word refers to** from the window, heading path, definitions or outline, write the claim as best you can and set `resolution` to `unresolved`, naming the expression. Do not guess.
+> 8. **Type:** `empirical` (what is or was the case, statistics, findings, forecasts), `normative` (what ought to be), `strategic` (a proposed action, policy mechanism or method). Decide from the claim. `speech_act` is `assertion`, `hypothetical`, `definition` or `assumption`.
+> 9. **Evidence:** the fewest segment ids that suffice; a table row's table, a list item's lead-in.
+> 10. Do not use the names of any perspective or camp unless the document does. There is no required number of claims; do not pad.
 >
-> Example (invented subject): segments `[s4] In a trial of 212 clinics, appointment reminders cut missed visits by 31%, though the effect was smaller in rural sites. [s5] The authors recommend funding reminders statewide.` gives claims: (1) "In a trial of 212 clinics, appointment reminders reduced missed visits by 31%." evidence [s4], empirical, document, hedge none, scope "212 clinics"; (2) "The effect of appointment reminders on missed visits was smaller in rural clinics than elsewhere." evidence [s4], empirical, document; (3) "Appointment reminders should be funded statewide." evidence [s5], strategic, document, hedge "recommend", scope "statewide". Wrong: "Reminders work, so the state should fund them" (two claims merged, a cause added) or "It reduced missed visits by 31%" (not self-contained).
+> Example (invented subject). Segments: `[s4] In a trial of 212 clinics, appointment reminders cut missed visits by 31%, though the effect was smaller in rural sites. [s5] The Clinic Access Group recommends funding reminders statewide. [s6] Critics argue that reminders cost too much, a view we reject.` Claims: (1) "In a trial of 212 clinics, appointment reminders reduced missed visits by 31%." [s4], empirical, document. (2) "In the trial of 212 clinics, the effect of appointment reminders on missed visits was smaller in rural sites." [s4], empirical, document. (3) "The Clinic Access Group recommends funding appointment reminders statewide." [s5], strategic, document, hedge "recommends". (4) "Critics argue that appointment reminders cost too much." [s6], empirical, reported, holder `unnamed_group` ("critics"), document_attitude `disputes` (evidence [s6]). Wrong: "Reminders work, so the state should fund them" (two claims merged, a cause added); "It reduced missed visits by 31%" (not self-contained); "Appointment reminders cost too much" for s6 (a reported view turned into the document's own).
 
-**User (3c).**
-> OUTLINE: {outline}
-> THESIS: {thesis}
-> WINDOW {k} of {n}. Segments (context lines are marked and not extractable):
-> [s{i}] {text} ... 
-> Return the JSON.
+**Element-level judge (4.5, system).**
+> You are given a claim, the cited evidence, and `referent_context_only` text the extractor was allowed to use to resolve references. Decompose the claim into elements (subject, relation with its modality, object or effect, scope, condition, exception, quantity with its population, attribution). For each element answer `supported`, `unsupported`, `overstated`, `understated` or `qualification_missing`, quoting the words that decide it; a referent supplied by the context text counts as supported. State the polarity of claim and evidence and the scope of any negation or quantifier. Say whether the evidence attaches a qualification the claim omits. Overall: `accept`, `repair` (name the element and one label: unsupported_assertion, overstated, missing_qualification, wrong_attribution, wrong_referent, wrong_causal_relation, wrong_time, wrong_number) or `reject`. Keep the output short: a verdict per claim, elements named only on a failure.
 
-**Salience (step 9, system).**
-> Below are claims extracted from one document, each with its evidence. Assign tier 1 (central thesis, explicit recommendation, core evidence-backed empirical claim, direct normative commitment), 2 (a causal argument, mechanism, repeated evidence or key assumption supporting a tier-1 claim) or 3 (illustration, anecdote, or hypothetical introducing a concept not otherwise covered). Give a one-line reason. No required number in any tier.
+**Taxonomy relation judge (7.2, system).**
+> A claim with its evidence, and several candidate taxonomy nodes with their definitions, includes and excludes. For each candidate give one relation: `direct_support`, `direct_opposition`, `indirect_relevance` (add one sentence naming the inference the document does not make), or `unrelated`. Topical similarity is not a relation. Quote the claim words and node words that decide it.
 
-**Strong-model recall prompt (step 6).**
-> Below are sentences from a document that one extraction run cited and another did not. For each, say whether it states a claim the document asserts or endorses. If yes, write the claim under the same rules and cite its id. If a sentence is background, a transition, a citation or a heading, say `none`.
+**Duplicate adjudication (5, system).**
+> Two claims from one document with their evidence. Answer `duplicate` (same proposition, equivalent qualifiers; say which wording to keep), `refinement` (one adds a qualification or specificity; say which), or `related`. If they assert opposite or incompatible things, also answer `contradicts` and name the differing element (number, scope, direction, time, condition, hedge).
 
-**Repair prompt.**
-> Your claim: "{claim}" citing {ids}. Check failed: {specific failure}. The cited segments say: "{evidence text}". Return a corrected claim that the cited segments fully support and no more, or a corrected evidence list, or `drop` if the document does not make this claim.
+**Repair.**
+> Your claim: "{claim}" citing {ids}. Check failed: element {element}, error {label}: {specific failure}. The cited segments say: "{evidence text}". Return a corrected claim that the cited segments support, no more and no less, or a corrected evidence list, or `drop` if the document does not make this claim.
 
-## Appendix B: schema (shape)
+**Commentary (8, on demand).**
+> Claim: {claim}. Evidence: {evidence text}. Position of interest: {node description}. Write at most two sentences saying why this claim matters to someone who holds that position. Use only the claim and the evidence: no new fact, number, name or cause. Mark each inference with "if so" or "this would mean". Say what follows for the position, not what the document "aligns with".
+
+## Appendix B: schema (shape of the extractor's output)
 
 ```json
 {
-  "claims": [
-    {"text": "...", "evidence": ["s12", "s13"], "type": "empirical|normative|strategic",
-     "condition": "", "scope": "", "hedge": "", "quantifier": "",
-     "attribution": "document|reported", "holder": null,
-     "document_stance": "endorses|disputes|neutral|unclear|null"}
-  ],
-  "no_claim_segments": ["s1", "s2"],
-  "unresolved": [{"segment": "s7", "reason": "..."}]
+  "claims": [{
+    "proposition": "...",
+    "evidence": ["s12", "s13"],
+    "type": "empirical|normative|strategic",
+    "speech_act": "assertion|hypothetical|definition|assumption",
+    "attribution": "document|reported",
+    "holder": null,
+    "document_attitude": null,
+    "attitude_evidence": [],
+    "condition": null,
+    "hedge": null,
+    "resolution": "resolved|unresolved",
+    "unresolved_elements": []
+  }],
+  "implicit": [{"segment": "s9", "kind": "presupposition|rhetorical_question|implication", "reason": "..."}]
 }
 ```
-
-## Appendix C: adjudication prompt (consolidation)
-
-> Two claims from the same document, with their evidence. Answer with one of: `same` (they state the same proposition; say which wording to keep), `different` (they differ in a number, scope, direction, time, condition, hedge or quantifier), `refines` (one is a more specific form of the other; say which). Give one sentence of reasoning that names the differing element.
-
-## Appendix D: commentary prompt (step 8)
-
-> Claim: {claim}. Evidence: {evidence text}. Position of interest: {node description}. Write at most two sentences saying why this claim matters to someone who holds that position. Use only the claim and the evidence: no new fact, number, name or cause. Do not say what the document "aligns with" or "supports"; say what follows for the position.
+Everything else in the record is added by later stages (3.3, 3.4).

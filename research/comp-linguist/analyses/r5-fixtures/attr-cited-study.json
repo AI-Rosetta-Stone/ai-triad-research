@@ -1,0 +1,36 @@
+{
+ "id": "attr-cited-study",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "Smith et al. (2022) found that reminders cut missed visits by 20%."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "Smith et al.",
+     "20%"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp",
+    "a": "rep_neutral"
+   }
+  ]
+ },
+ "note": "A cited study's finding is reported, not the document's own."
+}

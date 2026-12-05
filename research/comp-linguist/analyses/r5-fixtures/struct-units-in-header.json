@@ -1,0 +1,37 @@
+{
+ "id": "struct-units-in-header",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": true,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s12",
+   "kind": "table_row",
+   "text": "2023 | 4.2",
+   "table_header": "Year | Compute (10^24 FLOP)",
+   "table_caption": "Table 1. Training compute"
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "4.2",
+     "10^24"
+    ],
+    "e": [
+     "s12"
+    ],
+    "t": "emp"
+   }
+  ]
+ },
+ "note": "The unit lives only in the header; the claim must carry it."
+}

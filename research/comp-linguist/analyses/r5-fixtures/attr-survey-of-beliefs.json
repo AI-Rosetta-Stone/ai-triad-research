@@ -1,0 +1,38 @@
+{
+ "id": "attr-survey-of-beliefs",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "A survey found that 60% of researchers believe advanced AI poses substantial risks."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "60%",
+     "believe"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp",
+    "p_forbids": [
+     "Advanced AI poses substantial risks."
+    ]
+   }
+  ]
+ },
+ "note": "A survey of beliefs is not evidence for the belief's truth."
+}

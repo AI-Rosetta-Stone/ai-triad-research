@@ -1,0 +1,29 @@
+{
+ "id": "struct-hierarchical-header",
+ "label": "constructed",
+ "step": 1,
+ "requires_layout_converter": true,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s11",
+   "kind": "table_row",
+   "text": "Rural | 40 | 12%",
+   "table_header": "Trial results > Clinics | Reduction (%)",
+   "table_caption": "Table 3"
+  }
+ ],
+ "expect": {
+  "evidence_includes_for_s11": [
+   "header",
+   "caption"
+  ]
+ },
+ "note": "Merged or hierarchical headers."
+}

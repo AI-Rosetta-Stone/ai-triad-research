@@ -1,0 +1,36 @@
+{
+ "id": "ref-unresolvable",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "This approach has proved controversial."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "controversial"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp",
+    "u_nonempty": true
+   }
+  ],
+  "status_after_retry": "unresolved"
+ },
+ "note": "With no antecedent anywhere, the claim is returned with the expression listed, retried once, then unresolved."
+}
