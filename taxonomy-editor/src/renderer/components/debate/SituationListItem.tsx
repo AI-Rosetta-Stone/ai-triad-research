@@ -3,6 +3,8 @@
 
 import { useRef, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { usePreferencesStore } from '../../store/preferencesStore';
+import { wordingSimilarity } from '../shared/wordingSimilarity';
 
 const REL_LABELS: Record<string, string> = {
   is_a: 'is a',
@@ -10,8 +12,8 @@ const REL_LABELS: Record<string, string> = {
   specializes: 'specializes',
 };
 
-/** A single situation node row in the Situations list. Self-contained (no store deps)
- *  so it renders cheaply in tests. */
+/** A single situation node row in the Situations list. Reads only the view mode
+ *  from the preferences store, so it still renders cheaply in tests. */
 export function SituationListItem({ id, label, isSelected, onSelect, indent, relationship, divergence }: {
   id: string;
   label: string;
@@ -21,6 +23,7 @@ export function SituationListItem({ id, label, isSelected, onSelect, indent, rel
   relationship?: string | null;
   divergence?: number;
 }) {
+  const isAdvanced = usePreferencesStore(st => st.viewMode) === 'advanced';
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export function SituationListItem({ id, label, isSelected, onSelect, indent, rel
         {typeof divergence === 'number' && (
           <span
             className={`node-item-divergence${divergence > 0.4 ? ' high' : divergence >= 0.2 ? ' medium' : ' low'}`}
-            title={`Interpretation divergence: ${divergence.toFixed(3)}`}
+            title={isAdvanced ? `Wording distance: ${divergence.toFixed(3)}` : wordingSimilarity(divergence).label}
           >
             {divergence.toFixed(2)}
           </span>

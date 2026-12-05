@@ -22,6 +22,12 @@ describe('wordingSimilarity', () => {
     }
   });
 
+  it('puts the hidden-opposition caveat on the similar and partly bands only', () => {
+    expect(wordingSimilarity(0.1).note).toMatch(/hide opposed positions/);
+    expect(wordingSimilarity(0.3).note).toMatch(/hide opposed positions/);
+    expect(wordingSimilarity(0.9).note).not.toMatch(/hide opposed positions/);
+  });
+
   it('keeps the measurement wording (cosine distance) in the technical line only', () => {
     const r = wordingSimilarity(0.3);
     expect(r.technical).toMatch(/cosine distance/);
@@ -43,5 +49,5 @@ describe('user strings (t/1189)', () => {
     const root = join(__dirname, '..', '..');
     const hits = sourceFiles(root).filter(f => /near-consensus|camp verdicts?/i.test(readFileSync(f, 'utf-8').split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')));
     expect(hits).toEqual([]);
-  });
+  }, 60_000); // reads every renderer source file; slow when the whole suite runs in parallel
 });
