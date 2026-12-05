@@ -192,13 +192,41 @@ function optimizeExplorationExit(data: CalibrationDataPoint[]): OptimizationResu
  * Parameter 2: Embedding relevance threshold.
  * Minimize waste (1 - utilization) while keeping primary utilization high.
  */
-export function optimizeRelevanceThreshold(data: CalibrationDataPoint[]): OptimizationResult | null {
+/**
+ * The relevance threshold the selector reads, taken from the same calibration-config.json the apply
+ * paths write (default: the bundled one), read fresh, not from the cached weights. undefined when the
+ * file or the value is missing, so the caller can say it fell back (t/1261).
+ */
+export function readConfiguredRelevanceThreshold(weightsPath?: string): number | undefined {
+  const p = weightsPath ?? path.resolve(__dirname, 'calibration-config.json');
+  try {
+    const v = JSON.parse(fs.readFileSync(p, 'utf-8'))?.relevance?.embedding_threshold;
+    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `liveThreshold` is the value the selector actually uses. The step is taken from it, not from a logged
+ * row: every row written before t/1260 carries the constant 0.45, and readCalibrationLog returns the
+ * oldest rows first, so valid[0] is one of those (t/1261). Without a live value there is NO recommendation
+ * (null, with a WARN): stepping from a row would write a wrong number into the config.
+ */
+export function optimizeRelevanceThreshold(data: CalibrationDataPoint[], liveThreshold?: number): OptimizationResult | null {
   const valid = data.filter(d => d.avg_utilization_rate != null);
   if (valid.length < 5) return null;
 
   const avgUtil = valid.reduce((s, d) => s + (d.avg_utilization_rate ?? 0), 0) / valid.length;
   const avgPrimary = valid.reduce((s, d) => s + (d.avg_primary_utilization ?? 0), 0) / valid.length;
-  const current = valid[0].relevance_threshold;
+  if (typeof liveThreshold !== 'number' || !Number.isFinite(liveThreshold)) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'calibration-optimizer', level: 'warn',
+      message: 'relevance_threshold: no recommendation, because the live relevance.embedding_threshold could not be read from calibration-config.json; stepping from a logged row would use the old constant 0.45 (t/1261)',
+    });
+    return null;
+  }
+  const current = liveThreshold;
 
   let recommended = current;
   if (avgUtil < 0.3) {
@@ -983,7 +1011,7 @@ export function recalibrateParameters(
   const optimizers = [
     // Debate parameters (1-10)
     optimizeExplorationExit,
-    optimizeRelevanceThreshold,
+    (d: CalibrationDataPoint[]) => optimizeRelevanceThreshold(d, readConfiguredRelevanceThreshold(options.weightsPath)),
     optimizeAttackWeights,
     optimizeDraftTemperature,
     optimizeSaturationWeights,
