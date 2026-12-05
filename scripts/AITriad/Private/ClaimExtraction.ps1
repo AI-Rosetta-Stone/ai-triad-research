@@ -34,9 +34,10 @@ function Invoke-ClaimModelCall {
         throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "The model call for '$Model' returned nothing." -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
             -NextSteps @('Check the model id against ai-models.json', 'Check the API key and quota'))
     }
-    $len = $false
-    foreach ($n in 'FinishReason', 'finishReason', 'StopReason') { if ($r.PSObject.Properties[$n] -and [string]$r.$n -match 'LENGTH|MAX_TOKENS|max_tokens') { $len = $true } }
-    [pscustomobject]@{ Text = [string]$r.Text; FinishedByLength = $len }
+    $usage = if ($r -is [System.Collections.IDictionary]) { $r['Usage'] } else { $r.PSObject.Properties['Usage'].Value }
+    $trunc = if ($r -is [System.Collections.IDictionary]) { [bool]$r['Truncated'] } else { [bool]$r.PSObject.Properties['Truncated'].Value }
+    $text = if ($r -is [System.Collections.IDictionary]) { [string]$r['Text'] } else { [string]$r.Text }
+    [pscustomobject]@{ Text = $text; FinishedByLength = $trunc; Usage = $usage }
 }
 
 function ConvertFrom-ClaimModelJson {
@@ -156,4 +157,43 @@ function Invoke-ClaimWindowExtraction {
         $claims.Add($c)
     }
     [pscustomobject]@{ Claims = @($claims); Log = @($log); NeedsHalving = $false }
+}
+
+function New-ClaimBudgetedInvoke {
+    <#
+    .SYNOPSIS
+        Wraps a model caller with a hard budget: before each call it aborts (throws) when MaxCalls is reached or the tallied
+        cost has reached CapUsd; after each call it adds the reported tokens. Prices are an ASSUMPTION the caller states
+        (ai-models.json holds none for the flash-lite models), set conservatively high so the cap bites early.
+    .OUTPUTS
+        { Invoke; Tally } where Tally is a live object { Calls; InputTokens; OutputTokens; Usd; Aborted }.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][scriptblock]$Caller,
+        [Parameter(Mandatory)][int]$MaxCalls,
+        [Parameter(Mandatory)][double]$CapUsd,
+        [Parameter(Mandatory)][double]$InputUsdPerMillion,
+        [Parameter(Mandatory)][double]$OutputUsdPerMillion
+    )
+    $tally = [pscustomobject]@{ Calls = 0; InputTokens = 0L; OutputTokens = 0L; Usd = 0.0; Aborted = '' }
+    # $core is a module-bound scriptblock (keeps module command resolution); the closure below only forwards to it.
+    $core = {
+        param($tally, $Caller, $MaxCalls, $CapUsd, $InputUsdPerMillion, $OutputUsdPerMillion, $Prompt, $System, $Schema)
+        if ($tally.Calls -ge $MaxCalls) { $tally.Aborted = "MaxCalls $MaxCalls reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The call limit of $MaxCalls is reached ($($tally.Calls) calls, $([math]::Round($tally.Usd, 5)) USD)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
+        if ($tally.Usd -ge $CapUsd) { $tally.Aborted = "cap $CapUsd USD reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The spend cap of $CapUsd USD is reached ($([math]::Round($tally.Usd, 5)) USD after $($tally.Calls) calls)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
+        $tally.Calls++
+        $r = & $Caller $Prompt $System $Schema
+        $u = if ($r -and $r.PSObject.Properties['Usage']) { $r.Usage } else { $null }
+        if ($u) {
+            $in = [long]$u.InputTokens; $out = [long]$u.OutputTokens + $(if ($u.PSObject.Properties['ThoughtsTokens']) { [long]$u.ThoughtsTokens } else { 0 })
+            $tally.InputTokens += $in; $tally.OutputTokens += $out
+            $tally.Usd += ($in * $InputUsdPerMillion + $out * $OutputUsdPerMillion) / 1e6
+        }
+        else { $tally.Usd += 0.001   # no usage reported: count a flat 0.001 USD so a silent provider cannot dodge the cap
+        }
+        $r
+    }
+    $inv = { param($Prompt, $System, $Schema) & $core $tally $Caller $MaxCalls $CapUsd $InputUsdPerMillion $OutputUsdPerMillion $Prompt $System $Schema }.GetNewClosure()
+    [pscustomobject]@{ Invoke = $inv; Tally = $tally }
 }

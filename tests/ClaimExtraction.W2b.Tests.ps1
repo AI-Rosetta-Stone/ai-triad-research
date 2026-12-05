@@ -97,6 +97,46 @@ Describe 'Invoke-ClaimWindowExtraction (mock model)' -Tag 'ingestion' {
     }
 }
 
+Describe 'New-ClaimBudgetedInvoke' -Tag 'ingestion' {
+    It 'tallies tokens and cost, and aborts at the call limit and at the cap' {
+        & (Get-Module AITriad) {
+            $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 0 } } }
+            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 3 -CapUsd 1.0 -InputUsdPerMillion 1 -OutputUsdPerMillion 10
+            1..3 | ForEach-Object { & $b.Invoke 'p' 's' @{} | Out-Null }
+            $b.Tally.Calls | Should -Be 3; $b.Tally.InputTokens | Should -Be 3000; $b.Tally.OutputTokens | Should -Be 300
+            [math]::Round($b.Tally.Usd, 6) | Should -Be 0.006
+            { & $b.Invoke 'p' 's' @{} } | Should -Throw
+            $b.Tally.Calls | Should -Be 3
+            $b.Tally.Aborted | Should -Match 'MaxCalls'
+            $c = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 100 -CapUsd 0.0035 -InputUsdPerMillion 1 -OutputUsdPerMillion 10
+            & $c.Invoke 'p' 's' @{} | Out-Null; & $c.Invoke 'p' 's' @{} | Out-Null
+            { & $c.Invoke 'p' 's' @{} } | Should -Throw
+            $c.Tally.Calls | Should -Be 2
+            $c.Tally.Aborted | Should -Match 'cap'
+        }
+    }
+    It 'counts a flat amount when the provider reports no usage' {
+        & (Get-Module AITriad) {
+            $b = New-ClaimBudgetedInvoke -Caller { [pscustomobject]@{ Text = '{}'; FinishedByLength = $false } } -MaxCalls 10 -CapUsd 0.0015 -InputUsdPerMillion 1 -OutputUsdPerMillion 1
+            & $b.Invoke 'p' 's' @{} | Out-Null; & $b.Invoke 'p' 's' @{} | Out-Null
+            { & $b.Invoke 'p' 's' @{} } | Should -Throw
+        }
+    }
+}
+
+Describe 'Invoke-ClaimModelCall' -Tag 'ingestion' {
+    It 'passes the explicit model, temperature 0 and the schema to Invoke-AIApi and returns text, truncation and usage' {
+        InModuleScope AITriad {
+            Mock Invoke-AIApi { @{ Text = '{"claims":[]}'; Truncated = $true; Usage = [pscustomobject]@{ InputTokens = 11; OutputTokens = 3; ThoughtsTokens = 0 } } }
+            $r = Invoke-ClaimModelCall -Prompt 'P' -System 'S' -Model 'gemini-3.5-flash-lite' -Schema @{ type = 'object' }
+            $r.Text | Should -Be '{"claims":[]}'
+            $r.FinishedByLength | Should -BeTrue
+            $r.Usage.InputTokens | Should -Be 11
+            Should -Invoke Invoke-AIApi -Times 1 -Exactly -ParameterFilter { $Model -eq 'gemini-3.5-flash-lite' -and $Temperature -eq 0 -and $JsonMode -and $ResponseSchema.type -eq 'object' -and $SystemInstruction -eq 'S' }
+        }
+    }
+}
+
 Describe 'Prompts' -Tag 'ingestion' {
     It 'the extraction prompt is the spec Appendix A text and the repair prompt takes its five fields' {
         $sys = & (Get-Module AITriad) { Get-Prompt -Name 'claim-extract-r5' }

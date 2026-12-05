@@ -216,6 +216,18 @@ Describe 'Overlap de-duplication (step 4)' -Tag 'ingestion' {
     }
 }
 
+Describe 'Overlap de-duplication: same window' -Tag 'ingestion' {
+    It 'never drops a claim against another claim of the SAME window (Quality survivor, p/43#350)' {
+        $same = @(
+            [pscustomobject]@{ window_index = 0; proposition = 'First.'; evidence = @('s1'); attribution = 'document' }
+            [pscustomobject]@{ window_index = 0; proposition = 'First, restated.'; evidence = @('s1'); attribution = 'document' }
+        )
+        $r = In { param($c) Remove-ClaimOverlapDuplicates -Claims $c -Similarity { param($a, $b) 0.99 } } @(, $same)
+        @($r.Kept).Count | Should -Be 2
+        @($r.Dropped).Count | Should -Be 0
+    }
+}
+
 Describe 'A9 fixtures are well-formed' -Tag 'ingestion' {
     It '<Id> has the A9 fields' -ForEach @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..' 'research' 'comp-linguist' 'analyses' 'r5-fixtures') -Filter *.json | ForEach-Object { @{ Id = $_.BaseName; Path = $_.FullName } }) {
         $f = Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json
