@@ -72,6 +72,19 @@ describe('runCli (t/1282)', () => {
     expect(createClient).not.toHaveBeenCalled();
   });
 
+  it('an unpriced model with --max-usd is refused (exit 2) before any client', async () => {
+    const { items, out } = setup();
+    const reg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'ai-models.json'), 'utf8')) as { models: { id: string }[]; pricing?: Record<string, unknown> };
+    const unpriced = reg.models.find((m) => !(reg.pricing && m.id in reg.pricing));
+    expect(unpriced).toBeDefined();
+    const createClient = vi.fn();
+    const e = io();
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--model', unpriced!.id, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k', GROQ_API_KEY: 'k', OPENAI_API_KEY: 'k' }, { createClient, ...e });
+    expect(code).toBe(2);
+    expect(e.error).toHaveBeenCalledWith(expect.stringContaining('has no price'));
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
   it('--confirm-spend with no API key exits 2 before any call', async () => {
     const { items, out } = setup();
     const createClient = vi.fn();

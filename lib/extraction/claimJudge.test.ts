@@ -15,6 +15,8 @@ import {
   judgeWithRepair,
   parseJudgeResponse,
   STOPPED_REASON,
+  USER_TEMPLATE_HASH,
+  keyVariant,
   type JudgeCall,
   type JudgeClaim,
 } from './claimJudge.js';
@@ -111,6 +113,44 @@ describe('judgeClaims', () => {
     expect(again[0]).toEqual({ verdict: 'accept', cached: true });
     await judgeClaims([claim('a')], { model: 'm2', call, cache });
     expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('flags change the cache key (shown to the judge, outside the claim hash)', async () => {
+    const cache = createMemoryJudgeCache();
+    const call = vi.fn<JudgeCall>(async () => reply({ v: 'accept' }));
+    await judgeClaims([claim('a')], { model: 'm', call, cache });
+    await judgeClaims([{ ...claim('a'), flags: ['negation'] }], { model: 'm', call, cache });
+    expect(call).toHaveBeenCalledTimes(2);
+    await judgeClaims([{ ...claim('a'), flags: ['negation'] }], { model: 'm', call, cache });
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('flag order does not change the key', () => {
+    expect(keyVariant({ ...claim('a'), flags: ['x', 'y'] }, undefined)).toBe(keyVariant({ ...claim('a'), flags: ['y', 'x'] }, undefined));
+  });
+
+  it('call parameters change the cache key', async () => {
+    const cache = createMemoryJudgeCache();
+    const call = vi.fn<JudgeCall>(async () => reply({ v: 'accept' }));
+    await judgeClaims([claim('a')], { model: 'm', call, cache, callParams: { temperature: 0 } });
+    await judgeClaims([claim('a')], { model: 'm', call, cache, callParams: { temperature: 0 } });
+    expect(call).toHaveBeenCalledTimes(1);
+    await judgeClaims([claim('a')], { model: 'm', call, cache, callParams: { temperature: 1 } });
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('the user-message template hash is pinned into the variant', () => {
+    expect(USER_TEMPLATE_HASH).toMatch(/^[0-9a-f]{64}$/);
+    expect(keyVariant(claim('a'), undefined)).not.toBe(keyVariant(claim('a'), {}));
+  });
+
+  it('with no promptHash dep, every cache key carries the module prompt hash (t/1282, Quality)', async () => {
+    const keys: string[] = [];
+    const cache = { get: (k: string) => { keys.push(k); return undefined; }, set: () => undefined };
+    await judgeClaims([claim('a')], { model: 'm', call: async () => reply({ v: 'accept' }), cache });
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toBe(cacheKey(claimHash(claim('a')), 'm', JUDGE_PROMPT_HASH, keyVariant(claim('a'), undefined)));
+    expect(keys[0]).toContain(`|${JUDGE_PROMPT_HASH}|`);
   });
 
   it('a changed prompt hash misses the cache; the same prompt hash hits (t/1282)', async () => {
