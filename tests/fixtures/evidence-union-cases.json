@@ -1,6 +1,6 @@
 {
   "spec": "docs/specs/source-identity.md section 7",
-  "version": 5,
+  "version": 6,
   "generator": "scripts/new_evidence_union_fixture.py",
   "key_cases": [
     {
@@ -224,6 +224,58 @@
           "node": "saf-intentions-081",
           "field": "unmapped_concept",
           "quote": "Label fallback"
+        }
+      ]
+    },
+    {
+      "name": "an array verbatim compares as its spans joined with one space, never the point",
+      "summary": {
+        "doc_id": "arr-2026",
+        "pov_summaries": {
+          "skeptic": {
+            "key_points": [
+              {
+                "taxonomy_node_id": "skp-beliefs-002",
+                "verbatim": [
+                  "First span.",
+                  "Second span.",
+                  ""
+                ],
+                "point": "Not this."
+              },
+              {
+                "taxonomy_node_id": "skp-beliefs-003",
+                "verbatim": [
+                  "",
+                  "  "
+                ],
+                "point": "Falls back to the point."
+              },
+              {
+                "taxonomy_node_id": "skp-beliefs-004",
+                "verbatim": [
+                  "Only span."
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected_links": [
+        {
+          "node": "skp-beliefs-002",
+          "field": "key_point",
+          "quote": "First span. Second span."
+        },
+        {
+          "node": "skp-beliefs-003",
+          "field": "key_point",
+          "quote": "Falls back to the point."
+        },
+        {
+          "node": "skp-beliefs-004",
+          "field": "key_point",
+          "quote": "Only span."
         }
       ]
     }

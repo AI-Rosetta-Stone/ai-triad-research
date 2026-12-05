@@ -167,6 +167,11 @@ def _text(o, names):
         v = o.get(n)
         if isinstance(v, str) and v.strip():
             return v
+        if isinstance(v, list):
+            # t/1112: a multi-span verbatim compares as its spans joined with one space (never displayed).
+            parts = [s for s in v if isinstance(s, str) and s.strip()]
+            if parts:
+                return " ".join(parts)
     return ""
 
 

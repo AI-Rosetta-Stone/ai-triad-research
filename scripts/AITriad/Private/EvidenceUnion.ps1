@@ -105,7 +105,15 @@ function Get-SummaryEvidenceLink {
     $prop = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
     $firstText = {
         param($o, [string[]]$names)
-        foreach ($n in $names) { $v = & $prop $o $n; if ($v -is [string] -and -not [string]::IsNullOrWhiteSpace($v)) { return $v } }
+        foreach ($n in $names) {
+            $v = & $prop $o $n
+            if ($v -is [string] -and -not [string]::IsNullOrWhiteSpace($v)) { return $v }
+            # t/1112: a multi-span verbatim compares as its spans joined with one space (never displayed).
+            if ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) {
+                $parts = @($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) })
+                if ($parts.Count -gt 0) { return ($parts -join ' ') }
+            }
+        }
         ''
     }
     $isNode = { param($v) $v -is [string] -and $v.Length -gt 0 }

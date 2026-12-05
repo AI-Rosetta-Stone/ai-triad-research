@@ -29,7 +29,9 @@ function Get-NodeSourceIndexKeyPointLink {
             $nid = [string](Resolve-NodeSourceIndexId ([string](Get-NodeSourceIndexLinkProp $kp 'taxonomy_node_id')) $ResolveMap)
             if (-not $nid -or -not $Live.Contains($nid)) { continue }
             $v = Get-NodeSourceIndexLinkProp $kp 'verbatim'; $pt = Get-NodeSourceIndexLinkProp $kp 'point'
-            $q = if ($null -ne $v) { [string]$v } else { '' }
+            # t/1112 (CL contract, step a): the comparison text is the spans joined with one space; the payload quote
+            # stays the space-joined string until the TS readers accept string[] (step c).
+            $q = if ($null -eq $v) { '' } elseif ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) { (@($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) }) -join ' ') } else { [string]$v }
             $cmp = if (-not [string]::IsNullOrWhiteSpace($q)) { $q } elseif ($pt -is [string]) { $pt } else { '' }
             [pscustomobject]@{
                 node = $nid; field = 'key_point'; quote = $cmp
