@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import {
   JUDGE_PROMPT,
   JUDGE_PROMPT_HASH,
@@ -16,6 +17,7 @@ import {
   parseJudgeResponse,
   STOPPED_REASON,
   USER_TEMPLATE_HASH,
+  TEMPLATE_SAMPLE_CLAIM,
   keyVariant,
   type JudgeCall,
   type JudgeClaim,
@@ -139,9 +141,21 @@ describe('judgeClaims', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
-  it('the user-message template hash is pinned into the variant', () => {
+  it('the user-message template hash is part of the variant: another template misses', () => {
     expect(USER_TEMPLATE_HASH).toMatch(/^[0-9a-f]{64}$/);
     expect(keyVariant(claim('a'), undefined)).not.toBe(keyVariant(claim('a'), {}));
+    expect(keyVariant(claim('a'), undefined, 'template-v1')).not.toBe(keyVariant(claim('a'), undefined, 'template-v2'));
+    // The composition is pinned: template hash, sorted flags, call parameters (a variant without the template differs).
+    expect(keyVariant(claim('a'), undefined)).toBe(createHash('sha256').update(JSON.stringify([USER_TEMPLATE_HASH, [], null])).digest('hex'));
+  });
+
+  it('the template hash is of a message that shows every part of the layout: claim, evidence, referent context, flags', () => {
+    expect(USER_TEMPLATE_HASH).toBe(createHash('sha256').update(buildJudgeUserMessage([TEMPLATE_SAMPLE_CLAIM])).digest('hex'));
+    const msg = buildJudgeUserMessage([TEMPLATE_SAMPLE_CLAIM]);
+    expect(msg).toContain('Claim 1: P');
+    expect(msg).toContain('evidence [s1] E');
+    expect(msg).toContain('referent_context [s0] R');
+    expect(msg).toContain('flags: f');
   });
 
   it('with no promptHash dep, every cache key carries the module prompt hash (t/1282, Quality)', async () => {

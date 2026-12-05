@@ -111,16 +111,18 @@ export function buildJudgeUserMessage(claims: readonly JudgeClaim[]): string {
 
 /** Hash of the user-message template: the message built for a fixed sample claim, so any change to the layout (the
  *  labels, the order, how flags are shown) changes the hash and therefore every cache key. */
-export const USER_TEMPLATE_HASH = sha256(
-  buildJudgeUserMessage([
-    { proposition: 'P', windowId: 'w', flags: ['f'], evidence: [{ id: 's1', text: 'E' }, { id: 's0', text: 'R', referent: true }] },
-  ]),
-);
+export const TEMPLATE_SAMPLE_CLAIM: JudgeClaim = {
+  proposition: 'P',
+  windowId: 'w',
+  flags: ['f'],
+  evidence: [{ id: 's1', text: 'E' }, { id: 's0', text: 'R', referent: true }],
+};
+export const USER_TEMPLATE_HASH = sha256(buildJudgeUserMessage([TEMPLATE_SAMPLE_CLAIM]));
 
 /** The part of the key beyond claim, model and system prompt: user template, this claim's flags (shown to the judge
  *  but not in the claim hash), and the call parameters. */
-export function keyVariant(c: JudgeClaim, callParams: Record<string, unknown> | undefined): string {
-  return sha256(JSON.stringify([USER_TEMPLATE_HASH, [...(c.flags ?? [])].sort(), callParams ?? null]));
+export function keyVariant(c: JudgeClaim, callParams: Record<string, unknown> | undefined, templateHash: string = USER_TEMPLATE_HASH): string {
+  return sha256(JSON.stringify([templateHash, [...(c.flags ?? [])].sort(), callParams ?? null]));
 }
 
 function capWords(reason: string): string {
