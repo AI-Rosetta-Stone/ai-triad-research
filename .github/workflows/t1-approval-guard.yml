@@ -531,6 +531,88 @@ jobs:
             core.setFailed(`t1-approval-guard: T1 PR #${prNumber} has no post-push approval (${result.reason}).`);
             } // end run()
 
+      # t/76 step 2 (TL go p/12#359): SHADOW, report-only. Would the guard have been able to REUSE an
+      # older reviewer-App approval after a rebase that changed no code? This step only prints one
+      # tally line (`t/76 shadow: pr=... verdict=...`); it changes no verdict, writes nothing to GitHub
+      # (no comment, check run, label or review: the guard above is the only writer) and cannot fail
+      # the job: it is a SEPARATE step, `continue-on-error`, with a hard step timeout, and the runner
+      # (approval-reuse-shadow-run.mjs) turns a throw, a hang past 60 s and a would_reuse alike into
+      # a log line. The code is loaded from the BASE branch's live tip, never the PR (TL condition 1),
+      # and the fetch is objects only (depth 1, blob-less): no PR file is checked out or executed.
+      # Step 3, enforcing reuse, is a separate T2 and a separate go, after a tally of 2 weeks or 30 lines
+      # with every would_reuse hand-checked (TL condition 4).
+      - name: "Shadow: approval reuse (t/76, report-only)"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        with:
+          script: |
+            const { pathToFileURL } = require('url');
+            const { execSync, spawnSync } = require('child_process');
+            const fs = require('fs');
+            const os = require('os');
+            const path = require('path');
+            const owner = context.repo.owner, repo = context.repo.repo;
+            const cwd = process.env.GITHUB_WORKSPACE;
+            const REVIEWER_APP_LOGIN = 'ai-triad-reviewer-jpsnover[bot]';
+            // ONE hard 60 s clock for the whole step (TL t/76#21 item 2): it starts here, so the main fetch, the
+            // git show calls and the import count against it, and every git and Octokit call below is
+            // capped by what is left of it. The step's timeout-minutes is only a backstop.
+            const startedAt = Date.now();
+            const DEADLINE_MS = 60_000;
+            const remaining = () => Math.max(1, DEADLINE_MS - (Date.now() - startedAt));
+            const abortable = () => ({ signal: AbortSignal.timeout(remaining()) });
+            let prNumber = null;
+            const ctx = {};
+            try {
+              // Which PR? pull_request_target, a PR comment, or a same-repo review relay. Anything else: nothing to report.
+              if (context.payload.pull_request) prNumber = context.payload.pull_request.number;
+              else if (context.payload.issue && context.payload.issue.pull_request) prNumber = context.payload.issue.number;
+              else if (context.payload.workflow_run && context.payload.workflow_run.event === 'pull_request_review'
+                && context.payload.workflow_run.head_repository && context.payload.workflow_run.head_repository.full_name === `${owner}/${repo}`
+                && context.payload.workflow_run.pull_requests && context.payload.workflow_run.pull_requests.length) prNumber = context.payload.workflow_run.pull_requests[0].number;
+              if (!prNumber) { core.info('t/76 shadow: no PR on this event; nothing to report.'); return; }
+
+              // Modules from the base branch's live tip (git show), in a temp dir. Missing (bootstrap) = skip with a WARN.
+              execSync('git fetch origin main', { cwd, encoding: 'utf8', timeout: Math.min(20_000, remaining()) });
+              const tip = execSync('git rev-parse FETCH_HEAD', { cwd, encoding: 'utf8', timeout: Math.min(10_000, remaining()) }).trim();
+              const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't76-shadow-'));
+              for (const f of ['approval-reuse-shadow.mjs', 'approval-reuse-shadow-run.mjs']) {
+                fs.writeFileSync(path.join(dir, f), execSync(`git show ${tip}:operations/devops/${f}`, { cwd, encoding: 'utf8', timeout: Math.min(10_000, remaining()) }));
+              }
+              const { runShadowSafely, shadowForPr, formatShadowLine } = await import(pathToFileURL(path.join(dir, 'approval-reuse-shadow-run.mjs')).href);
+
+              const git = (args, opts = {}) => {
+                if (remaining() <= 1) throw new Error('shadow time budget used up');
+                const r = spawnSync('git', args, { cwd, encoding: 'utf8', input: opts.input, timeout: Math.min(remaining(), args[0] === 'fetch' ? 25_000 : 10_000), maxBuffer: 64 * 1024 * 1024 });
+                if (r.error) throw r.error;
+                return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+              };
+
+              // Always returns a tally line (one per outcome): a verdict, or a `skip` for 'base is <ref>' or
+              // 'not a candidate'. A timeout or a crash prints its own line from `ctx` (runShadowSafely).
+              await runShadowSafely(async () => {
+                const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber, request: abortable() });
+                if (pr.base.ref !== 'main') return { line: formatShadowLine({ prNumber, headSha: pr.head.sha, verdict: 'skip', reason: `base is ${pr.base.ref}` }) };
+                const reviews = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100, request: abortable() });
+                const result = await shadowForPr({
+                  prNumber, headSha: pr.head.sha, reviewerAppLogin: REVIEWER_APP_LOGIN, ctx,
+                  reviews: reviews.map((r) => ({ id: r.id, state: r.state, commit_id: r.commit_id, submitted_at: r.submitted_at, user: { login: r.user && r.user.login } })),
+                  getMergeBase: async (sha) => (await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `main...${sha}`, per_page: 1, request: abortable() })).data.merge_base_commit.sha,
+                  fetchObjects: async (shas) => { const r = git(['fetch', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', ...shas]); if (r.status !== 0) throw new Error(`git fetch failed: ${String(r.stderr).trim().slice(0, 200)}`); },
+                  readDiff: async (base, head) => String((await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', { owner, repo, basehead: `${base}...${head}`, mediaType: { format: 'diff' }, request: abortable() })).data),
+                  git,
+                });
+                return { line: result.line };
+              }, { timeoutMs: remaining(), context: ctx, warn: (m) => core.warning(m), notice: (m) => core.notice(m) });
+            } catch (err) {
+              // Crashed before or while loading the runner (so formatShadowLine may not exist): still ONE countable line.
+              const why = String(err && err.message ? err.message : err).split('\n')[0];
+              core.warning(`t/76 shadow: skipped (${why}); the guard's conclusion is unaffected.`);
+              if (prNumber) core.notice(`t/76 shadow: pr=${prNumber} A=none H=none baseA=none baseH=none verdict=refuse reason=error: ${why}`);
+            }
+
       # t/314 (t/313 observability): CANONICAL COPY of this step lives in
       # operations/devops/rate-limit-snapshot-step.yml; operations/devops/rate-limit-snapshot-step.test.mjs
       # fails if a guard's copy drifts. Some guards have no checkout, so the step is inline.
