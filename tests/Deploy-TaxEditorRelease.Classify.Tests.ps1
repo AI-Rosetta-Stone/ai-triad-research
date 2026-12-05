@@ -510,3 +510,59 @@ Describe 'Deployment facts come from deployment-facts.md only' -Tag 'unit' {
         }
     }
 }
+
+Describe 'Serialize guarded-function comparison (t/1179)' -Tag 'unit' {
+    BeforeAll {
+        $script:src = {
+            param([string]$Body = '  return 1;', [string]$Closer = '}')
+            "import x from 'y';`nexport function guarded(): number {`n$Body`n$Closer`nexport const other = 1;`n"
+        }
+    }
+    Context 'Get-ReleaseFunctionBody' {
+        It 'extracts a function from its declaration to the first column-0 closing line' {
+            InModuleScope AITriad -Parameters @{ T = (& $script:src) } { param($T) Get-ReleaseFunctionBody -Text $T -Name 'guarded' | Should -BeExactly "export function guarded(): number {`n  return 1;`n}" }
+        }
+        It 'a const arrow ends at a column-0 closing parenthesis form too' {
+            $t = "const guarded = makeIt(`n  1,`n);`nexport const other = 1;`n"
+            InModuleScope AITriad -Parameters @{ T = $t } { param($T) Get-ReleaseFunctionBody -Text $T -Name 'guarded' | Should -BeExactly "const guarded = makeIt(`n  1,`n);" }
+        }
+        It 'two matching declarations are ambiguous and return null (fail closed)' {
+            $t = (& $script:src) + (& $script:src)
+            InModuleScope AITriad -Parameters @{ T = $t } { param($T) Get-ReleaseFunctionBody -Text $T -Name 'guarded' | Should -BeNullOrEmpty }
+        }
+        It 'a missing name, no closing line, or empty text returns null' {
+            InModuleScope AITriad { Get-ReleaseFunctionBody -Text 'export const x = 1;' -Name 'guarded' | Should -BeNullOrEmpty; Get-ReleaseFunctionBody -Text "function guarded() {`n  1;`n  return;" -Name 'guarded' | Should -BeNullOrEmpty; Get-ReleaseFunctionBody -Text '' -Name 'guarded' | Should -BeNullOrEmpty }
+        }
+    }
+    Context 'Test-ReleaseSerializeGuardedUnchanged' {
+        It 'an EMPTY guarded list is never N/A: the canary stays required' {
+            InModuleScope AITriad {
+                Mock Get-ReleaseFileTextAtSha { throw 'must not be read' }
+                $r = Test-ReleaseSerializeGuardedUnchanged -Ctx @{} -BaseSha 'a' -HeadSha 'b' -Specs @()
+                $r.Unchanged | Should -BeFalse
+                $r.Reason | Should -Match 'no guarded functions'
+            }
+        }
+        It 'a malformed entry without :: is never N/A' {
+            InModuleScope AITriad {
+                Mock Get-ReleaseFileTextAtSha { 'export function guarded() {
+}
+' }
+                $r = Test-ReleaseSerializeGuardedUnchanged -Ctx @{} -BaseSha 'a' -HeadSha 'b' -Specs @('no-separator-here')
+                $r.Unchanged | Should -BeFalse
+                $r.Reason | Should -Match 'malformed'
+            }
+        }
+        It 'identical bodies are N/A with the hashes; a one-byte change is not' {
+            InModuleScope AITriad -Parameters @{ Same = (& $script:src); Diff = (& $script:src '  return 2;') } {
+                param($Same, $Diff)
+                Mock Get-ReleaseFileTextAtSha { if ($Sha -eq 'a') { $Same } else { $Same } }
+                $ok = Test-ReleaseSerializeGuardedUnchanged -Ctx @{} -BaseSha 'a' -HeadSha 'b' -Specs @('f.ts::guarded')
+                $ok.Unchanged | Should -BeTrue
+                $ok.Hashes[0] | Should -Match '^guarded=[0-9a-f]{12}$'
+                Mock Get-ReleaseFileTextAtSha { if ($Sha -eq 'a') { $Same } else { $Diff } }
+                (Test-ReleaseSerializeGuardedUnchanged -Ctx @{} -BaseSha 'a' -HeadSha 'b' -Specs @('f.ts::guarded')).Unchanged | Should -BeFalse
+            }
+        }
+    }
+}
