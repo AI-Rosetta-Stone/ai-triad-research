@@ -34,6 +34,12 @@ test('classifyBranch: every area train, the weekly docs train, feature, incident
   assert.equal(classifyBranch('train/config-20261205b').kind, 'train');
   assert.notEqual(classifyBranch('train/configs-20261205').kind, 'train');
   assert.notEqual(classifyBranch('train/config-20261205-pm').kind, 'train');
+  // TL p/9#1384: lib is an area train (lib/**, owner Shared Lib); a lookalike is still refused.
+  assert.ok(TRAIN_AREAS.includes('lib'));
+  assert.equal(classifyBranch('train/lib-20261205').kind, 'train');
+  assert.equal(classifyBranch('train/lib-20261205b').kind, 'train');
+  assert.notEqual(classifyBranch('train/libs-20261205').kind, 'train');
+  assert.notEqual(classifyBranch('train/lib-20261205-pm').kind, 'train');
   assert.equal(classifyBranch('train/devops-20261125b').kind, 'train');
   assert.equal(classifyBranch('docs/weekly-2026-48').kind, 'train');
   assert.deepEqual(classifyBranch('feat/t656-landing-vehicle'), { kind: 'feature', ticket: 't/656' });
