@@ -21,4 +21,18 @@ function selectRerunRuns(runs, headSha) {
 }
 // END select-reruns
 
-export { selectRerunRuns };
+// t/1206#9: the sweep after a passing review-event run. Same bound, but BOTH guard events count, and a failed run of either is stale.
+// BEGIN select-sweep
+function selectSweepRuns(runs, headSha) {
+  const out = [];
+  for (const r of (Array.isArray(runs) ? runs : []).slice(0, 30)) {
+    if (!r || (r.event !== 'pull_request_review' && r.event !== 'pull_request')) continue;
+    if (r.head_sha !== headSha) continue;
+    if (r.status !== 'completed' || r.conclusion !== 'failure') continue;
+    out.push(r.id);
+  }
+  return out;
+}
+// END select-sweep
+
+export { selectRerunRuns, selectSweepRuns };
