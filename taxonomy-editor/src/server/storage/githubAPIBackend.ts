@@ -357,7 +357,7 @@ export class GitHubAPIBackend implements StorageBackend {
   private repoTree: Map<string, TreeEntry> = new Map();
   /** t/1240: the last getTree() result was cut by GitHub (over 100,000 entries); `repoTreePartial` is that flag for the loaded repoTree; it is also set when the tree was seeded from the manifest (t/1277), which lists only cached files. */
   private lastTreeTruncated = false; private repoTreePartial = false;
-  private readonly retryPartialTree = createPartialTreeRetry({ isPartial: () => this.repoTreePartial, commitSha: () => this.manifest?.lastCommitSha, load: (sha) => this.fetchRepoTree(sha), onRecovered: (sha) => log.storage.warn({ sha, treeSize: this.repoTree.size }, 'poll: the full repo tree loaded after a manifest-seeded one; listings are no longer degraded (t/1277)') });
+  private readonly retryPartialTree = createPartialTreeRetry({ isPartial: () => this.repoTreePartial && !this.lastTreeTruncated, commitSha: () => this.manifest?.lastCommitSha, load: (sha) => this.fetchRepoTree(sha), onRecovered: (sha) => log.storage.warn({ sha, treeSize: this.repoTree.size, stillDegraded: this.repoTreePartial }, 'poll: the repo tree loaded after a manifest-seeded one (t/1277)') });
   private treeSha: string | null = null;
 
   // Cache manifest
@@ -3748,7 +3748,7 @@ export class GitHubAPIBackend implements StorageBackend {
   private async loadTreeOnCacheHit(mainSha: string): Promise<'api' | 'manifest' | 'none'> {
     if (await this.fetchRepoTree(mainSha)) return 'api';
     const files = Object.entries(this.manifest?.files ?? {});
-    this.repoTreePartial = true; // t/1277: a manifest-seeded tree is partial by design; listings from it are degraded
+    this.repoTreePartial = true; this.lastTreeTruncated = false; // t/1277: a manifest-seeded tree is partial by design; listings from it are degraded
     for (const [repoPath, f] of files) {
       this.repoTree.set(repoPath, { path: repoPath, mode: '100644', type: 'blob', sha: f.sha });
     }

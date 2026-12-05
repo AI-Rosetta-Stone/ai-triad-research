@@ -153,4 +153,24 @@ describe('a GitHub-truncated repo tree is reported degraded (t/1240)', () => {
     await b.retryPartialTree(); // complete tree: no further load
     expect(mockRequest).not.toHaveBeenCalled();
   });
+  it('a GitHub-cut tree is not refetched by the retry (a reload cannot complete it) (t/1240)', async () => {
+    const backend = await loadedBackend(true);
+    const b = backend as unknown as { manifest: unknown; retryPartialTree(): Promise<void> };
+    b.manifest = { lastCommitSha: 'f'.repeat(40), files: {} };
+    mockRequest.mockClear();
+    await b.retryPartialTree();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect((await backend.listDirectoryDetailed('summaries')).degraded).toBe('listing-truncated');
+  });
+
+  it('a throw from the retry load is contained (it must not skip the ordinary poll) (t/1240)', async () => {
+    const backend = new GitHubAPIBackend({ cacheDir: '/fake/cache' });
+    const b = backend as unknown as { manifest: unknown; loadTreeOnCacheHit(s: string): Promise<string>; retryPartialTree(): Promise<void> };
+    const sha = 'e'.repeat(40);
+    b.manifest = { lastCommitSha: sha, files: { 'summaries/a.json': { sha: 'b1' } } };
+    mockRequest.mockResolvedValue({ ok: false, status: 502, data: null });
+    await b.loadTreeOnCacheHit(sha);
+    mockRequest.mockRejectedValue(new Error('boom'));
+    await expect(b.retryPartialTree()).resolves.toBeUndefined();
+  });
 });

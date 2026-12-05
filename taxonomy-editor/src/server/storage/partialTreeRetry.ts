@@ -5,9 +5,12 @@
  * t/1277: a repo tree seeded from the cache manifest (the tree fetch failed on a cache hit) is partial and
  * every listing from it is degraded. The poll loop only reloads the tree when the head commit MOVES, so a
  * replica whose manifest already names the head would keep the seeded tree until the next restart.
- * This builds the retry the poll tick runs: while the tree is partial, try the full load of the same
- * commit again, one attempt at a time. Success replaces the tree and clears the flag (fetchRepoTree).
+ * This builds the retry the poll tick runs: while the tree is manifest-seeded (`isPartial` is false for a
+ * tree GitHub itself cut, which a reload cannot complete), try the full load of the same commit again, one
+ * attempt at a time. Success replaces the tree and clears the flag (fetchRepoTree).
  */
+
+import { log } from '../logger.js';
 
 export interface PartialTreeRetryDeps {
   isPartial: () => boolean;
@@ -24,6 +27,9 @@ export function createPartialTreeRetry(deps: PartialTreeRetryDeps): () => Promis
     inFlight = true;
     try {
       if (await deps.load(sha)) deps.onRecovered(sha);
+    } catch (err) {
+      // A throw must never skip the ordinary poll that follows this retry in the tick.
+      log.storage.warn({ err: String(err) }, 'poll: retry of the repo tree load threw; the ordinary poll continues (t/1277)');
     } finally {
       inFlight = false;
     }
