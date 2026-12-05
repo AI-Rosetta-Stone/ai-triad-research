@@ -113,6 +113,8 @@ describe('runCli (t/1282)', () => {
     const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, pricedCalls: 1, unpricedCalls: 0 }) });
     const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--cache', cacheFile, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
     expect(code).toBe(0);
+    // The options the model call actually received match the keyed parameters (not only the key).
+    expect(generateText).toHaveBeenCalledWith(expect.any(String), 'gemini-3.1-pro-preview', expect.objectContaining({ temperature: 0, jsonMode: true, maxTokens: 8192 }));
     const keys = Object.keys(JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as Record<string, unknown>);
     const params = { temperature: 0, jsonMode: true, maxTokens: 8192 };
     const mk = (c: string): JudgeClaim => ({ proposition: c, windowId: 'w', evidence: [{ id: 's1', text: 'x' }] });
