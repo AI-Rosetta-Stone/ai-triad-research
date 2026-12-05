@@ -27,7 +27,7 @@ const BAD = [
   'https://evil.com', 'http://evil.com/x', '//evil.com', '/\\evil.com', '\\\\evil.com', '\\/evil.com',
   '/%2Fevil.com', '/%5Cevil.com', '%2F%2Fevil.com', '/%252Fevil.com', '/%25252Fevil.com',
   'javascript:alert(1)', '/\t/evil.com', '/\n/evil.com', '/\r\nSet-Cookie: x=1', 'evil.com', '',
-  '/%E0%A4%A', '/.auth/anonymous', '/.auth/login/google', '/api/community/x',
+  '/x/../.auth/anonymous', '/./.auth/anonymous', '/a/%2e%2e/api/x', '/%E0%A4%A', '/café', '/Āx', '/∕evil.com', '/.auth/anonymous', '/.auth/login/google', '/api/community/x',
   `/${'a'.repeat(2100)}`,
 ];
 
@@ -42,6 +42,10 @@ describe('sanitizeReturnPath (t/1230)', () => {
 });
 
 describe('login page anonymous link (t/1230)', () => {
+  it('the login page headers forbid caching', async () => {
+    const { loginPageHeaders } = await import('../loginPage.js');
+    expect(loginPageHeaders({ headers: {} } as never)['Cache-Control']).toBe('no-store');
+  });
   const href = (html: string) => html.match(/class="anon-link" href="([^"]*)"/)![1];
   it('carries the requested path, encoded', () => {
     expect(href(buildLoginPage(true, '/debate/953c?community=1'))).toBe('/.auth/anonymous?next=%2Fdebate%2F953c%3Fcommunity%3D1');

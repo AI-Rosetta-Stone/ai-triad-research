@@ -45,7 +45,8 @@ function heroVoicesHtml(): string {
 // serve that page, expire any such cookie so the next sign-in click starts from a
 // clean state — the auto-clear half of AC#1 (the page also offers a manual link).
 export function loginPageHeaders(req: http.IncomingMessage): http.OutgoingHttpHeaders {
-  const headers: http.OutgoingHttpHeaders = { 'Content-Type': 'text/html' };
+  // t/1230: the page now varies by URL (the anonymous link carries the requested path), so it must not be cached.
+  const headers: http.OutgoingHttpHeaders = { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' };
   const cookieNames = [...parseCookies(req).keys()];
   if (hasEasyAuthSessionCookie(cookieNames)) {
     headers['Set-Cookie'] = expiredAuthCookies(cookieNames);

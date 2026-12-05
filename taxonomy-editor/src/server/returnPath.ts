@@ -11,10 +11,13 @@ const MAX_LEN = 2048;
 // A control character, or any whitespace other than a plain space, in the target.
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
+const NON_ASCII = /[^ -~]/;
+
 function unsafeShape(p: string): boolean {
   if (!p.startsWith('/')) return true;            // absolute URL, scheme, or bare word
   if (p.startsWith('//')) return true;            // scheme-relative
   if (p.includes('\\')) return true;              // browsers treat \ as /
+  if (NON_ASCII.test(p)) return true;             // a char above U+00FF makes writeHead throw (Security p/93#289)
   if (CONTROL.test(p)) return true;               // CR/LF/TAB are stripped by URL parsers: '/\t/evil'
   return false;
 }
@@ -32,6 +35,12 @@ export function sanitizeReturnPath(raw: unknown): string | null {
     cur = next;
   }
   // The auth endpoints and API are never a page to land on (and would loop).
-  if (raw === '/.auth' || raw.startsWith('/.auth/') || raw.startsWith('/api/')) return null;
+  // Judged on the dot-segment-normalised path too, so '/x/../.auth/anonymous' is refused (SO p/252#201).
+  let norm: URL;
+  try { norm = new URL(raw, 'http://local.invalid'); } catch { log.server.warn({ component: 'anon-session', reason: 'return_path_unparseable' }, 'return path not parseable; refused (t/1230)'); return null; }
+  if (norm.origin !== 'http://local.invalid') return null;
+  for (const path of [raw, norm.pathname]) {
+    if (path === '/.auth' || path.startsWith('/.auth/') || path.startsWith('/api/')) return null;
+  }
   return raw;
 }
