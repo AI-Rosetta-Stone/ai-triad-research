@@ -114,6 +114,17 @@ const NO_LIVE_PARAM_REASON: Record<string, string> = {
   cluster_min_similarity: 'no live parameter (t/1288)',
 };
 
+/** List a no-live-target result as held, with the reason (kept out of recalibrateParameters: complexity budget). */
+function holdIfNoLiveParam(report: RecalibrationReport, result: OptimizationResult): void {
+  const reason = NO_LIVE_PARAM_REASON[result.parameter];
+  if (reason) (report.held_recommendations ??= []).push({ parameter: result.parameter, reason });
+}
+
+/** The results the apply step may write: those with no live target never are. */
+function writableResults(results: OptimizationResult[]): OptimizationResult[] {
+  return results.filter(r => !NO_LIVE_PARAM_REASON[r.parameter]);
+}
+
 /**
  * Headline quality metrics reported as replication-gated distributions (t/1668).
  * A regression on any of these may only be acted on once its fixed config has
@@ -993,11 +1004,7 @@ export function recalibrateParameters(
 
   for (const optimizer of optimizers) {
     const result = optimizer(data);
-    if (result) {
-      report.results.push(result);
-      const noLive = NO_LIVE_PARAM_REASON[result.parameter];
-      if (noLive) (report.held_recommendations ??= []).push({ parameter: result.parameter, reason: noLive });
-    }
+    if (result) { report.results.push(result); holdIfNoLiveParam(report, result); }
   }
 
   // Apply to calibration-config.json if requested
@@ -1013,7 +1020,7 @@ export function recalibrateParameters(
       const weights = JSON.parse(raw);
       let anyApplied = false;
 
-      for (const result of report.results) {
+      for (const result of writableResults(report.results)) { // no-live-target results are held above, never written (t/1288)
         // Config-writing invariant (t/1843#1): crux-axis recommendations are computed
         // and reported, but never write config until reference-calibrated (t/1847).
         if (CRUX_AXIS_PARAMS.has(result.parameter)) {
@@ -1023,7 +1030,6 @@ export function recalibrateParameters(
           });
           continue;
         }
-        if (NO_LIVE_PARAM_REASON[result.parameter]) continue; // held above, never written (t/1288)
         if (result.confidence === 'low') continue; // Only apply medium/high confidence
 
         switch (result.parameter) {
