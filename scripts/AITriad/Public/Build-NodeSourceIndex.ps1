@@ -27,7 +27,7 @@ function Build-NodeSourceIndex {
           { source_id, link_source, quote, doc_position, evidence_level, extraction_confidence }
           - source_id ← summary doc_id (resolves to ../ai-triad-sources/<id>/metadata.json;
             NOT denormalized — that file is the citation source of truth).
-          - key_point   → quote=verbatim, doc_position=$null, evidence_level=$null
+          - key_point   → quote=verbatim as written (a string, or an array of spans; t/1112), doc_position=$null, evidence_level=$null
           - factual_claim → quote=claim, doc_position, evidence_level=evidence_criteria
 
         Determinism (SO conditions 1 & 3): the file is BYTE-IDENTICAL across runs over
@@ -225,10 +225,14 @@ function Build-NodeSourceIndex {
     # Dedup key: source_id | quote | link_source | doc_position (SO cond 2 / CL #4).
     # Collision survivor: max extraction_confidence (carry paired evidence_level).
     $dpKey = { param($v) if ($null -eq $v) { "`u{0000}" } else { [string]$v } }   # null sorts/keys distinctly
+    # t/1112 (c): a quote may be an array of spans; key it by its spans joined with a separator that cannot occur in text,
+    # so ['a b'] and ['a', 'b'] stay different entries and a plain string keys exactly as before.
+    $quoteKey = { param($q) if ($q -is [System.Collections.IEnumerable] -and $q -isnot [string]) { "`u{0002}" + (@($q) -join "`u{0002}") } else { [string]$q } }
     function script:EntrySortKey($e) {
         # ordinal composite: source_id, doc_position (nulls last via high sentinel), quote, link_source
         $dp = if ($null -eq $e.doc_position) { "`u{FFFF}" } else { [string]$e.doc_position }
-        "{0}`u{0001}{1}`u{0001}{2}`u{0001}{3}" -f $e.source_id, $dp, $e.quote, $e.link_source
+        $qk = if ($e.quote -is [System.Collections.IEnumerable] -and $e.quote -isnot [string]) { "`u{0002}" + (@($e.quote) -join "`u{0002}") } else { [string]$e.quote }
+        "{0}`u{0001}{1}`u{0001}{2}`u{0001}{3}" -f $e.source_id, $dp, $qk, $e.link_source
     }
     $ordinalEntry = [System.Comparison[object]] {
         param($a, $b) [string]::CompareOrdinal((script:EntrySortKey $a), (script:EntrySortKey $b))
@@ -246,7 +250,7 @@ function Build-NodeSourceIndex {
         $seen = @{}
         $keep = [System.Collections.Generic.List[object]]::new()
         foreach ($e in $raw) {
-            $k = '{0}|{1}|{2}|{3}' -f $e.source_id, $e.quote, $e.link_source, (& $dpKey $e.doc_position)
+            $k = '{0}|{1}|{2}|{3}' -f $e.source_id, (& $quoteKey $e.quote), $e.link_source, (& $dpKey $e.doc_position)
             if (-not $seen.ContainsKey($k)) {
                 $seen[$k] = $keep.Count; $keep.Add($e)
             } else {
