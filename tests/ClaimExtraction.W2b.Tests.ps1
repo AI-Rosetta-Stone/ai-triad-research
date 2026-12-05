@@ -49,7 +49,7 @@ Describe 'Invoke-ClaimWindowExtraction (mock model)' -Tag 'ingestion' {
     }
     It 'asks for one repair call when a numeral check fails, and re-checks the repaired claim (fixture num-percent-vs-points)' {
         $fx = Fx 'num-percent-vs-points'
-        $r = Run $fx @('{"claims":[{"p":"Missed visits dropped 10 percent.","e":["s1"],"t":"emp"}]}', '{"p":"Missed visits fell by 10 percentage points, from 40% to 30%.","e":["s1"],"t":"emp"}')
+        $r = Run $fx @('{"claims":[{"p":"Missed visits dropped 10 percent.","e":["s1"],"t":"emp"}]}', '{"action":"fix","p":"Missed visits fell by 10 percentage points, from 40% to 30%."}')
         @($r.Calls).Count | Should -Be 2
         $r.Result.Claims[0].repaired | Should -BeTrue
         $r.Result.Claims[0].status | Should -Be 'unjudged'
@@ -59,11 +59,34 @@ Describe 'Invoke-ClaimWindowExtraction (mock model)' -Tag 'ingestion' {
     It 'rejects after a second failure, and when the repair says drop' {
         $fx = Fx 'num-percent-vs-points'
         $bad = '{"claims":[{"p":"Missed visits dropped 10 percent.","e":["s1"],"t":"emp"}]}'
-        $r = Run $fx @($bad, '{"p":"Missed visits dropped 10 percent again.","e":["s1"],"t":"emp"}')
+        $r = Run $fx @($bad, '{"action":"fix","p":"Missed visits dropped 10 percent again."}')
         $r.Result.Claims[0].status | Should -Be 'rejected'
-        $r2 = Run $fx @($bad, 'drop')
+        $r2 = Run $fx @($bad, '{"action":"drop"}')
         $r2.Result.Claims[0].status | Should -Be 'rejected'
         @($r2.Calls).Count | Should -Be 2
+    }
+    It 'accepts an evidence-only repair (the other fields keep their values) and logs a drop' {
+        $fx = Fx 'ref-antecedent-prior-window'
+        # the model cites s50 only (context, not owned) -> check 1 fails -> repair returns only e
+        $r = Run $fx @('{"claims":[{"p":"The Appointment Reminder Programme has reduced missed visits by 25%.","e":["s50","s51"],"t":"emp"}]}')
+        $r.Result.Claims[0].status | Should -Be 'unjudged'   # s51 is owned, s50 context: still passes check 1
+        $r2 = Run $fx @('{"claims":[{"p":"The programme reduced visits by 99%.","e":["s51"],"t":"emp"}]}', '{"action":"fix","e":["s50","s51"],"p":"The Appointment Reminder Programme has reduced missed visits by 25%."}')
+        $r2.Result.Claims[0].repaired | Should -BeTrue
+        $r2.Result.Claims[0].status | Should -Be 'unjudged'
+        @($r2.Result.Claims[0].evidence) | Should -Contain 's50'
+        ($r2.Calls[1]) | Should -Match '"action":"fix"'
+    }
+    It 'marks a fixture context segment (context: true) as (context), never owned, and sends the Section line (fixture ref-antecedent-prior-window)' {
+        $fx = Fx 'ref-antecedent-prior-window'
+        foreach ($sg in $fx.segments) { $sg | Add-Member -NotePropertyName heading_path -NotePropertyValue ([string]$fx.heading_path) -Force }
+        $r = Run $fx @('{"claims":[]}')
+        $r.Calls[0] | Should -Match '\[s50\] \(context\) The Appointment Reminder Programme began in 2019\.'
+        $r.Calls[0] | Should -Match '
+\[s51\] It has reduced'
+        $r.Calls[0] | Should -Match 'Section: 2 > Findings'
+        $w = & (Get-Module AITriad) { param($f) New-ClaimWindows -Segments $f.segments } $fx
+        @($w[0].owned) | Should -Be @('s51')
+        @($w[0].context_before) | Should -Be @('s50')
     }
     It 'asks for a halved window when the reply is truncated or not JSON' {
         $fx = Fx 'act-assumption'
@@ -78,6 +101,14 @@ Describe 'Invoke-ClaimWindowExtraction (mock model)' -Tag 'ingestion' {
         @($r.Calls).Count | Should -Be 2
         $r.Calls[1] | Should -Match 'WIDER-CONTEXT-MARKER'
         $r.Result.Claims[0].status | Should -Be 'unresolved'
+        # a retry that returns several claims: the one overlapping the original evidence is taken, and the log says so
+        $multi = '{"claims":[{"p":"Another claim.","e":["s9"],"t":"emp"},{"p":"The mandatory-reporting approach has proved controversial.","e":["s1"],"t":"emp"}]}'
+        $rm = Run $fx @($first, $multi) { param($c) 'ctx' }
+        $rm.Result.Claims[0].proposition | Should -Be 'The mandatory-reporting approach has proved controversial.'
+        ($rm.Result.Log -join "`n") | Should -Match 'retry_returned_2_claims'
+        $rn = Run $fx @($first, '{"claims":[{"p":"Elsewhere.","e":["s9"],"t":"emp"}]}') { param($c) 'ctx' }
+        $rn.Result.Claims[0].status | Should -Be 'unresolved'
+        ($rn.Result.Log -join "`n") | Should -Match 'retry_no_claim_overlaps'
         # resolved on the retry
         $ok = '{"claims":[{"p":"The mandatory-reporting approach has proved controversial.","e":["s1"],"t":"emp"}]}'
         $r2 = Run $fx @($first, $ok) { param($c) 'ctx' }

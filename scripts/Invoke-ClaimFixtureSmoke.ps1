@@ -42,6 +42,8 @@ $out = & (Get-Module AITriad) {
     foreach ($fx in $fixtures) {
         $row = [ordered]@{ id = $fx.id; requires_layout_converter = [bool]$fx.requires_layout_converter; claims = @(); log = @(); needs_halving = $false; expected = @(); matched = 0; error = '' }
         try {
+            # production segments carry their heading path; fixtures hold it once at fixture level, so copy it onto each segment
+            foreach ($sg in $fx.segments) { if (-not $sg.PSObject.Properties['heading_path']) { $sg | Add-Member -NotePropertyName heading_path -NotePropertyValue ([string]$fx.heading_path) } }
             $win = (New-ClaimWindows -Segments $fx.segments)[0]
             $wider = { param($c) 'Heading path: ' + $fx.heading_path + "`n" + (($fx.segments | ForEach-Object { "[$($_.id)] $($_.text)" }) -join "`n") }.GetNewClosure()
             $res = Invoke-ClaimWindowExtraction -Window $win -Segments $fx.segments -Metadata $fx.metadata -Invoke $b.Invoke -WiderContext $wider
@@ -69,7 +71,7 @@ $out = & (Get-Module AITriad) {
 $report = [ordered]@{
     model = $Model; max_calls = $MaxCalls; cap_usd = $CapUsd; assumed_usd_per_million = @{ input = $InputUsdPerMillion; output = $OutputUsdPerMillion }
     calls = $out.Tally.Calls; input_tokens = $out.Tally.InputTokens; output_tokens = $out.Tally.OutputTokens; usd_assumed_prices = [math]::Round($out.Tally.Usd, 6)
-    aborted = $out.Aborted; fixtures = $out.Rows
+    scope = 'first window of each fixture only'; aborted = $out.Aborted; fixtures = $out.Rows
 }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutFile) | Out-Null
 [System.IO.File]::WriteAllText($OutFile, (($report | ConvertTo-Json -Depth 12) -replace "`r`n", "`n") + "`n", [System.Text.UTF8Encoding]::new($false))   # sink-guard-allow: report under C:/tmp, not a data path

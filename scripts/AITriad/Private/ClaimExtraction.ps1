@@ -25,6 +25,28 @@ $script:ClaimExtractionSchema = @{
     required = @('claims')
 }
 
+# The repair call has its own schema (CL review t/1268, #5989): {action: fix|drop, ...fields}. A fix returns the fields that change
+# (p, e, t, s, a, u); anything omitted keeps the original claim's value. 'drop' says the document does not make the claim.
+$script:ClaimRepairSchema = @{
+    type = 'object'
+    properties = @{
+        action = @{ type = 'string'; enum = @('fix', 'drop') }
+        p = @{ type = 'string' }
+        e = @{ type = 'array'; items = @{ type = 'string' } }
+        t = @{ type = 'string'; enum = @('emp', 'norm', 'strat') }
+        s = @{ type = 'string'; enum = @('hyp', 'def', 'assume') }
+        a = @{ type = 'string'; enum = @('rep_endorsed', 'rep_disputed', 'rep_neutral') }
+        u = @{ type = 'array'; items = @{ type = 'string' } }
+    }
+    required = @('action')
+}
+
+function Get-ClaimExtraEvidence {
+    # Structural evidence attached by code for the claim's CURRENT evidence ids: table caption, header and list lead-in.
+    param($Claim, [hashtable]$SegmentsById)
+    @(foreach ($id in @($Claim.evidence)) { if ($SegmentsById.ContainsKey([string]$id)) { foreach ($f in 'table_caption', 'table_header', 'lead_in') { $v = Get-CwField $SegmentsById[[string]$id] $f; if ($v) { [string]$v } } } })
+}
+
 function Invoke-ClaimModelCall {
     # Default model caller. Returns { Text; FinishedByLength }. $Model must be an explicit registry id (pilot arms pin one).
     [CmdletBinding()]
@@ -111,23 +133,26 @@ function Invoke-ClaimWindowExtraction {
         $c | Add-Member -NotePropertyName flags -NotePropertyValue @() -Force
 
         # hard checks: one repair call and one re-check, then rejected
-        $extra = @(foreach ($id in $c.evidence) { if ($byId.ContainsKey([string]$id)) { foreach ($f in 'table_caption', 'table_header', 'lead_in') { $v = Get-CwField $byId[[string]$id] $f; if ($v) { [string]$v } } } })
+        $extra = Get-ClaimExtraEvidence -Claim $c -SegmentsById $byId
         $chk = Test-ClaimHardChecks -Claim $c -SegmentsById $byId -OwnedIds @($Window.owned) -ExtraEvidenceText $extra
         if (-not $chk.Passed) {
             $f0 = $chk.Failures[0]
             $rp = Get-Prompt -Name 'claim-repair-r5' -Replacements @{
                 claim = ($c.proposition -replace '\$', '$$$$'); ids = (($c.evidence) -join ', '); label = $f0.Check; reason = ($f0.Reason -replace '\$', '$$$$')
                 evidence_text = ((Get-ClaimEvidenceText -Claim $c -SegmentsById $byId) -replace '\$', '$$$$') }
-            $rr = & $Invoke $rp '' $script:ClaimExtractionSchema
+            $rr = & $Invoke $rp '' $script:ClaimRepairSchema
             $fixed = $null
-            if ($rr -and -not $rr.FinishedByLength -and [string]$rr.Text -notmatch '^\s*"?drop"?\s*$') {
-                $pj = ConvertFrom-ClaimModelJson $rr.Text
-                $cand = if ($pj -and $pj.PSObject.Properties['claims']) { @($pj.claims)[0] } else { $pj }
-                if ($cand) { try { $fixed = Expand-ClaimWire $cand } catch { $log.Add("repair_invalid: $($_.Exception.Message -replace '\s+', ' ')") } }
+            $rj = if ($rr -and -not $rr.FinishedByLength) { ConvertFrom-ClaimModelJson $rr.Text } else { $null }
+            if ($rj -and $rj.PSObject.Properties['action'] -and [string]$rj.action -eq 'fix') {
+                $merged = [ordered]@{ p = $c.proposition; e = @($c.evidence); t = (@{ empirical = 'emp'; normative = 'norm'; strategic = 'strat' }[$c.type]) }
+                foreach ($k in 'p', 'e', 't', 's', 'a', 'u') { if ($rj.PSObject.Properties[$k] -and $null -ne $rj.$k -and -not ($rj.$k -is [string] -and $rj.$k -eq '')) { $merged[$k] = $rj.$k } }
+                try { $fixed = Expand-ClaimWire ([pscustomobject]$merged) } catch { $log.Add("repair_invalid: $($_.Exception.Message -replace '\s+', ' ')") }
             }
+            elseif ($rj -and [string]$rj.action -eq 'drop') { $log.Add("repair_said_drop: '$($c.proposition)'") }
+            else { $log.Add("repair_unparsable: '$($c.proposition)'") }
             $c.repaired = $true
             if ($fixed -and @((Select-ClaimOwnedEvidence -Claims @($fixed) -OwnedIds @($Window.owned)).Kept).Count -gt 0) {
-                $chk2 = Test-ClaimHardChecks -Claim $fixed -SegmentsById $byId -OwnedIds @($Window.owned) -ExtraEvidenceText $extra
+                $chk2 = Test-ClaimHardChecks -Claim $fixed -SegmentsById $byId -OwnedIds @($Window.owned) -ExtraEvidenceText (Get-ClaimExtraEvidence -Claim $fixed -SegmentsById $byId)
                 if ($chk2.Passed) { foreach ($n in 'proposition', 'evidence', 'type', 'speech_act', 'attribution', 'unresolved') { $c.$n = $fixed.$n } }
                 else { $c.status = 'rejected'; $log.Add("rejected_after_repair: '$($c.proposition)' ($($chk2.Failures[0].Check))") }
             }
@@ -139,13 +164,21 @@ function Invoke-ClaimWindowExtraction {
                 if ($WiderContext) {
                     $ctx = & $WiderContext $c
                     $subWin = [pscustomobject]@{ index = $Window.index; heading_path = $Window.heading_path; owned = @($c.evidence | Where-Object { $byId.ContainsKey([string]$_) }); context_before = @(); context_after = @(); table_header = $null; table_caption = $null }
-                    $rprompt = ($head -join "`n") + "`n" + [string]$ctx + "`n`n" + (Format-ClaimWindowSegments -Window $subWin -Segments $Segments)
+                    # spec step 4: the retry carries the FULL definitions list (not only the window-selected ones), plus the wider context
+                    $rhead = @($head | Where-Object { $_ -notmatch '^Definition \[' }) + @($Definitions | ForEach-Object { "Definition [$($_.segment)]: $($_.text)" })
+                    $rprompt = ($rhead -join "`n") + "`n" + [string]$ctx + "`n`n" + (Format-ClaimWindowSegments -Window $subWin -Segments $Segments)
                     $r2 = & $Invoke $rprompt $system $script:ClaimExtractionSchema
                     $p2 = if ($r2 -and -not $r2.FinishedByLength) { ConvertFrom-ClaimModelJson $r2.Text } else { $null }
                     $again = $null
-                    if ($p2 -and $p2.PSObject.Properties['claims']) { try { $again = Expand-ClaimWire @($p2.claims)[0] } catch { $log.Add("retry_invalid: $($_.Exception.Message -replace '\s+', ' ')") } }
+                    if ($p2 -and $p2.PSObject.Properties['claims']) {
+                        $cands = @($p2.claims)
+                        if ($cands.Count -gt 1) { $log.Add("retry_returned_$($cands.Count)_claims: picking the one whose evidence overlaps the original's") }
+                        $pick = $cands | Where-Object { @(@($_.e) | Where-Object { $_ -in @($c.evidence) }).Count -gt 0 } | Select-Object -First 1
+                        if ($pick) { try { $again = Expand-ClaimWire $pick } catch { $log.Add("retry_invalid: $($_.Exception.Message -replace '\s+', ' ')") } }
+                        elseif ($cands.Count -gt 0) { $log.Add("retry_no_claim_overlaps_original_evidence: '$($c.proposition)'") }
+                    }
                     if ($again -and @($again.unresolved).Count -eq 0 -and @((Select-ClaimOwnedEvidence -Claims @($again) -OwnedIds @($Window.owned)).Kept).Count -gt 0) {
-                        $c2chk = Test-ClaimHardChecks -Claim $again -SegmentsById $byId -OwnedIds @($Window.owned) -ExtraEvidenceText $extra
+                        $c2chk = Test-ClaimHardChecks -Claim $again -SegmentsById $byId -OwnedIds @($Window.owned) -ExtraEvidenceText (Get-ClaimExtraEvidence -Claim $again -SegmentsById $byId)
                         if ($c2chk.Passed) { foreach ($n in 'proposition', 'evidence', 'type', 'speech_act', 'attribution', 'unresolved') { $c.$n = $again.$n }; $c.flags = @(Get-ClaimFlags -Claim $c -EvidenceText (Get-ClaimEvidenceText -Claim $c -SegmentsById $byId)) }
                         else { $c.status = 'unresolved' }
                     }
