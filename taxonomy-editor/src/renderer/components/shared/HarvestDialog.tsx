@@ -34,6 +34,7 @@ import type {
   HarvestManifestItem,
 } from '../../utils/harvestUtils';
 import './HarvestDialog.css';
+import { harvestFallbackDescription, harvestFallbackLabel } from './harvestVerbatimText'; // t/1226
 
 // --- Module-level types (moved from inline HarvestDialog scope) ---
 
@@ -210,12 +211,12 @@ async function applyConflictItem(
   if (!item.checked) {
     return { manifest: { type: 'conflict', action: 'created', id: item.id, status: 'rejected' }, success: false };
   }
-  const faithfulText = item.verbatim || item.point;
+  const faithfulText = harvestFallbackDescription(item); // t/1226: a verbatim may be an array of spans
   const conflictId = generateConflictSlug(item.generatedLabel || faithfulText, debateId);
   try {
     await api.harvestCreateConflict({
       claim_id: conflictId,
-      claim_label: item.generatedLabel || faithfulText.slice(0, 60),
+      claim_label: item.generatedLabel || harvestFallbackLabel(item),
       description: item.generatedDescription || faithfulText,
       status: 'open',
       linked_taxonomy_nodes: item.linkedNodes,
@@ -842,8 +843,8 @@ IMPORTANT: Return ONLY claim_label and description. Do NOT include linked_taxono
 
         // Use the original linkedNodes from transcript refs — don't let AI override
         const generated = {
-          claim_label: parsed.claim_label || (item.verbatim || item.point).slice(0, 60),
-          description: parsed.description || item.verbatim || item.point,
+          claim_label: parsed.claim_label || harvestFallbackLabel(item),
+          description: parsed.description || harvestFallbackDescription(item),
           linked_taxonomy_nodes: item.linkedNodes, // Always use real IDs, not AI-generated
         };
         const warnings = validateConflictDescription(generated, allNodeIds);
@@ -865,8 +866,8 @@ IMPORTANT: Return ONLY claim_label and description. Do NOT include linked_taxono
         });
         setConflicts(prev => prev.map(c => c.id === item.id ? {
           ...c,
-          generatedLabel: (item.verbatim || item.point).slice(0, 60),
-          generatedDescription: item.verbatim || item.point,
+          generatedLabel: harvestFallbackLabel(item),
+          generatedDescription: harvestFallbackDescription(item),
           warnings: ['AI generation failed — using fallback text'],
         } : c));
       }
