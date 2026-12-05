@@ -183,3 +183,81 @@ describe('runOpeningStatements: guards and prologue (t/1035)', () => {
     expect(calls).toEqual(['accelerationist', 'skeptic']);
   });
 });
+
+describe('runOpeningStatements: finalization and hand-offs (t/1035)', () => {
+  const pipelineInputs: Array<Record<string, any>> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const capture = () => vi.mocked(runOpeningPipelineWithRepair).mockImplementation(async (input: Record<string, any>) => { pipelineInputs.push(input); return { stage_diagnostics: [], total_time_ms: 1, topicAlignmentResult: null, qualityGateResult: null, draft: {} } as never; }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  beforeEach(() => { pipelineInputs.length = 0; });
+
+  it('after the openings it moves to the debate phase and adds the floor-is-open entry', async () => {
+    arrange();
+    setActive();
+    await s().runOpeningStatements();
+    const t = s().activeDebate!.transcript;
+    expect(s().activeDebate!.phase).toBe('debate');
+    expect(t.find(e => e.content === 'Opening statements complete. The floor is open.')).toMatchObject({ type: 'system', speaker: 'system', content: 'Opening statements complete. The floor is open.', taxonomy_refs: [] });
+    expect(rec('runOpeningStatements partial failure')).toBeUndefined();
+  });
+
+  it('a debate where the user is a participant keeps the phase and adds no floor-is-open entry', async () => {
+    arrange();
+    setActive({ user_is_pover: true });
+    await s().runOpeningStatements();
+    expect(s().activeDebate!.phase).toBe('opening');
+    expect(s().activeDebate!.transcript.some(e => e.content === 'Opening statements complete. The floor is open.')).toBe(false);
+  });
+
+  it('a daily-limit pause skips the finalization entirely', async () => {
+    arrange();
+    setActive();
+    useDebateStore.setState({ dailyLimitPaused: true });
+    await s().runOpeningStatements();
+    expect(s().activeDebate!.phase).toBe('opening');
+    expect(s().activeDebate!.transcript.some(e => e.content === 'Opening statements complete. The floor is open.')).toBe(false);
+    expect(s().debateGenerating).toBeNull();
+  });
+
+  it('a speaker who comes after one with a delivered opening is told who spoke before', async () => {
+    arrange();
+    capture();
+    setActive({
+      active_povers: ['accelerationist', 'skeptic'],
+      transcript: [{ id: 'o1', timestamp: 't', type: 'opening', speaker: 'accelerationist', content: LONG, taxonomy_refs: [] }],
+    });
+    useDebateStore.setState({ openingOrder: ['accelerationist', 'skeptic'] as never });
+    await s().runOpeningStatements();
+    expect(pipelineInputs).toHaveLength(1);
+    expect(pipelineInputs[0].pov).toBe('skeptic');
+    expect(pipelineInputs[0].isFirst).toBe(false);
+    expect(pipelineInputs[0].priorSpeakerLabels).toHaveLength(1);
+    expect(pipelineInputs[0].priorStatements).toContain(LONG);
+  });
+
+  it('the first speaker is marked first and has no prior speakers', async () => {
+    arrange();
+    capture();
+    setActive();
+    await s().runOpeningStatements();
+    expect(pipelineInputs[0].isFirst).toBe(true);
+    expect(pipelineInputs[0].priorSpeakerLabels).toBeUndefined();
+  });
+
+  it('a run superseded during narrative voicing stops before any opening and records why', async () => {
+    arrange();
+    mockApi.generateText.mockImplementation(async (prompt: string) => {
+      if (prompt === 'mock-narrative-voicing-prompt') useDebateStore.setState({ activeDebateId: 'someone-else' });
+      return { text: '{}' };
+    });
+    setActive({ narrative_voicing_enabled: true });
+    await s().runOpeningStatements();
+    expect(rec('runOpeningStatements aborted after narrative voicing')).toMatchObject({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: 'session-1' });
+    expect(pipelineInputs).toHaveLength(0);
+  });
+
+  it('with no narrative voicing the voicing prompt is never sent', async () => {
+    arrange();
+    setActive();
+    await s().runOpeningStatements();
+    expect(mockApi.generateText.mock.calls.some(c => c[0] === 'mock-narrative-voicing-prompt')).toBe(false);
+  });
+});
