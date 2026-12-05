@@ -17,7 +17,7 @@ const card = (item: OpEdCommunityEntry) =>
 describe('CommunityCard op-ed tag badge (t/3992)', () => {
   it('shows the wing and mode for a tagged op-ed', () => {
     card(entry({ pov: 'skeptic', tag: 'critical', mode: 'scope', label: 'Critical' }));
-    expect(screen.getByText('Skeptic · Critical (Scope)')).toBeTruthy();
+    expect(screen.getByText('Skeptic, tagged Critical (Scope)')).toBeTruthy();
   });
 
   it('shows no wing badge for an untagged op-ed', () => {
