@@ -6,7 +6,7 @@
 // a successful render() call here proves the fix holds.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // ── Store mocks ──────────────────────────────────────────────────────────────
@@ -175,12 +175,12 @@ describe('Toolbar — primary Ask a Question button (t/3583, t/3616)', () => {
   });
 });
 
-describe('Toolbar — primary nav order (t/4535, PI request p/351#29)', () => {
+describe('Toolbar — primary nav order (t/1186, Design t/1186#3; supersedes t/4535)', () => {
   beforeEach(() => { mockFlags.value = { 'env-electron-opeds': true }; mockPrefsState.viewMode = 'simple'; });
 
-  it('renders Rosetta Stone, Chat, Op-Ed Studies, Ask a Question, Debate, Taxonomy in that DOM order (no Search button on this rail, t/2813)', () => {
+  it('renders Rosetta Stone, Debate, Ask a Question, Taxonomy, Chat, Op-Ed Studies in that DOM order (no Search button on this rail, t/2813)', () => {
     render(<Toolbar />);
-    const labels = ['Rosetta Stone', 'Chat', 'Op-Ed Studies', 'Ask a Question', 'Debate', 'Taxonomy'];
+    const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Taxonomy', 'Chat', 'Op-Ed Studies'];
     const buttons = labels.map(name => screen.getByRole('button', { name }));
     // Document order === tab order for plain (no explicit tabIndex) buttons, so this also
     // proves the AC's "keyboard tab order follows the visual order".
@@ -189,10 +189,10 @@ describe('Toolbar — primary nav order (t/4535, PI request p/351#29)', () => {
     }
   });
 
-  it('keeps Rosetta Stone-Chat-Op-Eds-Ask a Question-Taxonomy order when Op-Eds is gated off (Debate absent from the DOM entirely is not the point here — order among what IS shown)', () => {
+  it('keeps the same order when Op-Eds is gated off (order among what IS shown)', () => {
     mockFlags.value = {};
     render(<Toolbar />);
-    const labels = ['Rosetta Stone', 'Chat', 'Ask a Question', 'Debate', 'Taxonomy'];
+    const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Taxonomy', 'Chat'];
     const buttons = labels.map(name => screen.getByRole('button', { name }));
     expect(screen.queryByRole('button', { name: 'Op-Ed Studies' })).toBeNull(); // still gated (AC)
     for (let i = 1; i < buttons.length; i++) {
@@ -275,5 +275,50 @@ describe('Toolbar — running-indicator dot (t/4772)', () => {
 
     act(() => { finish('done'); });
     expect(screen.getByRole('button', { name: 'Chat' })).toBeInTheDocument();
+  });
+});
+
+describe('Toolbar — purpose hints, labelled Advanced switch and Help on the rail (t/1186)', () => {
+  beforeEach(() => { mockFlags.value = { 'env-electron-opeds': true }; mockPrefsState.viewMode = 'simple'; });
+
+  it('every primary entry carries its purpose as a tooltip and as aria-description', () => {
+    render(<Toolbar />);
+    const expected: Record<string, string> = {
+      'Rosetta Stone': 'Start here: what this is, with an example',
+      Debate: 'Understand a question: three perspectives argue it',
+      'Ask a Question': 'Type your own question',
+      Taxonomy: 'Browse what each perspective believes, wants and intends',
+      Chat: 'Talk a question through with one perspective',
+      'Op-Ed Studies': 'Read and draft op-eds from a debate',
+    };
+    for (const [name, hint] of Object.entries(expected)) {
+      const b = screen.getByRole('button', { name });
+      expect(b.getAttribute('data-tooltip')).toBe(hint);
+      expect(b.getAttribute('aria-description')).toBe(hint);
+    }
+  });
+
+  it('the Advanced switch shows the word, and says Simple once in Advanced view', () => {
+    const { unmount } = render(<Toolbar />);
+    expect(within(screen.getByRole('button', { name: 'Switch to Advanced view' })).getByText('Advanced')).toBeTruthy();
+    unmount();
+    mockPrefsState.viewMode = 'advanced';
+    render(<Toolbar />);
+    expect(within(screen.getByRole('button', { name: 'Switch to Simple view' })).getByText('Simple')).toBeTruthy();
+  });
+
+  it.each([['simple'], ['advanced']] as const)('Help is on the rail with its visible label in %s view', (mode) => {
+    mockPrefsState.viewMode = mode;
+    render(<Toolbar />);
+    const help = screen.getByRole('button', { name: 'Help' });
+    expect(within(help).getByText('Help')).toBeTruthy();
+    expect((help as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it.each([[{}], [{ 'env-electron-opeds': true }], [{ 'permission-admin-features': true }]] as const)('Help stays present and enabled with flags %j', (flags) => {
+    mockFlags.value = flags as Record<string, boolean>;
+    render(<Toolbar />);
+    const help = screen.getByRole('button', { name: 'Help' });
+    expect((help as HTMLButtonElement).disabled).toBe(false);
   });
 });

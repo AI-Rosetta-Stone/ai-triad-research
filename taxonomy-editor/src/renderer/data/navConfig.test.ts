@@ -55,11 +55,20 @@ describe('navConfig — Op-Eds OR-of-flags per-build reveal (t/2633)', () => {
   });
 });
 
-describe('navConfig — primary tier order (t/4535, PI request p/351#29)', () => {
-  it('is rosetta-stone, search, chat, opeds, inquiry, debate, taxonomy', () => {
+describe('navConfig — primary tier order (t/1186, Design t/1186#3, PI-approved F4 sketch plus Ask a Question)', () => {
+  it('is rosetta-stone, debate, inquiry, taxonomy, chat, opeds, search', () => {
     expect(getItemsByTier(NAV_ITEMS, 'primary').map(i => i.id)).toEqual([
-      'rosetta-stone', 'search', 'chat', 'opeds', 'inquiry', 'debate', 'taxonomy',
+      'rosetta-stone', 'debate', 'inquiry', 'taxonomy', 'chat', 'opeds', 'search',
     ]);
+  });
+
+  it('gives every primary entry a one-line purpose hint', () => {
+    for (const item of getItemsByTier(NAV_ITEMS, 'primary')) {
+      expect(item.hint, `${item.id} has no hint`).toBeTruthy();
+      expect(item.hint!.length).toBeLessThan(80);
+    }
+    expect(NAV_ITEMS.find(i => i.id === 'debate')?.hint).toBe('Understand a question: three perspectives argue it');
+    expect(NAV_ITEMS.find(i => i.id === 'inquiry')?.hint).toBe('Type your own question');
   });
 });
 

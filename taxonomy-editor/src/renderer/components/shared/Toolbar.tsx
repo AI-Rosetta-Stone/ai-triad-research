@@ -213,14 +213,20 @@ interface PrimaryNavButtonProps {
   running?: number;
 }
 
+/** t/1186: the one-line purpose of a primary rail entry, from navConfig (tooltip on hover and keyboard focus, and aria-description). */
+const hintOf = (id: string): string | undefined => NAV_ITEMS.find((i) => i.id === id)?.hint;
+
 function PrimaryNavButton({ id, ariaLabel, label, icon: Icon, activeTab, toolbarPanel, onClick, running }: PrimaryNavButtonProps) {
   const active = activeTab === id && toolbarPanel === null;
+  const hint = hintOf(id);
   const hasRunningElsewhere = !!running && running > 0;
   return (
     <button
       className={`toolbar-nav${active ? ' toolbar-nav-active' : ''}`}
       onClick={onClick}
       aria-label={hasRunningElsewhere ? `${ariaLabel}, ${running} running` : ariaLabel}
+      aria-description={hint}
+      data-tooltip={hint}
     >
       <span className="toolbar-nav-icon-wrap">
         <Icon size="1.25em" />
@@ -343,6 +349,35 @@ export function Toolbar() {
           onClick={() => switchTab('rosetta-stone')}
         />
         <PrimaryNavButton
+          id="debate" ariaLabel="Debate" label="Debate"
+          icon={MessageSquare} activeTab={activeTab} toolbarPanel={toolbarPanel}
+          onClick={() => switchTab('debate')}
+          running={debateRunning}
+        />
+        {inquiryVisible && (
+          <PrimaryNavButton
+            id="inquiry" ariaLabel="Ask a Question" label={<>Ask a<br />Question</>}
+            icon={Sparkles} activeTab={activeTab} toolbarPanel={toolbarPanel}
+            onClick={() => switchTab('inquiry')}
+          />
+        )}
+        <button
+          className={`toolbar-nav${isTaxonomyActive ? ' toolbar-nav-active' : ''}`}
+          onClick={() => {
+            clearCurrentPanel();
+            setToolbarPanel(null);
+            if (['rosetta-stone', 'situations', 'conflicts', 'debate', 'chat', 'opeds', 'summaries', 'validation'].includes(activeTab)) {
+              setActiveTab('accelerationist');
+            }
+          }}
+          aria-label="Taxonomy"
+          aria-description={hintOf('taxonomy')}
+          data-tooltip={hintOf('taxonomy')}
+        >
+          <LayoutGrid size="1.25em" />
+          <span className="toolbar-nav-label">Taxonomy</span>
+        </button>
+        <PrimaryNavButton
           id="chat" ariaLabel="Chat" label="Chat"
           icon={MessageCircle} activeTab={activeTab} toolbarPanel={toolbarPanel}
           onClick={() => switchTab('chat')}
@@ -355,42 +390,17 @@ export function Toolbar() {
             onClick={() => switchTab('opeds')}
           />
         )}
-        {inquiryVisible && (
-          <PrimaryNavButton
-            id="inquiry" ariaLabel="Ask a Question" label={<>Ask a<br />Question</>}
-            icon={Sparkles} activeTab={activeTab} toolbarPanel={toolbarPanel}
-            onClick={() => switchTab('inquiry')}
-          />
-        )}
-        <PrimaryNavButton
-          id="debate" ariaLabel="Debate" label="Debate"
-          icon={MessageSquare} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          onClick={() => switchTab('debate')}
-          running={debateRunning}
-        />
-        <button
-          className={`toolbar-nav${isTaxonomyActive ? ' toolbar-nav-active' : ''}`}
-          onClick={() => {
-            clearCurrentPanel();
-            setToolbarPanel(null);
-            if (['rosetta-stone', 'situations', 'conflicts', 'debate', 'chat', 'opeds', 'summaries', 'validation'].includes(activeTab)) {
-              setActiveTab('accelerationist');
-            }
-          }}
-          aria-label="Taxonomy"
-        >
-          <LayoutGrid size="1.25em" />
-          <span className="toolbar-nav-label">Taxonomy</span>
-        </button>
       </div>
       <div className="toolbar-bottom">
         <button
-          className={`toolbar-icon${viewMode === 'advanced' ? ' toolbar-icon-active' : ''}`}
+          className={`toolbar-icon toolbar-icon-labelled${viewMode === 'advanced' ? ' toolbar-icon-active' : ''}`}
           onClick={() => void setViewMode(viewMode === 'simple' ? 'advanced' : 'simple')}
           aria-label={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
           data-tooltip={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
         >
           <Layers size="1.25em" />
+          {/* t/1186: a visible word, not only the layers icon (Design t/1162 item 10) */}
+          <span className="toolbar-nav-label">{viewMode === 'simple' ? 'Advanced' : 'Simple'}</span>
         </button>
         {/* Other Tools — hidden in Simple view */}
         {viewMode === 'advanced' && <div className="toolbar-more-wrap" ref={moreRef}>
@@ -424,12 +434,14 @@ export function Toolbar() {
         </div>}
         <div className="toolbar-separator" />
         <button
-          className="toolbar-icon"
+          className="toolbar-icon toolbar-icon-labelled"
           onClick={() => setShowHelp(true)}
           aria-label="Help"
           data-tooltip="Help"
         >
           <CircleHelp size="1.25em" />
+          {/* t/1186: Help is always on the rail with a visible label, in both views (PI) */}
+          <span className="toolbar-nav-label">Help</span>
         </button>
         <div className="toolbar-feedback-wrap" ref={feedbackRef}>
           <button
