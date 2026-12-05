@@ -90,3 +90,13 @@ Added at Comp-Linguist's request (t/1135, p/190#17), because replacing squashes 
 8. Windows follow AUTHOR date for every commit, recovered or not. The report states how many recovered commits cross the cut-off or a split date (authored on one side, landed on the other) and in which window each was counted (by author date).
 
 Not changed: nothing in sections 1 to 7. The amendment is approved by Comp-Linguist at the head that carries it; until then no outcome and no prediction is computed.
+
+### Amendment 2 (2026-12-05, before any outcome is computed): placebo dates, a registered MDE step, the table-only branch (CL p/190#21; TL p/9#1348)
+
+Decided on scorability data and on code structure only, never on outcomes (none exist). The dry run of `study.mjs predict` on the real repo found 8 July families, of which 3 have fewer than 8 scorable pre-split tickets (turnValidator 0, claimExtractionPipeline 2, argumentNetwork 7).
+
+1. Placebo dates (replaces "8 dates" in section 2). The 8 splits fall on only 2 distinct dates (22 and 27 July), so the placebo dates are the 2 distinct split dates minus 130 days. At each placebo date all qualifying placebo families are used, as before. The report counts distinct (date, family) pairs and distinct families, and states that the placebo `d_f` draws are correlated: a family can appear at both dates and controls are shared, so the effective number of placebo draws is below the number of pairs.
+2. The MDE is a separate registered step (replaces "computed inside outcomes"). `study.mjs mde` computes it from placebo and treated PRE-period data only (procedure of section 4 unchanged) and writes `mde.json`; `study-preregistration.json` holds the SHA-256 of `prediction.json`, the SHA-256 of `mde.json` and this plan's sha. `study.mjs outcomes` aborts unless all three match. Order: plan approved, `predict`, `mde`, preregistration committed, then `outcomes`.
+3. Fewer than 6 treated families after the 8-ticket floor (section 0): this is the plan's table-only branch. The floor is NOT lowered and no scorability amendment is made to rescue a verdict. The report states the cause (ticketless pre-split commits: per family, the pre-window ticket count and the share of ticketless commits), gives the per-family table, says "no inference is drawn", and says the stop rule is not triggered. An inconclusive study is a legitimate Phase 0 exit (TL p/9#1348).
+
+Order enforcement is shown on a fixture before the hash is registered (the three refusals: no preregistration, a prediction-hash mismatch, an mde-hash mismatch; plan-sha mismatch also refuses). Amendment 2 is approved by Comp-Linguist at the head that carries it, before the hash is registered.
