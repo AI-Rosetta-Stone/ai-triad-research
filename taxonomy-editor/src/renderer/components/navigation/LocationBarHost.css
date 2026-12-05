@@ -144,3 +144,10 @@
   .nav-locbar { height: 2.75rem; }
   .nav-locbar-btn { width: 2.75rem; height: 2.75rem; }
 }
+
+/* t/1186: Help in the header bar where there is no rail: a 44 x 44 target, the same icon as the rail. */
+.nav-locbar-help {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}

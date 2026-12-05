@@ -17,6 +17,7 @@ import { canOpenInNewWindow, openPlaceInNewWindow, type ItemPlace, type ItemTool
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { LocationBar } from './LocationBar';
 import { LocationBarShareButton } from './LocationBarShareButton';
+import { MobileHelpButton } from '../shared/MobileHelpButton';
 import { backAction, historyButtonName, type BackAction } from './backAction';
 import '../../navigation/povShareProvider'; // t/4786: side-effect registration for the ⧉ share button
 import './LocationBarHost.css';
@@ -65,6 +66,11 @@ function newWindowPlaceFor(place: { tool: string; placeKey: string; path: string
   if (!id || id === 'none') return null;
   const itemPlace: ItemPlace = { tool: place.tool as ItemToolId, id, path: place.path };
   return canOpenInNewWindow(itemPlace) ? itemPlace : null;
+}
+
+/** t/1186: no left rail at these widths (the bottom bar and the More sheet stand in), so Help sits in the header bar. */
+function hasNoRail(breakpoint: string | undefined): boolean {
+  return breakpoint === 'phone' || breakpoint === 'phone-lg' || breakpoint === 'tablet';
 }
 
 /** ⧉ at the location bar's right end, item places only (§ spec "⧉ Open in new window"). */
@@ -254,7 +260,9 @@ export function LocationBarHost() {
   }), []);
   useEffect(() => subscribeRunning(() => setHistoryVersion(v => v + 1)), []);
 
-  const isPhone = useBreakpoint() === 'phone';
+  const breakpoint = useBreakpoint();
+  const isPhone = breakpoint === 'phone';
+  const helpInBar = hasNoRail(breakpoint);
   const entries = navHistory.entries();
   const index = navHistory.index();
   const canGoBack = navHistory.canGoBack();
@@ -304,6 +312,7 @@ export function LocationBarHost() {
 
       <LocationBar crumbs={crumbs} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />
 
+      {helpInBar && <MobileHelpButton />}
       {newWindowPlace && <NewWindowButton place={newWindowPlace} />}
       <LocationBarShareButton place={place} />
 
