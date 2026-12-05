@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1138: the refit grid's pure rules (objective, tie-break, threshold override) and one run on a tiny fixture, no held-out data anywhere.
+// t/1138: the refit grid's pure rules (objective, tie-break, threshold override). runGrid itself is NOT tested here (no fixture run; Quality flagged this, a run that ignored the thresholds would pass).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
