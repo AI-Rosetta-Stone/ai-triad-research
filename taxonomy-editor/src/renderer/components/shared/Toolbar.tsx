@@ -500,7 +500,8 @@ export function Toolbar() {
           {showFeedback && <FeedbackPopover onClose={() => setShowFeedback(false)} />}
         </div>
         <ToolbarAuthButton />
-        {adminFlag && (
+        {/* t/1305 (the human, Design spec): the reload icon is a tool, so it is not rendered in Simple view. */}
+        {adminFlag && viewMode === 'advanced' && (
           <button
             className={`toolbar-icon${loading ? ' toolbar-icon-spin' : ''}`}
             onClick={() => { if (!loading) void loadAll(true); }}
