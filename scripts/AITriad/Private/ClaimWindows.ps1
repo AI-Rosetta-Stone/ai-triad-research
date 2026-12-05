@@ -150,10 +150,14 @@ function New-ClaimWindows {
     $out = [System.Collections.Generic.List[object]]::new()
     $n = 0
     foreach ($w in $windows) {
-        $owned = @(for ($k = $w.From; $k -le $w.To; $k++) { [string](Get-CwField $segs[$k] 'id') })
-        $before = @(for ($k = [math]::Max(0, $w.From - $ContextSides); $k -lt $w.From; $k++) { [string](Get-CwField $segs[$k] 'id') })
-        $after = @(for ($k = $w.To + 1; $k -le [math]::Min($segs.Count - 1, $w.To + $ContextSides); $k++) { [string](Get-CwField $segs[$k] 'id') })
-        $first = $segs[$w.From]
+        # A segment flagged context (fixture field; step 1 can set it for a referent kept only as context) is never owned.
+        $ownedIdx = @(for ($k = $w.From; $k -le $w.To; $k++) { if (-not (Get-CwField $segs[$k] 'context')) { $k } })
+        if ($ownedIdx.Count -eq 0) { continue }
+        $f = $ownedIdx[0]; $l = $ownedIdx[$ownedIdx.Count - 1]
+        $owned = @($ownedIdx | ForEach-Object { [string](Get-CwField $segs[$_] 'id') })
+        $before = @(for ($k = [math]::Max(0, $f - $ContextSides); $k -lt $f; $k++) { [string](Get-CwField $segs[$k] 'id') })
+        $after = @(for ($k = $l + 1; $k -le [math]::Min($segs.Count - 1, $l + $ContextSides); $k++) { [string](Get-CwField $segs[$k] 'id') })
+        $first = $segs[$f]
         $isTable = $w.Kind -eq 'table_row'
         $out.Add([pscustomobject]@{
             index = $n++; heading_path = $w.HeadingPath; owned = $owned; context_before = $before; context_after = $after
