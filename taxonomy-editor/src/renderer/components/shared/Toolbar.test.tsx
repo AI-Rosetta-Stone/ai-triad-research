@@ -166,21 +166,25 @@ describe('Toolbar — primary Op-Eds button honors both build flags (t/2641)', (
 // t/3616: same bug class as t/2641 — this Toolbar hardcodes primary buttons rather than mapping
 // visibleItems, so a new gate-free primary NAV_ITEMS entry (inquiry, t/3583) silently never
 // rendered here even though HamburgerMenu (data-driven) showed it correctly.
-describe('Toolbar — primary Ask a Question button (t/3583, t/3616)', () => {
+describe('Toolbar — primary Ask a Question button (t/3583, t/3616, t/1283)', () => {
   beforeEach(() => { mockFlags.value = {}; mockPrefsState.viewMode = 'simple'; });
 
-  it('shows the Ask a Question button unconditionally (no gate, unlike Op-Eds)', () => {
+  it('t/1283: shows the Ask a Question button in Advanced view only', () => {
+    const { unmount } = render(<Toolbar />);
+    expect(screen.queryByRole('button', { name: 'Ask a Question' })).toBeNull();
+    unmount();
+    mockPrefsState.viewMode = 'advanced';
     render(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Ask a Question' })).toBeInTheDocument();
   });
 });
 
 describe('Toolbar — primary nav order (t/1186, Design t/1186#3; supersedes t/4535)', () => {
-  beforeEach(() => { mockFlags.value = { 'env-electron-opeds': true }; mockPrefsState.viewMode = 'simple'; });
+  beforeEach(() => { mockFlags.value = { 'env-electron-opeds': true }; mockPrefsState.viewMode = 'advanced'; });
 
-  it('renders Rosetta Stone, Debate, Ask a Question, Taxonomy, Chat, Op-Ed Studies in that DOM order (no Search button on this rail, t/2813)', () => {
+  it('renders Rosetta Stone, Debate, Ask a Question, Chat, Op-Ed Studies, Taxonomy in that DOM order in Advanced (no Search button on this rail, t/2813)', () => {
     render(<Toolbar />);
-    const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Taxonomy', 'Chat', 'Op-Ed Studies'];
+    const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Chat', 'Op-Ed Studies', 'Taxonomy'];
     const buttons = labels.map(name => screen.getByRole('button', { name }));
     // Document order === tab order for plain (no explicit tabIndex) buttons, so this also
     // proves the AC's "keyboard tab order follows the visual order".
@@ -192,7 +196,7 @@ describe('Toolbar — primary nav order (t/1186, Design t/1186#3; supersedes t/4
   it('keeps the same order when Op-Eds is gated off (order among what IS shown)', () => {
     mockFlags.value = {};
     render(<Toolbar />);
-    const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Taxonomy', 'Chat'];
+    const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Chat', 'Taxonomy'];
     const buttons = labels.map(name => screen.getByRole('button', { name }));
     expect(screen.queryByRole('button', { name: 'Op-Ed Studies' })).toBeNull(); // still gated (AC)
     for (let i = 1; i < buttons.length; i++) {
@@ -291,10 +295,21 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   };
 
   it('every primary entry carries its purpose as aria-description', () => {
+    mockPrefsState.viewMode = 'advanced'; // Ask a Question is Advanced only (t/1283)
     render(<Toolbar />);
     for (const [name, hint] of Object.entries(HINTS)) {
       expect(screen.getByRole('button', { name }).getAttribute('aria-description')).toBe(hint);
     }
+  });
+
+  it('t/1283: the Simple rail is Rosetta Stone, Debate, Chat, Op-Ed Studies, Taxonomy, in that order', () => {
+    render(<Toolbar />);
+    const labels = ['Rosetta Stone', 'Debate', 'Chat', 'Op-Ed Studies', 'Taxonomy'];
+    const buttons = labels.map(name => screen.getByRole('button', { name }));
+    for (let i = 1; i < buttons.length; i++) {
+      expect(buttons[i - 1].compareDocumentPosition(buttons[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByRole('button', { name: 'Ask a Question' })).toBeNull();
   });
 
   it('the hint card shows on hover, leaves with the pointer, and is drawn outside the scrolling rail (a portal on document.body)', async () => {

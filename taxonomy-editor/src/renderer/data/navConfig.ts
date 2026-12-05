@@ -36,21 +36,21 @@ export interface NavItem {
   action: NavAction;
   // `flag`: single required flag. `anyFlag`: OR-of-flags — the item shows when ANY listed
   // flag is truthy (per-build reveal, e.g. Op-Eds shows in whichever build delivers its own
-  // build flag). `adminOnly`: admin-gated. Multiple keys AND together (t/2633).
-  gate?: { flag?: string; anyFlag?: string[]; adminOnly?: boolean };
+  // build flag). `advancedOnly`: shown only in the Advanced view (t/1283). `adminOnly`: admin-gated. Multiple keys AND together (t/2633).
+  gate?: { flag?: string; anyFlag?: string[]; adminOnly?: boolean; advancedOnly?: boolean };
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  // ── Primary tier ── t/1186 (Design p/25 t/1186#3, PI-approved order): Rosetta Stone, Debate, Ask a Question,
-  // Taxonomy, Chat, Op-Ed Studies, Search. Each carries a one-line purpose `hint` (tooltip on hover and keyboard focus,
+  // ── Primary tier ── t/1283 (PI directive 2026-12-05, supersedes t/1186#3): Rosetta Stone, Debate, Ask a Question
+  // (Advanced view only), Chat, Op-Ed Studies, Taxonomy, Search. Each carries a one-line purpose `hint` (tooltip on hover and keyboard focus,
   // and the button's aria-description). Draft wording from Design; final wording is Documentation's and the TL's.
   // t/4543: Rosetta Stone topmost, ungated (PI decision, t/4541#1). Search is not drawn on the rail (t/2813).
   { id: 'rosetta-stone', label: 'Rosetta Stone', hint: 'Start here: what this is, with an example', icon: RosetteIcon, tier: 'primary', action: { type: 'switchTab', target: 'rosetta-stone' } },
   { id: 'debate', label: 'Debate', hint: 'Understand a question: three perspectives argue it', icon: MessageSquare, tier: 'primary', action: { type: 'switchTab', target: 'debate' } },
-  { id: 'inquiry', label: 'Ask a Question', hint: 'Type your own question', icon: Sparkles, tier: 'primary', action: { type: 'switchTab', target: 'inquiry' } },
-  { id: 'taxonomy', label: 'Taxonomy', hint: 'Browse what each perspective believes, wants and intends', icon: LayoutGrid, tier: 'primary', action: { type: 'custom', id: 'taxonomy' } },
+  { id: 'inquiry', label: 'Ask a Question', hint: 'Type your own question', icon: Sparkles, tier: 'primary', action: { type: 'switchTab', target: 'inquiry' }, gate: { advancedOnly: true } },
   { id: 'chat', label: 'Chat', hint: 'Talk a question through with one perspective', icon: MessageCircle, tier: 'primary', action: { type: 'switchTab', target: 'chat' } },
   { id: 'opeds', label: 'Op-Ed Studies', hint: 'Read and draft op-eds from a debate', icon: Newspaper, tier: 'primary', action: { type: 'switchTab', target: 'opeds' }, gate: { anyFlag: ['env-electron-opeds', 'env-web-opeds'] } },
+  { id: 'taxonomy', label: 'Taxonomy', hint: 'Browse what each perspective believes, wants and intends', icon: LayoutGrid, tier: 'primary', action: { type: 'custom', id: 'taxonomy' } },
   { id: 'search', label: 'Search', hint: 'Find an item or claim', icon: Search, tier: 'primary', action: { type: 'togglePanel', target: 'search' } },
 
   // ── Secondary tier — browse group ──
@@ -107,6 +107,8 @@ export const NAV_GATE_FLAGS: readonly string[] = Array.from(
 export interface NavVisibilityContext {
   flags: Record<string, boolean>;
   isAdmin: boolean;
+  /** t/1283: the view mode; an `advancedOnly` item is hidden unless this is 'advanced'. */
+  viewMode?: 'simple' | 'advanced';
 }
 
 export function getVisibleNavItems(
@@ -116,6 +118,7 @@ export function getVisibleNavItems(
   return items.filter(item => {
     if (!item.gate) return true;
     if (item.gate.adminOnly && !ctx.isAdmin) return false;
+    if (item.gate.advancedOnly && ctx.viewMode !== 'advanced') return false;
     if (item.gate.flag && !ctx.flags[item.gate.flag]) return false;
     // OR-of-flags: hide unless at least one listed flag is truthy (t/2633).
     if (item.gate.anyFlag && !item.gate.anyFlag.some(f => ctx.flags[f])) return false;

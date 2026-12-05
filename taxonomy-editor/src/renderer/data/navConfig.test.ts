@@ -56,10 +56,20 @@ describe('navConfig — Op-Eds OR-of-flags per-build reveal (t/2633)', () => {
 });
 
 describe('navConfig — primary tier order (t/1186, Design t/1186#3, PI-approved F4 sketch plus Ask a Question)', () => {
-  it('is rosetta-stone, debate, inquiry, taxonomy, chat, opeds, search', () => {
+  it('is rosetta-stone, debate, inquiry, chat, opeds, taxonomy, search (t/1283 PI directive)', () => {
     expect(getItemsByTier(NAV_ITEMS, 'primary').map(i => i.id)).toEqual([
-      'rosetta-stone', 'debate', 'inquiry', 'taxonomy', 'chat', 'opeds', 'search',
+      'rosetta-stone', 'debate', 'inquiry', 'chat', 'opeds', 'taxonomy', 'search',
     ]);
+  });
+
+  it('t/1283: Ask a Question (inquiry) is visible in Advanced view only', () => {
+    const ids = (viewMode: 'simple' | 'advanced' | undefined) =>
+      getVisibleNavItems(NAV_ITEMS, { flags: {}, isAdmin: false, viewMode }).map(i => i.id);
+    expect(ids('simple')).not.toContain('inquiry');
+    expect(ids(undefined)).not.toContain('inquiry');
+    expect(ids('advanced')).toContain('inquiry');
+    expect(ids('advanced').indexOf('inquiry')).toBe(ids('advanced').indexOf('debate') + 1); // right after Debate
+    expect(ids('simple').slice(0, 3)).toEqual(['rosetta-stone', 'debate', 'chat']);
   });
 
   it('gives every primary entry a one-line purpose hint', () => {

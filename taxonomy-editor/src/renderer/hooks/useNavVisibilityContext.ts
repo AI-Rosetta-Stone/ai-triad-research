@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useFeatureFlagStore, useFlag } from './useFeatureFlags';
+import { usePreferencesStore } from '../store/preferencesStore';
 import type { NavVisibilityContext } from '../data/navConfig';
 
 /**
@@ -19,5 +20,6 @@ import type { NavVisibilityContext } from '../data/navConfig';
 export function useNavVisibilityContext(): NavVisibilityContext {
   const flags = useFeatureFlagStore((s) => s.flags);
   const isAdmin = useFlag('permission-admin-features');
-  return { flags, isAdmin };
+  const viewMode = usePreferencesStore((s) => s.viewMode);
+  return { flags, isAdmin, viewMode };
 }
