@@ -37,6 +37,22 @@ describe('GET /api/corpus/source-count (t/1217)', () => {
     countMock.mockResolvedValue({ unavailable: true });
     expect((await call(handler())).body).toEqual({ unavailable: true });
   });
+  it('an unavailable answer gets a short Cache-Control (30 s), a count 300 s', async () => {
+    countMock.mockResolvedValue({ unavailable: true });
+    expect((await call(handler())).headers['cache-control']).toBe('public, max-age=30');
+    countMock.mockResolvedValue({ count: 9 });
+    expect((await call(handler())).headers['cache-control']).toBe('public, max-age=300');
+  });
+  it('single-flight: a burst of simultaneous requests at expiry makes ONE recount', async () => {
+    let release!: (v: { count: number }) => void;
+    countMock.mockReturnValue(new Promise(r => { release = r; }));
+    const h = handler();
+    const burst = Promise.all([call(h), call(h), call(h), call(h)]);
+    release({ count: 7 });
+    const all = await burst;
+    expect(countMock).toHaveBeenCalledTimes(1);
+    expect(all.every(a => a.body.count === 7)).toBe(true);
+  });
   it('caches a count: two calls, one recount', async () => {
     countMock.mockResolvedValue({ count: 5 });
     const h = handler();

@@ -70,6 +70,16 @@ describe('countSourceDocuments (reads the real manifests, a fake summaries folde
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'source-document-count' }));
   });
 
+  it('a listing at the 1000-entry directory cap is unavailable (it may be truncated), 999 is counted', async () => {
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => `doc-${i}.json`);
+    listMock.mockResolvedValue(mk(1000));
+    expect(await countSourceDocuments()).toEqual({ unavailable: true });
+    expect(warnMock.mock.calls.some(c => /directory-listing cap/.test(String(c[0].reason)))).toBe(true);
+    listMock.mockResolvedValue(mk(999));
+    const res = await countSourceDocuments();
+    expect('count' in res && res.count > 0).toBe(true);
+  });
+
   it('a folder with only non-json entries is unavailable', async () => {
     listMock.mockResolvedValue(['README.md']);
     expect(await countSourceDocuments()).toEqual({ unavailable: true });

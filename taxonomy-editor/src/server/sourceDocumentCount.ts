@@ -28,6 +28,8 @@ export type SourceDocumentCount = { count: number } | { unavailable: true };
 
 const CHUNKS_REL = path.join('docs', 'specs', 'source-identity-legacy-chunks.json');
 const ORPHANS_REL = path.join('docs', 'specs', 'source-identity-accepted-orphans.json');
+/** The GitHub Contents API lists at most 1000 entries per directory and does not say when it cut the list (SO, t/1217). A listing this long may be short, so it is never published as a count. */
+export const LISTING_CAP = 1000;
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
 /** Pure: how many distinct base documents the summary doc ids make. */
@@ -82,6 +84,11 @@ export async function countSourceDocuments(): Promise<SourceDocumentCount> {
     const reason = 'the summaries folder could not be listed';
     log.server.warn({ reason, err: String((err as Error)?.message ?? err) }, UNAVAILABLE_MSG);
     return recordUnavailable(reason, err);
+  }
+  if (docIds.length >= LISTING_CAP) {
+    const reason = `the summaries listing has ${docIds.length} entries, at or over the ${LISTING_CAP}-entry directory-listing cap: it may be truncated`;
+    log.server.warn({ reason }, UNAVAILABLE_MSG);
+    return recordUnavailable(reason);
   }
   if (docIds.length === 0) {
     const reason = 'the summaries folder is missing or empty';
