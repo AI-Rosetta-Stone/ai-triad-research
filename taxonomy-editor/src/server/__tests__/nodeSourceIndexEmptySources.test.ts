@@ -30,6 +30,7 @@ describe('nodeSourceIndex: an empty sources listing is not a complete index (t/1
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     fs.rmSync(dataRoot, { recursive: true, force: true });
     fs.rmSync(sourcesRoot, { recursive: true, force: true });
     delete process.env.AI_TRIAD_DATA_ROOT;
@@ -65,6 +66,7 @@ describe('nodeSourceIndex: an empty sources listing is not a complete index (t/1
     expect(status).toMatchObject({ built: true, summaryReadFailures: 0, complete: true });
   });
   it('a new or changed sources-index.json rebuilds the index without a restart or a summary change (t/1278)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); // the version is memoized for ~45 s; move the clock past it
     writeSummary('doc-1');
     const mod = await import('../storage/nodeSourceIndex.js');
     mod.resetNodeSourceIndexCacheForTests();
@@ -75,10 +77,12 @@ describe('nodeSourceIndex: an empty sources listing is not a complete index (t/1
     const indexPath = path.join(dataRoot, 'taxonomy', 'Origin', 'sources-index.json');
     fs.mkdirSync(path.dirname(indexPath), { recursive: true });
     fs.writeFileSync(indexPath, JSON.stringify({ schema_version: 1, docs: [] })); // appears on the base branch
+    vi.setSystemTime(Date.now() + 61_000);
     await mod.getNodeSources('n1');
     const v2 = mod.getNodeSourceIndexStatus()?.indexVersion;
     expect(v2).toBeGreaterThan(v1 as number);
     fs.writeFileSync(indexPath, JSON.stringify({ schema_version: 1, docs: [], note: 'changed' }));
+    vi.setSystemTime(Date.now() + 61_000);
     await mod.getNodeSources('n1');
     expect(mod.getNodeSourceIndexStatus()?.indexVersion).toBeGreaterThan(v2 as number);
   });

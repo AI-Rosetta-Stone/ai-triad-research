@@ -59,20 +59,47 @@ function looksLikeSourcesIndexFile(value: unknown): value is { schema_version: u
   return typeof value === 'object' && value !== null && 'schema_version' in value && 'docs' in value;
 }
 
-/** t/1278: the base branch's current version of sources-index.json ('' when the file is absent), cheap enough
- *  to read on every index-cache check. The node source index folds it into its invalidation signature, so a
- *  new or changed sources-index.json rebuilds the index without a restart. A read failure returns a fixed
- *  'unreadable' token (WARN logged) rather than throwing into a request. */
+/** t/1278: the base branch's current version of sources-index.json ('' when the file is absent). The node
+ *  source index folds it into its invalidation signature, so a new or changed sources-index.json rebuilds
+ *  the index without a restart. That signature is checked on every index-cache use, and the read is a file
+ *  fetch (a raw GitHub fetch on every call when the file is absent, since an absent file is never
+ *  negative-cached by the backend), so the answer, including 'absent', is memoized for a short while.
+ *  A read failure keeps the last token (no signature change, so no spurious rebuild), is memoized for the
+ *  same window (no retry storm), and WARNs once per outage, not once per request. */
+const VERSION_TTL_MS = 45_000;
+let versionMemo: { indexPath: string; token: string; expiresAt: number } | null = null;
+let versionOutageWarned = false;
+
+/** Test hook: forget the memoized version and the outage flag. */
+export function clearSourcesIndexVersionMemoForTests(): void {
+  versionMemo = null;
+  versionOutageWarned = false;
+}
+
 export async function sourcesIndexVersion(): Promise<string> {
   const indexPath = sourcesIndexPath();
+  const now = Date.now();
+  if (versionMemo && versionMemo.indexPath === indexPath && versionMemo.expiresAt > now) return versionMemo.token;
   const backend = getBackend();
   try {
-    if (backend.readFileWithVersion) return (await backend.readFileWithVersion(indexPath, { ref: BASE_BRANCH_REF }))?.version ?? '';
-    const raw = await backend.readFile(indexPath, { ref: BASE_BRANCH_REF, optional: true });
-    return raw === null ? '' : createHash('sha1').update(raw).digest('hex');
+    let token: string;
+    if (backend.readFileWithVersion) {
+      token = (await backend.readFileWithVersion(indexPath, { ref: BASE_BRANCH_REF }))?.version ?? '';
+    } else {
+      const raw = await backend.readFile(indexPath, { ref: BASE_BRANCH_REF, optional: true });
+      token = raw === null ? '' : createHash('sha1').update(raw).digest('hex');
+    }
+    versionOutageWarned = false;
+    versionMemo = { indexPath, token, expiresAt: now + VERSION_TTL_MS };
+    return token;
   } catch (err) {
-    log.server.warn({ indexPath, err: String(err) }, 'sources-index.json version unreadable while checking the node source index; keeping the last signature token (t/1278)');
-    return 'unreadable';
+    if (!versionOutageWarned) {
+      versionOutageWarned = true;
+      log.server.warn({ indexPath, err: String(err) }, 'sources-index.json version unreadable while checking the node source index; keeping the last token until it reads again (t/1278)');
+    }
+    const last = versionMemo?.indexPath === indexPath ? versionMemo.token : '';
+    versionMemo = { indexPath, token: last, expiresAt: now + VERSION_TTL_MS };
+    return last;
   }
 }
 

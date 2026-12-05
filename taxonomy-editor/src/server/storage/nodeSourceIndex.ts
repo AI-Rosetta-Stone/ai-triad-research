@@ -33,7 +33,7 @@ import { getBackend, getSourcesDir, readFilesBatchOrEmpty } from './fileIO.js';
 import {
   type SnapshotHashCache, gitBlobSha, loadSnapshotHashCache, lookupCachedHash, recordHash, pruneAndSaveSnapshotHashCache,
 } from './snapshotHashCache.js';
-import { loadSourcesIndex, sourcesIndexVersion } from './sourcesIndexReader.js';
+import { loadSourcesIndex, sourcesIndexVersion, clearSourcesIndexVersionMemoForTests } from './sourcesIndexReader.js';
 import type { SourcesIndexFile } from '../../../../lib/sourceIndex/sourcesIndexSchema.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 
@@ -969,6 +969,8 @@ export function getNodeSourceIndexStatus(): {
   /** t/498: `complete` means no summary read failed, not that anything was found. `empty` is true
    *  when the build produced no entries and no documents, so a caller can show "complete but empty". */
   empty: boolean; entryCount: number; canonicalDocCount: number;
+  /** t/1278: documents with no source metadata; when it equals canonicalDocCount `complete` is false. */
+  missingMetaCount: number;
 } | null {
   if (!nodeSourceIndexCache) return null;
   return {
@@ -980,12 +982,14 @@ export function getNodeSourceIndexStatus(): {
     empty: nodeSourceIndexCache.entryCount === 0 && nodeSourceIndexCache.canonicalDocCount === 0,
     entryCount: nodeSourceIndexCache.entryCount,
     canonicalDocCount: nodeSourceIndexCache.canonicalDocCount,
+    missingMetaCount: nodeSourceIndexCache.missingMetaCount,
   };
 }
 
 /** Test-only: forces the next `getNodeSourceIndexCache()` call to rebuild,
  *  regardless of the invalidation signature. */
 export function resetNodeSourceIndexCacheForTests(): void {
+  clearSourcesIndexVersionMemoForTests();
   nodeSourceIndexCache = null;
   nodeSourceIndexGeneration = 0;
   nodeSourceIndexBuildStartMs = null;
