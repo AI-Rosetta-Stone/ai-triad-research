@@ -39,6 +39,12 @@ describe('SearchBar (t/1009)', () => {
     };
   });
 
+  it('shows the Acc / Saf / Skp legend above the scope chips (t/1216)', () => {
+    render(<SearchBar />);
+    fireEvent.focus(screen.getByPlaceholderText('Search taxonomy...')); // the scope chips live in the dropdown
+    expect(screen.getByText('Acc Accelerationist, Saf Safetyist, Skp Skeptic')).toBeDefined();
+  });
+
   it('renders the search input', () => {
     render(<SearchBar />);
     expect(screen.getByPlaceholderText('Search taxonomy...')).toBeDefined();

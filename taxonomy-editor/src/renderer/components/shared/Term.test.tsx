@@ -199,3 +199,34 @@ describe('Term: touch, edges and reopening (t/1213)', () => {
     vi.unstubAllGlobals(); vi.restoreAllMocks();
   });
 });
+
+describe('Term: touch leave and placement reset (t/1216)', () => {
+  it('a touch pointer leaving does not close a card that a tap opened (the emulated mouseleave)', () => {
+    render(<Term term="Steelman" />);
+    const trigger = screen.getByRole('button', { name: 'Steelman' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    fireEvent.pointerLeave(trigger.parentElement!, { pointerType: 'touch' });
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    fireEvent.pointerLeave(trigger.parentElement!, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('the placement resets on close: a reopen is measured from the unshifted spot, not from the old shift', () => {
+    vi.stubGlobal('innerWidth', 390);
+    // The card's rect follows its own translateX, as in a browser: 300..580 unshifted.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') !== 'tooltip') return new DOMRect();
+      const dx = Number(/translateX\((-?[\d.]+)px\)/.exec(this.style.transform)?.[1] ?? 0);
+      return { left: 300 + dx, right: 580 + dx, top: 100, bottom: 130, width: 280, height: 30, x: 300 + dx, y: 100, toJSON: () => ({}) } as DOMRect;
+    });
+    render(<Term term="Crux" />);
+    const trigger = screen.getByRole('button', { name: 'Crux' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('tooltip').style.transform).toBe('translateX(-198px)');
+    fireEvent.click(trigger); // close
+    fireEvent.click(trigger); // reopen: must land on the same shift
+    expect(screen.getByRole('tooltip').style.transform).toBe('translateX(-198px)');
+    vi.unstubAllGlobals(); vi.restoreAllMocks();
+  });
+});
