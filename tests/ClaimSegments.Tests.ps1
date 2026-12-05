@@ -154,4 +154,88 @@ Describe 'Convert-SnapshotToSegmentStore' -Tag 'ingestion' {
             Get-ClaimSegDocumentStratum -Title 'Algorithmic Accountability Act of 2022' -Text $law | Should -Be 'statutory'
         }
     }
+
+    # CL's review requests on #5965 (p/70#342).
+    It 'splits after a lower-case or plain "no." but not inside "No. 5" (abbreviations are exact case, No only before a digit)' {
+        InModuleScope AITriad {
+            @(Split-ClaimSegSentence -Paragraph 'I said no. Then it stopped.').Count | Should -Be 2
+            @(Split-ClaimSegSentence -Paragraph 'Bill No. 5 applies here. Next sentence.').Count | Should -Be 2
+            @(Split-ClaimSegSentence -Paragraph 'See the ed. note. Then more.').Count | Should -Be 2
+        }
+    }
+    It 'logs the removed furniture lines (first 20 and the count), not only the count' {
+        $w = 'apples', 'bridges', 'clouds', 'dragons', 'engines', 'forests'
+        $pages = 1..6 | ForEach-Object { "ACME Annual Report $_`nBody text about $($w[$_ - 1]) in prose.`n$_" }
+        $s = script:Store ($pages -join "`f")
+        ($s.log -join ' ') | Should -Match 'furniture removed \(first \d+ of \d+\)'
+        ($s.log -join ' ') | Should -Match 'ACME Annual Report 1'
+    }
+    It 'finds a table caption that follows the table, and flags a table with no header row' {
+        $after = script:Store "| A | B |`n| --- | --- |`n| 1 | 2 |`n`nTable 2: Totals by year`n`nThen text."
+        $blk = @($after.blocks | Where-Object kind -eq 'table')[0]
+        $blk.caption | Should -Not -BeNullOrEmpty
+        $noHeader = script:Store "| 1 | 2 |`n| 3 | 4 |"
+        @($noHeader.flags | Where-Object { $_.flags -contains 'table_no_header' }).Count | Should -Be 1
+    }
+}
+
+Describe 'Segmenter rules pinned (Quality p/43#337)' -Tag 'ingestion' {
+    It 'furniture: 40% of 10 pages removes a short repeated line, 20% keeps it, and a line over 100 characters is never furniture' {
+        InModuleScope AITriad {
+            $words = 'apples', 'bridges', 'clouds', 'dragons', 'engines', 'forests', 'glaciers', 'harbors', 'islands', 'jungles'
+            $long = 'This repeated line is deliberately longer than one hundred characters so that the furniture cap must keep it in place on every page.'
+            $four = 1..10 | ForEach-Object { "Unique $($words[$_ - 1]) text.`n$(if ($_ -le 4) { 'Shared Header' })`n$(if ($_ -le 2) { 'Rare Header' })`n$long" }
+            $r = Remove-ClaimSegPageFurniture -Text ($four -join "`f")
+            $all = $r.Pages -join "`n"
+            $all | Should -Not -Match 'Shared Header'
+            $all | Should -Match 'Rare Header'
+            ([regex]::Matches($all, 'deliberately longer than one hundred')).Count | Should -Be 10
+        }
+    }
+    It 'short segments: more than 30% under four words is flagged, 25% is not' {
+        $flagged = script:Store 'Ok. No. This sentence is long enough to count here. Another long enough sentence appears.'
+        @($flagged.flags | Where-Object { $_.flags -contains 'short_segments' }).Count | Should -Be 1
+        $clean = script:Store 'Ok. This sentence is long enough to count here. Another long enough sentence appears. A fourth sentence is also long enough.'
+        @($clean.flags | Where-Object { $_.flags -contains 'short_segments' }).Count | Should -Be 0
+    }
+    It 'abbreviations, acronyms, initials and bracketed citations do not end a sentence' {
+        InModuleScope AITriad {
+            @(Split-ClaimSegSentence -Paragraph 'Mrs. Lee spoke at the U.S. embassy. Then she left.').Count | Should -Be 2
+            @(Split-ClaimSegSentence -Paragraph 'See Fig. 3 for details of the U.K. case. Next point.').Count | Should -Be 2
+            @(Split-ClaimSegSentence -Paragraph 'J. R. Smith agreed [12]. Others did not [3, 4].').Count | Should -Be 2
+        }
+    }
+    It 'every reference-like section heading drops its segments: references, bibliography, works cited, sources, endnotes' {
+        foreach ($h in 'Bibliography', 'Works Cited', 'Sources', 'Endnotes', 'Further reading') {
+            $s = script:Store "# $h`n`nSmith, J. (2020). A paper. Journal of Things."
+            (@($s.segments | Where-Object { $_.kind -eq 'sentence' } | Where-Object { $_.drop_reason -eq 'citation_list' })).Count | Should -BeGreaterThan 0
+        }
+    }
+    It 'a page break after a finished sentence is not joined, even when the next page starts in lower case' {
+        $s = script:Store "The first page ends here.`fnext page begins in lower case."
+        @($s.segments | Where-Object kind -eq 'sentence').Count | Should -Be 2
+        @($s.flags | Where-Object { $_.flags -contains 'page_break_unjoined' }).Count | Should -Be 0
+    }
+    It 'a numbered line near the end of a page is a footnote; a "1." list item is a list item; the footnote attaches to the cited segment on its own page only' {
+        $pageOne = "Body text with a marker.[1] More text here that goes on.`n`n1 The footnote text for page one.`f"
+        $pageTwo = "Another page.[1] Its own sentence follows.`n`n1 A different footnote for page two."
+        $s = script:Store ($pageOne + $pageTwo)
+        @($s.segments | Where-Object kind -eq 'footnote').Count | Should -Be 2
+        $cited = @($s.segments | Where-Object { $_.kind -eq 'sentence' -and $_.page -eq 2 -and $_.text -like '*Another page*' })[0]
+        $ev = & (Get-Module AITriad) { param($st, $id) Get-ClaimSegmentEvidence -Store $st -SegmentId $id } $s $cited.id
+        $ev.Footnotes | Should -Be @('A different footnote for page two.')
+        $list = script:Store "Page text.`n`n1. a real list item`n2. another one`f"
+        @($list.segments | Where-Object kind -eq 'footnote').Count | Should -Be 0
+        @($list.segments | Where-Object kind -eq 'list_item').Count | Should -Be 2
+    }
+    It 'stratum thresholds: 25 table rows is table_heavy and 24 is not; 4 section references and 3 definitions make an act statutory, 3 references do not' {
+        InModuleScope AITriad {
+            $rows = { param($n) (1..$n | ForEach-Object { "| a$_ | b |" }) -join "`n" }
+            Get-ClaimSegDocumentStratum -Title 'x' -Text (& $rows 25) | Should -Be 'table_heavy'
+            Get-ClaimSegDocumentStratum -Title 'x' -Text (& $rows 24) | Should -Be 'report'
+            $defs = '"A" means x. "B" means y. "C" means z.'
+            Get-ClaimSegDocumentStratum -Title 'Test Act of 2022' -Text ("Sec. 1. Sec. 2. Sec. 3. Sec. 4. $defs") | Should -Be 'statutory'
+            Get-ClaimSegDocumentStratum -Title 'Test Act of 2022' -Text ("Sec. 1. Sec. 2. Sec. 3. $defs") | Should -Be 'report'
+        }
+    }
 }

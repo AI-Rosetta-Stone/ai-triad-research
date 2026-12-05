@@ -24,13 +24,14 @@ $script:ClaimSegNonLetterShare    = 0.30    # quality flag: non-letter character
 $script:ClaimSegShortSegShare     = 0.30    # quality flag: more than this share of segments under four words
 $script:ClaimSegShortSegMinCount  = 4       # ... judged only on blocks with at least this many segments (stipulated)
 $script:ClaimSegFootnoteTail      = 10      # a numbered line among the last N lines of a page may be a footnote
-$script:ClaimSegAbbreviations     = @('Mr', 'Mrs', 'Ms', 'Dr', 'Prof', 'Sr', 'Jr', 'St', 'vs', 'etc', 'al', 'cf', 'No', 'Nos', 'Fig', 'Figs', 'Eq', 'Sec', 'Secs', 'Art', 'Inc', 'Corp', 'Ltd', 'Co', 'Gov', 'Sen', 'Rep', 'Gen', 'Jan', 'Feb', 'Mar', 'Apr', 'Jun', 'Jul', 'Aug', 'Sept', 'Sep', 'Oct', 'Nov', 'Dec', 'approx', 'ca', 'ed', 'eds', 'vol', 'pp', 'ch', 'para')
+$script:ClaimSegAbbreviations     = @('Mr', 'Mrs', 'Ms', 'Dr', 'Prof', 'Sr', 'Jr', 'St', 'vs', 'etc', 'al', 'cf', 'Fig', 'Figs', 'Eq', 'Sec', 'Secs', 'Art', 'Inc', 'Corp', 'Ltd', 'Co', 'Gov', 'Sen', 'Rep', 'Gen', 'Jan', 'Feb', 'Mar', 'Apr', 'Jun', 'Jul', 'Aug', 'Sept', 'Sep', 'Oct', 'Nov', 'Dec', 'approx', 'ca', 'ed', 'eds', 'vol', 'pp', 'ch', 'para')
 
 function Get-ClaimSegDocumentStratum {
     <#
     .SYNOPSIS
-        The pilot stratum of a document by CL's rule (analyses/r5-pilot/draw.py, spec A1): statutory, table_heavy, paper,
-        report, web_article or transcript. The corpus has no stored document type.
+        The pilot stratum of a document by CL's rule (spec A1): statutory, table_heavy, paper, report, web_article or
+        transcript. The corpus has no stored document type. This is a COPY of stratum() in analyses/r5-pilot/draw.py;
+        draw.py is the source of truth, change it there first.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -139,7 +140,8 @@ function Split-ClaimSegSentence {
     $mask = { param($m) $m.Value.Replace('.', $dot).Replace('?', $qm).Replace('!', $ex) }
     $abbr = ($script:ClaimSegAbbreviations | ForEach-Object { [regex]::Escape($_) }) -join '|'
     $p = [regex]::Replace($p, '(?<=\d)\.(?=\d)', $dot)                                                    # 3.5, 1.2.3
-    $p = [regex]::Replace($p, "(?<![\p{L}])(?:$abbr)\.", $mask, 'IgnoreCase')                              # Dr. Fig. et al.
+    $p = [regex]::Replace($p, "(?<![\p{L}])(?:$abbr)\.", $mask)                                          # Dr. Fig. et al. (exact case: 'ed.' is not 'Ed.')
+    $p = [regex]::Replace($p, '(?<![\p{L}])Nos?\.(?=\s*\d)', $mask)                                         # No. 5, Nos. 5-7 (not 'No. Then')
     $p = [regex]::Replace($p, '(?<![\p{L}])\p{Lu}\.(?=\s*\p{Lu}\.|\s+\p{Lu}\p{Ll})', $mask)                # initials: J. R. Smith
     $p = [regex]::Replace($p, '(?<![\p{L}])(?:\p{L}\.){2,}', $mask)                                        # U.S., e.g., i.e.
     $p = [regex]::Replace($p, '\[[^\]\r\n]{1,40}\]', $mask)                                                # [12], [Smith 2020]
@@ -149,9 +151,10 @@ function Split-ClaimSegSentence {
 }
 
 function Test-ClaimSegNonClaimLine {
-    # Table-of-contents entry: a dot-leader line, or text ending in a bare page number after 2 or more spaces/dots.
+    # Table-of-contents entry: a dot-leader line. (A "title   12" line cannot be told apart here: paragraph white space is
+    # collapsed before this test, so the Contents-heading rule in Convert-SnapshotToSegmentStore catches those.)
     param([string]$Line)
-    $Line -match '\.{4,}\s*\d{1,4}\s*$' -or $Line -match '^\s*(?:[\p{L}\d][^|]{3,80})\s{3,}\d{1,4}\s*$'
+    $Line -match '\.{4,}\s*\d{1,4}\s*$'
 }
 
 function ConvertTo-ClaimSegBlocks {
@@ -163,7 +166,7 @@ function ConvertTo-ClaimSegBlocks {
         { kind; page; lines [string[]]; flags [string[]]; level (heading) }.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string[]]$Pages, [Parameter(Mandatory)][bool]$HasPages)
+    param([Parameter(Mandatory)][AllowEmptyString()][AllowEmptyCollection()][string[]]$Pages, [Parameter(Mandatory)][bool]$HasPages)
     Set-StrictMode -Version Latest
     $blocks = [System.Collections.Generic.List[object]]::new()
     $para = $null; $list = $null; $table = $null
@@ -268,6 +271,10 @@ function Convert-SnapshotToSegmentStore {
     # 2. Running headers and footers: repeated-line fallback (no coordinates on the baseline parse), logged.
     $fur = Remove-ClaimSegPageFurniture -Text $hy.Text
     $log.Add("furniture: geometric rule unavailable (no coordinates); repeated-line fallback, page mode $($fur.PageMode); $(@($fur.Removed).Count) distinct line(s) removed")
+    if (@($fur.Removed).Count -gt 0) {
+        $shown = @($fur.Removed | Select-Object -First 20 | ForEach-Object { '"' + $_ + '"' }) -join ' | '
+        $log.Add("furniture removed (first $([Math]::Min(20, @($fur.Removed).Count)) of $(@($fur.Removed).Count)): $shown")
+    }
     if ($fur.PageMode -ne 'form_feed') { $log.Add('no_page_markers: page numbers are null') }
     $log.Add('reading order: not evaluated (needs layout)')
 
@@ -331,7 +338,7 @@ function Convert-SnapshotToSegmentStore {
                 if ($sep -ge 1) { $hdr = @($rows[0..($sep - 1)]); $dataRows = @($rows[($sep + 1)..($rows.Count - 1)] | Where-Object { $_ }) } else { $dataRows = $rows }
                 # Caption: the segment just before or after the table whose text begins Table/Figure N.
                 $caption = $null
-                if ($outBlocks.Count -gt 0) { $prev = $outBlocks[$outBlocks.Count - 1]; if (@($prev.segments).Count -gt 0) { $ps = $segs | Where-Object { $_.id -eq @($prev.segments)[-1] } | Select-Object -First 1; if ($ps -and $ps.text -match '^(?:Table|Figure|Fig\.)\s*\d+') { $caption = $ps.id } } }
+                if ($outBlocks.Count -gt 0 -and $segs.Count -gt 0) { $prev = $outBlocks[$outBlocks.Count - 1]; if ($prev.kind -eq 'paragraph' -and @($prev.segments).Count -gt 0) { $ps = $segs[$segs.Count - 1]; if ($ps.text -cmatch '^(?:Table|Figure|Fig\.)\s*\d+') { $caption = $ps.id } } }
                 $ids = @()
                 foreach ($row in $dataRows) { $s = & $newSeg $b 'table_row' $row @{ row = $ids.Count + 1 }; if ($skipSection) { $s.eligible = $false; $s.drop_reason = 'citation_list' }; $segs.Add($s); $ids += $s.id }
                 $outBlocks.Add([ordered]@{ id = $b.id; kind = 'table'; page = $b.page; segments = $ids; flags = @($b.flags); header_rows = $hdr; caption = $caption })
@@ -348,10 +355,24 @@ function Convert-SnapshotToSegmentStore {
     }
     $script:__n = 0
 
+    $segById = @{}
+    foreach ($sg in $segs) { $segById[$sg.id] = $sg }
+    # A table caption often FOLLOWS the table: when none came before, take the next block's first segment if it reads
+    # "Table N" / "Figure N". A table with no separator row has no header rows: flag it (it is not silent).
+    for ($k = 0; $k -lt $outBlocks.Count; $k++) {
+        $ob = $outBlocks[$k]
+        if ($ob.kind -ne 'table') { continue }
+        if (-not $ob.caption -and $k + 1 -lt $outBlocks.Count) {
+            $nx = $outBlocks[$k + 1]
+            if (@($nx.segments).Count -gt 0) { $cs = $segById[@($nx.segments)[0]]; if ($cs.text -cmatch '^(?:Table|Figure|Fig\.)\s*\d+') { $ob.caption = $cs.id } }
+        }
+        if (@($ob.header_rows).Count -eq 0) { $ob.flags = @($ob.flags) + 'table_no_header' }
+    }
+
     # 4/5. Quality flags per block (spec 4.1.5).
     foreach ($ob in $outBlocks) {
         if ($ob.kind -in @('heading', 'table', 'footnote')) { continue }
-        $bs = @($segs | Where-Object { $ob.segments -contains $_.id })
+        $bs = @($ob.segments | ForEach-Object { $segById[$_] })
         $joinedText = ($bs | ForEach-Object { $_.text }) -join ' '
         $nonSpace = ($joinedText -replace '\s', '').Length
         if ($nonSpace -gt 0) {
@@ -363,7 +384,7 @@ function Convert-SnapshotToSegmentStore {
             if ($short / $bs.Count -gt $script:ClaimSegShortSegShare) { $ob.flags = @($ob.flags) + 'short_segments' }
         }
     }
-    foreach ($ob in $outBlocks) { foreach ($sid in $ob.segments) { $s = $segs | Where-Object { $_.id -eq $sid } | Select-Object -First 1; $s | Add-Member -NotePropertyName flags -NotePropertyValue @($ob.flags) -Force } }
+    foreach ($ob in $outBlocks) { foreach ($sid in $ob.segments) { $segById[$sid] | Add-Member -NotePropertyName flags -NotePropertyValue @($ob.flags) -Force } }
 
     # 6. Document metadata and the parse version.
     $docType = Get-ClaimSegDocumentStratum -Title $title -SourceType $(if ($Metadata.ContainsKey('source_type')) { [string]$Metadata['source_type'] } else { '' }) -Text $clean
