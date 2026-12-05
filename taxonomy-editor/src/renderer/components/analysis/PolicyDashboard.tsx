@@ -9,6 +9,7 @@ import type { EdgesFile } from '../../types/taxonomy';
 import { PolicySourcesPanel, getPolicySourceIndex } from '../policy/PolicySourcesPanel';
 import type { PolicySourceReference } from '../policy/PolicySourcesPanel';
 import { StakeholderSection } from '../organizations/StakeholderSection';
+import { useEdgeWording } from '../shared/edgeWording';
 import './PolicyDashboard.css';
 
 const POV_COLORS: Record<string, string> = {
@@ -84,6 +85,7 @@ function computeContradictHotspots(
 }
 
 export function PolicyDashboard() {
+  const edgeWords = useEdgeWording();
   const { policyRegistry, edgesFile, setToolbarPanel } = useTaxonomyStore();
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
   const [policySourceIndex, setPolicySourceIndex] = useState<PolicySourceIndex | null>(null);
@@ -234,7 +236,7 @@ export function PolicyDashboard() {
         <div className="policy-dashboard-section">
           <h3 className="policy-dashboard-section-title">Contradiction Hotspots</h3>
           {stats.contradictHotspots.length === 0 ? (
-            <div className="policy-dashboard-empty-section">No contradiction edges found</div>
+            <div className="policy-dashboard-empty-section">{edgeWords.noContradicting}</div>
           ) : (
             <div className="policy-dashboard-list">
               {stats.contradictHotspots.map((h) => (

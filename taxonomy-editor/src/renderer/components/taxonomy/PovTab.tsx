@@ -51,6 +51,7 @@ import { api } from '@bridge';
 import { useNodeConflicts } from '../conflict/edit-conflicts';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { useAutoSelectFirstNode } from './useAutoSelectFirstNode';
+import { useEdgeWording } from '../shared/edgeWording';
 
 interface PovTabProps {
   pov: Pov;
@@ -379,6 +380,7 @@ function step2NeedsAuth(steps: RecoveryStep[]): boolean {
 }
 
 export function PovTab({ pov }: PovTabProps) {
+  const edgeWords = useEdgeWording();
   const {
     selectedNodeId, setSelectedNodeId, pinnedStack, pinAtDepth,
     similarResults, similarLoading, similarError,
@@ -850,7 +852,7 @@ export function PovTab({ pov }: PovTabProps) {
     if (toolbarPanel === 'related') {
       return (
         <div className="detail-panel">
-          {showEdgeDetail ? <EdgeDetailPanel width={0} /> : <div className="detail-panel-empty">Select an edge to view details</div>}
+          {showEdgeDetail ? <EdgeDetailPanel width={0} /> : <div className="detail-panel-empty">{edgeWords.selectToView}</div>}
         </div>
       );
     }
