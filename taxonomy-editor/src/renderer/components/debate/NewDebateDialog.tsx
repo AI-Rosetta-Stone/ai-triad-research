@@ -161,7 +161,7 @@ export const PRESET_DEFAULTS: Record<BuiltInPresetId, {
 const SCREEN_A_PRESETS: { id: BuiltInPresetId; label: string; summary: string; estimatedMinutes?: number }[] = [
   { id: 'quick',    label: 'Quick take', summary: 'Opening, 1 round, closing · 30 minutes or more' },
   { id: 'deep',     label: 'Deep dive',  summary: 'Opening, 3 rounds, closing · longer than a Quick take' },
-  { id: 'socratic', label: 'Socratic',   summary: '2 openings, 4 rounds, 2 closings · longer than a Quick take' },
+  { id: 'socratic', label: 'Socratic',   summary: 'Step-by-step questioning: 2 openings, 4 rounds, 2 closings · longer than a Quick take' },
 ];
 
 function countSettingsDiff(
