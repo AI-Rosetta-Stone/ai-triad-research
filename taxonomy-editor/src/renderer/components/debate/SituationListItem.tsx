@@ -4,13 +4,15 @@
 import { useRef, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { usePreferencesStore } from '../../store/preferencesStore';
-import { wordingSimilarity } from '../shared/wordingSimilarity';
+import { wordingSimilarity, type WordingBand } from '../shared/wordingSimilarity';
 
 const REL_LABELS: Record<string, string> = {
   is_a: 'is a',
   part_of: 'part of',
   specializes: 'specializes',
 };
+
+const BAND_WORDS: Record<WordingBand, string> = { different: 'different', partly: 'partly', similar: 'similar' };
 
 /** A single situation node row in the Situations list. Reads only the view mode
  *  from the preferences store, so it still renders cheaply in tests. */
@@ -59,7 +61,7 @@ export function SituationListItem({ id, label, isSelected, onSelect, indent, rel
             className={`node-item-divergence${divergence > 0.4 ? ' high' : divergence >= 0.2 ? ' medium' : ' low'}`}
             title={isAdvanced ? `Wording distance: ${divergence.toFixed(3)}` : wordingSimilarity(divergence).label}
           >
-            {divergence.toFixed(2)}
+            {isAdvanced ? divergence.toFixed(2) : BAND_WORDS[wordingSimilarity(divergence).band]}
           </span>
         )}
       </div>
