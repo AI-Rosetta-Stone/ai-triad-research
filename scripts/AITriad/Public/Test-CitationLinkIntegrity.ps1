@@ -8,6 +8,10 @@
 # NO consumer branches on it, and the cmdlet itself never throws on offenders either way.
 $script:CitationIntegrityBlocking = $true
 
+# Leg (e), source-summary parity (t/1214): alert-only. Flip to $true once the t/1208 cleanup has landed
+# (then the data CI may make leg e a gate, like leg a). While $false it never changes `.pass`.
+$script:SourceSummaryParityBlocking = $false
+
 # Leg-b accepted-baseline allowlist (t/3743, CL disposition t/3598#8). These 3 source_ids are
 # genuine cross-repo orphans — the summary exists with real content, but the source dir is
 # absent with no source_url/git history, so a restore is infeasible and deletion would be
@@ -62,6 +66,15 @@ function Test-CitationLinkIntegrity {
               node id twice (t/292). Spec source-identity 7.4 keeps a document's repeated links, so a
               repeat becomes a duplicate fact in source_evidence_index.json; the fix belongs in the
               data. Advisory: data CI fails only on legs a and c.
+
+          (e) Source-summary parity (t/1214, found by t/1208) — the two directions between sources and
+              summaries. (e1) 'current-without-summary': a source folder whose metadata.json says
+              summary_status 'current' (and that is not a marked duplicate_of copy) has no summaries/<id>.json.
+              (e2) 'summary-without-source': a summary whose id has no <SourcesRoot>/<id>/metadata.json,
+              except an id the legacy-chunk manifest lists (spec 6.2, source-identity-legacy-chunks.json) or
+              one on the accepted-baseline list (CL t/3598#8): both are expected, so that direction starts at
+              zero findings. Advisory ($script:SourceSummaryParityBlocking is $false) until the t/1208 cleanup
+              has landed; reported as leg 'e', skipped with -SkipSourceResolution (it needs the sources checkout).
 
         Advisory: failing legs emit a WARN with offender detail and set the returned .pass to
         $false, but the cmdlet NEVER throws on offenders. $script:CitationIntegrityBlocking is
@@ -233,6 +246,38 @@ function Test-CitationLinkIntegrity {
         }
     }
 
+    # ── Leg (e): source-summary parity (t/1214) ────────────────────────────────────────────
+    $eOff = [System.Collections.Generic.List[object]]::new()
+    $eSummaryIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $eSourcesChecked = 0
+    if (-not $bSkipped) {
+        $eChunks = ConvertTo-SourceChunkTable
+        foreach ($file in (Get-ChildItem -LiteralPath $SummariesDir -Filter '*.json' -File)) {
+            # The summary's id is its doc_id, else its file name (they are equal in the corpus).
+            $sj = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json
+            $sid0 = if ($sj.PSObject.Properties['doc_id'] -and $sj.doc_id) { [string]$sj.doc_id } else { $file.BaseName }
+            [void]$eSummaryIds.Add($sid0)
+        }
+        # e1: a source that says 'current' but has no summary file (a marked copy has none by ruling)
+        foreach ($dir in (Get-ChildItem -LiteralPath $SourcesRoot -Directory | Where-Object { $_.Name -ne '_inbox' } | Sort-Object Name)) {
+            $mp = Join-Path $dir.FullName 'metadata.json'
+            if (-not (Test-Path -LiteralPath $mp)) { continue }
+            $eSourcesChecked++
+            $m = Get-Content -Raw -LiteralPath $mp | ConvertFrom-Json
+            $isCopy = $m.PSObject.Properties['duplicate_of'] -and $m.duplicate_of
+            $status = if ($m.PSObject.Properties['summary_status']) { [string]$m.summary_status } else { '' }
+            if ($status -eq 'current' -and -not $isCopy -and -not $eSummaryIds.Contains($dir.Name)) {
+                $eOff.Add([pscustomobject]@{ kind = 'current-without-summary'; id = $dir.Name })
+            }
+        }
+        # e2: a summary with no source folder, other than a listed chunk or an accepted-baseline orphan
+        foreach ($sid in ($eSummaryIds | Sort-Object)) {
+            $hasDir = Test-Path -LiteralPath (Join-Path (Join-Path $SourcesRoot $sid) 'metadata.json')
+            if ($hasDir -or $eChunks.Contains($sid) -or $bAllowlist.ContainsKey($sid)) { continue }
+            $eOff.Add([pscustomobject]@{ kind = 'summary-without-source'; id = $sid })
+        }
+    }
+
     # ── Leg (c): staleness — header hash + key SET vs live-node SET (t/3896) ──────────────
     $cOff = [System.Collections.Generic.List[object]]::new()
     if ($indexExists) {
@@ -280,8 +325,10 @@ function Test-CitationLinkIntegrity {
         [pscustomobject]@{ leg = 'b'; name = 'source-resolution'; pass = ($bOff.Count -eq 0); offenders = @($bOff); checked = $bChecked; accepted = @($bAccepted); skipped = $bSkipped }
         [pscustomobject]@{ leg = 'c'; name = 'staleness';         pass = ($cOff.Count -eq 0); offenders = @($cOff); liveKeysChecked = @($beliefIndexKeys).Count }
         [pscustomobject]@{ leg = 'd'; name = 'duplicate-claim-links'; pass = ($dOff.Count -eq 0); offenders = @($dOff) }
+        [pscustomobject]@{ leg = 'e'; name = 'source-summary-parity'; pass = ($eOff.Count -eq 0); offenders = @($eOff); skipped = $bSkipped; summariesChecked = $eSummaryIds.Count; sourcesChecked = $eSourcesChecked; blocking = $script:SourceSummaryParityBlocking }
     )
-    $overall = @($results | Where-Object { -not $_.pass }).Count -eq 0
+    # Leg e is alert-only until $script:SourceSummaryParityBlocking flips (t/1214): its failure warns but never changes `.pass`.
+    $overall = @($results | Where-Object { -not $_.pass -and ($_.leg -ne 'e' -or $script:SourceSummaryParityBlocking) }).Count -eq 0
 
     # Statistic-provenance (t/3598 CL ask): always log leg-b's N distinct source_ids + the
     # dangle ids, pass or fail — so the advisory run records "checked N, D dangles: <ids>". Now
