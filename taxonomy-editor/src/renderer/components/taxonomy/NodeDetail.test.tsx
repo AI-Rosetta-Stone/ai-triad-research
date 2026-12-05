@@ -207,7 +207,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     ).not.toThrow();
   });
 
-  it('the What group shows Steelman Vulnerability and Related, and Attributes only in Advanced (t/1197)', () => {
+  it('the What group shows Strongest objection and Related, and Attributes only in Advanced (t/1197)', () => {
     mockPrefsState.viewMode = 'simple';
     render(
       <NodeDetail
@@ -219,7 +219,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
         onRelated={vi.fn()}
       />,
     );
-    expect(screen.getByRole('tab', { name: /steelman vulnerability/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /strongest objection/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /related/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /attributes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /intellectual lineage/i })).not.toBeInTheDocument();
@@ -241,7 +241,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.getByRole('tab', { name: /^sources$/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /conflicts/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /cruxes/i })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: /steelman vulnerability/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /strongest objection/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /^related$/i })).not.toBeInTheDocument();
   });
 
@@ -628,7 +628,7 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
 
   it('Steelman Vulnerability is the default tab in the What group and renders expanded with no disclosure control', () => {
     render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    expect(screen.getByRole('tab', { name: /steelman vulnerability/i }).className).toContain('node-detail-tab-active');
+    expect(screen.getByRole('tab', { name: /strongest objection/i }).className).toContain('node-detail-tab-active');
     expect(screen.getByDisplayValue('A real vulnerability.')).toBeInTheDocument();
   });
 

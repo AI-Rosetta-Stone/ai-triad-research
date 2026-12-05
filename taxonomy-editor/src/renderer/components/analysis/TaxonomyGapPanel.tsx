@@ -283,7 +283,7 @@ function UnmappedArgumentsSection({ args }: { args: UnmappedArgument[] }) {
         <table className="tgap-table">
           <thead>
             <tr className="tgap-thead-row">
-              <th className="tgap-th">AN Node</th>
+              <th className="tgap-th" title="Argument-network node: a node in this debate's argument network, compared with taxonomy nodes.">Argument-network node</th>
               <th className="tgap-th">Speaker</th>
               <th className="tgap-th">Text</th>
               <th className="tgap-th">Gap Type</th>

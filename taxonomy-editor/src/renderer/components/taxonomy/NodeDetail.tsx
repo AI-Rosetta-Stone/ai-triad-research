@@ -949,7 +949,7 @@ function TabCountPill({ count, isConflicts }: { count: number; isConflicts?: boo
 // t/1197: Attributes, Phrases, History and Research show only in the Advanced view.
 function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode }: NodeDetailTabBarProps) {
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
-    steelman: { label: 'Steelman Vulnerability' },
+    steelman: { label: 'Strongest objection' },
     lineage: { label: 'Intellectual Lineage' },
     related: { label: 'Related' },
     attributes: { label: 'Attributes' },
