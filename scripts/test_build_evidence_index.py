@@ -310,6 +310,21 @@ def test_cli_refuses_an_out_path_inside_the_data_or_sources_root():
             raise AssertionError(f"expected SystemExit for --out {target}")
 
 
+def test_fixture_generator_reproduces_the_committed_fixture():
+    """t/1112: regenerate tests/fixtures/evidence-union-cases.json in a scratch cwd and diff it, so a change to the
+    generator (for instance the span join separator) cannot leave the committed fixture stale."""
+    import os
+    import subprocess
+    import sys
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "tests" / "fixtures").mkdir(parents=True)
+        subprocess.run([sys.executable, "-I", str(_SCRIPTS / "new_evidence_union_fixture.py")], cwd=tmp, check=True,
+                       capture_output=True, env={**os.environ, "PYTHONUTF8": "1"})
+        regenerated = (Path(tmp) / "tests" / "fixtures" / "evidence-union-cases.json").read_bytes()
+    committed = (_SCRIPTS.parent / "tests" / "fixtures" / "evidence-union-cases.json").read_bytes()
+    assert regenerated == committed, "the committed fixture differs from the generator output; regenerate it"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
