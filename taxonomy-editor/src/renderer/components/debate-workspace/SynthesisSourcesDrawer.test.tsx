@@ -186,3 +186,118 @@ describe('the strings', () => {
     expect(all).not.toMatch(/\b(cited in|comes from)\b/i);
   });
 });
+
+// t/1210: pins for Quality's mutation survivors on #5905. A failed fetch is never counted as "none".
+describe('a failed fetch is never counted as none (t/1210, TL condition)', () => {
+  const fail = (...ids: string[]) => (id: string) => (ids.includes(id) ? Promise.reject(new Error('down')) : Promise.resolve(docs(0)));
+
+  it('one node fails, the rest have no documents: no none notice, no No-source heading, the failed row says so', async () => {
+    getNodeSources.mockImplementation(fail('n1'));
+    mount(refsOf(2));
+    fireEvent.click(openLink());
+    expect(await screen.findByText(new RegExp(T.DREW_ON_ROW_FAILED))).toBeTruthy();
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByText(/No source recorded/)).toBeNull();
+    expect(screen.queryByText(new RegExp(T.DREW_ON_ALL_FAILED))).toBeNull(); // only one of two failed
+  });
+
+  it('a failed row stays out of the No source recorded group even when another row is sourced and a third has none', async () => {
+    getNodeSources.mockImplementation((id: string) => (id === 'n1' ? Promise.reject(new Error('down')) : Promise.resolve(id === 'n2' ? docs(2) : docs(0))));
+    mount(refsOf(3));
+    fireEvent.click(openLink());
+    expect(await screen.findByText(new RegExp(T.DREW_ON_ROW_FAILED))).toBeTruthy();
+    await waitFor(() => expect(getNodeSources).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(/No source recorded/)).toBeNull(); // headings wait until nothing is pending or failed
+    expect(screen.getByRole('button', { name: 'Documents (2)' })).toBeTruthy();
+    // Order is the group: the failed row is with the unsettled rows (score order), the none row is last.
+    expect(within(screen.getByRole('dialog')).getAllByRole('listitem').map(li => li.getAttribute('data-node-id'))).toEqual(['n1', 'n2', 'n3']);
+  });
+
+  it('after Try again succeeds with no documents the row joins the none state', async () => {
+    getNodeSources.mockImplementationOnce(() => Promise.reject(new Error('down'))).mockResolvedValue(docs(0));
+    mount(refsOf(1));
+    fireEvent.click(openLink());
+    fireEvent.click(await screen.findByRole('button', { name: T.DREW_ON_RETRY }));
+    expect((await screen.findByRole('note')).textContent).toBe(T.DREW_ON_NONE_NOTICE);
+  });
+
+  it('a slow fetch shows Loading and no none notice', async () => {
+    getNodeSources.mockImplementation(() => new Promise(() => {}));
+    mount(refsOf(2));
+    fireEvent.click(openLink());
+    expect(await screen.findAllByText(T.DREW_ON_LOADING)).toHaveLength(2);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+});
+
+describe('the none and all-failed clauses (t/1210)', () => {
+  it('the none notice waits for the hidden rows: 7 refs, 5 without documents, not shown until Show 2 more settles', async () => {
+    getNodeSources.mockResolvedValue(docs(0));
+    mount(refsOf(7));
+    fireEvent.click(openLink());
+    await waitFor(() => expect(getNodeSources).toHaveBeenCalledTimes(5));
+    await screen.findAllByText('Node 1');
+    expect(screen.queryByRole('note')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect((await screen.findByRole('note')).textContent).toBe(T.DREW_ON_NONE_NOTICE);
+  });
+
+  it('a statement with no refs shows the no-refs notice only, never the none notice, and no failure line', async () => {
+    mount([]);
+    fireEvent.click(openLink());
+    expect(screen.getAllByRole('note')).toHaveLength(1);
+    expect(screen.getByRole('note').textContent).toBe(T.DREW_ON_NO_REFS_NOTICE);
+    expect(screen.queryByText(new RegExp(T.DREW_ON_ALL_FAILED))).toBeNull();
+  });
+
+  it('the all-failed line appears only when every shown row failed, and Retry all refetches every row', async () => {
+    getNodeSources.mockRejectedValue(new Error('down'));
+    mount(refsOf(2));
+    fireEvent.click(openLink());
+    await screen.findByText(new RegExp(T.DREW_ON_ALL_FAILED));
+    getNodeSources.mockResolvedValue(docs(1));
+    getNodeSources.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: T.DREW_ON_RETRY_ALL }));
+    await waitFor(() => expect(getNodeSources.mock.calls.map(c => c[0]).sort()).toEqual(['n1', 'n2']));
+    await waitFor(() => expect(screen.queryByText(new RegExp(T.DREW_ON_ALL_FAILED))).toBeNull());
+  });
+});
+
+describe('focus wrap in the drawer (t/1210)', () => {
+  it('Shift+Tab on the first control wraps to the last, and Tab on the last wraps to the first', async () => {
+    getNodeSources.mockResolvedValue(docs(1));
+    mount(refsOf(2));
+    fireEvent.click(openLink());
+    const dlg = await screen.findByRole('dialog');
+    await screen.findAllByRole('button', { name: 'Documents (1)' });
+    const ctrls = [...dlg.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter(el => !el.closest('[hidden]'));
+    const first = ctrls[0], last = ctrls[ctrls.length - 1];
+    expect(first.textContent).toBe(T.DREW_ON_CLOSE);
+    expect(last).not.toBe(first);
+    first.focus();
+    fireEvent.keyDown(dlg, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(dlg, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+  });
+});
+
+describe('the link at panel level (t/1210)', () => {
+  it('a statement with no refs still gets a link, counted (0); an entry missing from the transcript gets none', () => {
+    mount([]);
+    expect(openLink().textContent).toBe('What this drew on (0)');
+  });
+  it('no link when the transcript is given but does not hold the statement', () => {
+    const view = buildSynthesisView({
+      synthesis: {
+        topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
+        areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }],
+        areas_of_disagreement: [{ point: 'A dispute?', type: 'EMPIRICAL', positions: [{ pover: 'safetyist', stance: 'Pause now.', entry_id: 'e1' }] }],
+        preferences: [], cruxes: [], unresolved_questions: [],
+      },
+      debaters: ['accelerationist', 'safetyist', 'skeptic'], transcriptIds: ['e1'],
+    });
+    render(<SynthesisPanelView debateId="d1" view={view} transcript={[]} />);
+    expect(screen.queryByRole('button', { name: /drew on/ })).toBeNull();
+  });
+});
