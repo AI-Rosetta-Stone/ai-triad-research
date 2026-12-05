@@ -105,6 +105,16 @@ const CRUX_AXIS_PARAMS = new Set([
 ]);
 
 /**
+ * Recommendations for a parameter that has no live target: nothing reads a config value for it
+ * (the renderer clusters with its own constants), so a recommended value cannot change anything.
+ * Still computed and reported so the history stays readable, but listed as held with the reason,
+ * in every run and not only under --apply (t/1288).
+ */
+const NO_LIVE_PARAM_REASON: Record<string, string> = {
+  cluster_min_similarity: 'no live parameter (t/1288)',
+};
+
+/**
  * Headline quality metrics reported as replication-gated distributions (t/1668).
  * A regression on any of these may only be acted on once its fixed config has
  * n ≥ REPLICATION_GATE_MIN_N clean replications (see calibrationLogger).
@@ -983,7 +993,11 @@ export function recalibrateParameters(
 
   for (const optimizer of optimizers) {
     const result = optimizer(data);
-    if (result) report.results.push(result);
+    if (result) {
+      report.results.push(result);
+      const noLive = NO_LIVE_PARAM_REASON[result.parameter];
+      if (noLive) (report.held_recommendations ??= []).push({ parameter: result.parameter, reason: noLive });
+    }
   }
 
   // Apply to calibration-config.json if requested
@@ -1009,6 +1023,7 @@ export function recalibrateParameters(
           });
           continue;
         }
+        if (NO_LIVE_PARAM_REASON[result.parameter]) continue; // held above, never written (t/1288)
         if (result.confidence === 'low') continue; // Only apply medium/high confidence
 
         switch (result.parameter) {

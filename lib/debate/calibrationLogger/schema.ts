@@ -200,7 +200,9 @@ export interface CalibrationDataPoint {
   // ── Parameter 11: Cluster MinSimilarity ──
   /** How many AN nodes map to taxonomy nodes vs are orphaned (proxy for cluster quality) */
   taxonomy_mapped_ratio: number | null;
-  /** Cluster MinSimilarity used in hierarchy proposals */
+  /** ECHO, not a live value (t/1288): the renderer clusters with its own constants and no config key
+   *  feeds this, so every row carries the 0.55 fallback. Kept so old rows still parse; do not read it
+   *  as the setting a debate used, and do not tune it. */
   cluster_min_similarity: number;
 
   // ── Parameter 12: Duplicate claim similarity ──
