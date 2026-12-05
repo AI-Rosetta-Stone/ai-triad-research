@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // t/1260: the calibration record logs the threshold the selector reads (relevance.embedding_threshold),
