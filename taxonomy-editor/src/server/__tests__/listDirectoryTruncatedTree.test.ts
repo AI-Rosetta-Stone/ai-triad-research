@@ -173,4 +173,16 @@ describe('a GitHub-truncated repo tree is reported degraded (t/1240)', () => {
     mockRequest.mockRejectedValue(new Error('boom'));
     await expect(b.retryPartialTree()).resolves.toBeUndefined();
   });
+  it('pollTick still runs the ordinary poll when the partial-tree retry throws (t/1240)', async () => {
+    const backend = new GitHubAPIBackend({ cacheDir: '/fake/cache' });
+    const b = backend as unknown as { manifest: unknown; loadTreeOnCacheHit(s: string): Promise<string>; pollTick(): Promise<void>; pollDirect(): Promise<void> };
+    const sha = 'e'.repeat(40);
+    b.manifest = { lastCommitSha: sha, files: { 'summaries/a.json': { sha: 'b1' } } };
+    mockRequest.mockResolvedValue({ ok: false, status: 502, data: null });
+    await b.loadTreeOnCacheHit(sha);
+    mockRequest.mockRejectedValue(new Error('boom'));
+    const poll = vi.spyOn(b, 'pollDirect').mockResolvedValue(undefined);
+    await b.pollTick();
+    expect(poll).toHaveBeenCalledTimes(1);
+  });
 });
