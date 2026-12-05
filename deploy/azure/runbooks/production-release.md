@@ -54,8 +54,10 @@ If this release touches the **serialize path specifically** — the synthetic-em
    gh workflow run deploy-azure.yml --ref main \
      -f environment=production \
      -f auth_mode=optional \
-     -f sha=<full-or-short-commit-sha>   # the SAME sha passed to Invoke-ContainerBuild.ps1 in Step 2
+     -f sha=<full-40-hex-commit-sha> \
+     -f go_ref='t/N#M <the ticket comment that records the go> <full-40-hex-sha>'
    ```
+   `sha` is the SAME sha passed to Invoke-ContainerBuild.ps1 in Step 2, and production needs the FULL sha (t/949). `go_ref` is REQUIRED for production: the preflight refuses an empty or non-matching one. By hand, `go_ref` is the ticket comment that records the PI's go, then the full sha: for example `t/946#9 go sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83`. `Deploy-TaxEditorRelease -Go` checks the same rule and sends it for you.
 
 2. Monitor the deploy:
    ```bash

@@ -50,12 +50,14 @@ function Deploy-TaxEditorRelease {
         A ticket key (t/N). The final report is written as a ticket-comment file to post there.
     .PARAMETER Go
         Production only. The PI's go, as a reference that records it (a ticket comment or ping, for example
-        't/946#9') followed by the exact 40-character SHA being deployed. A go that names another SHA, an
-        abbreviated SHA or no SHA is refused, so the go that is recorded ties the deploy to the PI's go on that
-        SHA. A go is per deploy: it is recorded in the result and the report and never persisted.
-        -Go is a RECORD, not an authorisation: the cmdlet checks that the text names this SHA, and cannot check
-        that the PI really gave the go or who is calling it. Nothing in the workflow verifies it yet (t/949 adds a
-        go_ref input that should).
+        't/946#9') followed by the exact 40-character SHA being deployed. The text must START with t/N#M and
+        contain the lower-case SHA; a go that names another SHA, an abbreviated SHA, no SHA or does not start with
+        t/N#M is refused, so the go that is recorded ties the deploy to the PI's go on that SHA. A go is per
+        deploy: it is sent to deploy-azure.yml as go_ref (t/949: the workflow refuses a production dispatch whose
+        go_ref is empty or does not follow the same rule, and writes it to the run summary), recorded in the
+        result and the report, and never persisted.
+        -Go is a RECORD, not an authorisation: the cmdlet and the workflow check that the text names this SHA, and
+        cannot check that the PI really gave the go or who is calling it.
     .PARAMETER VerdictPath
         Overrides where the what-if verdict is read from. Default:
         <LocalApplicationData>/AITriad/deploy-verdicts/whatif-<sha>.json (DeployAzure's contract v1, t/947).
@@ -359,7 +361,7 @@ function Deploy-TaxEditorRelease {
                 }
                 else {
                     # ── 8. Production deploy ──
-                    $pd = Invoke-ReleaseStep -Ctx $ctx -Key 'prod' -Body { param($st) Invoke-ReleaseProdStep -Ctx $ctx -Sha $sha -PreflightData $pp -StepState $st -DetachAfterTrafficShift:$DetachAfterTrafficShift }
+                    $pd = Invoke-ReleaseStep -Ctx $ctx -Key 'prod' -Body { param($st) Invoke-ReleaseProdStep -Ctx $ctx -Sha $sha -PreflightData $pp -StepState $st -DetachAfterTrafficShift:$DetachAfterTrafficShift -GoRef $Go }
                     $ctx.DeployedRevision = $pd['Revision']; $ctx.RollbackTarget = $pd['RollbackTarget']
                     # ── 9. Soak ──
                     if (-not $DetachAfterTrafficShift) {

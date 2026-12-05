@@ -84,8 +84,9 @@ The `deploy-azure.yml` workflow deploys on manual trigger. To use it:
 2. Add repository secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
 3. Trigger with the commit SHA to deploy — the deploy pins that commit's image by immutable digest (t/3679 deploy-by-digest); `sha` is required and there is no `:latest` fallback:
    ```bash
-   gh workflow run deploy-azure.yml -f environment=production -f auth_mode=optional -f sha=<commit>
+   gh workflow run deploy-azure.yml -f environment=production -f auth_mode=optional -f sha=<full-40-hex-commit> -f go_ref='t/N#M <the ticket comment that records the go> <full-40-hex-sha>'
    ```
+   A production dispatch REQUIRES `go_ref` (t/949): it must start with the ticket comment that records the go (`t/N#M`) and contain the full 40-hex `sha`; `sha` must then be the full 40-hex sha. The preflight refuses an empty or non-matching `go_ref` and writes it to the run summary. `Deploy-TaxEditorRelease -Go` sends it for you.
    (or GitHub Actions > Deploy to Azure > Run workflow, supplying the `sha` input). See [runbooks/production-release.md](runbooks/production-release.md).
 
 No API key secrets needed in GitHub — keys are managed per-user in the app.
