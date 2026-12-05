@@ -447,7 +447,7 @@ function RelatedInputArea({
             type="text"
             value={relatedQuery}
             onChange={(e) => setRelatedQuery(e.target.value)}
-            placeholder="Search for a node..."
+            placeholder="Search for an item..."
           />
           {relatedFilteredIds.length > 0 && relatedQuery && (
             <div className="search-panel-typeahead-list">
@@ -561,13 +561,13 @@ function SearchEmptyStates({
         <div className="search-panel-empty">No results</div>
       )}
       {mode === 'related' && !relatedNodeId && !similarLoading && (
-        <div className="search-panel-empty">Select a node above to find similar items</div>
+        <div className="search-panel-empty">Select an item above to find similar items</div>
       )}
       {isAttrMode && !attrValue && (
-        <div className="search-panel-empty">Select a value above to filter nodes</div>
+        <div className="search-panel-empty">Select a value above to filter items</div>
       )}
       {isAttrMode && attrValue && flatResults.length === 0 && (
-        <div className="search-panel-empty">No matching nodes</div>
+        <div className="search-panel-empty">No matching items</div>
       )}
     </>
   );
