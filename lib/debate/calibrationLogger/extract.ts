@@ -503,6 +503,9 @@ export function extractCalibrationData(
     crux_match_stats: cruxMatchStats,
     crux_undecided_rate: cruxUndecidedRate,
     counterfactual_type_distribution: cfTypeDist,
+    // t/1288: the four *_threshold / cluster_min_similarity fields below are constant echoes (no caller sets
+    // them), not the live values. calibrationEchoGuard.test.ts fails if one becomes an applied optimizer
+    // parameter while it is still echoed; pass the live value first (see liveRelevanceThreshold, t/1260).
     polarity_resolved_threshold: config.polarityResolvedThreshold ?? POLARITY_RESOLVED_THRESHOLD,
 
     relevance_score_variance: relevanceVariance,

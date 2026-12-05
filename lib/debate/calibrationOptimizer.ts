@@ -105,6 +105,27 @@ const CRUX_AXIS_PARAMS = new Set([
 ]);
 
 /**
+ * Recommendations for a parameter that has no live target: nothing reads a config value for it
+ * (the renderer clusters with its own constants), so a recommended value cannot change anything.
+ * Still computed and reported so the history stays readable, but listed as held with the reason,
+ * in every run and not only under --apply (t/1288).
+ */
+const NO_LIVE_PARAM_REASON: Record<string, string> = {
+  cluster_min_similarity: 'no live parameter (t/1288)',
+};
+
+/** List a no-live-target result as held, with the reason (kept out of recalibrateParameters: complexity budget). */
+function holdIfNoLiveParam(report: RecalibrationReport, result: OptimizationResult): void {
+  const reason = NO_LIVE_PARAM_REASON[result.parameter];
+  if (reason) (report.held_recommendations ??= []).push({ parameter: result.parameter, reason });
+}
+
+/** The results the apply step may write: those with no live target never are. */
+export function writableResults(results: OptimizationResult[]): OptimizationResult[] {
+  return results.filter(r => !NO_LIVE_PARAM_REASON[r.parameter]);
+}
+
+/**
  * Headline quality metrics reported as replication-gated distributions (t/1668).
  * A regression on any of these may only be acted on once its fixed config has
  * n ≥ REPLICATION_GATE_MIN_N clean replications (see calibrationLogger).
@@ -168,16 +189,43 @@ function optimizeExplorationExit(data: CalibrationDataPoint[]): OptimizationResu
 }
 
 /**
+ * The relevance threshold the selector reads, taken from the same calibration-config.json the apply
+ * paths write (default: the bundled one), read fresh, not from the cached weights. undefined when the
+ * file or the value is missing; optimizeRelevanceThreshold then makes no recommendation (t/1261).
+ */
+export function readConfiguredRelevanceThreshold(weightsPath?: string): number | undefined {
+  const p = weightsPath ?? path.resolve(__dirname, 'calibration-config.json');
+  try {
+    const v = JSON.parse(fs.readFileSync(p, 'utf-8'))?.relevance?.embedding_threshold;
+    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Parameter 2: Embedding relevance threshold.
  * Minimize waste (1 - utilization) while keeping primary utilization high.
+ *
+ * `liveThreshold` is the value the selector actually uses. The step is taken from it, not from a logged
+ * row: every row written before t/1260 carries the constant 0.45, and readCalibrationLog returns the
+ * oldest rows first, so valid[0] is one of those (t/1261). Without a live value there is NO recommendation
+ * (null, with a WARN): stepping from a row would write a wrong number into the config.
  */
-export function optimizeRelevanceThreshold(data: CalibrationDataPoint[]): OptimizationResult | null {
+export function optimizeRelevanceThreshold(data: CalibrationDataPoint[], liveThreshold?: number): OptimizationResult | null {
   const valid = data.filter(d => d.avg_utilization_rate != null);
   if (valid.length < 5) return null;
 
   const avgUtil = valid.reduce((s, d) => s + (d.avg_utilization_rate ?? 0), 0) / valid.length;
   const avgPrimary = valid.reduce((s, d) => s + (d.avg_primary_utilization ?? 0), 0) / valid.length;
-  const current = valid[0].relevance_threshold;
+  if (typeof liveThreshold !== 'number' || !Number.isFinite(liveThreshold)) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'calibration-optimizer', level: 'warn',
+      message: 'relevance_threshold: no recommendation, because the live relevance.embedding_threshold could not be read from calibration-config.json; stepping from a logged row would use the old constant 0.45 (t/1261)',
+    });
+    return null;
+  }
+  const current = liveThreshold;
 
   let recommended = current;
   if (avgUtil < 0.3) {
@@ -962,7 +1010,7 @@ export function recalibrateParameters(
   const optimizers = [
     // Debate parameters (1-10)
     optimizeExplorationExit,
-    optimizeRelevanceThreshold,
+    (d: CalibrationDataPoint[]) => optimizeRelevanceThreshold(d, readConfiguredRelevanceThreshold(options.weightsPath)),
     optimizeAttackWeights,
     optimizeDraftTemperature,
     optimizeSaturationWeights,
@@ -983,7 +1031,7 @@ export function recalibrateParameters(
 
   for (const optimizer of optimizers) {
     const result = optimizer(data);
-    if (result) report.results.push(result);
+    if (result) { report.results.push(result); holdIfNoLiveParam(report, result); }
   }
 
   // Apply to calibration-config.json if requested
@@ -999,7 +1047,7 @@ export function recalibrateParameters(
       const weights = JSON.parse(raw);
       let anyApplied = false;
 
-      for (const result of report.results) {
+      for (const result of writableResults(report.results)) { // no-live-target results are held above, never written (t/1288)
         // Config-writing invariant (t/1843#1): crux-axis recommendations are computed
         // and reported, but never write config until reference-calibrated (t/1847).
         if (CRUX_AXIS_PARAMS.has(result.parameter)) {

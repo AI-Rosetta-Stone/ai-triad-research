@@ -31,7 +31,7 @@ import { computeTaxonomyGapAnalysis } from '../taxonomyGapAnalysis.js';
 import { extractSituationDebateRefs } from '../situationRefs.js';
 import type { SituationDebateRef } from '../situationRefs.js';
 import { readCalibrationLog } from '../calibrationLogger.js';
-import { optimizeRelevanceThreshold, applyRelevanceThresholdAdaptation } from '../calibrationOptimizer.js';
+import { optimizeRelevanceThreshold, applyRelevanceThresholdAdaptation, readConfiguredRelevanceThreshold } from '../calibrationOptimizer.js';
 import { loadProvisionalWeights } from '../phaseTransitions.js';
 import { resolveRepoRoot, resolveSourcesDir } from '../taxonomyLoader.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
@@ -477,7 +477,7 @@ export async function trackPositionDrift(
 export function runPostDebateCalibration(ctx: ClaimExtractionContext, dataRoot: string): void {
   try {
     const data = readCalibrationLog(dataRoot);
-    const recommendation = optimizeRelevanceThreshold(data);
+    const recommendation = optimizeRelevanceThreshold(data, readConfiguredRelevanceThreshold());
 
     // Count debates since last adjustment by checking adaptation_history
     const weights = loadProvisionalWeights();

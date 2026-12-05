@@ -18,7 +18,8 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-import { recalibrateParameters } from './calibrationOptimizer.js';
+import { recalibrateParameters, writableResults } from './calibrationOptimizer.js';
+import type { OptimizationResult } from './calibrationOptimizer.js';
 import { extractCalibrationData } from './calibrationLogger.js';
 import type { CalibrationDataPoint, ParameterHistoryEntry } from './calibrationLogger.js';
 import { runNeutralEvaluation, PINNED_EVALUATOR_MODEL, resolveEvaluatorModel } from './neutralEvaluator.js';
@@ -166,6 +167,36 @@ describe('crux-axis apply-gate (t/1843 ruling)', () => {
     for (const r of cruxResults) expect(heldParams).toContain(r.parameter);
     expect(report.applied).toBe(false);
     expect(fs.readFileSync(weightsPath, 'utf-8')).toBe(before);
+  });
+});
+
+// ── No-live-parameter hold (t/1288) ────────────────────────
+
+describe('cluster_min_similarity is held as no live parameter (t/1288)', () => {
+  // A low taxonomy mapping ratio makes optimizeClusterSimilarity recommend a value (medium confidence).
+  const rowsWithMapping = () => Array.from({ length: 12 }, () => row({ evaluator_model_id: PINNED, taxonomy_mapped_ratio: 0.3 }));
+  const REASON = 'no live parameter (t/1288)';
+
+  it('is computed and listed as held with the reason in a run WITHOUT --apply', () => {
+    writeLog(tmpRoot, rowsWithMapping());
+    const report = recalibrateParameters(tmpRoot, { weightsPath });
+    expect(report.results.some(r => r.parameter === 'cluster_min_similarity')).toBe(true);
+    expect(report.held_recommendations).toContainEqual({ parameter: 'cluster_min_similarity', reason: REASON });
+  });
+
+  it('is listed once, and --apply leaves the config byte-identical', () => {
+    writeLog(tmpRoot, rowsWithMapping());
+    const before = fs.readFileSync(weightsPath, 'utf-8');
+    const report = recalibrateParameters(tmpRoot, { apply: true, weightsPath });
+    const held = (report.held_recommendations ?? []).filter(h => h.parameter === 'cluster_min_similarity');
+    expect(held).toHaveLength(1);
+    expect(fs.readFileSync(weightsPath, 'utf-8')).toBe(before);
+  });
+
+  it('writableResults drops a no-live-target result and keeps the others, in order', () => {
+    const mk = (parameter: string): OptimizationResult => ({ parameter, current_value: 1, recommended_value: 2, confidence: 'high', data_points_used: 10, rationale: '' });
+    const out = writableResults([mk('relevance_threshold'), mk('cluster_min_similarity'), mk('network.gc_trigger')]);
+    expect(out.map(r => r.parameter)).toEqual(['relevance_threshold', 'network.gc_trigger']);
   });
 });
 

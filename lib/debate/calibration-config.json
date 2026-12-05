@@ -57,7 +57,6 @@
   "clustering": {
     "linkage": "average",
     "similarity_metric": "cosine",
-    "min_similarity": 0.55,
     "default_max_clusters": 10,
     "conflict_max_clusters": 15
   },
