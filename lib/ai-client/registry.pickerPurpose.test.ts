@@ -66,7 +66,7 @@ describe('picker.purpose contract (t/1215)', () => {
   });
 
   it('RED: a purpose with no purposeSource, an empty quote, or a non-https link is flagged; a source with no purpose is flagged', () => {
-    for (const src of [undefined, null, {}, { quote: '', url: 'https://x.dev/a' }, { quote: 'q', url: 'http://x.dev/a' }, { quote: 'q', url: 'not a url' }, { quote: 'q' }]) {
+    for (const src of [undefined, null, {}, { quote: '', url: 'https://x.dev/a' }, { quote: 'q', url: 'http://x.dev/a' }, { quote: 'q', url: 'not a url' }, { quote: 'q', url: 'https://a.dev/x ; https://b.dev/y' }, { quote: 'q', url: 'https://a.dev/x ' },{ quote: 'q' }]) {
       const v = findPickerPurposeViolations(reg([entry({ id: 's', picker: pk('fastest', src) })]));
       expect(v, JSON.stringify(src)).toHaveLength(1);
       expect(v[0]).toContain('s: picker.purpose "fastest" has no picker.purposeSource');

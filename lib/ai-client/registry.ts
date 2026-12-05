@@ -614,7 +614,7 @@ export function assertReachableModelsHaveTimeoutFloor(registry: ModelRegistry): 
  */
 function isPurposeSource(src: unknown): boolean {
   const o = src as { quote?: unknown; url?: unknown } | null | undefined;
-  return !!o && typeof o === 'object' && typeof o.quote === 'string' && o.quote.trim() !== '' && typeof o.url === 'string' && /^https:\/\/\S+/.test(o.url);
+  return !!o && typeof o === 'object' && typeof o.quote === 'string' && o.quote.trim() !== '' && typeof o.url === 'string' && /^https:\/\/\S+$/.test(o.url);
 }
 
 /** Problems with ONE model's purpose fields, as messages; `purpose` is the valid value when there is one. */

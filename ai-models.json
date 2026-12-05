@@ -374,8 +374,8 @@
         "order": 29,
         "purpose": "fastest",
         "purposeSource": {
-          "quote": "Anthropic models overview, row 'Comparative latency | Fastest'; choosing-a-model: 'The lowest latency and price | Claude Haiku 5.5'",
-          "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview ; https://platform.claude.com/docs/en/about-claude/models/choosing-a-model"
+          "quote": "Haiku 5.5 overview, row 'Comparative latency | Fastest'; also, on https://platform.claude.com/docs/en/about-claude/models/choosing-a-model: 'The lowest latency and price | Claude Haiku 5.5'",
+          "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview"
         }
       }
     },
