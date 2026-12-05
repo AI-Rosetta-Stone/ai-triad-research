@@ -793,7 +793,11 @@ function DebateTableDetail({
   return (
     <div className="debate-tab-table-detail">
       {lastOpenedVariant === 'community' && selectedCommunityDebate ? (
-        <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
+        <>
+          {/* t/1192: table mode is every non-phone layout without a side panel, so the example bar has to live here too (it was only in DebateDetailPane, the side-panel layout, and never showed on desktop). */}
+          <HomeExampleBar debateId={selectedCommunityDebate.id} search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+          <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
+        </>
       ) : activeDebate ? (
         <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
       ) : null}
