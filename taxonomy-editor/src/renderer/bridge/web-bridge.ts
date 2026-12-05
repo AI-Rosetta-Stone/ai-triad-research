@@ -235,6 +235,14 @@ async function get<T = unknown>(path: string, opts?: FetchOptions): Promise<T> {
   return res.json();
 }
 
+function mutationRequestOptions(cat: EndpointCategory, method: string, opts?: FetchOptions): Parameters<typeof fetchWithSessionRecovery>[2] {
+  return { timeoutMs: opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS, maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, method, opts?.idempotent), critical: opts?.critical ?? (cat !== 'telemetry'), category: cat, signal: opts?.signal };
+}
+
+function throwMutationTimeoutIfAborted(method: string, path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError(method, path, timeoutMs);
+}
+
 /** t/4898 (Quality, t/4898#3/p/356#166): shared request core for the body-bearing mutation
  *  verbs (`post`/`patch`, and `del` with a body) — one place for retry policy, timeout, and
  *  cancellation/network-error mapping, so `patch` can't drift from `post`'s behavior over time. */
@@ -242,19 +250,14 @@ async function mutationRequest(
   method: 'POST' | 'PATCH' | 'DELETE', path: string, body: unknown, opts: FetchOptions | undefined, extraHeaders?: Record<string, string>,
 ): Promise<Response> {
   const cat = categorizeEndpoint(path, method);
-  const timeoutMs = opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS;
+  const reqOpts = mutationRequestOptions(cat, method, opts);
+  const { timeoutMs } = reqOpts;
   try {
     return await fetchWithSessionRecovery(path, {
       method,
       headers: body !== undefined ? { 'Content-Type': 'application/json', ...extraHeaders } : extraHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-    }, {
-      timeoutMs,
-      maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, method, opts?.idempotent),
-      critical: opts?.critical ?? (cat !== 'telemetry'),
-      category: cat,
-      signal: opts?.signal,
-    });
+    }, reqOpts);
   } catch (err) {
     // Caller-initiated cancel (t/2508: Switch model / Cancel debate) — not a network
     // error and not a timeout. Skip the scary system.error and propagate a distinguishable
@@ -262,16 +265,9 @@ async function mutationRequest(
     if (opts?.signal?.aborted) {
       throw makeCancellationError(`${method} ${path} cancelled by caller`);
     }
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `${method} ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError(method, path, timeoutMs);
-    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `${method} ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwMutationTimeoutIfAborted(method, path, timeoutMs, err);
     throw err;
   }
 }
