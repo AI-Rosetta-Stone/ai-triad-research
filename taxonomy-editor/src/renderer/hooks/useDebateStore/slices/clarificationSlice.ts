@@ -244,22 +244,27 @@ async function runInitialCrossRespondRounds(get: () => DebateStore, set: (partia
     const freshDebate = get().activeDebate;
     if (freshDebate?.protocol_id === 'socratic') return;
 
-    // t/3782: back-compat for the legacy boolean shape (`adaptive_staging = true`)
-    if (freshDebate && (freshDebate.adaptive_staging as unknown) === true) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: freshDebate.id, message: 'adaptive_staging was the legacy boolean form — coercing to {enabled:true, pacing:"moderate"}' });
-      set({ activeDebate: { ...freshDebate, adaptive_staging: { enabled: true, pacing: 'moderate' } } });
-    }
+    coerceLegacyAdaptiveStaging(set, freshDebate);
 
     const resolvedDebate = get().activeDebate;
     const adaptive = resolvedDebate?.adaptive_staging;
     recordAdaptiveConfigAtStart(resolvedDebate, adaptive, initialCrossRespondRounds);
 
-    if (adaptive?.enabled) {
-      await runAdaptiveLoop(get, set, lease, adaptive, resolvedDebate);
-    } else if (initialCrossRespondRounds > 0) {
-      await runWatchOnlyLoop(get, set, lease, initialCrossRespondRounds);
-    }
+    await runChosenCrossRespondLoop(get, set, lease, adaptive, resolvedDebate, initialCrossRespondRounds);
   }
+}
+
+function coerceLegacyAdaptiveStaging(set: (partial: any) => void, freshDebate: DebateSession | null | undefined): void {
+  // t/3782: back-compat for the legacy boolean shape (`adaptive_staging = true`)
+  if (freshDebate && (freshDebate.adaptive_staging as unknown) === true) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: freshDebate.id, message: 'adaptive_staging was the legacy boolean form — coercing to {enabled:true, pacing:"moderate"}' });
+    set({ activeDebate: { ...freshDebate, adaptive_staging: { enabled: true, pacing: 'moderate' } } });
+  }
+}
+
+async function runChosenCrossRespondLoop(get: () => DebateStore, set: (partial: any) => void, lease: RunLease, adaptive: Parameters<typeof runAdaptiveLoop>[3] | undefined, resolvedDebate: DebateSession | null | undefined, initialCrossRespondRounds: number): Promise<void> {
+  if (adaptive?.enabled) await runAdaptiveLoop(get, set, lease, adaptive, resolvedDebate);
+  else if (initialCrossRespondRounds > 0) await runWatchOnlyLoop(get, set, lease, initialCrossRespondRounds);
 }
 
 /** Selects the clarification prompt function appropriate for this debate's source type. */
