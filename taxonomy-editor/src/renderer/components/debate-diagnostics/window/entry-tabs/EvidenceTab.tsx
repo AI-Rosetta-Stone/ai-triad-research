@@ -4,7 +4,7 @@
 import React from 'react';
 import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
 import type { Verbatim } from '@lib/sourceIndex/types';
-import { formatVerbatim } from '@lib/sourceIndex/verbatim';
+import { formatVerbatimDisplay } from '@lib/sourceIndex/verbatim';
 import { Highlight, Section, CopyButton } from '../helpers';
 import './EvidenceTab.css';
 
@@ -178,10 +178,10 @@ function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }
               </a>
             </div>
             <div className="evid-claim">{kp.point}</div>
-            {/* t/1228: a multi-span quote is an array; formatVerbatim quotes each span and joins them with ' ... ' (t/1222). */}
-            {formatVerbatim(kp.verbatim) && (
+            {/* t/1228: a multi-span quote is an array; formatVerbatimDisplay quotes each span and joins them with ' ... ' (t/1222). */}
+            {formatVerbatimDisplay(kp.verbatim) && (
               <div className="evid-verbatim">
-                {formatVerbatim(kp.verbatim)}
+                {formatVerbatimDisplay(kp.verbatim)}
               </div>
             )}
           </div>

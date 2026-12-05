@@ -148,10 +148,10 @@ describe('EvidenceTab', () => {
     expect(screen.getByText('lecun-2022')).toBeInTheDocument();
   });
 
-  // t/1228 (t/1222): a key point's verbatim is a string or an array of spans; both go through formatVerbatim.
+  // t/1228 (t/1222): a key point's verbatim is a string or an array of spans; both go through formatVerbatimDisplay.
   it.each([
-    ['a string', 'one span', '"one span"'],
-    ['an array', ['first span', 'second span'], '"first span" ... "second span"'],
+    ['a string', 'one span', '“one span”'],
+    ['an array', ['first span', 'second span'], '“first span” ... “second span”'],
   ])('renders a key point verbatim given %s', (_label, verbatim, expected) => {
     const { container } = render(
       <EvidenceTab
