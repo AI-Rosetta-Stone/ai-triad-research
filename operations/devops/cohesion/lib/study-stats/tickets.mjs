@@ -63,7 +63,7 @@ const FIXUP_DAYS = 14;
  */
 export function formTickets(famCommits, { windows, numstat, fileSet, cutoffMs }) {
   const byTicket = new Map();
-  const dropped = { straddlers: 0, settleOnly: 0 };
+  const dropped = { straddlers: 0, settleOnly: 0, straddlersByWindow: { pre: 0, settle: 0, post: 0 } };
   for (const c of famCommits) {
     if (c.excluded) continue;
     if (!regionOf(c.ms, windows)) continue;
@@ -74,7 +74,7 @@ export function formTickets(famCommits, { windows, numstat, fileSet, cutoffMs })
   const out = { pre: [], post: [] };
   for (const g of [...byTicket.values()].sort((a, b) => (a.ticket < b.ticket ? -1 : 1))) {
     const regions = new Set(g.commits.map((c) => regionOf(c.ms, windows)));
-    if (regions.size > 1) { dropped.straddlers++; continue; }
+    if (regions.size > 1) { dropped.straddlers++; for (const r of regions) dropped.straddlersByWindow[r]++; continue; }
     const region = [...regions][0];
     if (region === 'settle') { dropped.settleOnly++; continue; }
     const own = new Set(g.commits.map((c) => c.sha));

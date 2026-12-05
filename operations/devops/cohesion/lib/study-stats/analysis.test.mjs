@@ -156,3 +156,20 @@ test('placebo counts distinct (date, family) pairs and distinct families, and sa
   assert.equal(r.preCause.length, 8);
   assert.ok(r.preCause.every((c) => c.preTickets >= 8 && c.ticketlessPreShare === 0));
 });
+
+test('report data: the full 2x2 (pass/fail by d_f sign, watchlist apart), straddlers per family, recovered drops per window', () => {
+  const d = synthetic({ treatedPost: 'fewer' });
+  d.treated.forEach((t, i) => { t.predictedVerdict = i < 3 ? 'pass' : i < 6 ? 'fail' : 'watchlist'; t.predictedPass = i < 3; if (i >= 6) t.predictedCut = null; });
+  const w = makeWindows(SPLIT, OFF); const f0 = d.treated[0].files[0];
+  const mk = (n, reason, ms) => Array.from({ length: n }, (_, i) => ({ sha: `${reason}${ms}${i}`, ms, files: [f0], viaPr: 1, reason }));
+  d.droppedRecovered = [...mk(2, 'empty', w.preStart + DAY_MS), ...mk(1, 'bot', w.preStart + DAY_MS), ...mk(3, 'no_ticket', w.postStart + DAY_MS), ...mk(4, 'empty', w.postStart + DAY_MS)];
+  const r = full(d);
+  assert.deepEqual(r.prediction2x2.pass.negative.length, 3);
+  assert.equal(r.prediction2x2.fail.negative.length, 3);
+  assert.equal(r.prediction2x2.pass.positive.length + r.prediction2x2.fail.positive.length, 0);
+  assert.deepEqual(r.prediction2x2.watchlist.map((x) => x.family).sort(), [NAMES[6], NAMES[7]].sort());
+  assert.equal(r.straddlers.length, 8);
+  assert.deepEqual(r.recoveryTotals.pre, { replacedPrs: 1, recoveredCounted: 0, recoveredDropped: 3, empty: 2, bot: 1, no_ticket: 0 });
+  assert.equal(r.recoveryTotals.post.empty, 4);
+  assert.equal(r.recoveryTotals.post.no_ticket, 3);
+});

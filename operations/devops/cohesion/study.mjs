@@ -474,7 +474,7 @@ async function gatherData(ctx, args, prediction) {
   const contamination = loadContamination(repo, hist.commits, keepFile);
   const data = {
     commits: hist.commits, droppedRecovered: hist.droppedRecovered, numstat, cutoffMs: Date.parse(CUTOFF_ISO), cutoffIso: CUTOFF_ISO, trees, contamination,
-    treated: treatedMeta.map((f) => ({ name: f.family, files: f.files, splitDate: f.splitDate, offset: f.offset, predictedCut: f.predictedCut, predictedPass: f.pass })),
+    treated: treatedMeta.map((f) => ({ name: f.family, files: f.files, splitDate: f.splitDate, offset: f.offset, predictedCut: f.predictedCut, predictedPass: f.pass, predictedVerdict: f.verdict })),
   };
   return { data, hist, treatedMeta, analysisOpts: { seed: STUDY_SEED, minTickets: config.costModel.minTickets, openChargeLines: config.costModel.openChargeLines } };
 }
@@ -546,13 +546,28 @@ export function renderReport(r, { planSha, planCommit, predictionSha, mdeSha }) 
   if (!r.mde.computable) L.push(`Not computable: ${r.mde.reason}. Interval-only report.`);
   else if (r.mde.mdeLog === null) L.push(r.mde.note);
   else L.push(`MDE ${f4(r.mde.mdeLog)} log units (80% power, 5% two-sided, n=8, exact signed-rank, ${r.mde.draws} seeded draws, grid ${r.mde.grid}, ${r.mde.placeboCount} placebo d_f, SD ${f4(r.mde.placeboSd)}). At the treated pre-period level m=${f4(r.mde.preLevelM)}: commits per ticket ${f4(r.mde.commitsBefore)} -> ${f4(r.mde.commitsAfter)} (change ${f4(r.mde.change)}), a ${pct(r.mde.percentCut)} cut. ${r.mde.wording}.`);
+  if (!r.mde.computable) L.push('', 'Because the MDE is not computable, the placebo baseline is also unavailable. Regression to the mean rests on the matched controls only.');
   L.push('', '## Pre-trend check', '', '| family | slope | controls slope | difference | flagged (>2 SD of placebo slope differences) |', '|---|---|---|---|---|');
   for (const p of r.pretrend) L.push(`| ${p.family} | ${f4(p.slope)} | ${f4(p.controlSlope)} | ${f4(p.diff)} | ${p.flagged} |`);
   L.push('', `Placebo slope-difference SD ${f4(r.placeboSlopeDiffSd)} over ${r.placeboSlopeDiffCount} families. Headline keeps flagged families.`, '');
   L.push('## Placebo', '', `${r.placebo.pairs} (date, family) pairs, ${r.placebo.distinctFamilies} distinct families, over ${Object.keys(r.placebo.dates).length} placebo dates; d_f SD ${f4(r.placebo.dPSd)}; per date: ${JSON.stringify(r.placebo.dates)}. ${r.placebo.note}.`, '');
+  L.push('## Straddlers (tickets dropped for commits in more than one of pre / settling / post), per treated family and window', '', '| family | straddlers | counted in pre | in settling | in post | settling-only tickets excluded |', '|---|---|---|---|---|---|');
+  for (const s of r.straddlers) L.push(`| ${s.family} | ${s.straddlers} | ${s.straddlersByWindow.pre} | ${s.straddlersByWindow.settle} | ${s.straddlersByWindow.post} | ${s.settleOnly} |`);
+  L.push('', '## Recovered commits dropped, per window (treated families; Amendment 1 items 5 and 6)', '');
+  for (const w of ['pre', 'post']) {
+    const t = r.recoveryTotals[w];
+    L.push(`- ${w}: the empty-commit proxy dropped ${t.empty} recovered commits; bot drops ${t.bot}; ticketless drops ${t.no_ticket}; recovered commits counted ${t.recoveredCounted} from ${t.replacedPrs} replaced PRs.`);
+  }
+  L.push('');
   L.push('## Prediction check (sign agreement only)', '', '| family | predicted cut | predicted pass | d_f (P) | sign agrees |', '|---|---|---|---|---|');
   for (const p of r.predictionCheck) L.push(`| ${p.family} | ${f4(p.predictedCut)} | ${p.predictedPass} | ${f4(p.d)} | ${p.signAgrees} |`);
   L.push('', `${r.predictionAgreeCount} of ${r.predictionCheck.length} agree in sign.`, '');
+  const q = r.prediction2x2; const names = (a) => (a.length ? a.join(', ') : '-');
+  L.push('Full 2x2 (predicted replay verdict by sign of realised d_f on P):', '', '| predicted | d_f < 0 | d_f = 0 | d_f > 0 |', '|---|---|---|---|');
+  for (const k of ['pass', 'fail']) L.push(`| ${k} | ${q[k].negative.length}: ${names(q[k].negative)} | ${q[k].zero.length}: ${names(q[k].zero)} | ${q[k].positive.length}: ${names(q[k].positive)} |`);
+  L.push('', `Watchlist (replay could not score them), listed apart: ${q.watchlist.length ? q.watchlist.map((w) => `${w.family} (d_f ${f4(w.d)})`).join(', ') : 'none'}.`);
+  if (q.noDf.length) L.push(`No realised d_f (below the ticket floor): ${q.noDf.map((w) => `${w.family} (${w.verdict})`).join(', ')}.`);
+  L.push('');
   L.push('## Landed partition vs random vs Louvain (post-split tickets, modelled cost: circular against pre-split, fine between partitions)', '', '| family | post tickets | landed cut | rank among 200 randoms (below) | random p95 | beats p95 | Louvain median cut (seeds 1..20) |', '|---|---|---|---|---|---|---|');
   for (const p of r.partitionComparison) L.push(p.watchlist ? `| ${p.family} | ${p.postTickets} | watchlist | | | | |` : `| ${p.family} | ${p.postTickets} | ${f4(p.landedCut)} | ${p.randomsBelow} of ${p.randomCount} | ${f4(p.random95)} | ${p.beat95} | ${f4(p.louvainMedianCut)} |`);
   L.push('', r.partitionBeat95, '');
