@@ -1,0 +1,43 @@
+{
+  "inputs": {
+    "caps": {
+      "P": 2,
+      "Pevents": 2,
+      "S1": 153,
+      "cost": 4710
+    },
+    "note": "placebo and treated PRE data only; no treated post-period P value is used",
+    "preLevelM": 0.7455978402905339,
+    "treatedUsedForLevel": [
+      "calibrationLogger",
+      "debateEngine",
+      "prompts",
+      "turnPipeline",
+      "types"
+    ]
+  },
+  "mde": {
+    "computable": false,
+    "reason": "0 placebo d_f (need 8) and treated pre-period level 0.7455978402905339"
+  },
+  "placebo": {
+    "dP": [],
+    "dPSd": null,
+    "dates": {
+      "2026-03-14": {
+        "candidates": 0,
+        "qualifying": 0
+      },
+      "2026-03-19": {
+        "candidates": 0,
+        "qualifying": 0
+      }
+    },
+    "distinctControls": 0,
+    "distinctFamilies": 0,
+    "note": "the same family can appear at both placebo dates and controls are shared, so the placebo draws are correlated, not independent",
+    "pairs": 0
+  },
+  "schema": "cohesion-study-mde/1",
+  "seed": 20261204
+}

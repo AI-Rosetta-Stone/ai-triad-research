@@ -71,4 +71,32 @@ Report must also state: (i) the eight splits (22 and 27 July) share almost the s
 
 ## Amendments
 
-None yet.
+### Amendment 1 (2026-12-05, before any outcome is computed): history source (t/1145; TL p/9#1286)
+
+Reason. Area trains reached main as SQUASH commits, so a train's several tickets and commits collapsed into one commit with one author date. The pre-window (120 days before each July split) is mostly pre-train history, in which commits are individual; the post-window (after the splits) is largely train-era. Using the squashed history would therefore make P (commits to land) look LOWER after the splits only because train commits are fewer by construction: a spurious reduction of the same kind as the cost-model circularity in section 1.
+
+Change. For both windows and for every family (treated, control, placebo), the history is `git log` of main with each merged train PR's squash commit REPLACED by that PR's pre-squash commits (read from `refs/pr/<N>`, fetched with `git fetch origin '+refs/pull/*/head:refs/pr/*'`), dated by AUTHOR date, deduplicated against commits already on main and against each other by `git patch-id --stable`, and then passed through the same git-cochange exclusions (2+ tickets, over 20 files, docs-only, Refactorer trailer). Code: t/1145, merged in #5899 (267473b70). On this repo at that merge, 191 of 191 merged train PRs had their head refs (812 commits recovered, 6 duplicates, none missing); a PR without a ref keeps its squash and is counted in the report.
+
+Consequences, stated before computing:
+1. P counts pre-squash commits per ticket in the family. The definition of P (commits carrying the ticket id that touch the family) is unchanged; only the source of the commits changed.
+2. S1 (lines changed) and S2 (fix-up commits within 14 days) are computed on the same replaced history; S2's 14-day clock uses author dates.
+3. The report adds, per window per family, the number of train-squash commits replaced and the number of pre-squash commits recovered, beside the exclusion shares already required in section 7, so a window whose commits are mostly recovered is visible.
+4. The data cut-off, the windows, the matching, the winsorising, the statistics and the pre-registration order are unchanged. The prediction hash (section 5) is computed on this history, after this amendment is approved.
+
+Added at Comp-Linguist's request (t/1135, p/190#17), because replacing squashes can bias P the OTHER way: branch-internal iteration (WIP commits, review fixes) becomes visible in the post-window and was invisible in the pre-window, and the same holds for S2.
+5. Which recovered commits count. Merge commits, update-from-main commits (merge commits, and rebase-only commits that git patch-id shows to be empty or already on main) and bot commits (author login ending `[bot]`, or a Dependabot author) are excluded, as are recovered commits that carry no ticket id. A recovered commit without a ticket id is never attributed to a ticket by guessing.
+6. Reported with the results, per window and overall: the share of recovered commits without a ticket id (and therefore dropped), and the median and the 90th percentile of commits per recovered PR.
+7. Pre-registered sensitivity P_events, reported beside P. P_events counts LANDING EVENTS per ticket in the family: one event per squash commit or per recovered PR (however many commits the PR had), and one per direct commit on main. It does not see branch-internal iteration, so it is the same quantity in both windows whatever the history source. If P and P_events disagree in sign or in whether the interval excludes zero, the report says "the result depends on the history source" and draws no conclusion from either. P stays the primary outcome; P_events is not used to rescue or to overturn it.
+8. Windows follow AUTHOR date for every commit, recovered or not. The report states how many recovered commits cross the cut-off or a split date (authored on one side, landed on the other) and in which window each was counted (by author date).
+
+Not changed: nothing in sections 1 to 7. The amendment is approved by Comp-Linguist at the head that carries it; until then no outcome and no prediction is computed.
+
+### Amendment 2 (2026-12-05, before any outcome is computed): placebo dates, a registered MDE step, the table-only branch (CL p/190#21; TL p/9#1348)
+
+Decided on scorability data and on code structure only, never on outcomes (none exist). The dry run of `study.mjs predict` on the real repo found 8 July families, of which 3 have fewer than 8 scorable pre-split tickets (turnValidator 0, claimExtractionPipeline 2, argumentNetwork 7).
+
+1. Placebo dates (replaces "8 dates" in section 2). The 8 splits fall on only 2 distinct dates (22 and 27 July), so the placebo dates are the 2 distinct split dates minus 130 days. At each placebo date all qualifying placebo families are used, as before. The report counts distinct (date, family) pairs and distinct families, and states that the placebo `d_f` draws are correlated: a family can appear at both dates and controls are shared, so the effective number of placebo draws is below the number of pairs.
+2. The MDE is a separate registered step (replaces "computed inside outcomes"). `study.mjs mde` computes it from placebo and treated PRE-period data only (procedure of section 4 unchanged) and writes `mde.json`; `study-preregistration.json` holds the SHA-256 of `prediction.json`, the SHA-256 of `mde.json` and this plan's sha. `study.mjs outcomes` aborts unless all three match. Order: plan approved, `predict`, `mde`, preregistration committed, then `outcomes`.
+3. Fewer than 6 treated families after the 8-ticket floor (section 0): this is the plan's table-only branch. The floor is NOT lowered and no scorability amendment is made to rescue a verdict. The report states the cause (ticketless pre-split commits: per family, the pre-window ticket count and the share of ticketless commits), gives the per-family table, says "no inference is drawn", and says the stop rule is not triggered. An inconclusive study is a legitimate Phase 0 exit (TL p/9#1348).
+
+Order enforcement is shown on a fixture before the hash is registered (the three refusals: no preregistration, a prediction-hash mismatch, an mde-hash mismatch; plan-sha mismatch also refuses). Amendment 2 is approved by Comp-Linguist at the head that carries it, before the hash is registered.

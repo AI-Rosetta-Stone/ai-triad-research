@@ -1,0 +1,1209 @@
+{
+  "configSha": "f766f66c4540939c",
+  "costModel": {
+    "bootstrapResamples": 1000,
+    "intervalLevel": 0.9,
+    "minMedianCut": 0.1,
+    "minTickets": 8,
+    "openChargeLines": 50,
+    "randomPartitions": 200,
+    "randomPercentile": 95,
+    "seed": 20261204
+  },
+  "cutoff": {
+    "iso": "2026-12-04T12:55:55Z",
+    "sha": "518c2448c10fbcca419d3001d44207662bb058fe"
+  },
+  "families": [
+    {
+      "barrelLines": 42,
+      "detail": {
+        "medianCostAfter": 3188,
+        "medianCostBefore": 6002,
+        "minMedianCut": 0.1,
+        "randomMedianCut": 0.3081,
+        "randomThresholdCut": 0.3857,
+        "seed": 20261204
+      },
+      "family": "prompts",
+      "files": [
+        "lib/debate/prompts.ts",
+        "lib/debate/prompts/moderator.ts",
+        "lib/debate/prompts/opening.ts",
+        "lib/debate/prompts/reflection.ts",
+        "lib/debate/prompts/shared-helpers.ts",
+        "lib/debate/prompts/shared-instructions.ts",
+        "lib/debate/prompts/state.ts",
+        "lib/debate/prompts/synthesis.ts",
+        "lib/debate/prompts/topic-crux.ts",
+        "lib/debate/prompts/turn-pipeline.ts",
+        "lib/debate/prompts/turn.ts"
+      ],
+      "interval90": [
+        -0.5545,
+        -0.4512
+      ],
+      "offset": "-04:00",
+      "original": "lib/debate/prompts.ts",
+      "pairedTests": [
+        {
+          "lines": 1466,
+          "path": "lib/debate/prompts.test.ts"
+        }
+      ],
+      "parentSymbolCount": 121,
+      "parts": [
+        {
+          "file": "lib/debate/prompts/moderator.ts",
+          "symbols": [
+            "DirectiveMicroFixResult",
+            "InterventionMicroFixResult",
+            "MicroFixResult",
+            "NEWS_REPORT_AUDIENCE_DELTAS",
+            "decomposeResolutionPrompt",
+            "getMoveSpecificInstructions",
+            "microFixAbstractClaims",
+            "microFixDirectiveCompliance",
+            "microFixInterventionResponse",
+            "moderatorInterventionPrompt",
+            "moderatorSelectionPrompt",
+            "newsReportPrompt"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/opening.ts",
+          "symbols": [
+            "OpeningStagePromptInput",
+            "_buildMoveHistoryBlock",
+            "briefOpeningStagePrompt",
+            "citeOpeningStagePrompt",
+            "draftOpeningStagePrompt",
+            "planOpeningStagePrompt"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/reflection.ts",
+          "symbols": [
+            "ConvergenceProposal",
+            "consensusSituationPrompt",
+            "crossCuttingNodePrompt",
+            "dolceComplianceRetryPrompt",
+            "midDebateGapPrompt",
+            "reflectionPrompt"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/shared-helpers.ts",
+          "symbols": [
+            "AUDIENCE_DIRECTIVES",
+            "STOPWORDS",
+            "buildRecapSection",
+            "extractSpeakerVocabulary",
+            "extractStarredNodes",
+            "formatDoctrinalBoundaries",
+            "formatEpistemicStance",
+            "formatValueHierarchy",
+            "formatVocabularyExclusion",
+            "formatVoiceSpec",
+            "getCharacterBlock",
+            "getDetailInstruction",
+            "getModeratorBias",
+            "getPolicymakerFraming",
+            "getReadingLevel",
+            "getStyleReinforcement",
+            "otherDebaters"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/shared-instructions.ts",
+          "symbols": [
+            "CONSTRUCTIVE_MOVES",
+            "COUNTER_TACTICS",
+            "DIALECTICAL_MOVES",
+            "MUST_CORE_BEHAVIORS",
+            "MUST_EXTENDED",
+            "OUTPUT_FORMAT",
+            "PHASE_INSTRUCTIONS",
+            "SHOULD_WHEN_RELEVANT",
+            "STEELMAN_INSTRUCTION",
+            "TAXONOMY_USAGE",
+            "allInstructions",
+            "findLastHeading",
+            "sourceContext",
+            "sourceReminder",
+            "truncationNotice"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/state.ts",
+          "symbols": [
+            "PROMPT_VERSION",
+            "_promptCompact",
+            "_topicScope",
+            "formatDebateScopeBlock",
+            "formatScopeReminder",
+            "hasMeaningfulScope",
+            "isCompactModel",
+            "setPromptCompact",
+            "setTopicScope"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/synthesis.ts",
+          "symbols": [
+            "SituationDebateInput",
+            "contextCompressionPrompt",
+            "debateSynthesisPrompt",
+            "documentClarificationPrompt",
+            "entrySummarizationPrompt",
+            "factCheckPrompt",
+            "formatSituationDebateContext",
+            "missingArgumentsPrompt",
+            "probingQuestionsPrompt",
+            "situationClarificationPrompt",
+            "synthEvaluatePrompt",
+            "synthExtractPrompt",
+            "synthMapPrompt",
+            "taxonomyRefinementPrompt"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/topic-crux.ts",
+          "symbols": [
+            "DOMAIN_PATTERNS",
+            "OffScopeDriftType",
+            "SEVERITY_PATTERNS",
+            "classifyCounterfactualTypePrompt",
+            "classifyOffScopeDrift",
+            "coverageCheckPrompt",
+            "cruxRefreshPrompt",
+            "decontextualizeCruxPrompt",
+            "elementDecompositionPrompt",
+            "entailmentRepairPrompt",
+            "extractTopicStructurePrompt",
+            "improveDebateTopicPrompt",
+            "offScopeRepairHint",
+            "topicScopeExtractionPrompt"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/turn-pipeline.ts",
+          "symbols": [
+            "RewriteFromClaimsInput",
+            "StagePromptInput",
+            "_buildInterventionResponseField",
+            "assumptionsExtractionPrompt",
+            "briefStagePrompt",
+            "briefStagePromptV2",
+            "buildPlannedNodesBlock",
+            "buildTargetNodesBlock",
+            "citeRetryPrompt",
+            "citeStagePrompt",
+            "draftFromSelectedClaimsPrompt",
+            "draftQualityCheckPrompt",
+            "draftStagePrompt",
+            "extractCitePlanContext",
+            "formatTopicBlock",
+            "planStagePrompt",
+            "topicPremiseFidelityInstruction"
+          ]
+        },
+        {
+          "file": "lib/debate/prompts/turn.ts",
+          "symbols": [
+            "REFRAMING_METAPHORS",
+            "SCHEME_CRITICAL_QUESTIONS",
+            "clarificationPrompt",
+            "concludingPrompt",
+            "crossRespondPrompt",
+            "crossRespondSelectionPrompt",
+            "debateResponsePrompt",
+            "formatCriticalQuestions",
+            "openingStatementPrompt",
+            "selectReframingMetaphor",
+            "userSeedClaimsPrompt"
+          ]
+        }
+      ],
+      "pass": true,
+      "preTickets": 17,
+      "predictedCut": 0.4688,
+      "randomPercentile": 100,
+      "readCostChange": -0.4688,
+      "scorableTickets": 17,
+      "skippedTickets": 0,
+      "splitCommit": "74fcc46161c499144a2ead56353074b27b0bf83a",
+      "splitDate": "2026-07-22",
+      "unmappedSymbols": [],
+      "verdict": "pass"
+    },
+    {
+      "barrelLines": 180,
+      "detail": {
+        "medianCostAfter": 6541,
+        "medianCostBefore": 6270,
+        "minMedianCut": 0.1,
+        "randomMedianCut": -0.0432,
+        "randomThresholdCut": -0.014,
+        "seed": 20261204
+      },
+      "family": "debateEngine",
+      "files": [
+        "lib/debate/debateEngine.ts",
+        "lib/debate/debateEngine/adaptiveStaging.ts",
+        "lib/debate/debateEngine/context.ts",
+        "lib/debate/debateEngine/doctrinal.ts",
+        "lib/debate/debateEngine/explorationSeeding.ts",
+        "lib/debate/debateEngine/internals.ts",
+        "lib/debate/debateEngine/modelResolution.ts",
+        "lib/debate/debateEngine/perturbation.ts",
+        "lib/debate/debateEngine/phases/crossRespond.ts",
+        "lib/debate/debateEngine/phases/diversityInjection.ts",
+        "lib/debate/debateEngine/phases/documentPreAnalysis.ts",
+        "lib/debate/debateEngine/phases/opening.ts",
+        "lib/debate/debateEngine/phases/probingQuestions.ts",
+        "lib/debate/debateEngine/taxonomyContext.ts"
+      ],
+      "interval90": [
+        0.0156,
+        0.0432
+      ],
+      "offset": "-04:00",
+      "original": "lib/debate/debateEngine.ts",
+      "pairedTests": [
+        {
+          "lines": 2071,
+          "path": "lib/debate/debateEngine.test.ts"
+        }
+      ],
+      "parentSymbolCount": 66,
+      "parts": [
+        {
+          "file": "lib/debate/debateEngine.ts",
+          "symbols": [
+            "DebateEngine",
+            "DebateEngine._rescoreSituations",
+            "DebateEngine.accumulateContextManifest",
+            "DebateEngine.addEntry",
+            "DebateEngine.allPovsRespondedThisRound",
+            "DebateEngine.applyExplorationConfigDefaults",
+            "DebateEngine.buildFailoverChain",
+            "DebateEngine.buildSignalContext",
+            "DebateEngine.checkAborted",
+            "DebateEngine.clearRateLimitBackoff",
+            "DebateEngine.computePerturbationResult",
+            "DebateEngine.constructor",
+            "DebateEngine.docTitles",
+            "DebateEngine.earlyReturn",
+            "DebateEngine.emitSnapshot",
+            "DebateEngine.enrichTaxonomyRefs",
+            "DebateEngine.executeWithModelFailover",
+            "DebateEngine.findNodeMeta",
+            "DebateEngine.formatDebaterEdgeContext",
+            "DebateEngine.formatModeratorEdgeContext",
+            "DebateEngine.generate",
+            "DebateEngine.generateViaUsage",
+            "DebateEngine.generateWithEvaluator",
+            "DebateEngine.generateWithModel",
+            "DebateEngine.getCommitmentContext",
+            "DebateEngine.getEstablishedPointsContext",
+            "DebateEngine.getKnownNodeIds",
+            "DebateEngine.getNodeLabelMap",
+            "DebateEngine.getPolicyIds",
+            "DebateEngine.getRelevantTaxonomyContext",
+            "DebateEngine.getSuppressedHints",
+            "DebateEngine.getTaxonomyContext",
+            "DebateEngine.initSession",
+            "DebateEngine.injectPerturbation",
+            "DebateEngine.isRateLimitError",
+            "DebateEngine.progress",
+            "DebateEngine.recordDiagnostic",
+            "DebateEngine.recordRateLimit",
+            "DebateEngine.recordSignalHistory",
+            "DebateEngine.resolveModelForSpeaker",
+            "DebateEngine.resolveStageModel",
+            "DebateEngine.resume",
+            "DebateEngine.routeTurnValidatorHints",
+            "DebateEngine.run",
+            "DebateEngine.runAdaptiveCrossRespond",
+            "DebateEngine.runCrossRespondRound",
+            "DebateEngine.runDiversityRound",
+            "DebateEngine.runDocumentAnalysis",
+            "DebateEngine.runFixedCrossRespond",
+            "DebateEngine.runOpeningStatements",
+            "DebateEngine.runProbingQuestions",
+            "DebateEngine.seedExplorationSummary",
+            "DebateEngine.setupDoctrinalAnchoring",
+            "DebateEngine.shouldTriggerDiversityRound",
+            "DebateEngine.sourceEvidenceIndex",
+            "DebateEngine.stageGenerate",
+            "DebateEngine.summarizeEntry",
+            "DebateEngine.throttle",
+            "DebateEngine.updateHintStreaks",
+            "DebateEngine.updatePeakTracker",
+            "DebateEngine.updateSituationCitations",
+            "DebateEngine.warn"
+          ]
+        },
+        {
+          "file": "lib/debate/debateEngine/internals.ts",
+          "symbols": [
+            "DebateConfig",
+            "DebateProgress",
+            "LifecycleStage"
+          ]
+        },
+        {
+          "file": "lib/debate/debateEngine/modelResolution.ts",
+          "symbols": [
+            "modelTierRank"
+          ]
+        }
+      ],
+      "pass": false,
+      "preTickets": 32,
+      "predictedCut": -0.0432,
+      "randomPercentile": 17,
+      "readCostChange": 0.0432,
+      "scorableTickets": 28,
+      "skippedTickets": 4,
+      "splitCommit": "4be0bbec96d4cbf566eafa06a955143d5eed8767",
+      "splitDate": "2026-07-27",
+      "unmappedSymbols": [
+        "DebateEngine.accumulateContextManifest",
+        "DebateEngine.allPovsRespondedThisRound",
+        "DebateEngine.applyExplorationConfigDefaults",
+        "DebateEngine.buildSignalContext",
+        "DebateEngine.computePerturbationResult",
+        "DebateEngine.enrichTaxonomyRefs",
+        "DebateEngine.findNodeMeta",
+        "DebateEngine.formatDebaterEdgeContext",
+        "DebateEngine.formatModeratorEdgeContext",
+        "DebateEngine.getCommitmentContext",
+        "DebateEngine.getEstablishedPointsContext",
+        "DebateEngine.getNodeLabelMap",
+        "DebateEngine.getRelevantTaxonomyContext",
+        "DebateEngine.getTaxonomyContext",
+        "DebateEngine.injectPerturbation",
+        "DebateEngine.recordSignalHistory",
+        "DebateEngine.resolveModelForSpeaker",
+        "DebateEngine.routeTurnValidatorHints",
+        "DebateEngine.runAdaptiveCrossRespond",
+        "DebateEngine.runCrossRespondRound",
+        "DebateEngine.runDiversityRound",
+        "DebateEngine.runDocumentAnalysis",
+        "DebateEngine.runFixedCrossRespond",
+        "DebateEngine.runProbingQuestions",
+        "DebateEngine.setupDoctrinalAnchoring",
+        "DebateEngine.shouldTriggerDiversityRound",
+        "DebateEngine.updatePeakTracker"
+      ],
+      "verdict": "fail"
+    },
+    {
+      "barrelLines": 37,
+      "detail": {
+        "medianCostAfter": 3289,
+        "medianCostBefore": 3249,
+        "minMedianCut": 0.1,
+        "randomMedianCut": -0.1191,
+        "randomThresholdCut": -0.0108,
+        "seed": 20261204
+      },
+      "family": "turnPipeline",
+      "files": [
+        "lib/debate/turnPipeline.ts",
+        "lib/debate/turnPipeline/assemble.ts",
+        "lib/debate/turnPipeline/microFix.ts",
+        "lib/debate/turnPipeline/opening.ts",
+        "lib/debate/turnPipeline/repair.ts",
+        "lib/debate/turnPipeline/runTurn-stages.ts",
+        "lib/debate/turnPipeline/runTurn.ts",
+        "lib/debate/turnPipeline/types.ts"
+      ],
+      "interval90": [
+        -0.7221,
+        0.0123
+      ],
+      "offset": "-04:00",
+      "original": "lib/debate/turnPipeline.ts",
+      "pairedTests": [
+        {
+          "lines": 430,
+          "path": "lib/debate/turnPipeline.test.ts"
+        }
+      ],
+      "parentSymbolCount": 40,
+      "parts": [
+        {
+          "file": "lib/debate/turnPipeline/assemble.ts",
+          "symbols": [
+            "assemblePipelineResult",
+            "deduplicateStatement",
+            "extractDraftMeta",
+            "extractFallbackClaims",
+            "stripLeadingHeadings"
+          ]
+        },
+        {
+          "file": "lib/debate/turnPipeline/microFix.ts",
+          "symbols": [
+            "MICRO_FIX_NO_OP",
+            "MicroFixPassOutcome",
+            "buildDraftHarvestBlock",
+            "buildRepairBlock",
+            "tryDirectiveMicroFix",
+            "tryInterventionMicroFix",
+            "trySpecificityMicroFix",
+            "validateMicroFix"
+          ]
+        },
+        {
+          "file": "lib/debate/turnPipeline/opening.ts",
+          "symbols": [
+            "OpeningPipelineInput",
+            "assembleOpeningPipelineResult",
+            "getOpeningRepairHints",
+            "runOpeningPipeline"
+          ]
+        },
+        {
+          "file": "lib/debate/turnPipeline/repair.ts",
+          "symbols": [
+            "ALL_DRAFT_FIELDS",
+            "DraftField",
+            "SPEAKER_RENAME_PATTERNS",
+            "buildFieldFreezeBlock",
+            "classifyDraftHintFields",
+            "mergeFrozenDraftFields",
+            "normalizeSpeakerNames",
+            "splitIntoParagraphs"
+          ]
+        },
+        {
+          "file": "lib/debate/turnPipeline/runTurn-stages.ts",
+          "symbols": [
+            "buildStageInput",
+            "parseStageResponse",
+            "tagProvenance",
+            "toPromptJson"
+          ]
+        },
+        {
+          "file": "lib/debate/turnPipeline/runTurn.ts",
+          "symbols": [
+            "runTurnPipeline"
+          ]
+        },
+        {
+          "file": "lib/debate/turnPipeline/types.ts",
+          "symbols": [
+            "DEFAULT_STAGE_TEMPERATURES",
+            "DISAGREEMENT_KEYWORDS",
+            "DisagreementType",
+            "EnvelopeGenerateFn",
+            "MIN_CONFIDENCE",
+            "StageGenerateFn",
+            "StageProgressFn",
+            "TurnPipelineInput",
+            "VALID_DISAGREEMENT_TYPES",
+            "normalizeDisagreementType"
+          ]
+        }
+      ],
+      "pass": false,
+      "preTickets": 9,
+      "predictedCut": -0.0123,
+      "randomPercentile": 93,
+      "readCostChange": 0.0123,
+      "scorableTickets": 9,
+      "skippedTickets": 0,
+      "splitCommit": "382eb1481e09f53a9d95be35c2b20e1999878396",
+      "splitDate": "2026-07-27",
+      "unmappedSymbols": [],
+      "verdict": "fail"
+    },
+    {
+      "barrelLines": 24,
+      "detail": {
+        "medianCostAfter": 2105,
+        "medianCostBefore": 2086,
+        "minMedianCut": 0.1,
+        "randomMedianCut": -0.2148,
+        "randomThresholdCut": -0.1045,
+        "seed": 20261204
+      },
+      "family": "types",
+      "files": [
+        "lib/debate/types.ts",
+        "lib/debate/types/argumentNetwork.ts",
+        "lib/debate/types/convergence.ts",
+        "lib/debate/types/diagnostics.ts",
+        "lib/debate/types/moderator.ts",
+        "lib/debate/types/phase.ts",
+        "lib/debate/types/pipeline.ts",
+        "lib/debate/types/promptInspector.ts",
+        "lib/debate/types/session.ts",
+        "lib/debate/types/synthesis.ts",
+        "lib/debate/types/validation.ts"
+      ],
+      "interval90": [
+        -0.3785,
+        0.0091
+      ],
+      "offset": "-04:00",
+      "original": "lib/debate/types.ts",
+      "pairedTests": [],
+      "parentSymbolCount": 152,
+      "parts": [
+        {
+          "file": "lib/debate/types/argumentNetwork.ts",
+          "symbols": [
+            "ANMutation",
+            "ArgumentNetworkEdge",
+            "ArgumentNetworkNode",
+            "ClaimTaxonomyAttribution",
+            "CommitmentStore",
+            "DocumentAnalysis",
+            "DocumentINode",
+            "DocumentTensionPoint",
+            "RevoiceGateResult"
+          ]
+        },
+        {
+          "file": "lib/debate/types/convergence.ts",
+          "symbols": [
+            "ConvergenceIssue",
+            "ConvergenceSignals",
+            "ConvergenceTracker",
+            "CruxOccurrence",
+            "CruxRegistry",
+            "CruxRegistryEntry",
+            "CruxResolutionState",
+            "CruxStateTransition",
+            "ProcessRewardEntry",
+            "TrackedCrux"
+          ]
+        },
+        {
+          "file": "lib/debate/types/diagnostics.ts",
+          "symbols": [
+            "ClaimExtractionTrace",
+            "ContextRotMetrics",
+            "ContextRotStage",
+            "DebateDiagnostics",
+            "DebateOverviewDiagnostics",
+            "DraftQualityGateResult",
+            "EntailmentRepairEvent",
+            "EntryDiagnostics",
+            "ExtractionSummary"
+          ]
+        },
+        {
+          "file": "lib/debate/types/moderator.ts",
+          "symbols": [
+            "ClaimDriftEntry",
+            "ClaimOutcome",
+            "ClaimOutcomeSummary",
+            "DebateHealthScore",
+            "DriftSnapshot",
+            "EngineValidationResult",
+            "FAMILY_BURDEN_WEIGHT",
+            "InteractionalForce",
+            "InterventionFamily",
+            "InterventionMetadata",
+            "InterventionMove",
+            "InterventionResponseFields",
+            "MOVE_TO_FAMILY",
+            "MOVE_TO_FORCE",
+            "MissingArgument",
+            "ModeratorIntervention",
+            "ModeratorState",
+            "PerClaimDriftSnapshot",
+            "SelectionResult",
+            "TaxonomySuggestion",
+            "UnansweredClaimEntry"
+          ]
+        },
+        {
+          "file": "lib/debate/types/phase.ts",
+          "symbols": [
+            "AdaptiveStagingDiagnostics",
+            "DebatePacing",
+            "DebatePhase",
+            "DialecticalStyle",
+            "LEGACY_SPEAKER_MAP",
+            "PhaseBoundsOverride",
+            "PhaseContext",
+            "PhaseState",
+            "PhaseTransitionConfig",
+            "PredicateAction",
+            "PredicateResult",
+            "Signal",
+            "SignalContext",
+            "SignalMaturity",
+            "SignalTelemetryRecord",
+            "SpeakerId",
+            "getDebatePhase",
+            "migrateSpeakerId",
+            "normalizeActivePovers"
+          ]
+        },
+        {
+          "file": "lib/debate/types/pipeline.ts",
+          "symbols": [
+            "BriefWorkProduct",
+            "CiteWorkProduct",
+            "DraftWorkProduct",
+            "GroundingRef",
+            "OpeningBriefWorkProduct",
+            "OpeningCiteWorkProduct",
+            "OpeningPipelineResult",
+            "OpeningPlanWorkProduct",
+            "PlanWorkProduct",
+            "PromptComponentChars",
+            "StageDiagnostics",
+            "StageProvenance",
+            "TurnPipelineResult",
+            "TurnStageConfig",
+            "TurnStageId",
+            "TurnSymbol"
+          ]
+        },
+        {
+          "file": "lib/debate/types/promptInspector.ts",
+          "symbols": [
+            "DataSourceId",
+            "PromptConfig",
+            "PromptGroup",
+            "PromptPreviewResult"
+          ]
+        },
+        {
+          "file": "lib/debate/types/session.ts",
+          "symbols": [
+            "ArgumentationScheme",
+            "BdiBalance",
+            "ContextSummary",
+            "CrossCuttingProposal",
+            "CrossPovGap",
+            "DEBATE_AUDIENCES",
+            "DebateAudience",
+            "DebateDelta",
+            "DebateSession",
+            "DebateSessionMeta",
+            "DebateSourceType",
+            "DialecticalScheme",
+            "GapArgument",
+            "GapInjection",
+            "GapResponse",
+            "GapSummary",
+            "InterpretationRevisionProposal",
+            "ModelTier",
+            "PerturbationConfig",
+            "PerturbationResult",
+            "PovCoverage",
+            "ReflectionProposal",
+            "ReflectionProposalBase",
+            "ReflectionProposalSource",
+            "TaxonomyGapAnalysis",
+            "TaxonomyRef",
+            "TopicScope",
+            "TopicScopeRiskLevel",
+            "TranscriptEntry",
+            "UnmappedArgument",
+            "WeightChangeProposal",
+            "WeightChangeSource"
+          ]
+        },
+        {
+          "file": "lib/debate/types/synthesis.ts",
+          "symbols": [
+            "AI_POVERS",
+            "AggregatedCrux",
+            "ArgumentAttack",
+            "ArgumentClaim",
+            "CruxSource",
+            "DebateSessionSummary",
+            "FactCheckResult",
+            "POV_KEYS",
+            "PolicyImplication",
+            "PovBoundaries",
+            "PovInfo",
+            "PovKey",
+            "PreferenceEntry",
+            "SupportLink",
+            "SynthesisCrux",
+            "SynthesisResult",
+            "VoiceSpec"
+          ]
+        },
+        {
+          "file": "lib/debate/types/validation.ts",
+          "symbols": [
+            "BdiSubScores",
+            "ClaimCoverageEntry",
+            "HINT_SUPPRESSION_THRESHOLD",
+            "HintEffectiveness",
+            "HintSource",
+            "HintSpecificity",
+            "HintStreak",
+            "QbafTimelineEntry",
+            "TaxonomyClarificationHint",
+            "TurnAttempt",
+            "TurnValidation",
+            "TurnValidationConfig",
+            "TurnValidationDimensions",
+            "TurnValidationOutcome",
+            "TurnValidationTrail"
+          ]
+        }
+      ],
+      "pass": false,
+      "preTickets": 14,
+      "predictedCut": -0.0091,
+      "randomPercentile": 100,
+      "readCostChange": 0.0091,
+      "scorableTickets": 14,
+      "skippedTickets": 0,
+      "splitCommit": "fd4e27475fea0a12877a93b23cb48d709dbc3e7e",
+      "splitDate": "2026-07-22",
+      "unmappedSymbols": [],
+      "verdict": "fail"
+    },
+    {
+      "barrelLines": 27,
+      "detail": {
+        "medianCostAfter": 2444,
+        "medianCostBefore": 2759,
+        "minMedianCut": 0.1,
+        "randomMedianCut": 0.1142,
+        "randomThresholdCut": 0.1142,
+        "seed": 20261204
+      },
+      "family": "calibrationLogger",
+      "files": [
+        "lib/debate/calibrationLogger.ts",
+        "lib/debate/calibrationLogger/coverage.ts",
+        "lib/debate/calibrationLogger/extract-metrics.ts",
+        "lib/debate/calibrationLogger/extract.ts",
+        "lib/debate/calibrationLogger/history.ts",
+        "lib/debate/calibrationLogger/io.ts",
+        "lib/debate/calibrationLogger/replicationGate.ts",
+        "lib/debate/calibrationLogger/schema.ts"
+      ],
+      "interval90": [
+        -0.1142,
+        -0.1142
+      ],
+      "offset": "-04:00",
+      "original": "lib/debate/calibrationLogger.ts",
+      "pairedTests": [
+        {
+          "lines": 712,
+          "path": "lib/debate/calibrationLogger.test.ts"
+        }
+      ],
+      "parentSymbolCount": 28,
+      "parts": [
+        {
+          "file": "lib/debate/calibrationLogger/coverage.ts",
+          "symbols": [
+            "COVERAGE_SAMPLING_RATE",
+            "CoverageResult",
+            "GenerateFn",
+            "InformationElement",
+            "computeExtractionCoverage"
+          ]
+        },
+        {
+          "file": "lib/debate/calibrationLogger/extract.ts",
+          "symbols": [
+            "extractCalibrationData"
+          ]
+        },
+        {
+          "file": "lib/debate/calibrationLogger/history.ts",
+          "symbols": [
+            "ParameterHistoryEntry",
+            "ParameterSnapshot",
+            "appendParameterHistory",
+            "captureSnapshot",
+            "diffSnapshots",
+            "readParameterHistory",
+            "seedInitialSnapshot"
+          ]
+        },
+        {
+          "file": "lib/debate/calibrationLogger/io.ts",
+          "symbols": [
+            "appendCalibrationLog",
+            "captureRunProvenance",
+            "readCalibrationLog"
+          ]
+        },
+        {
+          "file": "lib/debate/calibrationLogger/replicationGate.ts",
+          "symbols": [
+            "MetricDistribution",
+            "MetricSelector",
+            "REPLICATION_GATE_MIN_N",
+            "ReplicationGateResult",
+            "computeDistribution",
+            "evaluateReplicationGate",
+            "fixedConfigKey",
+            "medianSorted",
+            "quantileSorted",
+            "replicationGateByConfig",
+            "replicationSet"
+          ]
+        },
+        {
+          "file": "lib/debate/calibrationLogger/schema.ts",
+          "symbols": [
+            "CalibrationDataPoint"
+          ]
+        }
+      ],
+      "pass": false,
+      "preTickets": 16,
+      "predictedCut": 0.1142,
+      "randomPercentile": 4,
+      "readCostChange": -0.1142,
+      "scorableTickets": 15,
+      "skippedTickets": 1,
+      "splitCommit": "2ef266981a357c96a64e2011f3d56c1bbcfe77c9",
+      "splitDate": "2026-07-22",
+      "unmappedSymbols": [],
+      "verdict": "fail"
+    },
+    {
+      "barrelLines": 18,
+      "detail": {
+        "reason": "fewer than 8 held-out tickets"
+      },
+      "family": "argumentNetwork",
+      "files": [
+        "lib/debate/argumentNetwork.ts",
+        "lib/debate/argumentNetwork/attribution.ts",
+        "lib/debate/argumentNetwork/ledger.ts",
+        "lib/debate/argumentNetwork/moves.ts",
+        "lib/debate/argumentNetwork/processClaims.ts",
+        "lib/debate/argumentNetwork/prompts.ts",
+        "lib/debate/argumentNetwork/strength.ts"
+      ],
+      "interval90": null,
+      "offset": "-04:00",
+      "original": "lib/debate/argumentNetwork.ts",
+      "pairedTests": [
+        {
+          "lines": 938,
+          "path": "lib/debate/argumentNetwork.test.ts"
+        }
+      ],
+      "parentSymbolCount": 51,
+      "parts": [
+        {
+          "file": "lib/debate/argumentNetwork/attribution.ts",
+          "symbols": [
+            "ATTRIBUTION_PRIMARY_THRESHOLD",
+            "ATTRIBUTION_SECONDARY_THRESHOLD",
+            "ClaimAttributionDecision",
+            "ClaimAttributionResult",
+            "computeClaimTaxonomyAttribution"
+          ]
+        },
+        {
+          "file": "lib/debate/argumentNetwork/ledger.ts",
+          "symbols": [
+            "formatConcessionCandidatesHint",
+            "formatSpecifyHint",
+            "formatUnansweredClaimsHint",
+            "updateUnansweredLedger"
+          ]
+        },
+        {
+          "file": "lib/debate/argumentNetwork/moves.ts",
+          "symbols": [
+            "CANONICAL_MOVES",
+            "CANONICAL_SET",
+            "LEGACY_MAP",
+            "NormalizedMove",
+            "normalizeMove",
+            "normalizeMoves"
+          ]
+        },
+        {
+          "file": "lib/debate/argumentNetwork/processClaims.ts",
+          "symbols": [
+            "BeliefVerification",
+            "ProcessClaimsInput",
+            "ProcessClaimsOptions",
+            "ProcessClaimsResult",
+            "RawExtractedClaim",
+            "VALID_ATTACK_TYPES",
+            "processExtractedClaims"
+          ]
+        },
+        {
+          "file": "lib/debate/argumentNetwork/prompts.ts",
+          "symbols": [
+            "ATTACK_SCHEMES",
+            "DOMAIN_VOCABULARY",
+            "PriorClaim",
+            "SUPPORT_SCHEMES",
+            "classifyClaimsPrompt",
+            "extractClaimsPrompt",
+            "formatArgumentNetworkContext",
+            "formatCommitments",
+            "formatEstablishedPoints"
+          ]
+        },
+        {
+          "file": "lib/debate/argumentNetwork/strength.ts",
+          "symbols": [
+            "BDI_TERNARY_MAP",
+            "BELIEF_SPECIFICITY_MAP",
+            "BdiTernary",
+            "DEFAULT_SAMPLING_RATE",
+            "EDGE_STRENGTH_MAP",
+            "ENTAILMENT_SAMPLING_RATES",
+            "EdgeStrengthCategory",
+            "NODE_STRENGTH_MAP",
+            "NodeStrengthCategory",
+            "beliefVerificationToStrength",
+            "discreteBdiScore",
+            "discreteEdgeStrength",
+            "discreteNodeStrength",
+            "factCheckToBaseStrength",
+            "isDiscreteBdi",
+            "isDiscreteEdgeStrength",
+            "isDiscreteNodeStrength",
+            "normalizeExtractedClaim",
+            "overlapToExtractionConfidence",
+            "sampleNodesForEntailment"
+          ]
+        }
+      ],
+      "pass": false,
+      "preTickets": 7,
+      "predictedCut": null,
+      "randomPercentile": null,
+      "readCostChange": null,
+      "scorableTickets": 7,
+      "skippedTickets": 0,
+      "splitCommit": "bdf937f04c7838918a70967051cc774b861a82f9",
+      "splitDate": "2026-07-22",
+      "unmappedSymbols": [],
+      "verdict": "watchlist"
+    },
+    {
+      "barrelLines": 45,
+      "detail": {
+        "reason": "fewer than 8 held-out tickets"
+      },
+      "family": "turnValidator",
+      "files": [
+        "lib/debate/turnValidator.ts",
+        "lib/debate/turnValidator/config.ts",
+        "lib/debate/turnValidator/core.ts",
+        "lib/debate/turnValidator/directiveCompliance.ts",
+        "lib/debate/turnValidator/draftQuality.ts",
+        "lib/debate/turnValidator/moves.ts",
+        "lib/debate/turnValidator/repair.ts",
+        "lib/debate/turnValidator/stageValidation.ts"
+      ],
+      "interval90": null,
+      "offset": "-04:00",
+      "original": "lib/debate/turnValidator.ts",
+      "pairedTests": [
+        {
+          "lines": 1939,
+          "path": "lib/debate/turnValidator.test.ts"
+        }
+      ],
+      "parentSymbolCount": 44,
+      "parts": [
+        {
+          "file": "lib/debate/turnValidator/config.ts",
+          "symbols": [
+            "resolveTurnValidationConfig"
+          ]
+        },
+        {
+          "file": "lib/debate/turnValidator/core.ts",
+          "symbols": [
+            "JudgeVerdict",
+            "StageAResult",
+            "ValidateTurnParams",
+            "buildJudgePrompt",
+            "parseJudgeVerdict",
+            "runStageA",
+            "validateTurn",
+            "zeroValidation"
+          ]
+        },
+        {
+          "file": "lib/debate/turnValidator/directiveCompliance.ts",
+          "symbols": [
+            "DIRECTIVE_STOP_WORDS",
+            "DirectiveComplianceResult",
+            "checkDirectiveContentCompliance",
+            "extractDirectiveTerms"
+          ]
+        },
+        {
+          "file": "lib/debate/turnValidator/draftQuality.ts",
+          "symbols": [
+            "DraftQualityCheckOutput",
+            "DraftQualityResult",
+            "parseDraftQualityResult"
+          ]
+        },
+        {
+          "file": "lib/debate/turnValidator/moves.ts",
+          "symbols": [
+            "DISAGREEMENT_TYPES",
+            "FILLER_RELEVANCE",
+            "FUZZY_MOVE_KEYWORDS",
+            "MOVE_ALIASES",
+            "MOVE_ALIAS_ENTRIES",
+            "MOVE_CATALOG",
+            "MOVE_CATALOG_RAW",
+            "RELEVANCE_STOP_WORDS",
+            "isFillerRelevance",
+            "normalizeMoveName",
+            "resolveMoveName"
+          ]
+        },
+        {
+          "file": "lib/debate/turnValidator/repair.ts",
+          "symbols": [
+            "HEDGE_MARKERS",
+            "buildRepairPrompt",
+            "computeHedgeDensity",
+            "getHedgeThreshold"
+          ]
+        },
+        {
+          "file": "lib/debate/turnValidator/stageValidation.ts",
+          "symbols": [
+            "BOUNDARY_STOP_WORDS",
+            "BoundaryConcessionResult",
+            "EVIDENCE_PATTERN",
+            "HINT_KEY_PATTERNS",
+            "StageValidationDetail",
+            "StageValidationResult",
+            "boundaryOverlap",
+            "checkBoundaryConcession",
+            "classifyHintKey",
+            "extractContentWords",
+            "validateCiteStage",
+            "validateDraftStage",
+            "validatePlanStage"
+          ]
+        }
+      ],
+      "pass": false,
+      "preTickets": 0,
+      "predictedCut": null,
+      "randomPercentile": null,
+      "readCostChange": null,
+      "scorableTickets": 0,
+      "skippedTickets": 0,
+      "splitCommit": "b5eee69d42ca74a4ed14c7f43c9e46d08c094e67",
+      "splitDate": "2026-07-22",
+      "unmappedSymbols": [],
+      "verdict": "watchlist"
+    },
+    {
+      "barrelLines": 62,
+      "detail": {
+        "reason": "fewer than 8 held-out tickets"
+      },
+      "family": "claimExtractionPipeline",
+      "files": [
+        "lib/debate/claimExtractionPipeline.ts",
+        "lib/debate/claimExtractionPipeline/context.ts",
+        "lib/debate/claimExtractionPipeline/extract.ts",
+        "lib/debate/claimExtractionPipeline/gapAndDrift.ts",
+        "lib/debate/claimExtractionPipeline/helpers.ts"
+      ],
+      "interval90": null,
+      "offset": "-04:00",
+      "original": "lib/debate/claimExtractionPipeline.ts",
+      "pairedTests": [],
+      "parentSymbolCount": 23,
+      "parts": [
+        {
+          "file": "lib/debate/claimExtractionPipeline.ts",
+          "symbols": [
+            "ClaimExtractionPipeline",
+            "ClaimExtractionPipeline.cacheOpeningClaims",
+            "ClaimExtractionPipeline.cacheOpeningEmbeddings",
+            "ClaimExtractionPipeline.constructor",
+            "ClaimExtractionPipeline.detectSycophancy",
+            "ClaimExtractionPipeline.extractClaims",
+            "ClaimExtractionPipeline.gapInjectionCount",
+            "ClaimExtractionPipeline.hashString",
+            "ClaimExtractionPipeline.looksTruncated",
+            "ClaimExtractionPipeline.openingClaims",
+            "ClaimExtractionPipeline.runCrossCuttingProposalPass",
+            "ClaimExtractionPipeline.runEvidenceQbaf",
+            "ClaimExtractionPipeline.runGapInjection",
+            "ClaimExtractionPipeline.runPostDebateCalibration",
+            "ClaimExtractionPipeline.runResponsiveGapCheck",
+            "ClaimExtractionPipeline.runSituationRefExtraction",
+            "ClaimExtractionPipeline.runTaxonomyGapAnalysisPass",
+            "ClaimExtractionPipeline.trackPerClaimDrift",
+            "ClaimExtractionPipeline.trackPositionDrift",
+            "ClaimExtractionPipeline.updateExtractionSummary",
+            "ClaimExtractionPipeline.validateSteelmans",
+            "ClaimExtractionPipeline.verifyPreciseClaims"
+          ]
+        },
+        {
+          "file": "lib/debate/claimExtractionPipeline/context.ts",
+          "symbols": [
+            "ClaimExtractionContext"
+          ]
+        }
+      ],
+      "pass": false,
+      "preTickets": 2,
+      "predictedCut": null,
+      "randomPercentile": null,
+      "readCostChange": null,
+      "scorableTickets": 2,
+      "skippedTickets": 0,
+      "splitCommit": "ef17e31d4a360f30efa3120e78e962a861133c33",
+      "splitDate": "2026-07-22",
+      "unmappedSymbols": [
+        "ClaimExtractionPipeline.detectSycophancy",
+        "ClaimExtractionPipeline.hashString",
+        "ClaimExtractionPipeline.looksTruncated",
+        "ClaimExtractionPipeline.runEvidenceQbaf",
+        "ClaimExtractionPipeline.updateExtractionSummary"
+      ],
+      "verdict": "watchlist"
+    }
+  ],
+  "history": {
+    "commitsPerRecoveredPrMedian": 2,
+    "commitsPerRecoveredPrP90": 9,
+    "cutoffRecoveredCrossing": 0,
+    "duplicates": 6,
+    "missingRef": 0,
+    "recovered": 812,
+    "recoveredDropped": 7,
+    "recoveredTicketless": 7,
+    "replacedPrs": 191
+  },
+  "note": "replay prediction of each family's LANDED partition on PRE-split tickets only (plan section 5); no outcome is computed here",
+  "plan": {
+    "blobSha": "df78d5aeb4e71ead69d79a91f2c9dd80fb52a233",
+    "commit": "7356273eee7ec870d6a01965a24b6f7c3e7ee651",
+    "file": "operations/devops/cohesion/study-analysis-plan.md"
+  },
+  "schema": "cohesion-study-prediction/1"
+}
