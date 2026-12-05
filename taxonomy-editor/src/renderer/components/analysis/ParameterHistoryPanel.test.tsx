@@ -44,4 +44,17 @@ describe('ParameterHistoryPanel (t/1025)', () => {
     fireEvent.click(screen.getByText(/▶ 1 change/));
     expect(screen.getByText('tuned after 10 debates')).toBeInTheDocument();
   });
+
+  it('labels an evaluator-cutover entry as a new evaluator', async () => {
+    historyResp = {
+      current: { argumentation_exit: 0.55 },
+      history: [{
+        source: 'evaluator-cutover', timestamp: '2026-01-01T00:00:00Z', data_points: 0,
+        before: {}, after: { argumentation_exit: 0.55 }, changes: [],
+      }],
+    };
+    render(<ParameterHistoryPanel />);
+    await waitFor(() => expect(screen.getByText('Change History')).toBeInTheDocument());
+    expect(screen.getByText('New evaluator')).toBeInTheDocument();
+  });
 });

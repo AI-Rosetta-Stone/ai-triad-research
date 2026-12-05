@@ -84,6 +84,7 @@ const SOURCE_LABELS: Record<string, string> = {
   initial: 'Baseline',
   optimizer: 'Auto-calibrated',
   manual: 'Manual',
+  'evaluator-cutover': 'New evaluator',
 };
 
 function formatValue(v: number | number[] | Record<string, number> | null | undefined): string {
