@@ -310,6 +310,15 @@ def test_cli_refuses_an_out_path_inside_the_data_or_sources_root():
             raise AssertionError(f"expected SystemExit for --out {target}")
 
 
+def test_array_verbatim_record_clips_each_span_not_the_list():
+    long = "x" * 300
+    assert bei._clip_verbatim([long, "short", long]) == ["x" * 200, "short", "x" * 200]
+    assert bei._clip_verbatim(long) == "x" * 200
+    assert bei._clip_verbatim(None) == ""
+    many = [f"s{i}" for i in range(250)]
+    assert bei._clip_verbatim(many) == many, "a list of 250 spans is not cut to 200 elements"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
