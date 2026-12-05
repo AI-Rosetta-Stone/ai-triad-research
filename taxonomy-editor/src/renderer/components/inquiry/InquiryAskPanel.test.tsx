@@ -248,7 +248,7 @@ describe('InquiryAskPanel Options disclosure (t/4667 phase 2)', () => {
     // p/29#186 fix 3: the full (untruncated) reason lives in the sr-only element aria-describedby
     // targets, not in a `title` on the (possibly-truncated) visible copy.
     const reasonEl = document.getElementById('inquiry-options-tag-reason');
-    expect(reasonEl).toHaveTextContent('POV tag: 3 in scope — below the minimum (5)');
+    expect(reasonEl).toHaveTextContent('Tag: 3 in scope — below the minimum (5)');
   });
 
   it('Ask is described by the blocked-tag reason when blocked', () => {

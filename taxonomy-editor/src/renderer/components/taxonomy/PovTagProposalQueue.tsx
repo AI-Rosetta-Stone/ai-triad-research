@@ -56,7 +56,7 @@ export function PovTagProposalButton({ pov }: { pov: Pov }) {
   const pending = items.filter(p => p.status === 'pending').length;
   return (
     <>
-      <button type="button" className="btn btn-ghost btn-sm ptp-open-btn" onClick={() => setOpen(true)} title="Review proposed POV tags">
+      <button type="button" className="btn btn-ghost btn-sm ptp-open-btn" onClick={() => setOpen(true)} title="Review proposed tags">
         Tag proposals ({pending} pending)
       </button>
       {open && <PovTagProposalQueue pov={pov} initialFile={file} onClose={(latest) => { setFile(latest); setOpen(false); }} />}
@@ -136,7 +136,7 @@ export function PovTagProposalQueue({ pov, initialFile, onClose }: {
     <div className="dialog-overlay" onClick={() => onClose(file)}>
       <div ref={dialogRef} className="ptp-dialog" role="dialog" aria-modal aria-labelledby={titleId} onClick={e => e.stopPropagation()}>
         <div className="ptp-header">
-          <h2 className="ptp-title" id={titleId}>POV tag proposals</h2>
+          <h2 className="ptp-title" id={titleId}>Tag proposals</h2>
           <button type="button" className="btn btn-ghost" onClick={() => onClose(file)} aria-label="Close">&times;</button>
         </div>
         {/* t/4083 (PI UAT): an accept records the decision only; pov_tags are written later in one batch (spec t3935 §7 step 4). */}
@@ -187,7 +187,7 @@ export function PovTagProposalQueue({ pov, initialFile, onClose }: {
 function RecordedBadge({ status }: { status: PovTagProposal['status'] }) {
   if (status !== 'accepted' && status !== 'modified') return null;
   return (
-    <span className="ptp-recorded" title="This decision is saved in the proposals file. The node's POV tags change only when the reviewed batch is applied.">
+    <span className="ptp-recorded" title="This decision is saved in the proposals file. The node's tags change only when the reviewed batch is applied.">
       Recorded — not yet applied
     </span>
   );

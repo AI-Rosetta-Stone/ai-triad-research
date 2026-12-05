@@ -49,9 +49,9 @@ describe('OpEdTagPicker (t/3992)', () => {
     return onChange;
   };
 
-  it('shows "No POV tags yet" (not an error) when no selected voice has tags', () => {
+  it('shows "No tags yet" (not an error) when no selected voice has tags', () => {
     picker(['accelerationist', 'safetyist']);
-    expect(screen.getByText('No POV tags yet for the selected voices.')).toBeTruthy();
+    expect(screen.getByText('No tags yet for the selected voices.')).toBeTruthy();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 

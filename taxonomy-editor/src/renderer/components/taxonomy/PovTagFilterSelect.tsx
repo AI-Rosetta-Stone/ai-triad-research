@@ -15,8 +15,8 @@ export function PovTagFilterSelect({ options, value, onChange }: {
       className="sort-select"
       value={value}
       onChange={(e) => onChange(e.target.value as PovTagFilter)}
-      title="Filter by POV tag"
-      aria-label="Filter by POV tag"
+      title="Filter by tag"
+      aria-label="Filter by tag"
     >
       {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
