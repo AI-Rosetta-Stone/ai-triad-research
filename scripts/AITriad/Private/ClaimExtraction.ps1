@@ -131,10 +131,12 @@ function Invoke-ClaimWindowExtraction {
         $c | Add-Member -NotePropertyName repaired -NotePropertyValue $false -Force
         $c | Add-Member -NotePropertyName status -NotePropertyValue 'unjudged' -Force
         $c | Add-Member -NotePropertyName flags -NotePropertyValue @() -Force
+        $c | Add-Member -NotePropertyName hard_check_failures -NotePropertyValue @() -Force   # names from the FIRST check, before any repair (pilot report contract, t/1289)
 
         # hard checks: one repair call and one re-check, then rejected
         $extra = Get-ClaimExtraEvidence -Claim $c -SegmentsById $byId
         $chk = Test-ClaimHardChecks -Claim $c -SegmentsById $byId -OwnedIds @($Window.owned) -ExtraEvidenceText $extra
+        $c.hard_check_failures = @($chk.Failures | ForEach-Object { $_.Check })
         if (-not $chk.Passed) {
             $f0 = $chk.Failures[0]
             $rp = Get-Prompt -Name 'claim-repair-r5' -Replacements @{
@@ -235,15 +237,25 @@ function New-ClaimBudgetedInvoke {
         [Parameter(Mandatory)][double]$CapUsd,
         [Parameter(Mandatory)][string]$Model,
         # test seam only: a price table shaped like ai-models.json 'pricing'. The default is the real registry.
-        [hashtable]$PriceTable
+        [hashtable]$PriceTable,
+        # Soft stop (spec A4): when the tally reaches it the run stops with a clear message unless -ContinueAfterSoftStop. 0 = none.
+        [double]$SoftStopUsd = 0,
+        [switch]$ContinueAfterSoftStop,
+        # Projected check before every call: abort when tally + (prompt tokens x input rate + this many output tokens x output rate) would cross CapUsd. 0 = off.
+        [int]$MaxOutputTokensPerCall = 0
     )
     $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
     $tally = [pscustomobject]@{ Calls = 0; InputTokens = 0L; OutputTokens = 0L; CachedTokens = 0L; Usd = 0.0; Aborted = ''; Model = $Model; InputPer1M = $price.InputPer1M; OutputPer1M = $price.OutputPer1M; CachedInputPer1M = $price.CachedInputPer1M }
     # $core is a module-bound scriptblock (keeps module command resolution); the closure below only forwards to it.
     $core = {
-        param($tally, $Caller, $MaxCalls, $CapUsd, $price, $Prompt, $System, $Schema)
+        param($tally, $Caller, $MaxCalls, $CapUsd, $price, $Soft, $Continue, $MaxOut, $Prompt, $System, $Schema)
         if ($tally.Calls -ge $MaxCalls) { $tally.Aborted = "MaxCalls $MaxCalls reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The call limit of $MaxCalls is reached ($($tally.Calls) calls, $([math]::Round($tally.Usd, 5)) USD)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
         if ($tally.Usd -ge $CapUsd) { $tally.Aborted = "cap $CapUsd USD reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The spend cap of $CapUsd USD is reached ($([math]::Round($tally.Usd, 5)) USD after $($tally.Calls) calls)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
+        if ($Soft -gt 0 -and -not $Continue -and $tally.Usd -ge $Soft) { $tally.Aborted = "soft stop $Soft USD reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction within its budget' -Problem "The soft stop of $Soft USD is reached ($([math]::Round($tally.Usd, 5)) USD after $($tally.Calls) calls). The run stops here so the spend can be reviewed." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Review the spend and report; continue only with -ContinueAfterSoftStop and the TL''s agreement')) }
+        if ($MaxOut -gt 0) {
+            $projected = ((([string]$Prompt).Length + ([string]$System).Length) / 4.0 * $price.InputPer1M + $MaxOut * $price.OutputPer1M) / 1e6
+            if (($tally.Usd + $projected) -gt $CapUsd) { $tally.Aborted = "next call would cross the cap $CapUsd USD"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction within its budget' -Problem "The next call is projected at $([math]::Round($projected, 5)) USD on top of $([math]::Round($tally.Usd, 5)) USD, which would cross the cap of $CapUsd USD." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved cap needs a new TL go')) }
+        }
         $tally.Calls++
         try { $r = & $Caller $Prompt $System $Schema }
         catch { $tally.Usd += 0.001; throw }   # a provider may charge before it fails: count a flat 0.001 USD for the failed call
@@ -258,6 +270,6 @@ function New-ClaimBudgetedInvoke {
         }
         $r
     }
-    $inv = { param($Prompt, $System, $Schema) & $core $tally $Caller $MaxCalls $CapUsd $price $Prompt $System $Schema }.GetNewClosure()
+    $inv = { param($Prompt, $System, $Schema) & $core $tally $Caller $MaxCalls $CapUsd $price $SoftStopUsd $ContinueAfterSoftStop $MaxOutputTokensPerCall $Prompt $System $Schema }.GetNewClosure()
     [pscustomobject]@{ Invoke = $inv; Tally = $tally }
 }

@@ -335,7 +335,7 @@ function Convert-SnapshotToSegmentStore {
                 $rows = @($b.lines); $hdr = @(); $dataRows = @()
                 $sep = -1
                 for ($r = 0; $r -lt $rows.Count; $r++) { if ($rows[$r] -match '^\|\s*:?-{2,}') { $sep = $r; break } }
-                if ($sep -ge 1) { $hdr = @($rows[0..($sep - 1)]); $dataRows = @($rows[($sep + 1)..($rows.Count - 1)] | Where-Object { $_ }) } else { $dataRows = $rows }
+                if ($sep -ge 1) { $hdr = @($rows[0..($sep - 1)]); $dataRows = if ($sep + 1 -le $rows.Count - 1) { @($rows[($sep + 1)..($rows.Count - 1)] | Where-Object { $_ }) } else { @() } }   # a header and separator with no data rows: a descending range would index past the end else { $dataRows = $rows }
                 # Caption: the segment just before or after the table whose text begins Table/Figure N.
                 $caption = $null
                 if ($outBlocks.Count -gt 0 -and $segs.Count -gt 0) { $prev = $outBlocks[$outBlocks.Count - 1]; if ($prev.kind -eq 'paragraph' -and @($prev.segments).Count -gt 0) { $ps = $segs[$segs.Count - 1]; if ($ps.text -cmatch '^(?:Table|Figure|Fig\.)\s*\d+') { $caption = $ps.id } } }

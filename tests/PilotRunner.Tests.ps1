@@ -1,0 +1,225 @@
+# Tag: ingestion (t/1298)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    r5 pilot runner (t/1298): frozen-sample refusal, dry-run plan numbers from registry prices, the run's budget enforcement (cap checked before
+    every call, soft stop, call limit, unpriced model refused), the t/1289 contract files, and the baseline tie-up. A MOCK model: no spend.
+#>
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    $script:Small = 'gemini-3.5-flash-lite'
+    $script:Strong = 'gemini-3.1-pro-preview'
+    $script:Prices = @{ $script:Small = @{ inputPer1M = 1; outputPer1M = 10 }; $script:Strong = @{ inputPer1M = 10; outputPer1M = 100 } }
+    function script:In([scriptblock]$Block, [object[]]$ArgumentList = @()) { & (Get-Module AITriad) $Block @ArgumentList }
+    # two tiny documents with snapshots, metadata and stored summaries
+    $script:Src = Join-Path $TestDrive 'sources'; $script:Sum = Join-Path $TestDrive 'summaries'
+    New-Item -ItemType Directory -Force -Path $script:Sum | Out-Null
+    foreach ($id in 'doc-a', 'doc-b') {
+        $d = Join-Path $script:Src $id; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $d ('snap' + 'shot.md')), "# Findings`n`nReminders cut missed visits by 31 percent in a trial of 212 clinics. The trial did not measure overtime.`n`nStaff said the system was easy to use.`n")
+        [System.IO.File]::WriteAllText((Join-Path $d 'metadata.json'), '{"title":"T-' + $id + '","source_type":"pdf"}')
+        $sum = @{ doc_id = $id; pov_summaries = @{ safetyist = @{ key_points = @(
+                    @{ point = 'Reminders cut missed visits.'; verbatim = 'Reminders cut missed visits by 31 percent in a trial of 212 clinics.' }
+                    @{ point = 'A quote that is not in the text.'; verbatim = 'This sentence appears nowhere in the document.' }
+                    @{ point = 'Two spans.'; verbatim = @('Staff said the system', 'was easy to use.', '') }) } }
+            factual_claims = @(@{ claim = 'Reminders cut missed visits by 31 percent.' }) }
+        [System.IO.File]::WriteAllText((Join-Path $script:Sum "$id.json"), ($sum | ConvertTo-Json -Depth 8))
+    }
+    $script:Docs = @([pscustomobject]@{ doc = 'doc-a'; stratum = 'report' }, [pscustomobject]@{ doc = 'doc-b'; stratum = 'paper' })
+    # a mock model: cites the first owned segment of the window, reports fixed token usage
+    $script:Mock = {
+        param($p, $s, $sc)
+        $m = [regex]::Match($p, '(?m)^\[(s\d+)\] (?!\(context\))')
+        $id = if ($m.Success) { $m.Groups[1].Value } else { 's1' }
+        [pscustomobject]@{ Text = ('{"claims":[{"p":"A claim.","e":["' + $id + '"],"t":"emp"}]}'); FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 0 } }
+    }
+}
+
+Describe 'Test-R5PilotSample' -Tag 'ingestion' {
+    It 'accepts the frozen sample.json (12 documents, raw-byte sha256)' {
+        $path = Join-Path $PSScriptRoot '..' 'research' 'comp-linguist' 'analyses' 'r5-pilot' 'sample.json'
+        $s = In { param($p) Test-R5PilotSample -Path $p } @($path)
+        @($s.sample).Count | Should -Be 12
+    }
+    It 'refuses a sample whose hash differs, with the expected hash in the message' {
+        $path = Join-Path $PSScriptRoot '..' 'research' 'comp-linguist' 'analyses' 'r5-pilot' 'sample.json'
+        $copy = Join-Path $TestDrive 'sample.json'
+        [System.IO.File]::WriteAllBytes($copy, ([System.IO.File]::ReadAllBytes($path) + [byte[]](32)))
+        { In { param($p) Test-R5PilotSample -Path $p } @($copy) } | Should -Throw '*640a7a4b675cb24361443228df5d7ed1426dd7ea7108d1b26afe74762d67923c*'
+    }
+}
+
+Describe 'Get-R5PilotPlan (dry run)' -Tag 'ingestion' {
+    It 'plans windows, calls, tokens and USD per arm from the price table, with no model call' {
+        $plan = In { param($d, $s, $sm, $st, $pt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices)
+        $names = @($plan.Arms | ForEach-Object { $_.Arm })
+        $names | Should -Be @('baseline', 'A', 'B', 'C')
+        $a = $plan.Arms | Where-Object Arm -eq 'A'; $c = $plan.Arms | Where-Object Arm -eq 'C'; $b0 = $plan.Arms | Where-Object Arm -eq 'baseline'
+        $b0.Calls | Should -Be 0; $b0.Usd | Should -Be 0
+        $a.Windows | Should -BeGreaterThan 0
+        $a.Calls | Should -Be ([int][math]::Ceiling($a.Windows * 1.05))
+        $a.Usd | Should -Be ([math]::Round(($a.InputTokens * 1 + $a.OutputTokens * 10) / 1e6, 4))
+        $c.Usd | Should -Be ([math]::Round(($c.InputTokens * 10 + $c.OutputTokens * 100) / 1e6, 4))   # strong model's own price
+        $plan.TotalUsd | Should -Be ([math]::Round(($plan.Arms | Where-Object { $null -ne $_.Usd } | Measure-Object Usd -Sum).Sum, 4))
+    }
+    It 'leaves arm C unplanned when no strong model is given, and refuses an unpriced model' {
+        $plan = In { param($d, $s, $sm, $pt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -PriceTable $pt } @($script:Docs, $script:Src, $script:Small, $script:Prices)
+        ($plan.Arms | Where-Object Arm -eq 'C').Calls | Should -BeNullOrEmpty
+        { In { param($d, $s, $sm, $pt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -PriceTable $pt } @($script:Docs, $script:Src, $script:Small, @{}) } | Should -Throw '*no inputPer1M/outputPer1M price*'
+    }
+}
+
+Describe 'Resolve-R5QuoteSegments' -Tag 'ingestion' {
+    It 'ties a quote and an array of spans to the covering segments, ignores a blank span, and returns null when a span is not found' {
+        $segs = @(1..3 | ForEach-Object { [pscustomobject]@{ id = "s$_"; text = @('First sentence here.', 'Second sentence, with a comma.', 'Third one.')[$_ - 1] } })
+        @(In { param($s) Resolve-R5QuoteSegments -Segments $s -Quote 'second SENTENCE with a comma' } @(, $segs)) | Should -Be @('s2')
+        @(In { param($s) Resolve-R5QuoteSegments -Segments $s -Quote @('First sentence', '', 'Third one.') } @(, $segs)) | Should -Be @('s1', 's3')
+        $x = In { param($s) Resolve-R5QuoteSegments -Segments $s -Quote 'nowhere in the text' } @(, $segs)
+        $x | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Invoke-R5PilotRun (mock model)' -Tag 'ingestion' {
+    BeforeAll {
+        function script:Run([hashtable]$Extra = @{}, [string]$Out = (Join-Path $TestDrive ([guid]::NewGuid().ToString('N')))) {
+            $a = @{ Documents = $script:Docs; OutDir = $Out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+                MaxCalls = 1000; MaxUsd = 50; ModelCaller = $script:Mock }
+            foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+            $r = In { param($a) Invoke-R5PilotRun @a } @($a)
+            [pscustomobject]@{ Result = $r; Out = $Out }
+        }
+    }
+    It 'writes the t/1289 contract: docs.json, run.json and claims.jsonl per arm, unique claim ids, first-check fields' {
+        $x = Run
+        $docs = Get-Content -Raw -LiteralPath (Join-Path $x.Out 'docs.json') | ConvertFrom-Json
+        $docs.'doc-a'.stratum | Should -Be 'report'; $docs.'doc-a'.source_tokens | Should -BeGreaterThan 0
+        $ids = [System.Collections.Generic.List[string]]::new()
+        foreach ($arm in 'baseline', 'A', 'B', 'C') {
+            $run = Get-Content -Raw -LiteralPath (Join-Path $x.Out "arms/$arm/run.json") | ConvertFrom-Json
+            @($run.docs.PSObject.Properties.Name) | Should -Be @('doc-a', 'doc-b')
+            foreach ($pr in $run.docs.PSObject.Properties) { foreach ($k in 'input_tokens', 'output_tokens', 'extract_cost_usd', 'judge_cost_usd') { $pr.Value.PSObject.Properties.Name | Should -Contain $k } }
+            $claims = @(Get-Content -LiteralPath (Join-Path $x.Out "arms/$arm/claims.jsonl") | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+            $claims.Count | Should -BeGreaterThan 0
+            foreach ($c in $claims) { $ids.Add($c.id); foreach ($k in 'id', 'doc', 'status', 'traceable', 'evidence', 'hard_check_failures', 'flags') { $c.PSObject.Properties.Name | Should -Contain $k } }
+        }
+        ($ids | Select-Object -Unique).Count | Should -Be $ids.Count
+        $a = Get-Content -Raw -LiteralPath (Join-Path $x.Out 'arms/A/run.json') | ConvertFrom-Json
+        $a.model_requested | Should -Be $script:Small; $a.window | Should -Be 1500; $a.prices_used.input_per_million | Should -Be 1
+        $a.totals.calls | Should -BeGreaterThan 0
+        (Get-Content -Raw -LiteralPath (Join-Path $x.Out 'arms/C/run.json') | ConvertFrom-Json).model | Should -Be $script:Strong
+        $b = Get-Content -Raw -LiteralPath (Join-Path $x.Out 'arms/baseline/run.json') | ConvertFrom-Json
+        $b.docs.'doc-a'.output_tokens | Should -BeNullOrEmpty; $b.docs.'doc-a'.extract_cost_usd | Should -Be 0
+    }
+    It 'ties baseline key points to segments and leaves a missing quote and every factual claim untraceable' {
+        $x = Run -Extra @{ Arms = @('baseline') }
+        $c = @(Get-Content -LiteralPath (Join-Path $x.Out 'arms/baseline/claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object doc -eq 'doc-a')
+        ($c | Where-Object proposition -eq 'Reminders cut missed visits.').traceable | Should -BeTrue
+        @(($c | Where-Object proposition -eq 'Reminders cut missed visits.').evidence).Count | Should -BeGreaterThan 0
+        ($c | Where-Object proposition -eq 'A quote that is not in the text.').traceable | Should -BeFalse
+        ($c | Where-Object proposition -eq 'Two spans.').traceable | Should -BeTrue
+        ($c | Where-Object proposition -eq 'Two spans.').kind | Should -Be 'key_point'; ($c | Where-Object proposition -eq 'Two spans.').camp | Should -Be 'safetyist'
+        ($c | Where-Object proposition -eq 'Reminders cut missed visits by 31 percent.').kind | Should -Be 'factual_claim'
+        ($c | Where-Object proposition -eq 'Reminders cut missed visits by 31 percent.').traceable | Should -BeFalse
+        $x.Result.Calls | Should -Be 0
+    }
+    It 'checks the cap BEFORE the call: a cap the next call could cross aborts with no call made' {
+        $x = Run -Extra @{ Arms = @('A'); MaxUsd = 0.01 }   # the projected next call (4096 output tokens at 10 USD per million) alone is 0.04
+        $x.Result.Calls | Should -Be 0
+        $x.Result.StoppedBecause | Should -Match 'next call would cross the cap'
+        (Get-Content -Raw -LiteralPath (Join-Path $x.Out 'arms/A/run.json') | ConvertFrom-Json).aborted | Should -Match 'cap'
+    }
+    It 'stops at the call limit and at the soft stop, and continues past the soft stop only when told' {
+        $x = Run -Extra @{ Arms = @('A'); MaxCalls = 1 }
+        $x.Result.Calls | Should -Be 1; $x.Result.StoppedBecause | Should -Match 'MaxCalls'
+        # one mock call costs 0.002 USD at the small price: a soft stop of 0.0015 trips after the first call
+        $y = Run -Extra @{ Arms = @('A'); SoftStopUsd = 0.0015 }
+        $y.Result.Calls | Should -Be 1; $y.Result.StoppedBecause | Should -Match 'soft stop'
+        $z = Run -Extra @{ Arms = @('A'); SoftStopUsd = 0.0015; ContinueAfterSoftStop = $true }
+        $z.Result.Calls | Should -BeGreaterThan 1; $z.Result.StoppedBecause | Should -BeNullOrEmpty
+    }
+    It 'refuses an unpriced model before creating any output' {
+        $out = Join-Path $TestDrive 'never'
+        { Run -Extra @{ PriceTable = @{ $script:Small = @{ inputPer1M = 1; outputPer1M = 10 } } } -Out $out } | Should -Throw '*no inputPer1M/outputPer1M price*'
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+    It 'requires MaxCalls and MaxUsd (the function has them as mandatory parameters)' {
+        $cmd = In { Get-Command Invoke-R5PilotRun }
+        $cmd.Parameters['MaxCalls'].Attributes.Where({ $_ -is [System.Management.Automation.ParameterAttribute] }).Mandatory | Should -BeTrue
+        $cmd.Parameters['MaxUsd'].Attributes.Where({ $_ -is [System.Management.Automation.ParameterAttribute] }).Mandatory | Should -BeTrue
+    }
+}
+
+Describe 'Judge write-back after a cap stop (CL #6026)' -Tag 'ingestion' {
+    It 'keeps failed claims in the item set for a re-run, keeps an unresolved claim''s status after an accept, and writes the first verdict to judge' {
+        $dir = Join-Path $TestDrive 'armx'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $recs = @(
+            [ordered]@{ id = 'A:d:w0:c1'; doc = 'd'; status = 'unjudged'; traceable = $true; evidence = @('s1'); hard_check_failures = @(); flags = @(); proposition = 'P1' }
+            [ordered]@{ id = 'A:d:w0:c2'; doc = 'd'; status = 'unjudged'; traceable = $true; evidence = @('s1'); hard_check_failures = @(); flags = @(); proposition = 'P2' }
+            [ordered]@{ id = 'A:d:w0:c3'; doc = 'd'; status = 'unresolved'; traceable = $true; evidence = @('s1'); hard_check_failures = @(); flags = @(); proposition = 'P3' })
+        [System.IO.File]::WriteAllText((Join-Path $dir 'claims.jsonl'), ((@($recs | ForEach-Object { $_ | ConvertTo-Json -Compress })) -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $dir 'run.json'), '{"docs":{"d":{"input_tokens":1,"output_tokens":1,"extract_cost_usd":0,"judge_cost_usd":0}},"totals":{"claims":3}}')
+        # the cap stops the judge after c2 (accept, fail judged; c3 not judged): first verdicts so far
+        $det = [ordered]@{ 'A:d:w0:c1' = @{ verdict = 'fail'; label = 'unsupported'; reason = 'r'; cached = $false }; 'A:d:w0:c2' = @{ verdict = 'accept'; cached = $false }; 'A:d:w0:c3' = @{ verdict = 'accept'; cached = $false } }
+        [System.IO.File]::WriteAllText((Join-Path $dir 'verdicts-detail.json'), ($det | ConvertTo-Json -Depth 4))
+        In { param($d) Update-R5ArmAfterJudge -ArmDir $d -ArmCostUsd 0.2 } @($dir)
+        $after = @(Get-Content -LiteralPath (Join-Path $dir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        $after[0].status | Should -Be 'unjudged'; $after[0].judge | Should -Be 'fail'      # a failed claim is NOT turned into rejected
+        $after[1].status | Should -Be 'accepted'; $after[1].judge | Should -Be 'accept'
+        $after[2].status | Should -Be 'unresolved'; $after[2].judge | Should -Be 'accept'  # keeps its status; the unresolved rate is not lost
+        # a re-run builds items for ALL three (none is skipped as rejected), so every first verdict stays in the new verdicts-detail.json
+        $segs = @{ d = @{ s1 = [pscustomobject]@{ id = 's1'; text = 'T.' } } }
+        $r = In { param($c, $s) New-R5JudgeItems -Claims $c -SegmentsByDoc $s } @($after, $segs)
+        @($r.Items).Count | Should -Be 3
+    }
+}
+
+Describe 'Judge step (claimJudgeCli arguments and items)' -Tag 'ingestion' {
+    It 'always passes --max-usd, passes --confirm-spend only when asked' {
+        $dry = In { Get-R5JudgeCliArgs -ItemsPath 'i.json' -OutDir 'o' -CachePath 'c.json' -MaxUsd 1.5 }
+        $dry | Should -Contain '--max-usd'; $dry[($dry.IndexOf('--max-usd') + 1)] | Should -Be '1.5'; $dry | Should -Not -Contain '--confirm-spend'
+        $live = In { Get-R5JudgeCliArgs -ItemsPath 'i.json' -OutDir 'o' -CachePath 'c.json' -MaxUsd 1.5 -Model 'gemini-3.1-pro-preview' -ConfirmSpend }
+        $live | Should -Contain '--confirm-spend'; $live[($live.IndexOf('--model') + 1)] | Should -Be 'gemini-3.1-pro-preview'
+    }
+    It 'builds items only for kept, traceable claims with evidence, with each claim''s window id' {
+        $segs = @{ 'doc-a' = @{ s1 = [pscustomobject]@{ id = 's1'; text = 'Evidence text.' } } }
+        $claims = @(
+            [pscustomobject]@{ id = 'A:doc-a:w0:c1'; doc = 'doc-a'; status = 'unjudged'; traceable = $true; evidence = @('s1'); proposition = 'P1'; window_index = 0 }
+            [pscustomobject]@{ id = 'A:doc-a:w0:c2'; doc = 'doc-a'; status = 'rejected'; traceable = $true; evidence = @('s1'); proposition = 'P2'; window_index = 0 }
+            [pscustomobject]@{ id = 'baseline:doc-a:fc1'; doc = 'doc-a'; status = 'unjudged'; traceable = $false; evidence = @(); proposition = 'P3' })
+        $r = In { param($c, $s) New-R5JudgeItems -Claims $c -SegmentsByDoc $s } @($claims, $segs)
+        @($r.Items).Count | Should -Be 1; $r.Skipped | Should -Be 2
+        $r.Items[0].claim | Should -Be 'P1'; $r.Items[0].window | Should -Be 'doc-a:w0'; $r.Items[0].evidence[0].text | Should -Be 'Evidence text.'
+    }
+    It 'runs the CLI per arm with a decreasing cap, stops on exit 3, and writes the items file (mock CLI, no spend)' {
+        $x = Run -Extra @{ Arms = @('A', 'B') }
+        $calls = [System.Collections.Generic.List[string]]::new()
+        $runner = { param($cliArgs) $calls.Add(($cliArgs -join ' ')); "claimJudgeCli: 3 judged, 0 errors, cost `$0.40 -> x`nEXIT=0" }.GetNewClosure()
+        $j = In { param($pd, $d, $s, $r) Invoke-R5PilotJudge -PilotDir $pd -Documents $d -SourcesDir $s -MaxUsd 1.0 -Arms @('A', 'B') -ConfirmSpend -CliRunner $r } @($x.Out, $script:Docs, $script:Src, $runner)
+        $calls.Count | Should -Be 2
+        $calls[0] | Should -Match '--max-usd 1 '; $calls[1] | Should -Match '--max-usd 0\.6 '
+        $j.JudgeUsd | Should -Be 0.8
+        Test-Path -LiteralPath (Join-Path $x.Out 'arms/A/judge-items.json') | Should -BeTrue
+        # statuses and judge cost are written back after the CLI (first verdict -> the judge field; unjudged + accept -> accepted; fail leaves the status)
+        $armDir = Join-Path $x.Out 'arms/A'
+        $cl = @(Get-Content -LiteralPath (Join-Path $armDir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        $cl.Count | Should -BeGreaterOrEqual 2
+        $det = [ordered]@{}
+        $det[$cl[0].id] = @{ verdict = 'accept'; cached = $false }; $det[$cl[1].id] = @{ verdict = 'fail'; label = 'unsupported'; reason = 'r'; cached = $true }
+        $armCli = { param($cliArgs) [System.IO.File]::WriteAllText((Join-Path $armDir 'verdicts-detail.json'), ($det | ConvertTo-Json -Depth 4)); "claimJudgeCli: ok, cost `$0.30 -> x`nEXIT=0" }.GetNewClosure()
+        In { param($pd, $d, $s, $r) Invoke-R5PilotJudge -PilotDir $pd -Documents $d -SourcesDir $s -MaxUsd 1.0 -Arms @('A') -ConfirmSpend -CliRunner $r } @($x.Out, $script:Docs, $script:Src, $armCli) | Out-Null
+        $after = @(Get-Content -LiteralPath (Join-Path $armDir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        $after[0].status | Should -Be 'accepted'; $after[0].judge | Should -Be 'accept'; $after[1].status | Should -Be $cl[1].status; $after[1].judge | Should -Be 'fail'
+        $rj = Get-Content -Raw -LiteralPath (Join-Path $armDir 'run.json') | ConvertFrom-Json
+        $rj.totals.judge_usd | Should -Be 0.3; $rj.totals.judge_items_judged | Should -Be 2; $rj.totals.judge_items_cached | Should -Be 1
+        $rj.judge_cost_rule | Should -Match 'proportion to the items judged'
+        (@($rj.docs.PSObject.Properties | ForEach-Object { $_.Value.judge_cost_usd }) | Measure-Object -Sum).Sum | Should -Be 0.3
+        $stop = { param($cliArgs) "claimJudgeCli: STOPPED`nEXIT=3" }
+        $j2 = In { param($pd, $d, $s, $r) Invoke-R5PilotJudge -PilotDir $pd -Documents $d -SourcesDir $s -MaxUsd 1.0 -Arms @('A', 'B') -ConfirmSpend -CliRunner $r } @($x.Out, $script:Docs, $script:Src, $stop)
+        $j2.StoppedBecause | Should -Match 'arm A'
+    }
+}
