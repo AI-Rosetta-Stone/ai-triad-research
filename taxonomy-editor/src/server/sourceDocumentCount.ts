@@ -28,7 +28,7 @@ export type SourceDocumentCount = { count: number } | { unavailable: true };
 
 const CHUNKS_REL = path.join('docs', 'specs', 'source-identity-legacy-chunks.json');
 const ORPHANS_REL = path.join('docs', 'specs', 'source-identity-accepted-orphans.json');
-/** The GitHub Contents API lists at most 1000 entries per directory and does not say when it cut the list (SO, t/1217). A listing this long may be short, so it is never published as a count. */
+/** The GitHub Contents API lists at most 1000 entries per directory and does not say when it cut the list (SO, t/1217). For a backend that cannot report truncation (no listDirectoryDetailed), a listing this long may be short, so it is never published as a count. */
 export const LISTING_CAP = 1000;
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -76,16 +76,32 @@ function recordUnavailable(reason: string, err?: unknown): { unavailable: true }
 /** Count at call time. Reads the summaries listing (pinned to the base branch, like the node-source index) and the two spec files. */
 export async function countSourceDocuments(): Promise<SourceDocumentCount> {
   let docIds: string[];
+  let capGuard = true; // a backend that cannot report truncation keeps the length guard
   try {
     const summariesDir = resolveDataPath(loadDataConfig().summaries_dir);
-    const entries = await getBackend().listDirectory(summariesDir, { ref: BASE_BRANCH_REF });
+    const backend = getBackend() as { listDirectoryDetailed?: (d: string, o?: { ref?: string }) => Promise<{ names: string[]; degraded: string | null }> } & ReturnType<typeof getBackend>;
+    let entries: string[];
+    if (typeof backend.listDirectoryDetailed === 'function') {
+      // t/1220: the GitHub backend re-lists at the Contents API 1000-entry cap through the Git Trees API and says so (degraded)
+      // when it cannot show a listing complete. A degraded listing is never published as a count; a complete one is trusted at any length.
+      const listing = await backend.listDirectoryDetailed(summariesDir, { ref: BASE_BRANCH_REF });
+      if (listing.degraded) {
+        const reason = `the summaries listing is degraded (${listing.degraded})`;
+        log.server.warn({ reason }, UNAVAILABLE_MSG);
+        return recordUnavailable(reason);
+      }
+      entries = listing.names;
+      capGuard = false;
+    } else {
+      entries = await backend.listDirectory(summariesDir, { ref: BASE_BRANCH_REF });
+    }
     docIds = entries.filter(f => f.endsWith('.json')).map(f => f.slice(0, -'.json'.length));
   } catch (err) {
     const reason = 'the summaries folder could not be listed';
     log.server.warn({ reason, err: String((err as Error)?.message ?? err) }, UNAVAILABLE_MSG);
     return recordUnavailable(reason, err);
   }
-  if (docIds.length >= LISTING_CAP) {
+  if (capGuard && docIds.length >= LISTING_CAP) {
     const reason = `the summaries listing has ${docIds.length} entries, at or over the ${LISTING_CAP}-entry directory-listing cap: it may be truncated`;
     log.server.warn({ reason }, UNAVAILABLE_MSG);
     return recordUnavailable(reason);
