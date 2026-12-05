@@ -112,9 +112,13 @@ gh secret set SYNC_GITHUB_WEBHOOK_SECRET --body "<the webhook secret from step 1
 gh workflow run "Deploy to Azure" \
   --ref main \
   -f environment=production \
+  -f sha=<full-40-hex-commit> \
+  -f go_ref='t/N#M <the ticket comment that records the go> <full-40-hex-sha>' \
   -f disable_auth=true \
   -f enable_git_sync=true
 ```
+
+(A production dispatch needs `sha` and, since t/949, `go_ref`. The `disable_auth` and `enable_git_sync` lines are older than the workflow's current inputs, which are listed in `.github/workflows/deploy-azure.yml`: auth is `auth_mode`, and git sync is always on.)
 
 (Keep `disable_auth=true` until you're ready to re-enable the Easy Auth
 sign-in gate — flipping either without the other is a separate decision.)

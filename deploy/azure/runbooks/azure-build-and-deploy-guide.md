@@ -175,15 +175,19 @@ Put the staging run ID, the smoke result (for example "33/33 endpoints") and `bu
 gh workflow run deploy-azure.yml --repo AI-Rosetta-Stone/ai-triad-research --ref main \
   -f environment=production \
   -f auth_mode=optional \
-  -f sha=<full-40-char-sha>
+  -f sha=<full-40-char-sha> \
+  -f go_ref='t/N#M <the ticket comment that records the go> <full-40-hex-sha>'
 ```
+
+A production dispatch **requires `go_ref`** (t/949): the preflight refuses an empty one, or one that does not start with `t/N#M` and contain the full 40-hex `sha`, and writes it to the run summary. Deploy-TaxEditorRelease sends the `-Go` text as `go_ref`.
 
 **Inputs** (`deploy-azure.yml:19-52`):
 
 | Input | Values | Default | Notes |
 |---|---|---|---|
 | `environment` | `production` | `production` | The only option; staging is rejected. |
-| `sha` | 7-40 hex | `''` | **Required in practice**; empty aborts. Pass the full SHA. |
+| `sha` | 7-40 hex | `''` | **Required in practice**; empty aborts. Pass the full 40-hex SHA (a production dispatch with `go_ref` needs it). |
+| `go_ref` | `t/N#M ...` + the 40-hex sha | `''` | **Required for every production dispatch** (t/949): starts with the ticket comment that records the go and contains the full `sha`. Written to the run summary. Also needed with `skip_age_guard=true`. |
 | `auth_mode` | `optional` / `required` / `disabled` | `optional` | Prod runs `optional` (sign-in plus anonymous read-only). Changing it is a product decision for the PI. |
 | `staging_load_test_size` | `'false'` / `'true'` | `'false'` | Only for the t/4203 load test. |
 

@@ -586,11 +586,48 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 4 -and $global:RelFake.Runs.ContainsKey('603')) { $global:RelFake.Runs['603'].Run.display_title = "Deploy to Azure (production, sha-$global:RelSha)" } }
             Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
             InModuleScope AITriad {
-                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI' }
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI'; Ref = "t/946#9 go sha $global:RelSha" }
                 $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
                 { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*REACHED_WAIT*'
             }
             $global:RelFake.Dispatches.Count | Should -Be 1
+            # t/949: the production dispatch carries go_ref (the recorded go), which deploy-azure.yml's preflight now requires.
+            $global:RelFake.Dispatches[0] | Should -Match "go_ref=t/946#9 go sha $global:RelSha"
+        }
+        It 'prod step (t/949#10 item 3): falling back to Ctx.Go.Ref logs a WARN saying it was taken and why' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 605 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (production, sha-$global:RelSha)" -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/605"
+            }
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI'; Ref = "t/946#9 go sha $global:RelSha" }
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                try { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } catch { }
+                $w = @(Get-Content -LiteralPath $script:TestCtx.LogPath | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'go-ref-fallback' } | ForEach-Object { $_.detail })
+                ($w -join ' ') | Should -Match 'no -GoRef was passed.*Ctx\.Go\.Ref.*Taken because'
+            }
+        }
+        It 'prod step (t/949): the go to send comes from -GoRef when given, and with NO recorded go nothing is dispatched' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 604 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (production, sha-$global:RelSha)" -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/604"
+            }
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI' }
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*no recorded go*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0 -Because 'a production dispatch the workflow would refuse is never sent'
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st -GoRef "t/949#1 sha $global:RelSha" 3>$null } | Should -Throw '*REACHED_WAIT*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+            $global:RelFake.Dispatches[0] | Should -Match "go_ref=t/949#1 sha $global:RelSha"
         }
         It 'the state file is written after a transition and survives a reload' {
             InModuleScope AITriad {
@@ -1061,7 +1098,10 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
         It 'go: a ref that names the exact 40-hex SHA is accepted; none, abbreviated, another SHA or an extra SHA is refused' {
             InModuleScope AITriad {
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha)" } | Should -Not -Throw
-                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha.ToUpper())" } | Should -Not -Throw
+                # t/949: the SAME rule as deploy-azure.yml's preflight: it must START with t/N#M and carry the lower-case sha, so old-style go text is refused here, not at dispatch
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "ping p/9#1 go sha $($global:RelSha)" } | Should -Throw '*would be refused by the deploy workflow*start with the ticket comment*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelSha)" } | Should -Throw '*t/N#M*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha.ToUpper())" } | Should -Throw '*would be refused by the deploy workflow*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha } | Should -Throw '*none was given*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef 't/946#9' } | Should -Throw '*does not name a full 40-character SHA*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 sha $($global:RelSha.Substring(0, 12))" } | Should -Throw '*does not name a full 40-character SHA*'
@@ -1551,6 +1591,21 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $p.Sha | Should -Be $global:RelSha
             $writes = @($global:RelFake.Calls | Where-Object { $_.Args -match '^(workflow run|run cancel|run rerun)|-X (POST|PUT|PATCH|DELETE)' -or ($_.Name -eq 'az' -and $_.Args -match ' (update|create|activate|deactivate|set|delete) ') })
             $writes.Count | Should -Be 0
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It 't/949: the production what-if plan shows the dispatch WITH go_ref (the what-if must not lie about the dispatch the workflow now requires)' {
+            InModuleScope AITriad {
+                $script:TestCtx.Target = 'Production'
+                $plan = Get-ReleaseWhatIfPlan -Ctx $script:TestCtx 3>$null 6>$null
+                $line = @(@($plan.WouldDispatch) | Where-Object { $_ -match 'deploy-azure' })
+                $line.Count | Should -Be 1 -Because (($plan | Format-List * | Out-String))
+                $line[0] | Should -Match "-f sha=$global:RelSha"
+                $line[0] | Should -Match "-f go_ref='t/N#M <the ticket comment that records the go> $global:RelSha'"
+                $line[0] | Should -Match 'refuses a production dispatch without go_ref'
+                $script:TestCtx.Target = 'Staging'
+                $stage = Get-ReleaseWhatIfPlan -Ctx $script:TestCtx 3>$null 6>$null
+                @(@($stage.WouldDispatch) | Where-Object { $_ -match 'deploy-azure' }).Count | Should -Be 0 -Because 'a staging what-if never mentions the production dispatch'
+            }
             $global:RelFake.Dispatches.Count | Should -Be 0
         }
         It 'exit code 0 and no dispatch when staging already serves the SHA' {

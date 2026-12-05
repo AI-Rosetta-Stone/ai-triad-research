@@ -393,7 +393,8 @@ For the complete technical specification, see [GitHub API-First Implementation P
    └─ container.yml builds and pushes Docker image
 
 5. Manual: trigger deploy-azure.yml (workflow_dispatch) with the built commit —
-   `-f sha=<commit>` (t/3679 deploy-by-digest; `sha` is required, no `:latest` path)
+   `-f sha=<full-40-hex-commit> -f go_ref='t/N#M <go comment> <sha>'` (t/3679 deploy-by-digest; `sha` is required, no `:latest` path;
+   t/949: a production dispatch is refused in preflight without a go_ref that starts with the ticket comment and names the full sha)
 ```
 
 ### 6.2 Version Consistency Checks
@@ -491,7 +492,7 @@ The CI pipeline validates version consistency:
 
 | Operation | Command/Action |
 |---|---|
-| Deploy new version | `gh workflow run deploy-azure.yml -f environment=production -f sha=<commit>` (t/3679: `sha` required, pins by digest) |
+| Deploy new version | `gh workflow run deploy-azure.yml -f environment=production -f sha=<full-40-hex-commit> -f go_ref='t/N#M ... <sha>'` (t/3679: `sha` required, pins by digest; t/949: a production dispatch also requires `go_ref`) |
 | View container logs | Azure Portal → Container Apps → Log stream |
 | Rebuild base image | `gh workflow run base-image.yml` |
 | Force restart | Azure Portal → Container Apps → Restart |
