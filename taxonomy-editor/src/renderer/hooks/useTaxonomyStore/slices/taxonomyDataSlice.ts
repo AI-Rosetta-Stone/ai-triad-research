@@ -577,6 +577,21 @@ function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
 
 // ── Slice creator ──
 
+function policyActionForId(state: TaxonomyDataSlice, id: string): string {
+  const pol = state.policyRegistry?.find(p => p.id === id);
+  return pol?.action || '';
+}
+
+function situationLabelForId(state: TaxonomyDataSlice, id: string): string {
+  const node = state.situations?.nodes.find(n => n.id === id);
+  return node?.label || '';
+}
+
+function conflictLabelForId(state: TaxonomyDataSlice, id: string): string {
+  const conflict = state.conflicts.find(c => c.claim_id === id);
+  return conflict?.claim_label || '';
+}
+
 export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], TaxonomyDataSlice> = (set, get) => ({
   accelerationist: null,
   safetyist: null,
@@ -1327,18 +1342,9 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
   getLabelForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) {
-      const pol = state.policyRegistry?.find(p => p.id === id);
-      return pol?.action || '';
-    }
-    if (nodeTypeFromId(id) === 'situation') {
-      const node = state.situations?.nodes.find(n => n.id === id);
-      return node?.label || '';
-    }
-    if (id.startsWith('conflict-')) {
-      const conflict = state.conflicts.find(c => c.claim_id === id);
-      return conflict?.claim_label || '';
-    }
+    if (id.startsWith('pol-')) return policyActionForId(state, id);
+    if (nodeTypeFromId(id) === 'situation') return situationLabelForId(state, id);
+    if (id.startsWith('conflict-')) return conflictLabelForId(state, id);
     return allNodesById(state).get(id)?.label ?? ''; // t/4355: the exact node, superseded included (cited ids)
   },
 
