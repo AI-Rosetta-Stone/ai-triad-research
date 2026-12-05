@@ -74,32 +74,7 @@ async function fetchOpEdSourceBytes(
 ): Promise<{ tempPath: string; contentType: string }> {
   const result = await fetchUrlForPromptBinary(url, { timeoutMs });
   if (!result.ok) {
-    const statusPart = result.status != null ? ` (HTTP ${result.status})` : '';
-    let problem: string;
-    let nextSteps: string[];
-    if (result.reason === 'http-error' && result.status === 403) {
-      problem = `Could not fetch "${url}": server returned HTTP 403 Forbidden`;
-      nextSteps = [
-        'The server blocked the request — the URL may restrict automated access',
-        'Try a different publicly accessible URL for the same source',
-        'Use the topic-based op-ed mode if the URL is behind a paywall or access control',
-      ];
-    } else if (result.reason === 'http-error') {
-      problem = `Could not fetch "${url}": HTTP error${statusPart}`;
-      nextSteps = [`The server returned an error — check the URL is correct and publicly accessible`];
-    } else if (result.reason === 'timeout') {
-      problem = `Could not fetch "${url}": request timed out`;
-      nextSteps = ['The server did not respond in time — check the URL is accessible and try again'];
-    } else if (result.reason === 'ssrf-blocked') {
-      problem = `Could not fetch "${url}": the URL resolves to a private or restricted network address`;
-      nextSteps = ['Use a publicly accessible URL'];
-    } else if (result.reason === 'too-large') {
-      problem = `Could not fetch "${url}": the response body exceeds the size limit`;
-      nextSteps = ['Use a URL that points to a smaller document'];
-    } else {
-      problem = `Could not fetch "${url}": ${result.reason}`;
-      nextSteps = ['Check the URL is correct and the page is publicly accessible'];
-    }
+    const { problem, nextSteps } = describeFetchFailure(url, result);
     throw new ActionableError({
       goal: 'Fetch op-ed source material',
       problem,
@@ -415,6 +390,36 @@ export function registerOpEdHandlers(): void {
     fs.writeFileSync(result.filePath, renderOpEdSetMarkdown(set), 'utf-8');
     return { cancelled: false, filePath: result.filePath };
   });
+}
+
+function describeFetchFailure(url: string, result: Extract<Awaited<ReturnType<typeof fetchUrlForPromptBinary>>, { ok: false }>): { problem: string; nextSteps: string[] } {
+  const statusPart = result.status != null ? ` (HTTP ${result.status})` : '';
+  let problem: string;
+  let nextSteps: string[];
+  if (result.reason === 'http-error' && result.status === 403) {
+    problem = `Could not fetch "${url}": server returned HTTP 403 Forbidden`;
+    nextSteps = [
+      'The server blocked the request — the URL may restrict automated access',
+      'Try a different publicly accessible URL for the same source',
+      'Use the topic-based op-ed mode if the URL is behind a paywall or access control',
+    ];
+  } else if (result.reason === 'http-error') {
+    problem = `Could not fetch "${url}": HTTP error${statusPart}`;
+    nextSteps = [`The server returned an error — check the URL is correct and publicly accessible`];
+  } else if (result.reason === 'timeout') {
+    problem = `Could not fetch "${url}": request timed out`;
+    nextSteps = ['The server did not respond in time — check the URL is accessible and try again'];
+  } else if (result.reason === 'ssrf-blocked') {
+    problem = `Could not fetch "${url}": the URL resolves to a private or restricted network address`;
+    nextSteps = ['Use a publicly accessible URL'];
+  } else if (result.reason === 'too-large') {
+    problem = `Could not fetch "${url}": the response body exceeds the size limit`;
+    nextSteps = ['Use a URL that points to a smaller document'];
+  } else {
+    problem = `Could not fetch "${url}": ${result.reason}`;
+    nextSteps = ['Check the URL is correct and the page is publicly accessible'];
+  }
+  return { problem, nextSteps };
 }
 
 async function prepareUrlSource(setId: string, url: string, signal: AbortSignal): Promise<string | undefined> {
