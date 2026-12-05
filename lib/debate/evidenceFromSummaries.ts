@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { formatVerbatim } from '../sourceIndex/verbatim.js';
 
 /**
  * Source evidence retrieval from the pre-built index.
@@ -442,16 +443,6 @@ function resolveMeta(docId: string, docTitles?: DocTitleMap | DocMetaMap): DocMe
  *  Links are added post-draft by linkifyEvidenceCitations(). */
 function formatSourceAttribution(meta: DocMeta): string {
   return `"${meta.title}"`;
-}
-
-/**
- * t/1150: the live index stores `verbatim` as a string array in some entries (t/296). Each span is shown as
- * its own quote, joined by ' ... ', so a splice is not read as one continuous quote (a bare join would
- * print `"a,b"`). A plain string prints exactly as before: `"text"`.
- */
-function formatVerbatim(verbatim: string | string[]): string {
-  const spans = (Array.isArray(verbatim) ? verbatim : [verbatim]).filter(sp => typeof sp === 'string' && sp !== '');
-  return spans.map(sp => `"${sp}"`).join(' ... ');
 }
 
 function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap): string {
