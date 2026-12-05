@@ -645,7 +645,7 @@ describe('NewOpEdDialog — POV tag (t/3992)', () => {
     skeptic: { nodes: Array.from({ length: n }, (_, i) => ({ id: `skp-beliefs-${i}`, pov_tags: ['critical'] })) },
   } as never);
   const pickCritical = (mode: 'Scope' | 'Prioritize' = 'Scope') => {
-    fireEvent.change(screen.getByLabelText('Tag (optional)'), { target: { value: 'skeptic' } });
+    fireEvent.change(screen.getByLabelText('Tag within the perspective (optional)'), { target: { value: 'skeptic' } });
     fireEvent.change(screen.getByLabelText('Tag for skeptic'), { target: { value: 'critical' } });
     if (mode === 'Prioritize') fireEvent.click(screen.getByLabelText('Prioritize'));
   };

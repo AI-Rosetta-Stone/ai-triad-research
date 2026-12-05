@@ -66,7 +66,7 @@ describe('OpEdTagPicker (t/3992)', () => {
 
   it('offers only taggable selected voices, defaulting to the whole camp', () => {
     picker(ALL);
-    const select = screen.getByLabelText('Tag (optional)') as HTMLSelectElement;
+    const select = screen.getByLabelText('Tag within the perspective (optional)') as HTMLSelectElement;
     expect(Array.from(select.options).map(o => o.value)).toEqual(['', 'skeptic']);
     expect(select.value).toBe('');
   });
@@ -79,7 +79,7 @@ describe('OpEdTagPicker (t/3992)', () => {
 
   it('selecting the whole camp clears the choice', () => {
     const onChange = picker(ALL, { pov: 'skeptic' });
-    fireEvent.change(screen.getByLabelText('Tag (optional)'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Tag within the perspective (optional)'), { target: { value: '' } });
     expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 });

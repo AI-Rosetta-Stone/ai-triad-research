@@ -52,7 +52,7 @@ export function OpEdTagPicker({ voices, registry, choice, onChange, nodesFor }: 
 
   return (
     <div className="oped-tag-picker">
-      <label className="oped-field-label" htmlFor="oped-tag-voice">Tag (optional)</label>
+      <label className="oped-field-label" htmlFor="oped-tag-voice">Tag within the perspective (optional)</label>
       {candidates.length === 0 ? (
         <p className="oped-field-hint">No tags yet for the selected voices.</p>
       ) : (
