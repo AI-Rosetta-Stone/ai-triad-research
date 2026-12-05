@@ -258,7 +258,7 @@ function WhoItsFor() {
               </div>
               <div className="rosetta-tab-whofor-item">
                 <h3>Journalists covering AI policy</h3>
-                <p>Generate balanced framing for a story, with citeable sourced claims per perspective instead of one-sided quotes.</p>
+                <p>Generate framing for a story from three perspectives, with the sources recorded for each position.</p>
               </div>
               <div className="rosetta-tab-whofor-item">
                 <h3>Academic researchers (AI safety/governance)</h3>
