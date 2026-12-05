@@ -97,6 +97,7 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 |--------|----------|
 | `Import-AITriadDocument` | Ingest a PDF/DOCX/HTML source |
 | `Save-AITSource` / `Find-AITSource` | Store/retrieve source records |
+| `Export-ClaimSegmentStore` | Claim-extraction spec r5 step 1 for one document: hyphen joins, page-furniture removal (logged fallback), blocks, sentences, non-claim marks, quality flags; writes `<OutDir>/<doc>/<parse_version>.json`, no model call (t/1265, W1) |
 | `Export-SourcesIndex` | Build `sources-index.json` (card fields + `content_sha256` + URL/provenance per doc) for hosts that can't read `ai-triad-sources`; byte-stable, writes only on change (t/4334) |
 | `Get-IntellectualLineage` | Trace a node's source lineage |
 | `Get-PovLineage` | POV-specific lineage |
