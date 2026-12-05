@@ -155,6 +155,14 @@ describe('put (t/1035)', () => {
     expect(err.httpStatus).toBe(409);
   });
 
+  it('any other 409 on /api/debates is the generic HTTP error with the server body, not a TypeError (t/1284)', async () => {
+    rf.mockResolvedValue(json(409, { error: 'other' }));
+    const err = await caught(api.saveDebateSession({ id: 'd1', title: 'T', transcript: [] } as never, 'test'));
+    expect(err.name).not.toBe('TypeError');
+    expect(err.problem).toBe('PUT /api/debates failed with HTTP 409: {"error":"other"}');
+    expect(err.httpStatus).toBe(409);
+  });
+
   it('a network error is recorded and rethrown; an AbortError is a timeout', async () => {
     const boom = new TypeError('offline');
     rf.mockRejectedValue(boom);
@@ -262,12 +270,15 @@ describe('patchDebateDelta (t/1035)', () => {
     expect(err.httpStatus).toBe(409);
   });
 
-  it('any other 409 rejects (pinned as-is: the 409 body was already consumed by res.json(), so the generic branch cannot read it)', async () => {
+  // t/1284: the 409 body is read from a clone, so a 409 that is neither case still reaches the generic HTTP error (it used to reject with a TypeError).
+  it('any other 409 becomes the generic HTTP error carrying the server body (t/1284)', async () => {
     auth(() => json(409, { error: 'other' }));
     const err = await caught(save());
-    expect(err.name).toBe('TypeError');
+    expect(err.name).not.toBe('TypeError');
+    expect(err.goal).toBe('Incrementally save debate session');
+    expect(err.problem).toBe('PATCH /api/debates/deb-1 failed with HTTP 409: {"error":"other"}');
     expect(err.errorCode).toBeUndefined();
-    expect(err.httpStatus).toBeUndefined();
+    expect(err.httpStatus).toBe(409);
   });
 
   it('a non-OK reply becomes an ActionableError', async () => {

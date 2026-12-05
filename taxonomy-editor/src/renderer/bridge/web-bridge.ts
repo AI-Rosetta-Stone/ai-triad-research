@@ -360,7 +360,8 @@ async function handleMissingApiKey(res: Response, path: string): Promise<void> {
 /** put's 409 interceptor for /api/debates: save_in_progress → errorCode-tagged error the store retries (t/86). */
 async function throwIfSaveInProgress(res: Response, path: string): Promise<void> {
   if (res.status !== 409 || path !== '/api/debates') return;
-  const data = await res.json().catch(bridgeWarn('Failed to parse 409 response body', {})) as Record<string, unknown>;
+  // t/1284: read a clone, so a 409 that is not save_in_progress still has its body for the generic HTTP error below.
+  const data = await res.clone().json().catch(bridgeWarn('Failed to parse 409 response body', {})) as Record<string, unknown>;
   if (data.error === 'save_in_progress') {
     const err = new ActionableError({
       goal: 'Save debate session',
@@ -500,7 +501,8 @@ function throwPatchTimeoutIfAborted(path: string, timeoutMs: number, err: unknow
 
 async function throwOnDeltaConflict(res: Response): Promise<void> {
   if (res.status === 409) {
-    const data = await res.json().catch(bridgeWarn('Failed to parse 409 response body', {})) as Record<string, unknown>;
+    // t/1284: read a clone, so a 409 that is neither case still has its body for parseDeltaReply's generic HTTP error.
+    const data = await res.clone().json().catch(bridgeWarn('Failed to parse 409 response body', {})) as Record<string, unknown>;
     if (data.code === 'version_conflict') {
       const err = new ActionableError({
         goal: 'Incrementally save debate session', problem: 'The stored debate version has advanced past the delta base version.', location: 'web-bridge.patchDebateDelta',
