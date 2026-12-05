@@ -923,15 +923,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       const newNodes = file.nodes.map(n => {
         if (n.id !== nodeId) return n;
         const patched = { ...n, ...updates };
-        if ('label' in updates && updates.label !== n.label) {
-          const entry: TextHistoryEntry = { date, previous: n.label, value: updates.label!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
-          patched.label_history = [...(n.label_history ?? []), entry];
-        }
-        if ('description' in updates && updates.description !== n.description) {
-          const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
-          patched.description_history = [...(n.description_history ?? []), entry];
-          patched.plain_description = null;
-        }
+        applyLabelHistory(patched, n, updates, date, source, editSource);
+        applyDescriptionHistory(patched, n, updates, date, source, editSource);
         return patched;
       });
       const newFile: PovTaxonomyFile = {
@@ -1454,3 +1447,20 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   cruxDetailId: null,
   showCruxDetail: (id) => set({ cruxDetailId: id }),
 });
+
+type NodeEditSource = { source: TextEditSource; debateId?: string; reason?: string };
+
+function applyLabelHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
+  if ('label' in updates && updates.label !== n.label) {
+    const entry: TextHistoryEntry = { date, previous: n.label, value: updates.label!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
+    patched.label_history = [...(n.label_history ?? []), entry];
+  }
+}
+
+function applyDescriptionHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
+  if ('description' in updates && updates.description !== n.description) {
+    const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
+    patched.description_history = [...(n.description_history ?? []), entry];
+    patched.plain_description = null;
+  }
+}
