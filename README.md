@@ -37,7 +37,7 @@ ai-triad-research/              CODE REPO
 
 ai-triad-data/                  DATA REPO
 ├── taxonomy/Origin/            POV taxonomies + edges + embeddings
-├── summaries/                  AI-generated summaries, one per document
+├── summaries/                  AI-generated summaries, one for each summarised document
 ├── conflicts/                  Auto-detected factual conflicts
 ├── debates/                    Structured debate sessions
 ├── .summarise-queue.json       Pending summary queue
