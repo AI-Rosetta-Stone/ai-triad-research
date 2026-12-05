@@ -1,0 +1,36 @@
+{
+ "id": "act-hypothetical",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "Suppose reminders were sent daily; missed visits might fall by half."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "daily",
+     "might"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp",
+    "s": "hyp"
+   }
+  ]
+ },
+ "note": ""
+}

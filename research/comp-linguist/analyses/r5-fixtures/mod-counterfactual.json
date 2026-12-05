@@ -1,0 +1,39 @@
+{
+ "id": "mod-counterfactual",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "Without regulation, systems of this kind would be deployed in all clinics within a decade."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "Without regulation",
+     "would"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp",
+    "s": "hyp",
+    "p_forbids": [
+     "will be deployed"
+    ]
+   }
+  ]
+ },
+ "note": "A counterfactual must stay conditional."
+}

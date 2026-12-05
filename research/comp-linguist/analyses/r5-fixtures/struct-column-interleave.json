@@ -1,0 +1,30 @@
+{
+ "id": "struct-column-interleave",
+ "label": "constructed",
+ "step": 1,
+ "requires_layout_converter": true,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s40",
+   "kind": "sentence",
+   "text": "Providers must report incidents. Evaluations are voluntary for open"
+  },
+  {
+   "id": "s41",
+   "kind": "sentence",
+   "text": "weights unless the model exceeds the threshold. within 72 hours of detection."
+  }
+ ],
+ "expect": {
+  "quality_flag": "suspect_reading_order",
+  "claims_flagged": "low_quality_source"
+ },
+ "note": "Two-column interleave; no coordinates on the baseline, so this is expected to fail until a layout converter is used."
+}

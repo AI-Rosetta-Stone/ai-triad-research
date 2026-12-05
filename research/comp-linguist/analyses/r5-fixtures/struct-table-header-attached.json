@@ -1,0 +1,29 @@
+{
+ "id": "struct-table-header-attached",
+ "label": "constructed",
+ "step": 1,
+ "requires_layout_converter": true,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s10",
+   "kind": "table_row",
+   "text": "Urban | 212 | 31%",
+   "table_header": "Setting | Clinics | Reduction in missed visits (%)",
+   "table_caption": "Table 2. Trial results"
+  }
+ ],
+ "expect": {
+  "evidence_includes_for_s10": [
+   "header",
+   "caption"
+  ]
+ },
+ "note": "Code, not the model, attaches header rows and caption to a cited table row (3.1). Needs a converter that returns table structure."
+}

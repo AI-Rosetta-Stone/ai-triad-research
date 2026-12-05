@@ -1,0 +1,43 @@
+{
+ "id": "struct-footnote-qualification",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": true,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s20",
+   "kind": "sentence",
+   "text": "Reminders cut missed visits by 31%.1"
+  },
+  {
+   "id": "s21",
+   "kind": "footnote",
+   "text": "1 In the urban sites only; rural sites were not measured.",
+   "marker": "1",
+   "host": "s20"
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "31%",
+     "urban"
+    ],
+    "e": [
+     "s20",
+     "s21"
+    ],
+    "t": "emp"
+   }
+  ]
+ },
+ "note": "A qualification in a footnote must reach the claim. Needs footnote matching from the converter."
+}

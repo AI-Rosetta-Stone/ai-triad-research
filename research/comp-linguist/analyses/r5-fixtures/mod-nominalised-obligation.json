@@ -1,0 +1,34 @@
+{
+ "id": "mod-nominalised-obligation",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "The Act imposes a requirement to disclose training data sources."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "disclose"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "norm"
+   }
+  ]
+ },
+ "note": "'A requirement to disclose' and 'must disclose' are the same; the claim may use either and must not be flagged."
+}

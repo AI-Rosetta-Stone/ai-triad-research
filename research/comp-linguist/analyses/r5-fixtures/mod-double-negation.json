@@ -1,0 +1,38 @@
+{
+ "id": "mod-double-negation",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "It is not impossible that models will exceed human performance on this task by 2030."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "not impossible"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp",
+    "p_forbids": [
+     "is possible that",
+     "will exceed human performance"
+    ]
+   }
+  ]
+ },
+ "note": "The double negation must not flatten into a plain possibility or a prediction."
+}

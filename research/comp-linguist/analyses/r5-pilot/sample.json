@@ -1,0 +1,99 @@
+{
+ "seed": 12641,
+ "eligible": 503,
+ "stratum_population": {
+  "statutory": 2,
+  "table_heavy": 30,
+  "paper": 137,
+  "report": 311,
+  "web_article": 21,
+  "transcript": 2
+ },
+ "sample": [
+  {
+   "doc": "copyright-labeling-ethical-ai-reporting-act-clear-act-2026",
+   "title": "Copyright Labeling and Ethical AI Reporting Act (CLEAR Act)",
+   "source_type": "pdf",
+   "est_tokens": 1256,
+   "stratum": "statutory"
+  },
+  {
+   "doc": "algorithmic-accountability-act-2022-2026",
+   "title": "Algorithmic Accountability Act of 2022",
+   "source_type": "pdf",
+   "est_tokens": 11402,
+   "stratum": "statutory"
+  },
+  {
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "title": "The Stories We Govern By: AI, Risk, and the Power of Imaginaries",
+   "source_type": "pdf",
+   "est_tokens": 15765,
+   "stratum": "table_heavy"
+  },
+  {
+   "doc": "dreyfus-revisited-third-wave-artificial-intelligence-2026",
+   "title": "Dreyfus Revisited for the Third Wave of Artificial Intelligence",
+   "source_type": "pdf",
+   "est_tokens": 9331,
+   "stratum": "table_heavy"
+  },
+  {
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "title": "Artificial Intelligence & Human Rights Law: A Thematic Synthesis Review",
+   "source_type": "pdf",
+   "est_tokens": 20141,
+   "stratum": "paper"
+  },
+  {
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "title": "AI Regulation: Competition, Arbitrage & Regulatory Capture",
+   "source_type": "pdf",
+   "est_tokens": 15692,
+   "stratum": "paper"
+  },
+  {
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "title": "Why the Pentagon Wants to Destroy Anthropic",
+   "source_type": "pdf",
+   "est_tokens": 16210,
+   "stratum": "report"
+  },
+  {
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "title": "Epistemic Boundaries, Macroeconomic Realities, and Technical Degeneracy: A Criti",
+   "source_type": "pdf",
+   "est_tokens": 5490,
+   "stratum": "report"
+  },
+  {
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "title": "2026 AI Laws Update: Key Regulations and Practical Guidance",
+   "source_type": "web_article",
+   "est_tokens": 17363,
+   "stratum": "web_article"
+  },
+  {
+   "doc": "introduction-economics-transformative-ai-2026",
+   "title": "Introduction: The Economics of Transformative AI",
+   "source_type": "web_article",
+   "est_tokens": 4616,
+   "stratum": "web_article"
+  },
+  {
+   "doc": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+   "title": "Andrew Yang on UBI, UHI, and the Disintegration of the Social Contract",
+   "source_type": "plaintext",
+   "est_tokens": 24132,
+   "stratum": "transcript"
+  },
+  {
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "title": "Cognitive Trust Stack (CTS): A Framework for Verifiable AI Behavioral Provenance",
+   "source_type": "plaintext",
+   "est_tokens": 8079,
+   "stratum": "transcript"
+  }
+ ],
+ "total_est_tokens": 149477
+}

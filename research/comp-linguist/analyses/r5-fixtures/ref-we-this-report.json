@@ -1,0 +1,39 @@
+{
+ "id": "ref-we-this-report",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "In this report we recommend that the state fund reminders."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "Clinic Access Group",
+     "recommend"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "strat",
+    "p_forbids": [
+     " we ",
+     "this report"
+    ]
+   }
+  ]
+ },
+ "note": "'we' and 'this report' resolve from metadata."
+}

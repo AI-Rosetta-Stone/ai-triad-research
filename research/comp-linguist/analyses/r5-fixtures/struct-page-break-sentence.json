@@ -1,0 +1,30 @@
+{
+ "id": "struct-page-break-sentence",
+ "label": "constructed",
+ "step": 1,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "The trial found that reminders reduced missed visits by 31% among"
+  },
+  {
+   "id": "s2",
+   "kind": "sentence",
+   "text": "urban clinics, though the effect was smaller elsewhere."
+  }
+ ],
+ "expect": {
+  "segments_after_step1": 1,
+  "joined_text_contains": "among urban clinics"
+ },
+ "note": "A sentence split by a page break is joined into one segment (step 1.3)."
+}

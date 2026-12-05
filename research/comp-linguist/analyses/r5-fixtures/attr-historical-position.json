@@ -1,0 +1,38 @@
+{
+ "id": "attr-historical-position",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "In 2015 the Group opposed funding reminders. It has since changed its view."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "2015",
+     "opposed funding"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "strat",
+    "p_forbids": [
+     "opposes funding"
+    ]
+   }
+  ]
+ },
+ "note": "A past position stays dated and is not the current position."
+}

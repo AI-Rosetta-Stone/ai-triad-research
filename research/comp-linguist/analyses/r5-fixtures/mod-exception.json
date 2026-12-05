@@ -1,0 +1,35 @@
+{
+ "id": "mod-exception",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "The requirements apply to all models trained above the compute threshold, except models used exclusively in approved research."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "except",
+     "approved research"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "norm"
+   }
+  ]
+ },
+ "note": "The exception stays in the claim."
+}

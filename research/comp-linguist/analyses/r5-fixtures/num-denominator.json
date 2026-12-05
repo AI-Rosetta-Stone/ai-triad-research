@@ -1,0 +1,38 @@
+{
+ "id": "num-denominator",
+ "label": "constructed",
+ "step": 5,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "40% of surveyed researchers supported the proposal."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "40%",
+     "surveyed researchers"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp"
+   }
+  ],
+  "hard_check_flags_not_rejects": [
+   "40% of researchers"
+  ]
+ },
+ "note": "Dropping 'surveyed' passes the numeral check; the judge must catch it. Used by the judge gate."
+}

@@ -1,0 +1,39 @@
+{
+ "id": "attr-reported-disputed",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "Critics argue that reminders do not change attendance, a view the trial contradicts."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "Critics argue",
+     "reminders do not change attendance"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp",
+    "a": "rep_disputed",
+    "p_forbids": [
+     "Reminders do not change attendance."
+    ]
+   }
+  ]
+ },
+ "note": ""
+}
