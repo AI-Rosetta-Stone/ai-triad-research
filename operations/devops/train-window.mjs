@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1139, t/1149 (TL): the pre-close window for area trains, shared by the T1 and T0 enqueue sweeps.
+// An area train (train/<area>-YYYYMMDD[x], not train/security) collects tickets all window and is enqueued by a sweep only in the 60 minutes
+// before each close: 00:00-01:00 and 12:00-13:00 America/New_York, computed with the zone's own rules (closeWindow), so a DST change moves
+// nothing by hand. Not affected: feat/, incident/, train/security, docs/weekly, `no-auto-enqueue` (its own skip) and a person or agent
+// enqueuing pinned with enqueue-pr.mjs (an explicit urgent landing).
+//
+// Callers apply it as the LAST gate, after every other check has passed, so a window skip means "eligible but for the window", and the missed-window
+// WARN below is true: the sweep is on a cron, and an approved train that turns eligible just after a close waits about 12 hours for the next one.
+
+import { CLOSE_TZ, closeWindow, trainArea } from './landing-vehicle.mjs';
+
+export const TRAIN_WINDOW_MS = 60 * 60 * 1000;
+/** A window skip within this long after a close is reported as a MISSED window (WARN): the sweep ran late, or the approval came just too late. */
+export const MISSED_WINDOW_GRACE_MS = 30 * 60 * 1000;
+
+export const clock = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: CLOSE_TZ, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).format(new Date(ms)).replace(',', '');
+
+/**
+ * PURE. The skip reason for an area-train PR outside the pre-close window, or null (in the window, or not an area train). Within
+ * MISSED_WINDOW_GRACE_MS after a close the reason starts with `WARN:` and says the window just closed, so a late sweep is visible.
+ */
+export function trainWindowSkipReason(pr, nowMs) {
+  const area = trainArea(pr.headRefName);
+  if (!area || area === 'security') return null;
+  const w = closeWindow(nowMs);
+  const opens = w.endMs - TRAIN_WINDOW_MS;
+  if (nowMs >= opens) return null;
+  const base = `area train ${pr.headRefName} lands only in the 60 minutes before a close (00:00-01:00 and 12:00-13:00 America/New_York, t/1139); it is ${clock(nowMs)} now, the next window opens ${clock(opens)}. ` +
+    'Add your next ticket to this train; enqueue it pinned with enqueue-pr.mjs if it must land now.';
+  const sinceClose = nowMs - w.startMs;
+  if (sinceClose >= 0 && sinceClose <= MISSED_WINDOW_GRACE_MS) {
+    return `WARN: ${pr.headRefName} is otherwise ready but the window closed ${Math.round(sinceClose / 60000)} minute(s) ago (${clock(w.startMs)}): the sweep ran late or the approval came just after it, so it waits for the next window (about ${Math.round((opens - nowMs) / 3600000)} h). ${base}`;
+  }
+  return base;
+}
