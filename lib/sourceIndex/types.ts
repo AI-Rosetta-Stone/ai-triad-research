@@ -482,7 +482,7 @@ export interface ScopedDocLookup { duplicate_of?: string | null }
  *  not just the ones a particular ref list cites). The corpus-wide caller
  *  (`resolveDuplicateOfMarks` below) simply passes the same full id list as
  *  both `ids` and the universe `lookup` covers. */
-function classifyMarks(
+export function classifyMarks(
   ids: readonly string[], lookup: (id: string) => ScopedDocLookup | undefined,
 ): { mark: Map<string, string>; kind: Map<string, DuplicateOfErrorKind> } {
   const mark = new Map<string, string>();
