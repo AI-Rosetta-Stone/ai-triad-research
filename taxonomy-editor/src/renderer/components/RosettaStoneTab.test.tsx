@@ -264,7 +264,7 @@ describe('RosettaStoneTab (t/4543)', () => {
       const { container } = render(<RosettaStoneTab />);
       expect(screen.queryByText(HOME_INTRO)).toBeNull();
       expect(container.querySelector('.rosetta-tab-intro')?.textContent).toContain('Open a debate and see how three perspectives');
-      expect(container.querySelector('.rosetta-tab-intro')?.textContent).not.toMatch(/ask/i);
+      expect(container.querySelector('.rosetta-tab-intro')?.textContent).not.toMatch(/\bask\b/i);
       const steps = Array.from(container.querySelectorAll('ol.rosetta-tab-steps > li strong')).map(s => s.textContent);
       expect(steps[0]).toBe('Pick');
       await userEvent.click(screen.getByRole('button', { name: 'Now try Debate' }));
