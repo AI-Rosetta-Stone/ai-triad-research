@@ -485,25 +485,25 @@ async function patchDebateDelta(delta: DebateDelta): Promise<{ newVersion: numbe
       category: cat,
     });
   } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `PATCH ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError('PATCH', path, timeoutMs);
-    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `PATCH ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwPatchTimeoutIfAborted(path, timeoutMs, err);
     throw err;
   }
+  await throwOnDeltaConflict(res);
+  return parseDeltaReply(res, path);
+}
+
+function throwPatchTimeoutIfAborted(path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError('PATCH', path, timeoutMs);
+}
+
+async function throwOnDeltaConflict(res: Response): Promise<void> {
   if (res.status === 409) {
     const data = await res.json().catch(bridgeWarn('Failed to parse 409 response body', {})) as Record<string, unknown>;
     if (data.code === 'version_conflict') {
       const err = new ActionableError({
-        goal: 'Incrementally save debate session',
-        problem: 'The stored debate version has advanced past the delta base version.',
-        location: 'web-bridge.patchDebateDelta',
+        goal: 'Incrementally save debate session', problem: 'The stored debate version has advanced past the delta base version.', location: 'web-bridge.patchDebateDelta',
         nextSteps: ['A full save will be issued to reconcile the divergence'],
       });
       (err as ActionableError & { errorCode: string }).errorCode = 'version_conflict';
@@ -516,39 +516,34 @@ async function patchDebateDelta(delta: DebateDelta): Promise<{ newVersion: numbe
     }
     if (data.error === 'save_in_progress') {
       const err = new ActionableError({
-        goal: 'Incrementally save debate session',
-        problem: 'Another save is already in progress for this debate.',
-        location: 'web-bridge.patchDebateDelta',
+        goal: 'Incrementally save debate session', problem: 'Another save is already in progress for this debate.', location: 'web-bridge.patchDebateDelta',
         nextSteps: ['The save will be retried automatically'],
       });
       (err as ActionableError & { errorCode: string }).errorCode = 'save_in_progress';
       throwHttpError(409, err);
     }
   }
+}
+
+async function parseDeltaReply(res: Response, path: string): Promise<{ newVersion: number }> {
   if (!res.ok) {
     const text = await res.text();
     throwHttpError(res.status, new ActionableError({
-      goal: 'Incrementally save debate session',
-      problem: `PATCH ${path} failed with HTTP ${res.status}: ${text}`,
-      location: 'web-bridge.patchDebateDelta',
+      goal: 'Incrementally save debate session', problem: `PATCH ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.patchDebateDelta',
       nextSteps: nextStepsForStatus(res.status, text),
     }));
   }
   const patchCt = res.headers.get('content-type') || '';
   if (patchCt.includes('text/html')) {
     throw new ActionableError({
-      goal: 'Incrementally save debate session',
-      problem: 'Server returned a login page instead of JSON data — authentication may be required',
-      location: `web-bridge.patchDebateDelta ${path}`,
+      goal: 'Incrementally save debate session', problem: 'Server returned a login page instead of JSON data — authentication may be required', location: `web-bridge.patchDebateDelta ${path}`,
       nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
     });
   }
   const body = await res.json() as { newVersion?: number };
   if (typeof body.newVersion !== 'number') {
     throw new ActionableError({
-      goal: 'Incrementally save debate session',
-      problem: 'Server accepted the delta but did not return a numeric newVersion.',
-      location: 'web-bridge.patchDebateDelta',
+      goal: 'Incrementally save debate session', problem: 'Server accepted the delta but did not return a numeric newVersion.', location: 'web-bridge.patchDebateDelta',
       nextSteps: ['Retry the save; if it persists, fall back to a full save'],
     });
   }
