@@ -47,3 +47,11 @@
   text-align: left;
   white-space: normal;
 }
+
+/* No room above (a term near the top of a scroll pane): the card opens below the term instead. */
+.glossary-term-tooltip--below {
+  bottom: auto;
+  top: 100%;
+  padding-bottom: 0;
+  padding-top: 6px;
+}

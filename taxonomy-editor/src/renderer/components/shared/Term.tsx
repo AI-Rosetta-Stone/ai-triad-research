@@ -4,9 +4,11 @@
 // t/1191: a glossary term in running text. It shows the one-line definition on hover (after a short delay), on keyboard
 // focus and on tap/click (hover alone fails on touch). It stays open while the pointer is over the term or the card, or while
 // the term has focus (WCAG 1.4.13), closes on Escape, on leaving, and on a tap outside, and names the tooltip with
-// aria-describedby. A term the glossary does not define renders as plain text (and a WARN says so).
+// aria-describedby. A real click is pointerdown, focus, click: opening on focus and toggling on click would close it again,
+// so focus opens only when it did not come from a pointer, and a click on a card that hover or focus opened keeps it open.
+// The card is clamped to the viewport and flips below the term when there is no room above. A term the glossary does not define renders as plain text (and a WARN says so).
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { findGlossaryEntry } from './glossary';
 import './Term.css';
@@ -24,8 +26,12 @@ export const HOVER_DELAY_MS = 300;
 export function Term({ term, children }: TermProps) {
   const entry = findGlossaryEntry(term);
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<{ dx: number; below: boolean }>({ dx: 0, below: false });
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pointerFocus = useRef(false);
+  const openedBy = useRef<'hover' | 'focus' | 'click' | null>(null);
   const tipId = useId();
 
   useEffect(() => {
@@ -41,10 +47,13 @@ export function Term({ term, children }: TermProps) {
   const clearHover = () => { if (hoverTimer.current !== null) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } };
   useEffect(() => clearHover, []);
 
+  const show = (by: 'hover' | 'focus' | 'click') => { openedBy.current = by; setOpen(true); };
+  const hide = () => { openedBy.current = null; setOpen(false); };
+
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent | TouchEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) hide();
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown);
@@ -54,25 +63,42 @@ export function Term({ term, children }: TermProps) {
     };
   }, [open]);
 
+  // Clamp the card into the viewport (8 px margin) and flip it below the term when it would run off the top.
+  useLayoutEffect(() => {
+    if (!open) { setPlace({ dx: 0, below: false }); return; }
+    const tip = tipRef.current;
+    if (!tip) return;
+    const r = tip.getBoundingClientRect();
+    const margin = 8;
+    let dx = 0;
+    if (r.right > window.innerWidth - margin) dx = window.innerWidth - margin - r.right;
+    if (r.left + dx < margin) dx = margin - r.left;
+    setPlace({ dx, below: r.top < margin });
+  }, [open]);
+
   if (!entry) return <>{children ?? term}</>;
 
   return (
-    <span className="glossary-term" ref={wrapRef} onMouseEnter={() => { clearHover(); hoverTimer.current = setTimeout(() => setOpen(true), HOVER_DELAY_MS); }}
-      onMouseLeave={() => { clearHover(); setOpen(false); }}>
+    <span className="glossary-term" ref={wrapRef}
+      onMouseEnter={() => { clearHover(); hoverTimer.current = setTimeout(() => show('hover'), HOVER_DELAY_MS); }}
+      onMouseLeave={() => { clearHover(); hide(); }}>
       <button
         type="button"
         className="glossary-term-trigger"
         aria-describedby={open ? tipId : undefined}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
+        onPointerDown={() => { pointerFocus.current = true; }}
+        onClick={() => { if (open && openedBy.current === 'click') hide(); else show('click'); }}
+        onFocus={() => { if (!pointerFocus.current) show('focus'); }}
+        onBlur={() => { pointerFocus.current = false; hide(); }}
+        onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); hide(); } }}
       >
         {children ?? term}
       </button>
       {open && (
-        <span role="tooltip" id={tipId} className="glossary-term-tooltip">
+        // eslint-disable-next-line local/no-inline-style -- the horizontal shift is computed from the viewport
+        <span ref={tipRef} role="tooltip" id={tipId} className={`glossary-term-tooltip${place.below ? ' glossary-term-tooltip--below' : ''}`}
+          style={{ transform: `translateX(${place.dx}px)` }}>
           <span className="glossary-term-card">{entry.tooltip}</span>
         </span>
       )}

@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const record = vi.fn();
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
@@ -95,5 +96,62 @@ describe('Term (t/1191)', () => {
     expect(screen.queryByRole('button', { name: 'Unheard-of' })).toBeNull();
     expect(container.textContent).toContain('Unheard-of');
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'term' }));
+  });
+});
+
+describe('Term: a real pointer click and placement (t/1191, Design p/25#498)', () => {
+  it('a real click (pointerdown, focus, click) leaves the card open, and a second click closes it', async () => {
+    vi.useRealTimers(); // user-event waits on real timers
+    const user = userEvent.setup();
+    render(<Term term="Steelman" />);
+    const trigger = screen.getByRole('button', { name: 'Steelman' });
+    await user.click(trigger);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    await user.click(trigger);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('a click on a card that hover opened keeps it open instead of closing it', async () => {
+    vi.useRealTimers(); // user-event waits on real timers
+    const user = userEvent.setup();
+    render(<Term term="Steelman" />);
+    const trigger = screen.getByRole('button', { name: 'Steelman' });
+    await user.hover(trigger);
+    await act(async () => { await new Promise((r) => setTimeout(r, HOVER_DELAY_MS + 50)); });
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    await user.click(trigger);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+  });
+
+  it('keyboard Tab focus opens the card and Escape closes it', async () => {
+    vi.useRealTimers(); // user-event waits on real timers
+    const user = userEvent.setup();
+    render(<Term term="Crux" />);
+    await user.tab();
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  const rectOf = (r: Partial<DOMRect>) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return (this.getAttribute('role') === 'tooltip' ? { left: 0, top: 100, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...r } : new DOMRect()) as DOMRect;
+  });
+
+  it('shifts the card left when it would run off the right edge', () => {
+    vi.stubGlobal('innerWidth', 390);
+    rectOf({ left: 300, right: 580 });
+    render(<Term term="Crux" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Crux' }));
+    expect(screen.getByRole('tooltip').style.transform).toBe('translateX(-198px)'); // 390 - 8 - 580
+    vi.unstubAllGlobals(); vi.restoreAllMocks();
+  });
+
+  it('opens below the term when there is no room above', () => {
+    vi.stubGlobal('innerWidth', 1280);
+    rectOf({ left: 20, right: 300, top: 2 });
+    render(<Term term="Crux" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Crux' }));
+    expect(screen.getByRole('tooltip').className).toContain('glossary-term-tooltip--below');
+    vi.unstubAllGlobals(); vi.restoreAllMocks();
   });
 });
