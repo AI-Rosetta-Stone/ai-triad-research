@@ -8,9 +8,13 @@ import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { BackendId, ModelCapabilities, TokenUsage } from './types.js';
 
 /** The closed set of values for `models[].picker.purpose` (t/1215, PI decision 8 on t/1189). Optional, picker models only,
- *  at most one 'fastest' and one 'best quality' per backend. A value needs a source recorded on the ticket and the PR. */
+ *  at most one 'fastest' and one 'best quality' per backend. Every value carries `purposeSource` {quote, url}; 'balanced'
+ *  is a position, so its backend must also have a 'best quality' model (the provider quote places it below that model). */
 export const PICKER_PURPOSES = ['fastest', 'balanced', 'best quality'] as const;
 export type PickerPurpose = (typeof PICKER_PURPOSES)[number];
+
+/** Where a `picker.purpose` value comes from: a provider's own words and the page they are on (t/1215). */
+export interface PickerPurposeSource { quote: string; url: string }
 
 export interface ModelEntry {
   id: string;
@@ -30,7 +34,7 @@ export interface ModelEntry {
    *  'opus'/'fable' substring checks that lived outside the registry (t/3518). */
   minTimeoutMs?: number;
   /** Present iff the model is user-selectable in the UI picker (t/3555 reachability signal). */
-  picker?: { label: string; order: number; purpose?: PickerPurpose };
+  picker?: { label: string; order: number; purpose?: PickerPurpose; purposeSource?: PickerPurposeSource };
   /** True for models that think by default (extended reasoning, t/4117). These produce verbose
    *  structured JSON and require a larger output budget for debate openings.
    *  Absent = not a thinking model (registry-authoritative; no substring fallback when present). */
@@ -611,21 +615,35 @@ export function assertReachableModelsHaveTimeoutFloor(registry: ModelRegistry): 
 export function findPickerPurposeViolations(registry: ModelRegistry): string[] {
   const out: string[] = [];
   const seen = new Map<string, string>(); // `${backend}|${purpose}` -> first model id
+  const bestQualityBackends = new Set<string>();
+  const balanced: ModelEntry[] = [];
   for (const m of registry.models) {
-    if ('purpose' in (m as object)) out.push(`${m.id}: "purpose" sits on the model; it belongs inside "picker" (picker.purpose), and only on a picker model`);
+    if ('purpose' in (m as object) || 'purposeSource' in (m as object)) out.push(`${m.id}: "purpose" or "purposeSource" sits on the model; it belongs inside "picker", and only on a picker model`);
     const p = m.picker as unknown;
-    if (p === undefined) continue;
-    if (p === null || typeof p !== 'object' || !('purpose' in (p as object))) continue;
-    const purpose = (p as { purpose: unknown }).purpose;
+    if (p === null || typeof p !== 'object') continue;
+    const o = p as { purpose?: unknown; purposeSource?: unknown };
+    if (!('purpose' in o)) {
+      if ('purposeSource' in o) out.push(`${m.id}: picker.purposeSource without picker.purpose`);
+      continue;
+    }
+    const purpose = o.purpose;
     if (typeof purpose !== 'string' || !(PICKER_PURPOSES as readonly string[]).includes(purpose)) {
       out.push(`${m.id}: picker.purpose ${JSON.stringify(purpose)} is not one of ${PICKER_PURPOSES.join(' | ')}`);
       continue;
     }
-    if (purpose === 'balanced') continue;
+    const src = o.purposeSource as { quote?: unknown; url?: unknown } | null | undefined;
+    if (!src || typeof src !== 'object' || typeof src.quote !== 'string' || src.quote.trim() === '' || typeof src.url !== 'string' || !/^https:\/\/\S+/.test(src.url)) {
+      out.push(`${m.id}: picker.purpose "${purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
+    }
+    if (purpose === 'balanced') { balanced.push(m); continue; }
+    if (purpose === 'best quality') bestQualityBackends.add(m.backend);
     const key = `${m.backend}|${purpose}`;
     const first = seen.get(key);
     if (first) out.push(`${m.id}: second "${purpose}" model on backend "${m.backend}" (first: ${first}); at most one per backend`);
     else seen.set(key, m.id);
+  }
+  for (const m of balanced) {
+    if (!bestQualityBackends.has(m.backend)) out.push(`${m.id}: "balanced" is a position below the provider's "best quality" model, but backend "${m.backend}" has none`);
   }
   return out;
 }

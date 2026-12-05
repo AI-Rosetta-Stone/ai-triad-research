@@ -158,7 +158,7 @@
       "backend": "gemini",
       "minTimeoutMs": 300000,
       "picker": {
-        "label": "3.1 Pro Preview (best quality)",
+        "label": "3.1 Pro Preview",
         "order": 20
       }
     },
@@ -213,7 +213,7 @@
       "label": "Gemini 2.5 Flash-Lite",
       "backend": "gemini",
       "picker": {
-        "label": "2.5 Flash Lite (fastest)",
+        "label": "2.5 Flash Lite",
         "order": 80
       },
       "thinks_by_default": true
@@ -249,18 +249,12 @@
       "minTimeoutMs": 300000,
       "picker": {
         "label": "4 Carbon",
-        "order": 13
-      }
-    },
-    {
-      "id": "gemini-4-argon",
-      "apiModelId": "gemini-4-argon",
-      "label": "Gemini 4 Argon",
-      "backend": "gemini",
-      "minTimeoutMs": 300000,
-      "picker": {
-        "label": "4 Argon",
-        "order": 14
+        "order": 13,
+        "purpose": "best quality",
+        "purposeSource": {
+          "quote": "'is our most capable reasoning model, built for complex software engineering'",
+          "url": "https://aistudio.google.com/docs/models/gemini-4-carbon"
+        }
       }
     },
     {
@@ -296,7 +290,12 @@
       "thinks_by_default": true,
       "picker": {
         "label": "Sonnet 5.5",
-        "order": 8
+        "order": 8,
+        "purpose": "balanced",
+        "purposeSource": {
+          "quote": "'Claude Sonnet 5.5 offers the best combination of speed and intelligence.' (latency 'Fast')",
+          "url": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview"
+        }
       }
     },
     {
@@ -359,7 +358,7 @@
       "label": "Claude Haiku 4.5",
       "backend": "claude",
       "picker": {
-        "label": "Haiku 4.5 (fastest)",
+        "label": "Haiku 4.5",
         "order": 30
       }
     },
@@ -372,7 +371,12 @@
       "backend": "claude",
       "picker": {
         "label": "Haiku 5.5",
-        "order": 29
+        "order": 29,
+        "purpose": "fastest",
+        "purposeSource": {
+          "quote": "Anthropic models overview, row 'Comparative latency | Fastest'; choosing-a-model: 'The lowest latency and price | Claude Haiku 5.5'",
+          "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview ; https://platform.claude.com/docs/en/about-claude/models/choosing-a-model"
+        }
       }
     },
     {
@@ -957,7 +961,12 @@
       "minTimeoutMs": 300000,
       "picker": {
         "label": "GPT-6.2 Sol",
-        "order": 5
+        "order": 5,
+        "purpose": "balanced",
+        "purposeSource": {
+          "quote": "badge 'Price-performance balance'; 'Our go-to model for everyday work'",
+          "url": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+        }
       }
     },
     {
@@ -968,7 +977,12 @@
       "minTimeoutMs": 300000,
       "picker": {
         "label": "GPT-6.2 Astra ($8/$40, picker only)",
-        "order": 6
+        "order": 6,
+        "purpose": "best quality",
+        "purposeSource": {
+          "quote": "'Our most capable model for your hardest projects, from start to finish.' (badge 'State-of-the-art intelligence')",
+          "url": "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+        }
       }
     },
     {
@@ -1033,7 +1047,12 @@
       "thinks_by_default": true,
       "picker": {
         "label": "Fable 5.2 (most capable)",
-        "order": 4
+        "order": 4,
+        "purpose": "best quality",
+        "purposeSource": {
+          "quote": "'Claude Fable 5.2 (claude-fable-5-2) is Anthropic's most capable model open to all customers.'; matrix row 'The highest available capability | Claude Fable 5.2'",
+          "url": "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model"
+        }
       }
     },
     {
@@ -1581,11 +1600,6 @@
       "cachedInputPer1M": 0.15
     },
     "gemini-4-carbon": {
-      "inputPer1M": 4,
-      "outputPer1M": 20,
-      "cachedInputPer1M": 0.2
-    },
-    "gemini-4-argon": {
       "inputPer1M": 4,
       "outputPer1M": 20,
       "cachedInputPer1M": 0.2

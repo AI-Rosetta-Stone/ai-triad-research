@@ -34,6 +34,17 @@ describe('getStoredModel with a retired saved model (t/4030)', () => {
     expect(useRetiredModelNotice.getState().notice).toEqual({ stored: RETIRED, fallback: first });
   });
 
+  it('t/1215: a saved gemini-4-argon (deprecated by Google, out of the registry) falls back to a real model and WARNs naming both', () => {
+    localStorage.setItem(MODEL_KEY, 'gemini-4-argon');
+    const model = getStoredModel();
+    expect(model).not.toBe('gemini-4-argon');
+    const warns = mockRecord.mock.calls.filter(([e]) => e.level === 'warn' && e.data?.stored === 'gemini-4-argon');
+    expect(warns).toHaveLength(1);
+    expect(warns[0][0].message).toContain('gemini-4-argon');
+    expect(warns[0][0].message).toContain(model);
+    expect(warns[0][0].data).toEqual({ stored: 'gemini-4-argon', fallback: model });
+  });
+
   it('does not rewrite the saved choice (a model that comes back is used again)', () => {
     localStorage.setItem(MODEL_KEY, RETIRED);
     getStoredModel();
