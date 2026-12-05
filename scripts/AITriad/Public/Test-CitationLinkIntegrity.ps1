@@ -12,25 +12,48 @@ $script:CitationIntegrityBlocking = $true
 # (then the data CI may make leg e a gate, like leg a). While $false it never changes `.pass`.
 $script:SourceSummaryParityBlocking = $false
 
-# Leg-b accepted-baseline allowlist (t/3743, CL disposition t/3598#8). These 3 source_ids are
-# genuine cross-repo orphans — the summary exists with real content, but the source dir is
-# absent with no source_url/git history, so a restore is infeasible and deletion would be
-# irreversible loss of real content. CL ruled accept-baseline, not delete. A dangle NOT in
-# this list is still an offender — this is a closed, explicit exception list, not a pattern.
-$script:CitationIntegrityAcceptedBaseline = @(
-    [pscustomobject]@{
-        source_id = 'adversarialaithreatmodelingframework-aatmfv3-kaiaizen-2026'
-        reason    = 'pre-existing cross-repo orphan; summary exists, no source dir / no source_url / no git history; accepted-baseline CL t/3598#8'
+# Leg-b / leg-e accepted-orphan list (t/3743, CL disposition t/3598#8; t/1218). Genuine cross-repo orphans: the
+# summary exists with real content, but the source dir is absent with no source_url/git history, so a restore is
+# infeasible and deletion would be irreversible loss of real content. CL ruled accept-baseline, not delete. The list
+# is data, not code: docs/specs/source-identity-accepted-orphans.json (the same file the server reads for the Home
+# source count, t/1217). A dangle NOT in the list is still an offender: a closed, explicit exception list.
+$script:CitationIntegrityAcceptedOrphansPath = Join-Path $PSScriptRoot '..' '..' '..' 'docs' 'specs' 'source-identity-accepted-orphans.json'
+
+function Get-CitationAcceptedOrphan {
+    <#
+    .SYNOPSIS
+        The accepted-orphan list as { source_id; reason } objects, read from the JSON file. A missing, unreadable or
+        invalid file raises an ActionableError: never an empty allowlist (an empty list would turn every accepted
+        orphan into an offender, and a silently permissive one would hide real ones).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param([string]$Path = $script:CitationIntegrityAcceptedOrphansPath)
+    Set-StrictMode -Version Latest
+    $fail = {
+        param([string]$Problem)
+        throw (New-ActionableError -AsErrorRecord -Goal 'Load the accepted-orphan list (t/1218)' `
+            -Problem $Problem -Location "Test-CitationLinkIntegrity.ps1: Get-CitationAcceptedOrphan ($Path)" `
+            -NextSteps @('Restore docs/specs/source-identity-accepted-orphans.json from main', 'Check the shape: { version, accepted: [ { source_id, reason } ] } with a non-blank source_id and reason each, no duplicate source_id'))
     }
-    [pscustomobject]@{
-        source_id = 'adversarialaithreatmodelingframework-aatmfv3-kaiaizen-2026-1'
-        reason    = 'pre-existing cross-repo orphan; summary exists, no source dir / no source_url / no git history; accepted-baseline CL t/3598#8'
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { & $fail "The accepted-orphan file $Path does not exist." }
+    try { $doc = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $Path).Path) | ConvertFrom-Json -ErrorAction Stop }
+    catch { & $fail "The accepted-orphan file $Path is not valid JSON: $($_.Exception.Message)" }
+    if ($null -eq $doc -or -not $doc.PSObject.Properties['accepted'] -or $doc.accepted -isnot [System.Array]) {
+        & $fail "The accepted-orphan file $Path has no 'accepted' array."
     }
-    [pscustomobject]@{
-        source_id = 'practical-tech-leader-2026'
-        reason    = 'pre-existing cross-repo orphan; summary exists, no source dir / no source_url / no git history; accepted-baseline CL t/3598#8'
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $out = [System.Collections.Generic.List[object]]::new()
+    foreach ($e in @($doc.accepted)) {
+        $id = if ($e -is [pscustomobject] -and $e.PSObject.Properties['source_id']) { $e.source_id } else { $null }
+        $why = if ($e -is [pscustomobject] -and $e.PSObject.Properties['reason']) { $e.reason } else { $null }
+        if ($id -isnot [string] -or [string]::IsNullOrWhiteSpace($id)) { & $fail "An entry in $Path has no source_id." }
+        if ($why -isnot [string] -or [string]::IsNullOrWhiteSpace($why)) { & $fail "The entry '$id' in $Path has no reason." }
+        if (-not $seen.Add($id)) { & $fail "The source_id '$id' is listed twice in $Path." }
+        $out.Add([pscustomobject]@{ source_id = $id; reason = $why })
     }
-)
+    $out.ToArray()
+}
 
 function Test-CitationLinkIntegrity {
     <#
@@ -54,7 +77,7 @@ function Test-CitationLinkIntegrity {
               a trailing '-N' ONLY when it follows a '-YYYY' year" (resolve-full-first, then
               instance-suffix-only-after-year). A naive '-\d+$' strip is WRONG — it eats the
               year off bare 'author-YYYY' ids and mis-resolves (that was the original shorthand).
-              A dangle whose source_id is in $script:CitationIntegrityAcceptedBaseline (t/3743,
+              A dangle whose source_id is in the accepted-orphan list (docs/specs/source-identity-accepted-orphans.json, t/3743, t/1218;
               CL disposition t/3598#8 — 3 genuine cross-repo orphans, restore infeasible, accept
               not delete) PASSES and is reported separately as `accepted`, not an offender. Any
               dangle NOT on that closed, explicit list is still an offender.
@@ -121,11 +144,16 @@ function Test-CitationLinkIntegrity {
         [Parameter()] [string]$TaxonomyDir,
         [Parameter()] [string]$SourceIndexPath,
         [Parameter()] [string]$SourcesRoot,
-        [Parameter()] [switch]$SkipSourceResolution
+        [Parameter()] [switch]$SkipSourceResolution,
+        # Test seam: the accepted-orphan JSON (default docs/specs/source-identity-accepted-orphans.json).
+        [Parameter()] [string]$AcceptedOrphansPath = $script:CitationIntegrityAcceptedOrphansPath
     )
 
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
+
+    # t/1218: read the accepted-orphan list first, so a missing or invalid file stops the run before anything is judged.
+    $acceptedOrphans = @(Get-CitationAcceptedOrphan -Path $AcceptedOrphansPath)
 
     if (-not $SummariesDir)    { $SummariesDir = Get-SummariesDir }
     if (-not $TaxonomyDir)     { $TaxonomyDir  = Get-TaxonomyDir }
@@ -209,7 +237,7 @@ function Test-CitationLinkIntegrity {
     $bOff = [System.Collections.Generic.List[object]]::new()
     $bAccepted = [System.Collections.Generic.List[object]]::new()   # accepted-baseline hits (t/3743) — not offenders
     $bAllowlist = @{}
-    foreach ($a in $script:CitationIntegrityAcceptedBaseline) { $bAllowlist[$a.source_id] = $a.reason }
+    foreach ($a in $acceptedOrphans) { $bAllowlist[$a.source_id] = $a.reason }
     $bChecked = 0   # N distinct source_ids checked (statistic-provenance, t/3598 CL ask)
     $bSkipped = $SkipSourceResolution.IsPresent
     $indexExists = Test-Path -LiteralPath $SourceIndexPath
