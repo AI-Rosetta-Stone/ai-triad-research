@@ -43,8 +43,22 @@ Describe 'Get-NodeSourceIndexLink' {
         $summary = New-Summary -PovSummaries ([pscustomobject]@{ acc = $block }) -FactualClaims $null
         $r = @(Get-NodeSourceIndexLink -Summary $summary -SourceId 'src1' -Live (New-Live 'acc-x-003'))
         $r[0].quote | Should -BeExactly 'First span. Second span.'
-        # Payload keeps the joined string until the TS readers accept string[] (t/1112 step c).
-        $r[0].payload.quote | Should -BeExactly 'First span. Second span.'
+        # t/1112 step c: the payload quote carries the spans as written, never joined; the TS readers accept string[] (#5930).
+        @($r[0].payload.quote).Count | Should -Be 2
+        $r[0].payload.quote[0] | Should -BeExactly 'First span.'
+        $r[0].payload.quote[1] | Should -BeExactly 'Second span.'
+        $r[0].payload.quote -is [array] | Should -BeTrue
+    }
+
+    It 'a plain string verbatim stays a string in the payload; a 1-span array is that string (t/1112)' {
+        $mk = { param($v) $kp = [pscustomobject]@{ taxonomy_node_id = 'acc-x-005'; verbatim = $v; point = 'P' }
+            @(Get-NodeSourceIndexLink -Summary (New-Summary -PovSummaries ([pscustomobject]@{ acc = [pscustomobject]@{ key_points = @($kp) } }) -FactualClaims $null) -SourceId 's' -Live (New-Live 'acc-x-005')) }
+        $s = & $mk 'Just a string.'
+        $s[0].payload.quote | Should -BeOfType [string]
+        $s[0].payload.quote | Should -BeExactly 'Just a string.'
+        $a = & $mk (, @('Only span.'))
+        $a[0].payload.quote | Should -BeOfType [string]
+        $a[0].payload.quote | Should -BeExactly 'Only span.'
     }
 
     It 'drops a blank span from an array verbatim before joining (t/1112)' {
@@ -53,6 +67,8 @@ Describe 'Get-NodeSourceIndexLink' {
         $summary = New-Summary -PovSummaries ([pscustomobject]@{ acc = $block }) -FactualClaims $null
         $r = @(Get-NodeSourceIndexLink -Summary $summary -SourceId 'src1' -Live (New-Live 'acc-x-004'))
         $r[0].quote | Should -BeExactly 'x'
+        # the payload carries the string spans as written (the blank one is not hidden)
+        @($r[0].payload.quote).Count | Should -Be 2
     }
 
     It 'uses point as comparison quote when verbatim is whitespace, payload quote keeps the verbatim' {

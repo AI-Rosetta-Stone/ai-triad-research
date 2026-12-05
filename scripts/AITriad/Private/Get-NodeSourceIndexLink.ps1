@@ -29,10 +29,16 @@ function Get-NodeSourceIndexKeyPointLink {
             $nid = [string](Resolve-NodeSourceIndexId ([string](Get-NodeSourceIndexLinkProp $kp 'taxonomy_node_id')) $ResolveMap)
             if (-not $nid -or -not $Live.Contains($nid)) { continue }
             $v = Get-NodeSourceIndexLinkProp $kp 'verbatim'; $pt = Get-NodeSourceIndexLinkProp $kp 'point'
-            # t/1112 (CL contract, step a): the comparison text is the spans joined with one space; the payload quote
-            # stays the space-joined string until the TS readers accept string[] (step c).
-            $q = if ($null -eq $v) { '' } elseif ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) { (@($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) }) -join ' ') } else { [string]$v }
-            $cmp = if (-not [string]::IsNullOrWhiteSpace($q)) { $q } elseif ($pt -is [string]) { $pt } else { '' }
+            # t/1112 (CL contract, steps a and c): the comparison text is the spans joined with one space and is never
+            # shown or stored; the payload quote is the verbatim as written: a string stays a string, a multi-span
+            # array (two or more spans) stays an array of its string spans (never joined into one quote that reads as contiguous).
+            $isSpans = $null -ne $v -and $v -is [System.Collections.IEnumerable] -and $v -isnot [string]
+            $strSpans = @(if ($isSpans) { $v | Where-Object { $_ -is [string] } })
+            # One string span is that string (the guard stores a single span as a string, and a one-element array read
+            # through a function would unroll to one anyway); two or more stay an array.
+            $q = if ($null -eq $v) { '' } elseif ($isSpans -and $strSpans.Count -ge 2) { , [string[]]$strSpans } elseif ($isSpans) { if ($strSpans.Count -eq 1) { $strSpans[0] } else { '' } } else { [string]$v }
+            $joined = if ($isSpans) { (@($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) }) -join ' ') } else { [string]$q }
+            $cmp = if (-not [string]::IsNullOrWhiteSpace($joined)) { $joined } elseif ($pt -is [string]) { $pt } else { '' }
             [pscustomobject]@{
                 node = $nid; field = 'key_point'; quote = $cmp
                 payload = [pscustomobject]@{
@@ -78,7 +84,7 @@ function Get-NodeSourceIndexLink {
         Key points (taxonomy_node_id) and factual claims (linked_taxonomy_nodes) on live nodes only.
         Each link's quote is the spec 7.1 comparison quote (a key point's verbatim, else its point;
         a claim's text). Its payload is the index entry exactly as Build-NodeSourceIndex has always
-        written it (a key point's quote field stays its verbatim, or '' when there is none), so an
+        written it (a key point's quote field stays its verbatim as written (a string, or an array of spans), or '' when there is none), so an
         index built without duplicate marks is byte-identical to before.
     .OUTPUTS
         [pscustomobject] { node; field; quote; payload }
