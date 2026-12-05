@@ -405,20 +405,24 @@ const INCIDENT_RAN = [
   'Record the rollback target in the job summary (t/266 b)',
 ];
 const incident = () => ({ failN: [named(STEPS, 'Refuse to deploy a commit older').n], outputs: { current_revision: { revision: 'deploy-7e6241b-11212', staging_revision: 'x' } }, restoredHealthy: 'false' });
+// Steps added AFTER run 45704733353 that run unconditionally on every path, excluded by exact name so the
+// replay stays strict for every other step (t/1252: the log-masking step is first in the job).
+const ADDED_AFTER_INCIDENT = new Set(["Mask elements of the identity secrets in this job's log (t/1252)"].map((n) => n.slice(0, 70)));
 const norm = (s) => s.slice(0, 70);
+const ranReplay = (rows) => ranNames(rows).map(norm).filter((n) => !ADDED_AFTER_INCIDENT.has(n));
 
 test('t/960 incident replay: with the clause STRIPPED (today\'s expression) the downgrade-guard refusal runs the whole chain and exactly the steps the real run 45704733353 ran (it reproduces #5552)', () => {
   const { rows, ctx } = simulate(WITHOUT, incident());
   assert.deepEqual(chainRan(WITHOUT, rows), { reauth: true, rollback: true, signal: true, restored: true, sev1: true });
   assert.equal(signalFired(ctx), 'true');
-  assert.deepEqual(ranNames(rows).map(norm).sort(), INCIDENT_RAN.map(norm).sort(), 'the model predicts the real run\'s step set');
+  assert.deepEqual(ranReplay(rows).sort(), INCIDENT_RAN.map(norm).sort(), 'the model predicts the real run\'s step set');
 });
 
 test('t/960 incident replay: with the clause present the same refusal runs no Re-authenticate, no Rollback, no Verify-restored, no Sev-1, and fired is false', () => {
   const { rows, ctx } = simulate(STEPS, incident());
   assert.deepEqual(chainRan(STEPS, rows), { reauth: false, rollback: false, signal: true, restored: false, sev1: false });
   assert.equal(signalFired(ctx), 'false');
-  const missing = INCIDENT_RAN.map(norm).filter((n) => !ranNames(rows).map(norm).includes(n));
+  const missing = INCIDENT_RAN.map(norm).filter((n) => !ranReplay(rows).includes(n));
   assert.deepEqual(missing.map((n) => n.slice(0, 30)), ['Re-authenticate before rollback', 'Rollback on failure', 'Verify the restored revision after a ', 'Sev-1 alert — restored revision not se'].map((n) => n.slice(0, 30)), 'exactly the four chain steps stop running; the signal and the informational steps still do');
 });
 

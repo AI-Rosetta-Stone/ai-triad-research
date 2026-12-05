@@ -1,5 +1,5 @@
 # t/4326: IDENTITY_MAP (read by taxonomy-editor/src/server/principalName.ts) must reach BOTH apps
-# through the same path as ADMIN_USERS: vars.IDENTITY_MAP -> identityMap Bicep param -> baseEnv
+# through the same path as ADMIN_USERS: secrets.IDENTITY_MAP -> identityMap Bicep param -> baseEnv
 # (inherited by staging) -> verified by deploy-azure.yml's ExpectedEnvVars gate. Static checks
 # against the real files, so a later edit that drops one hop fails CI instead of silently
 # shipping an empty map (which would strip the smoke account's read-only tier and the PI's admin).
@@ -34,12 +34,12 @@ Describe 'IDENTITY_MAP deploy plumbing (t/4326)' {
     }
 
     It 'passes identityMap to the what-if QUOTED, via env (values may contain spaces)' {
-        $deploy | Should -Match 'IDENTITY_MAP_VALUE: \$\{\{ vars\.IDENTITY_MAP \}\}'
+        $deploy | Should -Match 'IDENTITY_MAP_VALUE: \$\{\{ secrets.IDENTITY_MAP \}\}'
         $deploy | Should -Match 'identityMap="\$IDENTITY_MAP_VALUE" \\'
     }
 
     It 'passes identityMap to the arm-deploy apply QUOTED' {
-        $deploy | Should -Match '(?m)^\s+identityMap="\$\{\{ vars\.IDENTITY_MAP \}\}"\s*$'
+        $deploy | Should -Match '(?m)^\s+identityMap="\$\{\{ secrets.IDENTITY_MAP \}\}"\s*$'
     }
 
     It 'never passes identityMap unquoted (a space would split the argument)' {
@@ -47,10 +47,10 @@ Describe 'IDENTITY_MAP deploy plumbing (t/4326)' {
     }
 
     It 'refuses quote/shell characters in the value before the what-if' {
-        $deploy | Should -Match 'vars\.IDENTITY_MAP contains a quote, backtick or'
+        $deploy | Should -Match 'secrets.IDENTITY_MAP contains a quote, backtick or'
     }
 
     It 'is in the ExpectedEnvVars drift gate' {
-        $deploy | Should -Match "IDENTITY_MAP\s+= '\$\{\{ vars\.IDENTITY_MAP \}\}'"
+        $deploy | Should -Match "IDENTITY_MAP\s+= '\$\{\{ secrets.IDENTITY_MAP \}\}'"
     }
 }
