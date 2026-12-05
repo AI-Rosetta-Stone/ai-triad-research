@@ -258,6 +258,16 @@ describe('items published before t/693 are masked at read (no data write)', () =
     expect(item.community_metadata.submitted_by_display).toBe('Contributor-0a1b2c3d');
     expectNoStorageId(item);
   });
+
+  it('t/1236: a display equal to owner_storage_id is masked at read, also in a different letter case', async () => {
+    for (const display of [EMAIL_ID, EMAIL_ID.toUpperCase()]) {
+      files.set(legacyPath('chat'), JSON.stringify({ ...LEGACY.chat, community_metadata: { submitted_by_display: display, owner_storage_id: EMAIL_ID } }));
+      const item = await loadCommunityItem('chats', 'old') as { community_metadata: Record<string, unknown> };
+      expect(item.community_metadata.submitted_by_display).toBe(communityPseudonym(EMAIL_ID));
+      expect(item.community_metadata.owner_storage_id).toBeUndefined();
+      expectNoStorageId(item);
+    }
+  });
 });
 
 describe('communityItemOwnerKey (t/693)', () => {

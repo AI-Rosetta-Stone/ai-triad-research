@@ -73,7 +73,7 @@ function recordUnavailable(reason: string, err?: unknown): { unavailable: true }
   return { unavailable: true };
 }
 
-/** Count at call time. Reads the summaries listing (pinned to the base branch, like the node-source index) and the two spec files. */
+/** Count at call time. Reads the summaries listing and the two spec files. The listing asks for the base branch (BASE_BRANCH_REF), which is exact on the Contents API path; the in-memory repo-tree path ignores `ref` and merges the session overlay (see listDirectoryDetailed). */
 export async function countSourceDocuments(): Promise<SourceDocumentCount> {
   let docIds: string[];
   let capGuard = true; // a backend that cannot report truncation keeps the length guard

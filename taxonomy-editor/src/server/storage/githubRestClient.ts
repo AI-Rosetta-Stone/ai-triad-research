@@ -602,3 +602,22 @@ export async function completeCappedListing(
   for (const e of data.tree) if (e.path) seen.add(e.path);
   return null;
 }
+
+/**
+ * t/1240: the Git Trees API sets `truncated: true` when a tree has more than 100,000 entries and then returns a
+ * partial list. Records the scaling warning (as getTree always did) and returns whether the tree was cut, so the
+ * backend can keep the flag and report every listing from that tree as degraded ('listing-truncated').
+ */
+export function noteTruncatedTree(
+  truncated: boolean | undefined, record: (input: RecordInput) => void, sha: string, entryCount: number,
+): boolean {
+  if (truncated !== true) return false;
+  record({
+    type: 'system.scaling_warning',
+    component: 'github-api',
+    level: 'warn',
+    message: 'Git Trees API returned truncated result (>100,000 entries)',
+    data: { sha, entryCount },
+  });
+  return true;
+}
