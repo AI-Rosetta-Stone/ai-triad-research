@@ -586,11 +586,33 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -ge 4 -and $global:RelFake.Runs.ContainsKey('603')) { $global:RelFake.Runs['603'].Run.display_title = "Deploy to Azure (production, sha-$global:RelSha)" } }
             Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
             InModuleScope AITriad {
-                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI' }
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI'; Ref = "t/946#9 go sha $global:RelSha" }
                 $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
                 { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*REACHED_WAIT*'
             }
             $global:RelFake.Dispatches.Count | Should -Be 1
+            # t/949: the production dispatch carries go_ref (the recorded go), which deploy-azure.yml's preflight now requires.
+            $global:RelFake.Dispatches[0] | Should -Match "go_ref=t/946#9 go sha $global:RelSha"
+        }
+        It 'prod step (t/949): the go to send comes from -GoRef when given, and with NO recorded go nothing is dispatched' {
+            $global:RelFake.OnDispatch = {
+                param($wf, $args2)
+                New-RelRun -Id 604 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (production, sha-$global:RelSha)" -Status 'queued'
+                New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/604"
+            }
+            Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            InModuleScope AITriad {
+                $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI' }
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st 3>$null } | Should -Throw '*no recorded go*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0 -Because 'a production dispatch the workflow would refuse is never sent'
+            InModuleScope AITriad {
+                $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
+                { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st -GoRef "t/949#1 sha $global:RelSha" 3>$null } | Should -Throw '*REACHED_WAIT*'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 1
+            $global:RelFake.Dispatches[0] | Should -Match "go_ref=t/949#1 sha $global:RelSha"
         }
         It 'the state file is written after a transition and survives a reload' {
             InModuleScope AITriad {
@@ -1061,7 +1083,10 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
         It 'go: a ref that names the exact 40-hex SHA is accepted; none, abbreviated, another SHA or an extra SHA is refused' {
             InModuleScope AITriad {
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha)" } | Should -Not -Throw
-                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha.ToUpper())" } | Should -Not -Throw
+                # t/949: the SAME rule as deploy-azure.yml's preflight: it must START with t/N#M and carry the lower-case sha, so old-style go text is refused here, not at dispatch
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "ping p/9#1 go sha $($global:RelSha)" } | Should -Throw '*would be refused by the deploy workflow*start with the ticket comment*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelSha)" } | Should -Throw '*t/N#M*'
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 go sha $($global:RelSha.ToUpper())" } | Should -Throw '*would be refused by the deploy workflow*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha } | Should -Throw '*none was given*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef 't/946#9' } | Should -Throw '*does not name a full 40-character SHA*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 sha $($global:RelSha.Substring(0, 12))" } | Should -Throw '*does not name a full 40-character SHA*'
