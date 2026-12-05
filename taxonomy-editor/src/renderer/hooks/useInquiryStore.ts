@@ -170,23 +170,71 @@ export function observeStatus(
 
   const prevStage = asStage(prev.status);
   const nextStage = asStage(view.status);
+  observeStageTransition(timings, prevStage, nextStage, now);
+  mergeServerTimings(timings, view);
+  return { stageTimings: timings, stageDetailHistory: appendStageDetail(prev.stageDetailHistory, nextStage, view.stageDetail) };
+}
+
+function observeStageTransition(timings: InquiryStageTimings, prevStage: InquiryPipelineStage | undefined, nextStage: InquiryPipelineStage | undefined, now: number): void {
   if (nextStage && nextStage !== prevStage) {
     advanceStageTimings(timings, prevStage, nextStage, now);
   } else if (!nextStage && prevStage && timings[prevStage].endedAt === undefined) {
     timings[prevStage].endedAt = now; // terminal status: the last running stage ends here
   }
+}
+
+function mergeServerTimings(timings: InquiryStageTimings, view: InquiryStatusResponse): void {
   for (const s of PIPELINE_STAGES) {
     const server = view.stageTimings?.[s];
     if (server) timings[s] = { ...timings[s], ...server };
   }
+}
 
-  let history = prev.stageDetailHistory;
-  const detail = view.stageDetail;
+function appendStageDetail(
+  prevHistory: Partial<Record<InquiryPipelineStage, string[]>>, nextStage: InquiryPipelineStage | undefined, detail: string | null | undefined,
+): Partial<Record<InquiryPipelineStage, string[]>> {
+  let history = prevHistory;
   if (nextStage && detail) {
     const steps = history[nextStage] ?? [];
     if (steps[steps.length - 1] !== detail) history = { ...history, [nextStage]: [...steps, detail] };
   }
-  return { stageTimings: timings, stageDetailHistory: history };
+  return history;
+}
+
+function finishPollStep(status: InquiryJobStatus | null, schedule: () => void): void {
+  if (isTerminalStatus(status)) clearPollTimer();
+  else schedule();
+}
+
+function whenCurrentJob(current: string | null, jobId: string, run: () => void): void {
+  if (current === jobId) run();
+}
+
+function pollErrorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function pollCeilingFailure() {
+  return {
+    status: 'failed' as const,
+    error: 'Timed out waiting for a status update — the inquiry may still be running server-side, but this client gave up polling.',
+  };
+}
+
+function isTerminalStatus(status: InquiryJobStatus | null): boolean {
+  return status === 'done' || status === 'done_truncated' || status === 'failed';
+}
+
+function polledViewUpdate(prev: InquiryStoreState, view: InquiryStatusResponse) {
+  return {
+    ...statusFields(view),
+    ...observeStatus(prev, view, Date.now()),
+    // t/4714: defensive clamp — the lib-side mapping is monotonic by contract, but an
+    // out-of-order poll response (retry landing after a newer one) must never visually move
+    // the bar backwards.
+    progressPct: Math.max(prev.progressPct, view.progressPct),
+    pollError: null,
+  };
 }
 
 export const useInquiryStore = create<InquiryStoreState>((set, get) => {
@@ -213,10 +261,7 @@ export const useInquiryStore = create<InquiryStoreState>((set, get) => {
     // Ceiling: a lost job (swept server-side, or a stuck desktop process) must not poll forever.
     if (performance.now() - pollStartedAt > POLL_CEILING_MS) {
       clearPollTimer();
-      set({
-        status: 'failed',
-        error: 'Timed out waiting for a status update — the inquiry may still be running server-side, but this client gave up polling.',
-      });
+      set(pollCeilingFailure());
       return;
     }
     // Stale poll guard: a reset()/new startInquiry() during this poll's flight must not clobber
@@ -255,30 +300,18 @@ export const useInquiryStore = create<InquiryStoreState>((set, get) => {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
         data: { attempt: consecutivePollFailures, backoff_interval_ms: backoffIntervalMs, is_terminal: false },
       });
-      if (get().jobId === jobId) {
-        set({ pollError: err instanceof Error ? err.message : String(err) });
+      whenCurrentJob(get().jobId, jobId, () => {
+        set({ pollError: pollErrorText(err) });
         schedulePoll(jobId);
-      }
+      });
       return;
     }
     if (get().jobId !== jobId) return; // superseded while this request was in flight
 
     consecutivePollFailures = 0;
-    set({
-      ...statusFields(view),
-      ...observeStatus(get(), view, Date.now()),
-      // t/4714: defensive clamp — the lib-side mapping is monotonic by contract, but an
-      // out-of-order poll response (retry landing after a newer one) must never visually move
-      // the bar backwards.
-      progressPct: Math.max(get().progressPct, view.progressPct),
-      pollError: null,
-    });
+    set(polledViewUpdate(get(), view));
 
-    if (view.status === 'done' || view.status === 'done_truncated' || view.status === 'failed') {
-      clearPollTimer();
-      return;
-    }
-    schedulePoll(jobId);
+    finishPollStep(view.status, () => schedulePoll(jobId));
   }
 
   return {
