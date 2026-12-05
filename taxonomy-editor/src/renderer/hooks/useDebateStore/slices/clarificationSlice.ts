@@ -998,6 +998,25 @@ async function runWatchOnlyLoop(
   }
 }
 
+async function finalizeUnlessSuperseded(isStillValid: () => boolean, ...args: Parameters<typeof finalizeOpeningStatements>): Promise<void> {
+  const [get] = args;
+  if (isStillValid() && !get().dailyLimitPaused) {
+    await finalizeOpeningStatements(...args);
+  }
+}
+
+function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (typeof AI_POVERS[number])[]) {
+  const existingOpenings = new Set(
+    activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
+  ) as Set<string>;
+  const priorStatements: { speaker: string; statement: string }[] = [];
+  for (const poverId of aiPovers) {
+    const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
+    if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
+  }
+  return { existingOpenings, priorStatements };
+}
+
 async function runClarificationCore(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -1350,14 +1369,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
       (p) => activeDebate.active_povers.includes(p),
     );
 
-    const existingOpenings = new Set(
-      activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
-    ) as Set<string>;
-    const priorStatements: { speaker: string; statement: string }[] = [];
-    for (const poverId of aiPovers) {
-      const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
-      if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
-    }
+    const { existingOpenings, priorStatements } = deliveredOpeningsOf(activeDebate, aiPovers);
 
     const openingStartedAt = Date.now();
     const lastRetryReason = await runOpeningRetryLoop(get, set, addTranscriptEntry, saveDebate, activeDebate, aiPovers, priorStatements, existingOpenings, isStillValid, openingStartedAt);
@@ -1369,9 +1381,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     // the superseding run handles its own finalization, and the daily limit handler already
     // set debateError/dailyLimitPaused. Original code relied on inline `return` statements
     // for these paths; extracting to runOpeningRetryLoop removed that implicit guard.
-    if (isStillValid() && !get().dailyLimitPaused) {
-      await finalizeOpeningStatements(get, set, addTranscriptEntry, saveDebate, activeDebate, aiPovers, openingStartedAt, lastRetryReason, lease);
-    }
+    await finalizeUnlessSuperseded(isStillValid, get, set, addTranscriptEntry, saveDebate, activeDebate, aiPovers, openingStartedAt, lastRetryReason, lease);
   },
 
   submitUserOpening: async (statement: string) => {
