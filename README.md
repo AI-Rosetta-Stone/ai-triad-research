@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Multi-perspective research platform for AI policy and safety literature. Organizes sources through a four-POV taxonomy (accelerationist, safetyist, skeptic, situations), ingests documents, generates AI-powered summaries, and detects factual conflicts across viewpoints.
+Multi-perspective research platform for AI policy and safety literature. Organizes sources through a taxonomy of three perspectives (Accelerationist, Safetyist and Skeptic) plus Situations, the concepts all three interpret differently. It ingests documents, generates AI-powered summaries and detects factual conflicts across perspectives.
 
 ## Repository Structure
 
@@ -14,7 +14,7 @@ This project uses three repositories:
 |-----------|----------|
 | **[ai-triad-research](https://github.com/AI-Rosetta-Stone/ai-triad-research)** (this repo) | PowerShell module, shared TypeScript lib, Electron apps, prompts, schemas |
 | **[ai-triad-data](https://github.com/AI-Rosetta-Stone/ai-triad-data)** | Taxonomy, summaries, conflicts, debates |
-| **ai-triad-sources** | Ingested source documents (~680 documents: PDFs, snapshots) |
+| **ai-triad-sources** | Ingested source documents (PDFs, snapshots) |
 
 ```
 ai-triad-research/              CODE REPO
@@ -37,8 +37,8 @@ ai-triad-research/              CODE REPO
 
 ai-triad-data/                  DATA REPO
 ├── taxonomy/Origin/            POV taxonomies + edges + embeddings
-├── summaries/                  ~700 AI-generated POV summaries
-├── conflicts/                  ~1,250 auto-detected factual conflicts
+├── summaries/                  AI-generated summaries, one for each summarised document
+├── conflicts/                  Auto-detected factual conflicts
 ├── debates/                    Structured debate sessions
 ├── .summarise-queue.json       Pending summary queue
 └── TAXONOMY_VERSION            Schema version trigger
