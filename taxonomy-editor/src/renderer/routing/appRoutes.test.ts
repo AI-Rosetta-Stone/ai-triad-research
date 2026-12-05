@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { placeOf, type AppState } from '../navigation/placeOf';
+import { openedFromHome, clearOpenedFromHome } from '../components/homeReplay';
 
 type CampFile = { nodes: Array<{ id: string; label: string; superseded_by?: string }> } | null;
 
@@ -306,6 +307,20 @@ describe('restore() per route calls the tool\'s real open action (t/4640#40 AC3)
     expect(communityState.fetchDebates).toHaveBeenCalled();
     expect(debateState.requestOpenCommunity).toHaveBeenCalledWith('d-1');
     expect(debateState.loadDebate).not.toHaveBeenCalled();
+  });
+
+  // t/1192: the route-level path to the example bar. The bar reads window.location.search after the URL has been rewritten
+  // (no from=home), so the route has to remember the flag when it restores.
+  it('/debate/:id?community=1&from=home remembers the Home link for the example bar, and a plain community URL does not', async () => {
+    clearOpenedFromHome();
+    communityState.debates = [{ id: 'd-1', title: 'A shared debate' }];
+    restore('/debate/d-1?community=1');
+    await settle();
+    expect(openedFromHome('?community=1')).toBe(false);
+    restore('/debate/d-1?community=1&from=home');
+    await settle();
+    expect(openedFromHome('?community=1')).toBe(true); // search after the rewrite carries no from=home
+    clearOpenedFromHome();
   });
 
   it('/debate/:id?community=1 falls back to the library when the community debate is missing', async () => {
