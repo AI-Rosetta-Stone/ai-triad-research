@@ -118,11 +118,10 @@ describe('RosettaStoneTab (t/4543)', () => {
     expect(screen.getByText(HOME_INTRO)).toBeInTheDocument();
   });
 
-  it('t/1192: shows two how-it-works steps (Ask, Compare) as an ordered list; Explore waits for claim-to-source', () => {
+  it('t/1192: shows three how-it-works steps (Ask, Compare, Explore) as an ordered list', () => {
     const { container } = render(<RosettaStoneTab />);
     const steps = Array.from(container.querySelectorAll('ol.rosetta-tab-steps > li')).map(li => li.querySelector('strong')?.textContent);
-    expect(steps).toEqual(['Ask', 'Compare']);
-    expect(screen.queryByText('Explore')).toBeNull();
+    expect(steps).toEqual(['Ask', 'Compare', 'Explore']);
   });
 
   it('t/1192: the specimen link opens the featured debate (one named constant) and the second link goes to Ask a Question', async () => {

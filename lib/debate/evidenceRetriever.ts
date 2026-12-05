@@ -15,6 +15,7 @@ import { cosineSimilarity } from './taxonomyRelevance.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { stripDataUris } from './stripDataUris.js';
 import { repairSnapshotMojibake } from '../sanitize/repairSnapshotMojibake.js';
+import { classifyMarks } from '../sourceIndex/types.js';
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -103,13 +104,12 @@ function loadSourceIndex(sourcesDir: string): SourceMetadata[] {
 function duplicateIdsToSkip(ids: string[], marks: Map<string, string>): Set<string> {
   const known = new Set(ids);
   const skip = new Set<string>();
-  for (const [id, target] of marks) {
-    const kind = target === id ? 'self'
-      : !known.has(target) ? 'missing_target'
-        : marks.has(target) ? 'chain'
-          : null;
-    if (kind) {
-      console.warn(`[evidenceRetriever] WARN duplicate_of mark on ${id} -> ${target} is invalid (${kind}); the document stays selectable`);
+  // The shared one-hop rule (lib/sourceIndex classifyMarks) decides validity; `marks` holds non-empty marks only.
+  const { mark, kind } = classifyMarks(ids, id => (known.has(id) ? { duplicate_of: marks.get(id) ?? null } : undefined));
+  for (const [id, target] of mark) {
+    const invalid = kind.get(id);
+    if (invalid) {
+      console.warn(`[evidenceRetriever] WARN duplicate_of mark on ${id} -> ${target} is invalid (${invalid}); the document stays selectable`);
       continue;
     }
     skip.add(id);

@@ -13,6 +13,7 @@
  */
 
 import { log } from '../logger.js';
+import { resolveRefsThroughDuplicateOf, type ScopedDocLookup } from '../../../../lib/sourceIndex/types.js';
 
 /** Raw metadata.json text for a source id, or null when the folder has none. */
 export type ReadSourceMetadata = (sourceId: string) => Promise<string | null>;
@@ -62,11 +63,17 @@ export async function followDuplicateOf(docId: string, readMetadata: ReadSourceM
     return null;
   }
   const target = await readMark(canonical);
-  if (!target.present) {
-    log.server.warn({ docId, canonical }, 'duplicate_of target does not exist; the copy serves its own content (t/1118)');
-    return null;
-  }
-  if (typeof target.mark === 'string' && target.mark !== '') {
+  // The shared one-hop rule decides whether the mark is followed; this file keeps its own I/O and WARN texts.
+  const lookup = (id: string): ScopedDocLookup | undefined => {
+    if (id === docId) return { duplicate_of: canonical };
+    if (!target.present) return undefined;
+    return { duplicate_of: typeof target.mark === 'string' && target.mark !== '' ? target.mark : null };
+  };
+  if (resolveRefsThroughDuplicateOf([docId], lookup)[0] === docId) {
+    if (!target.present) {
+      log.server.warn({ docId, canonical }, 'duplicate_of target does not exist; the copy serves its own content (t/1118)');
+      return null;
+    }
     log.server.warn({ docId, canonical }, 'duplicate_of target is itself a copy (chain); not followed (t/1118)');
     return null;
   }
