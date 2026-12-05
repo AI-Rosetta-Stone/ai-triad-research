@@ -55,7 +55,7 @@ export function HomeExampleBar({ debateId, search, onAsk }: HomeExampleBarProps)
       <button
         type="button"
         className="home-example-bar-dismiss"
-        aria-label="Dismiss"
+        aria-label="Dismiss example notice"
         onClick={() => { writeDismissed(); clearOpenedFromHome(); setDismissed(true); }}
       >
         &times;

@@ -41,7 +41,7 @@ describe('HomeExampleBar (t/1192)', () => {
 
   it('dismisses for the session: gone now, and gone on the next mount', () => {
     const { unmount, container } = render(<HomeExampleBar debateId={HOME_REPLAY_DEBATE_ID} search="?from=home" onAsk={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss example notice' }));
     expect(container.innerHTML).toBe('');
     unmount();
     const again = render(<HomeExampleBar debateId={HOME_REPLAY_DEBATE_ID} search="?from=home" onAsk={vi.fn()} />);
