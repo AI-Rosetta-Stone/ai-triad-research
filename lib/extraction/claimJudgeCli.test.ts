@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCli } from './claimJudgeCli.js';
+import { cacheKey, claimHash, JUDGE_PROMPT_HASH, keyVariant, type JudgeClaim } from './claimJudge.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const tmpDirs: string[] = [];
@@ -103,6 +104,22 @@ describe('runCli (t/1282)', () => {
     expect(code).toBe(0);
     expect(generateText).toHaveBeenCalledWith(expect.any(String), 'gemini-3.1-pro-preview', expect.objectContaining({ maxCostUsd: 3.9 }));
     expect(JSON.parse(fs.readFileSync(path.join(out, 'verdicts.json'), 'utf8'))).toEqual({ m1: 'fail', p1: 'accept' });
+  });
+
+  it('the cache file is keyed with the real call parameters (temperature 0, jsonMode, maxTokens 8192)', async () => {
+    const { items, out, dir } = setup();
+    const cacheFile = path.join(dir, 'cache.json');
+    const generateText = vi.fn(async () => ({ text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }, { n: 2, v: 'accept' }] }) }));
+    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, pricedCalls: 1, unpricedCalls: 0 }) });
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--cache', cacheFile, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
+    expect(code).toBe(0);
+    const keys = Object.keys(JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as Record<string, unknown>);
+    const params = { temperature: 0, jsonMode: true, maxTokens: 8192 };
+    const mk = (c: string): JudgeClaim => ({ proposition: c, windowId: 'w', evidence: [{ id: 's1', text: 'x' }] });
+    const want = ['c1', 'c2'].map((c) => cacheKey(claimHash(mk(c)), 'gemini-3.1-pro-preview', JUDGE_PROMPT_HASH, keyVariant(mk(c), params)));
+    expect(keys.sort()).toEqual(want.sort());
+    const wrong = cacheKey(claimHash(mk('c1')), 'gemini-3.1-pro-preview', JUDGE_PROMPT_HASH, keyVariant(mk('c1'), { ...params, maxTokens: 4096 }));
+    expect(keys).not.toContain(wrong);
   });
 
   it('stops at the cap: writes what it has and exits 3', async () => {
