@@ -152,7 +152,33 @@ test('the report renders and carries the plan sha, the prediction hash and the P
     cutoff: 'c', options: { seed: 1, minTickets: 8 }, treatedDropped: [], treatedRemaining: 1, preCause: [{ family: 'f', preTickets: 2, postTickets: 9, preCommits: 20, ticketlessPreCommits: 18, ticketlessPreShare: 0.9 }], correlationNote: 'n', tables: { P: { winsorisedMean: t }, S1: { winsorisedMean: t }, S2: { share: t }, cost: { winsorisedMean: t }, Pevents: { winsorisedMean: t } },
     sourceDependence: { evaluated: true, wording: 'the result depends on the history source' }, mde: { computable: false, reason: 'r' }, pretrend: [], placeboSlopeDiffSd: null, placeboSlopeDiffCount: 0,
     placebo: { familyCount: 0, pairs: 0, distinctFamilies: 0, dPSd: null, dates: {}, note: 'draws are correlated' }, predictionCheck: [], predictionAgreeCount: 0, partitionComparison: [], partitionBeat95: '0 of 8', controlUse: [], treated: [], history: {}, caps: {}, stages: ['s'],
+    straddlers: [], recoveryTotals: { pre: { empty: 0, bot: 0, no_ticket: 0, recoveredCounted: 0, replacedPrs: 0 }, post: { empty: 0, bot: 0, no_ticket: 0, recoveredCounted: 0, replacedPrs: 0 } },
+    prediction2x2: { pass: { negative: [], zero: [], positive: [] }, fail: { negative: [], zero: [], positive: [] }, watchlist: [], noDf: [] },
   };
   const text = renderReport(r, { planSha: 'PLANSHA', planCommit: 'PC', predictionSha: 'PREDSHA', mdeSha: 'MDESHA' });
   for (const needle of ['PLANSHA', 'PREDSHA', 'MDESHA', 'CIRCULAR', 'depends on the history source', 'P (primary)', 'No inference is drawn', 'The stop rule is not triggered', '90.0%', 'ticketless', 'distinct families']) assert.ok(text.includes(needle), needle);
+});
+
+test('report obligations: MDE-not-computable sentence, straddlers per family and window, full 2x2 with watchlist apart, recovered drops per window', () => {
+  const t = { rows: [], inference: { withheld: 'w' }, placebo: { n: 0, dSd: null, dMedian: null, rawShiftMedian: null }, treatedShiftMedian: null, regressionToTheMean: 'x' };
+  const r = {
+    cutoff: 'c', options: { seed: 1, minTickets: 8 }, treatedDropped: [], treatedRemaining: 4, preCause: [], correlationNote: 'n',
+    tables: { P: { winsorisedMean: t }, S1: { winsorisedMean: t }, S2: { share: t }, cost: { winsorisedMean: t }, Pevents: { winsorisedMean: t } },
+    sourceDependence: { evaluated: false }, mde: { computable: false, reason: 'r' }, pretrend: [], placeboSlopeDiffSd: null, placeboSlopeDiffCount: 0,
+    placebo: { familyCount: 0, pairs: 0, distinctFamilies: 0, dPSd: null, dates: {}, note: 'draws are correlated' }, predictionCheck: [], predictionAgreeCount: 0,
+    straddlers: [{ family: 'alpha', straddlers: 3, settleOnly: 1, straddlersByWindow: { pre: 2, settle: 1, post: 2 } }],
+    recoveryTotals: { pre: { empty: 5, bot: 1, no_ticket: 2, recoveredCounted: 40, replacedPrs: 9, recoveredDropped: 8 }, post: { empty: 7, bot: 0, no_ticket: 4, recoveredCounted: 90, replacedPrs: 20, recoveredDropped: 11 } },
+    prediction2x2: { pass: { negative: ['a', 'b'], zero: [], positive: ['c'] }, fail: { negative: [], zero: [], positive: ['d'] }, watchlist: [{ family: 'w1', d: -0.1 }], noDf: [{ family: 'n1', verdict: 'fail' }] },
+    partitionComparison: [], partitionBeat95: '0 of 8', controlUse: [], treated: [], history: {}, caps: {}, stages: ['s'],
+  };
+  const text = renderReport(r, { planSha: 'P', planCommit: 'C', predictionSha: 'D', mdeSha: 'M' });
+  const has = (needle) => assert.ok(text.includes(needle), needle);
+  has('the placebo baseline is also unavailable. Regression to the mean rests on the matched controls only.');
+  has('| alpha | 3 | 2 | 1 | 2 | 1 |');
+  has('- pre: the empty-commit proxy dropped 5 recovered commits; bot drops 1; ticketless drops 2;');
+  has('- post: the empty-commit proxy dropped 7 recovered commits; bot drops 0; ticketless drops 4;');
+  has('| pass | 2: a, b | 0: - | 1: c |');
+  has('| fail | 0: - | 0: - | 1: d |');
+  has('Watchlist (replay could not score them), listed apart: w1 (d_f -0.1000).');
+  has('No realised d_f (below the ticket floor): n1 (fail).');
 });

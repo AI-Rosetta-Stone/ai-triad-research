@@ -120,3 +120,12 @@ test('controls: three nearest top-quartile candidates, reuse cap 2, fill-up flag
   assert.equal(selectControls({ ...t, name: 'a' }, pool, { n: 3 }).some((c) => c.name === 'a'), false);
   assert.equal(topQuartileCut([1, 2, 3, 4, 5, 6, 7, 8]), 6);
 });
+
+test('straddlers are counted per window they touch', () => {
+  const { dropped } = run([
+    commit({ tickets: ['t/1'], ms: day(-30) }), commit({ tickets: ['t/1'], ms: day(20) }), // pre + post
+    commit({ tickets: ['t/2'], ms: day(-3) }), commit({ tickets: ['t/2'], ms: day(2) }), // pre + settling
+  ]);
+  assert.equal(dropped.straddlers, 2);
+  assert.deepEqual(dropped.straddlersByWindow, { pre: 2, settle: 1, post: 1 });
+});

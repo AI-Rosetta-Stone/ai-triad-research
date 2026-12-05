@@ -94,7 +94,7 @@ export function analyse(data, opts) {
   for (const k of dates) { const [d, off] = k.split('|'); const c = candidatesAt(d, off); markQuartiles(c); candByDate.set(k, c); }
   const treatedAll = data.treated.map((t) => {
     const fam = buildFam(t.name, t.files, t.splitDate, t.offset, 'lib');
-    fam.treated = true; fam.predictedCut = t.predictedCut ?? null; fam.predictedPass = t.predictedPass ?? null;
+    fam.treated = true; fam.predictedCut = t.predictedCut ?? null; fam.predictedPass = t.predictedPass ?? null; fam.predictedVerdict = t.predictedVerdict ?? (t.predictedCut === null || t.predictedCut === undefined ? 'watchlist' : t.predictedPass ? 'pass' : 'fail');
     return fam;
   }).sort((a, b) => (a.name < b.name ? -1 : 1));
   const treatedDropped = treatedAll.filter((f) => f.nPre < o.minTickets || f.nPost < o.minTickets).map((f) => ({ name: f.name, nPre: f.nPre, nPost: f.nPost }));
@@ -238,7 +238,7 @@ export function analyse(data, opts) {
     const row = tables.P.winsorisedMean.rows.find((r) => r.family === f.name);
     const d = row?.d ?? null;
     const agree = d === null || f.predictedCut === null ? null : (f.predictedCut > 0 && d < 0) || (f.predictedCut < 0 && d > 0) || (f.predictedCut === 0 && d === 0);
-    return { family: f.name, predictedCut: f.predictedCut, predictedPass: f.predictedPass, d, signAgrees: agree };
+    return { family: f.name, predictedCut: f.predictedCut, predictedPass: f.predictedPass, verdict: f.predictedVerdict, d, signAgrees: agree };
   });
 
   // Pre-trend rows (printed beside d_f)
@@ -258,8 +258,41 @@ export function analyse(data, opts) {
     treated: treated.map((f) => ({ ...famRep(f), controls: controlsOf.get(f.name).map((c) => ({ name: c.name, distance: num(c.distance), notTopQuartile: c.notTopQuartile, ...famRep(c.fam) })) })),
     controlUse, caps, tables, mde, pretrend, placeboSlopeDiffSd: num(slopeSd), placeboSlopeDiffCount: placeboSlopeDiffs.length,
     placebo: { ...placeboCounts, dates: placeboPerDate, familyCount: placebo.length, dP: placeboP, dPSd: num(sd(placeboP)), families: placebo.map((p) => ({ name: p.fam.name, date: p.fam.date, controls: p.controls.map((c) => c.name) })) },
-    sourceDependence, predictionCheck,
+    sourceDependence, predictionCheck, prediction2x2: twoByTwo(treatedAll, predictionCheck), straddlers: treatedAll.map((f) => ({ family: f.name, ...f.dropped })), recoveryTotals: recoveryTotals(treatedAll),
     predictionAgreeCount: predictionCheck.filter((x) => x.signAgrees === true).length,
     correlationNote: 'the eight splits share almost the same calendar window, so the d_f are correlated through common shocks and the effective n is below 8',
   };
+}
+
+/**
+ * Report obligation (c): the full 2x2 of the predicted verdict (pass / fail) by the sign of the realised d_f (P, headline statistic); 'watchlist' families
+ * (the replay could not score them) are listed apart, and so are families with no d_f (below the ticket floor).
+ */
+export function twoByTwo(treatedAll, predictionCheck) {
+  const dOf = new Map(predictionCheck.map((p) => [p.family, p.d]));
+  const cell = () => ({ negative: [], zero: [], positive: [] });
+  const t = { pass: cell(), fail: cell(), watchlist: [], noDf: [] };
+  for (const f of treatedAll) {
+    const d = dOf.get(f.name);
+    if (f.predictedVerdict === 'watchlist') { t.watchlist.push({ family: f.name, d: d ?? null }); continue; }
+    if (d === undefined || d === null) { t.noDf.push({ family: f.name, verdict: f.predictedVerdict }); continue; }
+    const s = signOf(d);
+    t[f.predictedVerdict === 'pass' ? 'pass' : 'fail'][s < 0 ? 'negative' : s > 0 ? 'positive' : 'zero'].push(f.name);
+  }
+  return t;
+}
+
+/** Amendment 1 item 5/6 totals over the treated families, per window: recovered commits dropped by reason (empty = the empty-commit proxy for update-from-main). */
+export function recoveryTotals(treatedAll) {
+  const out = {};
+  for (const w of ['pre', 'post']) {
+    const t = { replacedPrs: 0, recoveredCounted: 0, recoveredDropped: 0, empty: 0, bot: 0, no_ticket: 0 };
+    for (const f of treatedAll) {
+      const r = f.recovery[w];
+      t.replacedPrs += r.replacedPrs; t.recoveredCounted += r.recoveredCounted; t.recoveredDropped += r.recoveredDropped;
+      for (const k of ['empty', 'bot', 'no_ticket']) t[k] += r.droppedByReason[k] ?? 0;
+    }
+    out[w] = t;
+  }
+  return out;
 }
