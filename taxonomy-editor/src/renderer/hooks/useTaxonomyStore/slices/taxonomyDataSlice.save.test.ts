@@ -6,7 +6,7 @@
 // post-save embedding refresh (stale, rejected, cleared), and the failure path. The slice is driven through a plain state
 // object, with the bridge, the sync status and the flight recorder stubbed.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   api: {
@@ -54,6 +54,8 @@ beforeEach(() => {
   h.api.syncCommit.mockResolvedValue({ commitSha: 'abc123', filesCommitted: 1 });
   h.api.updateNodeEmbeddings.mockResolvedValue({ staleNodeIds: [] });
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('taxonomyDataSlice.save (t/1035)', () => {
   it('with nothing dirty it records the call and writes nothing', async () => {
@@ -197,5 +199,88 @@ describe('taxonomyDataSlice.save (t/1035)', () => {
     expect(s.dirty.has('accelerationist')).toBe(true);
     expect(rec('save.failed')).toBeTruthy();
     expect(h.api.trackEvent).not.toHaveBeenCalled();
+  });
+
+  it('one integrity error says "1 error", two say "2 errors"', async () => {
+    const one = loaded(['accelerationist']);
+    one.accelerationist.nodes[0].parent_id = 'acc-beliefs-999';
+    const s1 = makeSlice(one);
+    await s1.save();
+    expect(s1.integrityIssues).toHaveLength(1);
+    expect(s1.saveError).toContain('Integrity check failed (1 error):');
+    expect(s1.saveError).not.toContain('(1 errors)');
+    const two = loaded(['accelerationist']);
+    two.accelerationist.nodes[0].parent_id = 'acc-beliefs-999';
+    two.accelerationist.nodes.push({ ...two.accelerationist.nodes[0], id: 'acc-beliefs-002', parent_id: 'acc-beliefs-998' });
+    const s2 = makeSlice(two);
+    await s2.save();
+    expect(s2.integrityIssues).toHaveLength(2);
+    expect(s2.saveError).toContain('Integrity check failed (2 errors):');
+  });
+
+  it('a save without integrity warnings records no save.validation event', async () => {
+    const s = makeSlice(loaded(['accelerationist']));
+    await s.save();
+    expect(rec('save.validation')).toBeUndefined();
+  });
+
+  it('integrity warnings let the save go ahead and record a warning with the branch context once it arrives', async () => {
+    const w = loaded(['accelerationist']);
+    w.accelerationist.nodes.push({ ...w.accelerationist.nodes[0], id: 'acc-beliefs-002', parent_id: 'acc-beliefs-001' }); // parent does not list the child
+    const s = makeSlice(w);
+    await s.save();
+    expect(h.api.syncCommit).toHaveBeenCalledTimes(1);
+    expect(s.dirty.size).toBe(0);
+    await vi.waitFor(() => expect(rec('save.validation')).toBeTruthy());
+    const ev = rec('save.validation')!;
+    expect(ev).toMatchObject({ type: 'state.change', component: 'taxonomy-store', level: 'warn', data: { stage: 'integrity', session_branch: 'sess', behind_by: 0 } });
+    expect(ev.data.warning_count).toBeGreaterThan(0);
+    expect(ev.data.entities[0]).toMatch(/PARENT_CHILD_MISMATCH: /);
+  });
+
+  it('a changed policy action recounts the policy, merges the counts and, off the web target, notes the registry needs a commit', async () => {
+    const pol = loaded(['accelerationist'], { policyRegistry: [{ id: 'pol-001', action: 'A', source_povs: [], member_count: 0 }] });
+    pol.accelerationist.nodes[0].graph_attributes = { policy_actions: [{ policy_id: 'pol-001' }] };
+    h.api.recountPolicyMembers.mockResolvedValue({ status: 'written', updated: [{ id: 'pol-001', member_count: 3, source_povs: ['accelerationist'] }] });
+    const s = makeSlice(pol);
+    await s.save();
+    expect(h.api.recountPolicyMembers).toHaveBeenCalledWith(['pol-001']);
+    expect(s.policyRegistry).toEqual([{ id: 'pol-001', action: 'A', source_povs: ['accelerationist'], member_count: 3 }]);
+    expect(s.policyRecountNotice).toEqual({ kind: 'needs-commit', ids: ['pol-001'], reason: 'uncommitted' });
+    expect(s.policyIdsBaseline['acc-beliefs-001']).toBe('["pol-001"]');
+  });
+
+  it('on the web target the recount gives no needs-commit notice', async () => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    const pol = loaded(['accelerationist'], { policyRegistry: [{ id: 'pol-001', action: 'A', source_povs: [], member_count: 0 }] });
+    pol.accelerationist.nodes[0].graph_attributes = { policy_actions: [{ policy_id: 'pol-001' }] };
+    h.api.recountPolicyMembers.mockResolvedValue({ status: 'written', updated: [{ id: 'pol-001', member_count: 3, source_povs: ['accelerationist'] }] });
+    const s = makeSlice(pol);
+    await s.save();
+    expect(s.policyRecountNotice).toBeNull();
+    expect(s.policyRegistry[0].member_count).toBe(3);
+  });
+
+  it('a save with unchanged policy ids does not call the recount', async () => {
+    const s = makeSlice(loaded(['accelerationist']));
+    await s.save();
+    expect(h.api.recountPolicyMembers).not.toHaveBeenCalled();
+    expect(s.policyRecountNotice).toBeNull();
+  });
+
+  it('a throw while building the embedding batch is a warning, not a save failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bad = loaded(['accelerationist']);
+    let armed = false;
+    Object.defineProperty(bad.accelerationist.nodes[0], 'description', { get() { if (armed) throw new TypeError('late'); return 'A description.'; }, enumerable: true, configurable: true });
+    h.api.syncCommit.mockImplementation(async () => { armed = true; return { commitSha: 'abc123', filesCommitted: 1 }; });
+    const s = makeSlice(bad);
+    await s.save();
+    expect(s.saveError).toBeNull();
+    expect(s.dirty.size).toBe(0);
+    expect(rec('save.embedding-refresh-failed')).toMatchObject({ type: 'system.error', component: 'taxonomy-store', level: 'warn', error: { name: 'TypeError', message: 'TypeError: late' } });
+    expect(warn).toHaveBeenCalledWith('[save] Post-save embedding refresh failed (save itself succeeded):', expect.any(TypeError));
+    expect(rec('save.failed')).toBeUndefined();
+    warn.mockRestore();
   });
 });
