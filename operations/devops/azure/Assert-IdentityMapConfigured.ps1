@@ -61,7 +61,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     $v = Test-IdentityMapValue -Value $Value -RequiredKeys $RequiredKeys
     if ($v.Pass) {
         $count = @($Value -split ',' | Where-Object { $_.Trim() }).Count
-        Write-Host "t/4326: IDENTITY_MAP OK — $count entr$(if ($count -eq 1) { 'y' } else { 'ies' }), required keys present: $($RequiredKeys -join ', ')."
+        Write-Host "t/4326: IDENTITY_MAP OK — $count entr$(if ($count -eq 1) { 'y' } else { 'ies' }), all $(@($RequiredKeys).Count) required key(s) present (ids not printed, t/1252)."
         exit 0
     }
     $summary = $v.Problems -join '; '
