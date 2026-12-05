@@ -6,9 +6,10 @@
     Opens a Windows Forms dialog to add/remove Gemini API keys used by the
     free tier (anonymous web users). On save, updates the GitHub Actions
     secret FREE_TIER_GEMINI_KEY with a comma-separated key list and
-    optionally triggers a redeployment.
+    optionally prints the deploy command. It never dispatches a production
+    deploy itself: that needs a recorded go_ref (t/949).
 
-    Requires: gh CLI (authenticated), az CLI (for immediate deploy).
+    Requires: gh CLI (authenticated), az CLI.
 .EXAMPLE
     .\Set-FreeTierKeys.ps1
 .EXAMPLE
@@ -92,7 +93,7 @@ $btnAdd = [System.Windows.Forms.Button]@{
 }
 
 $chkDeploy = [System.Windows.Forms.CheckBox]@{
-    Text     = 'Trigger redeployment after saving (recommended)'
+    Text     = 'Show the deploy command after saving (production needs a recorded go)'
     Location = [System.Drawing.Point]::new(16, 300)
     Size     = [System.Drawing.Size]::new(380, 24)
     Checked  = $true
@@ -193,25 +194,20 @@ $btnSave.add_Click({
         $lblStatus.Text = "Secret saved ($($rawKeys.Count) key(s)). "
 
         if ($chkDeploy.Checked) {
-            $lblStatus.Text += 'Triggering deploy...'
-            $form.Refresh()
-            # t/3679 (deploy-by-digest): deploy-azure.yml now requires an explicit `sha` input — it resolves
-            # that commit's sha-<commit> tag to an immutable digest and no longer defaults to :latest. So a
-            # bare dispatch fail-closes. Deploy the current origin/main HEAD by resolving its SHA first.
+            # t/949: a production deploy needs a recorded go (go_ref = the ticket comment t/N#M that records the go,
+            # containing the full 40-hex sha being deployed; Test-DeployGoRef in operations/devops/Get-DeployAgeVerdict.ps1).
+            # This tool never holds one, so it does NOT dispatch deploy-azure.yml (the run would fail the production
+            # preflight while the GUI reported success). It saves the secret and prints the exact command.
             $deploySha = (gh api "repos/$Repo/commits/main" --jq '.sha' 2>&1)
             if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($deploySha)) {
-                $lblStatus.Text += ' Could not resolve main HEAD — run deploy manually: gh workflow run deploy-azure.yml -f sha=<commit>.'
-                $lblStatus.ForeColor = [System.Drawing.Color]::DarkOrange
+                $lblStatus.Text += ' Could not resolve main HEAD. NOT deployed: record a go on the ticket, then run: gh workflow run deploy-azure.yml -f sha=<40-hex commit> -f go_ref="t/N#M <40-hex commit>".'
             } else {
                 $deploySha = $deploySha.Trim()
-                gh workflow run deploy-azure.yml --repo $Repo -f sha=$deploySha 2>&1
-                if ($LASTEXITCODE -eq 0) {
-                    $lblStatus.Text = "Done! $($rawKeys.Count) key(s) saved + deploy triggered (sha $($deploySha.Substring(0, [Math]::Min(7, $deploySha.Length))))."
-                } else {
-                    $lblStatus.Text += ' Deploy trigger failed — run manually.'
-                    $lblStatus.ForeColor = [System.Drawing.Color]::DarkOrange
-                }
+                $cmd = "gh workflow run deploy-azure.yml --repo $Repo -f sha=$deploySha -f go_ref=`"t/N#M $deploySha`""
+                Set-Clipboard -Value $cmd -ErrorAction SilentlyContinue
+                $lblStatus.Text = "Secret saved ($($rawKeys.Count) key(s)). NOT deployed: production needs a recorded go. After the go is on the ticket, run (copied; replace t/N#M): $cmd"
             }
+            $lblStatus.ForeColor = [System.Drawing.Color]::DarkOrange
         }
     }
     catch {

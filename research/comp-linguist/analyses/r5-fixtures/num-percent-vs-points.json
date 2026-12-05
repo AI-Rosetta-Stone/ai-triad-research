@@ -1,0 +1,37 @@
+{
+ "id": "num-percent-vs-points",
+ "label": "constructed",
+ "step": 5,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "Missed visits fell from 40% to 30%, a drop of 10 percentage points."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "10 percentage points"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp"
+   }
+  ],
+  "hard_check_rejects": [
+   "a 10 percent drop"
+  ]
+ },
+ "note": "A proposition that says '10 percent' for 'percentage points' fails the numeral check."
+}

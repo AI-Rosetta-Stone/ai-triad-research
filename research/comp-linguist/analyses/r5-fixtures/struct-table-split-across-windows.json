@@ -1,0 +1,41 @@
+{
+ "id": "struct-table-split-across-windows",
+ "label": "constructed",
+ "step": 3,
+ "requires_layout_converter": true,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s31",
+   "kind": "table_row",
+   "text": "Row 1 | 3",
+   "table_header": "Item | Value",
+   "table_caption": "Table 9"
+  },
+  {
+   "id": "s32",
+   "kind": "table_row",
+   "text": "Row 2 | 6",
+   "table_header": "Item | Value",
+   "table_caption": "Table 9"
+  },
+  {
+   "id": "s33",
+   "kind": "table_row",
+   "text": "Row 3 | 9",
+   "table_header": "Item | Value",
+   "table_caption": "Table 9"
+  }
+ ],
+ "expect": {
+  "window_parts_repeat_header": true,
+  "window_parts_repeat_caption": true
+ },
+ "note": "A table larger than a window is split by rows with header and caption repeated."
+}

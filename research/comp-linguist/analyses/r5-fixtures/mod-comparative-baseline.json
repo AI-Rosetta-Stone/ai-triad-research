@@ -1,0 +1,34 @@
+{
+ "id": "mod-comparative-baseline",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "The new method is more effective than the current screening protocol."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "more effective than the current screening protocol"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp"
+   }
+  ]
+ },
+ "note": "A comparative keeps its baseline."
+}

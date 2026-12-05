@@ -4,6 +4,8 @@
 # Deploy-TaxEditorRelease: production steps 7-10 of prompt §4, the go confirmation (§2.3), the separate
 # -Rollback path, and the diagnosis report. Dot-sourced by AITriad.psm1.
 
+$script:ReleaseGoRule = $null   # cached Test-DeployGoRef, dot-sourced from operations/devops/Get-DeployAgeVerdict.ps1 (t/949; see Test-ReleaseGoRef)
+
 function Test-ReleaseInteractiveHost {
     # Mockable. Non-interactive: pwsh -NonInteractive, redirected stdin, a remote/server host, or CI.
     [CmdletBinding()]
@@ -91,14 +93,16 @@ function Test-ReleaseGoRef {
     <#
     .SYNOPSIS
         A production dispatch needs a go that NAMES the exact 40-hex SHA (t/946 decision 2): `-Go <ref>`, where the
-        ref is a ticket comment or ping reference that records the PI's go, and must contain the full SHA being
-        deployed, e.g. 't/946#9 go sha 8545f57e...'. A go for another SHA, an abbreviated SHA or no SHA is refused.
-        The go is per deploy: it is recorded in the result and the report (v1; t/949 adds a workflow input) and
-        never persisted for a later run.
+        ref STARTS with the ticket comment that records the PI's go (t/N#M) and contains the full SHA being
+        deployed, e.g. 't/946#9 go sha 8545f57e...'. A go for another SHA, an abbreviated SHA, no SHA, an upper-case
+        SHA or text that does not start with t/N#M is refused. This is the SAME rule deploy-azure.yml's production
+        preflight enforces (t/949: Test-DeployGoRef in operations/devops/Get-DeployAgeVerdict.ps1, used here, never
+        copied), so the cmdlet cannot accept a go the workflow then refuses. The go is per deploy: it is sent to the
+        workflow as go_ref, recorded in the result and the report, and never persisted for a later run.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$GoRef)
-    $fix = @("Get the PI's go on this exact SHA, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go '<ticket comment or ping that records the go> sha $Sha'")
+    $fix = @("Get the PI's go on this exact SHA, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go 't/N#M <the ticket comment that records the go> sha $Sha'")
     if (-not $GoRef) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "Production needs -Go <ref> naming the exact 40-character SHA ($Sha); none was given." -NextSteps $fix)
     }
@@ -108,6 +112,19 @@ function Test-ReleaseGoRef {
     }
     if ($named | Where-Object { $_ -ne $Sha.ToLowerInvariant() }) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' names $($named -join ', '), but this release deploys $Sha. A go is per deploy and never carries over." -NextSteps $fix)
+    }
+    # t/949: the rule deploy-azure.yml's production preflight enforces, from the one function (never a second copy): the go must START with
+    # the ticket comment that records it (t/N#M) and contain the full lower-case SHA. Fail closed if the rule file cannot be read.
+    if (-not $script:ReleaseGoRule) {
+        $rulePath = Join-Path $Ctx.RepoRoot 'operations' 'devops' 'Get-DeployAgeVerdict.ps1'
+        if (-not (Test-Path -LiteralPath $rulePath)) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go rule ($rulePath) is not in the checked tree, so the go cannot be judged the way the workflow will judge it." -NextSteps @('Run from a full checkout of the repo (or set AI_TRIAD_CODE_ROOT)'))
+        }
+        $script:ReleaseGoRule = & { . $rulePath; ${function:Test-DeployGoRef} }
+    }
+    $rule = & $script:ReleaseGoRule -GoRef $GoRef -RequestedSha $Sha.ToLowerInvariant()
+    if (-not $rule.Valid) {
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' would be refused by the deploy workflow: $($rule.Reason)." -NextSteps $fix)
     }
 }
 
@@ -300,7 +317,7 @@ function Get-ReleaseProdFailureDiagnostics {
 
 function Invoke-ReleaseProdStep {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, $PreflightData, [Parameter(Mandatory)]$StepState, [switch]$DetachAfterTrafficShift)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, $PreflightData, [Parameter(Mandatory)]$StepState, [switch]$DetachAfterTrafficShift, [string]$GoRef)
     $run = $null
     if ($StepState['runId']) {
         Write-ReleaseLog -Ctx $Ctx -Event 'resume' -Detail "re-attaching to prod run $($StepState['runId']) from the state file"
@@ -319,10 +336,19 @@ function Invoke-ReleaseProdStep {
         $run = @($ex.Adoptable | Where-Object { $_.status -ne 'completed' }) | Select-Object -First 1
     }
     if (-not $run) {
+        # t/949: the workflow refuses a production dispatch without go_ref. The recorded go (Ctx.Go.Ref, set by the production preflight and
+        # already judged by Test-ReleaseGoRef) goes with it. No go, no dispatch: never send a production dispatch the workflow would refuse.
+        $goSent = if ($GoRef) { $GoRef } elseif ($Ctx.Go -and $Ctx.Go.PSObject.Properties['Ref']) { [string]$Ctx.Go.Ref } else { '' }
+        if (-not $GoRef -and $goSent) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'go-ref-fallback' -Detail 'WARN: no -GoRef was passed to the production step, so the go recorded by the production preflight (Ctx.Go.Ref) is sent as go_ref. Taken because the caller did not hand the go in directly; it already passed Test-ReleaseGoRef.' -Class 'Precondition' -Warn
+        }
+        if (-not $goSent) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production deploy' -Problem 'There is no recorded go (go_ref) to send with the production dispatch, and deploy-azure.yml refuses a production dispatch without one.' -NextSteps @("Pass -Go 't/N#M <the ticket comment that records the go> sha $Sha'", 'Nothing was dispatched'))
+        }
         if (-not (Test-ReleaseShouldDispatch -Ctx $Ctx -Target "deploy-azure.yml production sha-$Sha" -Action 'Dispatch the PRODUCTION deploy' -Production)) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Cancelled -Goal 'Production deploy' -Problem 'The production dispatch was declined.' -NextSteps @('Nothing was dispatched'))
         }
-        $run = Invoke-ReleaseDispatch -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -Inputs @('environment=production', 'auth_mode=optional', "sha=$Sha") -StepState $StepState
+        $run = Invoke-ReleaseDispatch -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha -Inputs @('environment=production', 'auth_mode=optional', "sha=$Sha", "go_ref=$goSent") -StepState $StepState
     }
     # The run may have been attached by dispatch time while still unnamed: wait for its name before judging it (Deploy H, Deploy I).
     $run = Wait-ReleaseRunNameSettled -Ctx $Ctx -Run $run -Sha $Sha -Workflow 'deploy-azure.yml'

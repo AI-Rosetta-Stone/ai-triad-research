@@ -162,6 +162,14 @@ def ordinal_key(s):
 
 # ── Spec 7.1: links, each carrying the index record it would produce ─────────
 
+def _clip_verbatim(v):
+    """t/1112: clip a verbatim to VERBATIM_MAX characters. A multi-span array keeps its spans and clips each one
+    (slicing the list itself would keep 200 spans, not 200 characters)."""
+    if isinstance(v, list):
+        return [s[:VERBATIM_MAX] if isinstance(s, str) else s for s in v]
+    return (v or "")[:VERBATIM_MAX]
+
+
 def _text(o, names):
     for n in names:
         v = o.get(n)
@@ -192,7 +200,7 @@ def summary_links(summary):
                     continue
                 rec = {"stance": kp.get("stance"), "pov": pov,
                        "point": (kp.get("point") or "")[:POINT_MAX],
-                       "verbatim": (kp.get("verbatim") or "")[:VERBATIM_MAX]}
+                       "verbatim": _clip_verbatim(kp.get("verbatim"))}
                 out.append({"node": kp["taxonomy_node_id"], "field": "key_point",
                             "quote": _text(kp, ["verbatim", "point"]), "record": rec})
     for fc in summary.get("factual_claims") or []:

@@ -7,6 +7,8 @@ import { useResizablePanel } from '../../hooks/useResizablePanel';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { Verbatim } from '@lib/sourceIndex/types';
+import { formatVerbatim } from '@lib/sourceIndex/verbatim';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import type { Pov, Category } from '../../types/taxonomy';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
@@ -32,7 +34,7 @@ interface KeyPoint {
   taxonomy_node_id: string | null;
   category: string;
   point: string;
-  verbatim?: string;
+  verbatim?: Verbatim; // t/1222: a string, or an array of spans
   excerpt_context?: string;
 }
 
@@ -281,9 +283,9 @@ export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag
                 )}
               </div>
               <div className="sumt-kp-point">{kp.point}</div>
-              {kp.verbatim && (
+              {formatVerbatim(kp.verbatim) && (
                 <div className="sumt-verbatim">
-                  "{kp.verbatim}"
+                  {formatVerbatim(kp.verbatim)}
                 </div>
               )}
               {kp.excerpt_context && (

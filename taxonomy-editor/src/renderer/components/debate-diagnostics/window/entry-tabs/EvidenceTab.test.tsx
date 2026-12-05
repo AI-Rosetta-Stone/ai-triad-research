@@ -148,6 +148,61 @@ describe('EvidenceTab', () => {
     expect(screen.getByText('lecun-2022')).toBeInTheDocument();
   });
 
+  // t/1228 (t/1222): a key point's verbatim is a string or an array of spans; both go through formatVerbatim.
+  it.each([
+    ['a string', 'one span', '"one span"'],
+    ['an array', ['first span', 'second span'], '"first span" ... "second span"'],
+  ])('renders a key point verbatim given %s', (_label, verbatim, expected) => {
+    const { container } = render(
+      <EvidenceTab
+        {...makeProps({
+          diag: {
+            stage_diagnostics: [
+              {
+                stage: 'evidence',
+                model: 'gemini-1.5-pro',
+                response_time_ms: 1,
+                work_product: {
+                  facts: [],
+                  keyPoints: [{ stance: 'for', point: 'A point', doc_id: 'doc-1', pov: 'acc', verbatim }],
+                  nodesCovered: [],
+                  totalCandidates: 1,
+                },
+              },
+            ],
+          } as any,
+        })}
+      />,
+    );
+    expect(container.querySelector('.evid-verbatim')?.textContent).toBe(expected);
+  });
+
+  it('omits the verbatim block for an empty array', () => {
+    const { container } = render(
+      <EvidenceTab
+        {...makeProps({
+          diag: {
+            stage_diagnostics: [
+              {
+                stage: 'evidence',
+                model: 'gemini-1.5-pro',
+                response_time_ms: 1,
+                work_product: {
+                  facts: [],
+                  keyPoints: [{ stance: 'for', point: 'A point', doc_id: 'doc-1', pov: 'acc', verbatim: [] }],
+                  nodesCovered: [],
+                  totalCandidates: 1,
+                },
+              },
+            ],
+          } as any,
+        })}
+      />,
+    );
+    expect(screen.getByText('A point')).toBeInTheDocument();
+    expect(container.querySelector('.evid-verbatim')).toBeNull();
+  });
+
   it('renders extraction funnel when extraction_trace has candidates', () => {
     render(
       <EvidenceTab

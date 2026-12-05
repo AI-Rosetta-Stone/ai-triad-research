@@ -256,6 +256,16 @@
                 "verbatim": [
                   "Only span."
                 ]
+              },
+              {
+                "taxonomy_node_id": "skp-beliefs-005",
+                "verbatim": [
+                  " lead ",
+                  "",
+                  "b ",
+                  " trail"
+                ],
+                "point": "Spans keep their own whitespace; only a blank span is dropped."
               }
             ]
           }
@@ -276,6 +286,11 @@
           "node": "skp-beliefs-004",
           "field": "key_point",
           "quote": "Only span."
+        },
+        {
+          "node": "skp-beliefs-005",
+          "field": "key_point",
+          "quote": " lead  b   trail"
         }
       ]
     }

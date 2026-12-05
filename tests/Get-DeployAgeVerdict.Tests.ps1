@@ -109,6 +109,32 @@ Describe 'Get-DeployAgeVerdict: inconclusive read (t/1004)' {
     }
 }
 
+Describe 'Test-DeployGoRef (t/949): the one go_ref rule' {
+    BeforeAll { $script:G = '0123456789abcdef0123456789abcdef01234567'; $script:H = 'fedcba9876543210fedcba9876543210fedcba98' }
+    It 'accepts a go that starts with t/N#M and contains the full sha (anything between and after)' {
+        (Test-DeployGoRef -GoRef "t/949#6 go sha $($script:G)" -RequestedSha $script:G).Valid | Should -BeTrue
+        (Test-DeployGoRef -GoRef "t/9#1$($script:G)" -RequestedSha $script:G).Valid | Should -BeTrue
+        (Test-DeployGoRef -GoRef "t/9#1 for $($script:H) and $($script:G)" -RequestedSha $script:G).Valid | Should -BeTrue -Because 'it contains the deployed sha'
+    }
+    It 'refuses empty, no t/N#M prefix, another sha, an abbreviated sha, a non-full requested sha' {
+        foreach ($bad in @($null, '', "go sha $($script:G)", "ping p/9#1 $($script:G)", 't/949#6', "t/949 $($script:G)", "t/949#6 go sha $($script:H)", "t/949#6 go sha $($script:G.Substring(0, 12))", "t/949#6 $($script:G.ToUpper())")) {
+            (Test-DeployGoRef -GoRef $bad -RequestedSha $script:G).Valid | Should -BeFalse -Because "[$bad]"
+        }
+        (Test-DeployGoRef -GoRef "t/949#6 $($script:G.Substring(0, 12))" -RequestedSha $script:G.Substring(0, 12)).Valid | Should -BeFalse -Because 'an abbreviated requested sha fails closed'
+        (Test-DeployGoRef -GoRef "t/949#6 $($script:G)" -RequestedSha $null).Valid | Should -BeFalse
+    }
+    It 'gives the reason that names what is wrong' {
+        (Test-DeployGoRef -GoRef 'x' -RequestedSha $script:G).Reason | Should -Match 't/N#M'
+        (Test-DeployGoRef -GoRef "t/1#1 $($script:H)" -RequestedSha $script:G).Reason | Should -Match 'full sha being deployed'
+        (Test-DeployGoRef -GoRef "t/1#1 $($script:G)" -RequestedSha 'abc').Reason | Should -Match 'full 40-hex sha'
+    }
+    It 'Test-DeployAgeOverride uses it: the same go_ref refusals, with its own prefix checks first' {
+        (Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "go $($script:G)" -RequestedSha $script:G).Valid | Should -BeFalse
+        (Test-DeployAgeOverride -SkipAgeGuard 'true' -GoRef "t/1#1 $($script:G)" -RequestedSha $script:G).Valid | Should -BeTrue
+        (Test-DeployAgeOverride -SkipAgeGuard 'false' -GoRef "t/1#1 $($script:G)" -RequestedSha $script:G).Valid | Should -BeFalse
+    }
+}
+
 Describe 'Test-DeployAgeOverride (t/1004)' {
     BeforeAll {
         $script:Sha = '0123456789abcdef0123456789abcdef01234567'

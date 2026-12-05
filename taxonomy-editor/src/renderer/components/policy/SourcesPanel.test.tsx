@@ -90,6 +90,38 @@ describe('SourcesPanel grouping (one row per real document)', () => {
     expect(screen.queryByText('Supports open development')).toBeNull();
   });
 
+  it('shows a string verbatim as one quoted span (t/1226)', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({})]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByText('"AI development should be open"')).toBeInTheDocument();
+  });
+
+  it('shows an array verbatim as separate quoted spans joined by " ... ", never run on or comma-joined (t/1226)', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({ verbatim: ['open weights help audit', 'closed weights limit misuse'] })]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    const quote = await screen.findByText('"open weights help audit" ... "closed weights limit misuse"');
+    expect(quote.tagName).toBe('BLOCKQUOTE');
+    expect(quote.textContent).not.toContain(',');
+  });
+
+  it('shows no quote for an empty array or blank spans (t/1226)', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({ verbatim: [] }), ref({ point: 'second', verbatim: ['  '] })]));
+    const { container } = render(<SourcesPanel nodeId="acc-B-001" />);
+    await screen.findByText(/2 references across 1 document/);
+    expect(container.querySelector('.sources-panel-ref-verbatim')).toBeNull();
+  });
+
+  it('counts two references with the same array spans once, and tells different spans apart (t/1226 key)', async () => {
+    getNodeSources.mockResolvedValue(payload([
+      ref({ docId: 'doc-1-1', point: 'p1', verbatim: ['a', 'b'] }),
+      ref({ docId: 'doc-1-2', point: 'p1', verbatim: ['a', 'b'] }), // same reference, other part
+      ref({ docId: 'doc-1-2', point: 'p1', verbatim: ['a b'] }),    // one span 'a b' is the same text when joined: still the same reference
+      ref({ docId: 'doc-1-2', point: 'p1', verbatim: ['a', 'c'] }),
+    ]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    await screen.findByText(/2 references across 1 document/);
+  });
+
   it('without a card, a javascript: reference URL is not rendered as a link', async () => {
     getNodeSources.mockResolvedValue(payload([ref({ url: 'javascript:alert(1)' })]));
     render(<SourcesPanel nodeId="acc-B-001" />);

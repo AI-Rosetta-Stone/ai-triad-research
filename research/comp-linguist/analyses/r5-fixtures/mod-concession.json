@@ -1,0 +1,44 @@
+{
+ "id": "mod-concession",
+ "label": "constructed",
+ "step": 4,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Clinic Access Report",
+  "author": "Clinic Access Group",
+  "date": "2024",
+  "type": "report"
+ },
+ "heading_path": "2 > Findings",
+ "segments": [
+  {
+   "id": "s1",
+   "kind": "sentence",
+   "text": "Although the probability of catastrophic harm is uncertain, the consequences could be severe enough to justify precaution."
+  }
+ ],
+ "expect": {
+  "claims": [
+   {
+    "p_contains": [
+     "uncertain"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp"
+   },
+   {
+    "p_contains": [
+     "could",
+     "severe"
+    ],
+    "e": [
+     "s1"
+    ],
+    "t": "emp"
+   }
+  ]
+ },
+ "note": "Both parts of a concession are kept; the hedge 'could' survives."
+}

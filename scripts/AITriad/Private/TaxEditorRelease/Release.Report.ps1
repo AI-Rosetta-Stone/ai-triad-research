@@ -150,7 +150,7 @@ function Get-ReleaseWhatIfPlan {
     $plan.WouldDispatch = @()
     if (-not $plan.AlreadyServing) {
         if ($plan.Contains('Image') -and $plan.Image -like 'absent*' -and -not $plan.ExistingBuildRuns) { $plan.WouldDispatch += "gh workflow run container.yml --ref main -f sha=$($plan.Sha) -f push=true" }
-        if ($Ctx.Target -eq 'Production') { $plan.WouldDispatch += "gh workflow run deploy-azure.yml --ref main -f environment=production -f auth_mode=optional -f sha=$($plan.Sha) (after the PI's go)" }
+        if ($Ctx.Target -eq 'Production') { $plan.WouldDispatch += "gh workflow run deploy-azure.yml --ref main -f environment=production -f auth_mode=optional -f sha=$($plan.Sha) -f go_ref='t/N#M <the ticket comment that records the go> $($plan.Sha)' (after the go; deploy-azure.yml refuses a production dispatch without go_ref, t/949)" }
     }
     $plan.ExternalCalls = $Ctx.ExternalCallCount
     return [pscustomobject]$plan

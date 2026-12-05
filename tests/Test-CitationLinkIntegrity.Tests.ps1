@@ -407,13 +407,13 @@ Describe 'Test-CitationLinkIntegrity leg e, source-summary parity (t/1214)' -Tag
         Test-Path (Join-Path $f.Src 'src-beta-2026-3') | Should -BeFalse
         (script:LegE $f).offenders | Should -BeNullOrEmpty
     }
-    It 'alert-only: a leg e finding never changes the overall pass' {
+    It 'blocking (t/1214): a leg e finding makes the overall pass false' {
         $f = script:New-CliFixture
         $script:Fixtures.Add($f.Fx)
         script:WriteJson (Join-Path $f.Src 'src-lost-2026/metadata.json') @{ id = 'src-lost-2026'; summary_status = 'current' }
         $r = script:RunCli $f
         (script:Leg $r 'e').pass | Should -BeFalse
-        $r.pass | Should -BeTrue
+        $r.pass | Should -BeFalse
     }
     It '-SkipSourceResolution skips leg e (pass, skipped, nothing counted)' {
         $f = script:New-CliFixture

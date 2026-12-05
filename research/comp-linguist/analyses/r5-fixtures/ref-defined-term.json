@@ -1,0 +1,44 @@
+{
+ "id": "ref-defined-term",
+ "label": "constructed",
+ "step": 2,
+ "requires_layout_converter": false,
+ "metadata": {
+  "title": "Example Act of 2024",
+  "author": "Congress",
+  "date": "2024",
+  "type": "bill"
+ },
+ "heading_path": "Sec. 40",
+ "segments": [
+  {
+   "id": "s60",
+   "kind": "sentence",
+   "text": "In this Act, 'high-risk system' means a system that is used in health care."
+  },
+  {
+   "id": "s61",
+   "kind": "sentence",
+   "text": "A provider of a high-risk system shall register it."
+  }
+ ],
+ "expect": {
+  "definitions_injected": [
+   "high-risk system"
+  ],
+  "claims": [
+   {
+    "p_contains": [
+     "high-risk system",
+     "health care",
+     "register"
+    ],
+    "e": [
+     "s61"
+    ],
+    "t": "norm"
+   }
+  ]
+ },
+ "note": "The definition is injected verbatim and the claim names the governed systems."
+}

@@ -136,11 +136,11 @@ jobs:
 
       - name: Refuse an empty alert email (SO condition 1)
         env:
-          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: |
           # Only the length is tested and printed, never the address.
           if [ "${#ALERT_EMAIL}" -lt 3 ]; then
-            echo "::error::vars.ALERT_EMAIL is empty or too short. An alert with no recipient is worse than a failed run (t/75#3 condition 1). Set the repository variable ALERT_EMAIL."
+            echo "::error::secrets.ALERT_EMAIL is empty or too short. An alert with no recipient is worse than a failed run (t/75#3 condition 1). Set the repository variable ALERT_EMAIL."
             exit 1
           fi
 
@@ -155,7 +155,7 @@ jobs:
         id: prepare
         shell: pwsh
         env:
-          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: |
           $ErrorActionPreference = 'Stop'
           function Fail([string]$Problem, [string]$Next) {

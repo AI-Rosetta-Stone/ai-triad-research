@@ -163,7 +163,8 @@ ARRAY_SUMMARY = {
     "pov_summaries": {"skeptic": {"key_points": [
         {"taxonomy_node_id": "skp-beliefs-002", "verbatim": ["First span.", "Second span.", ""], "point": "Not this."},
         {"taxonomy_node_id": "skp-beliefs-003", "verbatim": ["", "  "], "point": "Falls back to the point."},
-        {"taxonomy_node_id": "skp-beliefs-004", "verbatim": ["Only span."]}]}},
+        {"taxonomy_node_id": "skp-beliefs-004", "verbatim": ["Only span."]},
+        {"taxonomy_node_id": "skp-beliefs-005", "verbatim": [" lead ", "", "b ", " trail"], "point": "Spans keep their own whitespace; only a blank span is dropped."}]}},
 }
 
 EXTRACT_SUMMARY = {

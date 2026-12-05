@@ -7,6 +7,15 @@ import { ActionableError } from '../debate/errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { BackendId, ModelCapabilities, TokenUsage } from './types.js';
 
+/** The closed set of values for `models[].picker.purpose` (t/1215, PI decision 8 on t/1189). Optional, picker models only,
+ *  at most one 'fastest' and one 'best quality' per backend. Every value carries `purposeSource` {quote, url}; 'balanced'
+ *  is a position, so its backend must also have a 'best quality' model (the provider quote places it below that model). */
+export const PICKER_PURPOSES = ['fastest', 'balanced', 'best quality'] as const;
+export type PickerPurpose = (typeof PICKER_PURPOSES)[number];
+
+/** Where a `picker.purpose` value comes from: a provider's own words and the page they are on (t/1215). */
+export interface PickerPurposeSource { quote: string; url: string }
+
 export interface ModelEntry {
   id: string;
   apiModelId: string;
@@ -25,7 +34,7 @@ export interface ModelEntry {
    *  'opus'/'fable' substring checks that lived outside the registry (t/3518). */
   minTimeoutMs?: number;
   /** Present iff the model is user-selectable in the UI picker (t/3555 reachability signal). */
-  picker?: { label: string; order: number };
+  picker?: { label: string; order: number; purpose?: PickerPurpose; purposeSource?: PickerPurposeSource };
   /** True for models that think by default (extended reasoning, t/4117). These produce verbose
    *  structured JSON and require a larger output budget for debate openings.
    *  Absent = not a thinking model (registry-authoritative; no substring fallback when present). */
@@ -595,6 +604,62 @@ export function assertReachableModelsHaveTimeoutFloor(registry: ModelRegistry): 
       'The value is a MINIMUM applied via Math.max, so 0 is inert and simply records "no floor needed" explicitly',
     ],
   });
+}
+
+/**
+ * Violations of the `picker.purpose` contract (t/1215): the value is one of {@link PICKER_PURPOSES}; it appears only on a
+ * model that has a `picker` (a `purpose` written on the model itself, or a `picker` that is not an object, is a stray);
+ * and each backend has at most one 'fastest' and one 'best quality' model. Pure and non-throwing; the strings are the
+ * messages a person fixes the registry from.
+ */
+function isPurposeSource(src: unknown): boolean {
+  const o = src as { quote?: unknown; url?: unknown } | null | undefined;
+  return !!o && typeof o === 'object' && typeof o.quote === 'string' && o.quote.trim() !== '' && typeof o.url === 'string' && /^https:\/\/\S+$/.test(o.url);
+}
+
+/** Problems with ONE model's purpose fields, as messages; `purpose` is the valid value when there is one. */
+function modelPurposeProblems(m: ModelEntry): { problems: string[]; purpose: PickerPurpose | null } {
+  const problems: string[] = [];
+  if ('purpose' in (m as object) || 'purposeSource' in (m as object)) {
+    problems.push(`${m.id}: "purpose" or "purposeSource" sits on the model; it belongs inside "picker", and only on a picker model`);
+  }
+  const p = m.picker as unknown;
+  if (p === null || typeof p !== 'object') return { problems, purpose: null };
+  const o = p as { purpose?: unknown; purposeSource?: unknown };
+  if (!('purpose' in o)) {
+    if ('purposeSource' in o) problems.push(`${m.id}: picker.purposeSource without picker.purpose`);
+    return { problems, purpose: null };
+  }
+  if (typeof o.purpose !== 'string' || !(PICKER_PURPOSES as readonly string[]).includes(o.purpose)) {
+    problems.push(`${m.id}: picker.purpose ${JSON.stringify(o.purpose)} is not one of ${PICKER_PURPOSES.join(' | ')}`);
+    return { problems, purpose: null };
+  }
+  if (!isPurposeSource(o.purposeSource)) {
+    problems.push(`${m.id}: picker.purpose "${o.purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
+  }
+  return { problems, purpose: o.purpose as PickerPurpose };
+}
+
+export function findPickerPurposeViolations(registry: ModelRegistry): string[] {
+  const out: string[] = [];
+  const seen = new Map<string, string>(); // `${backend}|${purpose}` -> first model id
+  const bestQualityBackends = new Set<string>();
+  const balanced: ModelEntry[] = [];
+  for (const m of registry.models) {
+    const { problems, purpose } = modelPurposeProblems(m);
+    out.push(...problems);
+    if (purpose === 'balanced') balanced.push(m);
+    if (purpose === null || purpose === 'balanced') continue;
+    if (purpose === 'best quality') bestQualityBackends.add(m.backend);
+    const key = `${m.backend}|${purpose}`;
+    const first = seen.get(key);
+    if (first) out.push(`${m.id}: second "${purpose}" model on backend "${m.backend}" (first: ${first}); at most one per backend`);
+    else seen.set(key, m.id);
+  }
+  for (const m of balanced) {
+    if (!bestQualityBackends.has(m.backend)) out.push(`${m.id}: "balanced" is a position below the provider's "best quality" model, but backend "${m.backend}" has none`);
+  }
+  return out;
 }
 
 /**

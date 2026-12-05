@@ -78,6 +78,28 @@ function Get-DeployAgeVerdict {
     return (& $Inconclusive "git-error-exit-$MergeBaseExitCode" @{ RunningShort = $runningShort })
 }
 
+function Test-DeployGoRef {
+    <#
+    .SYNOPSIS
+        t/949: the ONE rule for a recorded go on a production deploy: `go_ref` starts with the ticket comment that records the
+        go (t/N#M) AND contains the full 40-hex sha being deployed. Pure. Used by the older-than-running override
+        (Test-DeployAgeOverride), by deploy-azure.yml's production preflight and, through the same file, by the
+        Deploy-TaxEditorRelease cmdlet (Test-ReleaseGoRef), so a go one accepts can never be refused by another.
+    .OUTPUTS
+        [pscustomobject] { Valid [bool]; Reason [string] }. A sha that is not a full 40-hex sha is not valid (fail closed):
+        a go cannot name an abbreviated sha.
+    #>
+    param(
+        [AllowNull()][string]$GoRef,
+        [AllowNull()][string]$RequestedSha
+    )
+    $no = { param($r) [PSCustomObject]@{ Valid = $false; Reason = $r } }
+    if ($RequestedSha -cnotmatch '^[0-9a-f]{40}$') { return (& $no 'the requested sha is not a full 40-hex sha (fail closed)') }
+    if ($GoRef -cnotmatch '^t/[0-9]+#[0-9]+') { return (& $no 'go_ref must start with the ticket comment that records the go, as t/N#M') }
+    if (-not $GoRef.Contains($RequestedSha)) { return (& $no 'go_ref must name the full sha being deployed, so a go for another commit cannot override this one') }
+    return [PSCustomObject]@{ Valid = $true; Reason = 'go_ref accepted' }
+}
+
 function Test-DeployAgeOverride {
     <#
     .SYNOPSIS
@@ -97,9 +119,9 @@ function Test-DeployAgeOverride {
     )
     $no = { param($r, $req) [PSCustomObject]@{ Valid = $false; Requested = $req; Reason = $r } }
     if ($SkipAgeGuard -cne 'true') { return (& $no 'skip_age_guard is not true' $false) }
-    if ($RequestedSha -cnotmatch '^[0-9a-f]{40}$') { return (& $no 'the requested sha is not a full 40-hex sha (fail closed)' $true) }
-    if ($GoRef -cnotmatch '^t/[0-9]+#[0-9]+') { return (& $no 'go_ref must start with the ticket comment that records the go, as t/N#M' $true) }
-    if (-not $GoRef.Contains($RequestedSha)) { return (& $no 'go_ref must name the full sha being deployed, so a go for another commit cannot override this one' $true) }
+    # t/949: the go_ref rule lives in Test-DeployGoRef, once.
+    $go = Test-DeployGoRef -GoRef $GoRef -RequestedSha $RequestedSha
+    if (-not $go.Valid) { return (& $no $go.Reason $true) }
     return [PSCustomObject]@{ Valid = $true; Requested = $true; Reason = 'recorded override accepted' }
 }
 

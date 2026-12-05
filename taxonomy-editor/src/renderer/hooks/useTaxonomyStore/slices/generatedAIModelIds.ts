@@ -26,7 +26,6 @@ export type AIModel =
   | 'gemini-4-hydrogen'
   | 'gemini-4-neon'
   | 'gemini-4-carbon'
-  | 'gemini-4-argon'
   | 'claude-opus-5'
   | 'claude-sonnet-5'
   | 'claude-sonnet-5-5'

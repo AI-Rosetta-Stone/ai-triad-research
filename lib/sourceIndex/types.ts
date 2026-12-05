@@ -12,6 +12,10 @@
  * never change one implementation alone.**
  */
 
+/** t/1112 (b): a quote is one string or, for a multi-span quote, an array of spans. Carried as written wherever a
+ *  quote is stored or shown; spans are joined only for comparison (lib/sourceIndex/verbatim.ts). */
+export type Verbatim = string | string[];
+
 export interface SourceReference {
   docId: string;
   /** t/4334: the id of the document this reference actually belongs to, after
@@ -22,7 +26,7 @@ export interface SourceReference {
   pov: string;
   stance: string;
   point: string;
-  verbatim: string;
+  verbatim: Verbatim;
   excerptContext: string;
   url: string | null;
   sourceType: string;

@@ -337,6 +337,26 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     expect(card.style.top).toBe('126px');   // 100 + 52 / 2
   });
 
+  it('the card hides when the rail itself scrolls (scroll does not bubble: the listener must capture)', async () => {
+    const { container } = render(<Toolbar />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Chat' }));
+    expect(document.querySelector('.toolbar-hint')).not.toBeNull();
+    const rail = container.querySelector('.toolbar-top') as HTMLElement;
+    act(() => { rail.dispatchEvent(new Event('scroll', { bubbles: false })); });
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
+  it('removes its scroll listener when the card goes away or the rail unmounts', async () => {
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const { unmount } = render(<Toolbar />);
+    const chat = screen.getByRole('button', { name: 'Chat' });
+    await userEvent.hover(chat);
+    await userEvent.unhover(chat);
+    expect(remove.mock.calls.some(c => c[0] === 'scroll')).toBe(true);
+    unmount();
+    remove.mockRestore();
+  });
+
   it('the card hides when anything scrolls', async () => {
     render(<Toolbar />);
     await userEvent.hover(screen.getByRole('button', { name: 'Chat' }));

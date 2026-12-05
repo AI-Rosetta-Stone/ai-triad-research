@@ -3,6 +3,8 @@
 
 import { ActionableError } from '../debate/errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import type { Verbatim } from './types.js';
+import { comparisonText } from './verbatim.js';
 
 /**
  * Evidence union across a duplicate group: `docs/specs/source-identity.md`
@@ -199,7 +201,8 @@ export function extractSummaryEvidenceLinks(summary: SummaryLike | null | undefi
 
 export interface EvidenceLinkLike {
   node: string;
-  quote: string;
+  /** t/1112 (b): a string, or an array of spans carried as written; compared via comparisonText. */
+  quote: Verbatim;
 }
 
 /** A group member: its exact id and its links, in any order. `kind` and `viaCopy` come from
@@ -407,7 +410,7 @@ export function mergeGroupEvidence<T extends EvidenceLinkLike>(
     const own = m.id === canonicalId;
     const kind: GroupMemberKind = m.kind ?? 'copy';
     for (const link of m.links) {
-      const key = evidenceKey(link.quote);
+      const key = evidenceKey(comparisonText(link.quote));
       if (!out[link.node]) { out[link.node] = []; keysByNode.set(link.node, []); }
       const keys = keysByNode.get(link.node)!;
       if (!own && keys.some(k => evidenceNearEqual(key, k))) continue;

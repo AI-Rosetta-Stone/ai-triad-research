@@ -42,7 +42,7 @@ on:
           - disabled
       # t/1004: the recorded way through the older-than-running guard's INCONCLUSIVE-read refusal. Honoured only when
       # skip_age_guard is 'true' AND go_ref starts with t/N#M and names the full sha being deployed (the same rule as
-      # deploy-infra.yml's 'Require a recorded go' step). t/949 plans the same go_ref input: it is defined here, once.
+      # deploy-infra.yml's 'Require a recorded go' step). t/949: the same go_ref input is also REQUIRED for every production dispatch, checked in preflight.
       skip_age_guard:
         description: 'Override ONLY an inconclusive older-than-running check (needs go_ref). Never overrides a confirmed older commit.'
         required: false
@@ -52,7 +52,7 @@ on:
           - 'false'
           - 'true'
       go_ref:
-        description: 'The ticket comment that records the go, as t/N#M, plus the full 40-hex sha being deployed. Required with skip_age_guard=true.'
+        description: 'The ticket comment that records the go, as t/N#M, plus the full 40-hex sha being deployed. REQUIRED for every production dispatch (t/949) and with skip_age_guard=true.'
         required: false
         default: ''
         type: string
@@ -107,6 +107,27 @@ jobs:
       image_ref: ${{ steps.resolve_digest.outputs.image_ref }}
       digest: ${{ steps.resolve_digest.outputs.digest }}
     steps:
+      - name: Mask elements of the identity secrets in this job's log (t/1252)
+        # t/1252: this repo is PUBLIC. ADMIN_USERS, IDENTITY_MAP and ALERT_EMAIL are repository SECRETS
+        # (not variables: a variable's value is printed in the step's env header, a secret's is masked
+        # before anything runs, Security on #5953). A secret is masked only as a WHOLE string, so this
+        # step, FIRST in the job, also masks each element (an element can surface alone, e.g. inside an
+        # ARM createObject(...)). Elements under 6 characters, and the bare words github and google,
+        # are not masked: they would blank ordinary words in the log.
+        env:
+          MASK_ADMIN_USERS: ${{ secrets.ADMIN_USERS }}
+          MASK_IDENTITY_MAP: ${{ secrets.IDENTITY_MAP }}
+        run: |
+          mask() { v="$1"; [ "${#v}" -ge 6 ] || return 0; case "$v" in github|google) return 0;; esac; echo "::add-mask::$v"; }
+          for name in MASK_ADMIN_USERS MASK_IDENTITY_MAP; do
+            val="${!name}"
+            [ -n "$val" ] || continue
+            mask "$val"
+            # split on , ; = : and whitespace; one element per line
+            printf '%s' "$val" | tr ',;=: \t' '\n\n\n\n\n\n' | while IFS= read -r el; do mask "$el"; done
+          done
+          echo "t/1252: log masks registered for ADMIN_USERS and IDENTITY_MAP elements (values not printed)."
+
       - name: Reject staging dispatches
         if: inputs.environment == 'staging'
         run: |
@@ -115,13 +136,40 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
+      # t/949 (TL t/949#6): a PRODUCTION dispatch must carry the go that authorised it. go_ref must start with the ticket comment that
+      # records the go (t/N#M) and contain the full 40-hex sha being deployed: the same rule, from the same function
+      # (Test-DeployGoRef), as the older-than-running override below and as Deploy-TaxEditorRelease's Test-ReleaseGoRef, so a go the
+      # cmdlet accepts is never refused here. go_ref is written to the run summary on EVERY production run, valid or not, so the
+      # record of who said go is on the run itself. Both values are read from env, never interpolated into the script (M14).
+      # Fail closed: the check runs for EVERY environment except an explicit 'staging' (which the step above already rejects), so a new
+      # environment value added later is gated too, never silently skipped.
+      - name: Require a recorded go for a production dispatch (t/949)
+        if: inputs.environment != 'staging'
+        shell: pwsh
+        env:
+          GO_REF: ${{ inputs.go_ref }}
+          DEPLOY_SHA: ${{ inputs.sha }}
+        run: |
+          . ./operations/devops/Get-DeployAgeVerdict.ps1
+          $goShown = (([string]$env:GO_REF) -replace '[\r\n`]', '')
+          $shaShown = (([string]$env:DEPLOY_SHA) -replace '[\r\n`]', '')
+          $go = Test-DeployGoRef -GoRef $env:GO_REF -RequestedSha $env:DEPLOY_SHA
+          $verdict = if ($go.Valid) { 'accepted' } else { 'REFUSED' }
+          @('### Production go (t/949)', '', "- go_ref: ``$goShown``", "- sha: ``$shaShown``", "- verdict: $verdict") |
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if (-not $go.Valid) {
+            Write-Host "::error::t/949: a production dispatch needs a recorded go. $($go.Reason). Dispatch with -f go_ref='t/N#M <the ticket comment that records the go> <the full 40-hex sha>' and -f sha=<the full 40-hex sha> (Deploy-TaxEditorRelease sends it for you)."
+            exit 1
+          }
+          Write-Host "t/949: production go recorded in the run summary (go_ref names the full sha)."
+
       - name: Refuse to deploy without a complete IDENTITY_MAP (t/4326)
         # An unset map deploys as '' and the ExpectedEnvVars gate stays green (it expects ''),
         # while the smoke account loses read-only and the PI's GitHub loses admin: a silent
         # fail-open. Fail closed here, before any Azure change (TL p/404#119).
         shell: pwsh
         env:
-          IDENTITY_MAP_VALUE: ${{ vars.IDENTITY_MAP }}
+          IDENTITY_MAP_VALUE: ${{ secrets.IDENTITY_MAP }}
         run: ./operations/devops/azure/Assert-IdentityMapConfigured.ps1 -Value $env:IDENTITY_MAP_VALUE -Mode Fail
 
       - name: Resolve image digest from per-SHA tag (t/3679 — never :latest)
@@ -147,7 +195,7 @@ jobs:
           #       inject a workflow command). This also gives an HONEST failure — a malformed sha dies here
           #       saying so, not deep in the resolver as ImageTagNotFound or as a mangled gh-api query.
           if ($env:INPUT_SHA -notmatch '^[0-9a-fA-F]{7,40}$') {
-            Write-Host "::error::sha input is invalid — it must be a hex commit SHA matching ^[0-9a-fA-F]{7,40}$. Dispatch with -f sha=<commit>."
+            Write-Host "::error::sha input is invalid — it must be a hex commit SHA matching ^[0-9a-fA-F]{7,40}$. Dispatch with -f sha=<commit> (a production dispatch also needs -f go_ref='t/N#M ... <full sha>', t/949)."
             exit 1
           }
           & ./operations/devops/Resolve-ImageDigest.ps1 -Sha $env:INPUT_SHA -GitHubOutput
@@ -239,6 +287,27 @@ jobs:
       ac2_failed: ${{ steps.ac2.outputs.failed }}
       earlier_rollback: ${{ steps.earlier_rollback.outputs.fired }}
     steps:
+      - name: Mask elements of the identity secrets in this job's log (t/1252)
+        # t/1252: this repo is PUBLIC. ADMIN_USERS, IDENTITY_MAP and ALERT_EMAIL are repository SECRETS
+        # (not variables: a variable's value is printed in the step's env header, a secret's is masked
+        # before anything runs, Security on #5953). A secret is masked only as a WHOLE string, so this
+        # step, FIRST in the job, also masks each element (an element can surface alone, e.g. inside an
+        # ARM createObject(...)). Elements under 6 characters, and the bare words github and google,
+        # are not masked: they would blank ordinary words in the log.
+        env:
+          MASK_ADMIN_USERS: ${{ secrets.ADMIN_USERS }}
+          MASK_IDENTITY_MAP: ${{ secrets.IDENTITY_MAP }}
+        run: |
+          mask() { v="$1"; [ "${#v}" -ge 6 ] || return 0; case "$v" in github|google) return 0;; esac; echo "::add-mask::$v"; }
+          for name in MASK_ADMIN_USERS MASK_IDENTITY_MAP; do
+            val="${!name}"
+            [ -n "$val" ] || continue
+            mask "$val"
+            # split on , ; = : and whitespace; one element per line
+            printf '%s' "$val" | tr ',;=: \t' '\n\n\n\n\n\n' | while IFS= read -r el; do mask "$el"; done
+          done
+          echo "t/1252: log masks registered for ADMIN_USERS and IDENTITY_MAP elements (values not printed)."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         with:
           fetch-depth: 0  # t/4194: full history, so the refuse-older-than-running guard's
@@ -571,17 +640,17 @@ jobs:
       - name: Preview Bicep changes (what-if)
         env:
           # t/4326: passed through env (not inlined) so bash never interprets the value.
-          IDENTITY_MAP_VALUE: ${{ vars.IDENTITY_MAP }}
+          IDENTITY_MAP_VALUE: ${{ secrets.IDENTITY_MAP }}
           # t/4732: 'true'/'false' only — the key itself never enters this step's env.
           STAGING_FREE_TIER_KEY_SET: ${{ secrets.FREE_TIER_GEMINI_KEY_STAGING != '' }}
           # t/75: 'true'/'false' only; the address itself stays out of this step's env and log.
-          ALERT_EMAIL_SET: ${{ vars.ALERT_EMAIL != '' }}
+          ALERT_EMAIL_SET: ${{ secrets.ALERT_EMAIL != '' }}
         run: |
           # t/4326: legacy names may contain spaces (quoted below) but never quote/shell
           # characters — arm-deploy re-tokenises its parameter string on double quotes, and the
           # ExpectedEnvVars gate embeds the value in a PowerShell single-quoted literal.
           if printf '%s' "$IDENTITY_MAP_VALUE" | grep -q "[\"'\`\$]"; then
-            echo "::error::vars.IDENTITY_MAP contains a quote, backtick or \$ — not supported (t/4326)."
+            echo "::error::secrets.IDENTITY_MAP contains a quote, backtick or \$ — not supported (t/4326)."
             exit 1
           fi
           # t/4732: staging's dedicated free-tier key. Empty leaves staging with NO free-tier key: since t/654
@@ -607,7 +676,7 @@ jobs:
           # Say so. A warning, not a failure: live alerts keep working, and stopping a prod deploy over
           # an unset variable would be a behaviour change for the TL to decide.
           if [ "$ALERT_EMAIL_SET" != "true" ]; then
-            echo "::warning::WARN t/75: vars.ALERT_EMAIL is empty, so this deploy SKIPS the budget and the monitoring module (alert rules and their action group). Live alerts are left as they are and get none of this deploy's alert changes; a new environment gets no alerts at all. Set the repository variable ALERT_EMAIL and redeploy."
+            echo "::warning::WARN t/75: secrets.ALERT_EMAIL is empty, so this deploy SKIPS the budget and the monitoring module (alert rules and their action group). Live alerts are left as they are and get none of this deploy's alert changes; a new environment gets no alerts at all. Set the repository secret ALERT_EMAIL and redeploy."
           fi
           echo "Previewing infrastructure changes..."
           RESULT=$(az deployment group what-if \
@@ -623,7 +692,7 @@ jobs:
               githubClientSecret=${{ secrets.GH_OAUTH_CLIENT_SECRET }} \
               authDisabled=${{ inputs.auth_mode == 'disabled' && '1' || '' }} \
               authOptional=${{ inputs.auth_mode == 'optional' && '1' || '' }} \
-              adminUsers=${{ vars.ADMIN_USERS }} \
+              adminUsers=${{ secrets.ADMIN_USERS }} \
               identityMap="$IDENTITY_MAP_VALUE" \
               aadClientId=${{ secrets.AAD_CLIENT_ID }} \
               aadClientSecret=${{ secrets.AAD_CLIENT_SECRET }} \
@@ -640,10 +709,17 @@ jobs:
               freeTierGeminiKey=${{ secrets.FREE_TIER_GEMINI_KEY }} \
               freeTierGeminiKeyStaging=${{ secrets.FREE_TIER_GEMINI_KEY_STAGING }} \
               geminiPaidKey=${{ secrets.GEMINI_PAID_KEY }} \
-              budgetAlertEmail=${{ vars.ALERT_EMAIL }} \
+              budgetAlertEmail=${{ secrets.ALERT_EMAIL }} \
               stagingLoadTestSize=${{ inputs.staging_load_test_size == 'true' && 'true' || 'false' }} \
             --no-pretty-print 2>&1) || true
-          echo "$RESULT"
+          # t/1252: NEVER echo the what-if text. This repo is public, and the result names resource ids,
+          # principals, env values (ADMIN_USERS, IDENTITY_MAP) and the alert contact address. Counts only.
+          if printf '%s' "$RESULT" | grep -q '"changeType"'; then
+            echo "what-if change counts (text withheld from the public log, t/1252):"
+            printf '%s' "$RESULT" | grep -o '"changeType":"[A-Za-z]*"' | sort | uniq -c
+          else
+            echo "::warning::WARN t/1252: the what-if produced no changeType entries (az failed or the output changed); its text is withheld from the public log (${#RESULT} chars). Re-run the what-if locally to read it."
+          fi
 
           # Fail on unexpected deletes (but allow NoChange and Modify)
           if echo "$RESULT" | grep -q '"changeType":"Delete"'; then
@@ -692,8 +768,8 @@ jobs:
             githubClientSecret=${{ secrets.GH_OAUTH_CLIENT_SECRET }}
             authDisabled=${{ inputs.auth_mode == 'disabled' && '1' || '' }}
             authOptional=${{ inputs.auth_mode == 'optional' && '1' || '' }}
-            adminUsers=${{ vars.ADMIN_USERS }}
-            identityMap="${{ vars.IDENTITY_MAP }}"
+            adminUsers=${{ secrets.ADMIN_USERS }}
+            identityMap="${{ secrets.IDENTITY_MAP }}"
             aadClientId=${{ secrets.AAD_CLIENT_ID }}
             aadClientSecret=${{ secrets.AAD_CLIENT_SECRET }}
             aadIssuer=common
@@ -709,7 +785,7 @@ jobs:
             freeTierGeminiKey=${{ secrets.FREE_TIER_GEMINI_KEY }}
             freeTierGeminiKeyStaging=${{ secrets.FREE_TIER_GEMINI_KEY_STAGING }}
             geminiPaidKey=${{ secrets.GEMINI_PAID_KEY }}
-            budgetAlertEmail=${{ vars.ALERT_EMAIL }}
+            budgetAlertEmail=${{ secrets.ALERT_EMAIL }}
             trafficPinRevisionName=${{ steps.current_revision.outputs.revision }}
             trafficPinRevisionNameStaging=${{ steps.current_revision.outputs.staging_revision }}
             stagingLoadTestSize=${{ inputs.staging_load_test_size == 'true' && 'true' || 'false' }}
@@ -1299,8 +1375,8 @@ jobs:
               MAX_REPLICAS                       = '1'  # t/4176 — must equal main.bicep maxReplicas (AI RPM + rate limits divide by it)
               AUTH_OPTIONAL                      = '${{ inputs.auth_mode == 'optional' && '1' || '' }}'
               AUTH_DISABLED                      = '${{ inputs.auth_mode == 'disabled' && '1' || '' }}'
-              ADMIN_USERS                        = '${{ vars.ADMIN_USERS }}'
-              IDENTITY_MAP                       = '${{ vars.IDENTITY_MAP }}'  # t/4326 — must match main.bicep baseEnv (identityMap param)
+              ADMIN_USERS                        = '${{ secrets.ADMIN_USERS }}'
+              IDENTITY_MAP                       = '${{ secrets.IDENTITY_MAP }}'  # t/4326 — must match main.bicep baseEnv (identityMap param)
               GIT_SYNC_ENABLED                   = '1'
               GITHUB_REPO                        = '${{ vars.SYNC_GITHUB_REPO }}'
               GITHUB_APP_ID                      = '${{ vars.SYNC_GITHUB_APP_ID }}'

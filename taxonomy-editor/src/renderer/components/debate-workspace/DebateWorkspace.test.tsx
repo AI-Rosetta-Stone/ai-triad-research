@@ -1253,6 +1253,17 @@ describe('selection context menu', () => {
       (window.getSelection as unknown as () => { anchorNode: Node | null }) = vi.fn(() => ({ toString: () => 'hello world', anchorNode: inner, rangeCount: 0 })) as never;
       return host;
     }
+    it('an editable session, selection in an entry that is not a debater statement: Add Comment is offered, Fact check is not', () => {
+      mockStore.communityReadOnly = false;
+      const host = selectInStatement();
+      host.dataset.isPover = 'false';
+      const { container } = render(<DebateWorkspace />);
+      fireEvent.contextMenu(container.querySelector('.debate-scroll-content')!);
+      expect(container.querySelector('.debate-context-menu')).toBeTruthy();
+      expect(screen.queryByText('Fact check')).toBeNull();
+      expect(screen.getByText('Add Comment')).toBeTruthy();
+      host.remove();
+    });
     const viewers = [
       { who: 'the owner (personal session)', readOnly: false, sees: true },
       { who: 'a signed-in non-owner (community session)', readOnly: true, sees: false },

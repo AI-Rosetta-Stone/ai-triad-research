@@ -203,7 +203,7 @@ jobs:
         # skips param references); this only makes an empty/incomplete repo variable visible.
         shell: pwsh
         env:
-          IDENTITY_MAP_VALUE: ${{ vars.IDENTITY_MAP }}
+          IDENTITY_MAP_VALUE: ${{ secrets.IDENTITY_MAP }}
         run: ./operations/devops/azure/Assert-IdentityMapConfigured.ps1 -Value $env:IDENTITY_MAP_VALUE -Mode Warn
 
       - name: Wait for a concurrent prod deploy to finish (t/4194 SO C1)
