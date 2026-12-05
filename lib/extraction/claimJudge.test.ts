@@ -1,0 +1,171 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { describe, it, expect, vi } from 'vitest';
+import {
+  JUDGE_PROMPT,
+  JUDGE_PROMPT_HASH,
+  JUDGE_SYSTEM_PROMPT,
+  batchByWindow,
+  buildJudgeUserMessage,
+  cacheKey,
+  claimHash,
+  createMemoryJudgeCache,
+  judgeClaims,
+  judgeWithRepair,
+  parseJudgeResponse,
+  type JudgeCall,
+  type JudgeClaim,
+} from './claimJudge.js';
+
+const claim = (p: string, windowId = 'w1', text = 'Evidence text.'): JudgeClaim => ({
+  proposition: p,
+  evidence: [{ id: 's1', text }],
+  windowId,
+});
+
+const reply = (...v: object[]): string => JSON.stringify({ verdicts: v.map((x, i) => ({ n: i + 1, ...x })) });
+
+describe('prompt', () => {
+  it('keeps the Appendix A text and a stable hash', () => {
+    expect(JUDGE_SYSTEM_PROMPT).toContain('decide whether the evidence supports exactly what it says');
+    expect(JUDGE_SYSTEM_PROMPT).toContain('a reason of at most 20 words that quotes the deciding words');
+    expect(JUDGE_PROMPT.startsWith(JUDGE_SYSTEM_PROMPT)).toBe(true);
+    expect(JUDGE_PROMPT_HASH).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('claimHash and cacheKey', () => {
+  it('changes with proposition, evidence text and referent tag; ignores flags and window', () => {
+    const base = claim('A.');
+    expect(claimHash(base)).toBe(claimHash({ ...base, flags: ['negation'], windowId: 'other' }));
+    expect(claimHash(base)).not.toBe(claimHash(claim('B.')));
+    expect(claimHash(base)).not.toBe(claimHash(claim('A.', 'w1', 'Other text.')));
+    expect(claimHash(base)).not.toBe(claimHash({ ...base, evidence: [{ id: 's1', text: 'Evidence text.', referent: true }] }));
+  });
+  it('keys on model and prompt hash', () => {
+    expect(cacheKey('h', 'm1')).not.toBe(cacheKey('h', 'm2'));
+    expect(cacheKey('h', 'm', 'p1')).not.toBe(cacheKey('h', 'm', 'p2'));
+  });
+});
+
+describe('buildJudgeUserMessage', () => {
+  it('numbers claims, tags referent context, lists flags', () => {
+    const msg = buildJudgeUserMessage([
+      { proposition: 'X.', windowId: 'w', flags: ['negation'], evidence: [{ id: 's1', text: 'a' }, { id: 's0', text: 'b', referent: true }] },
+      claim('Y.'),
+    ]);
+    expect(msg).toContain('Claim 1: X.');
+    expect(msg).toContain('evidence [s1] a');
+    expect(msg).toContain('referent_context [s0] b');
+    expect(msg).toContain('flags: negation');
+    expect(msg).toContain('Claim 2: Y.');
+  });
+});
+
+describe('parseJudgeResponse', () => {
+  it('reads accept and fail, tolerating text around the JSON', () => {
+    const m = parseJudgeResponse(`Here: ${reply({ v: 'accept' }, { v: 'fail', label: 'wrong_polarity', reason: 'says not' })} done`, 2);
+    expect(m.get(1)).toEqual({ verdict: 'accept' });
+    expect(m.get(2)).toEqual({ verdict: 'fail', label: 'wrong_polarity', reason: 'says not' });
+  });
+  it('drops an unknown label, an out-of-range or duplicate n, and garbage', () => {
+    const raw = JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'bad', reason: 'x' }, { n: 5, v: 'accept' }, { n: 2, v: 'accept' }, { n: 2, v: 'fail', label: 'unsupported', reason: 'y' }] });
+    const m = parseJudgeResponse(raw, 2);
+    expect(m.has(1)).toBe(false);
+    expect(m.get(2)).toEqual({ verdict: 'accept' });
+    expect(parseJudgeResponse('not json', 1).size).toBe(0);
+    expect(parseJudgeResponse('{"verdicts": 3}', 1).size).toBe(0);
+  });
+  it('cuts a reason to 20 words', () => {
+    const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
+    const m = parseJudgeResponse(reply({ v: 'fail', label: 'unsupported', reason: long }), 1);
+    const v = m.get(1);
+    expect(v && v.verdict === 'fail' && v.reason.split(' ').length).toBe(20);
+  });
+});
+
+describe('batchByWindow', () => {
+  it('groups by window in first-seen order and splits big groups', () => {
+    const cs = [claim('a', 'w1'), claim('b', 'w2'), claim('c', 'w1'), claim('d', 'w1')];
+    expect(batchByWindow(cs)).toEqual([[0, 2, 3], [1]]);
+    expect(batchByWindow(cs, 2)).toEqual([[0, 2], [3], [1]]);
+  });
+});
+
+describe('judgeClaims', () => {
+  it('makes one call per window and aligns outcomes with the input', async () => {
+    const call = vi.fn<JudgeCall>(async (r) => (r.user.includes('Claim 2') ? reply({ v: 'accept' }, { v: 'accept' }) : reply({ v: 'fail', label: 'unsupported', reason: 'r' })));
+    const out = await judgeClaims([claim('a', 'w1'), claim('b', 'w2'), claim('c', 'w1')], { model: 'm', call });
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(out.map((o) => o.verdict)).toEqual(['accept', 'fail', 'accept']);
+  });
+
+  it('serves a repeat from the cache with no call, and a new model misses', async () => {
+    const cache = createMemoryJudgeCache();
+    const call = vi.fn<JudgeCall>(async () => reply({ v: 'accept' }));
+    await judgeClaims([claim('a')], { model: 'm', call, cache });
+    const again = await judgeClaims([claim('a')], { model: 'm', call, cache });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(again[0]).toEqual({ verdict: 'accept', cached: true });
+    await judgeClaims([claim('a')], { model: 'm2', call, cache });
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-asks a skipped claim once, then reports error and caches nothing', async () => {
+    const cache = createMemoryJudgeCache();
+    const call = vi.fn<JudgeCall>(async () => 'garbage');
+    const out = await judgeClaims([claim('a')], { model: 'm', call, cache });
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(out[0].verdict).toBe('error');
+    expect(cache.size()).toBe(0);
+  });
+
+  it('treats a thrown call as no verdict', async () => {
+    const call = vi.fn<JudgeCall>(async () => { throw new Error('boom'); });
+    const out = await judgeClaims([claim('a')], { model: 'm', call });
+    expect(out[0].verdict).toBe('error');
+  });
+});
+
+describe('judgeWithRepair', () => {
+  const failFirst = (): JudgeCall => {
+    let n = 0;
+    return async () => (n++ === 0 ? reply({ v: 'fail', label: 'strength_changed', reason: 'may became will' }) : reply({ v: 'accept' }));
+  };
+
+  it('repairs a failure and accepts after one more judge call', async () => {
+    const repair = vi.fn(async (c: JudgeClaim) => ({ ...c, proposition: 'fixed' }));
+    const out = await judgeWithRepair([claim('bad')], { model: 'm', call: failFirst(), repair });
+    expect(repair).toHaveBeenCalledWith(expect.objectContaining({ proposition: 'bad' }), 'strength_changed', 'may became will');
+    expect(out[0]).toMatchObject({ status: 'accepted', repaired: true });
+    expect((out[0] as { claim: JudgeClaim }).claim.proposition).toBe('fixed');
+  });
+
+  it('rejects on a second failure with the second label', async () => {
+    const call: JudgeCall = async () => reply({ v: 'fail', label: 'wrong_polarity', reason: 'r' });
+    const repair = vi.fn(async (c: JudgeClaim) => ({ ...c, proposition: 'fixed' }));
+    const out = await judgeWithRepair([claim('bad')], { model: 'm', call, repair });
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(out[0]).toMatchObject({ status: 'rejected', label: 'wrong_polarity' });
+  });
+
+  it('rejects a drop, and a repair that fails the step 5 re-check, without a second judge call', async () => {
+    const call = vi.fn<JudgeCall>(async () => reply({ v: 'fail', label: 'unsupported', reason: 'r' }));
+    const dropped = await judgeWithRepair([claim('a')], { model: 'm', call, repair: async () => 'drop' });
+    expect(dropped[0]).toMatchObject({ status: 'rejected' });
+    const calls = call.mock.calls.length;
+    const rechecked = await judgeWithRepair([claim('b')], { model: 'm', call, repair: async (c) => ({ ...c, proposition: 'x' }), recheck: () => false });
+    expect(rechecked[0]).toMatchObject({ status: 'rejected', reason: expect.stringContaining('re-check') });
+    expect(call.mock.calls.length).toBe(calls + 1);
+  });
+
+  it('does not repair an accepted claim and does not turn a judge error into a rejection', async () => {
+    const repair = vi.fn();
+    const ok = await judgeWithRepair([claim('a')], { model: 'm', call: async () => reply({ v: 'accept' }), repair });
+    expect(ok[0]).toMatchObject({ status: 'accepted', repaired: false });
+    const err = await judgeWithRepair([claim('a')], { model: 'm', call: async () => 'garbage', repair });
+    expect(err[0].status).toBe('error');
+    expect(repair).not.toHaveBeenCalled();
+  });
+});

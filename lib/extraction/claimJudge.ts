@@ -1,0 +1,260 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * Faithfulness judge (claim-extraction spec r5, step 6; t/1267, W4 of t/1263).
+ *
+ * Pure of any provider: the model call and the repair call are injected, so unit tests spend nothing and the pilot
+ * (t/1269) wires the real judge model. What lives here:
+ *  - the Appendix A judge prompt, hashed (the hash is a cache-key part);
+ *  - batching by source window (claims sharing evidence share one prompt);
+ *  - a cache keyed by (claim hash, judge model, prompt hash);
+ *  - strict verdict parsing: `accept`, or `fail` with exactly one label and a reason of at most 20 words;
+ *  - the one repair loop: fail, one repair call, step-5 re-check, one more judge call, a second failure is `rejected`.
+ */
+
+import { createHash } from 'node:crypto';
+
+export const FAIL_LABELS = [
+  'unsupported',
+  'strength_changed',
+  'missing_qualification',
+  'wrong_attribution',
+  'wrong_referent',
+  'wrong_number_or_date',
+  'wrong_polarity',
+] as const;
+export type FailLabel = (typeof FAIL_LABELS)[number];
+
+export const MAX_REASON_WORDS = 20;
+
+/** Appendix A, "Faithfulness judge (step 6, system)", verbatim. */
+export const JUDGE_SYSTEM_PROMPT = [
+  'You receive claims, the evidence each cites, text marked `referent_context` that may be used only to identify who or what is meant, and optional flags from automatic checks. For each claim, decide whether the evidence supports exactly what it says.',
+  '',
+  'Check, in order: who or what it is about; the relation and how strongly it is stated; polarity and the scope of any negation; quantities with their population and unit; dates; conditions and exceptions; who is said to hold the view. A referent taken from `referent_context` counts as supported. A predicate taken from it does not. Legitimate paraphrase is fine ("a requirement to disclose" and "must disclose" say the same thing). A qualification is missing only if leaving it out changes what the claim applies to, how strong it is, or whether it is true. Treat flags as hints, not findings.',
+  '',
+  'For each claim return `accept`, or `fail` with exactly one label (`unsupported`, `strength_changed`, `missing_qualification`, `wrong_attribution`, `wrong_referent`, `wrong_number_or_date`, `wrong_polarity`) and a reason of at most 20 words that quotes the deciding words.',
+].join('\n');
+
+/** The wire format the judge is asked to return. Part of the prompt, so part of the prompt hash. */
+export const JUDGE_FORMAT_SUFFIX = [
+  '',
+  'Return JSON only: {"verdicts":[{"n":<claim number>,"v":"accept"} or {"n":<claim number>,"v":"fail","label":"<label>","reason":"<reason>"}]}, one entry per claim, in order.',
+].join('\n');
+
+export const JUDGE_PROMPT = JUDGE_SYSTEM_PROMPT + JUDGE_FORMAT_SUFFIX;
+
+const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
+
+export const JUDGE_PROMPT_HASH = sha256(JUDGE_PROMPT);
+
+/** One piece of cited text. `referent` marks referent context: usable only to identify who or what is meant. */
+export interface EvidenceItem {
+  id: string;
+  text: string;
+  referent?: boolean;
+}
+
+/** What the judge needs of a claim. W1's record type maps onto this; `windowId` is the batching key. */
+export interface JudgeClaim {
+  proposition: string;
+  evidence: EvidenceItem[];
+  /** Step 5 flags, handed to the judge as hints. Not part of the claim hash (they do not change the claim). */
+  flags?: string[];
+  /** The source window the claim came from; claims with one windowId share a prompt. */
+  windowId: string;
+}
+
+/** Hash of what makes the claim the claim: proposition and its evidence (id, text, referent tag), in order. */
+export function claimHash(c: JudgeClaim): string {
+  return sha256(JSON.stringify([c.proposition, c.evidence.map((e) => [e.id, e.text, e.referent === true])]));
+}
+
+export type JudgeVerdict = { verdict: 'accept' } | { verdict: 'fail'; label: FailLabel; reason: string };
+
+export interface JudgeRequest {
+  model: string;
+  system: string;
+  user: string;
+}
+/** Returns the model's raw text. Throwing counts as a failed call. */
+export type JudgeCall = (req: JudgeRequest) => Promise<string>;
+
+export interface JudgeCache {
+  get(key: string): JudgeVerdict | undefined;
+  set(key: string, v: JudgeVerdict): void;
+}
+
+export function createMemoryJudgeCache(): JudgeCache & { size(): number } {
+  const m = new Map<string, JudgeVerdict>();
+  return { get: (k) => m.get(k), set: (k, v) => void m.set(k, v), size: () => m.size };
+}
+
+export function cacheKey(hash: string, model: string, promptHash: string = JUDGE_PROMPT_HASH): string {
+  return `${hash}|${model}|${promptHash}`;
+}
+
+/** The user message for one batch: numbered claims, each with its evidence and flags. */
+export function buildJudgeUserMessage(claims: readonly JudgeClaim[]): string {
+  return claims
+    .map((c, i) => {
+      const lines = [`Claim ${i + 1}: ${c.proposition}`];
+      for (const e of c.evidence) lines.push(`${e.referent ? 'referent_context ' : 'evidence '}[${e.id}] ${e.text}`);
+      if (c.flags && c.flags.length > 0) lines.push(`flags: ${c.flags.join(', ')}`);
+      return lines.join('\n');
+    })
+    .join('\n\n');
+}
+
+function capWords(reason: string): string {
+  const words = reason.trim().split(/\s+/).filter((w) => w !== '');
+  return words.length <= MAX_REASON_WORDS ? words.join(' ') : words.slice(0, MAX_REASON_WORDS).join(' ');
+}
+
+/** Parse the model text for a batch of `count` claims. A claim whose entry is missing or invalid is absent from the
+ *  result (the caller re-asks). A reason over 20 words is cut to 20, not rejected. Never throws. */
+export function parseJudgeResponse(raw: string, count: number): Map<number, JudgeVerdict> {
+  const out = new Map<number, JudgeVerdict>();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return out;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return out;
+  }
+  const list = (parsed as { verdicts?: unknown })?.verdicts;
+  if (!Array.isArray(list)) return out;
+  for (const item of list) {
+    const o = item as { n?: unknown; v?: unknown; label?: unknown; reason?: unknown };
+    if (typeof o?.n !== 'number' || !Number.isInteger(o.n) || o.n < 1 || o.n > count || out.has(o.n)) continue;
+    if (o.v === 'accept') out.set(o.n, { verdict: 'accept' });
+    else if (o.v === 'fail' && typeof o.label === 'string' && (FAIL_LABELS as readonly string[]).includes(o.label)) {
+      const reason = typeof o.reason === 'string' ? capWords(o.reason) : '';
+      out.set(o.n, { verdict: 'fail', label: o.label as FailLabel, reason });
+    }
+  }
+  return out;
+}
+
+/** Group claims by `windowId` (first-seen order), splitting a group larger than `maxPerBatch`. Indexes into `claims`. */
+export function batchByWindow(claims: readonly JudgeClaim[], maxPerBatch = 20): number[][] {
+  const byWindow = new Map<string, number[]>();
+  claims.forEach((c, i) => {
+    const g = byWindow.get(c.windowId);
+    if (g) g.push(i);
+    else byWindow.set(c.windowId, [i]);
+  });
+  const batches: number[][] = [];
+  for (const idx of byWindow.values()) for (let k = 0; k < idx.length; k += maxPerBatch) batches.push(idx.slice(k, k + maxPerBatch));
+  return batches;
+}
+
+export interface JudgeDeps {
+  model: string;
+  call: JudgeCall;
+  cache?: JudgeCache;
+  maxPerBatch?: number;
+}
+
+/** One entry per input claim: a verdict (`cached` says whether it came from the cache), or `error` when the model
+ *  gave no usable verdict after one re-ask. Errors are never cached. */
+export type JudgeOutcome = (JudgeVerdict & { cached: boolean }) | { verdict: 'error'; reason: string };
+
+/** Judge claims: cache first, then one call per window batch; entries the model skipped or garbled are re-asked once
+ *  (as their own batch). Returns outcomes aligned with `claims`. */
+export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps): Promise<JudgeOutcome[]> {
+  const out: (JudgeOutcome | undefined)[] = new Array(claims.length).fill(undefined);
+  const keys = claims.map((c) => cacheKey(claimHash(c), deps.model));
+  const pending: number[] = [];
+  claims.forEach((_c, i) => {
+    const hit = deps.cache?.get(keys[i]);
+    if (hit) out[i] = { ...hit, cached: true };
+    else pending.push(i);
+  });
+
+  const ask = async (idx: number[]): Promise<number[]> => {
+    const batch = idx.map((i) => claims[i]);
+    let raw = '';
+    try {
+      raw = await deps.call({ model: deps.model, system: JUDGE_PROMPT, user: buildJudgeUserMessage(batch) });
+    } catch {
+      return idx;
+    }
+    const parsed = parseJudgeResponse(raw, batch.length);
+    const missed: number[] = [];
+    idx.forEach((ci, k) => {
+      const v = parsed.get(k + 1);
+      if (!v) {
+        missed.push(ci);
+        return;
+      }
+      deps.cache?.set(keys[ci], v);
+      out[ci] = { ...v, cached: false };
+    });
+    return missed;
+  };
+
+  const sub = pending.map((i) => claims[i]);
+  const batches = batchByWindow(sub, deps.maxPerBatch ?? 20).map((b) => b.map((k) => pending[k]));
+  const missedAll: number[] = [];
+  for (const b of batches) missedAll.push(...(await ask(b)));
+  if (missedAll.length > 0) {
+    for (const ci of await ask(missedAll)) out[ci] = { verdict: 'error', reason: 'no usable verdict after one re-ask' };
+  }
+  return out as JudgeOutcome[];
+}
+
+/** Repair call: given a failed claim, return a corrected claim or `drop`. */
+export type RepairCall = (claim: JudgeClaim, label: FailLabel, reason: string) => Promise<JudgeClaim | 'drop'>;
+
+export interface RepairDeps extends JudgeDeps {
+  repair: RepairCall;
+  /** Step 5 re-check of a repaired claim (hard checks). Return false to reject it without a second judge call. */
+  recheck?: (claim: JudgeClaim) => boolean;
+}
+
+export type FinalStatus =
+  | { status: 'accepted'; claim: JudgeClaim; repaired: boolean }
+  | { status: 'rejected'; claim: JudgeClaim; reason: string; label?: FailLabel }
+  | { status: 'error'; claim: JudgeClaim; reason: string };
+
+/** Spec step 6 end to end: judge; on `fail`, one repair call, the step-5 re-check, one more judge call; a second
+ *  failure sets `rejected`. A judge `error` (no usable verdict) stays `error`: it is not a rejection of the claim. */
+export async function judgeWithRepair(claims: readonly JudgeClaim[], deps: RepairDeps): Promise<FinalStatus[]> {
+  const first = await judgeClaims(claims, deps);
+  const result: (FinalStatus | undefined)[] = new Array(claims.length).fill(undefined);
+  const repaired: { i: number; claim: JudgeClaim }[] = [];
+
+  for (let i = 0; i < claims.length; i++) {
+    const o = first[i];
+    const claim = claims[i];
+    if (o.verdict === 'accept') result[i] = { status: 'accepted', claim, repaired: false };
+    else if (o.verdict === 'error') result[i] = { status: 'error', claim, reason: o.reason };
+    else {
+      let fixed: JudgeClaim | 'drop';
+      try {
+        fixed = await deps.repair(claim, o.label, o.reason);
+      } catch (e) {
+        result[i] = { status: 'error', claim, reason: `repair call failed: ${(e as Error).message}` };
+        continue;
+      }
+      if (fixed === 'drop') result[i] = { status: 'rejected', claim, label: o.label, reason: `dropped by repair: ${o.reason}` };
+      else if (deps.recheck && !deps.recheck(fixed)) result[i] = { status: 'rejected', claim: fixed, label: o.label, reason: 'repaired claim failed the step 5 re-check' };
+      else repaired.push({ i, claim: fixed });
+    }
+  }
+
+  if (repaired.length > 0) {
+    const second = await judgeClaims(repaired.map((r) => r.claim), deps);
+    repaired.forEach((r, k) => {
+      const o = second[k];
+      if (o.verdict === 'accept') result[r.i] = { status: 'accepted', claim: r.claim, repaired: true };
+      else if (o.verdict === 'error') result[r.i] = { status: 'error', claim: r.claim, reason: o.reason };
+      else result[r.i] = { status: 'rejected', claim: r.claim, label: o.label, reason: o.reason };
+    });
+  }
+  return result as FinalStatus[];
+}
