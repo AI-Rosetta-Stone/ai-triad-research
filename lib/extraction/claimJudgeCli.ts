@@ -111,8 +111,9 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   const maxUsd = spendCap(argv, registry, model);
   const key = apiKeyFor(registry, model, env);
   const client = (deps.createClient ?? defaultClient)(registry, key);
+  const callParams = { temperature: 0, jsonMode: true, maxTokens: 8192 };
   const call: JudgeCall = async (req) => {
-    const r = await client.generateText(req.user, req.model, { temperature: 0, jsonMode: true, systemMessage: req.system, maxTokens: 8192, maxCostUsd: maxUsd });
+    const r = await client.generateText(req.user, req.model, { ...callParams, systemMessage: req.system, maxCostUsd: maxUsd });
     return r.text;
   };
 
@@ -120,7 +121,7 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   const overCap = (): boolean => client.getCostSummary().accumulatedCostUsd >= maxUsd;
   let result;
   try {
-    result = await judgeGateItems(items, { model, call, cache, shouldStop: overCap, onBatch: save, warn: deps.error });
+    result = await judgeGateItems(items, { model, call, cache, callParams, shouldStop: overCap, onBatch: save, warn: deps.error });
   } finally {
     save();
   }

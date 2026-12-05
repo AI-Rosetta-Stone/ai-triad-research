@@ -91,8 +91,10 @@ export function createMemoryJudgeCache(): JudgeCache & { size(): number } {
   return { get: (k) => m.get(k), set: (k, v) => void m.set(k, v), size: () => m.size };
 }
 
-export function cacheKey(hash: string, model: string, promptHash: string = JUDGE_PROMPT_HASH): string {
-  return `${hash}|${model}|${promptHash}`;
+/** Everything that decides a verdict goes in the key (CL A10): the claim, the model, the system prompt hash, and a
+ *  `variant` for the rest (user-message template, the claim's flags, the call parameters). */
+export function cacheKey(hash: string, model: string, promptHash: string = JUDGE_PROMPT_HASH, variant = ''): string {
+  return variant === '' ? `${hash}|${model}|${promptHash}` : `${hash}|${model}|${promptHash}|${variant}`;
 }
 
 /** The user message for one batch: numbered claims, each with its evidence and flags. */
@@ -105,6 +107,20 @@ export function buildJudgeUserMessage(claims: readonly JudgeClaim[]): string {
       return lines.join('\n');
     })
     .join('\n\n');
+}
+
+/** Hash of the user-message template: the message built for a fixed sample claim, so any change to the layout (the
+ *  labels, the order, how flags are shown) changes the hash and therefore every cache key. */
+export const USER_TEMPLATE_HASH = sha256(
+  buildJudgeUserMessage([
+    { proposition: 'P', windowId: 'w', flags: ['f'], evidence: [{ id: 's1', text: 'E' }, { id: 's0', text: 'R', referent: true }] },
+  ]),
+);
+
+/** The part of the key beyond claim, model and system prompt: user template, this claim's flags (shown to the judge
+ *  but not in the claim hash), and the call parameters. */
+export function keyVariant(c: JudgeClaim, callParams: Record<string, unknown> | undefined): string {
+  return sha256(JSON.stringify([USER_TEMPLATE_HASH, [...(c.flags ?? [])].sort(), callParams ?? null]));
 }
 
 function capWords(reason: string): string {
@@ -168,6 +184,9 @@ export interface JudgeDeps {
   /** The hash of the prompt in use, part of every cache key (default: this module's JUDGE_PROMPT_HASH). A changed
    *  prompt must miss the cache; tests override it to prove that. */
   promptHash?: string;
+  /** The model call's parameters (temperature, jsonMode, maxTokens, ...). Part of every cache key, so a verdict
+   *  produced under other parameters is never reused. */
+  callParams?: Record<string, unknown>;
   /** Where WARN lines go (default console.warn). Every path that gives up on a call or a response logs one. */
   warn?: (line: string) => void;
   /** Checked before every call (batch and re-ask). When it returns true the run stops: the claims not yet judged
@@ -190,7 +209,7 @@ export type JudgeOutcome = (JudgeVerdict & { cached: boolean }) | { verdict: 'er
  *  (as their own batch). Returns outcomes aligned with `claims`. */
 export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps): Promise<JudgeOutcome[]> {
   const out: (JudgeOutcome | undefined)[] = new Array(claims.length).fill(undefined);
-  const keys = claims.map((c) => cacheKey(claimHash(c), deps.model, deps.promptHash));
+  const keys = claims.map((c) => cacheKey(claimHash(c), deps.model, deps.promptHash, keyVariant(c, deps.callParams)));
   const pending: number[] = [];
   claims.forEach((_c, i) => {
     const hit = deps.cache?.get(keys[i]);
