@@ -13,7 +13,9 @@ import {
 import { useDialog } from '../shared/useDialog'; // t/4909
 import './InquiryTab.css';
 import { SignInNotice } from '../shared/SignInNotice';
-import { INQUIRY_SESSION_ENDED_LINE } from './inquirySignInCopy';
+import { INQUIRY_SESSION_ENDED_LINE, INQUIRY_ANON_SUBMIT_LINE } from './inquirySignInCopy';
+import { saveInquiryDraft } from './inquiryDraft';
+import { useAuthStatus } from '../../hooks/useAuthStatus';
 
 // t/4751: estimateInquiryDuration's table is still PLACEHOLDER data (TL condition, p/875#4/#10)
 // — Azure's measured p50/p90 (t/4751 step 1) haven't replaced it yet, and the placeholders read
@@ -72,6 +74,8 @@ function OptionsToggleSummary({
 export function InquiryAskPanel({ onClose, onStarted }: InquiryAskPanelProps) {
   const { question, debaterModel, temperature, error, signInRequired, setQuestion, setFidelity, setDebaterModel, setEvaluatorModel, setTemperature, tagSelection, setTagSelection, resolvedModels, startInquiry } = useInquiryStore();
   const [submitting, setSubmitting] = useState(false);
+  const isAnonymous = useAuthStatus()?.anonymous === true; // t/1187
+  const [anonAsked, setAnonAsked] = useState(false);
   const resolved = resolvedModels();
   // t/4770: one model, used for both debaters and evaluator — the dialog no longer offers a
   // separate Evaluator choice. `family` is derived from it rather than tracked separately: the
@@ -128,6 +132,8 @@ export function InquiryAskPanel({ onClose, onStarted }: InquiryAskPanelProps) {
   // it actually started — a start failure keeps the dialog open with that error still in `error`.
   async function handleSubmit(): Promise<void> {
     if (!canSubmit) return;
+    // t/1187: the server refuses an anonymous ask, so send no request: park the question and ask for sign-in.
+    if (isAnonymous) { saveInquiryDraft(question); setAnonAsked(true); return; }
     setSubmitting(true);
     await startInquiry();
     setSubmitting(false);
@@ -195,7 +201,9 @@ export function InquiryAskPanel({ onClose, onStarted }: InquiryAskPanelProps) {
             </div>
           </div>
 
-          {signInRequired
+          {anonAsked
+            ? <SignInNotice line={INQUIRY_ANON_SUBMIT_LINE} role="alert" />
+            : signInRequired
             ? <SignInNotice line={INQUIRY_SESSION_ENDED_LINE} role="alert" />
             : error && <p className="inquiry-error" role="alert">{error}</p>}
         </div>

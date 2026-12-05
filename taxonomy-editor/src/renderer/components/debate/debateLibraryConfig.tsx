@@ -153,6 +153,9 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
     width: '100px',
     sortable: true,
     phone: 'meta', // t/4571#4: Debates' phone meta row shows status, turns, date
+    // t/1183: 'CLOSED' on every row says nothing, but the 'Question' badge lives in this cell, so a Question row
+    // counts as a different value (Quality, p/57#251).
+    hideIfConstant: (row) => (isInquiryRow(row as DebateRow) ? `question:${(row as SessionRowData).phase ?? ''}` : (row as SessionRowData).phase),
     compare: (a, b) => localeCompare(a.phase ?? '', b.phase ?? ''),
     render: (row) => renderDebateStatus(row),
   },
@@ -171,6 +174,7 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
     header: 'Model',
     width: '170px',
     sortable: true,
+    advancedOnly: true, // t/1183: Simple view hides the Model column
     compare: (a, b) => localeCompare(a.model ?? '', b.model ?? ''),
     render: (row) => (
       <span className="lib-model" title={row.model}>

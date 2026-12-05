@@ -112,7 +112,6 @@ vi.mock('./DebateBriefExports', () => ({
 vi.mock('./ExportDropdown', () => ({ ExportDropdown: () => null }));
 
 import { DebateTab } from './DebateTab';
-import { DEBATE_IN_PLACE_HINT_STORAGE_KEY } from './DebateInPlaceHint';
 
 function makeSession(overrides: Record<string, unknown> = {}) {
   return {
@@ -232,17 +231,11 @@ describe('DebateTab — table mode in-place open (t/4691)', () => {
     expect(screen.queryByRole('button', { name: 'Open in Window' })).toBeNull();
   });
 
-  it('shows the first-open hint once, and never again after it is dismissed', () => {
+  it('shows no "Opens here now" notice when a debate opens in place (t/1188)', () => {
     debateStoreState.activeDebateId = 'debate-1';
     debateStoreState.activeDebate = makeSession();
-    const { unmount } = render(<DebateTab />);
-    expect(screen.getByText(/Opens here now/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /got it/i }));
-    expect(localStorage.getItem(DEBATE_IN_PLACE_HINT_STORAGE_KEY)).toBe('ack');
-    unmount();
-
     render(<DebateTab />);
+    expect(screen.getByTestId('debate-workspace')).toBeInTheDocument();
     expect(screen.queryByText(/Opens here now/)).toBeNull();
   });
 
@@ -260,71 +253,5 @@ describe('DebateTab — table mode in-place open (t/4691)', () => {
     // Library should now be visible
     expect(screen.queryByTestId('debate-workspace')).toBeNull();
     expect(screen.getByText('+ New Debate')).toBeInTheDocument();
-  });
-
-  it('dismisses the hint on Escape key', () => {
-    debateStoreState.activeDebateId = 'debate-1';
-    debateStoreState.activeDebate = makeSession();
-    render(<DebateTab />);
-    expect(screen.getByText(/Opens here now/)).toBeInTheDocument();
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(localStorage.getItem(DEBATE_IN_PLACE_HINT_STORAGE_KEY)).toBe('ack');
-    expect(screen.queryByText(/Opens here now/)).toBeNull();
-  });
-
-  it('dismisses the hint on unmount (navigation away)', () => {
-    vi.useFakeTimers();
-    try {
-      debateStoreState.activeDebateId = 'debate-1';
-      debateStoreState.activeDebate = makeSession();
-      const { unmount } = render(<DebateTab />);
-      expect(screen.getByText(/Opens here now/)).toBeInTheDocument();
-
-      // Simulate navigation away by unmounting without clicking "Got it"
-      unmount();
-      // The write is debounced with setTimeout(0), so run timers to let it fire
-      vi.runAllTimers();
-      expect(localStorage.getItem(DEBATE_IN_PLACE_HINT_STORAGE_KEY)).toBe('ack');
-
-      // Hint should not show on next render
-      render(<DebateTab />);
-      expect(screen.queryByText(/Opens here now/)).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('cancels pending write on re-mount under StrictMode (effect setup clears timeout)', () => {
-    vi.useFakeTimers();
-    try {
-      debateStoreState.activeDebateId = 'debate-1';
-      debateStoreState.activeDebate = makeSession();
-
-      // Render in StrictMode, which triggers double-unmount/re-mount in dev.
-      // The fix (clearTimeout in setup) must cancel the first unmount's pending write
-      // during the re-mount before it fires.
-      const { unmount } = render(
-        <React.StrictMode>
-          <DebateTab />
-        </React.StrictMode>
-      );
-      expect(screen.getByText(/Opens here now/)).toBeInTheDocument();
-
-      // Run timers (but don't unmount yet). This is the critical part:
-      // under StrictMode, setup/cleanup run twice. The first cleanup schedules a write,
-      // the re-mount's setup must cancel it. If cancel-in-setup works, no write happens.
-      vi.runAllTimers();
-      expect(localStorage.getItem(DEBATE_IN_PLACE_HINT_STORAGE_KEY)).toBeNull();
-      expect(screen.getByText(/Opens here now/)).toBeInTheDocument();
-
-      // Now do a real unmount (not StrictMode's double unmount).
-      // This should schedule and fire a write that persists.
-      unmount();
-      vi.runAllTimers();
-      expect(localStorage.getItem(DEBATE_IN_PLACE_HINT_STORAGE_KEY)).toBe('ack');
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

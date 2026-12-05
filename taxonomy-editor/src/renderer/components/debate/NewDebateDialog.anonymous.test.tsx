@@ -79,7 +79,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
   it('selects Quick take; Deep dive and Socratic are aria-disabled, focusable, and say "Sign in to use"', () => {
     h.anonymous = true;
     render(<NewDebateDialog onClose={() => {}} />);
-    expect(card(/Quick take/).getAttribute('aria-checked')).toBe('true');
+    expect(card(/^Quick take/).getAttribute('aria-checked')).toBe('true');
     for (const name of [/Deep dive/, /Socratic/]) {
       const c = card(name);
       expect(c.getAttribute('aria-disabled')).toBe('true');
@@ -89,8 +89,8 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
       expect(within(c).queryByText(/min$/)).toBeNull();
     }
     // t/1173: no time estimate is shown (the old ~4 min was wrong); the summary counts all three phases.
-    expect(within(card(/Quick take/)).queryByText(/min$/)).toBeNull();
-    expect(within(card(/Quick take/)).getByText('1+1+1 rounds')).toBeTruthy();
+    expect(within(card(/^Quick take/)).queryByText(/min$/)).toBeNull();
+    expect(within(card(/^Quick take/)).getByText('Opening, 1 round, closing · 30 minutes or more')).toBeTruthy();
   });
 
   it('clicking a locked card does nothing', () => {
@@ -98,7 +98,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     render(<NewDebateDialog onClose={() => {}} />);
     fireEvent.click(card(/Deep dive/));
     fireEvent.click(card(/Socratic/));
-    expect(card(/Quick take/).getAttribute('aria-checked')).toBe('true');
+    expect(card(/^Quick take/).getAttribute('aria-checked')).toBe('true');
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('false');
     expect(card(/Socratic/).getAttribute('aria-checked')).toBe('false');
   });
@@ -106,8 +106,8 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
   it('arrow keys never select a locked card', () => {
     h.anonymous = true;
     render(<NewDebateDialog onClose={() => {}} />);
-    fireEvent.keyDown(card(/Quick take/), { key: 'ArrowRight' });
-    expect(card(/Quick take/).getAttribute('aria-checked')).toBe('true');
+    fireEvent.keyDown(card(/^Quick take/), { key: 'ArrowRight' });
+    expect(card(/^Quick take/).getAttribute('aria-checked')).toBe('true');
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('false');
   });
 
@@ -124,7 +124,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     expect(screen.queryByText(PRESET_LINE)).toBeNull();
     expect(screen.queryByText('Sign in to use')).toBeNull();
     expect(card(/Deep dive/).getAttribute('aria-disabled')).toBeNull();
-    expect(within(card(/Deep dive/)).getByText('1+3+1 rounds')).toBeTruthy();
+    expect(within(card(/Deep dive/)).getByText('Opening, 3 rounds, closing · longer than a Quick take')).toBeTruthy();
     fireEvent.click(card(/Deep dive/));
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('true');
   });
@@ -135,7 +135,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('true');
     h.anonymous = true;
     view.rerender(<NewDebateDialog onClose={() => {}} />);
-    expect(card(/Quick take/).getAttribute('aria-checked')).toBe('true');
+    expect(card(/^Quick take/).getAttribute('aria-checked')).toBe('true');
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('false');
   });
 });

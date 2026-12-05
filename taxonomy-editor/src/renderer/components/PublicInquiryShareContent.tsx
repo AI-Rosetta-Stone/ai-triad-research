@@ -78,7 +78,7 @@ export function PublicInquiryShareContent({ doc }: { doc: PublicInquiryShare }) 
       {isZeroShare(doc) ? (
         <div className="pov-inquiry-banner pov-inquiry-banner-zero">
           <span className="pov-inquiry-bi">NO RESULT</span>
-          <p>This run completed without producing camp verdicts, convergences, or evidence.</p>
+          <p>This run completed without producing perspective answers, convergences, or evidence.</p>
         </div>
       ) : (
         <>

@@ -131,6 +131,7 @@ export function buildChatLibraryListConfig(
         key: 'model',
         header: 'Model',
         width: '150px',
+        advancedOnly: true, // t/1184: Simple view hides the Model column
         render: rowModel,
       },
       {

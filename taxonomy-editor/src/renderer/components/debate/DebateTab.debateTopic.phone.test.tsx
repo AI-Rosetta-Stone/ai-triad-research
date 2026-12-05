@@ -119,7 +119,6 @@ vi.mock('./DebateBriefExports', () => ({
 vi.mock('./ExportDropdown', () => ({ ExportDropdown: () => null }));
 
 import { DebateTab } from './DebateTab';
-import { DEBATE_IN_PLACE_HINT_STORAGE_KEY } from './DebateInPlaceHint';
 
 function makeSession(overrides: Record<string, unknown> = {}) {
   return {

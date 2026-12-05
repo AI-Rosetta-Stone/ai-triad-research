@@ -255,7 +255,7 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
           <button className="hamburger-close" onClick={onClose} aria-label="Close menu">
             <X size="1.25em" />
           </button>
-          <span className="hamburger-title">Taxonomy Editor</span>
+          <span className="hamburger-title">AI Rosetta Stone</span>
         </div>
 
         <div className="hamburger-body">

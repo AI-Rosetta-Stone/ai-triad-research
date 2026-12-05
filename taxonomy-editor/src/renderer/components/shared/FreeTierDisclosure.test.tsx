@@ -60,7 +60,22 @@ describe('FreeTierDisclosure', () => {
     render(<FreeTierDisclosure />);
     await Promise.resolve();
     expect(screen.queryByRole('region')).toBeNull();
-    expect(bridgeGet).toHaveBeenCalledTimes(1); // acknowledged: no tier fetch at all
+    expect(bridgeGet.mock.calls.filter((c) => c[0] === '/api/proxy/tier')).toHaveLength(1); // acknowledged: no second tier fetch
+  });
+
+  it('stays out of the way of an anonymous visitor (t/1185: the merged AnonymousBanner carries it)', async () => {
+    bridgeGet.mockImplementation(async (path: string) => (path === '/api/auth/me' ? { user: 'a', anonymous: true, idp: 'anonymous' } : FREE));
+    const { container } = render(<FreeTierDisclosure />);
+    await waitFor(() => expect(bridgeGet).toHaveBeenCalledWith('/api/auth/me'));
+    await Promise.resolve();
+    expect(container.firstChild).toBeNull();
+    expect(bridgeGet).not.toHaveBeenCalledWith('/api/proxy/tier');
+  });
+
+  it('still shows to a signed-in free-pool user (t/1185)', async () => {
+    bridgeGet.mockImplementation(async (path: string) => (path === '/api/auth/me' ? { user: 'alice', anonymous: false, idp: 'github' } : FREE));
+    render(<FreeTierDisclosure />);
+    expect(await screen.findByRole('region', { name: FREE_TIER_NOTICE.title })).toBeTruthy();
   });
 
   it('"Add a key" acknowledges and opens Settings at API keys', async () => {

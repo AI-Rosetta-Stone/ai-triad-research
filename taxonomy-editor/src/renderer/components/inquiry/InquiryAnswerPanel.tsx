@@ -215,7 +215,7 @@ export function InquiryAnswerPanel() {
         <h2 className="inquiry-ansq">{result.request.question}</h2>
         <div className="inquiry-banner inquiry-banner-zero">
           <span className="inquiry-bi">NO RESULT</span>
-          <p>This run completed without producing camp verdicts, convergences, or evidence — not a
+          <p>This run completed without producing perspective answers, convergences, or evidence — not a
             zero score, an empty answer. Try again, or check the raw run for what happened.</p>
         </div>
         <div className="inquiry-rawrow">

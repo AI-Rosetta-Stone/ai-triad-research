@@ -11,6 +11,8 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { useIsAdmin } from '../../hooks/useIsAdmin';
+import { usePreferencesStore } from '../../store/preferencesStore';
+import { visibleLibraryColumns } from './libraryColumnVisibility';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { canOpenInNewWindow, openPlaceInNewWindow, type ItemPlace } from '../../navigation/openInWindow';
 import { getLastVariant, setLastVariant } from '../../navigation/lastVariant';
@@ -1018,18 +1020,18 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
   props: LibraryListPageProps<TMy, TCommunity>,
 ) {
   const {
-    config, myRows, myLoading, communityRows, communityLoading, onOpenMy, onOpenCommunity,
+    config: configProp, myRows, myLoading, communityRows, communityLoading, onOpenMy, onOpenCommunity,
     actionVisibility = 'hover', intro, defaultCommunityOnWeb = false, restoreKey,
   } = props;
 
   // t/3703#8: My-tab visibility is auth-driven, read here rather than taken as a prop — the
   // value (does THIS session have My content) is the same wherever it's computed, but making it
   // a prop would be three chances for a page to forget to pass it, producing a dead My tab on
-  // whichever page slips. `config.anonymousHasMyContent` is the one thing that genuinely differs
+  // whichever page slips. `configProp.anonymousHasMyContent` is the one thing that genuinely differs
   // per page (Op-Eds' temp anon session vs. Debates having nothing for anon) and is required, not
   // optional, so a page can't silently inherit a wrong default either.
   const auth = useAuthStatus();
-  const hideMyTab = !!auth?.anonymous && !config.anonymousHasMyContent;
+  const hideMyTab = !!auth?.anonymous && !configProp.anonymousHasMyContent;
   // t/4643: Edit is admin-only on the Community tab (UX, not security — the server-side guard
   // is the actual enforcement). useIsAdmin() already fails closed to false while admin status
   // is loading and is unconditionally true in Electron, so there's no separate "loading" state
@@ -1070,10 +1072,10 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
   // a stranded bulk-action bar — exit edit mode. Guarded on .active so it never fires onExit()
   // spuriously (e.g. on every admin-status refresh while already on Community, not editing).
   useEffect(() => {
-    if (listView === 'community' && !isAdmin && config.editMode?.active) {
-      config.editMode.onExit();
+    if (listView === 'community' && !isAdmin && configProp.editMode?.active) {
+      configProp.editMode.onExit();
     }
-  }, [listView, isAdmin, config.editMode?.active]);
+  }, [listView, isAdmin, configProp.editMode?.active]);
 
   const showToast = useCallback((msg: string, ms: number = TOAST_MS) => {
     setToastMsg(msg);
@@ -1083,7 +1085,16 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
   const rows = listView === 'my' ? myRows : communityRows;
   const loading = listView === 'my' ? myLoading : communityLoading;
   const q = searchQuery.trim().toLowerCase();
-  const filtered = useMemo(() => config.filter(rows, q, listView), [config, rows, q, listView]);
+  const filtered = useMemo(() => configProp.filter(rows, q, listView), [configProp, rows, q, listView]);
+
+  // t/1183: Simple view and constant columns drop out here; everything below (grid, header, rows, sort, phone) sees
+  // only the columns that show. The constant test reads the whole tab's rows, not the search result, so a column
+  // does not appear and vanish while the reader types.
+  const viewMode = usePreferencesStore((s) => s.viewMode);
+  const config = useMemo(
+    () => ({ ...configProp, columns: visibleLibraryColumns(configProp.columns, rows, listView, viewMode) }),
+    [configProp, rows, listView, viewMode],
+  );
 
   const sortedRows = useMemo(() => {
     if (!sort.key || sort.dir === 'none') return filtered;

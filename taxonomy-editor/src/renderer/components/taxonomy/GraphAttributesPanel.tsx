@@ -60,7 +60,7 @@ const LABEL_MAP: Record<string, string> = {
   emotional_register: 'Emotional Register',
   policy_actions: 'Policy Actions',
   intellectual_lineage: 'Intellectual Lineage',
-  steelman_vulnerability: 'Steelman Vulnerability',
+  steelman_vulnerability: 'Strongest objection',
 };
 
 const BADGE_COLORS: Record<string, string> = {

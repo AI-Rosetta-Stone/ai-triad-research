@@ -51,6 +51,11 @@ export interface LibraryColumn<TMy, TCommunity> {
    *  point it becomes a clamped `[min, max]` px value, persisted per page (see
    *  `useResizableColumns`). */
   resizable?: { min: number; max: number };
+  /** t/1183: shown only in Advanced view (Simple view drops the column). Default false: always shown. */
+  advancedOnly?: boolean;
+  /** t/1183: the value this column shows for a row, as text. When every visible row gives the same value (or none, or
+   *  a dash) the column is hidden, and it shows again as soon as the values differ. Omit to always show the column. */
+  hideIfConstant?: (row: TMy | TCommunity, variant: LibraryVariant) => string | null | undefined;
 }
 
 export interface LibraryExportFormat {

@@ -1,0 +1,49 @@
+/* t/1201 (spec t/1203#2): the "What this argument drew on" drawer (>= 900 px) and sheet (< 900 px). Tokens only. */
+.syn-drew-scrim {
+  position: fixed; inset: 0; z-index: 1000; display: flex; justify-content: flex-end; background: rgba(0, 0, 0, 0.3);
+}
+.syn-drew-dialog {
+  display: flex; flex-direction: column; width: clamp(380px, 420px, 40vw); max-width: 100%; height: 100%;
+  background: var(--bg-primary); color: var(--text-primary); border-left: 1px solid var(--border-color);
+  animation: syn-drew-in 160ms ease-out;
+}
+@keyframes syn-drew-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .syn-drew-dialog { animation: none; } }
+.syn-drew-head {
+  position: sticky; top: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border-color); background: var(--bg-primary);
+}
+.syn-drew-title { margin: 0; font-size: var(--text-md); font-weight: 700; }
+.syn-drew-close, .syn-drew-btn {
+  min-height: 30px; padding: 0 var(--sp-2); border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-sm);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.syn-drew-close { min-height: 44px; min-width: 44px; }
+.syn-drew-body { flex: 1 1 auto; overflow-y: auto; padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); }
+.syn-drew-explain { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.syn-drew-statement blockquote { margin: var(--sp-1) 0; padding-left: var(--sp-2); border-left: 3px solid var(--border-color); font-size: var(--text-sm); }
+.syn-drew-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.syn-drew-camp { font-weight: 700; font-size: var(--text-sm); }
+.syn-drew-notice {
+  margin: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+  background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.4;
+}
+.syn-drew-group { margin: 0; font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-secondary); }
+.syn-drew-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.syn-drew-row { padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border-color); }
+.syn-drew-node { font-weight: 600; font-size: var(--text-sm); }
+.syn-drew-rel, .syn-drew-status { margin: var(--sp-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.syn-drew-docs { padding-left: 0; }
+@media (max-width: 899px) {
+  .syn-drew-scrim { align-items: flex-end; }
+  .syn-drew-dialog {
+    width: 100%; height: calc(100% - 8px); border-left: 0; border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+  .syn-drew-head { flex-direction: row; }
+}
+
+/* The link sits after "Show in transcript" on a position row. */
+.syn-drew-link { margin-left: var(--sp-2); }
+.syn-drew-node { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+.syn-drew-dot { flex: 0 0 auto; align-self: center; }
+.syn-drew-id { font-size: var(--text-xs); font-weight: 400; color: var(--text-secondary); }

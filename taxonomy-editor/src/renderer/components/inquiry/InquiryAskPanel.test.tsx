@@ -9,6 +9,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const gate = vi.hoisted(() => ({ blocked: undefined as string | undefined }));
+const auth = vi.hoisted(() => ({ anonymous: false }));
+vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ user: 'u', anonymous: auth.anonymous, idp: 'github' }) }));
 const store = vi.hoisted(() => ({
   question: 'Is AI hype outrunning evidence?', debaterModel: undefined as string | undefined, error: null as string | null, signInRequired: false,
   jobId: null as string | null, status: null as string | null,
@@ -43,6 +45,7 @@ vi.mock('./InquiryTagPicker', () => ({
   tagSummaryLabel: () => 'Critical',
 }));
 
+import { takeInquiryDraft } from './inquiryDraft';
 const { InquiryAskPanel } = await import('./InquiryAskPanel');
 
 function renderDialog(onClose = vi.fn(), onStarted = vi.fn()) {
@@ -283,5 +286,30 @@ describe('InquiryAskPanel Options disclosure (t/4667 phase 2)', () => {
     await userEvent.click(optionsToggle());
     fireEvent.change(screen.getByRole('slider', { name: 'Temperature' }), { target: { value: '1.3' } });
     expect(store.setTemperature).toHaveBeenCalledWith(1.3);
+  });
+});
+
+describe('t/1187: anonymous visitor, sign-in on submit', () => {
+  beforeEach(() => { localStorage.clear(); auth.anonymous = true; store.startInquiry = vi.fn(async () => {}); });
+
+  it('shows the question box, and Ask asks for sign-in, keeps the question, and sends no request', async () => {
+    renderDialog();
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(await screen.findByText(/Sign in to ask this question/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toBeInTheDocument();
+    expect(store.startInquiry).not.toHaveBeenCalled();
+    expect(takeInquiryDraft()).toBe('Is AI hype outrunning evidence?');
+  });
+
+  it('signed-in Ask submits as before, parks nothing and shows no sign-in line', async () => {
+    auth.anonymous = false;
+    const startInquiry = vi.fn(async () => {});
+    store.startInquiry = startInquiry;
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await vi.waitFor(() => expect(startInquiry).toHaveBeenCalled());
+    expect(screen.queryByText(/Sign in to ask this question/)).toBeNull();
+    expect(takeInquiryDraft()).toBeNull();
   });
 });
