@@ -320,14 +320,14 @@ describe('PublicOpEdView — wing scope (t/3992)', () => {
     mockFetch.mockResolvedValue(fakeResponse({ body: share({ pov: 'skeptic', tag: 'critical', mode: 'scope', included: 12, excludedUntagged: 31 }) }));
     render(<PublicOpEdView />);
     await screen.findByText(SAMPLE.topic);
-    expect(screen.getByText('Skeptic · Critical wing (scope; 31 not tagged Critical excluded)')).toBeInTheDocument();
+    expect(screen.getByText('Skeptic · Critical (scope; 31 not tagged Critical excluded)')).toBeInTheDocument();
   });
 
   it('a Prioritize member shows no count (0 by construction would read as full coverage)', async () => {
     mockFetch.mockResolvedValue(fakeResponse({ body: share({ pov: 'skeptic', tag: 'critical', mode: 'prioritize', included: 12, excludedUntagged: 0 }) }));
     render(<PublicOpEdView />);
     await screen.findByText(SAMPLE.topic);
-    expect(screen.getByText('Skeptic · Critical wing (prioritized)')).toBeInTheDocument();
+    expect(screen.getByText('Skeptic · Critical (prioritized)')).toBeInTheDocument();
     expect(screen.queryByText(/not tagged .* excluded/)).toBeNull();
   });
 
@@ -335,13 +335,13 @@ describe('PublicOpEdView — wing scope (t/3992)', () => {
     mockFetch.mockResolvedValue(fakeResponse({ body: share() }));
     render(<PublicOpEdView />);
     await screen.findByText(SAMPLE.topic);
-    expect(screen.queryByText(/ wing \(/)).toBeNull();
+    expect(screen.queryByText(/ \((Scope|Prioritize)\)/)).toBeNull();
   });
 
   it('a tag the registry no longer lists shows its id instead of failing the page', async () => {
     mockFetch.mockResolvedValue(fakeResponse({ body: share({ pov: 'skeptic', tag: 'retired-wing', mode: 'scope', included: 5, excludedUntagged: 2 }) }));
     render(<PublicOpEdView />);
     await screen.findByText(SAMPLE.topic);
-    expect(screen.getByText('Skeptic · retired-wing wing (scope; 2 not tagged retired-wing excluded)')).toBeInTheDocument();
+    expect(screen.getByText('Skeptic · retired-wing (scope; 2 not tagged retired-wing excluded)')).toBeInTheDocument();
   });
 });
