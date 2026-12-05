@@ -270,8 +270,10 @@
   justify-content: center;
   font-size: 0.75rem;
   font-weight: 700;
-  background: var(--focus-ring);
-  color: #fff;
+  /* An outlined badge: white on the accent failed AA in the dark theme (contrast-check, 2.54:1); the text colour is a text token. */
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--focus-ring);
 }
 
 .rosetta-tab-step-title {
