@@ -165,7 +165,11 @@ export interface JudgeDeps {
   call: JudgeCall;
   cache?: JudgeCache;
   maxPerBatch?: number;
+  /** Where WARN lines go (default console.warn). Every path that gives up on a call or a response logs one. */
+  warn?: (line: string) => void;
 }
+
+const RAW_PREFIX_CHARS = 200;
 
 /** One entry per input claim: a verdict (`cached` says whether it came from the cache), or `error` when the model
  *  gave no usable verdict after one re-ask. Errors are never cached. */
@@ -185,13 +189,18 @@ export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps
 
   const ask = async (idx: number[]): Promise<number[]> => {
     const batch = idx.map((i) => claims[i]);
+    const warn = deps.warn ?? ((line: string) => console.warn(line));
     let raw = '';
     try {
       raw = await deps.call({ model: deps.model, system: JUDGE_PROMPT, user: buildJudgeUserMessage(batch) });
-    } catch {
+    } catch (e) {
+      warn(`WARN claimJudge: judge call threw for a batch of ${batch.length} (model ${deps.model}): ${(e as Error).message}`);
       return idx;
     }
     const parsed = parseJudgeResponse(raw, batch.length);
+    if (parsed.size < batch.length) {
+      warn(`WARN claimJudge: ${batch.length - parsed.size} of ${batch.length} verdicts unusable (model ${deps.model}); response starts: ${JSON.stringify(raw.slice(0, RAW_PREFIX_CHARS))}`);
+    }
     const missed: number[] = [];
     idx.forEach((ci, k) => {
       const v = parsed.get(k + 1);
@@ -207,6 +216,8 @@ export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps
 
   const sub = pending.map((i) => claims[i]);
   const batches = batchByWindow(sub, deps.maxPerBatch ?? 20).map((b) => b.map((k) => pending[k]));
+  // The re-ask below is one batch of every skipped claim, across windows, and is not split by maxPerBatch: fine at
+  // pilot scale, revisit before a corpus run.
   const missedAll: number[] = [];
   for (const b of batches) missedAll.push(...(await ask(b)));
   if (missedAll.length > 0) {

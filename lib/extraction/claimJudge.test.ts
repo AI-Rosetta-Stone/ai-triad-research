@@ -121,10 +121,19 @@ describe('judgeClaims', () => {
     expect(cache.size()).toBe(0);
   });
 
-  it('treats a thrown call as no verdict', async () => {
+  it('treats a thrown call as no verdict and logs a WARN with the message', async () => {
     const call = vi.fn<JudgeCall>(async () => { throw new Error('boom'); });
-    const out = await judgeClaims([claim('a')], { model: 'm', call });
+    const warn = vi.fn();
+    const out = await judgeClaims([claim('a')], { model: 'm', call, warn });
     expect(out[0].verdict).toBe('error');
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^WARN claimJudge: judge call threw.*boom/));
+  });
+
+  it('logs a WARN with a raw-response prefix for an unparseable response', async () => {
+    const warn = vi.fn();
+    await judgeClaims([claim('a')], { model: 'm', call: async () => 'I cannot do that', warn });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"I cannot do that"'));
+    expect(warn.mock.calls[0][0]).toContain('verdicts unusable');
   });
 });
 
