@@ -62,3 +62,39 @@ export const INTRO_VOICES: readonly IntroVoice[] = [
   { pov: 'safetyist', line: 'Speed without verification is how we lose control.' },
   { pov: 'skeptic', line: 'First show me evidence the premise holds.' },
 ];
+
+// ── t/1193 (t/1178 Home): the approved Home introduction, how-it-works steps and specimen link text ──
+// The words are Documentation's, final in t/1190#4 and approved by the PI and Comp-Linguist; nothing here is
+// wording of our own. Step 3 is the version that is true TODAY ('recorded' because a source is not recorded for
+// every position). When t/1196 ships, Documentation supplies the replacement (HOME_HOW_IT_WORKS_STEP_3_AFTER_T1196
+// is deliberately not defined here yet). Plain strings: each consumer escapes and styles them.
+
+/** The Home introduction (60 words). */
+export const HOME_INTRO =
+  'AI Rosetta Stone helps you understand the AI policy debate, not just pick a side. ' +
+  'Ask a question and see how three perspectives, Accelerationist, Safetyist and Skeptic, would argue it from ' +
+  'positions drawn from published sources. See where they agree, where they truly disagree, and why. ' +
+  'The aim is not to hand you a verdict. It is to provoke thinking.';
+
+export interface HomeStep {
+  /** The bold lead word, e.g. "Ask". */
+  title: string;
+  /** The rest of the step. */
+  text: string;
+}
+
+/** The three how-it-works steps, in order. */
+export const HOME_HOW_IT_WORKS: readonly HomeStep[] = [
+  { title: 'Ask', text: 'Pick a question about AI policy, or write your own.' },
+  {
+    title: 'Compare',
+    text:
+      'Three perspectives answer, each argued from positions drawn from published AI policy and safety writing. ' +
+      'See where they agree, where they truly disagree, and where they talk past each other.',
+  },
+  { title: 'Explore', text: "Open a perspective's taxonomy to see the sources recorded for its positions." },
+];
+
+/** Specimen link text, then the call to action shown after it. */
+export const HOME_SPECIMEN_LINK = 'See how three perspectives argued a similar question';
+export const HOME_ASK_YOUR_OWN = 'Now ask your own question';

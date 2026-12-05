@@ -56,7 +56,7 @@ import { parseTier, ownerSlugFromBranch, normalizeRole } from './t1-approval-gua
 import { approvalFromApiVerdict, fetchApprovalInputs } from './t1-approval-at-head.mjs';
 import { latestRoleVerdicts } from './role-review-verdicts.mjs';
 import { sharedSkipReason, listOpenPRs, enqueueOne, REVIEWER_APP_LOGIN } from './t0-enqueue-sweep.mjs';
-import { CLOSE_TZ, closeWindow, trainArea } from './landing-vehicle.mjs';
+import { MISSED_WINDOW_GRACE_MS, TRAIN_WINDOW_MS, trainWindowSkipReason } from './train-window.mjs';
 
 // The exact summary t1-approval-guard.yml posts on a real T1 pass (`okSummary`).
 export const GUARD_APPROVED_SUMMARY = 'approved after the latest push';
@@ -139,25 +139,8 @@ export function headBoundApprover(pr) {
   return null;
 }
 
-// t/1139 (TL): an area train collects tickets all window and lands only in the 60 minutes before each close, so trains
-// batch instead of landing the moment they are approved (2026-12-04: 9 devops trains, median 1 ticket per PR).
-// The window is 00:00-01:00 and 12:00-13:00 America/New_York, computed with the zone's own rules (closeWindow), so
-// DST changes move nothing by hand. Not affected: feat/, incident/, train/security, docs/weekly, `no-auto-enqueue`
-// (its own skip) and a person or agent enqueuing pinned with enqueue-pr.mjs (an explicit urgent landing).
-export const TRAIN_WINDOW_MS = 60 * 60 * 1000;
-
-const clock = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: CLOSE_TZ, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).format(new Date(ms)).replace(',', '');
-
-/** PURE. The skip reason for an area-train PR outside the pre-close window, or null (in the window, or not an area train). */
-export function trainWindowSkipReason(pr, nowMs) {
-  const area = trainArea(pr.headRefName);
-  if (!area || area === 'security') return null;
-  const w = closeWindow(nowMs);
-  const opens = w.endMs - TRAIN_WINDOW_MS;
-  if (nowMs >= opens) return null;
-  return `area train ${pr.headRefName} lands only in the 60 minutes before a close (00:00-01:00 and 12:00-13:00 America/New_York, t/1139); it is ${clock(nowMs)} now, the next window opens ${clock(opens)}. ` +
-    'Add your next ticket to this train; enqueue it pinned with enqueue-pr.mjs if it must land now.';
-}
+// t/1139, t/1149: the pre-close window for area trains lives in train-window.mjs (shared with the T0 sweep). Re-exported for callers and tests.
+export { TRAIN_WINDOW_MS, MISSED_WINDOW_GRACE_MS, trainWindowSkipReason };
 
 /**
  * PURE. Splits open PRs into those to enqueue now and those to skip (with the reason). Each PR
@@ -170,7 +153,6 @@ export function selectT1Candidates(prs, nowMs = Date.now()) {
   const skip = [];
   for (const pr of prs) {
     let reason = sharedSkipReason(pr, { declares: declaresT1, tierName: 'T1' });
-    if (!reason) reason = trainWindowSkipReason(pr, nowMs);   // t/1139
     if (!reason) {
       const v = approvalFromApiVerdict({ tier: extractTier(pr.body), isDraft: pr.isDraft, headSha: pr.headRefOid, inputs: pr.approvalInputs });
       if (v.reason === 'approval_lookup_error') {
@@ -181,6 +163,7 @@ export function selectT1Candidates(prs, nowMs = Date.now()) {
         reason = 'no reviewer-App approval review bound to the current head SHA (stale or comment-only approval)';
       }
     }
+    if (!reason) reason = trainWindowSkipReason(pr, nowMs);   // t/1139: the LAST gate, so a window skip means eligible but for the window (t/1149)
     if (reason) skip.push({ number: pr.number, reason });
     else enqueue.push({ number: pr.number, headRefOid: pr.headRefOid, armed: pr.autoMergeRequest != null });
   }

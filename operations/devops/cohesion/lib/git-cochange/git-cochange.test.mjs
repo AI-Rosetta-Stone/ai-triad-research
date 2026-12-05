@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { analyze as analyze0, assignTickets, commitSymbols, fileCochange, filterCommits as filterCommits0, groupByTicket, loadCommits, parseDiff, splitCommits, splitWindows as splitWindows0, symbolChanges, ticketsOf as ticketsOf0, TOP_LEVEL } from './index.mjs';
 import { defaultExtractors, pythonExtractor, symbolsFromAst } from './extractors.mjs';
-import { compare as compare0, compilePattern, checkCrosscheckArgs } from './crosscheck.mjs';
+import { compare as compare0, compilePattern, checkCrosscheckArgs, parseSince } from './crosscheck.mjs';
 import { parseArgs as parseCliArgs } from './cli.mjs';
 
 // The library has no repo-specific defaults, so the tests supply their own example config (it happens to look like this repo's).
@@ -282,6 +282,22 @@ test('t/1141 unknown CLI flags and a stray or valueless argument are ActionableE
   assert.throws(() => checkCrosscheckArgs(['--sinse', 'x']), (e) => e.actionable === true && /unknown or misplaced argument --sinse/.test(e.message));
   assert.throws(() => checkCrosscheckArgs(['--repo']), /needs a value/);
   assert.throws(() => checkCrosscheckArgs(['stray']), /unknown or misplaced/);
+});
+
+test('t/1141 crosscheck --since: ISO dates pass; a git-style relative value is an ActionableError naming the accepted form, never a raw RangeError', () => {
+  assert.equal(parseSince('2026-06-01'), Date.parse('2026-06-01'));
+  assert.equal(parseSince('2026-06-01T12:30:00Z'), Date.parse('2026-06-01T12:30:00Z'));
+  assert.equal(parseSince('2026-06-01T12:30:00+02:00'), Date.parse('2026-06-01T12:30:00+02:00'));
+  for (const bad of ['180 days ago', '2.weeks.ago', 'yesterday', '', '2026-13-45', '2026-06', 'not a date', undefined]) {
+    assert.throws(() => parseSince(bad), (e) => e.actionable === true && !(e instanceof RangeError) && /not an ISO 8601 date/.test(e.message) && /YYYY-MM-DD/.test(e.message), String(bad));
+  }
+  assert.doesNotThrow(() => checkCrosscheckArgs(['--since', '2026-06-01T00:00:00Z']));
+  assert.throws(() => checkCrosscheckArgs(['--since', '180 days ago']), (e) => e.actionable === true && /'180 days ago'|180 days ago/.test(e.message));
+  const f = fixture();
+  try {
+    f.commit({ day: 1, msg: 't/1: a', files: { 'a.ts': '1', 'b.ts': '1' } });
+    assert.throws(() => compare0(f.dir, { since: '180 days ago', ...RULES }), (e) => e.actionable === true && !(e instanceof RangeError));
+  } finally { f.done(); }
 });
 
 test('crosscheck: an invalid or over-long operator pattern is an ActionableError, not a raw SyntaxError', () => {

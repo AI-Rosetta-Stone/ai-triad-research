@@ -27,22 +27,32 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 
 import { BottomNav } from './BottomNav';
 
-describe('BottomNav — primary nav order (t/4535)', () => {
-  it('shows Chat before Debate in the debate-context pair', () => {
+const before = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe('BottomNav — primary nav order (t/1186, Design t/1186#3: Debate, Ask, Taxonomy, Chat, Op-Ed, Search)', () => {
+  it('shows Debate before Chat in the debate-context pair, then Search, then More', () => {
     mockBreakpoint.value = 'phone';
     mockTaxonomyStore.activeTab = 'debate';
     render(<BottomNav />);
-    const chat = screen.getByRole('button', { name: /Chat/ });
     const debate = screen.getByRole('button', { name: /Debate/ });
-    expect(chat.compareDocumentPosition(debate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const chat = screen.getByRole('button', { name: /Chat/ });
+    const search = screen.getByRole('button', { name: /Search/ });
+    const more = screen.getByRole('button', { name: /More/ });
+    expect(before(debate, chat)).toBe(true);
+    expect(before(chat, search)).toBe(true);
+    expect(before(search, more)).toBe(true);
   });
 
-  it('keeps Debate before Taxonomy in the non-debate-context pair (already matched the new order)', () => {
+  it('shows Debate before Taxonomy in the non-debate-context pair, then Search, then More', () => {
     mockBreakpoint.value = 'tablet'; // !isPhone, so the Debate button in this branch is shown
     mockTaxonomyStore.activeTab = 'accelerationist';
     render(<BottomNav />);
-    const taxonomy = screen.getByRole('button', { name: /Taxonomy/ });
     const debate = screen.getByRole('button', { name: /Debate/ });
-    expect(taxonomy.compareDocumentPosition(debate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const taxonomy = screen.getByRole('button', { name: /Taxonomy/ });
+    const search = screen.getByRole('button', { name: /Search/ });
+    const more = screen.getByRole('button', { name: /More/ });
+    expect(before(debate, taxonomy)).toBe(true);
+    expect(before(taxonomy, search)).toBe(true);
+    expect(before(search, more)).toBe(true);
   });
 });

@@ -2,7 +2,7 @@
 
 **Trigger:** Any staging canary of a change that touches the **serialize path specifically** — the synthetic-embeddings endpoint (`routes/taxonomy.ts`, `getSyntheticEmbeddingsBuffer`), the chunk-yield JSON serializer (`httpKit.ts` `jsonStringifyChunked`), or the corpus loader (`fileIO.loadSyntheticEmbeddings`). Run this probe **before** promoting the revision to production.
 
-> **Scope note (t/3236#11):** the trigger is deliberately the serialize path, **not** the broader "embeddings load/serve." Compute-path-only deltas (worker-pool internals, queue-depth gauges, shed-token observability) do **not** touch the ~400MB serialize tail this probe guards and are **N/A** — the earlier broad phrasing spuriously matched a compute-only delta (main `39445130`). If the diff over the deploy range leaves `getSyntheticEmbeddingsBuffer` / `jsonStringifyChunked` / `loadSyntheticEmbeddings` byte-identical, the canary is N/A.
+> **Scope note (t/3236#11):** the trigger is deliberately the serialize path, **not** the broader "embeddings load/serve." Compute-path-only deltas (worker-pool internals, queue-depth gauges, shed-token observability) do **not** touch the ~400MB serialize tail this probe guards and are **N/A** — the earlier broad phrasing spuriously matched a compute-only delta (main `39445130`). If the diff over the deploy range leaves every guarded function byte-identical, the canary is N/A. **The guarded set (t/1179), the same list the prod preflight checks (`serializeGuardedFunctions` in `scripts/AITriad/Data/release-policy.json`):** `loadSyntheticEmbeddings` (in both `src/main/fileIO.ts` and `src/server/storage/fileIO.ts`), `jsonStringifyChunked`, `stringifyArrayChunked`, `stringifyObjectChunked` and `concatChunked` (all in `src/server/httpKit.ts`; `jsonStringifyChunked` delegates to the other three, so a change there is a serialize change), and `getSyntheticEmbeddingsBuffer` (in `routes/taxonomy.ts`). If this list and the policy file differ, the policy file wins for the preflight: update both together.
 
 **Owner:** DevOps. Endpoint + loop-sampler owned by ServerAPI (`taxonomy-editor/src/server/`).
 
@@ -76,7 +76,7 @@ Run serially — the loop-sampler is a module-level singleton; a second `start` 
    ```
    Assert `gate.pass === true` in the response (the frozen p99/max event-loop gate: `max < 1000ms` hard, `p99 < 500ms` + `max < 500ms` margin; `CANARY_GATE` in `canaryLoopSampler.ts`).
 
-## Close criteria (all three)
+## Close criteria (all three, plus the non-vacuous guard below)
 
 Read the two phase-timing log lines from Log Analytics (both `component:'api'`, `route:'synthetic-embeddings'`):
 
@@ -87,6 +87,10 @@ Read the two phase-timing log lines from Log Analytics (both `component:'api'`, 
 | Window (step 4) | `/report` response | `gate.pass === true` (no in-window event-loop block) |
 
 All three must hold. A missing warm line almost always means the cold→warm sequencing was violated (step 2 not fully awaited) — re-run.
+
+**Non-vacuous guard (t/1180; all four must hold, the fourth first).** Before reading the other three, check the cold line's size fields: `bytes > 100 MB` **and** `node_count > 0`. An empty corpus (the cold line shows `bytes: 4, node_count: 0`) makes the other three criteria pass trivially, because nothing is serialized, so **an empty or tiny corpus fails the canary; it is not a pass and not N/A.** Seen on Deploy N (2026-12-04): the staging data repo (`ai-triad-data-staging`, ref `staging`) had no `taxonomy/Origin/synthetic/index_*.json`, every blob fetch returned 404, and all three criteria 'passed' on 4 bytes. Cause check: `grep 'not_found'` on the same revision's console log for `taxonomy/Origin/synthetic/`. The 100 MB floor is the conservative t/1180 value; set it from the first real cold line (the corpus is about 300-400 MB on prod size) and update this sentence.
+
+**Staging data freshness (t/1180).** The canary reads the corpus from the staging data repo (`ai-triad-data-staging`, ref `staging`, `taxonomy/Origin/synthetic/`), which was seeded as a copy of `ai-triad-data` (t/1180, source commit `5423807704`). It drifts as the prod synthetic files are regenerated. Before each canary, compare the seed's source: `git -C <ai-triad-data> log -1 --format=%H -- taxonomy/Origin/synthetic` against the commit named in the staging repo's last synthetic commit message. If prod's last synthetic change is newer, re-sync the directory first (a /data-mutation PR to the staging repo, base `staging`, the same shape as t/1180: source commit and per-file sha256 in the body) and only then run the canary. A canary on a stale copy measures yesterday's corpus.
 
 **To locate a failing gate, use separate windows.** One window covering both GETs reports a single max. Instead run `start` → cold GET → `report`, then `start` → warm GET → `report`, plus a 10s idle window as a baseline. That separates the cold build from the send path (t/4286#17).
 

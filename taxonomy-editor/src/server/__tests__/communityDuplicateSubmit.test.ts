@@ -121,9 +121,13 @@ describe('submitToCommunity duplicate guard (t/1204)', () => {
     state.failMessage = 'x'.repeat(5000);
     await expect(submitToCommunity('debate', debate)).resolves.toBeTruthy();
     const warn = warnSpy.mock.calls.find(c => String(c[1]).includes('duplicate check'));
-    expect(warn![0].err.length).toBeLessThanOrEqual(200);
+    expect(warn![0].err).toHaveLength(200); // exactly 200: kills a cap of 100 as well as no cap
     expect(recordSpy).toHaveBeenCalledTimes(1);
-    expect(recordSpy.mock.calls[0][0].error.message.length).toBeLessThanOrEqual(200);
+    const recorded = recordSpy.mock.calls[0][0].error;
+    expect(recorded.message).toHaveLength(200);
+    // a stack begins with the message, so an uncut stack here would be over 5000 chars: it is cut to 2000
+    expect(recorded.stack.length).toBeLessThanOrEqual(2000);
+    expect(recorded.stack.length).toBeGreaterThan(200);
   });
 
   it('a normal refusal and a normal accept record no event', async () => {

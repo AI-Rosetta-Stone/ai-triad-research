@@ -136,3 +136,29 @@
 .toolbar-auth-badge-ml {
   margin-left: 6px;
 }
+
+/* t/1186: the purpose hint card for a primary rail entry, drawn through a portal at the button's screen position (the rail's
+   top group scrolls and would clip a ::after card). Hover and keyboard focus show it; pointer-events none so it never blocks. */
+.toolbar-hint {
+  position: fixed;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 100;
+  box-shadow: var(--shadow-2);
+}
+
+/* t/1186: a foot-group icon with a visible word under it (Advanced / Simple, Help). The word uses the rail label size. */
+.toolbar-icon-labelled {
+  flex-direction: column;
+  gap: 2px;
+  height: auto;
+  width: 60px;
+  padding: 4px 0;
+}

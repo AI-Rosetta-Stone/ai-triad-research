@@ -22,6 +22,11 @@
 // merge_group CI). GitHub cost: 1 GraphQL query (all open PRs), 1 REST listing of recent
 // merge_group CI runs, then per CANDIDATE 1 jobs call + up to MAX_ANNOTATION_CALLS annotation calls.
 //
+// t/1149 (TL, area-train window): this sweep deliberately does NOT apply the pre-close window of train-window.mjs. It never starts a landing: it re-arms a PR
+// that was already enqueued, inside its window or by a person's pinned enqueue-pr, and that an infra failure knocked out of the queue. Holding such a PR
+// to the next window would strand an approved, green train for up to 12 hours for a failure that was not its fault. Who enqueues what, and under which
+// window, is the route table in docs/pr-landing.md ("Who enqueues an area train").
+//
 // t/867 (live case #5656, 2026-11-27): the first version looked only at ci.yml's merge_group run, but #5656 was ejected because REQUIRED GUARD
 // workflows failed with 'RATE-LIMITED, re-run after 20:10Z' / 'API rate limit exceeded for installation' and there was no CI run to read, so it
 // commented 'not infra: merge_group run unreadable' and did not re-arm. Now the sweep reads the FAILED runs of EVERY workflow on the ejecting

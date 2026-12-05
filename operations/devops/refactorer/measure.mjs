@@ -168,7 +168,21 @@ export async function measureTs(repoRoot, file, { toolsRoot = repoRoot } = {}) {
     const short = p.name ?? own ?? `<anonymous@${m.line}>`;
     // t/1153: qname = enclosing classes/functions + the short name, so two functions called `get` in different classes are told apart.
     // The function a complexity message names is the node whose extent it matched, so `ext.q` is that node's qualifier.
-    out.push({ function: short, qname: ext?.q && !short.startsWith('<anonymous@') ? `${ext.q}.${short}` : short, startLine: m.line, endLine: ext?.el ?? m.line, cc: p.cc });
+    out.push({ function: short, qname: ext?.q && !short.startsWith('<anonymous@') ? `${ext.q}.${short}` : short, startLine: m.line, endLine: ext?.el ?? m.line, cc: p.cc, _q: ext?.q, _col: (ext?.sc ?? m.column - 1) + 1 });
+  }
+  // t/1174: two DIFFERENT functions can share a name and a start line (and even the same line span): `post('/x', (req, res) => wrap(res, async () => {...}))`
+  // measures an outer arrow (cc 1) and the inner async arrow (cc 11), both reported on that line, both ending on the same closing line. The extents are each
+  // their own node's (they differ in columns); what was missing is an identity. Where more than one function shares name AND start line, each gets its
+  // 1-based START COLUMN in its name (`<anonymous@1022:29>`); a function whose name+line is unique keeps its old name, so no other packet id changes.
+  const key = (f) => `${f.function}|${f.startLine}`;
+  const counts = new Map();
+  for (const f of out) counts.set(key(f), (counts.get(key(f)) ?? 0) + 1);
+  for (const f of out) {
+    if (counts.get(key(f)) > 1) {
+      f.function = f.function.startsWith('<anonymous@') ? `${f.function.slice(0, -1)}:${f._col}>` : `${f.function}:${f._col}`;
+      f.qname = f._q && !f.function.startsWith('<anonymous@') ? `${f._q}.${f.function}` : f.function;
+    }
+    delete f._q; delete f._col;
   }
   return out.sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
 }

@@ -20,6 +20,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint';
 
 // Auto-mocked: returns undefined (not 'phone') unless a test says otherwise.
 vi.mock('../../hooks/useBreakpoint');
+vi.mock('../settings/HelpDialog', () => ({ HelpDialog: () => <div data-testid="help-dialog" /> }));
 vi.mock('../../hooks/useTaxonomyStore');
 vi.mock('../../hooks/useDebateStore');
 vi.mock('../../hooks/useChatStore');
@@ -318,5 +319,39 @@ describe('web build (§ Contents by build)', () => {
     expect(screen.getByRole('button', { name: 'Back to Rosetta Stone' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Recent locations' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: /^Forward/ })).toBeNull();
+  });
+});
+
+describe('Help in the header bar where there is no left rail (t/1186, Design t/1186#3)', () => {
+  it.each(['phone', 'phone-lg', 'tablet'] as const)('shows a 44 px Help button at %s width that opens the Help dialog', async (bp) => {
+    vi.mocked(useBreakpoint).mockReturnValue(bp);
+    stores({ activeTab: 'accelerationist' });
+    render(<LocationBarHost />);
+    const help = screen.getByRole('button', { name: 'Help' });
+    expect(help.className).toContain('nav-locbar-help');
+    await userEvent.click(help);
+    expect(screen.getByTestId('help-dialog')).toBeTruthy();
+    vi.mocked(useBreakpoint).mockReturnValue(undefined);
+  });
+
+  it.each(['tablet-lg', 'desktop'] as const)('has no Help button in the bar at %s width (the rail carries it)', (bp) => {
+    vi.mocked(useBreakpoint).mockReturnValue(bp);
+    stores({ activeTab: 'accelerationist' });
+    render(<LocationBarHost />);
+    expect(screen.queryByRole('button', { name: 'Help' })).toBeNull();
+    vi.mocked(useBreakpoint).mockReturnValue(undefined);
+  });
+
+  it('sits before the share/new-window icons (left of any page action icon)', () => {
+    vi.mocked(useBreakpoint).mockReturnValue('phone-lg');
+    stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
+    historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
+    const { container } = render(<LocationBarHost />);
+    const help = screen.getByRole('button', { name: 'Help' });
+    const actions = container.querySelectorAll('.nav-locbar-share-wrap, .nav-locbar-newwin');
+    for (const a of Array.from(actions)) {
+      expect(help.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    vi.mocked(useBreakpoint).mockReturnValue(undefined);
   });
 });

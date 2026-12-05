@@ -26,7 +26,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { FlightRecorder, RecordInput } from '../../../../lib/flight-recorder/index.js';
 import { getCurrentUserId, getSessionBranchName } from '../security/userContext.js';
-import { GitHubRestClient, normalizeErrorForEvent, type CircuitState, type ApiResult } from './githubRestClient.js';
+import { GitHubRestClient, normalizeErrorForEvent, completeCappedListing, CONTENTS_API_DIR_CAP, type CircuitState, type ApiResult } from './githubRestClient.js';
 import { getDataRoot } from '../config.js';
 import { gitBlobSha } from './gitBlobSha.js';
 import { writeFramedNdjson, log } from '../logger.js';
@@ -326,7 +326,7 @@ async function realpathWithin(abs: string, root: string): Promise<boolean> {
 }
 
 /** t/268: why a directory listing returned [] without a genuine answer. */
-export type DirListingDegradation = 'non-holder-tree-empty' | 'circuit-breaker-open' | 'api-unavailable' | 'no-credentials';
+export type DirListingDegradation = 'non-holder-tree-empty' | 'circuit-breaker-open' | 'api-unavailable' | 'no-credentials' | 'listing-truncated';
 
 type RawFetchResult =
   | { kind: 'hit'; content: string; sha: string }
@@ -2135,11 +2135,10 @@ export class GitHubAPIBackend implements StorageBackend {
       `/repos/${creds.repo}/contents/${repoPath}${qRef}`);
     if (resp.ok && Array.isArray(resp.data)) {
       for (const e of resp.data as Array<{ name: string }>) seen.add(e.name);
-      return null;
+      return resp.data.length >= CONTENTS_API_DIR_CAP ? completeCappedListing(this.rest, creds, ref, repoPath, seen) : null; // t/1220
     }
-    if (resp.ok) return null;
     const status = (resp as { status?: number }).status;
-    if (status === 404) return null;
+    if (resp.ok || status === 404) return null;
     log.server.warn({ dir: repoPath, status, cause: 'api-non-ok' }, 'listDirectory returning [] — GitHub API non-ok response, may be false-empty (t/3300)');
     return 'api-unavailable';
   }

@@ -57,24 +57,9 @@ export function BottomNav({ onOpenMore }: BottomNavProps) {
   return (
     <>
       <nav className="bottom-nav" role="navigation" aria-label="Bottom navigation">
-        <button
-          className={`bottom-nav-item${toolbarPanel === 'search' ? ' active' : ''}`}
-          onClick={handleSearch}
-        >
-          {navIcon('search')}
-          <span className="bottom-nav-label">Search</span>
-        </button>
-
         {isDebateContext ? (
-          // t/4535: Chat before Debate, matching the new primary order (PI request, p/351#29).
+          // t/1186: Debate before Chat, matching the primary order (Design t/1186#3: Debate, Ask, Taxonomy, Chat, Op-Ed, Search).
           <>
-            <button
-              className={`bottom-nav-item${activeTab === 'chat' ? ' active' : ''}`}
-              onClick={() => switchTab('chat')}
-            >
-              {navIcon('chat')}
-              <span className="bottom-nav-label">Chat</span>
-            </button>
             <button
               className={`bottom-nav-item${activeTab === 'debate' ? ' active' : ''}`}
               onClick={() => switchTab('debate')}
@@ -82,16 +67,16 @@ export function BottomNav({ onOpenMore }: BottomNavProps) {
               {navIcon('debate')}
               <span className="bottom-nav-label">Debate</span>
             </button>
+            <button
+              className={`bottom-nav-item${activeTab === 'chat' ? ' active' : ''}`}
+              onClick={() => switchTab('chat')}
+            >
+              {navIcon('chat')}
+              <span className="bottom-nav-label">Chat</span>
+            </button>
           </>
         ) : (
           <>
-            <button
-              className={`bottom-nav-item${isPovTab && toolbarPanel === null ? ' active' : ''}`}
-              onClick={handleTaxonomy}
-            >
-              {navIcon('taxonomy')}
-              <span className="bottom-nav-label">Taxonomy</span>
-            </button>
             {!isPhone && (
               <button
                 className={`bottom-nav-item${activeTab === 'debate' ? ' active' : ''}`}
@@ -101,8 +86,23 @@ export function BottomNav({ onOpenMore }: BottomNavProps) {
                 <span className="bottom-nav-label">Debate</span>
               </button>
             )}
+            <button
+              className={`bottom-nav-item${isPovTab && toolbarPanel === null ? ' active' : ''}`}
+              onClick={handleTaxonomy}
+            >
+              {navIcon('taxonomy')}
+              <span className="bottom-nav-label">Taxonomy</span>
+            </button>
           </>
         )}
+
+        <button
+          className={`bottom-nav-item${toolbarPanel === 'search' ? ' active' : ''}`}
+          onClick={handleSearch}
+        >
+          {navIcon('search')}
+          <span className="bottom-nav-label">Search</span>
+        </button>
 
         <button
           className="bottom-nav-item"

@@ -576,3 +576,29 @@ export class GitHubRestClient {
   }
   getCircuitState(): CircuitState { return this.circuitState; }
 }
+
+/** The most entries GitHub's Contents API returns for one directory; it cuts there without saying so. */
+export const CONTENTS_API_DIR_CAP = 1000;
+
+/**
+ * t/1220: a Contents-API directory listing of CONTENTS_API_DIR_CAP entries or more may have been cut, with no
+ * flag. Re-list the directory through the Git Trees API (`<ref>:<path>`), which returns up to 100,000 entries
+ * and sets `truncated` when it cuts. Adds the direct children to `seen` and returns null when the listing is
+ * complete; returns 'listing-truncated' (leaving only the Contents names in `seen`) when it cannot be shown complete (a failed call,
+ * a response with no tree, or `truncated`), so callers that count records fail closed instead of reading a
+ * short list as the whole directory.
+ */
+export async function completeCappedListing(
+  client: GitHubRestClient, creds: SyncCredentials, ref: string, repoPath: string, seen: Set<string>,
+): Promise<'listing-truncated' | null> {
+  const treeish = repoPath ? `${encodeURIComponent(ref)}:${repoPath.split('/').map(encodeURIComponent).join('/')}` : encodeURIComponent(ref);
+  const resp = await client.request(creds, 'GET', `/repos/${creds.repo}/git/trees/${treeish}`);
+  const data = resp.data as { tree?: Array<{ path?: string }>; truncated?: boolean } | null | undefined;
+  if (!resp.ok || !data || !Array.isArray(data.tree) || data.truncated) {
+    log.github.warn({ dir: repoPath, status: resp.status, truncated: data?.truncated === true },
+      'listDirectory: the Contents API list hit its 1000-entry cap and the Git Trees re-list could not show it complete; reporting it degraded (t/1220)');
+    return 'listing-truncated';
+  }
+  for (const e of data.tree) if (e.path) seen.add(e.path);
+  return null;
+}

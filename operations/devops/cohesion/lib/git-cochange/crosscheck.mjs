@@ -30,14 +30,24 @@ export function compilePattern(source, flags, what) {
   }
 }
 
+const ISO_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+/** t/1141: --since must be an ISO 8601 date or date-time. A git-style relative value ('180 days ago') used to reach `new Date(NaN).toISOString()` and throw a raw RangeError. Returns the epoch ms. */
+export function parseSince(value, flag = '--since') {
+  const ms = ISO_RE.test(String(value ?? '').trim()) ? Date.parse(String(value).trim()) : NaN;
+  if (!Number.isFinite(ms)) {
+    throw actionableError({ goal: `Read ${flag}`, problem: `${flag} ${JSON.stringify(value)} is not an ISO 8601 date (git-style relative values such as '180 days ago' are not accepted)`, location: 'crosscheck.mjs', nextSteps: [`Pass ${flag} as YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ, for example ${flag} 2026-06-01T00:00:00Z`] });
+  }
+  return ms;
+}
+
 /** The independent reference count: Map 'a|b' -> shared tickets. */
 export function referenceCount(repo, since, { ticketRegex, maxFiles = Infinity, isDocsFile = () => false, ticketId = (m) => m[0].toLowerCase() } = {}) {
   if (!ticketRegex) throw actionableError({ goal: 'Cross-check co-change', problem: 'no ticketRegex given', location: 'crosscheck.mjs referenceCount', nextSteps: ['Pass ticketRegex (and maxFiles, isDocsFile) as the git-cochange config uses them'] });
   const re = compilePattern(ticketRegex instanceof RegExp ? ticketRegex.source : ticketRegex, 'gi', 'ticket regex');
   const args = ['log', '--no-merges', '--no-renames', '--name-only', '--format=@@@%n%aI%n%s%n%b%n###'];
   // t/1141: the same AUTHOR-date basis as the lib (loadCommits): git's --since is only a pre-filter (a day wider, it keys on the committer date), the exact cut is the author date.
-  if (since) args.push(`--since=${new Date(Date.parse(since) - 86400000).toISOString()}`);
-  const sinceMs = since ? Date.parse(since) : null;
+  const sinceMs = since ? parseSince(since) : null;
+  if (since) args.push(`--since=${new Date(sinceMs - 86400000).toISOString()}`);
   const lines = execFileSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 30 }).split(/\r?\n/);
   const byTicket = new Map();
   let i = 0;
@@ -67,6 +77,7 @@ export function referenceCount(repo, since, { ticketRegex, maxFiles = Infinity, 
 }
 
 export function compare(repo, { since, top = 200, ...rules } = {}) {
+  if (since) parseSince(since);   // before any git call, so lib and reference agree and a bad value fails first
   const mine = fileCochange(groupByTicket(filterCommits(loadCommits(repo, { since }), rules).kept)).pairs;
   const ref = referenceCount(repo, since, rules);
   const total = (it) => it.reduce((s, n) => s + n, 0);
@@ -85,6 +96,7 @@ const FLAGS = ['--repo', '--since', '--top', '--ticket-regex', '--max-files', '-
 export function checkCrosscheckArgs(a) {
   for (let i = 0; i < a.length; i++) {
     if (!FLAGS.includes(a[i])) throw actionableError({ goal: 'Parse arguments', problem: `unknown or misplaced argument ${a[i]}`, location: 'crosscheck.mjs', nextSteps: [`Use ${FLAGS.join(', ')}, each followed by a value`] });
+    if (a[i] === '--since' && a[i + 1] !== undefined) parseSince(a[i + 1]);
     if (a[i + 1] === undefined || String(a[i + 1]).startsWith('--')) throw actionableError({ goal: 'Parse arguments', problem: `${a[i]} needs a value`, location: 'crosscheck.mjs', nextSteps: [`Pass a value after ${a[i]}`] });
     i++;
   }
