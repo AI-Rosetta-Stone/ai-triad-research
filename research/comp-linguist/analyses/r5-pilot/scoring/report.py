@@ -3,7 +3,7 @@
 #
 #   python -X utf8 -I report.py <pilot-dir> <out-dir>      -> <out-dir>/pilot-report.md and pilot-report.json
 #
-# INPUT CONTRACT (proposed by Comp-Linguist 2, to be confirmed by Comp-Linguist; names follow W2a ClaimChecks.ps1 and
+# INPUT CONTRACT (agreed by Comp-Linguist, p/399#6; names follow W2a ClaimChecks.ps1 and
 # lib/extraction/claimJudgeGate.ts):
 #   <pilot-dir>/docs.json                {"<doc>": {"stratum": "<document type>", "source_tokens": <int>}}   (measured tokens;
 #                                        if missing, sample.json's est_tokens is used with a WARN)
@@ -39,7 +39,7 @@
 #   cost per accepted claim          (extract + judge cost) / accepted claims
 import json, os, sys, collections
 
-POOL_JACCARD = 0.5  # stipulated fallback: two accepted claims of one document match if their evidence-id sets have Jaccard >= 0.5
+POOL_JACCARD = 0.5  # stipulated default (Comp-Linguist p/399#6; a supplied pool.json overrides): two accepted claims of one document match if their evidence-id sets have Jaccard >= 0.5
 HARD = ['cited_id_exists', 'cited_id_owned', 'numeral_in_evidence']
 FLAGS = ['negation_dropped', 'negation_added', 'pointing_word_start']  # upgrade-flag labels are added as they occur
 LABELS = ['unsupported', 'strength_changed', 'missing_qualification', 'wrong_attribution', 'wrong_referent',
@@ -166,9 +166,11 @@ def fmt(r, digits=3, money=False):
 def markdown(res):
     L = ['# r5 pilot report (spec 7.3)', '',
          'Every rate is shown with its count (k/n). Judge numbers are agent-labelled, never human-validated (D-18).',
-         f"Pool rule for recall: {res['pool_rule']}.", '']
-    cols = ['arm', 'type', 'docs', 'claims/1k tok', 'out tok/claim', 'traceable', 'unresolved', 'judge accept (1st)',
-            'final accepted', 'pooled recall', 'cost/accepted']
+         f"Pool rule for recall: {res['pool_rule']}.",
+         'Decision rule 1 (re-extract) uses FIRST-PASS judge acceptance (amendment A12). Final accepted share is '
+         'secondary: the repair loop does not run on the stored baseline, so it is not comparable across arms.', '']
+    cols = ['arm', 'type', 'docs', 'claims/1k tok', 'out tok/claim', 'traceable', 'unresolved',
+            'judge accept, 1st pass (decision)', 'final accepted (secondary)', 'pooled recall', 'cost/accepted']
     L += ['| ' + ' | '.join(cols) + ' |', '|' + '---|' * len(cols)]
     for arm, A in res['arms'].items():
         for s, m in A['by_type'].items():
