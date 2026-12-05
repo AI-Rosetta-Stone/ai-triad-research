@@ -29,6 +29,9 @@
     the chunked-document path, uses 0.90 for key points (t/4472 calibration) and 0.90/0.95 for factual claims;
     the two paths never both run on one document (this one: Invoke-SummaryPipeline, the other:
     Invoke-ChunkedSummary). Do not retune without CL's review and a provenance class.
+    The paths also differ on claims without numbers: here they fold at cosine > 0.85, in a chunked
+    document (Merge-ChunkSummaries) only at >= 0.95. The numeric guard compares exact digit tokens, so
+    '1,000' and '1000', or '57%' and '57', never agree (the safe direction: they are kept apart).
 .OUTPUTS
     [hashtable] with keys:
       Summary  — the deduplicated summary object (mutated in place)
