@@ -14,12 +14,12 @@ import './ReflectionTagCheck.css';
 
 // Written for the human reviewer, not the reflecting seat (CL #3314 review).
 const RELATION_TEXT: Record<TagRelation, string> = {
-  own: "The seat's own wing",
-  shared: 'Shared with another wing',
-  foreign: "Another wing's node (not the seat's)",
+  own: "The seat's own tag",
+  shared: 'Shared with another tag',
+  foreign: "Another tag's node (not the seat's)",
   // Untagged is NOT shared ground: it is out of Scope for every wing (t/3955); shared means tagged with both.
-  untagged_target: "Untagged node (in neither wing's Scope)",
-  umbrella_on_tagged: "Whole-camp seat editing one wing's node",
+  untagged_target: "Untagged node (in no tag's Scope)",
+  umbrella_on_tagged: "Whole-perspective seat editing one tag's node",
   no_tags: '',
 };
 
