@@ -24,6 +24,9 @@
 
 /* t/844: when the window is too short for every nav button, the nav scrolls instead of overlapping. */
 .toolbar-top {
+  /* Design p/25#559: the primary group takes the space the foot leaves and scrolls inside it, so the foot never covers an entry. */
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;

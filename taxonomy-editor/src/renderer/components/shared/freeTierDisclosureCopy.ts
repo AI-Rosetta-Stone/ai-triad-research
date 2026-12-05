@@ -24,7 +24,7 @@ export const FREE_TIER_NOTICE = {
  * anonymous-mode sentence; the second is added only for a visitor served by the free pool. 'Learn more' expands to
  * FREE_TIER_NOTICE above, unchanged. Change them only through t/4410 / t/1185, like the rest of this file.
  */
-export const ANONYMOUS_SHORT_LINE = 'Anonymous mode: your work is lost when your session ends. Sign in to keep it.';
+export const ANONYMOUS_SHORT_LINE = 'Anonymous: your work is lost when the session ends. Sign in to keep it.';
 export const FREE_TIER_SHORT_LINE =
   "AI features use free Gemini access: Google may use your prompts to improve its products, and people may read " +
   "them, so don't include personal or confidential information.";
