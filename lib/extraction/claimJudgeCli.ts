@@ -5,7 +5,11 @@
  * CLI for the judge gate (t/1267): items.json -> verdicts.json + verdicts-detail.json, with the REAL model call.
  *
  *   npx tsx lib/extraction/claimJudgeCli.ts --items <items.json> --out-dir <dir> [--model gemini-3.1-pro-preview]
- *        [--cache <cache.json>] [--repo-root <dir>] --confirm-spend
+ *        [--cache <cache.json>] [--max-usd <n>] [--repo-root <dir>] --confirm-spend
+ *
+ * --max-usd caps spend: the cost so far is checked before every batch; the run stops at the cap, still writes what it
+ * judged, and exits 3. A capped run is refused when the model has no price in ai-models.json (unpriced calls cannot be
+ * capped). The cache file is saved after every batch, so a stop or crash keeps paid results.
  *
  * A real run spends money and needs the TL's go (t/1269). Without --confirm-spend it only validates the file and
  * prints how many calls it would make. The cache file (optional) lets a re-run cost nothing for unchanged claims.
@@ -14,8 +18,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createAIClient } from '../ai-client/client.js';
-import { loadModelRegistry, resolveModel } from '../ai-client/registry.js';
-import { batchByWindow, createMemoryJudgeCache, type JudgeCache, type JudgeCall, type JudgeVerdict } from './claimJudge.js';
+import { loadModelRegistry, resolveModel, resolvePricingKey } from '../ai-client/registry.js';
+import { batchByWindow, createMemoryJudgeCache, STOPPED_REASON, type JudgeCache, type JudgeCall, type JudgeVerdict } from './claimJudge.js';
 import { gateItemsOf, judgeGateItems } from './claimJudgeGate.js';
 
 const DEFAULT_MODEL = 'gemini-3.1-pro-preview';
@@ -68,20 +72,36 @@ async function main(): Promise<void> {
   const envName = ENV_KEYS[backend];
   const key = envName ? process.env[envName] : undefined;
   if (!key) fail(`no API key for backend ${backend}: set ${envName ?? 'its key variable'}`);
+  const maxUsdArg = arg('max-usd');
+  const maxUsd = maxUsdArg === undefined ? undefined : Number(maxUsdArg);
+  if (maxUsd !== undefined && !(maxUsd > 0)) fail(`--max-usd must be a positive number, got ${maxUsdArg}`);
+  if (maxUsd !== undefined && !resolvePricingKey(registry, model)) {
+    fail(`model ${model} has no price in ai-models.json, so a --max-usd cap cannot be enforced; add its pricing or drop --max-usd`);
+  }
   const client = createAIClient({ fetch: globalThis.fetch, resolveApiKey: () => key, onRetryLog: (m) => console.warn(`WARN ${m}`) }, registry);
   const call: JudgeCall = async (req) => {
-    const r = await client.generateText(req.user, req.model, { temperature: 0, jsonMode: true, systemMessage: req.system, maxTokens: 8192 });
+    const r = await client.generateText(req.user, req.model, { temperature: 0, jsonMode: true, systemMessage: req.system, maxTokens: 8192, ...(maxUsd !== undefined ? { maxCostUsd: maxUsd } : {}) });
     return r.text;
   };
 
   const { cache, save } = fileCache(arg('cache'));
-  const result = await judgeGateItems(items, { model, call, cache });
-  save();
+  const overCap = (): boolean => maxUsd !== undefined && client.getCostSummary().accumulatedCostUsd >= maxUsd;
+  let result;
+  try {
+    result = await judgeGateItems(items, { model, call, cache, shouldStop: overCap, onBatch: save });
+  } finally {
+    save();
+  }
+  const stopped = Object.values(result.detail).filter((d) => d.verdict === 'error' && d.reason === STOPPED_REASON).length;
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'verdicts.json'), JSON.stringify(result.verdicts, null, 1));
   fs.writeFileSync(path.join(outDir, 'verdicts-detail.json'), JSON.stringify(result.detail, null, 1));
   const cost = client.getCostSummary();
   console.log(`claimJudgeCli: ${Object.keys(result.verdicts).length} judged, ${result.errors} errors, cost $${cost.accumulatedCostUsd.toFixed(4)} (${cost.unpricedCalls} unpriced calls) -> ${outDir}`);
+  if (stopped > 0) {
+    console.error(`claimJudgeCli: STOPPED at the --max-usd cap ($${maxUsd}); ${stopped} items not judged. Results so far are written and cached.`);
+    process.exitCode = 3;
+  }
 }
 
 main().catch((e: unknown) => fail((e as Error).stack ?? String(e)));

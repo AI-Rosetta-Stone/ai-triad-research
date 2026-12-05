@@ -167,7 +167,15 @@ export interface JudgeDeps {
   maxPerBatch?: number;
   /** Where WARN lines go (default console.warn). Every path that gives up on a call or a response logs one. */
   warn?: (line: string) => void;
+  /** Checked before every call (batch and re-ask). When it returns true the run stops: the claims not yet judged
+   *  come back as `error` with reason `stopped`, and results already cached stay cached. For a spend cap. */
+  shouldStop?: () => boolean;
+  /** Called after every batch, so a caller can persist the cache and partial results as it goes. */
+  onBatch?: () => void;
 }
+
+/** The reason on an outcome that was not judged because `shouldStop` said so. */
+export const STOPPED_REASON = 'stopped before this call (shouldStop)';
 
 const RAW_PREFIX_CHARS = 200;
 
@@ -219,9 +227,21 @@ export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps
   // The re-ask below is one batch of every skipped claim, across windows, and is not split by maxPerBatch: fine at
   // pilot scale, revisit before a corpus run.
   const missedAll: number[] = [];
-  for (const b of batches) missedAll.push(...(await ask(b)));
-  if (missedAll.length > 0) {
+  const stopRest = (idx: number[]): void => {
+    for (const ci of idx) if (!out[ci]) out[ci] = { verdict: 'error', reason: STOPPED_REASON };
+  };
+  for (const b of batches) {
+    if (deps.shouldStop?.()) {
+      stopRest(b);
+      continue;
+    }
+    missedAll.push(...(await ask(b)));
+    deps.onBatch?.();
+  }
+  if (missedAll.length > 0 && deps.shouldStop?.()) stopRest(missedAll);
+  else if (missedAll.length > 0) {
     for (const ci of await ask(missedAll)) out[ci] = { verdict: 'error', reason: 'no usable verdict after one re-ask' };
+    deps.onBatch?.();
   }
   return out as JudgeOutcome[];
 }

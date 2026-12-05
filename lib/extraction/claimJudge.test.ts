@@ -14,6 +14,7 @@ import {
   judgeClaims,
   judgeWithRepair,
   parseJudgeResponse,
+  STOPPED_REASON,
   type JudgeCall,
   type JudgeClaim,
 } from './claimJudge.js';
@@ -134,6 +135,28 @@ describe('judgeClaims', () => {
     await judgeClaims([claim('a')], { model: 'm', call: async () => 'I cannot do that', warn });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"I cannot do that"'));
     expect(warn.mock.calls[0][0]).toContain('verdicts unusable');
+  });
+});
+
+describe('judgeClaims spend stop', () => {
+  it('stops before a batch when shouldStop is true, keeps earlier results, calls onBatch per batch', async () => {
+    let calls = 0;
+    const call = vi.fn<JudgeCall>(async () => { calls++; return reply({ v: 'accept' }); });
+    const onBatch = vi.fn();
+    const out = await judgeClaims([claim('a', 'w1'), claim('b', 'w2'), claim('c', 'w3')], { model: 'm', call, onBatch, shouldStop: () => calls >= 1 });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(out[0].verdict).toBe('accept');
+    expect(out[1]).toEqual({ verdict: 'error', reason: STOPPED_REASON });
+    expect(out[2]).toEqual({ verdict: 'error', reason: STOPPED_REASON });
+    expect(onBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-ask a skipped claim once stopped', async () => {
+    let calls = 0;
+    const call = vi.fn<JudgeCall>(async () => { calls++; return 'garbage'; });
+    const out = await judgeClaims([claim('a')], { model: 'm', call, warn: vi.fn(), shouldStop: () => calls >= 1 });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(out[0]).toEqual({ verdict: 'error', reason: STOPPED_REASON });
   });
 });
 
