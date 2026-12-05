@@ -193,6 +193,27 @@ async function isAnonymous(): Promise<boolean> {
 
 // ── HTTP helpers ──
 
+async function assertGetOk(path: string, res: Response): Promise<void> {
+  if (!res.ok) {
+    const text = await res.text();
+    throwHttpError(res.status, new ActionableError({
+      goal: 'Fetch data from server', problem: `GET ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.get',
+      nextSteps: nextStepsForStatus(res.status, text),
+    }));
+  }
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('text/html')) {
+    throw new ActionableError({
+      goal: 'Load data from server', problem: 'Server returned a login page instead of JSON data — authentication may be required', location: `web-bridge.get ${path}`,
+      nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
+    });
+  }
+}
+
+function throwGetTimeoutIfAborted(path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError('GET', path, timeoutMs);
+}
+
 async function get<T = unknown>(path: string, opts?: FetchOptions): Promise<T> {
   const cat = categorizeEndpoint(path, 'GET');
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_READ_TIMEOUT_MS;
@@ -205,37 +226,21 @@ async function get<T = unknown>(path: string, opts?: FetchOptions): Promise<T> {
       category: cat,
     });
   } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `GET ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError('GET', path, timeoutMs);
-    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `GET ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwGetTimeoutIfAborted(path, timeoutMs, err);
     throw err;
   }
-  if (!res.ok) {
-    const text = await res.text();
-    throwHttpError(res.status, new ActionableError({
-      goal: 'Fetch data from server',
-      problem: `GET ${path} failed with HTTP ${res.status}: ${text}`,
-      location: 'web-bridge.get',
-      nextSteps: nextStepsForStatus(res.status, text),
-    }));
-  }
-  const ct = res.headers.get('content-type') || '';
-  if (ct.includes('text/html')) {
-    throw new ActionableError({
-      goal: 'Load data from server',
-      problem: 'Server returned a login page instead of JSON data — authentication may be required',
-      location: `web-bridge.get ${path}`,
-      nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
-    });
-  }
+  await assertGetOk(path, res);
   return res.json();
+}
+
+function mutationRequestOptions(cat: EndpointCategory, method: string, opts?: FetchOptions): Parameters<typeof fetchWithSessionRecovery>[2] {
+  return { timeoutMs: opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS, maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, method, opts?.idempotent), critical: opts?.critical ?? (cat !== 'telemetry'), category: cat, signal: opts?.signal };
+}
+
+function throwMutationTimeoutIfAborted(method: string, path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError(method, path, timeoutMs);
 }
 
 /** t/4898 (Quality, t/4898#3/p/356#166): shared request core for the body-bearing mutation
@@ -245,19 +250,14 @@ async function mutationRequest(
   method: 'POST' | 'PATCH' | 'DELETE', path: string, body: unknown, opts: FetchOptions | undefined, extraHeaders?: Record<string, string>,
 ): Promise<Response> {
   const cat = categorizeEndpoint(path, method);
-  const timeoutMs = opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS;
+  const reqOpts = mutationRequestOptions(cat, method, opts);
+  const { timeoutMs } = reqOpts;
   try {
     return await fetchWithSessionRecovery(path, {
       method,
       headers: body !== undefined ? { 'Content-Type': 'application/json', ...extraHeaders } : extraHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-    }, {
-      timeoutMs,
-      maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, method, opts?.idempotent),
-      critical: opts?.critical ?? (cat !== 'telemetry'),
-      category: cat,
-      signal: opts?.signal,
-    });
+    }, reqOpts);
   } catch (err) {
     // Caller-initiated cancel (t/2508: Switch model / Cancel debate) — not a network
     // error and not a timeout. Skip the scary system.error and propagate a distinguishable
@@ -265,16 +265,9 @@ async function mutationRequest(
     if (opts?.signal?.aborted) {
       throw makeCancellationError(`${method} ${path} cancelled by caller`);
     }
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `${method} ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError(method, path, timeoutMs);
-    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `${method} ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwMutationTimeoutIfAborted(method, path, timeoutMs, err);
     throw err;
   }
 }
@@ -308,14 +301,14 @@ async function assertMutationOk(method: string, path: string, res: Response, goa
   }
 }
 
+const rateLimitMessage = (data: Record<string, unknown>): string => typeof data.message === 'string' && data.message ? data.message : data.limitType === 'tokens_per_day' ? 'Daily token limit exceeded. Try again tomorrow or use your own API key.' : `Rate limit exceeded. Retry in ${Math.ceil((data.retryAfterMs as number || 60000) / 1000)}s.`; // t/916: the server's own wording first
+
 /** post's 429 interceptor (t/86, extracted for the complexity budget): rate-limit → ActionableError with limit details. */
 async function handleRateLimitResponse(res: Response, budgetWarning: string | null): Promise<void> {
   if (res.status !== 429) return;
   const data = await res.json().catch(bridgeWarn('Failed to parse rate-limit response body', {})) as Record<string, unknown>;
   if (data.limitType === 'tokens_per_day' && !budgetWarning) onQuotaMilestone(100, (data.resetsAt as string | undefined));
-  const msg = typeof data.message === 'string' && data.message ? data.message : data.limitType === 'tokens_per_day' // t/916: the server's own wording first
-    ? 'Daily token limit exceeded. Try again tomorrow or use your own API key.'
-    : `Rate limit exceeded. Retry in ${Math.ceil((data.retryAfterMs as number || 60000) / 1000)}s.`;
+  const msg = rateLimitMessage(data);
   const err = new ActionableError({
     goal: 'Call AI backend',
     problem: msg,
@@ -396,53 +389,50 @@ async function post<T = unknown>(path: string, body?: unknown, opts?: FetchOptio
   return res.json();
 }
 
-async function put<T = unknown>(path: string, body?: unknown, opts?: FetchOptions): Promise<T> {
-  const cat = categorizeEndpoint(path, 'PUT');
-  const timeoutMs = opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS;
-  let res: Response;
-  try {
-    res = await fetchWithSessionRecovery(path, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    }, {
-      timeoutMs,
-      maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, 'PUT', opts?.idempotent),
-      critical: opts?.critical ?? true,
-      category: cat,
-    });
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `PUT ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError('PUT', path, timeoutMs);
-    }
-    throw err;
-  }
-  await throwIfSaveInProgress(res, path);
+async function assertPutOk(path: string, res: Response): Promise<void> {
   if (!res.ok) {
     const text = await res.text();
     throwHttpError(res.status, new ActionableError({
-      goal: 'Update data on server',
-      problem: `PUT ${path} failed with HTTP ${res.status}: ${text}`,
-      location: 'web-bridge.put',
+      goal: 'Update data on server', problem: `PUT ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.put',
       nextSteps: nextStepsForStatus(res.status, text),
     }));
   }
   const putCt = res.headers.get('content-type') || '';
   if (putCt.includes('text/html')) {
     throw new ActionableError({
-      goal: 'Update data on server',
-      problem: 'Server returned a login page instead of JSON data — authentication may be required',
-      location: `web-bridge.put ${path}`,
+      goal: 'Update data on server', problem: 'Server returned a login page instead of JSON data — authentication may be required', location: `web-bridge.put ${path}`,
       nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
     });
   }
+}
+
+function throwPutTimeoutIfAborted(path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError('PUT', path, timeoutMs);
+}
+
+function putRequestOptions(cat: EndpointCategory, opts?: FetchOptions): Parameters<typeof fetchWithSessionRecovery>[2] {
+  return { timeoutMs: opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS, maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, 'PUT', opts?.idempotent), critical: opts?.critical ?? true, category: cat };
+}
+
+async function put<T = unknown>(path: string, body?: unknown, opts?: FetchOptions): Promise<T> {
+  const cat = categorizeEndpoint(path, 'PUT');
+  const reqOpts = putRequestOptions(cat, opts);
+  const { timeoutMs } = reqOpts;
+  let res: Response;
+  try {
+    res = await fetchWithSessionRecovery(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }, reqOpts);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `PUT ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwPutTimeoutIfAborted(path, timeoutMs, err);
+    throw err;
+  }
+  await throwIfSaveInProgress(res, path);
+  await assertPutOk(path, res);
   return res.status === 204 ? (undefined as T) : res.json(); // 204 No Content has no body — res.json() would throw (t/2980)
 }
 
@@ -495,25 +485,25 @@ async function patchDebateDelta(delta: DebateDelta): Promise<{ newVersion: numbe
       category: cat,
     });
   } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `PATCH ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError('PATCH', path, timeoutMs);
-    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `PATCH ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwPatchTimeoutIfAborted(path, timeoutMs, err);
     throw err;
   }
+  await throwOnDeltaConflict(res);
+  return parseDeltaReply(res, path);
+}
+
+function throwPatchTimeoutIfAborted(path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError('PATCH', path, timeoutMs);
+}
+
+async function throwOnDeltaConflict(res: Response): Promise<void> {
   if (res.status === 409) {
     const data = await res.json().catch(bridgeWarn('Failed to parse 409 response body', {})) as Record<string, unknown>;
     if (data.code === 'version_conflict') {
       const err = new ActionableError({
-        goal: 'Incrementally save debate session',
-        problem: 'The stored debate version has advanced past the delta base version.',
-        location: 'web-bridge.patchDebateDelta',
+        goal: 'Incrementally save debate session', problem: 'The stored debate version has advanced past the delta base version.', location: 'web-bridge.patchDebateDelta',
         nextSteps: ['A full save will be issued to reconcile the divergence'],
       });
       (err as ActionableError & { errorCode: string }).errorCode = 'version_conflict';
@@ -526,39 +516,34 @@ async function patchDebateDelta(delta: DebateDelta): Promise<{ newVersion: numbe
     }
     if (data.error === 'save_in_progress') {
       const err = new ActionableError({
-        goal: 'Incrementally save debate session',
-        problem: 'Another save is already in progress for this debate.',
-        location: 'web-bridge.patchDebateDelta',
+        goal: 'Incrementally save debate session', problem: 'Another save is already in progress for this debate.', location: 'web-bridge.patchDebateDelta',
         nextSteps: ['The save will be retried automatically'],
       });
       (err as ActionableError & { errorCode: string }).errorCode = 'save_in_progress';
       throwHttpError(409, err);
     }
   }
+}
+
+async function parseDeltaReply(res: Response, path: string): Promise<{ newVersion: number }> {
   if (!res.ok) {
     const text = await res.text();
     throwHttpError(res.status, new ActionableError({
-      goal: 'Incrementally save debate session',
-      problem: `PATCH ${path} failed with HTTP ${res.status}: ${text}`,
-      location: 'web-bridge.patchDebateDelta',
+      goal: 'Incrementally save debate session', problem: `PATCH ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.patchDebateDelta',
       nextSteps: nextStepsForStatus(res.status, text),
     }));
   }
   const patchCt = res.headers.get('content-type') || '';
   if (patchCt.includes('text/html')) {
     throw new ActionableError({
-      goal: 'Incrementally save debate session',
-      problem: 'Server returned a login page instead of JSON data — authentication may be required',
-      location: `web-bridge.patchDebateDelta ${path}`,
+      goal: 'Incrementally save debate session', problem: 'Server returned a login page instead of JSON data — authentication may be required', location: `web-bridge.patchDebateDelta ${path}`,
       nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
     });
   }
   const body = await res.json() as { newVersion?: number };
   if (typeof body.newVersion !== 'number') {
     throw new ActionableError({
-      goal: 'Incrementally save debate session',
-      problem: 'Server accepted the delta but did not return a numeric newVersion.',
-      location: 'web-bridge.patchDebateDelta',
+      goal: 'Incrementally save debate session', problem: 'Server accepted the delta but did not return a numeric newVersion.', location: 'web-bridge.patchDebateDelta',
       nextSteps: ['Retry the save; if it persists, fall back to a full save'],
     });
   }
@@ -1456,12 +1441,10 @@ const rawApi: AppAPI = {
   getErrorSummary: () => get('/api/admin/errors/summary'),
   listErrors: (opts) => {
     const params = new URLSearchParams();
-    if (opts?.since) params.set('since', opts.since);
-    if (opts?.until) params.set('until', opts.until);
-    if (opts?.userId) params.set('userId', opts.userId);
-    if (opts?.errorName) params.set('errorName', opts.errorName);
-    if (opts?.limit) params.set('limit', String(opts.limit));
-    if (opts?.offset) params.set('offset', String(opts.offset));
+    for (const key of ['since', 'until', 'userId', 'errorName', 'limit', 'offset'] as const) {
+      const value = opts?.[key];
+      if (value) params.set(key, String(value));
+    }
     const qs = params.toString();
     return get(`/api/admin/errors${qs ? `?${qs}` : ''}`);
   },
