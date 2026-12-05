@@ -42,12 +42,12 @@ describe('the accepted-orphan file (t/1217)', () => {
     expect(() => parseAcceptedOrphans({ accepted: [{ nope: 1 }] })).toThrow();
     expect(() => parseAcceptedOrphans(null)).toThrow();
   });
-  it('matches $script:CitationIntegrityAcceptedBaseline in the PowerShell gate (drift guard until the script reads this file)', () => {
+  it('is the file the PowerShell gate reads (t/1218): the script loads this JSON path, with no in-script copy of the list', () => {
     const ps = fsSync.readFileSync(path.join(repoRoot, 'scripts/AITriad/Public/Test-CitationLinkIntegrity.ps1'), 'utf-8');
-    const block = /\$script:CitationIntegrityAcceptedBaseline\s*=\s*@\(([\s\S]*?)\n\)/.exec(ps)![1];
-    const psIds = [...block.matchAll(/source_id\s*=\s*'([^']+)'/g)].map(m => m[1]).sort();
-    expect(psIds.length).toBeGreaterThan(0);
-    expect(orphansFile.accepted.map((e: { source_id: string }) => e.source_id).sort()).toEqual(psIds);
+    const pathLine = ps.split('\n').find(l => l.includes('$script:CitationIntegrityAcceptedOrphansPath =')) ?? '';
+    expect(pathLine).toContain("'source-identity-accepted-orphans.json'");
+    expect(ps).not.toContain('CitationIntegrityAcceptedBaseline');
+    for (const e of orphansFile.accepted) expect(ps).not.toContain(e.source_id);
   });
 });
 
