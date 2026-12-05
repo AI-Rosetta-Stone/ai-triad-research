@@ -75,11 +75,11 @@ export const OVERVIEW_PANEL_ITEMS: readonly NavItem[] = NAV_ITEMS.filter(
 
 export const OVERVIEW_TAB_DESCRIPTIONS: Record<string, string> = {
   'rosetta-stone': 'The home page. It opens first and orients you to the tools.',
-  chat: 'Talk a question through with one camp, in Brainstorm, Inform or Decide mode.',
+  chat: 'Talk a question through with one perspective, in Brainstorm, Inform or Decide mode.',
   opeds: 'Draft and review op-eds grounded in the taxonomy.',
   inquiry: 'Pose a question and get a multi-perspective answer.',
   debate: 'Multi-agent debates between Accelerationist, Safetyist, and Skeptic characters using a BDI agent architecture. Debates progress through clarification, argumentation rounds, synthesis, and harvest.',
-  taxonomy: 'Opens the perspective picker; the camp tabs are described below.',
+  taxonomy: 'Opens the perspective picker; the perspective tabs are described below.',
   situations: 'Cross-cutting concepts showing how each perspective interprets the same issue.',
   conflicts: 'Documented disagreements with source instances and analyst notes.',
   cruxes: 'Core disagreements distilled from debate rounds and cross-perspective analysis.',
@@ -630,7 +630,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
               <OverviewFeatureLine key={item.id} item={item} description={OVERVIEW_TAB_DESCRIPTIONS[item.id] ?? ''} />
             ))}
             <p>
-              <strong>{POV_KEYS.map(k => POV_META[k].label).join(' / ')}</strong> — Camp tabs inside Taxonomy;
+              <strong>{POV_KEYS.map(k => POV_META[k].label).join(' / ')}</strong> — Perspective tabs inside Taxonomy;
               each perspective has nodes organized into BDI categories (Beliefs, Desires, Intentions).
             </p>
 
