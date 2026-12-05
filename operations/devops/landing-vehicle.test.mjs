@@ -40,6 +40,12 @@ test('classifyBranch: every area train, the weekly docs train, feature, incident
   assert.equal(classifyBranch('train/lib-20261205b').kind, 'train');
   assert.notEqual(classifyBranch('train/libs-20261205').kind, 'train');
   assert.notEqual(classifyBranch('train/lib-20261205-pm').kind, 'train');
+  // TL p/9#1389: refactor is an area train (cross-owner behaviour-preserving refactors, owner RefactorerComplex); a lookalike is still refused.
+  assert.ok(TRAIN_AREAS.includes('refactor'));
+  assert.equal(classifyBranch('train/refactor-20261205').kind, 'train');
+  assert.equal(classifyBranch('train/refactor-20261205b').kind, 'train');
+  assert.notEqual(classifyBranch('train/refactors-20261205').kind, 'train');
+  assert.notEqual(classifyBranch('train/refactor-20261205-pm').kind, 'train');
   assert.equal(classifyBranch('train/devops-20261125b').kind, 'train');
   assert.equal(classifyBranch('docs/weekly-2026-48').kind, 'train');
   assert.deepEqual(classifyBranch('feat/t656-landing-vehicle'), { kind: 'feature', ticket: 't/656' });
