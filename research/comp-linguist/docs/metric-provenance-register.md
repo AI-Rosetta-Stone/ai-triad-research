@@ -552,6 +552,63 @@ Sentence 1 of a key_point `point` states more than its `verbatim` quote supports
 
 **Revisit when** the PI picks a non-prompt option, or the summarizer model changes: re-measure the stored rate with the same guide before any claim.
 
+## 24. Cosine thresholds tied to the embedding model's score scale (t/1248, from t/1241)
+
+Every row below compares a cosine score from `all-MiniLM-L6-v2` (384-dim). Cosine values are not comparable across embedding models, so **each row is embedding-scale-dependent**: changing the model (t/1243, EmbeddingGemma 2) invalidates the value until it is re-derived. **These are parameters, not `CalibrationDataPoint` fields, so they are excluded from the §5 count.** The list comes from a grep of `lib/`, `scripts/AITriad/` and the tests on 2026-12-05 for constants and parameter defaults named threshold, similarity or margin with a 0.xx default. It is probably incomplete (inline literals and values in JSON configs other than `calibration-config.json` were not swept). Line numbers are at `origin/main` 89c8f7cc8 and will drift.
+
+**Provenance.** All rows are **stipulated** except `relevance_threshold`, which is **derived** (§1). The pairwise-distribution analysis behind it has no stored script in this register's reach. No row has a held-out validation; the 0.45 low-coverage row has n = 4 labelled selections (§21).
+
+**Re-derivation, general recipe** (applies to every row unless a note says otherwise): (1) freeze a labelled pair set for the decision the constant gates (match / not match, link / not link, duplicate / not); (2) score the pairs under both models; (3) choose the new value by the same rule on each model (target precision or recall fixed in advance), with a paired interval on the pair-level difference; (4) report the count of labelled pairs behind each value. A value moved without that is stipulated again.
+
+**Reconciling 0.45 and 0.48 (observed in code, 2026-12-05).** The two numbers are not one parameter at two places in the docs; they are two different code paths.
+- **0.48** is `relevance.embedding_threshold` in `lib/debate/calibration-config.json:65`. It is the value that *selects* taxonomy nodes: `taxonomyRelevance.ts:186,194,467,475` and `debateEngine/taxonomyContext.ts:273` read it, and `calibrationOptimizer.ts:251-256,1022` tunes it.
+- **0.45** is `DEFAULT_RELEVANCE_THRESHOLD` (`lib/debate/constants.ts:19`). The engine passes it as `relevanceThreshold` at `debateEngine.ts:663`, which `calibrationLogger/extract.ts:480` writes into the calibration record as `relevance_threshold` (fallback 0.45 also at `extract.ts:480` and `calibrationLogger/history.ts:84`). `aiHandlers.ts:488` does the same. The Electron and server relevance parity tests also hard-code 0.45 (`relevanceSelectionParity.test.ts:66`, `relevantNodesRealEmbedParity.test.ts:56`) as the client default.
+- **Consequence (constructed from the code reading, not yet run):** the logged `relevance_threshold` echo is the constant 0.45, not the value the selector used (0.48, or the tuned value after an optimizer write). Any analysis that reads `relevance_threshold` from the calibration log as the live threshold is reading the wrong number. Tracked as a ticket for Debate Engine (see t/1248 thread).
+
+| Constant | Value | File:line | Gates |
+|---|---|---|---|
+| `relevance.embedding_threshold` | 0.48 (tuned in [0.35, 0.60]) | `lib/debate/calibration-config.json:65` | node selection for debate context |
+| `DEFAULT_RELEVANCE_THRESHOLD` | 0.45 | `lib/debate/constants.ts:19` | logged echo; client default (see above) |
+| `ATTRIBUTION_PRIMARY_THRESHOLD` / `SECONDARY` | 0.35 / 0.40 | `lib/debate/argumentNetwork/attribution.ts:12-13` | claim to node attribution |
+| `LOW_COVERAGE_THRESHOLD` | 0.45 | `lib/debate/inquiryGrounding.ts:42` | per-camp low coverage (§21) |
+| `ACTIVATION_THRESHOLD` / `SITUATION_ACTIVATION_THRESHOLD` | 0.35 / 0.50 | `lib/debate/topicCritique.ts:132,136` | topic and situation activation |
+| `GAP_RELEVANCE_THRESHOLD` | 0.7 | `lib/debate/gapCheck.ts:12` | gap relevance |
+| `EXCLUSION_RATIO_THRESHOLD` / `SCOPE_BOUNDARY_THRESHOLD` | 0.95 / 0.65 | `lib/debate/exclusionGuard.ts:4-5` | exclusion guard |
+| `TOPIC_DEDUP_THRESHOLD` | 0.80 | `lib/debate/confidenceDedup.ts:26` | topic dedup |
+| `DEDUP_THRESHOLD` / `SEED_THRESHOLD` | 0.80 / 0.50 | `lib/debate/cruxRegistry.ts:25-26` | crux dedup and seed |
+| `ARCO_DRIFT_THRESHOLD` | 0.5 | `lib/debate/convergenceSignals.ts:24` | drift |
+| `DEFAULT_INSULARITY_THRESHOLD` | 0.75 | `lib/debate/schemeStagnation.ts:125` | insularity |
+| `DEFAULT_DEDUP_THRESHOLD` / `DEFAULT_COHERENCE_THRESHOLD` | 0.82 / 0.80 | `lib/debate/overgenPipeline.ts:90-91` | overgeneration dedup, coherence (§8, t/1290) |
+| `SEMANTIC_RECYCLING_THRESHOLD`, `ATTACK_DEDUP_THRESHOLD`, `POLARITY_RESOLVED_THRESHOLD` | 0.85 each | `lib/debate/constants.ts:7,10,13` | recycling, attack dedup, polarity |
+| `COSMETIC_EDIT_SIMILARITY_THRESHOLD` | 0.98 | `debateTested.ts` (§1) | cosmetic edit exemption |
+| `CRUX_MATCH_SIMILARITY_THRESHOLD`, `FRAME_PRESENCE_THRESHOLD`, `FRAME_LINK_THRESHOLD` | 0.5, 0.50, 0.60 | `lib/debate/calibrationLogger/extract-metrics.ts:621,624,626` | crux match, frame presence, frame link |
+| `ATTRIBUTION_THRESHOLD` | 0.60 | `lib/debate/confidenceEvolution.ts:28`, `operationalityEvolution.ts:31` | attribution in evolution metrics (duplicated constant) |
+| `STEELMAN_ENTAILMENT_THRESHOLD` | 0.6 | `lib/debate/steelman.ts:32` | **entailment score, not cosine**; listed to exclude it from the sweep |
+| `ENTITY_RESOLUTION_MIN_COSINE` / `ENTITY_RESOLUTION_MARGIN` | 0.60 / 0.05 | `lib/entities/nameResolver.ts:25,32` | entity name resolution |
+| `$RetrievalConfidenceThreshold`; `-Threshold` | 0.45 | `AITriad.psm1:655`; `Invoke-RetrievalConfidencePass.ps1:158` | retrieval confidence |
+| `-MarginThreshold` | 0.06 | `Invoke-Mechanism5RetrievalPass.ps1:42` | surfacing margin |
+| `CmFactualFoldThreshold` / `CmFactualNoNumberThreshold`; `-SimilarityThreshold` | 0.90 / 0.95; 0.90 | `Merge-ChunkSummaries.ps1:9-10,75` | claim and key-point merge (chunked path) |
+| `-SimilarityThreshold` | 0.85 | `Remove-DuplicateClaims.ps1:35` | claim remover (pipeline path) |
+| `-MatchThreshold` | 0.60 | `Invoke-OrgClaimMatching.ps1:147` | org-stance match |
+| `-MinSimilarity` / `FscMergeThreshold` | 0.60 / 0.70 | `Find-SituationCandidates.ps1:71`; `FindSituationCandidatesSteps.ps1:369` | situation candidates |
+| `-ClusterThreshold`; `-MinSimilarity` | 0.55 | `Get-TopicFrequency.ps1:66`; `Get-EmbeddingClusters.ps1:48` | clustering |
+| `-MinSimilarity`; `-EmbeddingFirstThreshold` | 0.20; 0.30 | `Invoke-EdgeDiscovery.ps1:150,169`; `Get-FilteredCandidates.ps1:42` | edge discovery |
+| `-MinSimilarity` | 0.40 | `Invoke-HierarchyProposal.ps1:43` | hierarchy proposal |
+| `-Threshold` | 0.50; 0.60; 0.75; 0.80 | `Repair-UnmappedConcepts.ps1:55`; `Resolve-UnmappedConcepts.ps1:56`; `Merge-SimilarUnmappedConcepts.ps1:25`; `Resolve-UnmappedConceptsAgainstNodes.ps1:27` | unmapped-concept repair, resolve, merge, node match |
+| `-Threshold` | 0.85 | `Invoke-QbafConflictAnalysis.ps1:78` | conflicts |
+| `-Threshold`; `-Margin` | 0.35; 0.08 | `Repair-AITSummaryMappings.ps1:51,58` | summary-mapping backfill |
+| `-SimilarityThreshold`; `-NodeLinkThreshold` | 0.80; 0.45 | `Export-AggregatedCruxes.ps1:40,43` | aggregated crux merge and node link |
+| `-LinkSimilarityThreshold` / `-WithinRunSimilarityThreshold` | 0.60 / 0.60 | `Invoke-EntityExtraction.ps1:174,178` | entity link; within-run merge |
+| `-NearDuplicateThreshold` | 0.60 | `Get-EntityReport.ps1:78` | entity near-duplicate |
+| `-Threshold` | 0.20 | `Get-RelevantTaxonomyNodes.ps1:107` | relevant-node retrieval default |
+| `-Threshold` | 0.80 | `Get-Tax.ps1:134` | taxonomy lookup |
+| `LineageDedupThreshold` | 0.85 | `RepairPovLineageSteps.ps1:472` | lineage dedup |
+| `VerbatimSnapThreshold` | 0.9 | `VerbatimGrounding.ps1:87` | **string similarity, not embedding cosine**; listed to exclude it from the sweep |
+
+Not in the table because the 2026-12-05 sweep found no constant: concept link 0.55 (cited in the §1b confidence quantities, so confirm its source), unmapped-concept 0.75 and 0.80 (covered by the merge and node-match rows), and `LINEAGE_THRESHOLD = 0.12` in `topicCritique.ts:757` (not checked whether it is a cosine).
+
+**Revisit when** t/1243 reports. If EmbeddingGemma 2 is adopted, every row needs the recipe above before the switch lands; if not, the rows stay as stipulated. Nothing here has been re-derived.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).
