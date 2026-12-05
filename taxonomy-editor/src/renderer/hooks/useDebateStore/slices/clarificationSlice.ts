@@ -929,10 +929,7 @@ async function runAdaptiveLoop(
   adaptive: NonNullable<DebateSession['adaptive_staging']>,
   resolvedDebate: DebateSession | null | undefined,
 ): Promise<void> {
-  const weights = loadProvisionalWeights();
-  const pacingPresetName = adaptive.pacing ?? 'moderate';
-  const pacingPreset = weights.pacing_presets[pacingPresetName] ?? weights.pacing_presets.moderate;
-  const caps = resolveLoopCaps(pacingPreset?.maxTotalRounds ?? 12, adaptive.phase_bounds_override, resolvedDebate);
+  const { pacingPresetName, pacingPreset, caps } = adaptiveLoopPlan(adaptive, resolvedDebate);
   const maxRounds = caps.turnCeiling;
   const loopDebateId = resolvedDebate?.id;
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'info', debate_id: loopDebateId, message: 'Adaptive loop started', data: { pacing: pacingPresetName, maxTotalRounds: caps.presetMax, effectiveCap: caps.effectiveCap, turnCeiling: caps.turnCeiling, speakers: caps.speakers, argumentationExit: pacingPreset?.argumentationExit, concludingExit: pacingPreset?.concludingExit } });
@@ -949,10 +946,30 @@ async function runAdaptiveLoop(
     await compressIfDue(get, lease);
   }
 
+  await finishAdaptiveLoop(get, loopDebateId, loopExitReason, loopIterations, maxRounds);
+}
+
+function adaptiveLoopPlan(adaptive: Parameters<typeof runAdaptiveLoop>[3], resolvedDebate: DebateSession | null | undefined) {
+  const weights = loadProvisionalWeights();
+  const pacingPresetName = adaptive.pacing ?? 'moderate';
+  const pacingPreset = weights.pacing_presets[pacingPresetName] ?? weights.pacing_presets.moderate;
+  const caps = resolveLoopCaps(pacingPreset?.maxTotalRounds ?? 12, adaptive.phase_bounds_override, resolvedDebate);
+  return { pacingPresetName, pacingPreset, caps };
+}
+
+async function finishAdaptiveLoop(get: () => DebateStore, loopDebateId: string | undefined, loopExitReason: string, loopIterations: number, maxRounds: number): Promise<void> {
   const finalDebate = get().activeDebate;
   const finalPhase = finalDebate?.adaptive_staging?.phase_state?.current_phase;
+  recordAdaptiveLoopEnd(loopDebateId, loopExitReason, loopIterations, maxRounds, finalDebate, finalPhase);
+  await forceSynthesisIfNeeded(get, loopDebateId, loopExitReason, loopIterations, maxRounds, finalDebate, finalPhase);
+}
+
+function recordAdaptiveLoopEnd(loopDebateId: string | undefined, loopExitReason: string, loopIterations: number, maxRounds: number, finalDebate: DebateSession | null | undefined, finalPhase: string | undefined): void {
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'info', debate_id: loopDebateId, message: `Adaptive loop ended: ${loopExitReason}`, data: { exit_reason: loopExitReason, iterations: loopIterations, maxRounds, final_phase: finalPhase, transcript_length: finalDebate?.transcript?.length, an_nodes: finalDebate?.argument_network?.nodes?.length } });
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: loopDebateId, message: 'debate.ended', data: { reason: 'adaptive_loop_complete', exit_reason: loopExitReason, iterations: loopIterations } });
+}
+
+async function forceSynthesisIfNeeded(get: () => DebateStore, loopDebateId: string | undefined, loopExitReason: string, loopIterations: number, maxRounds: number, finalDebate: DebateSession | null | undefined, finalPhase: string | undefined): Promise<void> {
   const statementsInTranscript = finalDebate?.transcript.filter(e => e.type === 'statement').length ?? 0;
   if (finalDebate && statementsInTranscript >= 3 && loopExitReason !== 'daily_token_limit') {
     if (finalPhase !== 'terminated') {
