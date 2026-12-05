@@ -15,7 +15,7 @@ import './ValidationTab.css';
 type SearchPovFilter = 'same' | 'all' | 'accelerationist' | 'safetyist' | 'skeptic';
 
 const POV_ABBREV: Record<string, string> = {
-  acc: 'ACC', saf: 'SAF', skp: 'SKE', cc: 'CC',
+  acc: 'Acc', saf: 'Saf', skp: 'Skp', cc: 'Situations',
 };
 
 const SPEAKER_COLORS: Record<string, string> = {

@@ -7,11 +7,12 @@
 //       dropdown. Medium is no longer offered; a stored `medium` shows as Brief (lengthTier).
 //   §8: `Expand all turns` / `Collapse earlier turns` sits next to it.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { useDebateStore } from '../../hooks/useDebateStore';
 import { TIER_LABELS, lengthTier, modeOfTier, shownTier, type DisplayMode } from './utils';
 import { useTurnCollapseControls } from './turnCollapse';
 import './StatementBrief.css';
+import './DebateMoreMenu.css';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 type GlobalTextTier = 'brief' | 'detailed';
@@ -32,7 +33,7 @@ const GLOBAL_MODE_IDS = [{ id: 'text', label: 'Text' }, { id: 'why', label: 'Why
 
 /** t/701 §8: the toolbar's turn-collapse control. Renders nothing until the debate has enough
  *  turns for any to collapse. Text, not an icon, so the state reads without colour. */
-function TurnCollapseButton({ debateId, transcript }: {
+export function TurnCollapseButton({ debateId, transcript }: {
   debateId: string | undefined;
   transcript: readonly { id: string; type: string }[] | undefined;
 }) {
@@ -45,11 +46,9 @@ function TurnCollapseButton({ debateId, transcript }: {
   );
 }
 
-export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier, debateId, transcript }: {
+export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
   defaultTier: DWStore['defaultDisplayTier'];
   setDefaultTier: DWStore['setDefaultDisplayTier'];
-  debateId?: string;
-  transcript?: readonly { id: string; type: string }[];
 }) {
   // A saved 'convergence' opens on Reasoning (t/697); a saved 'medium' shows as Brief (t/701 §2).
   const defaultTier = lengthTier(shownTier(storedTier));
@@ -69,6 +68,7 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier, deb
 
   const subTiers: readonly string[] = activeMode === 'why' ? GLOBAL_WHY_TIERS : GLOBAL_ANALYSIS_TIERS;
   const modeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const labelId = useId();
 
   const handleModeSelect = useCallback((mode: DisplayMode) => {
     if (mode === activeMode) return;
@@ -103,8 +103,9 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier, deb
   }, [handleModeSelect]);
 
   return (
-    <span className="debate-tier-global" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span role="radiogroup" aria-label="View mode" className="debate-mode-group">
+    <span className="debate-tier-global debate-view-group" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <span id={labelId} className="debate-view-label">View</span>
+      <span role="radiogroup" aria-labelledby={labelId} className="debate-mode-group">
         {GLOBAL_MODE_IDS.map(({ id, label }, i) => (
           <button
             key={id}
@@ -151,7 +152,6 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier, deb
           ))}
         </select>
       )}
-      <TurnCollapseButton debateId={debateId} transcript={transcript} />
     </span>
   );
 }

@@ -9,8 +9,8 @@ describe('OpEdCampTags (t/3703)', () => {
   it('renders one tag per camp with the fixed-palette class', () => {
     const { container } = render(<OpEdCampTags camps={['acc', 'saf']} />);
     expect(container.querySelectorAll('.oped-camptag').length).toBe(2);
-    expect(container.querySelector('.oped-camptag-acc')).toHaveTextContent('ACC');
-    expect(container.querySelector('.oped-camptag-saf')).toHaveTextContent('SAF');
+    expect(container.querySelector('.oped-camptag-acc')).toHaveTextContent('Acc');
+    expect(container.querySelector('.oped-camptag-saf')).toHaveTextContent('Saf');
   });
 
   it('renders nothing for an unresolvable camp key rather than crashing', () => {

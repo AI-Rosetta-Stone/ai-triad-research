@@ -18,7 +18,10 @@ import {
   speakerLabel, speakerColor, nodeIdToTab, focusMainWindowNode, countOccurrences, renderedOffsetOf,
   shownTier, lengthTier, copyPromptForGemini,
 } from './utils';
-import { GlobalModeControl } from './GlobalModeControl';
+import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
+import { DebateMoreMenu } from './DebateMoreMenu';
+import { buildMoreItems } from './debateMoreItems';
+import { usePreferencesStore } from '../../store/preferencesStore';
 import type { AdaptivePhase } from './utils';
 import { TOAST_DURATION_FEEDBACK } from '../../constants';
 import { CommentCreationPopover } from '../chat/CommentCreationPopover';
@@ -378,6 +381,12 @@ function DebateToolbar({
   // and the frozen `.debate-toolbar` bar chrome is neutralized via `.debate-hdr-actions`.
   headerVariant?: boolean;
 }) {
+  // t/1195: what More holds is decided in debateMoreItems.ts (Design t/1195#2/#3).
+  const advanced = usePreferencesStore(s => s.viewMode) === 'advanced';
+  const moreItems = buildMoreItems({
+    advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
+    commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
+  });
   return (
     <div className={`debate-toolbar${headerVariant ? ' debate-hdr-actions' : ''}`}>
       {!headerVariant && (
@@ -390,22 +399,6 @@ function DebateToolbar({
           Exploration
         </span>
       )}
-      {onShowSetup && (
-        <button
-          className="btn btn-sm"
-          onClick={onShowSetup}
-          title="View full topic, source, and debate configuration"
-        >
-          {setupLabel}
-        </button>
-      )}
-      <button
-        className={`btn btn-sm${commentSidebarOpen ? ' active' : ''}`}
-        onClick={toggleCommentSidebar}
-        title={commentSidebarOpen ? 'Hide comments sidebar' : 'Show comments sidebar'}
-      >
-        Comments ({commentsFile?.comments?.length ?? 0})
-      </button>
       {exportStatus && (
         <span className="debate-toolbar-status">{exportStatus}</span>
       )}
@@ -413,14 +406,8 @@ function DebateToolbar({
         <ExportMenuButton onExport={onExport} />
       )}
       <ShareToCommunityButton debate={activeDebate as unknown as { id: string; topic: string; transcript: unknown[] }} />
-      <button
-        className={`btn btn-sm debate-diag-btn${diagnosticsEnabled ? ' active' : ''}`}
-        onClick={toggleDiagnostics}
-        title={diagnosticsEnabled ? 'Disable diagnostics mode' : 'Enable diagnostics mode — click entries to inspect'}
-      >
-        {diagnosticsEnabled ? 'Diagnostics ON' : 'Diagnostics'}
-      </button>
-      <GlobalModeControl defaultTier={defaultTier} setDefaultTier={setDefaultTier} debateId={activeDebate.id} transcript={activeDebate.transcript} />
+      <GlobalModeControl defaultTier={defaultTier} setDefaultTier={setDefaultTier} />
+      <DebateMoreMenu items={moreItems} />
     </div>
   );
 }
@@ -592,6 +579,12 @@ function DebateTranscriptColumn({
     <>
       {/* Transcript */}
       <div className="debate-transcript-column">
+      {activeDebate.transcript.length > 0 && (
+        <div className="debate-transcript-head">
+          <h3 id="debate-transcript-heading" tabIndex={-1} className="debate-transcript-title">Transcript</h3>
+          <TurnCollapseButton debateId={activeDebate.id} transcript={activeDebate.transcript} />
+        </div>
+      )}
       {activeDebate.transcript.length === 0 && !debateGenerating && (
         <EmptyState
           headline="The debate is ready to begin"
@@ -1211,7 +1204,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const [showSetup, setShowSetup] = useState(false);
   const openSetup = useCallback(() => setShowSetup(true), []);
-  const setupNaming = setupNamingFor(communityReadOnly);
+  const setupNaming = setupNamingFor(communityReadOnly, usePreferencesStore(s => s.viewMode) === 'advanced');
   const [showParamHistory, setShowParamHistory] = useState(false);
   const [showEvaluation, setShowEvaluation] = useState(false);
   const [debateChatOpen, setDebateChatOpen] = useState(false);

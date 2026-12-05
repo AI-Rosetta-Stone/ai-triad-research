@@ -40,7 +40,14 @@ const POV_LABELS: Record<string, string> = {
   accelerationist: 'Acc',
   safetyist: 'Saf',
   skeptic: 'Skp',
-  'situations': 'Sit',
+  'situations': 'Situations',
+};
+
+const POV_FULL: Record<string, string> = {
+  accelerationist: 'Accelerationist',
+  safetyist: 'Safetyist',
+  skeptic: 'Skeptic',
+  situations: 'Situations',
 };
 
 const REF_KEY = (r: SourceReference) => `${r.point}\u0000${r.verbatim}`;
@@ -153,7 +160,7 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
                 <span className={`sources-panel-stance sources-panel-stance-${ref.stance}`}>
                   {STANCE_LABELS[ref.stance] || ref.stance}
                 </span>
-                <span className="sources-panel-ref-pov">{POV_LABELS[ref.pov] || ref.pov}</span>
+                <span className="sources-panel-ref-pov" title={POV_FULL[ref.pov]}>{POV_LABELS[ref.pov] || ref.pov}</span>
                 {ref.excerptContext && <span className="sources-panel-ref-context">{ref.excerptContext}</span>}
               </div>
               <div className="sources-panel-ref-point">{ref.point}</div>

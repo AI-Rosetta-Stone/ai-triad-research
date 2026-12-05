@@ -65,6 +65,8 @@ const POV_LABELS: Record<string, string> = {
   skeptic: 'Skp',
 };
 
+const POV_FULL: Record<string, string> = { accelerationist: 'Accelerationist', safetyist: 'Safetyist', skeptic: 'Skeptic' };
+
 /** The same node, stance and POV repeated across a document's split parts is one reference. */
 const POLICY_REF_KEY = (r: PolicySourceReference) => `${r.nodeId}\u0000${r.stance}\u0000${r.pov}`;
 
@@ -137,7 +139,7 @@ export function PolicySourcesPanel({ policyId }: PolicySourcesPanelProps) {
                     <span className={`policy-sources-stance policy-sources-stance-${r.stance}`}>
                       {STANCE_LABELS[r.stance] ?? r.stance}
                     </span>
-                    <span className="policy-sources-pov">{POV_LABELS[r.pov] ?? r.pov}</span>
+                    <span className="policy-sources-pov" title={POV_FULL[r.pov]}>{POV_LABELS[r.pov] ?? r.pov}</span>
                     <span className="policy-sources-node-id">{r.nodeId}</span>
                   </div>
                 ))}

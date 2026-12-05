@@ -817,7 +817,8 @@ const rawApi: AppAPI = {
   cloneDataRepo: (targetPath) => post('/api/data/clone', { targetPath }),
   setDataRoot: (newRoot) => post('/api/data/set-root', { newRoot }),
   pickDirectory: () => Promise.resolve({ cancelled: true }),
-  checkDataUpdates: () => post('/api/data/check-updates'),
+  // t/1181: the server answers 403 to an anonymous reader (admin-only), so skip the request: no update is on offer.
+  checkDataUpdates: async () => ((await isAnonymous()) ? { available: false } : post('/api/data/check-updates')),
   pullDataUpdates: () => pullDataUpdatesRest(), // extracted (ADR-007) — see dataUpdatesPull.ts
 
   getChangedFiles: () => post<{ path: string; status: string }[]>('/api/data/changed-files').catch(bridgeWarn('getChangedFiles failed', [])),
