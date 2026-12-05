@@ -11,6 +11,8 @@ Files the Computational Linguist holds **mandatory review authority** over. Chan
 | `scripts/AITriad/Prompts/*.prompt` | PS prompt templates | Mandatory |
 | `scripts/AITriad/Prompts/org-endorsement-gate.prompt` | Endorsement-confirmation gate for org claim matching (t/4475 7b, t/4523) — distinguishes an org position that asserts a node's proposition from one that only shares its topic | Mandatory |
 | `scripts/AITriad/Prompts/disagreement-type-classification.prompt` | Situation `disagreement_type` classifier for `Invoke-DisagreementTypeBackfill.ps1` (moved from an inline here-string, #4928, t/246). Must agree with `docs/disagreement-type-classification-rubric.md` §2–§3; any wording change re-runs the seed gate plus a held-out check | Mandatory |
+| `scripts/AITriad/Prompts/claim-extract-r5.prompt` | r5 claim-extraction system prompt (spec r5 Appendix A, copied verbatim; t/1263, t/1268). Any wording change re-runs the step-4 fixtures and the pilot gate | Mandatory |
+| `scripts/AITriad/Prompts/claim-repair-r5.prompt` | r5 repair prompt (Appendix A plus one format line, amendment A11; t/1268) | Mandatory |
 | `analyses/t4603-camp-bridge/judge/prompt_v*.md` | Camp-bridge point-to-node judge (t/4880): argues_for / argues_against / topical_only / not_a_claim. Calibration-stage prompt; it becomes a `scripts/AITriad/Prompts/*.prompt` when PowerShell wires it into the summary pipeline | Mandatory |
 | `scripts/AITriad/Private/Test-OrgEndorsement.ps1` | PS wrapper over the endorsement gate's AI call (t/4523) | Mandatory |
 | `scripts/AITriad/Private/Get-Prompt.ps1` | PS prompt loader | Mandatory |
