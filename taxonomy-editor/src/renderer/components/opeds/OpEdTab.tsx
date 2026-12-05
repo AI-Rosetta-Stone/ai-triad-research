@@ -39,6 +39,11 @@ export function opEdLibDate(row: OpEdMyLibRow | OpEdCommunityLibRow, variant: Li
   return variant === 'my' ? row.created_at : ((row as OpEdCommunityLibRow).updated_at ?? row.created_at);
 }
 
+/** t/1183: '1 voice', '2 voices' (never '1 voices'). Exported for unit testing. */
+export function opEdVoicesLabel(count: number): string {
+  return `${count} ${count === 1 ? 'voice' : 'voices'}`;
+}
+
 export function formatLibDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -583,7 +588,7 @@ export function OpEdTab() {
     titleSortable: true,
     columns: [
       { key: 'camps', header: 'Camps', width: '150px', phone: 'meta', render: row => <OpEdCampTags camps={row.camps} /> },
-      { key: 'outlet', header: 'Outlet', width: '90px', phone: 'meta', sortable: true, compare: (a, b) => (a.outlet ?? '').localeCompare(b.outlet ?? ''), render: row => row.outlet ?? <span className="lib-empty-value">—</span> },
+      { key: 'outlet', header: 'Outlet', width: '90px', phone: 'meta', sortable: true, compare: (a, b) => (a.outlet ?? '').localeCompare(b.outlet ?? ''), render: row => row.outlet ? <span className="lib-model" title={row.outlet}>{row.outlet}</span> : <span className="lib-empty-value">—</span> }, // t/1183: one line, ellipsis, so outlet never runs into the date
       {
         key: 'date', header: 'Date', width: '110px', phone: 'meta', sortable: true,
         compare: (a, b, variant) => new Date(opEdLibDate(a, variant)).getTime() - new Date(opEdLibDate(b, variant)).getTime(),
@@ -596,7 +601,7 @@ export function OpEdTab() {
     setRenamingId,
     secondaryLine: (row, variant) => {
       const parts: string[] = [];
-      if (row.voice_count > 0) parts.push(`${row.voice_count} voices`);
+      if (row.voice_count > 0) parts.push(opEdVoicesLabel(row.voice_count));
       if (variant === 'community') {
         const author = opEdCommunityAuthor(row as OpEdCommunityLibRow);
         if (author) parts.push(`by ${author}`);

@@ -256,6 +256,8 @@ export function InquiryTab() {
     columns: [
       {
         key: 'status', header: 'Status', width: '110px', phone: 'meta',
+        // t/1183: '—' on every row says nothing; the column shows again once a row is Partial.
+        hideIfConstant: (row, variant) => (variant === 'my' && (row as InquiryMyLibRow).truncated ? 'Partial' : ''),
         render: (row, variant) => variant === 'my' && (row as InquiryMyLibRow).truncated
           ? (
             <span className="inquiry-lib-status inquiry-lib-status--partial">
