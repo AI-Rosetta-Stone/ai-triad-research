@@ -13,6 +13,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
+import { assertNotDuplicateSubmission } from './duplicateSubmission.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectContextSummaries, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
@@ -617,7 +618,8 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   // L7 (t/720): global pending-queue cap — backstop against many users (or
   // anonymous sessions) collectively exhausting the review queue / storage.
   const GLOBAL_PENDING_CAP = getConfig().community.globalPendingCap; // t/929: runtime-configurable (default 500)
-  const allPending = await listSubmissions('pending');
+  const allSubmissions = await listSubmissions() as Submission[];
+  const allPending = allSubmissions.filter(x => x.status === 'pending');
   if (allPending.length >= GLOBAL_PENDING_CAP) {
     throw Object.assign(new Error('Community submission queue is full; please try again later.'), { statusCode: 503 });
   }
@@ -647,6 +649,11 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   }
 
   const item = dataToStore as { id: string };
+
+  // t/1204: refuse a duplicate source (already a community item, or already submitted).
+  const { dir: itemDir, prefix: itemPrefix } = submissionDirAndPrefix(type);
+  await assertNotDuplicateSubmission(allSubmissions, type, item?.id, (id) => path.join(itemDir, `${itemPrefix}${id}.json`), (p) => backend.readFile(p), assertSafeId);
+
   const submissionId = crypto.randomUUID();
   const submission: Submission = {
     id: submissionId,
