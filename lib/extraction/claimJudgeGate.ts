@@ -12,6 +12,7 @@
  * it unjudged). verdicts-detail.json carries the label and reason per item.
  */
 
+import { ActionableError } from '../debate/errors.js';
 import { judgeClaims, type EvidenceItem, type JudgeDeps, type JudgeClaim } from './claimJudge.js';
 
 export interface GateItem {
@@ -42,18 +43,26 @@ export interface GateResult {
   errors: number;
 }
 
+const itemsError = (problem: string): ActionableError =>
+  new ActionableError({
+    goal: 'Read the judge gate items file',
+    problem,
+    location: 'claimJudgeGate.gateItemsOf',
+    nextSteps: ['Regenerate items.json with gate.py make', 'Check the file against the contract in this file header'],
+  });
+
 /** Items from the file, mutations then paraphrases. Throws a plain message on a malformed file. */
 export function gateItemsOf(file: unknown): GateItem[] {
   const f = file as Partial<GateItemsFile> | null;
   if (!f || !Array.isArray(f.mutations) || !Array.isArray(f.paraphrases)) {
-    throw new Error('items.json must be an object with arrays "mutations" and "paraphrases"');
+    throw itemsError('items.json must be an object with arrays "mutations" and "paraphrases"');
   }
   const items = [...f.mutations, ...f.paraphrases];
   const seen = new Set<string>();
   for (const it of items) {
     const ok = it && typeof it.id === 'string' && typeof it.claim === 'string' && typeof it.window === 'string' && Array.isArray(it.evidence);
-    if (!ok) throw new Error(`items.json has a malformed item: ${JSON.stringify(it)?.slice(0, 120)}`);
-    if (seen.has(it.id)) throw new Error(`items.json has a duplicate item id: ${it.id}`);
+    if (!ok) throw itemsError(`items.json has a malformed item: ${JSON.stringify(it)?.slice(0, 120)}`);
+    if (seen.has(it.id)) throw itemsError(`items.json has a duplicate item id: ${it.id}`);
     seen.add(it.id);
   }
   return items;
