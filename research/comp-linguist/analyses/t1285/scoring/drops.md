@@ -269,7 +269,7 @@ QUOTE: How representation of women’s perspectives in AI design is viewed, amon
 
 WORDS matched 16/20 (0.80); anchors 14/17
 
-SOURCE WINDOW: 31, 2024. ⏎ “How the U.S. Public and AI Experts View Artificial Intelligence” ⏎  ⏎ PEW RESEARCH CENTER ⏎  ⏎ www.pewresearch.org ⏎  ⏎ 81 ⏎  ⏎ PEW RESEARCH CENTER ⏎  ⏎ How representation of women’s perspectives in AI ⏎ design is viewed, among the U.S. public ⏎  ⏎ % of U.S. adults who say they
+SOURCE WINDOW: 31, 2024. ⏎ “How the U.S. Public and AI Experts View Artificial Intelligence” ⏎  ⏎ PEW RESEARCH CENTER ⏎  ⏎ www.pewresearch.org ⏎  ⏎ \x0c81 ⏎  ⏎ PEW RESEARCH CENTER ⏎  ⏎ How representation of women’s perspectives in AI ⏎ design is viewed, among the U.S. public ⏎  ⏎ % of U.S. adults who say they
 
 - replace: quote [very somewhat well 27] vs source [of u s adults who say they]
 
@@ -279,7 +279,7 @@ QUOTE: This extensive process embeds knowledge deep within the model’s paramet
 
 WORDS matched 21/51 (0.41); anchors 17/48
 
-SOURCE WINDOW: to align behavior. This extensive process embeds knowledge deep ⏎ within the model’s parameters, making specific information extremely difficult to isolate and erase. ⏎  ⏎ ⌐ 2026 by the author(s). Distributed under a Creative Commons CC BY  license. ⏎  ⏎ Preprints.org (www.preprints.org)  |  NOT PEER-REVIEWED  |  Posted: 3 March 2026 ⏎  ⏎ doi:10.20944/preprints202603.0114.v1 ⏎  ⏎ 2 of 33
+SOURCE WINDOW: to align behavior. This extensive process embeds knowledge deep ⏎ within the model’s parameters, making specific information extremely difficult to isolate and erase. ⏎  ⏎ ⌐ 2026 by the author(s). Distributed under a Creative Commons CC BY  license. ⏎  ⏎ \x0cPreprints.org (www.preprints.org)  |  NOT PEER-REVIEWED  |  Posted: 3 March 2026 ⏎  ⏎ doi:10.20944/preprints202603.0114.v1 ⏎  ⏎ 2 of 33
 
 - replace: quote [traces] vs source [2026 by the author s distributed under a creative commons cc by license preprints org www preprints org not peer reviewed posted 3 march 2026 doi 10 20944 preprints202603 0114 v1 2]
 - replace: quote [the targeted data frequently persist within the parameters even if the explicit generation stops 36 adversaries can use techniques like fine tuning to reactivate these hidden traces 32 38] vs source [33]

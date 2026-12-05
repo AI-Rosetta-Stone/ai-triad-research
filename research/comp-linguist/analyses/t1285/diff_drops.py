@@ -47,5 +47,6 @@ for n, r in enumerate(rows, 1):
         if op == 'delete' and i1 == 0 or op == 'insert' and j1 == 0 or op == 'insert' and j2 == len(b): continue
         out.append(f'- {op}: quote [{qs[:200]}] vs source [{ss[:200]}]')
     out.append('')
-open(OUT, 'w', encoding='utf-8').write('\n'.join(out))
+text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', lambda m: f'\\x{ord(m.group(0)):02x}', '\n'.join(out))  # snapshot form feeds etc. (t/128)
+open(OUT, 'w', encoding='utf-8', newline='\n').write(text)
 print(len(rows), 'rows written to', OUT)
