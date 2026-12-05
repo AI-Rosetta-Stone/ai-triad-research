@@ -13,7 +13,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runShadowSafely, shadowForPr, formatShadowLine, SHADOW_DEADLINE_MS } from './approval-reuse-shadow-run.mjs';
+import { runShadowSafely, shadowForPr, formatShadowLine, makeReaders, MAX_REVIEW_PAGES, SHADOW_DEADLINE_MS } from './approval-reuse-shadow-run.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const workflow = readFileSync(resolve(here, '..', '..', '.github', 'workflows', 't1-approval-guard.yml'), 'utf8').replace(/\r\n/g, '\n');
@@ -152,13 +152,11 @@ test('WORKFLOW: ONE hard 60 s clock starts at the top of the step and caps every
   const syncCalls = [...code.matchAll(/(?:execSync|spawnSync)\([^\n]*\)/g)];
   assert.ok(syncCalls.length >= 4, `found ${syncCalls.length} sync calls`);
   for (const m of syncCalls) assert.match(m[0], /timeout: Math\.min\([^)]*remaining\(\)/, `uncapped: ${m[0].slice(0, 90)}`);
-  // EVERY Octokit call carries the abort signal.
-  const calls = [...code.matchAll(/github\.(?:rest\.[a-zA-Z.]+|paginate|request)\(/g)];
-  assert.ok(calls.length >= 4, `pulls.get, listReviews, getMergeBase, readDiff: found ${calls.length}`);
-  for (const c of calls) {
-    const stmt = code.slice(c.index, code.indexOf('\n', c.index));
-    assert.match(stmt, /request: abortable\(\)/, `an Octokit call without an abort signal: ${stmt.slice(0, 100)}`);
-  }
+  // Every Octokit read goes through makeReaders, whose calls carry the abort signal and retries: 0 (tested below).
+  assert.match(code, /const abortable = \(\) => \(\{ signal: AbortSignal\.timeout\(remaining\(\)\), retries: 0 \}\);/);
+  assert.match(code, /makeReaders\(\{ github, owner, repo, abortable \}\)/);
+  assert.ok(!/github\.(?:rest\.|paginate|request)/.test(code.replace(/makeReaders\(\{ github,/, '')), 'no direct Octokit call may bypass the readers');
+  assert.ok(!/paginate/.test(code), 'github.paginate ignores the abort signal (live probe): not used');
 });
 
 test('WORKFLOW: the silent exits each print one line: base is <ref> (skip), and a catch line when the runner cannot load (TL t/76#21 item 1)', () => {
@@ -293,4 +291,56 @@ test('shadowForPr: no older approval prints a SKIP line (not a candidate), so th
   const ctx = {};
   await shadowForPr({ prNumber: 31, headSha: H, reviews: [review(1, 'APPROVED', 'a'.repeat(40), '2026-01-02T00:00:00Z')], reviewerAppLogin: APP, getMergeBase: async () => { throw new Error('HTTP 504'); }, fetchObjects: async () => {}, readDiff: async () => '', git: () => ({ status: 1 }), ctx });
   assert.deepEqual({ pr: ctx.prNumber, A: ctx.approvedSha }, { pr: 31, A: 'a'.repeat(40) }, 'ctx carries what is known, for a timeout or crash line');
+});
+
+// ---- Part 4: makeReaders against a fake Octokit that records every call's options ----
+function fakeGithub({ reviewPages = [[]] } = {}) {
+  const calls = [];
+  const rec = (name, args, result) => { calls.push({ name, args }); return result; };
+  return {
+    calls,
+    rest: {
+      pulls: {
+        get: async (a) => rec('pulls.get', a, { data: { head: { sha: 'h' }, base: { ref: 'main' } } }),
+        listReviews: async (a) => rec('pulls.listReviews', a, { data: reviewPages[a.page - 1] ?? [] }),
+      },
+      repos: { compareCommitsWithBasehead: async (a) => rec('compare', a, { data: { merge_base_commit: { sha: 'mb' } } }) },
+    },
+    request: async (route, a) => rec('request', { route, ...a }, { data: ['diff --git a/x b/x', ''].join('\n') }),
+  };
+}
+const abortable = () => ({ signal: AbortSignal.timeout(5000), retries: 0 });
+
+test('makeReaders: EVERY call carries request.signal (an AbortSignal) and retries: 0 (live probe: a 0.4 s abort took 14.4 s under plugin-retry without it)', async () => {
+  const gh = fakeGithub();
+  const r = makeReaders({ github: gh, owner: 'o', repo: 'r', abortable });
+  await r.getPull(7);
+  await r.listReviews(7);
+  assert.equal(await r.getMergeBase('abc'), 'mb');
+  assert.match(await r.readDiff('b', 'h'), /^diff --git/);
+  assert.deepEqual(gh.calls.map((c) => c.name), ['pulls.get', 'pulls.listReviews', 'compare', 'request']);
+  for (const c of gh.calls) {
+    assert.ok(c.args.request?.signal instanceof AbortSignal, `${c.name} must carry an AbortSignal`);
+    assert.equal(c.args.request.retries, 0, `${c.name} must disable plugin-retry`);
+  }
+  assert.equal(gh.calls[3].args.mediaType.format, 'diff');
+  assert.match(gh.calls[2].args.basehead, /^main\.\.\.abc$/);
+});
+
+test('makeReaders.listReviews: pages explicitly (github.paginate ignores the signal), stops on a short page, refuses an endless list', async () => {
+  const page = (n, len) => Array.from({ length: len }, (_, i) => ({ id: `${n}-${i}` }));
+  const a = fakeGithub({ reviewPages: [page(1, 100), page(2, 20)] });
+  assert.equal((await makeReaders({ github: a, owner: 'o', repo: 'r', abortable }).listReviews(1)).length, 120);
+  assert.deepEqual(a.calls.map((c) => c.args.page), [1, 2]);
+  const exact = fakeGithub({ reviewPages: [page(1, 100)] });
+  assert.equal((await makeReaders({ github: exact, owner: 'o', repo: 'r', abortable }).listReviews(1)).length, 100);
+  assert.deepEqual(exact.calls.map((c) => c.args.page), [1, 2], 'a full page is followed by one more read');
+  const endless = fakeGithub({ reviewPages: Array.from({ length: MAX_REVIEW_PAGES }, (_, i) => page(i + 1, 100)) });
+  await assert.rejects(() => makeReaders({ github: endless, owner: 'o', repo: 'r', abortable }).listReviews(1), /more than 1000 reviews/);
+});
+
+test('makeReaders: a failing read rejects (so shadowForPr or runShadowSafely turns it into a countable line)', async () => {
+  const gh = fakeGithub();
+  gh.rest.pulls.get = async () => { throw new Error('HTTP 502'); };
+  await assert.rejects(() => makeReaders({ github: gh, owner: 'o', repo: 'r', abortable }).getPull(1), /HTTP 502/);
 });
