@@ -47,6 +47,7 @@ import {
 } from './FactCheckParts';
 import { GroundingNotice, groundingOf, type GroundingKind } from './GroundingNotice';
 import { StatementSteelmans } from '../shared/Steelman';
+import { useCanEditDebate, useEditScope } from './useCanEditDebate';
 import { useDiagnoseEntry } from './useDiagnoseEntry';
 import { api } from '@bridge';
 import { anLabel } from './anLabel';
@@ -143,6 +144,7 @@ export function HighlightedText({ text, query, matchOffset, currentIndex }: {
 export function EntryDeleteControls({ entry, totalEntries, entryIndex }: {
   entry: TranscriptEntry; totalEntries: number; entryIndex: number;
 }) {
+  const canEdit = useCanEditDebate();
   const { deleteTranscriptEntries, activeDebate } = useDebateStore(
     useShallow(s => ({ deleteTranscriptEntries: s.deleteTranscriptEntries, activeDebate: s.activeDebate }))
   );
@@ -161,6 +163,8 @@ export function EntryDeleteControls({ entry, totalEntries, entryIndex }: {
     await deleteTranscriptEntries(idsToRemove);
     setConfirmMode(null);
   };
+
+  if (!canEdit) return null; // t/1231: a community debate is read-only
 
   if (confirmMode) {
     return (
@@ -641,18 +645,20 @@ function StatementExploreSuggestion({ entry, debateGenerating, askQuestion }: {
   );
 }
 
-function StatementFooter({ entry, activeDebate, activeTier, debateGenerating, askQuestion }: {
+function StatementFooter({ entry, activeDebate, activeTier, debateGenerating, askQuestion, canEdit }: {
   entry: TranscriptEntry;
   activeDebate: ActiveDebateT;
   activeTier: string;
   debateGenerating: ReturnType<typeof useDebateStore.getState>['debateGenerating'];
   askQuestion: ReturnType<typeof useDebateStore.getState>['askQuestion'];
+  /** False in a read-only (community) session: Explore This asks the debaters something, so it is not offered (t/1231). */
+  canEdit: boolean;
 }) {
   if (activeTier === 'reasoning') return null;
   return (
     <>
       <EntryCommentBadge entryId={entry.id} />
-      <StatementExploreSuggestion entry={entry} debateGenerating={debateGenerating} askQuestion={askQuestion} />
+      {canEdit && <StatementExploreSuggestion entry={entry} debateGenerating={debateGenerating} askQuestion={askQuestion} />}
       <TaxonomyRefsSection
         refs={entry.taxonomy_refs}
         policyRefs={entry.policy_refs}
@@ -740,6 +746,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const debateGenerating = useDebateStore(s => s.debateGenerating);
   const { diagnose, notice: diagnoseNotice } = useDiagnoseEntry();
   const deleteTranscriptEntries = useDebateStore(s => s.deleteTranscriptEntries);
+  // t/1231: no per-entry Delete in a read-only (community) session; the index pair is what shows the controls.
+  const { canEdit, deleteIndex, deleteTotal } = useEditScope(entryIndex, totalEntries);
   const qbafEnabled = useFlag('release-qbaf-analysis');
   // The scoping hook for redesign-only styling (t/2240 prose measure) — CSS can't read a
   // flag, so it becomes `.debate-redesign` on the card root.
@@ -866,8 +874,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
         netDelta={netDelta}
         isPover={isPover}
         diagnose={diagnose}
-        entryIndex={entryIndex}
-        totalEntries={totalEntries}
+        entryIndex={deleteIndex}
+        totalEntries={deleteTotal}
         deleteConfirm={deleteConfirm}
         setDeleteConfirm={setDeleteConfirm}
         collapsible={collapsible}
@@ -886,8 +894,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
             deleteConfirm={deleteConfirm}
             setDeleteConfirm={setDeleteConfirm}
             deleteTranscriptEntries={deleteTranscriptEntries}
-            entryIndex={entryIndex}
-            totalEntries={totalEntries}
+            entryIndex={deleteIndex}
+            totalEntries={deleteTotal}
           />
           <StatementBody
             entry={entry}
@@ -908,7 +916,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
           />
           <ElapsedTimer since={entry.timestamp} active={statementId === 'S1' && !!debateGenerating} />
           <StatementSteelmans entryId={entry.id} debate={activeDebate} />
-          <StatementFooter entry={entry} activeDebate={activeDebate} activeTier={activeTier} debateGenerating={debateGenerating} askQuestion={askQuestion} />
+          <StatementFooter entry={entry} activeDebate={activeDebate} activeTier={activeTier} debateGenerating={debateGenerating} askQuestion={askQuestion} canEdit={canEdit} />
         </>
       )}
     </div>
