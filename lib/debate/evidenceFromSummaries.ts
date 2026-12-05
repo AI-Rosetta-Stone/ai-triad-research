@@ -259,9 +259,17 @@ function keyPointDedupKey(kp: SourceKeyPoint): string {
   return kp.point.slice(0, 80).toLowerCase();
 }
 
-/** 0 = own perspective with a quote, 1 = own, no quote, 2 = other with a quote, 3 = other, no quote. */
+/** An item that argues against the node. The evidence block tells the model to use these items to
+ *  ground its claims and labels them only `(pov, opposed)`, so they are offered only when nothing else
+ *  exists (CL, t/1247). */
+function isOpposed(kp: SourceKeyPoint): boolean {
+  return kp.stance === 'opposed' || kp.stance === 'strongly_opposed';
+}
+
+/** 0 = own perspective with a quote, 1 = own, no quote, 2 = other with a quote, 3 = other, no quote;
+ *  +4 when the item is opposed, so every non-opposed item ranks ahead of every opposed one. */
 function keyPointTier(kp: SourceKeyPoint, debaterPov: string): number {
-  return (kp.pov === debaterPov ? 0 : 2) + (hasQuote(kp) ? 0 : 1);
+  return (isOpposed(kp) ? 4 : 0) + (kp.pov === debaterPov ? 0 : 2) + (hasQuote(kp) ? 0 : 1);
 }
 
 function compareText(a: string, b: string): number {
@@ -295,8 +303,8 @@ export function rankAndDedupKeyPoints(candidates: SourceKeyPoint[], debaterPov: 
 
 /**
  * Pick up to `max` key points from an already ranked, deduplicated list. Each slot is filled from
- * the best tier still holding items (own perspective ahead of other perspectives, quoted ahead of
- * unquoted, so spread never outranks a tier); inside that tier it prefers a document not yet picked,
+ * the best tier still holding items (non-opposed ahead of opposed, own perspective ahead of other
+ * perspectives, quoted ahead of unquoted, so spread never outranks a tier); inside that tier it prefers a document not yet picked,
  * then a stance not yet picked, then the list order. The first pick is therefore the top-ranked item.
  * Retrieval has no query (the statement being answered), so inside one document the choice is stance
  * spread then the stable order, not relevance.

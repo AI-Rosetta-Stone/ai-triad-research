@@ -95,3 +95,25 @@ describe('retrieveSourceEvidence key points', () => {
     expect(new Set(brief.keyPoints.map(k => k.doc_id)).size).toBe(2);
   });
 });
+
+describe('opposed items (CL, t/1247)', () => {
+  it('are left out of the spread while other items exist, even from a new document', () => {
+    const out = pick([
+      kp('a', 'aligned one', { stance: 'aligned' }), kp('a', 'neutral one', { stance: 'neutral' }),
+      kp('b', 'opposed one', { stance: 'opposed' }),
+    ]);
+    expect(out.map(k => k.point).sort()).toEqual(['aligned one', 'neutral one']);
+  });
+  it('strongly_opposed is treated the same', () => {
+    const out = pick([kp('a', 'aligned one', { stance: 'aligned' }), kp('b', 'strong', { stance: 'strongly_opposed' }), kp('c', 'ok', { stance: 'neutral' })]);
+    expect(out.map(k => k.point).sort()).toEqual(['aligned one', 'ok']);
+  });
+  it('are offered when nothing else exists', () => {
+    const out = pick([kp('a', 'aligned one', { stance: 'aligned' }), kp('b', 'opposed one', { stance: 'opposed' })]);
+    expect(out.map(k => k.point)).toEqual(['aligned one', 'opposed one']);
+  });
+  it('an opposed own-perspective quote does not beat a non-opposed item of another perspective', () => {
+    const out = pick([kp('a', 'own opposed', { stance: 'opposed' }), kp('b', 'other aligned', { pov: 'safetyist', stance: 'aligned' })], 'accelerationist', 1);
+    expect(out[0].point).toBe('other aligned');
+  });
+});
