@@ -19,7 +19,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ── Mocks (hoisted before imports) ──
 
-const { serverWarn, mockIsTripped, mockRequest, mockGetCredentials } = vi.hoisted(() => ({
+const { serverWarn, mockIsTripped, mockRequest, mockGetCredentials, mockComplete } = vi.hoisted(() => ({
+  mockComplete: vi.fn(),
   serverWarn: vi.fn(),
   mockIsTripped: vi.fn().mockReturnValue(false),
   mockRequest: vi.fn(),
@@ -76,6 +77,8 @@ vi.mock('../storage/githubRestClient.js', () => ({
     request = mockRequest;
   },
   normalizeErrorForEvent: vi.fn(),
+  CONTENTS_API_DIR_CAP: 1000, // t/1220: the real value; the listing path compares against it
+  completeCappedListing: mockComplete,
 }));
 
 import { GitHubAPIBackend } from '../storage/githubAPIBackend.js';
@@ -102,6 +105,7 @@ describe('listDirectory WARN floor (t/3300)', () => {
     mockIsTripped.mockReturnValue(false);
     mockRequest.mockReset();
     mockGetCredentials.mockReset();
+    mockComplete.mockReset();
   });
 
   it('(1) emits log.server.warn with cause=circuit-breaker-open when breaker is tripped', async () => {
@@ -159,5 +163,42 @@ describe('listDirectory WARN floor (t/3300)', () => {
     expect(warnCauses().filter(c =>
       c === 'circuit-breaker-open' || c === 'no-credentials' || c === 'api-non-ok',
     )).toHaveLength(0);
+  });
+
+  // t/1220: the Contents API cuts a directory at 1000 entries without saying so.
+  const entries = (n: number) => Array.from({ length: n }, (_v, i) => ({ name: `f${i}.json` }));
+
+  it('(5) 999 entries are taken as the whole listing: no Trees re-list', async () => {
+    mockGetCredentials.mockResolvedValue(TEST_CREDS);
+    mockRequest.mockResolvedValue({ ok: true, data: entries(999) });
+    const backend = makeBackend();
+    const res = await backend.listDirectoryDetailed('summaries');
+    expect(res.degraded).toBeNull();
+    expect(res.names).toHaveLength(999);
+    expect(mockComplete).not.toHaveBeenCalled();
+  });
+
+  it('(6) 1000 entries trigger the Trees re-list; a complete answer is not degraded', async () => {
+    mockGetCredentials.mockResolvedValue(TEST_CREDS);
+    mockRequest.mockResolvedValue({ ok: true, data: entries(1000) });
+    mockComplete.mockImplementation(async (_client: unknown, _creds: unknown, _ref: string, _path: string, seen: Set<string>) => {
+      seen.add('f1000.json');
+      return null;
+    });
+    const backend = makeBackend();
+    const res = await backend.listDirectoryDetailed('summaries');
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+    expect(mockComplete.mock.calls[0][3]).toBe('summaries');
+    expect(res.degraded).toBeNull();
+    expect(res.names).toHaveLength(1001);
+  });
+
+  it('(7) 1000 entries whose Trees re-list cannot be shown complete are reported degraded', async () => {
+    mockGetCredentials.mockResolvedValue(TEST_CREDS);
+    mockRequest.mockResolvedValue({ ok: true, data: entries(1000) });
+    mockComplete.mockResolvedValue('listing-truncated');
+    const backend = makeBackend();
+    const res = await backend.listDirectoryDetailed('summaries');
+    expect(res.degraded).toBe('listing-truncated');
   });
 });
