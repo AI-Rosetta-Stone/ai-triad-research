@@ -112,29 +112,37 @@ function capWords(reason: string): string {
   return words.length <= MAX_REASON_WORDS ? words.join(' ') : words.slice(0, MAX_REASON_WORDS).join(' ');
 }
 
+interface RawEntry { n?: unknown; v?: unknown; label?: unknown; reason?: unknown }
+
+/** One entry's verdict, or undefined when it is not a valid accept/fail. */
+function entryVerdict(o: RawEntry): JudgeVerdict | undefined {
+  if (o.v === 'accept') return { verdict: 'accept' };
+  if (o.v !== 'fail' || typeof o.label !== 'string' || !(FAIL_LABELS as readonly string[]).includes(o.label)) return undefined;
+  return { verdict: 'fail', label: o.label as FailLabel, reason: typeof o.reason === 'string' ? capWords(o.reason) : '' };
+}
+
+function parseVerdictList(raw: string): unknown[] {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return [];
+  try {
+    const list = (JSON.parse(raw.slice(start, end + 1)) as { verdicts?: unknown })?.verdicts;
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Parse the model text for a batch of `count` claims. A claim whose entry is missing or invalid is absent from the
  *  result (the caller re-asks). A reason over 20 words is cut to 20, not rejected. Never throws. */
 export function parseJudgeResponse(raw: string, count: number): Map<number, JudgeVerdict> {
   const out = new Map<number, JudgeVerdict>();
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) return out;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return out;
-  }
-  const list = (parsed as { verdicts?: unknown })?.verdicts;
-  if (!Array.isArray(list)) return out;
-  for (const item of list) {
-    const o = item as { n?: unknown; v?: unknown; label?: unknown; reason?: unknown };
-    if (typeof o?.n !== 'number' || !Number.isInteger(o.n) || o.n < 1 || o.n > count || out.has(o.n)) continue;
-    if (o.v === 'accept') out.set(o.n, { verdict: 'accept' });
-    else if (o.v === 'fail' && typeof o.label === 'string' && (FAIL_LABELS as readonly string[]).includes(o.label)) {
-      const reason = typeof o.reason === 'string' ? capWords(o.reason) : '';
-      out.set(o.n, { verdict: 'fail', label: o.label as FailLabel, reason });
-    }
+  for (const item of parseVerdictList(raw)) {
+    const o = (item ?? {}) as RawEntry;
+    const n = o.n;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > count || out.has(n)) continue;
+    const v = entryVerdict(o);
+    if (v) out.set(n, v);
   }
   return out;
 }
