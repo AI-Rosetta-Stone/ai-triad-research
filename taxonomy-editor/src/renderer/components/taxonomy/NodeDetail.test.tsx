@@ -207,7 +207,8 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     ).not.toThrow();
   });
 
-  it('the What group shows Steelman Vulnerability, Related and Attributes only', () => {
+  it('the What group shows Steelman Vulnerability and Related, and Attributes only in Advanced (t/1197)', () => {
+    mockPrefsState.viewMode = 'simple';
     render(
       <NodeDetail
         pov="acc"
@@ -220,9 +221,15 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     );
     expect(screen.getByRole('tab', { name: /steelman vulnerability/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /related/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /attributes/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /attributes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /intellectual lineage/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
+  });
+
+  it('Advanced adds Attributes to the What group (t/1197)', () => {
+    mockPrefsState.viewMode = 'advanced';
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    expect(screen.getByRole('tab', { name: /attributes/i })).toBeInTheDocument();
   });
 
   it('the Why group shows Intellectual Lineage, Sources, Conflicts and Cruxes only', () => {
@@ -238,27 +245,36 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.queryByRole('tab', { name: /^related$/i })).not.toBeInTheDocument();
   });
 
-  it('the How group shows Sources, Facts, Phrases, History and Research only', () => {
-    mockPrefsState.nodeDetailTabGroup = 'how';
-    render(
-      <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
-    );
-    expect(screen.getByRole('tab', { name: /^sources$/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /facts/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /phrases/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /history/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /research/i })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: /conflicts/i })).not.toBeInTheDocument();
-  });
-
-  it('every tab in a group is reachable regardless of the rail viewMode (t/4826 §2 — gating retired)', () => {
+  it('the How group shows only Facts in Simple, with no Sources tab (t/1197)', () => {
     mockPrefsState.nodeDetailTabGroup = 'how';
     mockPrefsState.viewMode = 'simple';
-    render(
-      <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
-    );
-    expect(screen.getByRole('tab', { name: /history/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /research/i })).toBeInTheDocument();
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    expect(screen.getByRole('tab', { name: /facts/i })).toBeInTheDocument();
+    for (const name of [/^sources$/i, /phrases/i, /history/i, /research/i, /conflicts/i]) {
+      expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('the How group adds Phrases, History and Research in Advanced, still with no Sources tab (t/1197)', () => {
+    mockPrefsState.nodeDetailTabGroup = 'how';
+    mockPrefsState.viewMode = 'advanced';
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    for (const name of [/facts/i, /phrases/i, /history/i, /research/i]) {
+      expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('tab', { name: /^sources$/i })).not.toBeInTheDocument();
+  });
+
+  it('exactly one Sources tab exists across the three groups (t/1197)', () => {
+    let total = 0;
+    for (const group of ['what', 'why', 'how'] as const) {
+      mockPrefsState.nodeDetailTabGroup = group;
+      mockPrefsState.viewMode = 'advanced';
+      const { unmount } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+      total += screen.queryAllByRole('tab', { name: /^sources$/i }).length;
+      unmount();
+    }
+    expect(total).toBe(1);
   });
 
   // t/2826 — the Pin-for-comparison ("bookmark") control is Advanced-view only (rail viewMode).
@@ -329,18 +345,28 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
   });
 
   it('switching to a group that still contains the active tab keeps it selected', () => {
-    mockPrefsState.nodeDetailTabGroup = 'why';
-    const { rerender } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    fireEvent.click(screen.getByRole('tab', { name: /^sources$/i }));
-    expect(screen.getByRole('tab', { name: /^sources$/i }).className).toContain('node-detail-tab-active');
-
-    // 'how' also contains 'sources' (TAB_GROUPS table) — it should stay active.
+    mockPrefsState.viewMode = 'advanced';
     mockPrefsState.nodeDetailTabGroup = 'how';
+    const { rerender } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /^history/i }));
+    expect(screen.getByRole('tab', { name: /^history/i }).className).toContain('node-detail-tab-active');
+    // Re-render with the same group: the active tab stays.
     rerender(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    expect(screen.getByRole('tab', { name: /^sources$/i }).className).toContain('node-detail-tab-active');
+    expect(screen.getByRole('tab', { name: /^history/i }).className).toContain('node-detail-tab-active');
+  });
+
+  it('leaving Advanced while on an Advanced-only tab opens the first visible tab (t/1197)', () => {
+    mockPrefsState.viewMode = 'advanced';
+    mockPrefsState.nodeDetailTabGroup = 'how';
+    const { rerender } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /^research/i }));
+    mockPrefsState.viewMode = 'simple';
+    rerender(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    expect(screen.getByRole('tab', { name: /facts/i }).className).toContain('node-detail-tab-active');
   });
 
   it('switching to a group without the active tab opens that group\'s first tab', () => {
+    mockPrefsState.viewMode = 'advanced';
     const { rerender } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /attributes/i }));
     expect(screen.getByRole('tab', { name: /attributes/i }).className).toContain('node-detail-tab-active');
@@ -515,6 +541,7 @@ describe('NodeDetail — POV tag editing is admin-only (t/4167)', () => {
 
   it('without tag permission the chips show but there is no remove or add control', () => {
     tagPerm.canEdit = false;
+    mockPrefsState.viewMode = 'advanced'; // t/1197: Attributes is Advanced-only
     renderTagged();
     openAttributesTab();
     expect(screen.getByText('Critical')).toBeInTheDocument();
@@ -529,6 +556,7 @@ describe('NodeDetail — POV tag editing is admin-only (t/4167)', () => {
   });
 
   it('with tag permission the remove and add controls show', () => {
+    mockPrefsState.viewMode = 'advanced'; // t/1197: Attributes is Advanced-only
     renderTagged();
     openAttributesTab();
     expect(screen.getByRole('button', { name: 'Remove tag Critical' })).toBeInTheDocument();

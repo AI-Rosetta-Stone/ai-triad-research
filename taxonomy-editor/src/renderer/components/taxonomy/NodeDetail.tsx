@@ -86,13 +86,20 @@ const POV_LABELS: Record<Pov, string> = {
 
 type NodeDetailTabId = 'steelman' | 'lineage' | 'related' | 'attributes' | 'conflicts' | 'phrases' | 'sources' | 'facts' | 'cruxes' | 'research' | 'history';
 
-// t/4826 (Design spec §2): the What/Why/How filter — a tab appearing in more than one group
-// (e.g. 'sources') is intentional per spec, not a dedup bug.
+// t/4826 (Design spec §2): the What/Why/How filter.
+// t/1197: one Sources tab, under Why (it was in Why and How, and the two counts could disagree).
 const TAB_GROUPS: Record<NodeDetailTabGroup, NodeDetailTabId[]> = {
   what: ['steelman', 'related', 'attributes'],
   why: ['lineage', 'sources', 'conflicts', 'cruxes'],
-  how: ['sources', 'facts', 'phrases', 'history', 'research'],
+  how: ['facts', 'phrases', 'history', 'research'],
 };
+
+// t/1197 (usability proposal F1): the editor tabs show only in the Advanced view.
+const ADVANCED_ONLY_TABS: readonly NodeDetailTabId[] = ['attributes', 'phrases', 'history', 'research'];
+
+function visibleTabs(group: NodeDetailTabGroup, mode: 'simple' | 'advanced'): NodeDetailTabId[] {
+  return TAB_GROUPS[group].filter(id => mode === 'advanced' || !ADVANCED_ONLY_TABS.includes(id));
+}
 
 interface NodeDetailAccentRowProps {
   nodeDetailMode: 'simple' | 'advanced';
@@ -129,12 +136,13 @@ function NodeDetailAccentRow({ nodeDetailMode, node, pov, readOnly, descMode, se
 
 /** t/4826 (Design spec §2): when the tab group changes, keep the active tab if it's in the new
  *  group; otherwise open the new group's first tab. */
-function useTabGroupSwitch(tabGroup: NodeDetailTabGroup, activeTab: NodeDetailTabId, setActiveTab: (tab: NodeDetailTabId) => void) {
+function useTabGroupSwitch(tabGroup: NodeDetailTabGroup, mode: 'simple' | 'advanced', activeTab: NodeDetailTabId, setActiveTab: (tab: NodeDetailTabId) => void) {
   useEffect(() => {
-    if (!TAB_GROUPS[tabGroup].includes(activeTab)) {
-      setActiveTab(TAB_GROUPS[tabGroup][0]);
+    const tabs = visibleTabs(tabGroup, mode);
+    if (!tabs.includes(activeTab)) {
+      setActiveTab(tabs[0]);
     }
-  }, [tabGroup, activeTab, setActiveTab]);
+  }, [tabGroup, mode, activeTab, setActiveTab]);
 }
 
 /** Edit-history entry count for the History tab badge (extracted so the optional-chain access doesn't add to NodeDetail's own complexity count). */
@@ -192,7 +200,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
   // it after the user has collapsed/picked a different chip for the current node.
   const [expandedLineage, setExpandedLineage] = useState<string | null>(() => firstLineageLabel(node));
 
-  useTabGroupSwitch(nodeDetailTabGroup, activeTab, setActiveTab);
+  useTabGroupSwitch(nodeDetailTabGroup, nodeDetailMode, activeTab, setActiveTab);
   const [showDtDrilldown, setShowDtDrilldown] = useState(false);
   const [relatedSplitPct, setRelatedSplitPct] = useState(40);
   const splitContainerRef = useRef<HTMLDivElement>(null);
@@ -510,6 +518,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
         factCount={factCount}
         editHistoryLength={getEditHistoryLength(node)}
         tabGroup={nodeDetailTabGroup}
+        mode={nodeDetailMode}
       />
 
       {/* Tab content */}
@@ -927,6 +936,7 @@ interface NodeDetailTabBarProps {
   factCount: number;
   editHistoryLength: number | undefined;
   tabGroup: NodeDetailTabGroup;
+  mode: 'simple' | 'advanced';
 }
 
 /** Count pill (t/4574 spec §2.5) — neutral grey, except Conflicts above 0, which is red-tinted. */
@@ -935,9 +945,9 @@ function TabCountPill({ count, isConflicts }: { count: number; isConflicts?: boo
   return <span className={`node-detail-tab-pill${isConflicts ? ' node-detail-tab-pill-danger' : ''}`}>{count}</span>;
 }
 
-// t/4826 (Design spec §2): every tab is reachable in both rail modes now — the former
-// Simple/Advanced gating is retired in favor of filtering + ordering by the active tab group.
-function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup }: NodeDetailTabBarProps) {
+// t/4826 (Design spec §2): tabs are filtered and ordered by the active tab group.
+// t/1197: Attributes, Phrases, History and Research show only in the Advanced view.
+function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode }: NodeDetailTabBarProps) {
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
     steelman: { label: 'Steelman Vulnerability' },
     lineage: { label: 'Intellectual Lineage' },
@@ -953,7 +963,7 @@ function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, f
   };
   return (
     <div className="node-detail-tabs" role="tablist">
-      {TAB_GROUPS[tabGroup].map(id => {
+      {visibleTabs(tabGroup, mode).map(id => {
         const meta = tabMeta[id];
         return (
           <button
