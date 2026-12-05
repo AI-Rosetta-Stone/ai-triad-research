@@ -17,10 +17,12 @@ vi.mock('../hooks/useOpEdStore', () => ({ useOpEdStore: { getState: () => ({}) }
 vi.mock('../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({}) } }));
 vi.mock('../hooks/useChatStore', () => ({ useChatStore: { getState: () => ({}) } }));
 vi.mock('../hooks/useCommunityStore', () => ({ useCommunityStore: { getState: () => ({}) } }));
-vi.mock('../hooks/useInquiryStore', () => ({ useInquiryStore: { getState: () => ({}) } }));
+const openList = vi.fn();
+vi.mock('../hooks/useInquiryStore', () => ({ useInquiryStore: { getState: () => ({ openList }) } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => undefined }));
 
 import { findRoute } from './appRoutes';
+import { NAV_ITEMS, getVisibleNavItems } from '../data/navConfig';
 
 describe('deep links to support tools (t/1186)', () => {
   it.each(['conflicts', 'cruxes', 'summaries', 'validation', 'organizations'])('/%s opens its tab', (tab) => {
@@ -29,6 +31,18 @@ describe('deep links to support tools (t/1186)', () => {
     expect(match, `no route for /${tab}`).not.toBeNull();
     match!.route.restore(match!.params, new URLSearchParams());
     expect(setActiveTab).toHaveBeenCalledWith(tab);
+  });
+
+  // t/1283 (PI D-21 a): Ask a Question is Advanced only, but a link to it still opens the tool in Simple view.
+  it('/inquiry opens the inquiry tab even in Simple view, where the rail has no inquiry item', () => {
+    setActiveTab.mockClear();
+    const match = findRoute('/inquiry');
+    expect(match, 'no route for /inquiry').not.toBeNull();
+    match!.route.restore(match!.params, new URLSearchParams());
+    expect(setActiveTab).toHaveBeenCalledWith('inquiry');
+    expect(openList).toHaveBeenCalled();
+    const simpleRail = getVisibleNavItems(NAV_ITEMS, { flags: {}, isAdmin: false, viewMode: 'simple' }).map(i => i.id);
+    expect(simpleRail).not.toContain('inquiry');
   });
 
   it('the route table never reads the view mode, so Simple view cannot block a deep link', () => {
