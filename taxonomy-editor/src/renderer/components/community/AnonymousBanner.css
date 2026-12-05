@@ -38,3 +38,55 @@
     margin-left: 24px;
   }
 }
+
+/* t/1185: the merged notice. 'Learn more', 'Got it' and the close are buttons in the same group as the sign-in links;
+   the details open below the message and span the whole bar. */
+.anonymous-banner {
+  flex-wrap: wrap;
+}
+
+.anonymous-banner-btn {
+  font: inherit;
+  padding: 2px 10px;
+  cursor: pointer;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.anonymous-banner-close {
+  padding: 2px 8px;
+  line-height: 1;
+}
+
+.anonymous-banner-details {
+  flex: 1 0 100%;
+  padding-left: 24px;
+  font-size: 0.8rem;
+}
+
+.anonymous-banner-details p {
+  margin: 4px 0;
+}
+
+.anonymous-banner-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* t/1185 (Design): 44 px tap targets on a phone, and the group wraps onto at most two link rows. */
+@media (max-width: 767px) {
+  .anonymous-banner-btn,
+  .anonymous-banner-actions .anonymous-banner-link {
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .anonymous-banner-details {
+    padding-left: 0;
+  }
+}

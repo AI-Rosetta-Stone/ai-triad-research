@@ -27,7 +27,10 @@ export function WhatsNewToast({ onOpenChangelog }: WhatsNewToastProps) {
 
   useEffect(() => {
     const lastSeen = localStorage.getItem(STORAGE_KEY);
-    if (lastSeen !== __APP_VERSION__) {
+    if (lastSeen === null) {
+      // t/1185: a first visit has nothing to be "updated" from: record the version and show no toast.
+      localStorage.setItem(STORAGE_KEY, __APP_VERSION__);
+    } else if (lastSeen !== __APP_VERSION__) {
       setVisible(true);
     }
   }, []);

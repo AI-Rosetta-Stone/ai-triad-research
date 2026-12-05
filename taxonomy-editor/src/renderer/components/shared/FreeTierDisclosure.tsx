@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../../bridge/web-bridge';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { useAuthStatus } from '../../hooks/useAuthStatus';
 import type { TierInfo } from '../../hooks/useTierInfo';
 import { FREE_TIER_NOTICE, FREE_TIER_SETTINGS_LINE, GEMINI_TERMS_URL } from './freeTierDisclosureCopy';
 import './FreeTierDisclosure.css';
@@ -17,7 +18,7 @@ import './FreeTierDisclosure.css';
 /** Versioned: a material copy change bumps it so everyone sees the new text once. */
 export const FREE_TIER_DISCLOSURE_STORAGE_KEY = 'aitriad.freeTierDisclosure.v1';
 
-function readAcknowledged(): boolean {
+export function readFreeTierAcknowledged(): boolean {
   try {
     return localStorage.getItem(FREE_TIER_DISCLOSURE_STORAGE_KEY) === 'ack';
   } catch (err) {
@@ -30,7 +31,7 @@ function readAcknowledged(): boolean {
   }
 }
 
-function writeAcknowledged(): void {
+export function writeFreeTierAcknowledged(): void {
   try {
     localStorage.setItem(FREE_TIER_DISCLOSURE_STORAGE_KEY, 'ack');
   } catch (err) {
@@ -44,15 +45,20 @@ function writeAcknowledged(): void {
 
 const servedByFreePool = (t: TierInfo | null): boolean => t?.level === 'free' && t.serverProvidedKey === true;
 
-/** One tier fetch (web build only, and only when `enabled`): whether the server serves this user from the free pool. */
-function useServedByFreePool(enabled: boolean): boolean {
-  const [served, setServed] = useState(false);
+/**
+ * One tier fetch (web build only, and only when `enabled`): whether the server serves this user from the free pool.
+ * null until the answer is in (t/1185: a bar must not offer a plain close before it knows whether there is a disclosure
+ * to acknowledge); false if the lookup failed (a WARN is recorded).
+ */
+export function useServedByFreePool(enabled: boolean): boolean | null {
+  const [served, setServed] = useState<boolean | null>(null);
   useEffect(() => {
     if (import.meta.env.VITE_TARGET !== 'web' || !enabled) return;
     let cancelled = false;
     bridgeGet<TierInfo>('/api/proxy/tier')
       .then((tier) => { if (!cancelled) setServed(servedByFreePool(tier)); })
       .catch((err) => {
+        if (!cancelled) setServed(false);
         // Without the tier we can't tell whether this user is on the free pool. The same request gates the AI
         // features, so retrying on the next load is enough; record it rather than guessing.
         getGlobalRecorder()?.record({
@@ -67,8 +73,12 @@ function useServedByFreePool(enabled: boolean): boolean {
 }
 
 export function FreeTierDisclosure() {
-  const [acknowledged, setAcknowledged] = useState(readAcknowledged);
-  const show = useServedByFreePool(!acknowledged) && !acknowledged;
+  const [acknowledged, setAcknowledged] = useState(readFreeTierAcknowledged);
+  // t/1185: an anonymous visitor gets this notice inside the merged AnonymousBanner, so the bar waits for the auth answer
+  // and stays out of their way. Signed-in free-pool users keep this bar unchanged.
+  const auth = useAuthStatus();
+  const signedIn = auth !== null && !auth.anonymous;
+  const show = useServedByFreePool(!acknowledged && signedIn) === true && !acknowledged;
   const openSettings = useSettingsDialog((s) => s.open);
 
   useEffect(() => {
@@ -78,7 +88,7 @@ export function FreeTierDisclosure() {
   if (!show) return null;
 
   const acknowledge = (via: 'got-it' | 'add-key') => {
-    writeAcknowledged();
+    writeFreeTierAcknowledged();
     setAcknowledged(true);
     getGlobalRecorder()?.record({ type: 'state.change', component: 'free-tier-disclosure', level: 'info', message: 'Free-tier data-use disclosure acknowledged', data: { via } });
     if (via === 'add-key') openSettings('apiKeys');
