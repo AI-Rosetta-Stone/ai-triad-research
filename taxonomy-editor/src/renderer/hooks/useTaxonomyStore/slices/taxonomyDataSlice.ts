@@ -676,16 +676,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     ];
     set({ loading: true, backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
 
-    const track = <T,>(label: string, promise: Promise<T>): Promise<T> =>
-      promise.then((result) => {
-        set((s) => ({
-          loadingProgress: {
-            ...s.loadingProgress,
-            completed: [...s.loadingProgress.completed, label],
-          },
-        }));
-        return result;
-      });
+    const track = makeLoadTracker(set);
 
     try {
       // t/4187: an editor load — sets the bridge's version cell so save() can carry If-Match.
@@ -693,17 +684,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       // loadTaxonomyFile (never touch the cell) or the precondition would always pass.
       const acc = await track(steps[0], api.loadTaxonomyFileForEdit('accelerationist'));
       const accFile = normalizeLoadedPovFile(acc as PovTaxonomyFile, 'accelerationist') as PovTaxonomyFile;
-      set({
-        ...splitForState(get(), { accelerationist: accFile }), // t/4355: superseded nodes held out of selection
-        povTagsBaseline: buildPovTagBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
-        policyIdsBaseline: buildPolicyIdBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
-        loading: false,
-        backgroundLoading: true,
-        dirty: new Set(),
-        embeddingCache: new Map(),
-        embeddingDirty: true,
-      });
-      markFilesAsBaseline([accFile]);
+      applyFirstFileLoaded(set, get, accFile);
 
       const [saf, skp, cc, polReg] = await Promise.all([
         track(steps[1], api.loadTaxonomyFileForEdit('safetyist')),
@@ -711,44 +692,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
         track(steps[3], api.loadTaxonomyFileForEdit('situations')),
         track(steps[4], api.loadPolicyRegistry()),
       ]);
-      // Defer conflict file load — on cold starts this triggers 1,242 individual
-      // API reads (5s). Let critical taxonomy data render first; the server-side
-      // cache warm will likely complete before this fires.
-      setTimeout(() => {
-        void api.loadConflictFiles().then((c) => set({ conflicts: c as ConflictFile[] })).catch((err) => {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        });
-      }, 3000);
-      void api.loadConflictClusters().then((d) => {
-        const clusters = d && typeof d === 'object' && Array.isArray((d as { clusters: unknown }).clusters)
-          ? (d as { clusters: { label: string; nodeIds: string[] }[] }).clusters : null;
-        set({ conflictClusters: clusters });
-      }).catch((err) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict clusters (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      });
-      void api.loadAggregatedCruxes().then((d) => {
-        const cruxes = d && typeof d === 'object' && Array.isArray((d as { cruxes: unknown }).cruxes)
-          ? (d as { cruxes: AggregatedCrux[] }).cruxes : null;
-        set({ aggregatedCruxes: cruxes });
-      }).catch((err) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load aggregated cruxes (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      });
-      void loadLineageCategoriesData();
-      void loadLineageInfoData();
-      const regData = polReg as { policies: PolicyRegistryEntry[] } | null;
-      for (const povFile of [saf, skp] as PovTaxonomyFile[]) normalizeLoadedPovFile(povFile, povFile?.pov);
-      const situationsFile = coerceSituationDivergence(cc) as SituationsFile; // t/3002: guard interpretation_divergence type at load
-      set({
-        ...splitForState(get(), { safetyist: saf as PovTaxonomyFile, skeptic: skp as PovTaxonomyFile }),
-        situations: situationsFile,
-        situationsBaseline: buildSituationBaseline(situationsFile?.nodes ?? []),
-        povTagsBaseline: { ...get().povTagsBaseline, ...buildPovTagBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? [])]) },
-        policyIdsBaseline: { ...get().policyIdsBaseline, ...buildPolicyIdBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? []), ...(situationsFile?.nodes ?? [])]) },
-        policyRegistry: regData?.policies ?? null,
-        backgroundLoading: false,
-        embeddingDirty: true,
-      });
-      markFilesAsBaseline([saf as PovTaxonomyFile, skp as PovTaxonomyFile, situationsFile]);
+      startDeferredLoads(set);
+      applyRemainingLoaded(set, get, saf as PovTaxonomyFile, skp as PovTaxonomyFile, cc, polReg);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load taxonomy data', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       const msg = mapErrorToUserMessage(err);
@@ -1463,4 +1408,79 @@ function applyDescriptionHistory(patched: PovNode, n: PovNode, updates: Partial<
     patched.description_history = [...(n.description_history ?? []), entry];
     patched.plain_description = null;
   }
+}
+
+type SliceSet = Parameters<typeof createTaxonomyDataSlice>[0];
+type SliceGet = Parameters<typeof createTaxonomyDataSlice>[1];
+
+function makeLoadTracker(set: SliceSet) {
+  return <T,>(label: string, promise: Promise<T>): Promise<T> =>
+    promise.then((result) => {
+      set((s) => ({
+        loadingProgress: {
+          ...s.loadingProgress,
+          completed: [...s.loadingProgress.completed, label],
+        },
+      }));
+      return result;
+    });
+}
+
+function applyFirstFileLoaded(set: SliceSet, get: SliceGet, accFile: PovTaxonomyFile): void {
+  set({
+    ...splitForState(get(), { accelerationist: accFile }), // t/4355: superseded nodes held out of selection
+    povTagsBaseline: buildPovTagBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
+    policyIdsBaseline: buildPolicyIdBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
+    loading: false,
+    backgroundLoading: true,
+    dirty: new Set(),
+    embeddingCache: new Map(),
+    embeddingDirty: true,
+  });
+  markFilesAsBaseline([accFile]);
+}
+
+function startDeferredLoads(set: SliceSet): void {
+  // Defer conflict file load — on cold starts this triggers 1,242 individual
+  // API reads (5s). Let critical taxonomy data render first; the server-side
+  // cache warm will likely complete before this fires.
+  setTimeout(() => {
+    void api.loadConflictFiles().then((c) => set({ conflicts: c as ConflictFile[] })).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+  }, 3000);
+  void api.loadConflictClusters().then((d) => {
+    const clusters = d && typeof d === 'object' && Array.isArray((d as { clusters: unknown }).clusters)
+      ? (d as { clusters: { label: string; nodeIds: string[] }[] }).clusters : null;
+    set({ conflictClusters: clusters });
+  }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict clusters (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+  void api.loadAggregatedCruxes().then((d) => {
+    const cruxes = d && typeof d === 'object' && Array.isArray((d as { cruxes: unknown }).cruxes)
+      ? (d as { cruxes: AggregatedCrux[] }).cruxes : null;
+    set({ aggregatedCruxes: cruxes });
+  }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load aggregated cruxes (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+  void loadLineageCategoriesData();
+  void loadLineageInfoData();
+}
+
+function applyRemainingLoaded(set: SliceSet, get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile, cc: unknown, polReg: unknown): void {
+  const regData = polReg as { policies: PolicyRegistryEntry[] } | null;
+  for (const povFile of [saf, skp] as PovTaxonomyFile[]) normalizeLoadedPovFile(povFile, povFile?.pov);
+  const situationsFile = coerceSituationDivergence(cc) as SituationsFile; // t/3002: guard interpretation_divergence type at load
+  set({
+    ...splitForState(get(), { safetyist: saf as PovTaxonomyFile, skeptic: skp as PovTaxonomyFile }),
+    situations: situationsFile,
+    situationsBaseline: buildSituationBaseline(situationsFile?.nodes ?? []),
+    povTagsBaseline: remainingPovTags(get, saf, skp), policyIdsBaseline: remainingPolicyIds(get, saf, skp, situationsFile),
+    policyRegistry: regData?.policies ?? null,
+    backgroundLoading: false,
+    embeddingDirty: true,
+  });
+  markFilesAsBaseline([saf as PovTaxonomyFile, skp as PovTaxonomyFile, situationsFile]);
+}
+
+function remainingPovTags(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile) {
+  return { ...get().povTagsBaseline, ...buildPovTagBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? [])]) };
+}
+
+function remainingPolicyIds(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile, situationsFile: SituationsFile) {
+  return { ...get().policyIdsBaseline, ...buildPolicyIdBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? []), ...(situationsFile?.nodes ?? [])]) };
 }
