@@ -38,8 +38,8 @@ export function PovTagEditor({ pov, tags, readOnly, error, onChange, registry = 
   };
 
   return (
-    <div className="pov-tag-editor" aria-label="POV tags">
-      <span className="pov-tag-editor-title">POV tags</span>
+    <div className="pov-tag-editor" aria-label="Tags">
+      <span className="pov-tag-editor-title" title="A tag marks a narrower voice within one perspective, for example a particular kind of Skeptic.">Tags</span>
       <div className="pov-tag-editor-chips">
         {current.length === 0 && <span className="pov-tag-editor-empty">Untagged</span>}
         {current.map(id => {
@@ -58,7 +58,7 @@ export function PovTagEditor({ pov, tags, readOnly, error, onChange, registry = 
             className="pov-tag-editor-add"
             value=""
             onChange={(e) => { if (e.target.value) onChange([...current, e.target.value]); }}
-            aria-label="Add POV tag"
+            aria-label="Add tag"
           >
             <option value="">Add tag…</option>
             {addable.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}

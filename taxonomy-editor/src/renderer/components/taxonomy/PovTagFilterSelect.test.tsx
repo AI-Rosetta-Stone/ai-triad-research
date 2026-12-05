@@ -20,7 +20,7 @@ describe('PovTagFilterSelect (t/3961)', () => {
       value="all"
       onChange={onChange}
     />);
-    fireEvent.change(screen.getByLabelText('Filter by POV tag'), { target: { value: 'tag:critical' } });
+    fireEvent.change(screen.getByLabelText('Filter by tag'), { target: { value: 'tag:critical' } });
     expect(onChange).toHaveBeenCalledWith('tag:critical');
   });
 });

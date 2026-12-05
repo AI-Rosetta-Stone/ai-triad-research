@@ -23,7 +23,7 @@ export function OrphanedTagsBanner() {
   return (
     <div className="orphaned-tags-banner" role="status" aria-live="polite">
       <span className="orphaned-tags-banner-text">
-        Saved. {ids.length} {ids.length === 1 ? 'node carries' : 'nodes carry'} POV tags no longer in the
+        Saved. {ids.length} {ids.length === 1 ? 'node carries' : 'nodes carry'} tags no longer in the
         registry ({shown}{more}). Report this to the registry owner: a tag was likely removed without migrating its data.
       </span>
       <button className="orphaned-tags-banner-dismiss" onClick={dismiss} aria-label="Dismiss orphaned-tags notice">

@@ -29,7 +29,7 @@ export function modelSummarySegment(
 
 /** "{tag}" segment — the blocked reason (if any) wins over the normal tag/untagged text. */
 export function tagSummarySegment(tagSelection: TagSelection | undefined, blockedReason: string | undefined): string {
-  if (blockedReason) return `POV tag: ${blockedReason}`;
+  if (blockedReason) return `Tag: ${blockedReason}`;
   if (!tagSelection) return 'Untagged';
   const label = tagSummaryLabel(tagSelection);
   return tagSelection.mode === 'prioritize' ? `${label} (prioritize)` : label;

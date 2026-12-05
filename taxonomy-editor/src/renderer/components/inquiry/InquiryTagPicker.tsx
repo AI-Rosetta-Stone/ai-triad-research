@@ -64,8 +64,8 @@ export function InquiryTagPicker({ value, onChange }: { value: TagSelection | un
   const pickMode = (mode: TagMode) => { if (value) onChange({ ...value, mode }); };
 
   return (
-    <div className="inquiry-tag-picker" role="group" aria-label="POV tag">
-      <span className="inquiry-mlab">POV tag</span>
+    <div className="inquiry-tag-picker" role="group" aria-label="Tag">
+      <span className="inquiry-mlab" title="A tag marks a narrower voice within one perspective, for example a particular kind of Skeptic.">Tag</span>
       {povs.length > 1 && (
         <select className="inquiry-msel" aria-label="Tag perspective" value={pov} onChange={(e) => pickPov(e.target.value as PovName)}>
           {povs.map(p => <option key={p} value={p}>{POV_LABELS[p]}</option>)}
