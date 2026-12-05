@@ -1,0 +1,53 @@
+{"id": "s01", "severity": "material", "note": "public vs experts attribution not in the quote"}
+{"id": "s02", "severity": "material", "note": "numbers 72.7% to 99.3% and GenEval2 not in the quote"}
+{"id": "s03", "severity": "detail-only", "note": "unsure; bill names and 'California' are framing; the registry/verification infrastructure claim is in the quote"}
+{"id": "s04", "severity": "material", "note": "52 LLMs and the package names are not in the quote"}
+{"id": "s05", "severity": "material", "note": "user counts, six weeks and 2020 election are not in the quote"}
+{"id": "s06", "severity": "material", "note": "mixed; the risk that proxy rewards misalign with intent is a consequence the quote does not give"}
+{"id": "s07", "severity": "material", "note": "conflict with safetyist calls is a consequence not in the quote"}
+{"id": "s08", "severity": "material", "note": "'leading to a critical perspective' is a cause the quote does not give"}
+{"id": "s10", "severity": "material", "note": "mixed; 'favoring large-scale users' is a claim the quote does not make"}
+{"id": "s11", "severity": "detail-only", "note": "mixed unsure; 'Over-Abstraction' and 'cyclomatic' name or expand what the quote says; same claim without them"}
+{"id": "s12", "severity": "material", "note": "recommendation to maintain understanding of logs; the quote only describes a method"}
+{"id": "s13", "severity": "detail-only", "note": "mixed unsure; term 'epistemic uncertainty quantification' is a label for the quoted confidence-interval method; same claim without it"}
+{"id": "s14", "severity": "material", "note": "the causal claim about update cycles destabilizing the product state is not in the quote"}
+{"id": "s15", "severity": "material", "note": "'per 1,000 samples' and 'average' change what the cost figures mean"}
+{"id": "s16", "severity": "material", "note": "mixed; 'requires' a taxonomy and mitigation strategy is a recommendation the quote does not make"}
+{"id": "s17", "severity": "material", "note": "mixed; aviation/FAA part and NRC licence classes not in the quote"}
+{"id": "s18", "severity": "material", "note": "'necessary' and 'securing' are stronger than 'could enable' and not in the quote"}
+{"id": "s19", "severity": "material", "note": "'continuous', 'essential' and the named vulnerabilities not in the quote"}
+{"id": "s20", "severity": "material", "note": "'AI experts' group not in the quote; 'overwhelmingly' added"}
+{"id": "s21", "severity": "material", "note": "mixed; the outcome (distress, self-worth degradation) is not in the quote"}
+{"id": "s22", "severity": "material", "note": "'severe structural barriers' is stronger than 'particular deployment challenges ... can delay'"}
+{"id": "s24", "severity": "material", "note": "MiDAS is not in the quote; claim about the system amplifying disparities is not stated"}
+{"id": "s25", "severity": "material", "note": "reference range 628 to 724, 'entirely' and topic list not in the quote"}
+{"id": "s26", "severity": "detail-only", "note": "mixed unsure; standards names added; durable-anchor claim is in the quote, though 'flexible' is extra"}
+{"id": "s27", "severity": "material", "note": "82% (quote: over 80%) and 'AI is driving cognitive atrophy' stated as fact"}
+{"id": "s28", "severity": "material", "note": "'severe', 'systemic', 'pervasive' against 'increased risk' and 'potential'"}
+{"id": "s29", "severity": "material", "note": "mixed; claim that open-weight models show significant memorization is not in the quote"}
+{"id": "s30", "severity": "material", "note": "'should directly address' where the quote says 'can' and 'may'; 'diminish societal welfare' added"}
+{"id": "s31", "severity": "material", "note": "the four named models and the cost analysis are not in the quote"}
+{"id": "s33", "severity": "material", "note": "141,000 and 'exhaustive' not in the quote"}
+{"id": "s34", "severity": "material", "note": "mixed; the TESCREAL movement as the subject is not in the quote; quote is about IQ testing"}
+{"id": "s35", "severity": "detail-only", "note": "mixed unsure; Article 22 name and 'protect autonomy' purpose are framing; the right against solely automated decisions is in the quote"}
+{"id": "s36", "severity": "material", "note": "mixed; '200 questions' not in the quote"}
+{"id": "s38", "severity": "material", "note": "unsure; the approach is described as repository-based and tied to NVIDIA; the quote names neither"}
+{"id": "s39", "severity": "material", "note": "the proposition is not in the quote"}
+{"id": "s41", "severity": "material", "note": "'human fracking', 15 years and 'unprecedented' not in the quote"}
+{"id": "s42", "severity": "material", "note": "the 10^26 and 10^25 thresholds and 'hard-coded' not in the quote"}
+{"id": "s43", "severity": "material", "note": "66% to 95% and years not in the quote"}
+{"id": "s44", "severity": "material", "note": "mixed; claims the named models exhibit sophisticated capabilities; the quote only describes the evaluation setup"}
+{"id": "s45", "severity": "material", "note": "unsure; 'designed for physical goods' where the quote says 'not designed for algorithmic decision-making'"}
+{"id": "s46", "severity": "material", "note": "'public utility regulation' recommendation and the market claim are not in the quote"}
+{"id": "s47", "severity": "material", "note": "mixed; 'may reduce accidents caused by human error' is not stated; quote says some such accidents would still occur"}
+{"id": "s48", "severity": "material", "note": "mixed; social engineering and the citation numbers are not in the quote; 'immediate, measurable harms' added"}
+{"id": "s49", "severity": "material", "note": "24% of the public and the comparison are not in the quote"}
+{"id": "s51", "severity": "material", "note": "155 vs 40 versions and 'uniquely complex' not in the quote"}
+{"id": "s52", "severity": "material", "note": "mixed; weight encryption and hardened workstations are added measures; 'strict' added"}
+{"id": "s53", "severity": "material", "note": "diet-and-exercise comparison and 'calls for' are not in the quote"}
+{"id": "s54", "severity": "material", "note": "'proving' where the quote says 'implies'"}
+{"id": "s55", "severity": "material", "note": "named certifications and 'mandates' are not in the quote"}
+{"id": "s56", "severity": "material", "note": "mixed; Saudi Arabia's $100 billion not in the quote"}
+{"id": "s57", "severity": "material", "note": "mixed; distillation and chains of thought as drivers of gains are not given by the quote"}
+{"id": "s58", "severity": "material", "note": "8% and 'no plans to start' not in the quote"}
+{"id": "s60", "severity": "material", "note": "mid-century task creation and concentration in professional roles not in the quote"}
