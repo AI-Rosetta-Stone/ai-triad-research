@@ -294,7 +294,8 @@
   padding: 0;
   font: inherit;
   font-size: 0.875rem;
-  color: var(--focus-ring);
+  /* A text token, not --focus-ring: the accent is 3.5:1 on the third theme's page background (Design p/25#536). The underline marks it as a link. */
+  color: var(--text-primary);
   text-decoration: underline;
   cursor: pointer;
   text-align: left;
@@ -312,7 +313,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--focus-ring);
+  color: var(--text-primary);
   border: 1px solid var(--focus-ring);
   border-radius: 999px;
 }
