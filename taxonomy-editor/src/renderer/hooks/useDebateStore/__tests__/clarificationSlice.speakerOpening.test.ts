@@ -7,7 +7,7 @@
 // runOpeningStatements with the harness's mocked opening pipeline. Harness FIRST.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mockApi, makeSession } from './storeTestHarness';
+import { mockApi, makeSession, mockBriefEmitters } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { createClarificationSlice } from '../slices/clarificationSlice';
 import { runOpeningPipelineWithRepair, assembleOpeningPipelineResult } from '@lib/debate/turnPipeline';
@@ -316,6 +316,35 @@ describe('generateSingleSpeakerOpening and deliverOpeningResult (t/1035)', () =>
     await s().runOpeningStatements();
     expect(recMatch(/opening returned no usable narrative_check/)).toMatchObject({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: 'session-1' });
     expect((s().activeDebate!.narrative_voicing!.narratives as unknown as Array<Record<string, any>>)[0].acknowledgment).toBeUndefined(); // eslint-disable-line @typescript-eslint/no-explicit-any
+  });
+
+  it('brief timeout and retry events from the pipeline are forwarded to the brief bus with the resolved brief model', async () => {
+    arrange();
+    setActive({ stage_models: { brief: 'brief-model' } });
+    vi.mocked(runOpeningPipelineWithRepair).mockImplementation(async (_i: unknown, _g: unknown, _p: unknown, onBrief: (phase: string, data: Entry) => void) => {
+      onBrief('brief.timeout', { agent: 'skeptic', attempt: 1, maxRetries: 3 });
+      onBrief('brief.retrying', { agent: 'skeptic', attempt: 2, maxRetries: 3 });
+      onBrief('brief.retries_exhausted', { agent: 'skeptic', attempt: 3, maxRetries: 3 });
+      onBrief('brief.something_else', { agent: 'skeptic', attempt: 9, maxRetries: 9 });
+      return okResult() as never;
+    });
+    await s().runOpeningStatements();
+    expect(mockBriefEmitters.emitBriefTimeout.mock.calls).toEqual([
+      [{ debateId: 'session-1', speaker: 'skeptic', attempt: 1, maxAttempts: 3, currentModel: 'brief-model' }],
+      [{ debateId: 'session-1', speaker: 'skeptic', attempt: 2, maxAttempts: 3, currentModel: 'brief-model' }],
+    ]);
+    expect(mockBriefEmitters.emitBriefRetriesExhausted.mock.calls).toEqual([
+      [{ debateId: 'session-1', speaker: 'skeptic', totalAttempts: 3, currentModel: 'brief-model' }],
+    ]);
+  });
+
+  it('saves the debate after each delivered opening', async () => {
+    arrange();
+    setActive();
+    const save = vi.spyOn(useDebateStore.getState(), 'saveDebate');
+    await s().runOpeningStatements();
+    expect(save.mock.calls.map(c => c[0])).toContain('runOpeningStatements:perStatement');
+    expect(save.mock.calls.map(c => c[0]).indexOf('runOpeningStatements:perStatement')).toBeLessThan(save.mock.calls.map(c => c[0]).indexOf('runOpeningStatements:end'));
   });
 });
 
