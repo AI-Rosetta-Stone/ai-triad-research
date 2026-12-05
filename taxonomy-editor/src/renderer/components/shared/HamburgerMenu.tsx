@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useRef, useCallback, useEffect, Fragment } from 'react';
-import { Shield, Users, X, type LucideIcon } from 'lucide-react';
+import { Layers, Shield, Users, X, type LucideIcon } from 'lucide-react';
+import { usePreferencesStore } from '../../store/preferencesStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { isElectronMode } from '@bridge';
 import { HelpDialog } from '../settings/HelpDialog';
@@ -19,6 +20,21 @@ import {
 } from '../../data/navConfig';
 import type { TabId } from '../../types/taxonomy';
 import './HamburgerMenu.css';
+
+/** t/1186: the Advanced / Simple switch as a row of the More sheet, with its one-line explanation (Design t/1186#2 item 6). */
+function AdvancedSwitchRow({ advanced, onToggle }: { advanced: boolean; onToggle: () => void }) {
+  return (
+    <button
+      className={`hamburger-item hamburger-advanced${advanced ? ' active' : ''}`}
+      onClick={onToggle}
+      aria-label={advanced ? 'Switch to Simple view' : 'Switch to Advanced view'}
+    >
+      <Layers size="1.25em" />
+      <span>{advanced ? 'Simple' : 'Advanced'}</span>
+      <span className="hamburger-item-hint">{advanced ? 'Back to the simple view' : 'Adds tools for researchers'}</span>
+    </button>
+  );
+}
 
 function AuthSection() {
   const auth = useAuthStatus();
@@ -98,6 +114,9 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
   const breakpoint = useBreakpoint();
   const adminFeatures = useFlag('permission-admin-features');
   const communityFlag = useFlag('env-web-community-library');
+  // t/1186: Simple view shows the main entries only; the support tools (Other Tools) appear in Advanced view, as on the rail.
+  const advanced = usePreferencesStore((s) => s.viewMode) === 'advanced';
+  const setViewMode = usePreferencesStore((s) => s.setViewMode);
   const [showHelp, setShowHelp] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
@@ -190,7 +209,8 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
   const visibleItems = getVisibleNavItems(NAV_ITEMS, navCtx);
   const primaryNavItems = visibleItems.filter(i => i.tier === 'primary' && !bottomNavIds.has(i.id));
   const secondaryGroups = getSecondaryByGroup(visibleItems);
-  const systemNavItems = visibleItems.filter(i => i.tier === 'system');
+  // t/1186 (Design #3): on a phone Help is an icon in the mobile header bar (MobileHelpButton), not a row in this sheet.
+  const systemNavItems = visibleItems.filter(i => i.tier === 'system' && i.id !== 'help');
 
   const isNavItemActive = (item: NavItem): boolean => {
     if (item.action.type === 'switchTab') return activeTab === item.action.target && toolbarPanel === null;
@@ -231,6 +251,7 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
     >
       <item.icon size="1.25em" />
       <span>{item.label}</span>
+      {item.hint && <span className="hamburger-item-hint">{item.hint}</span>}
     </button>
   );
 
@@ -266,7 +287,9 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
             </>
           )}
 
-          {secondaryGroups.map((group, gi) => (
+          <AdvancedSwitchRow advanced={advanced} onToggle={() => void setViewMode(advanced ? 'simple' : 'advanced')} />
+
+          {advanced && secondaryGroups.map((group, gi) => (
             <Fragment key={group.group}>
               {gi > 0 && <div className="hamburger-divider" />}
               {isPhone && <div className="hamburger-section">{GROUP_LABELS[group.group]}</div>}

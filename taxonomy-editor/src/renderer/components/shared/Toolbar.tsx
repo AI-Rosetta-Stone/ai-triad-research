@@ -227,6 +227,12 @@ function useRailHint(hint: string | undefined) {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const show = (e: { currentTarget: HTMLElement }) => { if (hint) setRect(e.currentTarget.getBoundingClientRect()); };
   const hide = () => setRect(null);
+  // The card is placed once, from the rect at show time: hide it when anything scrolls (the rail or the page) rather than leave it adrift.
+  useEffect(() => {
+    if (!rect) return;
+    window.addEventListener('scroll', hide, true);
+    return () => window.removeEventListener('scroll', hide, true);
+  }, [rect]);
   const handlers = {
     onMouseEnter: show,
     onMouseLeave: hide,

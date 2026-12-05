@@ -167,3 +167,17 @@
   cursor: default;
   opacity: 0.8;
 }
+
+/* t/1186: the one-line purpose under a main entry and under the Advanced switch in the More sheet. */
+.hamburger-item:has(.hamburger-item-hint) {
+  flex-wrap: wrap;
+}
+
+.hamburger-item-hint {
+  flex: 1 0 100%;
+  padding-left: calc(1.25em + 12px);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-align: left;
+}

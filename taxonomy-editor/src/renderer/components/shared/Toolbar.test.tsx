@@ -318,6 +318,33 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     expect(document.querySelector('.toolbar-hint')).toBeNull();
   });
 
+  it('the Taxonomy button (a separate code path) shows its hint on hover too', async () => {
+    render(<Toolbar />);
+    const taxonomy = screen.getByRole('button', { name: 'Taxonomy' });
+    await userEvent.hover(taxonomy);
+    expect(document.querySelector('.toolbar-hint')?.textContent).toBe(HINTS.Taxonomy);
+    await userEvent.unhover(taxonomy);
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
+  it('the card sits to the right of its button (left = rect.right + 8), centred on it vertically', async () => {
+    render(<Toolbar />);
+    const debate = screen.getByRole('button', { name: 'Debate' });
+    vi.spyOn(debate, 'getBoundingClientRect').mockReturnValue({ left: 2, top: 100, right: 62, bottom: 152, width: 60, height: 52, x: 2, y: 100, toJSON: () => ({}) } as DOMRect);
+    await userEvent.hover(debate);
+    const card = document.querySelector('.toolbar-hint') as HTMLElement;
+    expect(card.style.left).toBe('70px');   // 62 + 8
+    expect(card.style.top).toBe('126px');   // 100 + 52 / 2
+  });
+
+  it('the card hides when anything scrolls', async () => {
+    render(<Toolbar />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Chat' }));
+    expect(document.querySelector('.toolbar-hint')).not.toBeNull();
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
   it('the Advanced switch shows the word, and says Simple once in Advanced view', () => {
     const { unmount } = render(<Toolbar />);
     expect(within(screen.getByRole('button', { name: 'Switch to Advanced view' })).getByText('Advanced')).toBeTruthy();

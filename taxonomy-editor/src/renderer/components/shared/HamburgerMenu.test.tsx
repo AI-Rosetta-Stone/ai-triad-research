@@ -7,7 +7,7 @@
 // Review is unaffected by the HashNavButton extraction.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 const mockTaxonomyStore = {
   activeTab: 'accelerationist',
@@ -41,6 +41,12 @@ vi.mock('../../hooks/useFeatureFlags', () => ({
   useFlag: (name: string) => mockFlags.value[name] ?? false,
   useFeatureFlagStore: (selector: (s: { flags: Record<string, boolean> }) => unknown) =>
     selector({ flags: mockFlags.value }),
+}));
+
+let mockViewMode: 'simple' | 'advanced' = 'simple';
+const mockSetViewMode = vi.fn();
+vi.mock('../../store/preferencesStore', () => ({
+  usePreferencesStore: (sel: (s: { viewMode: string; setViewMode: typeof mockSetViewMode }) => unknown) => sel({ viewMode: mockViewMode, setViewMode: mockSetViewMode }),
 }));
 
 vi.mock('../settings/HelpDialog', () => ({ HelpDialog: () => null }));
@@ -79,5 +85,45 @@ describe('HamburgerMenu — Community Library + Admin Review hash-nav buttons (t
     render(<HamburgerMenu isOpen onClose={vi.fn()} />);
     const items = screen.getAllByText(/Community Library|Admin Review/);
     expect(items.map(el => el.textContent)).toEqual(['Community Library', 'Admin Review']);
+  });
+});
+
+describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, Design t/1186#2/#3)', () => {
+  beforeEach(() => { mockFlags.value = {}; mockViewMode = 'simple'; mockSetViewMode.mockReset(); });
+
+  it('Simple view shows the main entries with their hint as a second line, and none of the support tools', () => {
+    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    expect(screen.getByText('Type your own question')).toBeInTheDocument();
+    expect(screen.getByText('Start here: what this is, with an example')).toBeInTheDocument(); // Debate and Taxonomy are in the bottom bar
+    for (const tool of ['Situations', 'Cruxes', 'Conflicts', 'Edge Browser', 'Vocabulary']) {
+      expect(screen.queryByText(tool)).not.toBeInTheDocument();
+    }
+  });
+
+  it('Advanced view adds the support tools under their group headings', () => {
+    mockViewMode = 'advanced';
+    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    for (const tool of ['Situations', 'Cruxes', 'Conflicts', 'Edge Browser', 'Vocabulary']) {
+      expect(screen.getByText(tool)).toBeInTheDocument();
+    }
+  });
+
+  it('has an Advanced switch row with its one-line explanation, which switches view; and says Simple in Advanced view', () => {
+    const { unmount } = render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    const row = screen.getByRole('button', { name: 'Switch to Advanced view' });
+    expect(row.textContent).toContain('Adds tools for researchers');
+    fireEvent.click(row);
+    expect(mockSetViewMode).toHaveBeenCalledWith('advanced');
+    unmount();
+    mockViewMode = 'advanced';
+    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Simple view' }));
+    expect(mockSetViewMode).toHaveBeenCalledWith('simple');
+  });
+
+  it('has no Help row: Help is in the header bar on a phone', () => {
+    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Help' })).not.toBeInTheDocument();
+    expect(screen.getByText('Settings')).toBeInTheDocument(); // Feedback and Settings stay
   });
 });
