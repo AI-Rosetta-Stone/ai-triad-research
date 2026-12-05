@@ -65,9 +65,8 @@ export const INTRO_VOICES: readonly IntroVoice[] = [
 
 // ── t/1193 (t/1178 Home): the approved Home introduction, how-it-works steps and specimen link text ──
 // The words are Documentation's, final in t/1190#4 and approved by the PI and Comp-Linguist; nothing here is
-// wording of our own. Step 3 is the version that is true TODAY ('recorded' because a source is not recorded for
-// every position). When t/1196 ships, Documentation supplies the replacement (HOME_HOW_IT_WORKS_STEP_3_AFTER_T1196
-// is deliberately not defined here yet). Plain strings: each consumer escapes and styles them.
+// wording of our own. Step 3 is the post-t/1196 wording (Documentation t/1190#4, CL-approved; t/1192). Plain strings:
+// each consumer escapes and styles them.
 
 /** The Home introduction (60 words). */
 export const HOME_INTRO =
@@ -92,7 +91,7 @@ export const HOME_HOW_IT_WORKS: readonly HomeStep[] = [
       'Three perspectives answer, each argued from positions drawn from published AI policy and safety writing. ' +
       'See where they agree, where they truly disagree, and where they talk past each other.',
   },
-  { title: 'Explore', text: "Open a perspective's taxonomy to see the sources recorded for its positions." },
+  { title: 'Explore', text: "Follow a side's main points to the positions it drew on and the source documents recorded for them." },
 ];
 
 /** Specimen link text, then the call to action shown after it. */
