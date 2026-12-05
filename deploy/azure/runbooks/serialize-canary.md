@@ -76,7 +76,7 @@ Run serially — the loop-sampler is a module-level singleton; a second `start` 
    ```
    Assert `gate.pass === true` in the response (the frozen p99/max event-loop gate: `max < 1000ms` hard, `p99 < 500ms` + `max < 500ms` margin; `CANARY_GATE` in `canaryLoopSampler.ts`).
 
-## Close criteria (all three)
+## Close criteria (all three, plus the non-vacuous guard below)
 
 Read the two phase-timing log lines from Log Analytics (both `component:'api'`, `route:'synthetic-embeddings'`):
 
@@ -87,6 +87,8 @@ Read the two phase-timing log lines from Log Analytics (both `component:'api'`, 
 | Window (step 4) | `/report` response | `gate.pass === true` (no in-window event-loop block) |
 
 All three must hold. A missing warm line almost always means the cold→warm sequencing was violated (step 2 not fully awaited) — re-run.
+
+**Non-vacuous guard (t/1180; all four must hold, the fourth first).** Before reading the other three, check the cold line's size fields: `bytes > 100 MB` **and** `node_count > 0`. An empty corpus (the cold line shows `bytes: 4, node_count: 0`) makes the other three criteria pass trivially, because nothing is serialized, so **an empty or tiny corpus fails the canary; it is not a pass and not N/A.** Seen on Deploy N (2026-12-04): the staging data repo (`ai-triad-data-staging`, ref `staging`) had no `taxonomy/Origin/synthetic/index_*.json`, every blob fetch returned 404, and all three criteria 'passed' on 4 bytes. Cause check: `grep 'not_found'` on the same revision's console log for `taxonomy/Origin/synthetic/`. The 100 MB floor is the conservative t/1180 value; set it from the first real cold line (the corpus is about 300-400 MB on prod size) and update this sentence.
 
 **To locate a failing gate, use separate windows.** One window covering both GETs reports a single max. Instead run `start` → cold GET → `report`, then `start` → warm GET → `report`, plus a 10s idle window as a baseline. That separates the cold build from the send path (t/4286#17).
 
