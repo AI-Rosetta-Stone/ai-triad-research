@@ -482,6 +482,56 @@ function Get-ReleaseSmokeVerdict {
     }
 }
 
+function Get-ReleaseFunctionBody {
+    <#
+    .SYNOPSIS
+        The text of one top-level TypeScript function (or const), from its declaration line to the first column-0 closing line (t/1179).
+    .DESCRIPTION
+        Deliberately line-based, not a brace counter: a '}' inside a string, template or regex cannot end the body early and hide
+        a later change. Returns $null when the declaration or a column-0 closing line is not found, so the caller fails closed.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][string]$Text, [Parameter(Mandatory)][string]$Name)
+    if ([string]::IsNullOrEmpty($Text)) { return $null }
+    $lines = $Text -split '\r?\n'
+    $decl = '^(export\s+)?(default\s+)?(async\s+)?(function\*?|const|let)\s+' + [regex]::Escape($Name) + '\b'
+    $starts = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match $decl) { $i } })
+    if ($starts.Count -ne 1) { return $null }   # absent, or ambiguous: fail closed
+    for ($j = $starts[0] + 1; $j -lt $lines.Count; $j++) {
+        if ($lines[$j] -match '^[\}\)]') { return (($lines[$starts[0]..$j]) -join "`n") }
+    }
+    return $null
+}
+
+function Test-ReleaseSerializeGuardedUnchanged {
+    <#
+    .SYNOPSIS
+        Are the serialize-path guarded functions byte-identical at prod's SHA and at the target SHA? (t/1179, serialize-canary.md scope note)
+    .DESCRIPTION
+        Specs are 'path::functionName'. Fails closed: any spec that cannot be read or extracted at either SHA, any API error and an
+        empty spec list return Unchanged = $false with the reason, so the canary stays required. Returns @{ Unchanged; Reason; Hashes }.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$BaseSha, [Parameter(Mandatory)][string]$HeadSha, [string[]]$Specs = @())
+    $hashes = [System.Collections.Generic.List[string]]::new()
+    if (@($Specs).Count -eq 0) { return @{ Unchanged = $false; Reason = 'no guarded functions are configured'; Hashes = @() } }
+    foreach ($spec in $Specs) {
+        $parts = $spec -split '::', 2
+        if ($parts.Count -ne 2 -or -not $parts[0] -or -not $parts[1]) { return @{ Unchanged = $false; Reason = "malformed guarded-function entry '$spec'"; Hashes = @() } }
+        $got = @{}
+        foreach ($which in @(@('base', $BaseSha), @('head', $HeadSha))) {
+            try { $text = Get-ReleaseFileTextAtSha -Ctx $Ctx -Path $parts[0] -Sha $which[1] }
+            catch { return @{ Unchanged = $false; Reason = "could not read $($parts[0]) at $($which[0]) $($which[1]): $($_.Exception.Message)"; Hashes = @() } }
+            $body = Get-ReleaseFunctionBody -Text $text -Name $parts[1]
+            if ($null -eq $body) { return @{ Unchanged = $false; Reason = "$($parts[1]) was not found (or not extractable) in $($parts[0]) at $($which[0]) $($which[1])"; Hashes = @() } }
+            $got[$which[0]] = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($body))).Replace('-', '').ToLowerInvariant()
+        }
+        if ($got['base'] -ne $got['head']) { return @{ Unchanged = $false; Reason = "$($parts[1]) in $($parts[0]) changed between prod and the target"; Hashes = @() } }
+        $hashes.Add("$($parts[1])=$($got['head'].Substring(0, 12))")
+    }
+    return @{ Unchanged = $true; Reason = ''; Hashes = $hashes.ToArray() }
+}
+
 function Test-ReleaseTouchesPaths {
     # Which changed files match any of the given globs (bicep/env wiring, serialize path).
     [CmdletBinding()]

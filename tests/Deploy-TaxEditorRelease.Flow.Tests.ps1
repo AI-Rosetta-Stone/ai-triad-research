@@ -1279,6 +1279,75 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             @($yes.Attestations) | Should -HaveCount 1
             $yes.Attestations[0] | Should -Match '^serialize-canary:'
         }
+        Context 'serialize canary N/A when the guarded functions are byte-identical (t/1179)' {
+            BeforeEach {
+                # One TS file body per (path, ref). $global:RelSrc[ref][path] = text; a missing entry answers 404.
+                $global:RelSrc = @{}
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = '/contents/'; Do = {
+                            $u = $global:RelFake.Calls[-1].Args
+                            if ($u -notmatch 'contents/([^?\s]+)\?ref=([0-9a-f]+)') { return $null }
+                            $path = $Matches[1]; $ref = $Matches[2]
+                            if ($global:RelSrc.ContainsKey($ref) -and $global:RelSrc[$ref].ContainsKey($path)) {
+                                return (New-RelApi -Body @{ encoding = 'base64'; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($global:RelSrc[$ref][$path])) })
+                            }
+                            New-RelApi -Status 404 -Body @{ message = 'Not Found' }
+                        } })
+                $global:RelFiles = @{
+                    'taxonomy-editor/src/main/fileIO.ts'            = @('export function loadSyntheticEmbeddings(): number {')
+                    'taxonomy-editor/src/server/storage/fileIO.ts'  = @('export async function loadSyntheticEmbeddings(): Promise<number> {')
+                    'taxonomy-editor/src/server/httpKit.ts'         = @('export async function jsonStringifyChunked(v: unknown): Promise<Buffer> {', 'async function stringifyArrayChunked(v: unknown[]): Promise<Buffer> {', 'async function stringifyObjectChunked(v: object): Promise<Buffer> {', 'export async function concatChunked(c: Buffer[]): Promise<Buffer> {')
+                    'taxonomy-editor/src/server/routes/taxonomy.ts' = @('async function getSyntheticEmbeddingsBuffer(): Promise<Buffer> {')
+                }
+                $script:setSrc = {
+                    param([string]$Ref, [string]$Extra = '', [string]$Body = "  return 1;`n", [string[]]$Omit = @())
+                    $global:RelSrc[$Ref] = @{}
+                    foreach ($p in $global:RelFiles.Keys) {
+                        if ($Omit -contains $p) { continue }
+                        $fns = (@($global:RelFiles[$p] | ForEach-Object { "$_`n$Body}`n" }) -join "`n")
+                        $global:RelSrc[$Ref][$p] = "import x from 'y';`n$Extra`n$fns`nexport const other = 1;`n"
+                    }
+                }
+            }
+            It 'a file hit with every guarded function byte-identical records N/A with a WARN and needs no switch' {
+                $global:RelCompare.files = @('taxonomy-editor/src/main/fileIO.ts', 'taxonomy-editor/src/server/storage/fileIO.ts')
+                & $script:setSrc $global:RelOld ''
+                & $script:setSrc $global:RelSha 'export const changedElsewhere = 2;'
+                $r = & $script:run
+                $r.Outcome | Should -Be 'Succeeded'
+                @($r.Attestations) | Should -HaveCount 1
+                $r.Attestations[0] | Should -Match '^serialize-canary: N/A, guarded functions byte-identical \(loadSyntheticEmbeddings=[0-9a-f]{12}'
+                (@($r.Warnings) -join "`n") | Should -Match 'serialize canary is N/A'
+            }
+            It 'a changed guarded body still requires the canary (both arms)' {
+                $global:RelCompare.files = @('taxonomy-editor/src/server/httpKit.ts')
+                & $script:setSrc $global:RelOld ''
+                & $script:setSrc $global:RelSha '' "  return 2;`n"
+                $no = & $script:run
+                $no.Problem | Should -Match 'serialize canary was not confirmed'
+                $yes = & $script:run @{ SerializeCanaryPassed = $true }
+                $yes.Outcome | Should -Be 'Succeeded'
+                $yes.Attestations[0] | Should -Match '^serialize-canary: the serialize canary passed'
+            }
+            It 'a guarded function missing at the target still requires the canary' {
+                $global:RelCompare.files = @('taxonomy-editor/src/server/httpKit.ts')
+                & $script:setSrc $global:RelOld ''
+                & $script:setSrc $global:RelSha '' "  return 1;`n" @('taxonomy-editor/src/server/httpKit.ts')
+                $no = & $script:run
+                $no.Problem | Should -Match 'serialize canary was not confirmed'
+            }
+            It 'an unreadable file (API error) still requires the canary' {
+                $global:RelCompare.files = @('taxonomy-editor/src/server/httpKit.ts')
+                $no = & $script:run   # no handler data: every contents read 404s
+                $no.Problem | Should -Match 'serialize canary was not confirmed'
+            }
+            It 'an incomplete compare requires the canary even when the functions look identical' {
+                $global:RelCompare.files = @()
+                & $script:setSrc $global:RelOld ''
+                & $script:setSrc $global:RelSha ''
+                $no = & $script:run @{ EnvBaselineTaken = $true }
+                $no.Problem | Should -Match 'serialize canary was not confirmed'
+            }
+        }
         It 'a production run with infra changes and no verdict dispatches nothing; with a valid verdict it does' {
             $global:RelCompare.files = @('deploy/azure/main.bicep')
             $none = & $script:run @{ VerdictPath = (Join-Path $global:RelTmp 'absent.json'); EnvBaselineTaken = $true }

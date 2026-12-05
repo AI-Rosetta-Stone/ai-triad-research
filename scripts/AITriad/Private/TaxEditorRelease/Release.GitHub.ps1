@@ -161,6 +161,17 @@ function Get-ReleaseCompare {
     }
 }
 
+function Get-ReleaseFileTextAtSha {
+    # The text of one repo file at a commit, through the contents API (t/1179). Returns $null when the file does not exist there.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Sha)
+    $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/contents/$($Path)?ref=$Sha" -AllowNotFound -Goal "Read $Path at $Sha"
+    if ($r.Status -eq 404) { return $null }
+    if (-not $r.Body.PSObject.Properties['content']) { return $null }
+    if ($r.Body.PSObject.Properties['encoding'] -and [string]$r.Body.encoding -ne 'base64') { return $null }
+    [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((([string]$r.Body.content) -replace '\s', '')))
+}
+
 function Test-ReleaseIsAncestor {
     # Forward-deploy check through the compare API, so a shallow clone can't produce a false "not an ancestor" (L3).
     [CmdletBinding()]

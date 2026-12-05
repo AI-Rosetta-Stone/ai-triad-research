@@ -251,7 +251,22 @@ function Invoke-ReleaseProdPreflightStep {
         $Ctx.Attestations.Add('env-baseline: the Azure owner took the container env baseline for both apps before this deploy (guide §5.1)')
         Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail "env baseline confirmed for a release touching: $(($bicepHits | Select-Object -First 5) -join ', ')"
     }
-    if ($serialHits.Count -gt 0) {
+    # t/1179: a serializePathGlobs file hit only needs the canary when a guarded function changed (serialize-canary.md scope note).
+    # Fail closed: an incomplete compare, an unreadable or missing function, or a changed body keeps the canary required.
+    $serialNa = $null
+    if ($serialHits.Count -gt 0 -and -not $cmp.FilesIncomplete) {
+        $serialNa = Test-ReleaseSerializeGuardedUnchanged -Ctx $Ctx -BaseSha $prd.BuildSha -HeadSha $Sha -Specs @(Get-ReleasePolicyRequired -Ctx $Ctx -Name 'serializeGuardedFunctions')
+        if (-not $serialNa.Unchanged) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail "serialize canary stays required: $($serialNa.Reason)" -Warn
+        }
+    }
+    if ($serialHits.Count -gt 0 -and $serialNa -and $serialNa.Unchanged) {
+        $na = "serialize-canary: N/A, guarded functions byte-identical ($($serialNa.Hashes -join ', '))"
+        $Ctx.Attestations.Add($na)
+        $Ctx.Warnings.Add("The release touches the serialize path files ($(($serialHits | Select-Object -First 5) -join ', ')) but the guarded functions are byte-identical at prod and the target, so the serialize canary is N/A (serialize-canary.md scope note, t/1179).")
+        Write-ReleaseLog -Ctx $Ctx -Event 'checklist' -Detail $na -Warn
+    }
+    elseif ($serialHits.Count -gt 0) {
         Write-Host ("This release touches the serialize path ({0}). Run the serialize canary on staging first (deploy/azure/runbooks/serialize-canary.md)." -f (($serialHits | Select-Object -First 5) -join ', '))
         if (-not $SerializeCanaryPassed -and -not ((Test-ReleaseInteractiveHost) -and $Ctx.Cmdlet.ShouldContinue('Did the serialize canary pass on staging?', 'Serialize canary'))) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production preflight' -Problem 'The release touches the serialize path and the serialize canary was not confirmed.' `
