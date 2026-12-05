@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { completeCappedListing, CONTENTS_API_DIR_CAP } from '../storage/githubRestClient.js';
+import { completeCappedListing, noteTruncatedTree, CONTENTS_API_DIR_CAP } from '../storage/githubRestClient.js';
 import type { GitHubRestClient } from '../storage/githubRestClient.js';
 import type { SyncCredentials } from '../security/githubAppAuth.js';
 
@@ -84,5 +84,23 @@ describe('completeCappedListing (t/1220)', () => {
     const seen = new Set<string>();
     expect(await completeCappedListing(client, creds, 'main', 'd', seen)).toBeNull();
     expect([...seen]).toEqual(['a.json']);
+  });
+});
+
+describe('noteTruncatedTree (t/1240)', () => {
+  it('true: records the scaling warning once and returns true', () => {
+    const record = vi.fn();
+    expect(noteTruncatedTree(true, record, 'sha1', 100000)).toBe(true);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0][0]).toMatchObject({
+      type: 'system.scaling_warning', component: 'github-api', level: 'warn', data: { sha: 'sha1', entryCount: 100000 },
+    });
+  });
+
+  it('false or missing: records nothing and returns false', () => {
+    const record = vi.fn();
+    expect(noteTruncatedTree(false, record, 's', 3)).toBe(false);
+    expect(noteTruncatedTree(undefined, record, 's', 3)).toBe(false);
+    expect(record).not.toHaveBeenCalled();
   });
 });

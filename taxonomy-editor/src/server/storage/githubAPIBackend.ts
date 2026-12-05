@@ -26,7 +26,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { FlightRecorder, RecordInput } from '../../../../lib/flight-recorder/index.js';
 import { getCurrentUserId, getSessionBranchName } from '../security/userContext.js';
-import { GitHubRestClient, normalizeErrorForEvent, completeCappedListing, CONTENTS_API_DIR_CAP, type CircuitState, type ApiResult } from './githubRestClient.js';
+import { GitHubRestClient, normalizeErrorForEvent, completeCappedListing, noteTruncatedTree, CONTENTS_API_DIR_CAP, type CircuitState, type ApiResult } from './githubRestClient.js';
 import { getDataRoot } from '../config.js';
 import { gitBlobSha } from './gitBlobSha.js';
 import { writeFramedNdjson, log } from '../logger.js';
@@ -354,6 +354,9 @@ export class GitHubAPIBackend implements StorageBackend {
 
   // In-memory repo tree (path→TreeEntry)
   private repoTree: Map<string, TreeEntry> = new Map();
+  /** t/1240: the last getTree() result was cut by GitHub (over 100,000 entries); `repoTreeTruncated` is that flag for the loaded repoTree. */
+  private lastTreeTruncated = false;
+  private repoTreeTruncated = false;
   private treeSha: string | null = null;
 
   // Cache manifest
@@ -2036,6 +2039,8 @@ export class GitHubAPIBackend implements StorageBackend {
    * without a genuine answer (no tree on a non-holder, circuit breaker open, API unavailable, no
    * credentials). A missing directory (404) is a genuine [] and is not degraded. Callers that count
    * records (job caps) must fail closed on a degraded listing, not read it as "no records".
+   * t/1240: on the in-memory repo-tree path (the normal one) `opts.ref` is IGNORED (the tree is the base branch's)
+   * and the session overlay is merged in; a tree GitHub cut at 100,000 entries reports 'listing-truncated'.
    */
   async listDirectoryDetailed(dirPath: string, opts?: { ref?: string }): Promise<{ names: string[]; degraded: DirListingDegradation | null }> {
     const repoPath = this.toRepoPath(dirPath);
@@ -2057,6 +2062,7 @@ export class GitHubAPIBackend implements StorageBackend {
         // Direct children only — first path segment under the prefix.
         seen.add(rest.split('/')[0]);
       }
+      if (this.repoTreeTruncated) degraded = 'listing-truncated'; // t/1240: a GitHub-cut tree lists only part of the repo
     } else if (this.mayFallBackToContentsApi() && !(this.rest.isTripped())) {
       degraded = await this.fetchDirectoryFromAPI(repoPath, opts, seen);
     } else if (!this.mayFallBackToContentsApi()) {
@@ -2334,15 +2340,7 @@ export class GitHubAPIBackend implements StorageBackend {
       return [];
     }
     const tree = data.tree as TreeEntry[];
-    if (data.truncated) {
-      this.recordEvent({
-        type: 'system.scaling_warning',
-        component: 'github-api',
-        level: 'warn',
-        message: 'Git Trees API returned truncated result (>100,000 entries)',
-        data: { sha, entryCount: tree.length },
-      });
-    }
+    this.lastTreeTruncated = noteTruncatedTree(data.truncated, (e) => this.recordEvent(e), sha, tree.length); // t/1240
     return tree;
   }
 
@@ -3816,6 +3814,7 @@ export class GitHubAPIBackend implements StorageBackend {
     this.repoTree.clear();
     for (const [p, entry] of loadedTree) this.repoTree.set(p, entry);
     this.treeSha = treeSha;
+    this.repoTreeTruncated = this.lastTreeTruncated; // t/1240
 
     this.recordEvent({
       type: 'cache.hit',

@@ -1,0 +1,122 @@
+// @vitest-environment node
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1240: a repo tree GitHub cut at 100,000 entries (Trees API truncated:true) lists only part of the repo, so
+// every listing from the in-memory tree must report degraded 'listing-truncated'. Drives the real getTree,
+// fetchRepoTree and listDirectoryDetailed with a mocked REST client.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const { mockIsTripped, mockRequest, mockGetCredentials } = vi.hoisted(() => ({
+  mockIsTripped: vi.fn().mockReturnValue(false),
+  mockRequest: vi.fn(),
+  mockGetCredentials: vi.fn(),
+}));
+
+vi.mock('../logger.js', () => ({
+  log: {
+    api: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    server: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    github: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    cache: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    storage: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+  },
+  getRequestId: () => 'req-test',
+  LOG_MAX_LINE_BYTES: 65536,
+  writeFramedNdjson: vi.fn(),
+}));
+
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({
+  getGlobalRecorder: vi.fn().mockReturnValue(null),
+}));
+
+vi.mock('../security/githubAppAuth.js', () => ({
+  getCredentials: mockGetCredentials,
+  getRepoSlug: vi.fn().mockReturnValue('testowner/testrepo'),
+  getTokenExpiryMs: vi.fn().mockReturnValue(0),
+}));
+
+vi.mock('../storage/githubRestClient.js', async () => {
+  const actual = await vi.importActual<typeof import('../storage/githubRestClient.js')>('../storage/githubRestClient.js');
+  return {
+    GitHubRestClient: class {
+      isTripped = mockIsTripped;
+      request = mockRequest;
+    },
+    normalizeErrorForEvent: vi.fn(),
+    CONTENTS_API_DIR_CAP: 1000,
+    completeCappedListing: vi.fn(),
+    noteTruncatedTree: actual.noteTruncatedTree, // the real helper under test
+  };
+});
+
+import { GitHubAPIBackend } from '../storage/githubAPIBackend.js';
+
+const TEST_CREDS = { repo: 'testowner/testrepo', token: 'test-tok', mode: 'pat' as const };
+
+function respondWithTree(truncated: boolean) {
+  mockRequest.mockImplementation(async (_creds: unknown, _method: string, path: string) => {
+    if (path.includes('/git/commits/')) return { ok: true, status: 200, data: { tree: { sha: 'tree-sha' } } };
+    if (path.includes('/git/trees/')) {
+      return {
+        ok: true, status: 200,
+        data: {
+          truncated,
+          tree: [
+            { path: 'summaries/a.json', mode: '100644', type: 'blob', sha: 'b1', size: 1 },
+            { path: 'summaries/b.json', mode: '100644', type: 'blob', sha: 'b2', size: 1 },
+            { path: 'other/c.json', mode: '100644', type: 'blob', sha: 'b3', size: 1 },
+          ],
+        },
+      };
+    }
+    return { ok: false, status: 404, data: null };
+  });
+}
+
+type Loadable = { fetchRepoTree(commitSha: string): Promise<boolean> };
+
+async function loadedBackend(truncated: boolean): Promise<GitHubAPIBackend> {
+  respondWithTree(truncated);
+  const backend = new GitHubAPIBackend({ cacheDir: '/fake/cache' });
+  expect(await (backend as unknown as Loadable).fetchRepoTree('c'.repeat(40))).toBe(true);
+  return backend;
+}
+
+describe('a GitHub-truncated repo tree is reported degraded (t/1240)', () => {
+  beforeEach(() => {
+    mockIsTripped.mockReturnValue(false);
+    mockRequest.mockReset();
+    mockGetCredentials.mockReset();
+    mockGetCredentials.mockResolvedValue(TEST_CREDS);
+  });
+
+  it('truncated:true -> every listing from the tree is degraded as listing-truncated, partial names still returned', async () => {
+    const backend = await loadedBackend(true);
+    const summaries = await backend.listDirectoryDetailed('summaries');
+    expect(summaries.degraded).toBe('listing-truncated');
+    expect([...summaries.names].sort()).toEqual(['a.json', 'b.json']);
+    expect((await backend.listDirectoryDetailed('other')).degraded).toBe('listing-truncated');
+  });
+
+  it('truncated:false -> not degraded', async () => {
+    const backend = await loadedBackend(false);
+    const res = await backend.listDirectoryDetailed('summaries');
+    expect(res.degraded).toBeNull();
+    expect([...res.names].sort()).toEqual(['a.json', 'b.json']);
+  });
+
+  it('listDirectory (names only) is the same for a truncated tree', async () => {
+    const backend = await loadedBackend(true);
+    expect([...(await backend.listDirectory('summaries'))].sort()).toEqual(['a.json', 'b.json']);
+  });
+
+  it('a later complete load clears the flag', async () => {
+    const backend = await loadedBackend(true);
+    expect((await backend.listDirectoryDetailed('summaries')).degraded).toBe('listing-truncated');
+    respondWithTree(false);
+    expect(await (backend as unknown as Loadable).fetchRepoTree('d'.repeat(40))).toBe(true);
+    expect((await backend.listDirectoryDetailed('summaries')).degraded).toBeNull();
+  });
+});
