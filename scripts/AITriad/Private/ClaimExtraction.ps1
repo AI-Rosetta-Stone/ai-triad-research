@@ -222,7 +222,8 @@ function New-ClaimBudgetedInvoke {
         if ($tally.Calls -ge $MaxCalls) { $tally.Aborted = "MaxCalls $MaxCalls reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The call limit of $MaxCalls is reached ($($tally.Calls) calls, $([math]::Round($tally.Usd, 5)) USD)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
         if ($tally.Usd -ge $CapUsd) { $tally.Aborted = "cap $CapUsd USD reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The spend cap of $CapUsd USD is reached ($([math]::Round($tally.Usd, 5)) USD after $($tally.Calls) calls)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
         $tally.Calls++
-        $r = & $Caller $Prompt $System $Schema
+        try { $r = & $Caller $Prompt $System $Schema }
+        catch { $tally.Usd += 0.001; throw }   # a provider may charge before it fails: count a flat 0.001 USD for the failed call
         $u = if ($r -and $r.PSObject.Properties['Usage']) { $r.Usage } else { $null }
         if ($u) {
             $in = [long]$u.InputTokens; $out = [long]$u.OutputTokens + $(if ($u.PSObject.Properties['ThoughtsTokens']) { [long]$u.ThoughtsTokens } else { 0 })

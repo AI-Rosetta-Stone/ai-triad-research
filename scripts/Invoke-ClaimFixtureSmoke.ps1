@@ -9,7 +9,7 @@
 .PARAMETER Model
     Explicit registry id (resolved through ai-models.json).
 .EXAMPLE
-    pwsh -NoProfile -File scripts/Invoke-ClaimFixtureSmoke.ps1 -OutFile C:/tmp/t1268/smoke-report.json
+    pwsh -NoProfile -File scripts/Invoke-ClaimFixtureSmoke.ps1 -OutFile C:/tmp/t1268/smoke-report.json -ConfirmSpend
 #>
 [CmdletBinding()]
 param(
@@ -20,7 +20,8 @@ param(
     [double]$OutputUsdPerMillion = 2.00,
     [string]$FixtureDir,
     [Parameter(Mandatory)][string]$OutFile,
-    [switch]$WhatIfOnly
+    # Spends real money: without -ConfirmSpend this is a DRY RUN (lists the fixtures and the budget, makes no call).
+    [switch]$ConfirmSpend
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -29,7 +30,11 @@ if (-not $FixtureDir) { $FixtureDir = Join-Path $root 'research/comp-linguist/an
 Import-Module (Join-Path $root 'scripts/AITriad/AITriad.psm1') -Force -WarningAction SilentlyContinue
 $fixtures = @(Get-ChildItem -LiteralPath $FixtureDir -Filter *.json | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json } | Where-Object { $_.step -eq 4 } | Sort-Object id)
 Write-Host "Smoke: $($fixtures.Count) step-4 fixtures, model $Model, MaxCalls $MaxCalls, cap $CapUsd USD (assumed $InputUsdPerMillion/$OutputUsdPerMillion USD per million tokens)"
-if ($WhatIfOnly) { $fixtures | ForEach-Object { Write-Host "  $($_.id)" }; return }
+if (-not $ConfirmSpend) {
+    Write-Host 'DRY RUN: no model call is made. Pass -ConfirmSpend to spend (needs a TL go with N, model, estimate and cap).'
+    $fixtures | ForEach-Object { Write-Host "  $($_.id)" }
+    return
+}
 
 $out = & (Get-Module AITriad) {
     param($fixtures, $Model, $MaxCalls, $CapUsd, $InP, $OutP)

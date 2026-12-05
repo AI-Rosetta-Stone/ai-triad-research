@@ -15,17 +15,17 @@ BeforeAll {
     $script:FixtureDir = Join-Path $PSScriptRoot '..' 'research' 'comp-linguist' 'analyses' 'r5-fixtures'
     function script:Fx([string]$Id) { Get-Content -Raw -LiteralPath (Join-Path $script:FixtureDir "$Id.json") | ConvertFrom-Json }
     # Runs one window of a fixture against a queue of canned model replies (JSON strings, or 'LEN' for a truncated reply).
-    function script:Run($Fx, [string[]]$Replies, [scriptblock]$Wider) {
-        & (Get-Module AITriad) { param($fx, $replies, $wider)
+    function script:Run($Fx, [string[]]$Replies, [scriptblock]$Wider, [object[]]$Defs = @()) {
+        & (Get-Module AITriad) { param($fx, $replies, $wider, $defs)
             $q = [System.Collections.Queue]::new(); foreach ($r in $replies) { $q.Enqueue($r) }
-            $calls = [System.Collections.Generic.List[string]]::new()
-            $inv = { param($p, $s, $sc) $calls.Add($p); $r = $q.Dequeue(); if ($r -eq 'LEN') { [pscustomobject]@{ Text = ''; FinishedByLength = $true } } else { [pscustomobject]@{ Text = $r; FinishedByLength = $false } } }.GetNewClosure()
+            $calls = [System.Collections.Generic.List[string]]::new(); $schemas = [System.Collections.Generic.List[object]]::new()
+            $inv = { param($p, $s, $sc) $calls.Add($p); $schemas.Add($sc); $r = $q.Dequeue(); if ($r -eq 'LEN') { [pscustomobject]@{ Text = ''; FinishedByLength = $true } } else { [pscustomobject]@{ Text = $r; FinishedByLength = $false } } }.GetNewClosure()
             $win = (New-ClaimWindows -Segments $fx.segments)[0]
-            $args2 = @{ Window = $win; Segments = $fx.segments; Metadata = $fx.metadata; Invoke = $inv }
+            $args2 = @{ Window = $win; Segments = $fx.segments; Metadata = $fx.metadata; Invoke = $inv; Definitions = @($defs) }
             if ($wider) { $args2.WiderContext = $wider }
             $res = Invoke-ClaimWindowExtraction @args2
-            [pscustomobject]@{ Result = $res; Calls = @($calls) }
-        } $Fx $Replies $Wider
+            [pscustomobject]@{ Result = $res; Calls = @($calls); Schemas = @($schemas) }
+        } $Fx $Replies $Wider $Defs
     }
 }
 
@@ -79,6 +79,37 @@ Describe 'Invoke-ClaimWindowExtraction (mock model)' -Tag 'ingestion' {
         $r2 = Run $fx @($bad, $fix, '{"claims":[]}') { param($cl) 'ctx' }
         @($r2.Calls).Count | Should -Be 3     # extraction, repair, then the unresolved retry runs
     }
+    It 'treats only action fix as a fix: any other action is unparsable and the claim is rejected; drop is logged; the repair call uses the repair schema, not the extraction schema (Quality survivors)' {
+        $fx = Fx 'num-percent-vs-points'
+        $bad = '{"claims":[{"p":"Missed visits dropped 10 percent.","e":["s1"],"t":"emp"}]}'
+        $r = Run $fx @($bad, '{"action":"noop","p":"Missed visits fell by 10 percentage points."}')
+        $r.Result.Claims[0].status | Should -Be 'rejected'
+        ($r.Result.Log -join "`n") | Should -Match 'repair_unparsable'
+        $d = Run $fx @($bad, '{"action":"drop"}')
+        ($d.Result.Log -join "`n") | Should -Match 'repair_said_drop'
+        @($d.Schemas[0].properties.Keys) | Should -Contain 'claims'
+        @($d.Schemas[1].properties.Keys) | Should -Contain 'action'
+        @($d.Schemas[1].properties.Keys) | Should -Not -Contain 'claims'
+    }
+    It 'the unresolved retry lists each definition once (the full list replaces the selected ones)' {
+        $fx = Fx 'ref-defined-term'
+        $defs = @([pscustomobject]@{ term = 'high-risk system'; segment = 's60'; text = $fx.segments[0].text })
+        $first = '{"claims":[{"p":"A provider of a high-risk system shall register it.","e":["s61"],"t":"norm","u":["it"]}]}'
+        $r = Run $fx @($first, '{"claims":[]}') { param($c) 'ctx' } $defs
+        @(([regex]::Matches($r.Calls[0], 'Definition \[s60\]'))).Count | Should -Be 1
+        @(([regex]::Matches($r.Calls[1], 'Definition \[s60\]'))).Count | Should -Be 1
+    }
+    It 'a repaired claim still gets the structural evidence (table caption and header) of its new evidence' {
+        $fx = [pscustomobject]@{ metadata = $null; heading_path = 'A'; segments = @([pscustomobject]@{ id = 's1'; kind = 'table_row'; text = 'Row 1 | 3'; table_header = 'Item | Share 40%'; table_caption = 'Table 9'; heading_path = 'A' }) }
+        $first = '{"claims":[{"p":"Row 1 has a share of 99%.","e":["s1"],"t":"emp"}]}'
+        $r = Run $fx @($first, '{"action":"fix","p":"Row 1 has a share of 40%."}')
+        $r.Result.Claims[0].status | Should -Be 'unjudged'
+        $r.Result.Claims[0].repaired | Should -BeTrue
+    }
+    It 'skips a window whose segments are all context' {
+        $segs = @([pscustomobject]@{ id = 's1'; kind = 'sentence'; text = 'Only context.'; heading_path = 'A'; context = $true })
+        @(& (Get-Module AITriad) { param($s) New-ClaimWindows -Segments $s } $segs).Count | Should -Be 0
+    }
     It 'accepts an evidence-only repair (the other fields keep their values) and logs a drop' {
         $fx = Fx 'ref-antecedent-prior-window'
         # the model cites s50 only (context, not owned) -> check 1 fails -> repair returns only e
@@ -95,8 +126,7 @@ Describe 'Invoke-ClaimWindowExtraction (mock model)' -Tag 'ingestion' {
         foreach ($sg in $fx.segments) { $sg | Add-Member -NotePropertyName heading_path -NotePropertyValue ([string]$fx.heading_path) -Force }
         $r = Run $fx @('{"claims":[]}')
         $r.Calls[0] | Should -Match '\[s50\] \(context\) The Appointment Reminder Programme began in 2019\.'
-        $r.Calls[0] | Should -Match '
-\[s51\] It has reduced'
+        $r.Calls[0] | Should -Match '\n\[s51\] It has reduced'
         $r.Calls[0] | Should -Match 'Section: 2 > Findings'
         $w = & (Get-Module AITriad) { param($f) New-ClaimWindows -Segments $f.segments } $fx
         @($w[0].owned) | Should -Be @('s51')
@@ -160,6 +190,25 @@ Describe 'New-ClaimBudgetedInvoke' -Tag 'ingestion' {
             $c.Tally.Aborted | Should -Match 'cap'
         }
     }
+    It 'aborts exactly at the cap (cost equal to the cap counts as reached), counts thinking tokens, and counts a flat amount when the caller throws' {
+        & (Get-Module AITriad) {
+            $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 0 } } }
+            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 10 -CapUsd 0.002 -InputUsdPerMillion 1 -OutputUsdPerMillion 10
+            & $b.Invoke 'p' 's' @{} | Out-Null
+            { & $b.Invoke 'p' 's' @{} } | Should -Throw
+            $b.Tally.Calls | Should -Be 1
+            $th = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 0; OutputTokens = 10; ThoughtsTokens = 500 } } }
+            $t = New-ClaimBudgetedInvoke -Caller $th -MaxCalls 10 -CapUsd 1 -InputUsdPerMillion 1 -OutputUsdPerMillion 1
+            & $t.Invoke 'p' 's' @{} | Out-Null
+            $t.Tally.OutputTokens | Should -Be 510
+            $boom = New-ClaimBudgetedInvoke -Caller { throw 'provider failed' } -MaxCalls 10 -CapUsd 0.0015 -InputUsdPerMillion 1 -OutputUsdPerMillion 1
+            { & $boom.Invoke 'p' 's' @{} } | Should -Throw
+            { & $boom.Invoke 'p' 's' @{} } | Should -Throw
+            $boom.Tally.Calls | Should -Be 2
+            { & $boom.Invoke 'p' 's' @{} } | Should -Throw '*cap*'
+            $boom.Tally.Calls | Should -Be 2
+        }
+    }
     It 'counts a flat amount when the provider reports no usage' {
         & (Get-Module AITriad) {
             $b = New-ClaimBudgetedInvoke -Caller { [pscustomobject]@{ Text = '{}'; FinishedByLength = $false } } -MaxCalls 10 -CapUsd 0.0015 -InputUsdPerMillion 1 -OutputUsdPerMillion 1
@@ -179,6 +228,26 @@ Describe 'Invoke-ClaimModelCall' -Tag 'ingestion' {
             $r.Usage.InputTokens | Should -Be 11
             Should -Invoke Invoke-AIApi -Times 1 -Exactly -ParameterFilter { $Model -eq 'gemini-3.5-flash-lite' -and $Temperature -eq 0 -and $JsonMode -and $ResponseSchema.type -eq 'object' -and $SystemInstruction -eq 'S' }
         }
+    }
+}
+
+Describe 'Invoke-ClaimFixtureSmoke.ps1 spend gate' -Tag 'ingestion' {
+    BeforeAll { $script:Smoke = Join-Path $PSScriptRoot '..' 'scripts' 'Invoke-ClaimFixtureSmoke.ps1' }
+    It 'has the approved defaults: 75 calls, 0.10 USD, an explicit pinned model, and a ConfirmSpend switch' {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Smoke, [ref]$null, [ref]$null)
+        $params = @{}; foreach ($pa in $ast.ParamBlock.Parameters) { $params[$pa.Name.VariablePath.UserPath] = $pa }
+        $params['MaxCalls'].DefaultValue.Extent.Text | Should -Be '75'
+        $params['CapUsd'].DefaultValue.Extent.Text | Should -Be '0.10'
+        $params['Model'].DefaultValue.Extent.Text | Should -Be "'gemini-3.5-flash-lite'"
+        $params.Keys | Should -Contain 'ConfirmSpend'
+        $params.Keys | Should -Not -Contain 'WhatIfOnly'
+    }
+    It 'is a dry run without -ConfirmSpend: lists the fixtures, makes no call, writes no report' {
+        $out = Join-Path $TestDrive 'report.json'
+        $text = (& pwsh -NoProfile -File $script:Smoke -OutFile $out *>&1 | Out-String)
+        $text | Should -Match 'DRY RUN'
+        $text | Should -Match 'act-assumption'
+        Test-Path -LiteralPath $out | Should -BeFalse
     }
 }
 
