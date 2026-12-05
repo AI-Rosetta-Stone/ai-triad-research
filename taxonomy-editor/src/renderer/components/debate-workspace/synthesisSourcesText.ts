@@ -6,9 +6,9 @@
 // debater listed (written by the AI), and the documents recorded for those nodes.
 
 export const DREW_ON_TITLE = 'What this argument drew on';
-export const DREW_ON_EXPLANATION = 'The debater listed these taxonomy positions as relevant. The documents under each are the sources recorded for that position; this statement is not quoted from them.';
-export const DREW_ON_NONE_NOTICE = "No source documents are recorded for the taxonomy positions this argument drew on. It may rest on the model's own reasoning, or cite a document directly.";
-export const DREW_ON_NO_REFS_NOTICE = "This statement did not list any taxonomy positions. It may rest on the model's own reasoning, or cite a document directly.";
+export const DREW_ON_EXPLANATION = 'The debater listed these taxonomy positions as relevant. The documents under each are the sources recorded for that position; this statement is not quoted from them and may not appear in them.';
+export const DREW_ON_NONE_NOTICE = "No source documents are recorded for the taxonomy positions this argument listed. That does not mean it has no source: it may rest on the model's own reasoning, or cite a document directly in its text.";
+export const DREW_ON_NO_REFS_NOTICE = "This statement did not list any taxonomy positions. That does not mean it has no source: it may rest on the model's own reasoning, or cite a document directly in its text.";
 export const DREW_ON_ALL_FAILED = 'Sources could not be loaded. Try again.';
 export const DREW_ON_ROW_FAILED = 'Documents could not be loaded.';
 export const DREW_ON_LOADING = 'Loading documents...';
