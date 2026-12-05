@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { usePreferencesStore } from '../../store/preferencesStore';
 
 const { openExternal } = vi.hoisted(() => ({ openExternal: vi.fn() }));
 
@@ -78,6 +79,20 @@ describe('RelatedEdgesPanel (t/2446)', () => {
 
     // The TheoryLink mock renders with the label prop we passed
     expect(screen.getByRole('button', { name: 'Open POV Edges doc in GitHub' })).toBeDefined();
+  });
+
+  it('t/1189: the header says Related links in Simple view and Related Edges in Advanced view, collapsed label included', () => {
+    storeValue.relatedNodeId = 'acc-belief-001';
+    storeValue.edgesFile = { edges: [makeEdge()], edge_types: [{ type: 'SUPPORTS', bidirectional: false, definition: 'A supports B.' }] };
+    usePreferencesStore.setState({ viewMode: 'simple' });
+    const { unmount } = render(<RelatedEdgesPanel />);
+    expect(screen.getByRole('heading', { name: 'Related links' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Related Edges' })).toBeNull();
+    unmount();
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+    render(<RelatedEdgesPanel />);
+    expect(screen.getByRole('heading', { name: 'Related Edges' })).toBeDefined();
+    usePreferencesStore.setState({ viewMode: 'simple' });
   });
 
   it('shows loading state', () => {
