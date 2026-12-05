@@ -1082,6 +1082,49 @@ function setCachedQueryEmbedding(text: string, vec: number[]): void {
   _queryCache.set(text, vec);
 }
 
+async function tryPythonEmbedding(text: string): Promise<number[] | undefined> {
+  if (!(await isPythonEmbeddingAvailable())) return undefined;
+  try {
+    const vec = await computeQueryViaLocalPython(text);
+    setCachedQueryEmbedding(text, vec);
+    return vec;
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'ai-backends', level: 'warn',
+      message: 'Local Python embedding failed; falling back to in-process ONNX',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    _pythonAvailable = false;
+    return undefined;
+  }
+}
+
+async function tryWorkerEmbedding(text: string): Promise<number[] | undefined> {
+  // t/520: offload on → the worker's session, the process's only one (t/520#13); no in-process fallback.
+  if (!isEmbeddingWorkerOffloadEnabled()) return undefined;
+  const [vec] = await embedViaWorker([text], 'query').catch((err: unknown) => {
+    logWorkerPoolShedIfApplicable(err, { requester: 'query', inputCount: 1 });
+    log.api.error({ component: 'api', subsystem: 'ai-backends', requester: 'query', err: String(err) }, 'query embedding via the worker failed'); throw err;
+  });
+  setCachedQueryEmbedding(text, vec);
+  return vec;
+}
+
+async function tryOnnxEmbedding(text: string): Promise<number[] | undefined> {
+  // In-process ONNX all-MiniLM-L6-v2 (shared lib t/1651) — hosted fallback when the
+  // Python ML venv is absent (DevOps venv slim, t/1642). Same 384-dim space as the
+  // stored corpus; no API key, no network. Offload off: the main thread owns the only session.
+  if (!(await onnxTryWarmup())) return undefined;
+  try {
+    const vec = await onnxComputeEmbedding(text);
+    setCachedQueryEmbedding(text, vec);
+    return vec;
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'ai-backends', level: 'error',
+      message: 'In-process ONNX query embedding failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    return undefined; // fall through to the ActionableError below
+  }
+}
+
 // t/1641/t/1643: `_explicitApiKey` is retained for call-site arity (server.ts passes
 // the free-tier key) but is no longer consumed — the query embedding is computed by
 // the local Python encoder or the in-process ONNX fallback, both 384-dim/all-MiniLM-L6-v2.
@@ -1092,52 +1135,12 @@ export async function computeQueryEmbedding(text: string, _explicitApiKey?: stri
   const cached = getCachedQueryEmbedding(text);
   if (cached) return cached;
 
-  if (await isPythonEmbeddingAvailable()) {
-    try {
-      const vec = await computeQueryViaLocalPython(text);
-      setCachedQueryEmbedding(text, vec);
-      return vec;
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'ai-backends',
-        level: 'warn',
-        message: 'Local Python embedding failed; falling back to in-process ONNX',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      _pythonAvailable = false;
-    }
-  }
-
-  // t/520: offload on → the worker's session, the process's only one (t/520#13); no in-process fallback.
-  if (isEmbeddingWorkerOffloadEnabled()) {
-    const [vec] = await embedViaWorker([text], 'query').catch((err: unknown) => {
-      logWorkerPoolShedIfApplicable(err, { requester: 'query', inputCount: 1 });
-      log.api.error({ component: 'api', subsystem: 'ai-backends', requester: 'query', err: String(err) }, 'query embedding via the worker failed'); throw err;
-    });
-    setCachedQueryEmbedding(text, vec);
-    return vec;
-  }
-
-  // In-process ONNX all-MiniLM-L6-v2 (shared lib t/1651) — hosted fallback when the
-  // Python ML venv is absent (DevOps venv slim, t/1642). Same 384-dim space as the
-  // stored corpus; no API key, no network. Offload off: the main thread owns the only session.
-  if (await onnxTryWarmup()) {
-    try {
-      const vec = await onnxComputeEmbedding(text);
-      setCachedQueryEmbedding(text, vec);
-      return vec;
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'ai-backends',
-        level: 'error',
-        message: 'In-process ONNX query embedding failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      // fall through to the ActionableError below
-    }
-  }
+  const viaPython = await tryPythonEmbedding(text);
+  if (viaPython) return viaPython;
+  const viaWorker = await tryWorkerEmbedding(text);
+  if (viaWorker) return viaWorker;
+  const viaOnnx = await tryOnnxEmbedding(text);
+  if (viaOnnx) return viaOnnx;
 
   throw new ActionableError({
     goal: 'Compute query embedding',
