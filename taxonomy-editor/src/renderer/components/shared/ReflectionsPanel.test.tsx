@@ -326,7 +326,7 @@ describe('ReflectionsPanel — propose_new wing tags (t/4214 R-6b)', () => {
     debateStore.activeDebate = { seat_tags: { skeptic: { pov_tag: 'critical', tag_mode: 'scope' } } };
     debateStore.applyReflectionProposal.mockResolvedValue({ ok: true, createdNodeId: 'skp-beliefs-500' });
     render(<ReflectionsPanel onClose={vi.fn()} />);
-    expect(screen.getByRole('group', { name: 'Wing tags for the new node' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Tags for the new node' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Critical' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Institutional' })).not.toBeChecked();
 
@@ -341,7 +341,7 @@ describe('ReflectionsPanel — propose_new wing tags (t/4214 R-6b)', () => {
     debateStore.applyReflectionProposal.mockResolvedValue({ ok: true });
     render(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Critical' }));
-    expect(screen.getByText('No wing tag: this node will be left out of Critical and Institutional Scope debates. To share it, tag both wings.')).toBeInTheDocument();
+    expect(screen.getByText('No tag: this node will be left out of Critical and Institutional Scope debates. To share it, give it every tag of this perspective.')).toBeInTheDocument();
     expect(screen.queryByText(/common ground/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
     await waitFor(() => expect(debateStore.applyReflectionProposal).toHaveBeenCalledWith('skeptic', 0, { povTags: [] }));
@@ -357,7 +357,7 @@ describe('ReflectionsPanel — propose_new wing tags (t/4214 R-6b)', () => {
   it('a POV with no tags shows no tag editor', () => {
     addProposalReflection();
     render(<ReflectionsPanel onClose={vi.fn()} />);
-    expect(screen.queryByRole('group', { name: 'Wing tags for the new node' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Tags for the new node' })).not.toBeInTheDocument();
   });
 });
 
@@ -460,7 +460,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     });
     render(<ReflectionsPanel onClose={vi.fn()} />);
     const banner = screen.getByRole('note', { name: 'Tag check' });
-    expect(banner).toHaveTextContent('Shared with another wing');
+    expect(banner).toHaveTextContent('Shared with another tag');
     expect(banner).toHaveTextContent('institutional');
     expect(banner).toHaveTextContent('seat: critical');
     expect(banner).toHaveTextContent('conflict');
@@ -494,7 +494,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     render(<ReflectionsPanel onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
-    const overrideBtn = await screen.findByRole('button', { name: 'Apply anyway (cross-wing)' });
+    const overrideBtn = await screen.findByRole('button', { name: 'Apply anyway (different tag)' });
     expect(screen.getByText(/belongs to institutional, not critical/)).toBeInTheDocument();
     expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: false });
 
@@ -514,7 +514,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
 
     debateStore.applyReflectionEdit.mockResolvedValueOnce({ ok: false, error: 'This node belongs to institutional.', refusedBy: 'cross_tag' });
     fireEvent.click(evidenceBtn);
-    const crossBtn = await screen.findByRole('button', { name: 'Apply anyway (cross-wing)' });
+    const crossBtn = await screen.findByRole('button', { name: 'Apply anyway (different tag)' });
 
     debateStore.applyReflectionEdit.mockResolvedValueOnce({ ok: true });
     fireEvent.click(crossBtn);
@@ -534,7 +534,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
   it('the relation is worded for the reviewer, not the seat', () => {
     addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] });
     render(<ReflectionsPanel onClose={vi.fn()} />);
-    expect(screen.getByRole('note', { name: 'Tag check' })).toHaveTextContent("Another wing's node (not the seat's)");
+    expect(screen.getByRole('note', { name: 'Tag check' })).toHaveTextContent("Another tag's node (not the seat's)");
   });
 
   it('Approve All still applies an own-wing edit', async () => {
@@ -560,7 +560,7 @@ describe('tag check wording for untagged targets (CL #3315 review)', () => {
     }];
     render(<ReflectionsPanel onClose={vi.fn()} />);
     const banner = screen.getByRole('note', { name: 'Tag check' });
-    expect(banner).toHaveTextContent("Untagged node (in neither wing's Scope)");
+    expect(banner).toHaveTextContent("Untagged node (in no tag's Scope)");
     expect(banner).not.toHaveTextContent('common ground');
   });
 });
