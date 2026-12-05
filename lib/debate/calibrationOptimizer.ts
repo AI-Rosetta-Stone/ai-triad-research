@@ -121,7 +121,7 @@ function holdIfNoLiveParam(report: RecalibrationReport, result: OptimizationResu
 }
 
 /** The results the apply step may write: those with no live target never are. */
-function writableResults(results: OptimizationResult[]): OptimizationResult[] {
+export function writableResults(results: OptimizationResult[]): OptimizationResult[] {
   return results.filter(r => !NO_LIVE_PARAM_REASON[r.parameter]);
 }
 
