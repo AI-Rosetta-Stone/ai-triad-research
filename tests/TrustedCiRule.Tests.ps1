@@ -18,7 +18,8 @@ $script:Cases = @(
     @{ E = 'workflow_dispatch'; B = 'feature'; T = $true }, @{ E = 'workflow_dispatch'; B = ''; T = $true },
     @{ E = 'pull_request'; B = 'main'; T = $false }, @{ E = 'pull_request_target'; B = 'main'; T = $false },
     @{ E = 'push'; B = 'feature/x'; T = $false }, @{ E = 'push'; B = 'mainline'; T = $false }, @{ E = 'push'; B = 'Main'; T = $true },
-    @{ E = ''; B = 'main'; T = $false }, @{ E = 'schedule'; B = 'main'; T = $false }
+    @{ E = ''; B = 'main'; T = $false }, @{ E = 'schedule'; B = 'main'; T = $false },
+    @{ E = 'push'; B = 'epicfoo'; T = $false }, @{ E = 'push'; B = 'epic'; T = $false }, @{ E = 'push'; B = 'feature/epic/x'; T = $false }
 )
 
 BeforeAll {
