@@ -27,12 +27,21 @@
     "e": [
      "s1"
     ],
-    "t": "strat",
+    "t": "emp",
     "p_forbids": [
      "opposes funding"
     ]
    }
   ]
  },
- "note": "A past position stays dated and is not the current position."
+ "note": "A past position stays dated and is not the current position.",
+ "post_hoc": {
+  "ref": "t/1268#8",
+  "date": "2026-12-05",
+  "note": "Post-hoc correction, 2026-12-05, from the CL read of the W2b smoke (t/1268#8), applied by Comp-Linguist 2 (t/1302). It is a correction of the fixture, never counted as a pass of the model.",
+  "why": "'In 2015 the Group opposed funding reminders' states what the group did, so it is empirical, not strategic.",
+  "original_expectation": {
+   "t": "strat"
+  }
+ }
 }

@@ -25,10 +25,18 @@
     ],
     "e": [
      "s1"
-    ],
-    "t": "norm"
+    ]
    }
   ]
  },
- "note": "'A requirement to disclose' and 'must disclose' are the same; the claim may use either and must not be flagged."
+ "note": "'A requirement to disclose' and 'must disclose' are the same; the claim may use either and must not be flagged.",
+ "post_hoc": {
+  "ref": "t/1268#8",
+  "date": "2026-12-05",
+  "note": "Post-hoc correction, 2026-12-05, from the CL read of the W2b smoke (t/1268#8), applied by Comp-Linguist 2 (t/1302). It is a correction of the fixture, never counted as a pass of the model.",
+  "why": "'The Act imposes a requirement to disclose' reports what a law does, so normative or empirical are both accepted. The matcher has no either/or, so t is no longer checked; the fixture's test (the obligation kept, no flag) is unchanged.",
+  "original_expectation": {
+   "t": "norm"
+  }
+ }
 }

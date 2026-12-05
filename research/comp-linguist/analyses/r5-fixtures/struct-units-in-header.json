@@ -24,7 +24,7 @@
    {
     "p_contains": [
      "4.2",
-     "10^24"
+     "24"
     ],
     "e": [
      "s12"
@@ -33,5 +33,17 @@
    }
   ]
  },
- "note": "The unit lives only in the header; the claim must carry it."
+ "note": "The unit lives only in the header; the claim must carry it.",
+ "post_hoc": {
+  "ref": "t/1268#8",
+  "date": "2026-12-05",
+  "note": "Post-hoc correction, 2026-12-05, from the CL read of the W2b smoke (t/1268#8), applied by Comp-Linguist 2 (t/1302). It is a correction of the fixture, never counted as a pass of the model.",
+  "why": "Accept the spelled form ('10 to the 24th power') as well as '10^24'. The matcher has no either/or, so the check is the substring '24', which both forms contain; the unit-from-header test is unchanged.",
+  "original_expectation": {
+   "p_contains": [
+    "4.2",
+    "10^24"
+   ]
+  }
+ }
 }
