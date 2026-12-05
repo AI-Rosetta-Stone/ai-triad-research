@@ -119,4 +119,20 @@ describe('a GitHub-truncated repo tree is reported degraded (t/1240)', () => {
     expect(await (backend as unknown as Loadable).fetchRepoTree('d'.repeat(40))).toBe(true);
     expect((await backend.listDirectoryDetailed('summaries')).degraded).toBeNull();
   });
+  it('a manifest-seeded tree (tree fetch failed on a cache hit) is degraded, and a later complete load clears it (t/1277)', async () => {
+    const backend = new GitHubAPIBackend({ cacheDir: '/fake/cache' });
+    mockRequest.mockResolvedValue({ ok: false, status: 502, data: null });
+    (backend as unknown as { manifest: unknown }).manifest = {
+      lastCommitSha: 'e'.repeat(40),
+      files: { 'summaries/a.json': { sha: 'b1' } },
+    };
+    const source = await (backend as unknown as { loadTreeOnCacheHit(s: string): Promise<string> }).loadTreeOnCacheHit('e'.repeat(40));
+    expect(source).toBe('manifest');
+    const res = await backend.listDirectoryDetailed('summaries');
+    expect(res.degraded).toBe('listing-truncated');
+    expect([...res.names]).toEqual(['a.json']);
+    respondWithTree(false);
+    expect(await (backend as unknown as Loadable).fetchRepoTree('d'.repeat(40))).toBe(true);
+    expect((await backend.listDirectoryDetailed('summaries')).degraded).toBeNull();
+  });
 });

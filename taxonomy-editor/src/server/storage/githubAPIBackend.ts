@@ -354,9 +354,9 @@ export class GitHubAPIBackend implements StorageBackend {
 
   // In-memory repo tree (path→TreeEntry)
   private repoTree: Map<string, TreeEntry> = new Map();
-  /** t/1240: the last getTree() result was cut by GitHub (over 100,000 entries); `repoTreeTruncated` is that flag for the loaded repoTree. */
+  /** t/1240: the last getTree() result was cut by GitHub (over 100,000 entries); `repoTreePartial` is that flag for the loaded repoTree; it is also set when the tree was seeded from the manifest (t/1277), which lists only cached files. */
   private lastTreeTruncated = false;
-  private repoTreeTruncated = false;
+  private repoTreePartial = false;
   private treeSha: string | null = null;
 
   // Cache manifest
@@ -2062,7 +2062,7 @@ export class GitHubAPIBackend implements StorageBackend {
         // Direct children only — first path segment under the prefix.
         seen.add(rest.split('/')[0]);
       }
-      if (this.repoTreeTruncated) degraded = 'listing-truncated'; // t/1240: a GitHub-cut tree lists only part of the repo
+      if (this.repoTreePartial) degraded = 'listing-truncated'; // t/1240: a GitHub-cut tree lists only part of the repo
     } else if (this.mayFallBackToContentsApi() && !(this.rest.isTripped())) {
       degraded = await this.fetchDirectoryFromAPI(repoPath, opts, seen);
     } else if (!this.mayFallBackToContentsApi()) {
@@ -3748,6 +3748,7 @@ export class GitHubAPIBackend implements StorageBackend {
   private async loadTreeOnCacheHit(mainSha: string): Promise<'api' | 'manifest' | 'none'> {
     if (await this.fetchRepoTree(mainSha)) return 'api';
     const files = Object.entries(this.manifest?.files ?? {});
+    this.repoTreePartial = true; // t/1277: a manifest-seeded tree is partial by design; listings from it are degraded
     for (const [repoPath, f] of files) {
       this.repoTree.set(repoPath, { path: repoPath, mode: '100644', type: 'blob', sha: f.sha });
     }
@@ -3814,7 +3815,7 @@ export class GitHubAPIBackend implements StorageBackend {
     this.repoTree.clear();
     for (const [p, entry] of loadedTree) this.repoTree.set(p, entry);
     this.treeSha = treeSha;
-    this.repoTreeTruncated = this.lastTreeTruncated; // t/1240
+    this.repoTreePartial = this.lastTreeTruncated; // t/1240
 
     this.recordEvent({
       type: 'cache.hit',
