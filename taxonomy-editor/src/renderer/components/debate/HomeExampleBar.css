@@ -1,0 +1,35 @@
+/* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
+/* t/1192: the 'You are viewing an example' bar on the featured debate. Defined tokens only. */
+
+.home-example-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  border-left: 3px solid var(--focus-ring);
+}
+
+.home-example-bar-text {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.home-example-bar-dismiss {
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+@media (max-width: 639px) {
+  .home-example-bar-ask { min-height: 44px; }
+}

@@ -31,6 +31,7 @@ const { mockGoToPath } = vi.hoisted(() => ({ mockGoToPath: vi.fn() }));
 vi.mock('../navigation/restore', () => ({ goToPath: mockGoToPath }));
 
 import { RosettaStoneTab, HOME_REPLAY_PATH } from './RosettaStoneTab';
+import { openedFromHome, clearOpenedFromHome } from './homeReplay';
 import { HOME_INTRO, HOME_SPECIMEN_LINK, HOME_ASK_YOUR_OWN } from '@lib/electron-shared/introCopy';
 
 /** t/4739: the tagline lines and the coda are split across text nodes and <strong> elements,
@@ -124,11 +125,13 @@ describe('RosettaStoneTab (t/4543)', () => {
 
   it('t/1192: the specimen link opens the featured debate (one named constant) and the second link goes to Ask a Question', async () => {
     render(<RosettaStoneTab />);
-    expect(HOME_REPLAY_PATH).toBe('/debate/953c4d1e-b601-443e-986b-ec6b4486465c?community=1');
+    expect(HOME_REPLAY_PATH).toBe('/debate/953c4d1e-b601-443e-986b-ec6b4486465c?community=1&from=home');
     const link = screen.getByRole('link', { name: HOME_SPECIMEN_LINK });
     expect(link.getAttribute('href')).toBe(HOME_REPLAY_PATH); // a real link: openable in a new tab, copyable
     await userEvent.click(link);
     expect(mockGoToPath).toHaveBeenCalledWith(HOME_REPLAY_PATH);
+    expect(openedFromHome('')).toBe(true); // the in-app click is remembered, for the 'example' bar on the debate
+    clearOpenedFromHome();
     mockGoToPath.mockClear();
     fireEvent.click(link, { ctrlKey: true }); // a modified click keeps the browser's default (a new tab)
     fireEvent.click(link, { metaKey: true });
