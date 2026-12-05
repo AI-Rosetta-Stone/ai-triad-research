@@ -118,20 +118,7 @@ async function extractTopicScope(get: () => DebateStore, set: (partial: any) => 
         const scopePrompt = topicScopeExtractionPrompt(topic);
         const { text: scopeText } = await debateGenerateText('clarification scope', scopePrompt, model);
         const scopeParsed = parseAIJson<Record<string, unknown>>(scopeText);
-        if (scopeParsed && typeof scopeParsed === 'object') {
-          const scope = buildTopicScopeFromJson(scopeParsed, topic);
-          setTopicScope(scope);
-          const fresh = get().activeDebate;
-          if (fresh) {
-            set({ activeDebate: { ...fresh, topic: { ...fresh.topic, scope } } });
-            await get().saveDebate('extractTopicScope');
-          }
-          getGlobalRecorder()?.record({
-            type: 'topic_scope_extracted', debate_id: activeDebate?.id, component: 'debate-store', level: 'info',
-            message: `Topic scope extracted (${scope.constraint_confidence})`,
-            data: { core_proposition: scope.core_proposition, risk_level: scope.risk_level, off_scope_count: scope.off_scope_topics.length },
-          });
-        }
+        if (scopeParsed && typeof scopeParsed === 'object') await applyExtractedTopicScope(get, set, activeDebate, scopeParsed, topic);
       } catch (err) {
         getGlobalRecorder()?.record({
           type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'warn',
@@ -143,6 +130,18 @@ async function extractTopicScope(get: () => DebateStore, set: (partial: any) => 
     } else {
       setTopicScope(activeDebate.topic.scope);
     }
+}
+
+async function applyExtractedTopicScope(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, scopeParsed: Record<string, unknown>, topic: string): Promise<void> {
+  const scope = buildTopicScopeFromJson(scopeParsed, topic);
+  setTopicScope(scope);
+  const fresh = get().activeDebate;
+  if (fresh) {
+    set({ activeDebate: { ...fresh, topic: { ...fresh.topic, scope } } });
+    await get().saveDebate('extractTopicScope');
+  }
+  getGlobalRecorder()?.record({ type: 'topic_scope_extracted', debate_id: activeDebate?.id, component: 'debate-store', level: 'info', message: `Topic scope extracted (${scope.constraint_confidence})`,
+    data: { core_proposition: scope.core_proposition, risk_level: scope.risk_level, off_scope_count: scope.off_scope_topics.length } });
 }
 
 async function processOneOpeningEmbedding(
