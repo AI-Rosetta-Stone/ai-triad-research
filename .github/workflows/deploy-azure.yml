@@ -172,7 +172,7 @@ jobs:
           #       inject a workflow command). This also gives an HONEST failure — a malformed sha dies here
           #       saying so, not deep in the resolver as ImageTagNotFound or as a mangled gh-api query.
           if ($env:INPUT_SHA -notmatch '^[0-9a-fA-F]{7,40}$') {
-            Write-Host "::error::sha input is invalid — it must be a hex commit SHA matching ^[0-9a-fA-F]{7,40}$. Dispatch with -f sha=<commit>."
+            Write-Host "::error::sha input is invalid — it must be a hex commit SHA matching ^[0-9a-fA-F]{7,40}$. Dispatch with -f sha=<commit> (a production dispatch also needs -f go_ref='t/N#M ... <full sha>', t/949)."
             exit 1
           }
           & ./operations/devops/Resolve-ImageDigest.ps1 -Sha $env:INPUT_SHA -GitHubOutput

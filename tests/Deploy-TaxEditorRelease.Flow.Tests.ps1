@@ -1578,6 +1578,21 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $writes.Count | Should -Be 0
             $global:RelFake.Dispatches.Count | Should -Be 0
         }
+        It 't/949: the production what-if plan shows the dispatch WITH go_ref (the what-if must not lie about the dispatch the workflow now requires)' {
+            InModuleScope AITriad {
+                $script:TestCtx.Target = 'Production'
+                $plan = Get-ReleaseWhatIfPlan -Ctx $script:TestCtx 3>$null 6>$null
+                $line = @(@($plan.WouldDispatch) | Where-Object { $_ -match 'deploy-azure' })
+                $line.Count | Should -Be 1 -Because (($plan | Format-List * | Out-String))
+                $line[0] | Should -Match "-f sha=$global:RelSha"
+                $line[0] | Should -Match "-f go_ref='t/N#M <the ticket comment that records the go> $global:RelSha'"
+                $line[0] | Should -Match 'refuses a production dispatch without go_ref'
+                $script:TestCtx.Target = 'Staging'
+                $stage = Get-ReleaseWhatIfPlan -Ctx $script:TestCtx 3>$null 6>$null
+                @(@($stage.WouldDispatch) | Where-Object { $_ -match 'deploy-azure' }).Count | Should -Be 0 -Because 'a staging what-if never mentions the production dispatch'
+            }
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
         It 'exit code 0 and no dispatch when staging already serves the SHA' {
             $global:RelFake.StagingSha = $global:RelSha
             $r = Deploy-TaxEditorRelease -PassThru -StatePath (Join-Path $global:RelTmp "$global:RelSha.json") -LogPath (Join-Path $global:RelTmp 'a.jsonl') -InformationAction SilentlyContinue
