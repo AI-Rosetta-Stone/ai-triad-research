@@ -562,7 +562,7 @@ jobs:
             const startedAt = Date.now();
             const DEADLINE_MS = 60_000;
             const remaining = () => Math.max(1, DEADLINE_MS - (Date.now() - startedAt));
-            const abortable = () => ({ signal: AbortSignal.timeout(remaining()) });
+            const abortable = () => ({ signal: AbortSignal.timeout(remaining()), retries: 0 });
             let prNumber = null;
             const ctx = {};
             try {
@@ -581,7 +581,7 @@ jobs:
               for (const f of ['approval-reuse-shadow.mjs', 'approval-reuse-shadow-run.mjs']) {
                 fs.writeFileSync(path.join(dir, f), execSync(`git show ${tip}:operations/devops/${f}`, { cwd, encoding: 'utf8', timeout: Math.min(10_000, remaining()) }));
               }
-              const { runShadowSafely, shadowForPr, formatShadowLine } = await import(pathToFileURL(path.join(dir, 'approval-reuse-shadow-run.mjs')).href);
+              const { runShadowSafely, shadowForPr, formatShadowLine, makeReaders } = await import(pathToFileURL(path.join(dir, 'approval-reuse-shadow-run.mjs')).href);
 
               const git = (args, opts = {}) => {
                 if (remaining() <= 1) throw new Error('shadow time budget used up');
@@ -593,15 +593,16 @@ jobs:
               // Always returns a tally line (one per outcome): a verdict, or a `skip` for 'base is <ref>' or
               // 'not a candidate'. A timeout or a crash prints its own line from `ctx` (runShadowSafely).
               await runShadowSafely(async () => {
-                const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber, request: abortable() });
+                const readers = makeReaders({ github, owner, repo, abortable });
+                const pr = await readers.getPull(prNumber);
                 if (pr.base.ref !== 'main') return { line: formatShadowLine({ prNumber, headSha: pr.head.sha, verdict: 'skip', reason: `base is ${pr.base.ref}` }) };
-                const reviews = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100, request: abortable() });
+                const reviews = await readers.listReviews(prNumber);
                 const result = await shadowForPr({
                   prNumber, headSha: pr.head.sha, reviewerAppLogin: REVIEWER_APP_LOGIN, ctx,
                   reviews: reviews.map((r) => ({ id: r.id, state: r.state, commit_id: r.commit_id, submitted_at: r.submitted_at, user: { login: r.user && r.user.login } })),
-                  getMergeBase: async (sha) => (await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `main...${sha}`, per_page: 1, request: abortable() })).data.merge_base_commit.sha,
+                  getMergeBase: readers.getMergeBase,
                   fetchObjects: async (shas) => { const r = git(['fetch', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', ...shas]); if (r.status !== 0) throw new Error(`git fetch failed: ${String(r.stderr).trim().slice(0, 200)}`); },
-                  readDiff: async (base, head) => String((await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', { owner, repo, basehead: `${base}...${head}`, mediaType: { format: 'diff' }, request: abortable() })).data),
+                  readDiff: readers.readDiff,
                   git,
                 });
                 return { line: result.line };

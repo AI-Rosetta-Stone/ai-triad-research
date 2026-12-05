@@ -106,3 +106,32 @@ export async function shadowForPr({ prNumber, headSha, reviews, reviewerAppLogin
   const v = approvalReuseVerdict({ reviews, reviewerAppLogin, headSha, baseA, baseH, git, readDiff: (b, h) => diffs.get(`${b}..${h}`) });
   return { candidate: true, verdict: v.verdict, line: formatShadowLine({ prNumber, approvedSha: v.approvedSha ?? A, headSha, baseA, baseH, verdict: v.verdict, reason: v.reason }) };
 }
+
+// The four GitHub reads the shadow makes, in one place so a fake Octokit can test them (TL t/76#24
+// deferred list). `abortable()` returns the per-call request options: { signal, retries: 0 }.
+// LIVE PROBE against the exact client stack github-script v9 ships (@octokit/core 7.0.8 +
+// plugin-retry 8.1.1 + plugin-paginate-rest, a server that never answers; t/76 comment of 2026-12-05):
+//   * `request: { signal }` DOES reach fetch for github.rest.*() and github.request();
+//   * but plugin-retry treats the abort as a 500 and backs off 1 s, 4 s, 9 s: a 0.4 s abort took 14.4 s.
+//     `request: { retries: 0 }` per call makes it 0.42 s. So every call carries retries: 0.
+//   * github.paginate() did NOT abort at all (still pending after 20 s, signal ignored), so the reviews
+//     are listed with an explicit page loop of rest calls, each with the signal.
+export const MAX_REVIEW_PAGES = 10;
+
+export function makeReaders({ github, owner, repo, abortable }) {
+  const opt = () => ({ request: abortable() });
+  return {
+    getPull: async (pullNumber) => (await github.rest.pulls.get({ owner, repo, pull_number: pullNumber, ...opt() })).data,
+    listReviews: async (pullNumber) => {
+      const out = [];
+      for (let page = 1; page <= MAX_REVIEW_PAGES; page++) {
+        const { data } = await github.rest.pulls.listReviews({ owner, repo, pull_number: pullNumber, per_page: 100, page, ...opt() });
+        out.push(...data);
+        if (data.length < 100) return out;
+      }
+      throw new Error(`more than ${MAX_REVIEW_PAGES * 100} reviews; not read`);
+    },
+    getMergeBase: async (sha) => (await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `main...${sha}`, per_page: 1, ...opt() })).data.merge_base_commit.sha,
+    readDiff: async (base, head) => String((await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', { owner, repo, basehead: `${base}...${head}`, mediaType: { format: 'diff' }, ...opt() })).data),
+  };
+}
