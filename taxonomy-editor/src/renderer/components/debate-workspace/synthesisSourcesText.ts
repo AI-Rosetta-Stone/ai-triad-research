@@ -1,0 +1,31 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1201 (t/1196): every string of the "What this drew on" drawer, in one place. Agreed by Design and Comp-Linguist
+// on t/1203#3 and #4; edit them there first. None may say the statement is in a document: the data is the nodes the
+// debater listed (written by the AI), and the documents recorded for those nodes.
+
+export const DREW_ON_TITLE = 'What this argument drew on';
+export const DREW_ON_EXPLANATION = 'The debater listed these taxonomy positions as relevant. The documents under each are the sources recorded for that position; this statement is not quoted from them.';
+export const DREW_ON_NONE_NOTICE = "No source documents are recorded for the taxonomy positions this argument drew on. It may rest on the model's own reasoning, or cite a document directly.";
+export const DREW_ON_NO_REFS_NOTICE = "This statement did not list any taxonomy positions. It may rest on the model's own reasoning, or cite a document directly.";
+export const DREW_ON_ALL_FAILED = 'Sources could not be loaded. Try again.';
+export const DREW_ON_ROW_FAILED = 'Documents could not be loaded.';
+export const DREW_ON_LOADING = 'Loading documents...';
+export const DREW_ON_RETRY = 'Try again';
+export const DREW_ON_RETRY_ALL = 'Try again all';
+export const DREW_ON_CLOSE = 'Close';
+export const DREW_ON_FULL_STATEMENT = 'Show full statement';
+export const DREW_ON_FEWER_STATEMENT = 'Show less';
+
+/** The link on a position or argument: "What this drew on (3)". */
+export const drewOnLinkText = (n: number): string => `What this drew on (${n})`;
+/** "What S3 (Safetyist) drew on"; an argument has no S# so it reads "What this Safetyist argument drew on". */
+export const drewOnLinkLabel = (camp: string, statementLabel?: string): string =>
+  statementLabel ? `What ${statementLabel} (${camp}) drew on` : `What this ${camp} argument drew on`;
+
+export const relevanceLine = (text: string): string => `Relevance (written by the AI): ${text}`;
+export const documentsToggle = (n: number): string => `Documents (${n})`;
+export const groupWithDocuments = (n: number): string => `With documents (${n})`;
+export const groupNoSource = (n: number): string => `No source recorded (${n})`;
+export const showMoreNodes = (n: number): string => `Show ${n} more`;
