@@ -153,7 +153,7 @@ if ($DryRun) {
 if ($Drifted.Count -gt 0) {
     $EnvArgs = @($BicepEnv.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
     Write-Host "Syncing baseEnv drift to Azure..."
-    az containerapp update --name $AppName -g $ResourceGroup --set-env-vars @EnvArgs
+    az containerapp update --name $AppName -g $ResourceGroup --set-env-vars @EnvArgs -o none  # t/1274: -o none, the resource JSON (systemData.createdBy, env values) must not reach the public log
     if ($LASTEXITCODE -ne 0) { Write-Error "az containerapp update (--set-env-vars) failed (exit $LASTEXITCODE)"; exit 1 }
     Write-Host "Staging baseEnv drift synced."
 }
@@ -162,7 +162,7 @@ if ($Orphans.Count -gt 0) {
     # SO cond 2 (e/144#2) — LOUD removal log (job summary, not verbose-only).
     Write-Host ("::warning::Phase-2 reconcile REMOVING $($Orphans.Count) orphaned staging env key(s): " +
         "$($Orphans -join ', ') (t/3345)")
-    az containerapp update --name $AppName -g $ResourceGroup --remove-env-vars @Orphans
+    az containerapp update --name $AppName -g $ResourceGroup --remove-env-vars @Orphans -o none  # t/1274
     if ($LASTEXITCODE -ne 0) { Write-Error "az containerapp update (--remove-env-vars) failed (exit $LASTEXITCODE)"; exit 1 }
 
     # SO cond 2 (e/144#2) — POST-REMOVAL VERIFICATION. Re-read the live template and assert the removal

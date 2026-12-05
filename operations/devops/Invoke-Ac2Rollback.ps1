@@ -68,7 +68,7 @@ try {
             Write-Host "[DRY RUN] Target '$TargetRevision' is inactive -- would run: az containerapp revision activate --revision $TargetRevision"
         } else {
             Write-Host "::warning::Rollback target '$TargetRevision' is inactive — attempting reactivation before shifting traffic."
-            az containerapp revision activate --name $AppName -g $ResourceGroup --revision $TargetRevision
+            az containerapp revision activate --name $AppName -g $ResourceGroup --revision $TargetRevision -o none
             $recheckActive = Get-RevisionActive -Revision $TargetRevision -App $AppName -RG $ResourceGroup
             if (-not [bool]$recheckActive.active) {
                 Write-Host "::error::Rollback target '$TargetRevision' could not be reactivated — not shifting traffic to it."
