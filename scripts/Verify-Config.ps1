@@ -32,6 +32,7 @@
         - lib/ai-config/modelLiteralLint.test.ts                        TS model-literal lint unit suite
         - lib/ai-config/modelLiteralLint.conformance.test.ts            shared cross-toolchain conformance corpus
         - lib/oped/__tests__/outletsKeySetGate.test.ts                  outlets.json SSOT vs TS consumer key set (t/3865)
+        - lib/ai-client/registry.pickerPurpose.test.ts                  picker.purpose enum, one per backend, picker models only (t/1215)
       Live environment check (not a test file — see its section for why):
         - data-repo hook wiring (t/3869)   core.hooksPath / hook presence+exec bit in the
           operator's data checkout. PASS / WARN (warn-first) / N/A (own count) / FAIL.
@@ -77,6 +78,7 @@ $VitestGates = [ordered]@{
     'modelLiteralLint.test' = 'lib/ai-config/modelLiteralLint.test.ts'
     'modelLiteralLint.conformance.test' = 'lib/ai-config/modelLiteralLint.conformance.test.ts'
     'outletsKeySetGate'     = 'lib/oped/__tests__/outletsKeySetGate.test.ts'
+    'registry.pickerPurpose' = 'lib/ai-client/registry.pickerPurpose.test.ts'                # t/1215: picker.purpose enum, one per backend, picker models only
 }
 $PesterGates = @(
     (Join-Path $RepoRoot 'tests/Test-AIModelsConfig.Tests.ps1')
