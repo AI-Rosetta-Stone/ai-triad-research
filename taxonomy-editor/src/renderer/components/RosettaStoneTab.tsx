@@ -10,13 +10,14 @@ import {
   INTRO_TITLE, INTRO_TAGLINE_LINES, INTRO_QUESTION, INTRO_VOICES, INTRO_CODA,
   HOME_INTRO, HOME_HOW_IT_WORKS, HOME_SPECIMEN_LINK, HOME_ASK_YOUR_OWN,
 } from '@lib/electron-shared/introCopy';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { goToPath } from '../navigation/restore';
 import { HOME_REPLAY_PATH, markOpenedFromHome } from './homeReplay';
 import { useSettingsDialog } from '../hooks/useSettingsDialog';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { api } from '@bridge';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './RosettaStoneTab.css';
 
 // t/1192 (t/1178 Home): the featured closed debate the specimen link opens, a community debate Comp-Linguist picked for an
@@ -168,6 +169,7 @@ export function RosettaStoneTab() {
         <p className="rosetta-tab-intro">{advanced ? HOME_INTRO : HOME_INTRO_SIMPLE}</p>
 
         <HowItWorks />
+        <CorpusCount />
 
         <div className="rosetta-tab-specimen">
           <p className="rosetta-tab-question">&ldquo;{INTRO_QUESTION}&rdquo;</p>
@@ -273,6 +275,30 @@ function Disclosure({ id, label, summary, children }: { id: string; label: strin
       </div>
     </section>
   );
+}
+
+/** t/1217 (Documentation's rule, t/1190#10): the live number comes only from the server route. Nothing is drawn until it
+ *  arrives, and nothing (not '0') when the route is absent, fails, or returns zero or a non-number; a failure is recorded as a WARN. */
+function CorpusCount() {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api.getCorpusSourceCount().then((r) => {
+      if (cancelled || !r) return; // null: no such route in this build
+      if ('count' in r && Number.isInteger(r.count) && r.count > 0) setCount(r.count);
+      else getGlobalRecorder()?.record({ type: 'system.error', component: 'rosetta-stone-home', level: 'warn', message: `source count ${'unavailable' in r ? 'unavailable on the server' : `unusable (${String(r.count)})`}; Home shows no count (WARN: fallback to hide)` });
+    }).catch((err: unknown) => {
+      if (cancelled) return;
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'rosetta-stone-home', level: 'warn',
+        message: 'source count request failed; Home shows no count (WARN: fallback to hide)',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+    });
+    return () => { cancelled = true; };
+  }, []);
+  if (count === null) return null;
+  return <p className="rosetta-tab-corpus-count">{count.toLocaleString('en-US')} source documents</p>;
 }
 
 /** t/1192: 'Who it's for', collapsed by default into one disclosure row (state not saved), after the task cards. */

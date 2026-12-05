@@ -780,6 +780,7 @@ const rawApi: AppAPI = {
   buildNodeSourceIndex: () => get('/api/node-source-index'),
   buildPolicySourceIndex: () => get('/api/policy-source-index'),
   getNodeSources: (nodeId) => get(`/api/node-source-index/${encodeURIComponent(nodeId)}`),
+  getCorpusSourceCount: () => get('/api/corpus/source-count'), // t/1217: anonymous-readable
 
   // Conflict CRUD
   loadConflictFiles: () => get('/api/conflicts'),
