@@ -91,7 +91,7 @@ describe('picker.purpose contract (t/1215)', () => {
       'gemini-4-carbon': 'best quality', 'openai-gpt-6.2-astra': 'best quality', 'openai-gpt-6.2-sol': 'balanced',
     });
     expect(realRegistry.models.some((m) => m.id === 'gemini-4-argon')).toBe(false);
-    for (const m of realRegistry.models) expect(m.picker?.label ?? '', m.id).not.toMatch(/\((fastest|best quality)\)/);
+    for (const m of realRegistry.models) expect(m.picker?.label ?? '', m.id).not.toMatch(/\((?:fastest|best quality|most capable)\b[^)]*\)/i);
   });
 
   it('RED: purpose on a model with no picker, or beside the picker, is flagged (picker models only)', () => {

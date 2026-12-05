@@ -1034,7 +1034,7 @@
       "minTimeoutMs": 300000,
       "thinks_by_default": true,
       "picker": {
-        "label": "Fable 5.1 (most capable, $$$)",
+        "label": "Fable 5.1 ($$$)",
         "order": 10
       }
     },
@@ -1046,7 +1046,7 @@
       "minTimeoutMs": 300000,
       "thinks_by_default": true,
       "picker": {
-        "label": "Fable 5.2 (most capable)",
+        "label": "Fable 5.2",
         "order": 4,
         "purpose": "best quality",
         "purposeSource": {
