@@ -199,7 +199,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
                       className="btn btn-sm settings-dialog-verify-btn"
                       onClick={() => void handleVerifyKeys(b.value)}
                       disabled={verifying === b.value}
-                      title="Verify keys against provider"
+                      title="Verify keys with each AI provider"
                     >
                       {verifying === b.value ? 'Verifying...' : 'Verify'}
                     </button>
@@ -939,7 +939,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
         {activeTab === 'ai' && (
           <>
             <div className="settings-row">
-              <label className="settings-label">AI Backend</label>
+              <label className="settings-label">AI provider</label>
               <select
                 className="settings-select"
                 value={aiBackend}
@@ -975,7 +975,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
                   className="btn btn-sm settings-refresh-btn"
                   onClick={handleRefresh}
                   disabled={refreshing}
-                  title="Query provider APIs for available models and update ai-models.json"
+                  title="Ask each AI provider which models are available and update ai-models.json"
                 >
                   {refreshing ? 'Refreshing...' : 'Refresh Models'}
                 </button>

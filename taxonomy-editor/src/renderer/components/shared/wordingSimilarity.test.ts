@@ -22,6 +22,13 @@ describe('wordingSimilarity', () => {
     }
   });
 
+  // Quality's survivor test: the band edges are 0.20 and 0.40; exactly 0.20 is 'partly', exactly 0.40 is still 'partly'.
+  it.each([
+    [0.1999, 'similar'], [0.2, 'partly'], [0.4, 'partly'], [0.4001, 'different'],
+  ])('band edge at %s is %s', (div, band) => {
+    expect(wordingSimilarity(div).band).toBe(band);
+  });
+
   it('puts the hidden-opposition caveat on the similar and partly bands only', () => {
     expect(wordingSimilarity(0.1).note).toMatch(/hide opposed positions/);
     expect(wordingSimilarity(0.3).note).toMatch(/hide opposed positions/);

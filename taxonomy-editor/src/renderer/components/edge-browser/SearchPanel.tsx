@@ -426,8 +426,8 @@ function RelatedInputArea({
               <span className="search-panel-threshold-value">{relatedThreshold}%</span>
             </div>
             <div className="search-panel-type-filters">
-              {([['accelerationist', 'Acc'], ['safetyist', 'Saf'], ['skeptic', 'Skp'], ['situation', 'Sit'], ['conflict', 'Con']] as const).map(([key, label]) => (
-                <label key={key} className="search-panel-type-filter">
+              {([['accelerationist', 'Acc', 'Accelerationist'], ['safetyist', 'Saf', 'Safetyist'], ['skeptic', 'Skp', 'Skeptic'], ['situation', 'Situations', 'Situations'], ['conflict', 'Conflicts', 'Conflicts']] as const).map(([key, label, full]) => (
+                <label key={key} className="search-panel-type-filter" title={full}>
                   <input
                     type="checkbox"
                     checked={relatedTypeFilters[key] !== false}
