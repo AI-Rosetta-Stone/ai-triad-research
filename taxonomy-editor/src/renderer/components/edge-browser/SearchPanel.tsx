@@ -360,7 +360,7 @@ export function TaxonomyInputArea({
           value={povFilter}
           onChange={(e) => setPovFilter(e.target.value as typeof povFilter)}
         >
-          <option value="all">All POVs</option>
+          <option value="all">All perspectives</option>
           <option value="accelerationist">Accelerationist</option>
           <option value="safetyist">Safetyist</option>
           <option value="skeptic">Skeptic</option>

@@ -266,7 +266,7 @@ export function InquiryAnswerPanel() {
 
       {result.campVerdicts.length > 0 && (
         <div className="inquiry-sect">
-          <span className="inquiry-eyebrow">How each camp draws the line</span>
+          <span className="inquiry-eyebrow">How each perspective draws the line</span>
           <div className="inquiry-camps">
             {result.campVerdicts.map((cv) => (
               <div className={`inquiry-camp inquiry-camp-${cv.camp}`} key={cv.camp}>

@@ -144,7 +144,7 @@ describe('YourActivityPanel', () => {
     mockProfile(SIGNED_IN_PROFILE);
     mockBridgeGet(FIXTURE_TREE);
     render(<YourActivityPanel />);
-    await waitFor(() => expect(screen.getByText('Camp Distribution')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Perspective Distribution')).toBeTruthy());
     expect(screen.getByText('Accelerationist')).toBeTruthy();
     expect(screen.getByText('Safetyist')).toBeTruthy();
   });
@@ -208,7 +208,7 @@ describe('YourActivityPanel', () => {
     mockProfile(SIGNED_IN_PROFILE);
     mockBridgeGet(FIXTURE_TREE);
     render(<YourActivityPanel />);
-    await waitFor(() => expect(screen.getByText('Camp Distribution')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Perspective Distribution')).toBeTruthy());
     // Period label: "YYYY-MM-DD – YYYY-MM-DD" format
     const periodLabel = screen.getByText(/\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}/);
     expect(periodLabel).toBeTruthy();

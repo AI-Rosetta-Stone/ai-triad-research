@@ -131,13 +131,13 @@ function CampDistribution({
   const maxMs = camps[0]?.engagedMs ?? 1;
 
   if (camps.length === 0) return (
-    <div className="eng-panel"><div className="eng-panel-title">Camp Distribution</div><div className="eng-empty">No data</div></div>
+    <div className="eng-panel"><div className="eng-panel-title">Perspective Distribution</div><div className="eng-empty">No data</div></div>
   );
 
   return (
     <div className="eng-panel eng-camp-panel">
-      <div className="eng-panel-title">Camp Distribution</div>
-      <div className="eng-camp-hint">Click a camp to see category breakdown</div>
+      <div className="eng-panel-title">Perspective Distribution</div>
+      <div className="eng-camp-hint">Click a perspective to see category breakdown</div>
       {camps.map(c => {
         const color = CAMP_COLORS[c.key] ?? '#6b7280';
         const label = CAMP_LABELS[c.key] ?? c.key;
@@ -310,7 +310,7 @@ function PerUserTable({ users }: { users: UserRow[] }) {
             <Th col="user" label="User" align="left" />
             <Th col="engagedMs" label="Engaged" />
             <Th col="visits" label="Visits" />
-            <Th col="topCamp" label="Top Camp" />
+            <Th col="topCamp" label="Top Perspective" />
             <Th col="lastActive" label="Last Active" />
           </tr></thead>
           <tbody>

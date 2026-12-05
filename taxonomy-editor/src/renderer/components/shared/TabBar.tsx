@@ -27,7 +27,7 @@ export function TabBar() {
   };
 
   return (
-    <div className="tab-bar" role="tablist" aria-label="POV perspectives">
+    <div className="tab-bar" role="tablist" aria-label="Perspectives">
       {TABS.map((tab) => (
         <button
           key={tab.id}
