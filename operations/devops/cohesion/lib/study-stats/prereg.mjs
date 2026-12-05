@@ -22,10 +22,10 @@ const refuse = (problem, nextSteps) => actionableError({
 
 /**
  * Throws an ActionableError (the refusal) unless: the preregistration file exists and parses; prediction.json exists; sha256(prediction.json bytes) equals
- * the recorded predictionSha256; the plan's blob sha (planBlobSha(planFile)) equals the recorded planBlobSha.
- * Returns { prereg, predictionBytes }.
+ * the recorded predictionSha256; sha256(mde.json bytes) equals the recorded mdeSha256; the plan's blob sha (planBlobSha(planFile)) equals the recorded planBlobSha.
+ * Returns { prereg, predictionBytes, mdeBytes }.
  */
-export function verifyPreregistration({ preregFile, predictionFile, planFile, planBlobSha }) {
+export function verifyPreregistration({ preregFile, predictionFile, mdeFile, planFile, planBlobSha }) {
   if (!fs.existsSync(preregFile)) {
     throw refuse(`the preregistration file ${preregFile} does not exist`, ['Run `node study.mjs predict` (replay prediction only), commit study-preregistration.json, then run outcomes']);
   }
@@ -46,9 +46,20 @@ export function verifyPreregistration({ preregFile, predictionFile, planFile, pl
       'The prediction changed after it was registered: restore prediction.json, or if the change is deliberate record it as a dated amendment and register again before outcomes',
     ]);
   }
+  if (!prereg.mdeSha256) {
+    throw refuse(`the preregistration file ${preregFile} records no mdeSha256: the MDE was not registered`, ['Run `node study.mjs mde` (placebo and treated PRE data only), commit study-preregistration.json, then run outcomes']);
+  }
+  if (!mdeFile || !fs.existsSync(mdeFile)) {
+    throw refuse(`mde.json is missing at ${mdeFile}`, ['Run `node study.mjs mde` again on the same commit; its hash must equal the committed one']);
+  }
+  const mdeBytes = fs.readFileSync(mdeFile);
+  const mdeActual = sha256Bytes(mdeBytes);
+  if (mdeActual !== prereg.mdeSha256) {
+    throw refuse(`the SHA-256 of ${mdeFile} is ${mdeActual}, the preregistration recorded ${prereg.mdeSha256}`, ['The MDE changed after it was registered: restore mde.json, or record a dated amendment and register again before outcomes']);
+  }
   const planNow = planBlobSha(planFile);
   if (planNow !== prereg.planBlobSha) {
     throw refuse(`the plan file blob sha is ${planNow}, the preregistration recorded ${prereg.planBlobSha}`, ['The plan was edited after registration: changes are dated amendments at the foot and need a new registration']);
   }
-  return { prereg, predictionBytes };
+  return { prereg, predictionBytes, mdeBytes };
 }

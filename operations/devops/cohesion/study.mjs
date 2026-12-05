@@ -4,6 +4,7 @@
 // t/1135: the landed-split study. Implements operations/devops/cohesion/study-analysis-plan.md (sections 0-7, Amendment 1) and nothing else.
 //
 //   node study.mjs predict  [--repo .] [--dry-run] [--study-dir <dir>] [--tools-root <dir>] [--head-refs <json>] [--fetch] [--force]
+//   node study.mjs mde      [--repo .] [--dry-run] [--study-dir <dir>] [--tools-root <dir>] [--head-refs <json>] [--fetch] [--force]
 //   node study.mjs outcomes [--repo .] [--study-dir <dir>] [--tools-root <dir>] [--head-refs <json>] [--louvain-module <file>] [--fetch]
 //
 // Order is enforced (plan section 5): `predict` computes ONLY the replay prediction of each July family's LANDED partition on PRE-split tickets, writes
@@ -386,13 +387,14 @@ async function cmdPredict(args) {
   if (fs.existsSync(preregFile) && !args.force) {
     const old = JSON.parse(fs.readFileSync(preregFile, 'utf8'));
     if (old.predictionSha256 !== sha) {
-      throw actionableError({ goal: 'Write the preregistration', problem: `${preregFile} already registers ${old.predictionSha256}, this prediction hashes to ${sha}`, location: preregFile, nextSteps: ['A registered prediction is not overwritten: restore the committed file or record a dated amendment', 'Pass --force only for a deliberate re-registration before any outcome'] });
+      throw actionableError({ goal: 'Write the preregistration', problem: `${preregFile} already registers ${old.predictionSha256}, this prediction hashes to ${sha}`, location: preregFile, nextSteps: ['A registered prediction is not overwritten: restore the committed file or record a dated amendment', 'Pass --force only for a deliberate re-registration before any outcome (it also clears the registered MDE)'] });
     }
+    if (old.mdeSha256) { prereg.mdeSha256 = old.mdeSha256; prereg.mdeFile = old.mdeFile; }
   }
   fs.mkdirSync(ctx.studyDir, { recursive: true });
   fs.writeFileSync(predFile, text);
   fs.writeFileSync(preregFile, toJson(prereg, true));
-  process.stdout.write(`${lines.join('\n')}\nprediction: ${predFile}\npreregistration: ${preregFile} (sha256 ${sha})\nCommit the preregistration file, then run \`node study.mjs outcomes\`.\n`);
+  process.stdout.write(`${lines.join('\n')}\nprediction: ${predFile}\npreregistration: ${preregFile} (sha256 ${sha})\nCommit the preregistration file, then run \`node study.mjs mde\`.\n`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -454,9 +456,8 @@ export function louvainPartition({ symbols, refs, preTickets, louvain, seed, con
 // ---------------------------------------------------------------------------------------------------------------------------------
 // outcomes
 
-async function gatherAndAnalyse(ctx, args, prediction) {
-  const { repo, config, toolsRoot, warn, scope } = ctx;
-  const louvain = args['louvain-module'] ? (await import(pathToFileURL(path.resolve(args['louvain-module'])).href)).default : await loadGraphologyLouvain();
+async function gatherData(ctx, args, prediction) {
+  const { repo, config, warn, scope } = ctx;
   const treatedMeta = prediction.families;
   const dates = [...new Set(treatedMeta.map((f) => `${f.splitDate}|${f.offset}`))].sort();
   const placeboKeys = [...new Set(treatedMeta.map((f) => `${dateMinusDays(f.splitDate, PLACEBO_OFFSET_DAYS)}|${f.offset}`))].sort();
@@ -475,7 +476,14 @@ async function gatherAndAnalyse(ctx, args, prediction) {
     commits: hist.commits, droppedRecovered: hist.droppedRecovered, numstat, cutoffMs: Date.parse(CUTOFF_ISO), cutoffIso: CUTOFF_ISO, trees, contamination,
     treated: treatedMeta.map((f) => ({ name: f.family, files: f.files, splitDate: f.splitDate, offset: f.offset, predictedCut: f.predictedCut, predictedPass: f.pass })),
   };
-  const result = analyse(data, { seed: STUDY_SEED, minTickets: config.costModel.minTickets, openChargeLines: config.costModel.openChargeLines });
+  return { data, hist, treatedMeta, analysisOpts: { seed: STUDY_SEED, minTickets: config.costModel.minTickets, openChargeLines: config.costModel.openChargeLines } };
+}
+
+async function gatherAndAnalyse(ctx, args, prediction, mdeJson) {
+  const { repo, config, toolsRoot, warn, scope } = ctx;
+  const louvain = args['louvain-module'] ? (await import(pathToFileURL(path.resolve(args['louvain-module'])).href)).default : await loadGraphologyLouvain();
+  const { data, hist, treatedMeta, analysisOpts } = await gatherData(ctx, args, prediction);
+  const result = analyse(data, { ...analysisOpts, mde: mdeJson });
   result.history = hist.summary;
 
   // Partition vs random vs Louvain on POST-split tickets (modelled cost: circular for the pre/post comparison, fine between partitions on the same tickets).
@@ -506,11 +514,16 @@ const f4 = (x) => (x === null || x === undefined ? 'n/a' : Number(x).toFixed(4))
 const pct = (x) => (x === null || x === undefined || Number.isNaN(x) ? 'n/a' : `${(100 * x).toFixed(1)}%`);
 
 /** The text report (plan section 7 and Amendment 1 items 3, 5, 6, 7, 8). */
-export function renderReport(r, { planSha, planCommit, predictionSha }) {
+export function renderReport(r, { planSha, planCommit, predictionSha, mdeSha }) {
   const L = [];
-  L.push(`# Landed-split study: outcomes (t/1135)`, '', `Plan blob ${planSha}, plan commit ${planCommit}; prediction sha256 ${predictionSha}; data cut-off ${r.cutoff} (${r.options.seed ? 'seed ' + r.options.seed : ''}).`, '');
+  L.push(`# Landed-split study: outcomes (t/1135)`, '', `Plan blob ${planSha}, plan commit ${planCommit}; prediction sha256 ${predictionSha}; mde sha256 ${mdeSha}; data cut-off ${r.cutoff} (${r.options.seed ? 'seed ' + r.options.seed : ''}).`, '');
   L.push(`Treated families remaining ${r.treatedRemaining} of 8; dropped (fewer than ${r.options.minTickets} tickets in a window): ${r.treatedDropped.length ? r.treatedDropped.map((d) => `${d.name} (${d.nPre}/${d.nPost})`).join(', ') : 'none'}.`);
   L.push(`Caveat: ${r.correlationNote}.`, '');
+  L.push('Pre-window tickets and ticketless commits per family (the floor is not lowered):', '', '| family | pre tickets | post tickets | pre commits touching the family | of which ticketless | ticketless share |', '|---|---|---|---|---|---|');
+  for (const c of r.preCause) L.push(`| ${c.family} | ${c.preTickets} | ${c.postTickets} | ${c.preCommits} | ${c.ticketlessPreCommits} | ${pct(c.ticketlessPreShare)} |`);
+  if (r.treatedRemaining < 6) {
+    L.push('', `Only ${r.treatedRemaining} treated families pass the ${r.options.minTickets}-ticket floor in both windows, fewer than 6: this is the plan's table-only branch. The cause is pre-split commits that carry no ticket id (shares above), so too few pre-window tickets exist. No inference is drawn: no interval is reported. The stop rule is not triggered.`, '');
+  }
   const label = { P: 'P (primary): commits to land', S1: 'S1: lines changed in family files', S2: 'S2: share of tickets with a fix-up commit', cost: 'Modelled read cost (CIRCULAR, not evidence)', Pevents: 'P_events (sensitivity): landing events per ticket' };
   for (const oc of ['P', 'S1', 'S2', 'cost', 'Pevents']) {
     L.push(`## ${label[oc]}`, '');
@@ -529,14 +542,14 @@ export function renderReport(r, { planSha, planCommit, predictionSha }) {
     }
   }
   L.push('## Source dependence (Amendment 1 item 7)', '', r.sourceDependence.evaluated ? r.sourceDependence.wording : 'not evaluated (an interval is missing)', '');
-  L.push('## Minimum detectable effect (plan section 4)', '');
+  L.push('## Minimum detectable effect (plan section 4; registered in mde.json before outcomes)', '');
   if (!r.mde.computable) L.push(`Not computable: ${r.mde.reason}. Interval-only report.`);
   else if (r.mde.mdeLog === null) L.push(r.mde.note);
   else L.push(`MDE ${f4(r.mde.mdeLog)} log units (80% power, 5% two-sided, n=8, exact signed-rank, ${r.mde.draws} seeded draws, grid ${r.mde.grid}, ${r.mde.placeboCount} placebo d_f, SD ${f4(r.mde.placeboSd)}). At the treated pre-period level m=${f4(r.mde.preLevelM)}: commits per ticket ${f4(r.mde.commitsBefore)} -> ${f4(r.mde.commitsAfter)} (change ${f4(r.mde.change)}), a ${pct(r.mde.percentCut)} cut. ${r.mde.wording}.`);
   L.push('', '## Pre-trend check', '', '| family | slope | controls slope | difference | flagged (>2 SD of placebo slope differences) |', '|---|---|---|---|---|');
   for (const p of r.pretrend) L.push(`| ${p.family} | ${f4(p.slope)} | ${f4(p.controlSlope)} | ${f4(p.diff)} | ${p.flagged} |`);
   L.push('', `Placebo slope-difference SD ${f4(r.placeboSlopeDiffSd)} over ${r.placeboSlopeDiffCount} families. Headline keeps flagged families.`, '');
-  L.push('## Placebo', '', `${r.placebo.familyCount} placebo d_f used (P), SD ${f4(r.placebo.dPSd)}; per date: ${JSON.stringify(r.placebo.dates)}.`, '');
+  L.push('## Placebo', '', `${r.placebo.pairs} (date, family) pairs, ${r.placebo.distinctFamilies} distinct families, over ${Object.keys(r.placebo.dates).length} placebo dates; d_f SD ${f4(r.placebo.dPSd)}; per date: ${JSON.stringify(r.placebo.dates)}. ${r.placebo.note}.`, '');
   L.push('## Prediction check (sign agreement only)', '', '| family | predicted cut | predicted pass | d_f (P) | sign agrees |', '|---|---|---|---|---|');
   for (const p of r.predictionCheck) L.push(`| ${p.family} | ${f4(p.predictedCut)} | ${p.predictedPass} | ${f4(p.d)} | ${p.signAgrees} |`);
   L.push('', `${r.predictionAgreeCount} of ${r.predictionCheck.length} agree in sign.`, '');
@@ -553,15 +566,48 @@ export function renderReport(r, { planSha, planCommit, predictionSha }) {
   return `${L.join('\n')}\n`;
 }
 
+const preregPath = (args) => (args['prereg-file'] ? path.resolve(args['prereg-file']) : PREREG_FILE);
+const planPath = (args) => (args['plan-file'] ? path.resolve(args['plan-file']) : PLAN_FILE);
+
+/** `mde`: the registered MDE (plan section 4) from placebo and treated PRE data only. Needs the registered prediction; records mde.json's SHA-256 in the preregistration. */
+async function cmdMde(args) {
+  const studyDir = path.resolve(args['study-dir'] ?? DEFAULT_STUDY_DIR);
+  const preregFile = preregPath(args);
+  if (!fs.existsSync(preregFile)) {
+    throw actionableError({ goal: 'Register the MDE', problem: `${preregFile} does not exist: the prediction is registered first (study.mjs predict)`, location: preregFile, nextSteps: ['Run `node study.mjs predict`, commit the preregistration, then run mde'] });
+  }
+  const predFile = path.join(studyDir, 'prediction.json');
+  const old = JSON.parse(fs.readFileSync(preregFile, 'utf8'));
+  const predBytes = fs.existsSync(predFile) ? fs.readFileSync(predFile) : null;
+  if (!predBytes || sha256Bytes(predBytes) !== old.predictionSha256) {
+    throw actionableError({ goal: 'Register the MDE', problem: `prediction.json is missing or its SHA-256 does not match the registered ${old.predictionSha256}`, location: predFile, nextSteps: ['Restore the registered prediction.json before computing the MDE'] });
+  }
+  const ctx = setup(args);
+  const { data, analysisOpts } = await gatherData(ctx, args, JSON.parse(predBytes.toString('utf8')));
+  const mde = analyse(data, { ...analysisOpts, mdeOnly: true });
+  const text = toJson(mde, true);
+  const sha = sha256Bytes(Buffer.from(text));
+  if (args['dry-run']) { process.stdout.write(`${text}mde sha256 (dry run, nothing written): ${sha}\n`); return; }
+  if (old.mdeSha256 && old.mdeSha256 !== sha && !args.force) {
+    throw actionableError({ goal: 'Register the MDE', problem: `${preregFile} already registers mde ${old.mdeSha256}, this MDE hashes to ${sha}`, location: preregFile, nextSteps: ['A registered MDE is not overwritten: restore the committed file or record a dated amendment', 'Pass --force only for a deliberate re-registration before any outcome'] });
+  }
+  fs.mkdirSync(studyDir, { recursive: true });
+  fs.writeFileSync(path.join(studyDir, 'mde.json'), text);
+  fs.writeFileSync(preregFile, toJson({ ...old, mdeFile: '.cohesion/study/mde.json', mdeSha256: sha }, true));
+  process.stdout.write(`mde: ${path.join(studyDir, 'mde.json')}\npreregistration: ${preregFile} (prediction ${old.predictionSha256}, mde ${sha})\nCommit the preregistration file, then run \`node study.mjs outcomes\`.\n`);
+}
+
 async function cmdOutcomes(args) {
   const studyDir = path.resolve(args['study-dir'] ?? DEFAULT_STUDY_DIR);
-  const { prereg, predictionBytes } = verifyPreregistration({ preregFile: args['prereg-file'] ? path.resolve(args['prereg-file']) : PREREG_FILE, predictionFile: path.join(studyDir, 'prediction.json'), planFile: PLAN_FILE, planBlobSha });
+  const { prereg, predictionBytes, mdeBytes } = verifyPreregistration({
+    preregFile: preregPath(args), predictionFile: path.join(studyDir, 'prediction.json'), mdeFile: path.join(studyDir, 'mde.json'), planFile: planPath(args), planBlobSha,
+  });
   const ctx = setup(args);
   const prediction = JSON.parse(predictionBytes.toString('utf8'));
-  const result = await gatherAndAnalyse(ctx, args, prediction);
+  const result = await gatherAndAnalyse(ctx, args, prediction, JSON.parse(mdeBytes.toString('utf8')));
   fs.mkdirSync(studyDir, { recursive: true });
   fs.writeFileSync(path.join(studyDir, 'outcomes.json'), toJson(result, true));
-  fs.writeFileSync(path.join(studyDir, 'report.md'), renderReport(result, { planSha: prereg.planBlobSha, planCommit: prereg.planCommit, predictionSha: prereg.predictionSha256 }));
+  fs.writeFileSync(path.join(studyDir, 'report.md'), renderReport(result, { planSha: prereg.planBlobSha, planCommit: prereg.planCommit, predictionSha: prereg.predictionSha256, mdeSha: prereg.mdeSha256 }));
   process.stdout.write(`outcomes: ${path.join(studyDir, 'outcomes.json')}\nreport: ${path.join(studyDir, 'report.md')}\n`);
 }
 
@@ -570,7 +616,7 @@ export function parseArgs(argv) {
   const [cmd, ...rest] = argv; const o = { _: cmd };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (!a.startsWith('--')) throw actionableError({ goal: 'Parse arguments', problem: `unexpected argument ${a}`, location: 'study.mjs', nextSteps: ['Use predict or outcomes with --repo, --study-dir, --tools-root, --head-refs, --louvain-module, --dry-run, --fetch'] });
+    if (!a.startsWith('--')) throw actionableError({ goal: 'Parse arguments', problem: `unexpected argument ${a}`, location: 'study.mjs', nextSteps: ['Use predict, mde or outcomes with --repo, --study-dir, --tools-root, --head-refs, --louvain-module, --dry-run, --fetch'] });
     if (flags.has(a)) { o[a.slice(2)] = true; continue; }
     const v = rest[++i];
     if (v === undefined) throw actionableError({ goal: 'Parse arguments', problem: `${a} needs a value`, location: 'study.mjs', nextSteps: [`Pass a value after ${a}`] });
@@ -582,8 +628,9 @@ export function parseArgs(argv) {
 export async function main(argv) {
   const args = parseArgs(argv);
   if (args._ === 'predict') return cmdPredict(args);
+  if (args._ === 'mde') return cmdMde(args);
   if (args._ === 'outcomes') return cmdOutcomes(args);
-  throw actionableError({ goal: 'Run the study', problem: `unknown sub-command ${JSON.stringify(args._)}`, location: 'study.mjs', nextSteps: ['node study.mjs predict   (first: replay prediction, writes the preregistration)', 'node study.mjs outcomes  (refuses without a matching preregistration)'] });
+  throw actionableError({ goal: 'Run the study', problem: `unknown sub-command ${JSON.stringify(args._)}`, location: 'study.mjs', nextSteps: ['node study.mjs predict   (first: replay prediction, writes the preregistration)', 'node study.mjs mde       (second: the MDE from placebo and treated PRE data; registers its hash)', 'node study.mjs outcomes  (refuses unless prediction, mde and plan hashes all match)'] });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

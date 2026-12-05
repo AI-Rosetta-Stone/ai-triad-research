@@ -1,0 +1,26 @@
+# study.mjs: choices where the plan was silent (t/1135)
+
+Written 2026-12-05 for Comp-Linguist's review, before the preregistration hash is registered. Source: the implementing agent's report on `study.mjs` (wip/t1135-study); I have not re-derived these from the code. Each is the smallest choice the agent made where `study-analysis-plan.md` (approved at 9d52aef22, with Amendments 1 and 2) did not say. None was decided on outcomes (none exist).
+
+1. **Window geometry.** The split day is the calendar date in the split commit's own offset (claimExtractionPipeline counts as 22 Jul). Boundaries are midnight at that offset. Post starts after the 8 settling days and runs 120 days.
+2. **Family files.** The original path plus the non-test files the split commit added, fixed for both windows. Control and placebo families are source files only.
+3. **Landed partition (prediction).** A symbol goes to the file that defines a same-named symbol after the split; the original wins ties. Barrel lines are the original's post-split lines minus its still-declared symbols. The paired test file's lines at the parent are charged to every layout. No Louvain baseline is used in the prediction. Symbols found nowhere after the split are put in the original's part and listed as unmapped (debateEngine 27, claimExtractionPipeline 5).
+4. **Ticket window assignment.** A ticket whose family commits fall in more than one of pre, settling and post is a straddler and is dropped, as in git-cochange. A ticket entirely inside settling is excluded. Commits outside all three windows are ignored. History is loaded from the cut-off commit 518c2448c, not from HEAD.
+5. **S2 pool.** Any commit touching the family counts, except Refactorer commits, the ticket's own commits and dropped recovered ones. It counts if its subject starts `fix` or it names the ticket, within 14 days of the ticket's last family commit.
+6. **Recovered commits (Amendment 1, item 5).** Bot commits, empty commits (no files, as a proxy for update-from-main) and ticketless recovered commits are dropped. Direct commits on main are never dropped by this rule.
+7. **P_events and modelled cost.** P_events counts distinct `viaPr` or sha. The modelled cost is file-level and circular (secondary): sum of (lines + 50) over family files touched, with lines at the split-day revision pre and the post-start revision post.
+8. **Control candidates and matching.** Candidates are directory-level families (2 or more source files per immediate directory under `lib/` or `taxonomy-editor/src/server`, as of the date). The top quartile is the nearest-rank 75th percentile of pre P per week among same-area families with at least 8 pre tickets. Distance is the sum of absolute log ratios of lines and tickets per week. Treated families pick controls greedily in name order, reuse cap 2; placebo has no reuse cap. With fewer than 3 top-quartile controls the nearest others fill in and are flagged.
+9. **Contamination marks.** A file deleted or renamed, touched by a commit whose subject matches split, decompos* or ADR-007, or touched by a Refactorer commit. Families sharing a file with a treated family are excluded as controls and as placebo.
+10. **Winsorising.** One cap per outcome, the nearest-rank 95th percentile of pooled pre tickets of treated plus controls; the same caps apply to the placebo.
+11. **Placebo dates.** Distinct dates only (2) per Amendment 2; up to 40 families per date, taken by highest pre P per week.
+12. **Pre-trend slope.** Commits per week in the second half minus the first half of the pre window. Flag when the absolute difference exceeds 2 SD of the placebo slope differences.
+13. **MDE details.** The placebo `d_f` is centred at its Hodges-Lehmann estimate; seed 20261204; draws are common across grid points; the scan stops at the first grid point with at least 80% power. (Computed in the registered `mde` step per Amendment 2.)
+14. **Regression-to-the-mean wording.** Printed when the placebo median `d_f` has the same sign as the treated estimate and at least its size.
+15. **Prediction check.** Sign agreement means predicted cut greater than 0 with `d_f` less than 0.
+16. **Louvain and randoms.** The landed partition's rank among the 200 randoms is exact, with the same cost model as partition-replay. The Louvain graph is intra-file references with helpers removed, plus normalised pre-split co-change; resolution 1.0, seeds 1..20, median.
+17. **Louvain loading.** `outcomes` needs `--louvain-module` or the installed graphology packages, and fails early without one.
+18. **Zero handling.** Zero `d_f` values are dropped from the signed-rank test (Wilcoxon convention). "Interval excludes zero" uses a 1e-12 tolerance.
+
+Not exercised on real history: `outcomes`, the Louvain comparison, the real-repo contamination and numstat loaders (a numstat and tree smoke check on two commits and one date worked). Recovered-commit boundary crossings are counted only for a family's own commits at its split date and the cut-off.
+
+Findings from the dry run that bear on the study: git history starts 2026-02-21, so placebo pre-windows (from 14 Nov 2025) are nearly empty and the MDE may be "not computable" (report interval-only); three of the eight July families are under the 8-ticket floor on the pre side.

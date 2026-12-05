@@ -40,7 +40,7 @@ const num = (x) => (Number.isFinite(x) ? x : null);
  * @param opts { seed, minTickets = 8, openChargeLines = 50, reuseCap = 2, controlsPer = 3, level = 0.9, mdeDraws = 10000, mdeGrid = 0.005 }
  */
 export function analyse(data, opts) {
-  const o = { minTickets: 8, openChargeLines: 50, reuseCap: 2, controlsPer: 3, level: 0.9, mdeDraws: 10000, mdeGrid: 0.005, ...opts };
+  const o = { mdeOnly: false, minTickets: 8, openChargeLines: 50, reuseCap: 2, controlsPer: 3, level: 0.9, mdeDraws: 10000, mdeGrid: 0.005, ...opts };
   if (!Number.isInteger(o.seed)) throw new Error('analyse: opts.seed (integer) is required');
   const stages = [];
   const index = makeIndex(data.commits);
@@ -98,6 +98,7 @@ export function analyse(data, opts) {
     return fam;
   }).sort((a, b) => (a.name < b.name ? -1 : 1));
   const treatedDropped = treatedAll.filter((f) => f.nPre < o.minTickets || f.nPost < o.minTickets).map((f) => ({ name: f.name, nPre: f.nPre, nPost: f.nPost }));
+  const preCause = treatedAll.map((f) => ({ family: f.name, preTickets: f.nPre, postTickets: f.nPost, preCommits: f.exclusion.pre.commits, ticketlessPreCommits: f.exclusion.pre.byReason.no_ticket ?? 0, ticketlessPreShare: f.exclusion.pre.commits ? (f.exclusion.pre.byReason.no_ticket ?? 0) / f.exclusion.pre.commits : null }));
   const treated = treatedAll.filter((f) => f.nPre >= o.minTickets && f.nPost >= o.minTickets);
 
   // ---- Stage 2: matched controls (pre-window P per week, top quartile; reuse cap; contamination)
@@ -161,7 +162,10 @@ export function analyse(data, opts) {
   const placeboP = placebo.map((p) => dfOf(p.fam, p.controls, 'P', caps.P, 'mean').d).filter(Number.isFinite);
   const m = mean(treated.map((f) => windowStat(f.tickets.pre, 'P', caps.P)));
   let mde;
-  if (placeboP.length < MIN_PLACEBO_FOR_MDE || !Number.isFinite(m)) mde = { computable: false, reason: `${placeboP.length} placebo d_f (need ${MIN_PLACEBO_FOR_MDE}) and treated pre-period level ${m}` };
+  if (!o.mdeOnly) {
+    if (!o.mde) throw new Error('analyse: opts.mde (the registered mde.json content) is required; run `study.mjs mde` first');
+    mde = o.mde.mde;
+  } else if (placeboP.length < MIN_PLACEBO_FOR_MDE || !Number.isFinite(m)) mde = { computable: false, reason: `${placeboP.length} placebo d_f (need ${MIN_PLACEBO_FOR_MDE}) and treated pre-period level ${m}` };
   else {
     const sim = simulateMde(placeboP, { n: 8, draws: o.mdeDraws, grid: o.mdeGrid, seed: o.seed });
     if (sim.mde === null) mde = { computable: true, ...sim, mdeLog: null, note: 'power 80% not reached up to the grid maximum' };
@@ -173,6 +177,18 @@ export function analyse(data, opts) {
         wording: stopArmReachable(bt.percentCut) ? 'the 5% arm is reachable at this power' : 'inconclusive at this power: the stop rule is not triggered by a null; the TL takes this wording, not a stop, to the PI',
       };
     }
+  }
+
+  const placeboCounts = {
+    pairs: placebo.length, distinctFamilies: new Set(placebo.map((p) => p.fam.name)).size, dates: placeboPerDate,
+    distinctControls: new Set(placebo.flatMap((p) => p.controls.map((c) => `${p.fam.date}|${c.name}`))).size,
+    note: 'the same family can appear at both placebo dates and controls are shared, so the placebo draws are correlated, not independent',
+  };
+  if (o.mdeOnly) {
+    return {
+      schema: 'cohesion-study-mde/1', seed: o.seed, mde, placebo: { ...placeboCounts, dP: placeboP, dPSd: num(sd(placeboP)) },
+      inputs: { treatedUsedForLevel: treated.map((f) => f.name), preLevelM: num(m), caps, note: 'placebo and treated PRE data only; no treated post-period P value is used' },
+    };
   }
 
   // ---- Stage 6: treated post-period statistics (first read of any treated post value)
@@ -238,10 +254,10 @@ export function analyse(data, opts) {
   });
   return {
     schema: 'cohesion-study-outcomes/1', stages, options: { minTickets: o.minTickets, reuseCap: o.reuseCap, controlsPer: o.controlsPer, level: o.level, seed: o.seed },
-    cutoff: data.cutoffIso, treatedDropped, treatedRemaining: treated.length,
+    cutoff: data.cutoffIso, treatedDropped, preCause, mdeRegistered: o.mde ? { sha256Of: 'mde.json', seed: o.mde.seed } : null, treatedRemaining: treated.length,
     treated: treated.map((f) => ({ ...famRep(f), controls: controlsOf.get(f.name).map((c) => ({ name: c.name, distance: num(c.distance), notTopQuartile: c.notTopQuartile, ...famRep(c.fam) })) })),
     controlUse, caps, tables, mde, pretrend, placeboSlopeDiffSd: num(slopeSd), placeboSlopeDiffCount: placeboSlopeDiffs.length,
-    placebo: { dates: placeboPerDate, familyCount: placebo.length, dP: placeboP, dPSd: num(sd(placeboP)), families: placebo.map((p) => ({ name: p.fam.name, date: p.fam.date, controls: p.controls.map((c) => c.name) })) },
+    placebo: { ...placeboCounts, dates: placeboPerDate, familyCount: placebo.length, dP: placeboP, dPSd: num(sd(placeboP)), families: placebo.map((p) => ({ name: p.fam.name, date: p.fam.date, controls: p.controls.map((c) => c.name) })) },
     sourceDependence, predictionCheck,
     predictionAgreeCount: predictionCheck.filter((x) => x.signAgrees === true).length,
     correlationNote: 'the eight splits share almost the same calendar window, so the d_f are correlated through common shocks and the effective n is below 8',

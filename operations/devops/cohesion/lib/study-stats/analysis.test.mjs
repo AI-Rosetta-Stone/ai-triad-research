@@ -66,9 +66,11 @@ function synthetic({ treatedPost = 'fewer' } = {}) {
 }
 
 const opts = { seed: 20261204, mdeDraws: 300 };
+const mdeOf = (d) => analyse(d, { ...opts, mdeOnly: true });
+const full = (d) => analyse(d, { ...opts, mde: mdeOf(d) });
 
 test('a real reduction: negative d_f, exact intervals at 92.19% and 92.97%, placebo and MDE computed, prediction signs agree', () => {
-  const r = analyse(synthetic({ treatedPost: 'fewer' }), opts);
+  const r = full(synthetic({ treatedPost: 'fewer' }));
   assert.equal(r.treatedRemaining, 8);
   const P = r.tables.P.winsorisedMean;
   assert.equal(P.rows.length, 8);
@@ -91,13 +93,13 @@ test('a real reduction: negative d_f, exact intervals at 92.19% and 92.97%, plac
 });
 
 test('the output is deterministic (same data and seed give the same bytes)', () => {
-  const a = JSON.stringify(analyse(synthetic(), opts));
-  const b = JSON.stringify(analyse(synthetic(), opts));
+  const a = JSON.stringify(full(synthetic()));
+  const b = JSON.stringify(full(synthetic()));
   assert.equal(a, b);
 });
 
 test('P vs P_events: same P, halved landing events -> "the result depends on the history source"', () => {
-  const r = analyse(synthetic({ treatedPost: 'events' }), opts);
+  const r = full(synthetic({ treatedPost: 'events' }));
   const P = r.tables.P.winsorisedMean; const E = r.tables.Pevents.winsorisedMean;
   assert.ok(Math.abs(P.inference.hl.estimate) < 1e-9, 'P does not move');
   assert.ok(E.inference.hl.estimate < 0 && E.inference.hl.upper < 0, 'P_events falls');
@@ -107,19 +109,19 @@ test('P vs P_events: same P, halved landing events -> "the result depends on the
 });
 
 test('P and P_events agree when commits are direct on main in both windows', () => {
-  const r = analyse(synthetic({ treatedPost: 'fewer' }), opts);
+  const r = full(synthetic({ treatedPost: 'fewer' }));
   assert.equal(r.sourceDependence.disagree, false);
 });
 
 test('fewer than six treated families: table only, no interval; fewer than 8 placebo: MDE not computable', () => {
   const d = synthetic();
   d.treated = d.treated.slice(0, 5);
-  const r = analyse(d, opts);
+  const r = full(d);
   assert.equal(r.treatedRemaining, 5);
   assert.match(r.tables.P.winsorisedMean.inference.withheld, /fewer than 6/);
   const d2 = synthetic();
   delete d2.trees[PLACEBO];
-  const r2 = analyse(d2, opts);
+  const r2 = full(d2);
   assert.equal(r2.mde.computable, false);
   assert.match(r2.mde.reason, /placebo/);
 });
@@ -130,7 +132,27 @@ test('a family with fewer than 8 tickets in a window is dropped and counted, nev
   const orig = victim.files[0];
   let seen = 0; const keep = new Set();
   d.commits = d.commits.filter((c) => { if (c.files[0] !== orig) return true; const t = c.tickets[0]; if (!keep.has(t)) { if (seen >= 6) return false; seen++; keep.add(t); } return true; });
-  const r = analyse(d, opts);
+  const r = full(d);
   assert.equal(r.treatedRemaining, 7);
   assert.equal(r.treatedDropped[0].name, victim.name);
+});
+
+test('mde is a separate stage: it uses placebo and treated PRE data only (changing every treated post commit changes nothing), and outcomes needs it', () => {
+  const a = mdeOf(synthetic({ treatedPost: 'fewer' }));
+  const b = mdeOf(synthetic({ treatedPost: 'same' }));
+  const c = mdeOf(synthetic({ treatedPost: 'events' }));
+  assert.deepEqual(a, b);
+  assert.deepEqual(a, c);
+  assert.equal(a.schema, 'cohesion-study-mde/1');
+  assert.equal(a.mde.computable, true);
+  assert.throws(() => analyse(synthetic(), opts), /opts.mde .* is required/);
+});
+
+test('placebo counts distinct (date, family) pairs and distinct families, and says the draws are correlated', () => {
+  const r = full(synthetic());
+  assert.equal(r.placebo.pairs, r.placebo.familyCount);
+  assert.ok(r.placebo.distinctFamilies <= r.placebo.pairs && r.placebo.distinctFamilies > 0);
+  assert.match(r.placebo.note, /correlated/);
+  assert.equal(r.preCause.length, 8);
+  assert.ok(r.preCause.every((c) => c.preTickets >= 8 && c.ticketlessPreShare === 0));
 });
