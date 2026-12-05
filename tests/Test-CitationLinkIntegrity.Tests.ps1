@@ -356,3 +356,72 @@ Describe 'Test-CitationLinkIntegrity leg-a statistic-provenance (t/4042)' -Tag '
         $a.PSObject.Properties.Name | Should -Contain 'refsChecked'
     }
 }
+
+Describe 'Test-CitationLinkIntegrity leg e, source-summary parity (t/1214)' -Tag 'config' {
+    BeforeAll {
+        function script:LegE($f) { script:Leg (script:RunCli $f) 'e' }
+    }
+    It 'a clean fixture passes: a listed chunk and a source without a status are not findings' {
+        $f = script:New-CliFixture
+        $script:Fixtures.Add($f.Fx)
+        $e = script:LegE $f
+        $e.pass | Should -BeTrue
+        $e.skipped | Should -BeFalse
+        $e.sourcesChecked | Should -Be 3
+        $e.summariesChecked | Should -Be 3
+    }
+    It 'e1: a source marked current with no summary file is a current-without-summary offender' {
+        $f = script:New-CliFixture
+        $script:Fixtures.Add($f.Fx)
+        script:WriteJson (Join-Path $f.Src 'src-lost-2026/metadata.json') @{ id = 'src-lost-2026'; title = 'Lost'; summary_status = 'current' }
+        $e = script:LegE $f
+        $e.pass | Should -BeFalse
+        @($e.offenders).Count | Should -Be 1
+        $e.offenders[0].kind | Should -Be 'current-without-summary'
+        $e.offenders[0].id | Should -Be 'src-lost-2026'
+    }
+    It 'e1 clean arms: pending status, a marked duplicate_of copy and an unregistered folder are not offenders' {
+        $f = script:New-CliFixture
+        $script:Fixtures.Add($f.Fx)
+        script:WriteJson (Join-Path $f.Src 'src-p-2026/metadata.json')    @{ id = 'src-p-2026'; summary_status = 'pending' }
+        script:WriteJson (Join-Path $f.Src 'src-copy-2026/metadata.json') @{ id = 'src-copy-2026'; summary_status = 'current'; duplicate_of = 'src-alpha' }
+        New-Item -ItemType Directory -Force -Path (Join-Path $f.Src 'src-nometa-2026') | Out-Null
+        (script:LegE $f).pass | Should -BeTrue
+    }
+    It 'e2: a summary with no source folder is a summary-without-source offender' {
+        $f = script:New-CliFixture @{ DangleSource = $true }
+        $script:Fixtures.Add($f.Fx)
+        $e = script:LegE $f
+        $e.pass | Should -BeFalse
+        @($e.offenders | Where-Object kind -eq 'summary-without-source').Count | Should -Be 1
+        ($e.offenders | Where-Object kind -eq 'summary-without-source').id | Should -Be 'src-gone'
+    }
+    It 'e2 clean arms: an accepted-baseline orphan is expected, not a finding' {
+        $f = script:New-CliFixture @{ AllowlistedDangle = $true }
+        $script:Fixtures.Add($f.Fx)
+        (script:LegE $f).pass | Should -BeTrue
+    }
+    It 'e2 clean arms: a listed legacy chunk with no folder of its own is expected (the fixture lists src-beta-2026-3)' {
+        $f = script:New-CliFixture
+        $script:Fixtures.Add($f.Fx)
+        Test-Path (Join-Path $f.Src 'src-beta-2026-3') | Should -BeFalse
+        (script:LegE $f).offenders | Should -BeNullOrEmpty
+    }
+    It 'alert-only: a leg e finding never changes the overall pass' {
+        $f = script:New-CliFixture
+        $script:Fixtures.Add($f.Fx)
+        script:WriteJson (Join-Path $f.Src 'src-lost-2026/metadata.json') @{ id = 'src-lost-2026'; summary_status = 'current' }
+        $r = script:RunCli $f
+        (script:Leg $r 'e').pass | Should -BeFalse
+        $r.pass | Should -BeTrue
+    }
+    It '-SkipSourceResolution skips leg e (pass, skipped, nothing counted)' {
+        $f = script:New-CliFixture
+        $script:Fixtures.Add($f.Fx)
+        script:WriteJson (Join-Path $f.Src 'src-lost-2026/metadata.json') @{ id = 'src-lost-2026'; summary_status = 'current' }
+        $e = script:Leg (script:RunCli $f -SkipSourceResolution) 'e'
+        $e.pass | Should -BeTrue
+        $e.skipped | Should -BeTrue
+        $e.sourcesChecked | Should -Be 0
+    }
+}
