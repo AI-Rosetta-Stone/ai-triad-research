@@ -468,8 +468,8 @@ export interface AppAPI {
   /** t/4334/t/4335: per-node source index — replaces buildNodeSourceIndex (whole-corpus)
    *  for the Sources tab's actual use case (one node at a time). */
   getNodeSources: (nodeId: string) => Promise<{ sources: _SourceReference[]; cards: Record<string, _SourceCardMeta>; indexVersion: number }>;
-  /** t/1217: how many distinct source documents the corpus holds (Home's live count). `null` when this build has no such route (desktop). */
-  getCorpusSourceCount: () => Promise<{ count: number } | null>;
+  /** t/1217: how many distinct source documents the corpus holds (Home's live count). `null` when this build has no such route (desktop); `{ unavailable: true }` when the server cannot count (no data). */
+  getCorpusSourceCount: () => Promise<{ count: number } | { unavailable: true } | null>;
 
   // --- Conflict CRUD ---
   loadConflictFiles: () => Promise<unknown[]>;

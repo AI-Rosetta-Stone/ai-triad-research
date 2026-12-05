@@ -285,8 +285,8 @@ function CorpusCount() {
     let cancelled = false;
     api.getCorpusSourceCount().then((r) => {
       if (cancelled || !r) return; // null: no such route in this build
-      if (Number.isInteger(r.count) && r.count > 0) setCount(r.count);
-      else getGlobalRecorder()?.record({ type: 'system.error', component: 'rosetta-stone-home', level: 'warn', message: `source count unusable (${String(r.count)}); Home shows no count (WARN: fallback to hide)` });
+      if ('count' in r && Number.isInteger(r.count) && r.count > 0) setCount(r.count);
+      else getGlobalRecorder()?.record({ type: 'system.error', component: 'rosetta-stone-home', level: 'warn', message: `source count ${'unavailable' in r ? 'unavailable on the server' : `unusable (${String(r.count)})`}; Home shows no count (WARN: fallback to hide)` });
     }).catch((err: unknown) => {
       if (cancelled) return;
       getGlobalRecorder()?.record({

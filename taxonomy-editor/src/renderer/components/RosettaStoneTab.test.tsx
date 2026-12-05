@@ -276,6 +276,14 @@ describe('RosettaStoneTab (t/4543)', () => {
       expect(mockRecord.mock.calls[0][0]).toMatchObject({ type: 'system.error', level: 'warn', component: 'rosetta-stone-home' });
     });
 
+    it('shows nothing and records a WARN when the server reports the count unavailable', async () => {
+      mockCount.mockResolvedValue({ unavailable: true });
+      const { container } = render(<RosettaStoneTab />);
+      await vi.waitFor(() => expect(mockRecord).toHaveBeenCalled());
+      expect(container.querySelector('.rosetta-tab-corpus-count')).toBeNull();
+      expect(mockRecord.mock.calls[0][0].message).toContain('unavailable on the server');
+    });
+
     it('shows nothing and records a WARN when the request fails', async () => {
       mockCount.mockRejectedValue(new Error('boom'));
       const { container } = render(<RosettaStoneTab />);
