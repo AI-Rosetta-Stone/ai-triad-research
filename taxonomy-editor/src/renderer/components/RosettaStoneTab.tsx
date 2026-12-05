@@ -13,13 +13,14 @@ import {
 import { useState } from 'react';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { goToPath } from '../navigation/restore';
+import { HOME_REPLAY_PATH, markOpenedFromHome } from './homeReplay';
 import { useSettingsDialog } from '../hooks/useSettingsDialog';
 import { api } from '@bridge';
 import './RosettaStoneTab.css';
 
 // t/1192 (t/1178 Home): the featured closed debate the specimen link opens, a community debate Comp-Linguist picked for an
 // anonymous reader (TL p/10#546, t/1194). One named constant, so the pick changes in one place.
-export const HOME_REPLAY_PATH = '/debate/953c4d1e-b601-443e-986b-ec6b4486465c?community=1';
+export { HOME_REPLAY_PATH };
 
 // t/1192: steps 1 and 2 only until the claim-to-source link ships on prod (PI F3 decision 6; t/1196). Step 3, Explore, is
 // in HOME_HOW_IT_WORKS already; it is added here when the TL says so.
@@ -127,6 +128,7 @@ export function RosettaStoneTab() {
   const openReplay = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
+    markOpenedFromHome();
     goToPath(HOME_REPLAY_PATH);
   };
   const taskCards = cards.filter(c => TASK_CARD_IDS.includes(c.id));

@@ -95,6 +95,21 @@ describe('RelatedEdgesPanel (t/2446)', () => {
     usePreferencesStore.setState({ viewMode: 'simple' });
   });
 
+  it('t/1221: the collapsed strip says Related links with its expand tooltip in Simple view, Related Edges in Advanced', () => {
+    storeValue.relatedNodeId = 'acc-belief-001';
+    storeValue.edgesFile = { edges: [makeEdge()], edge_types: [{ type: 'SUPPORTS', bidirectional: false, definition: 'A supports B.' }] };
+    for (const [mode, label, tip] of [['simple', 'Related links', 'Expand Related links'], ['advanced', 'Related Edges', 'Expand Related Edges']] as const) {
+      usePreferencesStore.setState({ viewMode: mode });
+      const { container, unmount } = render(<RelatedEdgesPanel />);
+      fireEvent.click(screen.getByTitle('Collapse'));
+      const strip = container.querySelector('.pane-collapsed') as HTMLElement;
+      expect(strip.getAttribute('title')).toBe(tip);
+      expect(strip.querySelector('.pane-collapsed-label')?.textContent).toBe(label);
+      unmount();
+    }
+    usePreferencesStore.setState({ viewMode: 'simple' });
+  });
+
   it('shows loading state', () => {
     storeValue.relatedNodeId = 'acc-belief-001';
     storeValue.edgesLoading = true;

@@ -44,6 +44,7 @@ import { useDialog } from '../shared/useDialog'; // t/4901
 import { buildDebateLibraryConfig, debateSafeTitle } from './debateLibraryConfig';
 import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
 import { loadDocument } from '../../utils/loadDocument';
+import { HomeExampleBar } from './HomeExampleBar';
 import './DebateTab.css';
 
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
@@ -882,7 +883,10 @@ function DebateDetailPane(props: DebateRightPaneProps) {
       <div className="resize-handle" onMouseDown={onMouseDown} onTouchStart={onTouchStart} />
       <div className="detail-panel">
         {lastOpenedVariant === 'community' && selectedCommunityDebate ? (
-          <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
+          <>
+            <HomeExampleBar debateId={selectedCommunityDebate.id} search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+            <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
+          </>
         ) : activeDebate ? (
           isPhone ? (
             <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
