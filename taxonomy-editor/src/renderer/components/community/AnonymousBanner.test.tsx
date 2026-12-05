@@ -49,8 +49,8 @@ describe('AnonymousBanner — merged first-load notice (t/1185)', () => {
     bridgeGet.mockResolvedValue(OWN_KEY);
     const { container } = render(<AnonymousBanner />);
     expect(screen.getByText(new RegExp(ANONYMOUS_SHORT_LINE.slice(0, 20)))).toBeTruthy();
-    expect(screen.getByText('Sign in with GitHub').getAttribute('href')).toBe('/api/auth/fresh-login/github');
-    expect(screen.getByText('Sign in with Google').getAttribute('href')).toBe('/api/auth/fresh-login/google');
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' }).getAttribute('href')).toBe('/api/auth/fresh-login/github');
+    expect(screen.getByRole('link', { name: 'Sign in with Google' }).getAttribute('href')).toBe('/api/auth/fresh-login/google');
     const group = container.querySelector('.anonymous-banner-actions');
     expect(container.querySelector('.anonymous-banner-text')?.nextElementSibling).toBe(group);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dismiss notice' })).toBeTruthy());
