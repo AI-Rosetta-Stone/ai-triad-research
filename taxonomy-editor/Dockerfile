@@ -307,13 +307,13 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # HIGH, out-of-bounds write in the Brotli decoder, fixed in 1.1.0-2+deb13u1 -- the base image
 # (ai-triad-base:2026-10-19) baked the vulnerable 1.1.0-2+b7. --only-upgrade pulls just this
 # package from the already-configured apt sources rather than waiting on a full base rebuild.
-# t/1151 (2026-12-04): also openssl, libssl3t64 and openssl-provider-legacy. The base carries 3.5.9, which has
-# CVE-2026-107494 and CVE-2026-124709 (QUIC DoS), fixed in 3.5.10-1~deb13u1. Remove these entries once the base
-# is rebuilt on a trixie that already has 3.5.10.
+# t/1151 (2026-12-04) added openssl, libssl3t64 and openssl-provider-legacy here (CVE-2026-107494 and
+# CVE-2026-124709, QUIC DoS, fixed in 3.5.10-1~deb13u1). t/1152: the runtime base is now ai-triad-base:2026-12-04,
+# which carries 3.5.10-1~deb13u1, so those entries are gone.
 # hadolint ignore=DL3008
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && apt-get install --only-upgrade -y libbrotli1 libssl3t64 openssl openssl-provider-legacy
+    apt-get update && apt-get install --only-upgrade -y libbrotli1
 
 # 7c. Strip apt from the runtime image (t/4874, hardening after CVE-2026-109518 blocked the
 # container Trivy gate). Everything above that needs apt (numpy, PowerShell, the libbrotli1
