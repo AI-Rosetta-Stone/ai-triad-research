@@ -393,53 +393,50 @@ async function post<T = unknown>(path: string, body?: unknown, opts?: FetchOptio
   return res.json();
 }
 
-async function put<T = unknown>(path: string, body?: unknown, opts?: FetchOptions): Promise<T> {
-  const cat = categorizeEndpoint(path, 'PUT');
-  const timeoutMs = opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS;
-  let res: Response;
-  try {
-    res = await fetchWithSessionRecovery(path, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    }, {
-      timeoutMs,
-      maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, 'PUT', opts?.idempotent),
-      critical: opts?.critical ?? true,
-      category: cat,
-    });
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'web-bridge',
-      level: 'error',
-      message: `PUT ${path} network error`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throwTimeoutError('PUT', path, timeoutMs);
-    }
-    throw err;
-  }
-  await throwIfSaveInProgress(res, path);
+async function assertPutOk(path: string, res: Response): Promise<void> {
   if (!res.ok) {
     const text = await res.text();
     throwHttpError(res.status, new ActionableError({
-      goal: 'Update data on server',
-      problem: `PUT ${path} failed with HTTP ${res.status}: ${text}`,
-      location: 'web-bridge.put',
+      goal: 'Update data on server', problem: `PUT ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.put',
       nextSteps: nextStepsForStatus(res.status, text),
     }));
   }
   const putCt = res.headers.get('content-type') || '';
   if (putCt.includes('text/html')) {
     throw new ActionableError({
-      goal: 'Update data on server',
-      problem: 'Server returned a login page instead of JSON data — authentication may be required',
-      location: `web-bridge.put ${path}`,
+      goal: 'Update data on server', problem: 'Server returned a login page instead of JSON data — authentication may be required', location: `web-bridge.put ${path}`,
       nextSteps: ['Sign in or navigate to /.auth/anonymous to start an anonymous session'],
     });
   }
+}
+
+function throwPutTimeoutIfAborted(path: string, timeoutMs: number, err: unknown): void {
+  if (err instanceof DOMException && err.name === 'AbortError') throwTimeoutError('PUT', path, timeoutMs);
+}
+
+function putRequestOptions(cat: EndpointCategory, opts?: FetchOptions): Parameters<typeof fetchWithSessionRecovery>[2] {
+  return { timeoutMs: opts?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS, maxRetries: opts?.maxRetries ?? defaultMaxRetries(cat, 'PUT', opts?.idempotent), critical: opts?.critical ?? true, category: cat };
+}
+
+async function put<T = unknown>(path: string, body?: unknown, opts?: FetchOptions): Promise<T> {
+  const cat = categorizeEndpoint(path, 'PUT');
+  const reqOpts = putRequestOptions(cat, opts);
+  const { timeoutMs } = reqOpts;
+  let res: Response;
+  try {
+    res = await fetchWithSessionRecovery(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }, reqOpts);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'web-bridge', level: 'error', message: `PUT ${path} network error`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    throwPutTimeoutIfAborted(path, timeoutMs, err);
+    throw err;
+  }
+  await throwIfSaveInProgress(res, path);
+  await assertPutOk(path, res);
   return res.status === 204 ? (undefined as T) : res.json(); // 204 No Content has no body — res.json() would throw (t/2980)
 }
 
