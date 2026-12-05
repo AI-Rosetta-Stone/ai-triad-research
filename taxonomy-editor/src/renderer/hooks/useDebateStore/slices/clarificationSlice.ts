@@ -54,15 +54,7 @@ import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-
-/** The AI's clarification response is spec'd as `questions: string[]`, but some models return
- *  structured items (`{ question, options }`) instead — normalize to a display string rather
- *  than let template interpolation produce "[object Object]" (t/3753). */
-function normalizeClarificationQuestion(q: unknown): string {
-  if (typeof q === 'string') return q;
-  if (q !== null && typeof q === 'object' && 'question' in q) return String((q as Record<string, unknown>).question);
-  return String(q);
-}
+import { buildTopicScopeFromJson, checkClarificationGuards, guardWithLease, isDeliveredOpening, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt } from './clarificationSliceHelpers.js';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -80,34 +72,6 @@ export interface ClarificationSlice {
   /** Internal — the unguarded openings+loop body. Call `runOpeningStatements`, never this. */
   _runOpeningStatementsLeased: (lease: RunLease) => Promise<void>;
   submitUserOpening: (statement: string) => Promise<void>;
-}
-
-// ── runOpeningStatements sub-steps (t/1848 batch 4) ──────────────────
-// Behavior-preserving extraction of the escape-free blocks (topic-scope,
-// opening-embedding cache, auto-run cross-respond). Bodies moved verbatim.
-// The per-speaker retry engine (method-exiting returns/breaks) is left for
-// a follow-up — it needs a return-protocol refactor, higher risk.
-/** Constructs a TopicScope from a raw AI JSON response object. Pure — no side effects. */
-function buildTopicScopeFromJson(scopeParsed: Record<string, unknown>, topic: string): TopicScope {
-  const validRiskLevels: TopicScopeRiskLevel[] = ['low', 'medium', 'high', 'catastrophic', 'unspecified'];
-  const toArr = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
-  return {
-    core_proposition: typeof scopeParsed.core_proposition === 'string' ? scopeParsed.core_proposition : topic,
-    relevant_disciplines: toArr(scopeParsed.relevant_disciplines),
-    on_scope_evidence: toArr(scopeParsed.on_scope_evidence),
-    key_tensions: toArr(scopeParsed.key_tensions),
-    off_scope_topics: toArr(scopeParsed.off_scope_topics),
-    drift_signatures: toArr(scopeParsed.drift_signatures),
-    example_ceiling: typeof scopeParsed.example_ceiling === 'string' ? scopeParsed.example_ceiling : '',
-    risk_level: validRiskLevels.includes(scopeParsed.risk_level as TopicScopeRiskLevel) ? scopeParsed.risk_level as TopicScopeRiskLevel : 'unspecified',
-    domain: typeof scopeParsed.domain === 'string' ? scopeParsed.domain : '',
-    product_type: typeof scopeParsed.product_type === 'string' ? scopeParsed.product_type : null,
-    time_horizon: typeof scopeParsed.time_horizon === 'string' ? scopeParsed.time_horizon : null,
-    excluded_scenarios: toArr(scopeParsed.excluded_scenarios),
-    explicit_qualifiers: toArr(scopeParsed.explicit_qualifiers),
-    constraint_confidence: scopeParsed.constraint_confidence === 'explicit' ? 'explicit' : 'inferred',
-  };
 }
 
 async function extractTopicScope(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, topic: string): Promise<void> {
@@ -186,38 +150,6 @@ async function cacheOpeningEmbeddings(get: () => DebateStore, set: (partial: any
  *  elsewhere as a phase-labeling divisor and must stay small for that purpose. */
 const WATCH_ONLY_MAX_CROSS_RESPOND_ROUNDS = 12;
 
-/** The user-configurable opening order (randomized at proceedToOpening).
- *  Priority: Zustand state > persisted on the debate object > default order. */
-function resolveOpeningOrder(openingOrder: readonly string[], debate: DebateSession): readonly string[] {
-  if (openingOrder.length > 0) return openingOrder;
-  if (debate.opening_order && debate.opening_order.length > 0) return debate.opening_order;
-  return AI_POVERS;
-}
-
-/** t/3937: the adaptive loop's caps, in turns. `effectiveCap` is the engine's round cap
- *  (Σ phase bounds × speakers when a phaseBoundsOverride is set, else the preset).
- *  `turnCeiling` adds the scaled minimum concluding rounds, so a debate force-transitioned
- *  into concluding at the cap can still finish it. It's the engine's real terminate point
- *  and the loop's iteration limit. Normal endings come from phase_terminated. */
-function resolveLoopCaps(
-  presetMax: number,
-  phaseBoundsOverride: PhaseTransitionConfig['phaseBoundsOverride'],
-  debate: DebateSession | null | undefined,
-): { presetMax: number; effectiveCap: number; turnCeiling: number; speakers: number } {
-  const speakers = (debate?.active_povers ?? []).filter(p => (AI_POVERS as readonly string[]).includes(p)).length;
-  const config = { maxTotalRounds: presetMax, phaseBoundsOverride } as PhaseTransitionConfig; // the only fields the cap functions read
-  return { presetMax, effectiveCap: effectiveRoundCap(config, speakers), turnCeiling: maxTurnCeiling(config, speakers), speakers };
-}
-
-/** t/3917: an openings run is valid only while BOTH its abort guard and its run lease hold.
- *  A superseded lease then stops the run at every existing isStillValid() check: after
- *  voicing, after a retry backoff, and after each speaker's pipeline, before delivery. Without
- *  it, a superseded run re-delivers an opening and re-completes the openings phase alongside
- *  its replacement, the dump's duplicate-opening shape. */
-function guardWithLease(debateGuard: () => boolean, lease: RunLease): () => boolean {
-  return () => debateGuard() && lease.isValid();
-}
-
 /** t/3917: during an automatic run, the lease holder compresses between rounds. The UI effect
  *  stands down while a run lease exists, and the owner window may not even mount the workspace
  *  (a popped-out debate is driven by the main window under Option A), so without this a
@@ -265,40 +197,6 @@ function coerceLegacyAdaptiveStaging(set: (partial: any) => void, freshDebate: D
 async function runChosenCrossRespondLoop(get: () => DebateStore, set: (partial: any) => void, lease: RunLease, adaptive: Parameters<typeof runAdaptiveLoop>[3] | undefined, resolvedDebate: DebateSession | null | undefined, initialCrossRespondRounds: number): Promise<void> {
   if (adaptive?.enabled) await runAdaptiveLoop(get, set, lease, adaptive, resolvedDebate);
   else if (initialCrossRespondRounds > 0) await runWatchOnlyLoop(get, set, lease, initialCrossRespondRounds);
-}
-
-/** Selects the clarification prompt function appropriate for this debate's source type. */
-function selectClarificationPrompt(activeDebate: DebateSession, lineageCtx: string): string {
-  const { topic, source_type, source_content, audience } = activeDebate;
-  const t = topic.final;
-  if (source_type === 'situations') return situationClarificationPrompt(t, source_content, audience, lineageCtx);
-  if (source_type === 'document' || source_type === 'url') return documentClarificationPrompt(t, source_content, audience, lineageCtx);
-  return buildClarificationPrompt(t, source_content || undefined, audience, lineageCtx);
-}
-
-/** Parses clarifying questions out of raw AI text, normalising both array and object shapes. */
-function parseClarificationResponse(text: string): string[] {
-  const clarParsed = parseAIJson<{ questions?: unknown[] } | unknown[]>(text);
-  if (clarParsed && typeof clarParsed === 'object' && 'questions' in clarParsed && Array.isArray(clarParsed.questions)) {
-    return clarParsed.questions.slice(0, 3).map(normalizeClarificationQuestion);
-  }
-  if (Array.isArray(clarParsed)) {
-    return clarParsed.slice(0, 3).map(normalizeClarificationQuestion);
-  }
-  return [text.trim()];
-}
-
-/**
- * Checks whether clarification generation should be skipped.
- * Returns the skip reason string (for recording) or null if generation should proceed.
- */
-function checkClarificationGuards(
-  debateGenerating: SpeakerId | null,
-  transcript: TranscriptEntry[],
-): 'already_generating' | 'clarification_exists' | null {
-  if (debateGenerating) return 'already_generating';
-  if (transcript.some(e => e.type === 'clarification')) return 'clarification_exists';
-  return null;
 }
 
 function recordSituationEvent(isSituation: boolean, event: any): void {
@@ -564,11 +462,6 @@ async function extractAndStoreUserSeedClaims(
 
 // ── beginDebate helpers ───────────────────────────────────────────────
 
-function needsDocumentAnalysis(debate: DebateSession | null | undefined): debate is DebateSession {
-  return !!debate && !debate.document_analysis &&
-    (debate.source_type === 'document' || debate.source_type === 'url');
-}
-
 async function runDocumentAnalysis(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -633,11 +526,6 @@ async function runDocumentAnalysis(
 }
 
 // ── _runOpeningStatementsLeased helpers ───────────────────────────────
-
-/** Returns true when an opening entry has been fully delivered (has prose content). */
-function isDeliveredOpening(e: TranscriptEntry): boolean {
-  return e.type === 'opening' && e.speaker !== 'system' && !!e.content && e.content.trim().length > 0;
-}
 
 /** Live + snapshot check: true if this speaker already has a delivered opening. */
 function isSpeakerAlreadyDelivered(get: () => DebateStore, existingOpenings: Set<string>, poverId: string): boolean {
@@ -1091,13 +979,6 @@ async function runWatchOnlyLoop(
     if (!post || post.transcript.length === preLen) break;
     if (roundIsDeadEnd(post.transcript, preLen)) break;
   }
-}
-
-/** A round whose new entries hold no debater statement and are not all system notes ends the watch-only loop. */
-function roundIsDeadEnd(transcript: TranscriptEntry[], preLen: number): boolean {
-  const hasStatement = transcript.slice(preLen).some(e => e.type === 'statement');
-  const onlySystemEntries = transcript.slice(preLen).every(e => e.type === 'system');
-  return !hasStatement && !onlySystemEntries;
 }
 
 async function runClarificationCore(
