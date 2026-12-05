@@ -27,8 +27,11 @@ vi.mock('../hooks/useSettingsDialog', () => ({
 }));
 
 vi.mock('@bridge', () => ({ api: { openExternal: mockOpenExternal } }));
+const { mockGoToPath } = vi.hoisted(() => ({ mockGoToPath: vi.fn() }));
+vi.mock('../navigation/restore', () => ({ goToPath: mockGoToPath }));
 
-import { RosettaStoneTab } from './RosettaStoneTab';
+import { RosettaStoneTab, HOME_REPLAY_PATH } from './RosettaStoneTab';
+import { HOME_INTRO, HOME_SPECIMEN_LINK, HOME_ASK_YOUR_OWN } from '@lib/electron-shared/introCopy';
 
 /** t/4739: the tagline lines and the coda are split across text nodes and <strong> elements,
  *  so `getByText('…')` can't match them. Match the element of the given selector whose full
@@ -44,6 +47,7 @@ describe('RosettaStoneTab (t/4543)', () => {
     mockSetActiveTab.mockClear();
     mockOpenSettings.mockClear();
     mockOpenExternal.mockClear();
+    mockGoToPath.mockClear();
   });
 
   it('renders the hero title and the specimen question with all three POV voices', () => {
@@ -99,13 +103,51 @@ describe('RosettaStoneTab (t/4543)', () => {
     expect(children.indexOf(voicesList!)).toBeLessThan(children.indexOf(coda));
   });
 
-  it('renders the Who it’s for section above What you can do here (t/4542 follow-up)', () => {
+  it('t/1192: orders title, introduction, how it works, specimen, task cards, Who it’s for (collapsed), More', () => {
+    const { container } = render(<RosettaStoneTab />);
+    const pos = (sel: string) => {
+      const el = container.querySelector(sel);
+      expect(el, sel).not.toBeNull();
+      return Array.from(container.querySelectorAll('*')).indexOf(el as Element);
+    };
+    const order = ['.rosetta-tab-title', '.rosetta-tab-intro', '.rosetta-tab-how', '.rosetta-tab-specimen', '.rosetta-tab-cards', '.rosetta-tab-whofor', '.rosetta-tab-more-heading'].map(pos);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(screen.getByText(HOME_INTRO)).toBeInTheDocument();
+  });
+
+  it('t/1192: shows two how-it-works steps (Ask, Compare) as an ordered list; Explore waits for claim-to-source', () => {
+    const { container } = render(<RosettaStoneTab />);
+    const steps = Array.from(container.querySelectorAll('ol.rosetta-tab-steps > li')).map(li => li.querySelector('strong')?.textContent);
+    expect(steps).toEqual(['Ask', 'Compare']);
+    expect(screen.queryByText('Explore')).toBeNull();
+  });
+
+  it('t/1192: the specimen link opens the featured debate (one named constant) and the second link goes to Ask a Question', async () => {
     render(<RosettaStoneTab />);
-    const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-    const whoIdx = headings.indexOf('Who it’s for');
-    const doIdx = headings.indexOf('What you can do here');
-    expect(whoIdx).toBeGreaterThanOrEqual(0);
-    expect(doIdx).toBeGreaterThan(whoIdx);
+    expect(HOME_REPLAY_PATH).toBe('/debate/953c4d1e-b601-443e-986b-ec6b4486465c?community=1');
+    await userEvent.click(screen.getByRole('button', { name: HOME_SPECIMEN_LINK }));
+    expect(mockGoToPath).toHaveBeenCalledWith(HOME_REPLAY_PATH);
+    await userEvent.click(screen.getByRole('button', { name: HOME_ASK_YOUR_OWN }));
+    expect(mockSetActiveTab).toHaveBeenCalledWith('inquiry');
+  });
+
+  it('t/1192: only the Debate card says Start here', () => {
+    const { container } = render(<RosettaStoneTab />);
+    const labels = Array.from(container.querySelectorAll('.rosetta-tab-start-label'));
+    expect(labels).toHaveLength(1);
+    expect(labels[0].closest('.rosetta-tab-card')?.querySelector('h3')?.textContent).toBe('Run AI Debates');
+  });
+
+  it('t/1192: Who it’s for is one collapsed disclosure that opens in place and closes again', async () => {
+    render(<RosettaStoneTab />);
+    const toggle = screen.getByRole('button', { name: /Who it’s for/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('rosetta-tab-whofor-body')?.hidden).toBe(true);
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById('rosetta-tab-whofor-body')?.hidden).toBe(false);
+    await userEvent.click(toggle);
+    expect(document.getElementById('rosetta-tab-whofor-body')?.hidden).toBe(true);
   });
 
   it('lists all 7 candidate users verbatim (PI follow-up request)', () => {
@@ -119,16 +161,12 @@ describe('RosettaStoneTab (t/4543)', () => {
     expect(screen.getByText('Grant-makers / philanthropy program officers')).toBeInTheDocument();
   });
 
-  it('renders the 8 feature cards in rail order, Download Dataset before Bring Your Own AI Key, User Survey last', () => {
+  it('t/1192: the five task cards come in rail order, then the More row holds Download Dataset, Bring Your Own AI Key, User Survey', () => {
     const { container } = render(<RosettaStoneTab />);
-    const cardsSection = container.querySelector('.rosetta-tab-cards');
-    expect(cardsSection).not.toBeNull();
-    const headings = within(cardsSection as HTMLElement)
-      .getAllByRole('heading', { level: 3 }).map(h => h.textContent);
-    expect(headings).toEqual([
-      'Chat with Perspectives', 'Op-Ed Studies', 'Ask a Question',
-      'Run AI Debates', 'Explore the Taxonomy', 'Download Dataset', 'Bring Your Own AI Key', 'User Survey',
-    ]);
+    const [tasks, more] = Array.from(container.querySelectorAll('.rosetta-tab-cards')) as HTMLElement[];
+    const h3 = (el: HTMLElement) => within(el).getAllByRole('heading', { level: 3 }).map(h => h.textContent);
+    expect(h3(tasks)).toEqual(['Chat with Perspectives', 'Op-Ed Studies', 'Ask a Question', 'Run AI Debates', 'Explore the Taxonomy']);
+    expect(h3(more)).toEqual(['Download Dataset', 'Bring Your Own AI Key', 'User Survey']);
   });
 
   it('routes the User Survey card to the survey via openExternal, with its image', async () => {
