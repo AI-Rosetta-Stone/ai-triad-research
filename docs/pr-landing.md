@@ -48,6 +48,10 @@ Batch your work into a vehicle: every change lands in one of three. We measure t
 
 The data repo has no merge queue or branch protection, so `enqueue-pr.mjs` does not apply to it. The author merges after the required approvals (Quality's recount, plus the PI's go for a corpus write) and green checks, pinned to the approved head with `gh pr merge <N> -R AI-Rosetta-Stone/ai-triad-data --squash --match-head-commit <sha>`. The never-`gh pr merge` rule applies to ai-triad-research only.
 
+## Staging data repo PRs (ai-triad-data-staging, TL t/1199)
+
+The staging data repo (`AI-Rosetta-Stone/ai-triad-data-staging`, the corpus the staging app reads) lands like the data repo: no merge queue, so `enqueue-pr.mjs` does not apply. The author merges after the same approvals as ai-triad-data (the TL's approval at the head; a corpus write also needs the PI's go) and green checks, pinned to the approved head with `gh pr merge <N> -R AI-Rosetta-Stone/ai-triad-data-staging --squash --match-head-commit <40-hex sha>`. The guard hook allows exactly that form for this repo (`guard-merge.mjs`, overlay); an unpinned or short-sha merge is refused. Do not merge through the REST API to get around the hook. The never-`gh pr merge` rule applies to ai-triad-research only.
+
 ## Sources repo PRs (ai-triad-sources, TL t/652)
 
 The sources repo has no merge queue, and the reviewer App isn't installed there, so neither `enqueue-pr.mjs` nor a reviewer-App approval applies. Quality's verdict on the ticket, naming the exact head SHA, stands in for the App approval. The author merges after that verdict and green checks, pinned to that head with `gh pr merge <N> -R AI-Rosetta-Stone/ai-triad-sources --squash --match-head-commit <sha>`. Any push after the verdict voids it: get a new verdict at the new head. The never-`gh pr merge` rule applies to ai-triad-research only.
