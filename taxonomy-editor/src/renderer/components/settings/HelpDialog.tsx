@@ -624,7 +624,9 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
             </p>
 
             <h4>Main Tabs</h4>
-            {OVERVIEW_TAB_ITEMS.map(item => (
+            {/* t/1186: the main tabs are the rail's primary entries, in the rail's order; Situations, Conflicts, Cruxes and the
+                other support tabs are Advanced-view tools and are listed under their own heading (Design t/1162 item 5). */}
+            {OVERVIEW_TAB_ITEMS.filter(item => item.tier === 'primary').map(item => (
               <OverviewFeatureLine key={item.id} item={item} description={OVERVIEW_TAB_DESCRIPTIONS[item.id] ?? ''} />
             ))}
             <p>
@@ -636,6 +638,11 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
             <p><strong>My / Community</strong> — Chat, Debate, Op-Ed, and Question each keep a library of saved items; toggle between your own (<strong>My</strong>) and shared (<strong>Community</strong>).</p>
             <p><strong>Public share links</strong> — Create a link to share an op-ed, an answer, or a taxonomy item publicly (web only).</p>
             <p><strong>Issue types</strong> — Chips under a node's category name the kind of AI issue it concerns ({ISSUE_TYPE_SAMPLE}, &hellip;). Advanced view adds the classifier's confidence and method.</p>
+
+            <h4>Other Tools (Advanced view)</h4>
+            {OVERVIEW_TAB_ITEMS.filter(item => item.tier !== 'primary').map(item => (
+              <OverviewFeatureLine key={item.id} item={item} description={OVERVIEW_TAB_DESCRIPTIONS[item.id] ?? ''} />
+            ))}
 
             <h4>Toolbar Panels</h4>
             {OVERVIEW_PANEL_ITEMS.map(item => (

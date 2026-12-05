@@ -112,12 +112,15 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
     const { unmount } = render(<HamburgerMenu isOpen onClose={vi.fn()} />);
     const row = screen.getByRole('button', { name: 'Switch to Advanced view' });
     expect(row.textContent).toContain('Adds tools for researchers');
+    expect(row.querySelector('span')?.textContent).toBe('Advanced'); // the visible word, not only the aria-label
     fireEvent.click(row);
     expect(mockSetViewMode).toHaveBeenCalledWith('advanced');
     unmount();
     mockViewMode = 'advanced';
     render(<HamburgerMenu isOpen onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to Simple view' }));
+    const back = screen.getByRole('button', { name: 'Switch to Simple view' });
+    expect(back.querySelector('span')?.textContent).toBe('Simple');
+    fireEvent.click(back);
     expect(mockSetViewMode).toHaveBeenCalledWith('simple');
   });
 
