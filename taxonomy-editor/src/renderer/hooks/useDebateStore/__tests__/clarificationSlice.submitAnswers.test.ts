@@ -135,10 +135,11 @@ describe('submitAnswersAndSynthesize (t/1035)', () => {
     setSession();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await s().submitAnswersAndSynthesize('a');
-    warn.mockRestore();
-    expect(rec('Topic refinement attempt 1 generation failed')).toMatchObject({ type: 'system.error', component: 'debate-store', level: 'error', error: { name: 'TypeError', message: 'TypeError: synth down' } });
+    expect(rec('Topic refinement attempt 1 generation failed')).toMatchObject({ type: 'system.error', debate_id: 'session-1', component: 'debate-store', level: 'error', error: { name: 'TypeError', message: 'TypeError: synth down' } });
+    expect(warn).toHaveBeenCalledWith('[TopicRefinement] Attempt 1 generation failed:', expect.any(TypeError));
     expect(s().activeDebate!.topic.final).toBe('AI governance');
     expect(transcript().find(e => e.content.startsWith('Refined topic:'))!.content).toBe('Refined topic: "AI governance"');
+    warn.mockRestore();
     expect(begin).toHaveBeenCalledTimes(1);
   });
 
@@ -156,8 +157,10 @@ describe('submitAnswersAndSynthesize (t/1035)', () => {
     setSession();
     mockApi.generateText.mockImplementation(async () => { useDebateStore.setState({ activeDebateId: 'other' }); return { text: '{"refined_topic":"X"}' }; });
     await s().submitAnswersAndSynthesize('a');
-    expect(rec('submitAnswersAndSynthesize aborted: guard failed after topic refinement')).toMatchObject({ type: 'debate.lifecycle', level: 'warn', debate_id: 'session-1' });
+    expect(rec('submitAnswersAndSynthesize aborted: guard failed after topic refinement')).toMatchObject({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: 'session-1' });
     expect(begin).not.toHaveBeenCalled();
+    expect(s().debateError).toBeNull();
+    expect(rec('Topic synthesis failed')).toBeUndefined();
     expect(s().debateGenerating).toBeNull();
   });
 
@@ -166,8 +169,10 @@ describe('submitAnswersAndSynthesize (t/1035)', () => {
     setSession({ topic: { original: 'AI governance', refined: null, final: 'AI governance', critique: { composite_score: 10, structural_score: { total: 8 } } } });
     mockApi.generateText.mockImplementation(async (p: string) => { if (p === 'mock-critique-prompt') useDebateStore.setState({ activeDebateId: 'other' }); return { text: '{"refined_topic":"X"}' }; });
     await s().submitAnswersAndSynthesize('a');
-    expect(rec('submitAnswersAndSynthesize aborted: guard failed after critique scoring')).toMatchObject({ level: 'warn', debate_id: 'session-1' });
+    expect(rec('submitAnswersAndSynthesize aborted: guard failed after critique scoring')).toMatchObject({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: 'session-1' });
     expect(begin).not.toHaveBeenCalled();
+    expect(s().debateError).toBeNull();
+    expect(rec('Topic synthesis failed')).toBeUndefined();
   });
 
   it('a failure later in the run shows the synthesis error, records it, and still clears the state and saves', async () => {
@@ -249,6 +254,15 @@ describe('resolution clauses and anchor embeddings (t/1035)', () => {
     expect(s().activeDebate!.topic.clause_embeddings).toBeUndefined();
   });
 
+  it('a blank refined topic is neither decomposed nor embedded', async () => {
+    arrange({ synth: '{"refined_topic":"   "}' });
+    setSession();
+    await s().submitAnswersAndSynthesize('a');
+    expect(mockApi.generateText.mock.calls.some(c => c[0] === 'mock-decompose-prompt')).toBe(false);
+    expect(mockApi.computeQueryEmbedding).not.toHaveBeenCalled();
+    expect(begin).toHaveBeenCalled();
+  });
+
   it('an empty embedding vector leaves the topic embedding unset', async () => {
     arrange();
     setSession();
@@ -262,7 +276,7 @@ describe('resolution clauses and anchor embeddings (t/1035)', () => {
     setSession();
     mockApi.computeQueryEmbedding.mockRejectedValue(new TypeError('embed down'));
     await s().submitAnswersAndSynthesize('a');
-    expect(rec('Resolution anchor embedding failed — ArCo drift signal unavailable')).toMatchObject({ type: 'system.error', debate_id: 'session-1', level: 'warn', error: { name: 'TypeError', message: 'TypeError: embed down' } });
+    expect(rec('Resolution anchor embedding failed — ArCo drift signal unavailable')).toMatchObject({ type: 'system.error', debate_id: 'session-1', component: 'debate-store', level: 'warn', error: { name: 'TypeError', message: 'TypeError: embed down' } });
     expect(begin).toHaveBeenCalled();
   });
 });
@@ -317,12 +331,13 @@ describe('user seed claims (t/1035)', () => {
   it('a failure is a warning with a visible note and the run goes on', async () => {
     arrange({ seed: new TypeError('seed down') });
     setSession();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await s().submitAnswersAndSynthesize('a');
-    warn.mockRestore();
-    expect(rec('User seed claim extraction failed')).toMatchObject({ type: 'system.error', debate_id: 'session-1', level: 'warn', error: { name: 'TypeError', message: 'TypeError: seed down' } });
+    expect(rec('User seed claim extraction failed')).toMatchObject({ type: 'system.error', debate_id: 'session-1', component: 'debate-store', level: 'warn', error: { name: 'TypeError', message: 'TypeError: seed down' } });
+    expect(warnSpy).toHaveBeenCalledWith('[debate] User seed claim extraction failed (non-fatal):', expect.any(TypeError));
     expect(s().debateWarnings.some(w => String(w).includes('User position extraction skipped — debaters will not see your stated positions in the graph'))).toBe(true);
     expect(begin).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 
   it('a run superseded while extracting adds no seed nodes', async () => {
