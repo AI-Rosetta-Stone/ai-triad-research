@@ -716,6 +716,9 @@ type NodeSourceIndexCache = {
    *  from a full one. */
   entryCount: number;
   canonicalDocCount: number;
+  /** t/1278: how many summary documents had no source metadata. When it covers every document the sources
+   *  listing was empty or unmounted: nothing failed to read, yet the index says nothing about any source. */
+  missingMetaCount: number;
 };
 
 let nodeSourceIndexCache: NodeSourceIndexCache | null = null;
@@ -848,7 +851,7 @@ async function rebuildNodeSourceIndexCache(): Promise<NodeSourceIndexCache> {
   return {
     index, cards, indexVersion: nodeSourceIndexGeneration,
     invalidationSignature: await currentInvalidationSignature(), summaryReadFailures: readFailures.size,
-    entryCount, canonicalDocCount,
+    entryCount, canonicalDocCount, missingMetaCount: missingMetaIds.size,
   };
 }
 
@@ -952,6 +955,10 @@ export async function getNodeSources(nodeId: string): Promise<{ sources: SourceR
   return { sources, cards, indexVersion: cache.indexVersion };
 }
 
+function allDocsMissingMeta(c: NodeSourceIndexCache): boolean {
+  return c.canonicalDocCount > 0 && c.missingMetaCount >= c.canonicalDocCount;
+}
+
 /** t/4517 AC3: exposes build completeness for ServerAPI's `/health` wiring
  *  (the visibility TL's design requires, t/4517#1 point 3) without this module
  *  reaching into ServerAPI's route files. `null` means no build has happened
@@ -965,7 +972,8 @@ export function getNodeSourceIndexStatus(): {
   if (!nodeSourceIndexCache) return null;
   return {
     built: true,
-    complete: nodeSourceIndexCache.summaryReadFailures === 0,
+    // t/1278: not complete when every document lacks its source metadata (an empty or unmounted sources dir).
+    complete: nodeSourceIndexCache.summaryReadFailures === 0 && !allDocsMissingMeta(nodeSourceIndexCache),
     indexVersion: nodeSourceIndexCache.indexVersion,
     summaryReadFailures: nodeSourceIndexCache.summaryReadFailures,
     empty: nodeSourceIndexCache.entryCount === 0 && nodeSourceIndexCache.canonicalDocCount === 0,
