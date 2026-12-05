@@ -11,6 +11,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceIndex/types';
 import { groupByDocument, sortDocumentGroups, type DocumentGroup } from './sourceGrouping';
 import { SourceCard, safeExternalUrl } from './SourceCard';
+import { PovShortLabel } from '../shared/PovShortLabel';
 import { SourcesSortControl, useSourcesSortMode } from './SourcesSortControl';
 import './SourcesPanel.css';
 
@@ -160,7 +161,7 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
                 <span className={`sources-panel-stance sources-panel-stance-${ref.stance}`}>
                   {STANCE_LABELS[ref.stance] || ref.stance}
                 </span>
-                <span className="sources-panel-ref-pov" title={POV_FULL[ref.pov]}>{POV_LABELS[ref.pov] || ref.pov}</span>
+                <span className="sources-panel-ref-pov">{POV_FULL[ref.pov] ? <PovShortLabel short={POV_LABELS[ref.pov]} full={POV_FULL[ref.pov]} /> : ref.pov}</span>
                 {ref.excerptContext && <span className="sources-panel-ref-context">{ref.excerptContext}</span>}
               </div>
               <div className="sources-panel-ref-point">{ref.point}</div>
