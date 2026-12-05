@@ -49,14 +49,21 @@ describe('findUnreachableAllowlistEntries — READ_ONLY_PRINCIPALS (AC: the thre
     expect(unreachable).toEqual([]);
   });
 
-  it('a non-github/aad idp prefix is never checked (out of scope today, no false positive)', () => {
+  it('a non-github/aad idp prefix is never checked for READ_ONLY_PRINCIPALS (out of scope today, no false positive)', () => {
     const unreachable = findUnreachableAllowlistEntries([], new Set(['google:user@gmail.com']));
     expect(unreachable).toEqual([]);
+  });
+
+  it('ADMIN_USERS google:<numeric sub> is reachable; google:<email>, a short or non-numeric id is flagged (t/1171)', () => {
+    expect(findUnreachableAllowlistEntries(['google:104729385610293847561'], new Set())).toEqual([]);
+    const flagged = findUnreachableAllowlistEntries(['google:user@gmail.com', 'google:12345', 'google:abc104729385610293847'], new Set());
+    expect(flagged.map(u => u.reason)).toEqual([GOOGLE_SHAPE_REASON, GOOGLE_SHAPE_REASON, GOOGLE_SHAPE_REASON]);
   });
 });
 
 const BARE_REASON = 'bare entry with no idp: prefix; isAdminStableId never matches it (t/4328)';
-const BAD_QUALIFIED_REASON = 'idp-qualified, but no sign-in records this stableId (expected github:<id> or aad:<tid>-<oid>)';
+const BAD_QUALIFIED_REASON = 'idp-qualified, but no sign-in records this stableId (expected github:<id>, aad:<tid>-<oid> or google:<sub>)';
+const GOOGLE_SHAPE_REASON = 'google: id must be the numeric Google subject (sub), not an email; no sign-in records this stableId';
 const GITHUB_SHAPE_REASON = 'github: id must be the numeric GitHub user id, not a login; no sign-in records this stableId';
 const AAD_SHAPE_REASON = 'aad: id must be <tenant-guid>-<object-guid>; no sign-in records this stableId';
 const TID = '72f988bf-86f1-41af-91ab-2d7cd011db47';
@@ -95,7 +102,7 @@ describe('findUnreachableAllowlistEntries — ADMIN_USERS (t/43: aligned with is
   });
 
   it('a qualified entry no sign-in records as a stableId is flagged', () => {
-    const unreachable = findUnreachableAllowlistEntries(['google:user@gmail.com', 'github:', 'github:a b'], new Set());
+    const unreachable = findUnreachableAllowlistEntries(['okta:user@example.com', 'github:', 'github:a b'], new Set());
     expect(unreachable.map(u => u.reason)).toEqual([BAD_QUALIFIED_REASON, GITHUB_SHAPE_REASON, GITHUB_SHAPE_REASON]);
   });
 

@@ -21,7 +21,7 @@ import { getProjectRoot, getDataRoot, hasApiKey, STORAGE_MODE, isStagingIdentity
 import { getConfig } from '../runtimeConfig.js';
 import { dailyTokenBudgetHealth } from './dailyTokenGate.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
-import { getEmbeddingsCacheStatus, getEmbeddingsResolution } from '../ai/aiBackends.js';
+import { getEmbeddingsCacheStatus, getEmbeddingsResolution, getGroundingFallbackCounts } from '../ai/aiBackends.js';
 import * as community from '../community/community.js';
 import * as fileIO from '../storage/fileIO.js';
 import { anonSessionSigningReady } from '../security/anonSessionSigning.js';
@@ -279,6 +279,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
         freePoolBudget: freePoolBudgetHealth(),
         blobBackend: blobBackendHealth(),
         chatReplyParse: getChatReplyParseCounts(), // t/618: finished chat replies that failed to parse (counts only)
+        groundingFallbacks: getGroundingFallbackCounts(), // t/1168: grounded-search calls that degraded to Tavily / plain generation (counts only, per process)
         unparseableClientIpCount: unparseableClientIpCount(), // t/866: requests keyed on the shared ip-unparseable limiter bucket
         ...sharedOverlayDrainField,
         anonSessionSigning: anonSessionSigningState(), // t/664/t/666: 'unavailable' = no anon-session-hmac secret, anonymous sessions refused 503 (SO p/252#59)

@@ -126,10 +126,13 @@ export function retryAfterMs(err: unknown): number {
   return 30_000;
 }
 
+/** t/1168: long enough to keep a Gemini 429's quota metric name and limit (per-minute vs per-day, grounded search vs model), which a 200-character cut dropped. */
+const PROVIDER_DETAIL_MAX = 800;
+
 /** t/1107: the provider's own error text for a log line, so a 429 names its quota (per project, per model, per minute, or tokens)
  *  instead of only the 30 s default delay. Never returns key material: Google API keys ("AIza..."), "key=" query values and
  *  bearer and basic credentials, "sk-..." keys (OpenAI, Anthropic) and api_key/apiKey assignments are masked, whitespace is collapsed and the result is cut to `max` characters. */
-export function providerErrorDetail(err: unknown, max = 200): string {
+export function providerErrorDetail(err: unknown, max = PROVIDER_DETAIL_MAX): string {
   const raw = String((err as Error)?.message ?? err);
   const masked = raw
     .replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza***')
@@ -141,4 +144,29 @@ export function providerErrorDetail(err: unknown, max = 200): string {
     .replace(/\s+/g, ' ')
     .trim();
   return masked.length > max ? `${masked.slice(0, max)}...` : masked;
+}
+
+/** t/1168: what a 429 is about. 'grounding' = Gemini's Google Search grounding quota (a separate bucket from the model's), 'model' = the
+ *  model's own request/token quota, 'unknown' = neither is named in the text (the caller keeps its default: cool the key, and WARN).
+ *  Reads only the provider's body: an ActionableError's `goal` and nextSteps say "grounded search" on EVERY grounded call, even when the
+ *  model quota tripped, so matching the whole message would mislabel model quotas as grounding quotas. */
+export type QuotaKind = 'grounding' | 'model' | 'unknown';
+export function classifyQuota429(err: unknown): QuotaKind {
+  const body = typeof (err as { problem?: unknown } | null)?.problem === 'string'
+    ? (err as { problem: string }).problem
+    : String((err as Error)?.message ?? err);
+  if (/grounding|google[_ ]?search|grounded[_ ]search[_ ]?(requests|quota)/i.test(body)) return 'grounding';
+  if (/generate_?content|GenerateRequests|input_?token|output_?token|\bmodel:\s*\S+/i.test(body)) return 'model';
+  return 'unknown';
+}
+
+/** t/1168: thrown by the key rotator for a grounded-search call when every key is in a search-only cooldown, so the caller can degrade
+ *  (Tavily, then ungrounded) instead of waiting. The message must not read as retryable to withRetry (no 429, rate limit, unavailable). */
+export class GroundingQuotaError extends Error {
+  readonly retryAfterMs: number;
+  constructor(retryAfterMs: number, readonly providerDetail?: string) {
+    super('Gemini grounded search skipped: every key is in a grounding cooldown');
+    this.name = 'GroundingQuotaError';
+    this.retryAfterMs = retryAfterMs;
+  }
 }
