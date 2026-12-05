@@ -155,12 +155,13 @@ export const PRESET_DEFAULTS: Record<BuiltInPresetId, {
 };
 
 // t/1173: the summary counts every phase (opening + argument + closing, as in PRESET_DEFAULTS). The old
-// '~4 / ~12 / ~20 min' estimates were wrong (a Quick take staging run took 46 min), so no time is shown
-// until runs are timed; estimatedMinutes stays optional for that.
+// '~4 / ~12 / ~20 min' estimates were wrong (a Quick take staging run took 46 min), so only Quick take
+// shows a time, 'About 30 minutes', the figure Debate Engine gave until runs are timed (t/1159#10, t/1189#1
+// item 8); Deep dive and Socratic show none. estimatedMinutes stays optional for that.
 const SCREEN_A_PRESETS: { id: BuiltInPresetId; label: string; summary: string; estimatedMinutes?: number }[] = [
-  { id: 'quick',    label: 'Quick take', summary: 'About 30 minutes, one exchange per perspective' },
-  { id: 'deep',     label: 'Deep dive',  summary: '1+3+1 rounds: one opening, three exchanges, one closing' },
-  { id: 'socratic', label: 'Socratic',   summary: '2+4+2 rounds: two opening, four exchanges, two closing · step-by-step' },
+  { id: 'quick',    label: 'Quick take', summary: 'About 30 minutes: each side states its case, answers once, then closes' },
+  { id: 'deep',     label: 'Deep dive',  summary: 'Each side responds three times, aiming to work out where they agree' },
+  { id: 'socratic', label: 'Socratic',   summary: 'One perspective is questioned step by step, with you approving each step' },
 ];
 
 function countSettingsDiff(
