@@ -21,8 +21,9 @@ import { serializePovTagProposals, type PovTagProposalsFile } from '../../../lib
 import {
   groupSourceIdentities, computeSourceContentHash,
   type SourceReference as SharedSourceReference, type SourceCardMeta as SharedSourceCardMeta,
-  type SourceIdentityDoc, type SourceIdentityMeta,
+  type SourceIdentityDoc, type SourceIdentityMeta, type Verbatim,
 } from '../../../lib/sourceIndex/types.js';
+import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
   mergeGroupEvidence, type EvidenceUnionMember, type GroupMemberKind, type LegacyChunkManifest,
@@ -1049,7 +1050,7 @@ type SummaryFile = {
   pov_summaries?: Record<string, {
     key_points?: Array<{
       taxonomy_node_id?: string | null;
-      point?: string; stance?: string; verbatim?: string; excerpt_context?: string;
+      point?: string; stance?: string; verbatim?: Verbatim; excerpt_context?: string; // t/1224: string or string[], carried unchanged
     }>;
   }>;
 };
@@ -1153,7 +1154,7 @@ function loadSourceMetaAndIdentity(): {
  *  (`lib/sourceIndex/evidenceUnion.ts`, spec section 7). `node` is constant within one call
  *  (one nodeId at a time, below); `quote` is the same text spec 7.1's table picks for a
  *  key_point (`verbatim`, else `point`) — this index only ever carries key_points. */
-type SourceEvidenceLink = SourceReference & { node: string; quote: string };
+type SourceEvidenceLink = SourceReference & { node: string; quote: Verbatim };
 
 /** t/585: a manifest chunk's place in its group (spec 7.1): `chunk_D` is a chunk of the
  *  canonical, `chunk_copy` a chunk of the marked copy `viaCopy`. */
@@ -1218,7 +1219,7 @@ function resolveGroupRefs(
     const bucket = byDocId.get(r.docId);
     if (bucket) bucket.push(r); else byDocId.set(r.docId, [r]);
   }
-  const toLink = (r: SourceReference) => ({ ...r, node: nodeId, quote: r.verbatim || r.point });
+  const toLink = (r: SourceReference) => ({ ...r, node: nodeId, quote: verbatimSpans(r.verbatim).length > 0 ? r.verbatim : r.point }); // t/1224: [] is not a quote
   // t/585: a manifest chunk is a `chunk_D` / `chunk_copy` member; anything else is a marked copy.
   // mergeGroupEvidence orders copies itself but takes chunks in the order given, so chunks
   // go in spec 7.1's groupMembers order (sortChunkMembers).
