@@ -35,6 +35,7 @@ describe('buildMoreItems', () => {
     expect([d.label, d.active, d.title]).toEqual(['Diagnostics ON', true, 'Disable diagnostics mode']);
     const off = buildMoreItems(base({ advanced: true }));
     expect(off.find(x => x.key === 'comments')?.title).toBe('Show comments sidebar');
+    expect(off.find(x => x.key === 'comments')?.active).toBe(false);
     expect(off.find(x => x.key === 'diagnostics')?.active).toBe(false);
   });
   it('each item calls its own handler', () => {
