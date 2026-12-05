@@ -28,6 +28,8 @@ export type NavGroup = 'browse' | 'analysis' | 'tools';
 export interface NavItem {
   id: string;
   label: string;
+  /** t/1186: one-line purpose, shown as a tooltip on hover and keyboard focus and set as aria-description. Primary items only. */
+  hint?: string;
   icon: LucideIcon;
   tier: NavTier;
   group?: NavGroup;
@@ -39,17 +41,17 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  // ── Primary tier ── t/4535: reordered (PI request, p/351#29). Order only — labels,
-  // icons and gates unchanged.
-  // t/4543: Rosetta Stone added topmost — the tool every launch opens into (PI decision,
-  // t/4541#1). No gate: always reachable, for every user.
-  { id: 'rosetta-stone', label: 'Rosetta Stone', icon: RosetteIcon, tier: 'primary', action: { type: 'switchTab', target: 'rosetta-stone' } },
-  { id: 'search', label: 'Search', icon: Search, tier: 'primary', action: { type: 'togglePanel', target: 'search' } },
-  { id: 'chat', label: 'Chat', icon: MessageCircle, tier: 'primary', action: { type: 'switchTab', target: 'chat' } },
-  { id: 'opeds', label: 'Op-Ed Studies', icon: Newspaper, tier: 'primary', action: { type: 'switchTab', target: 'opeds' }, gate: { anyFlag: ['env-electron-opeds', 'env-web-opeds'] } },
-  { id: 'inquiry', label: 'Ask a Question', icon: Sparkles, tier: 'primary', action: { type: 'switchTab', target: 'inquiry' } },
-  { id: 'debate', label: 'Debate', icon: MessageSquare, tier: 'primary', action: { type: 'switchTab', target: 'debate' } },
-  { id: 'taxonomy', label: 'Taxonomy', icon: LayoutGrid, tier: 'primary', action: { type: 'custom', id: 'taxonomy' } },
+  // ── Primary tier ── t/1186 (Design p/25 t/1186#3, PI-approved order): Rosetta Stone, Debate, Ask a Question,
+  // Taxonomy, Chat, Op-Ed Studies, Search. Each carries a one-line purpose `hint` (tooltip on hover and keyboard focus,
+  // and the button's aria-description). Draft wording from Design; final wording is Documentation's and the TL's.
+  // t/4543: Rosetta Stone topmost, ungated (PI decision, t/4541#1). Search is not drawn on the rail (t/2813).
+  { id: 'rosetta-stone', label: 'Rosetta Stone', hint: 'Start here: what this is, with an example', icon: RosetteIcon, tier: 'primary', action: { type: 'switchTab', target: 'rosetta-stone' } },
+  { id: 'debate', label: 'Debate', hint: 'Understand a question: three perspectives argue it', icon: MessageSquare, tier: 'primary', action: { type: 'switchTab', target: 'debate' } },
+  { id: 'inquiry', label: 'Ask a Question', hint: 'Type your own question', icon: Sparkles, tier: 'primary', action: { type: 'switchTab', target: 'inquiry' } },
+  { id: 'taxonomy', label: 'Taxonomy', hint: 'Browse what each perspective believes, wants and intends', icon: LayoutGrid, tier: 'primary', action: { type: 'custom', id: 'taxonomy' } },
+  { id: 'chat', label: 'Chat', hint: 'Talk a question through with one perspective', icon: MessageCircle, tier: 'primary', action: { type: 'switchTab', target: 'chat' } },
+  { id: 'opeds', label: 'Op-Ed Studies', hint: 'Read and draft op-eds from a debate', icon: Newspaper, tier: 'primary', action: { type: 'switchTab', target: 'opeds' }, gate: { anyFlag: ['env-electron-opeds', 'env-web-opeds'] } },
+  { id: 'search', label: 'Search', hint: 'Find an item or claim', icon: Search, tier: 'primary', action: { type: 'togglePanel', target: 'search' } },
 
   // ── Secondary tier — browse group ──
   { id: 'situations', label: 'Situations', icon: Crosshair, tier: 'secondary', group: 'browse', action: { type: 'switchTab', target: 'situations' } },

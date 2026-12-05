@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect, useRef, useSyncExternalStore, Fragment, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutGrid, MessageSquare, MessageCircle,
@@ -213,20 +214,61 @@ interface PrimaryNavButtonProps {
   running?: number;
 }
 
+/** t/1186: the one-line purpose of a primary rail entry, from navConfig (tooltip on hover and keyboard focus, and aria-description). */
+const hintOf = (id: string): string | undefined => NAV_ITEMS.find((i) => i.id === id)?.hint;
+
+/**
+ * t/1186: the hint card for a rail entry. The rail's top group scrolls (overflow hidden on x), so a CSS ::after card would be
+ * clipped to the 64 px rail; this one is drawn through a portal at the button's screen position instead. It shows on hover and
+ * on keyboard focus (not on a mouse-click focus), hides on leave, blur and Escape. The card is a visual aid only: the same
+ * text is the button's aria-description, so it is aria-hidden.
+ */
+function useRailHint(hint: string | undefined) {
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const show = (e: { currentTarget: HTMLElement }) => { if (hint) setRect(e.currentTarget.getBoundingClientRect()); };
+  const hide = () => setRect(null);
+  const handlers = {
+    onMouseEnter: show,
+    onMouseLeave: hide,
+    onFocus: (e: React.FocusEvent<HTMLElement>) => {
+      let keyboard = true;
+      try { keyboard = e.currentTarget.matches(':focus-visible'); } catch (err) {
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'toolbar', level: 'warn', message: 'matches(:focus-visible) unsupported; showing the rail hint on any focus (WARN: fallback)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      }
+      if (keyboard) show(e);
+    },
+    onBlur: hide,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape') hide(); },
+  };
+  const card = rect && hint
+    ? createPortal(
+      // eslint-disable-next-line local/no-inline-style -- the position is the button's measured screen rect
+      <span className="toolbar-hint" aria-hidden="true" style={{ left: rect.right + 8, top: rect.top + rect.height / 2 }}>{hint}</span>,
+      document.body,
+    )
+    : null;
+  return { handlers, card };
+}
+
 function PrimaryNavButton({ id, ariaLabel, label, icon: Icon, activeTab, toolbarPanel, onClick, running }: PrimaryNavButtonProps) {
   const active = activeTab === id && toolbarPanel === null;
+  const hint = hintOf(id);
+  const railHint = useRailHint(hint);
   const hasRunningElsewhere = !!running && running > 0;
   return (
     <button
       className={`toolbar-nav${active ? ' toolbar-nav-active' : ''}`}
       onClick={onClick}
       aria-label={hasRunningElsewhere ? `${ariaLabel}, ${running} running` : ariaLabel}
+      aria-description={hint}
+      {...railHint.handlers}
     >
       <span className="toolbar-nav-icon-wrap">
         <Icon size="1.25em" />
         {hasRunningElsewhere && <span className="toolbar-nav-running-dot" aria-hidden="true" />}
       </span>
       <span className="toolbar-nav-label">{label}</span>
+      {railHint.card}
     </button>
   );
 }
@@ -326,6 +368,7 @@ export function Toolbar() {
     else if (action.type === 'togglePanel') toggle(action.target as ToolbarPanel);
   };
 
+  const taxonomyHint = useRailHint(hintOf('taxonomy'));
   const isTaxonomyActive = toolbarPanel === null && !['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'opeds', 'summaries', 'validation', 'inquiry'].includes(activeTab);
 
   return (
@@ -343,6 +386,36 @@ export function Toolbar() {
           onClick={() => switchTab('rosetta-stone')}
         />
         <PrimaryNavButton
+          id="debate" ariaLabel="Debate" label="Debate"
+          icon={MessageSquare} activeTab={activeTab} toolbarPanel={toolbarPanel}
+          onClick={() => switchTab('debate')}
+          running={debateRunning}
+        />
+        {inquiryVisible && (
+          <PrimaryNavButton
+            id="inquiry" ariaLabel="Ask a Question" label={<>Ask a<br />Question</>}
+            icon={Sparkles} activeTab={activeTab} toolbarPanel={toolbarPanel}
+            onClick={() => switchTab('inquiry')}
+          />
+        )}
+        <button
+          className={`toolbar-nav${isTaxonomyActive ? ' toolbar-nav-active' : ''}`}
+          onClick={() => {
+            clearCurrentPanel();
+            setToolbarPanel(null);
+            if (['rosetta-stone', 'situations', 'conflicts', 'debate', 'chat', 'opeds', 'summaries', 'validation'].includes(activeTab)) {
+              setActiveTab('accelerationist');
+            }
+          }}
+          aria-label="Taxonomy"
+          aria-description={hintOf('taxonomy')}
+          {...taxonomyHint.handlers}
+        >
+          <LayoutGrid size="1.25em" />
+          <span className="toolbar-nav-label">Taxonomy</span>
+          {taxonomyHint.card}
+        </button>
+        <PrimaryNavButton
           id="chat" ariaLabel="Chat" label="Chat"
           icon={MessageCircle} activeTab={activeTab} toolbarPanel={toolbarPanel}
           onClick={() => switchTab('chat')}
@@ -355,42 +428,17 @@ export function Toolbar() {
             onClick={() => switchTab('opeds')}
           />
         )}
-        {inquiryVisible && (
-          <PrimaryNavButton
-            id="inquiry" ariaLabel="Ask a Question" label={<>Ask a<br />Question</>}
-            icon={Sparkles} activeTab={activeTab} toolbarPanel={toolbarPanel}
-            onClick={() => switchTab('inquiry')}
-          />
-        )}
-        <PrimaryNavButton
-          id="debate" ariaLabel="Debate" label="Debate"
-          icon={MessageSquare} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          onClick={() => switchTab('debate')}
-          running={debateRunning}
-        />
-        <button
-          className={`toolbar-nav${isTaxonomyActive ? ' toolbar-nav-active' : ''}`}
-          onClick={() => {
-            clearCurrentPanel();
-            setToolbarPanel(null);
-            if (['rosetta-stone', 'situations', 'conflicts', 'debate', 'chat', 'opeds', 'summaries', 'validation'].includes(activeTab)) {
-              setActiveTab('accelerationist');
-            }
-          }}
-          aria-label="Taxonomy"
-        >
-          <LayoutGrid size="1.25em" />
-          <span className="toolbar-nav-label">Taxonomy</span>
-        </button>
       </div>
       <div className="toolbar-bottom">
         <button
-          className={`toolbar-icon${viewMode === 'advanced' ? ' toolbar-icon-active' : ''}`}
+          className={`toolbar-icon toolbar-icon-labelled${viewMode === 'advanced' ? ' toolbar-icon-active' : ''}`}
           onClick={() => void setViewMode(viewMode === 'simple' ? 'advanced' : 'simple')}
           aria-label={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
           data-tooltip={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
         >
           <Layers size="1.25em" />
+          {/* t/1186: a visible word, not only the layers icon (Design t/1162 item 10) */}
+          <span className="toolbar-nav-label">{viewMode === 'simple' ? 'Advanced' : 'Simple'}</span>
         </button>
         {/* Other Tools — hidden in Simple view */}
         {viewMode === 'advanced' && <div className="toolbar-more-wrap" ref={moreRef}>
@@ -424,12 +472,14 @@ export function Toolbar() {
         </div>}
         <div className="toolbar-separator" />
         <button
-          className="toolbar-icon"
+          className="toolbar-icon toolbar-icon-labelled"
           onClick={() => setShowHelp(true)}
           aria-label="Help"
           data-tooltip="Help"
         >
           <CircleHelp size="1.25em" />
+          {/* t/1186: Help is always on the rail with a visible label, in both views (PI) */}
+          <span className="toolbar-nav-label">Help</span>
         </button>
         <div className="toolbar-feedback-wrap" ref={feedbackRef}>
           <button
