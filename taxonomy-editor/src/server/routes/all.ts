@@ -21,6 +21,7 @@ import { registerPublicShareRoutes } from './publicShare.js';
 import { registerOpedShareRoutes } from './opedShare.js';
 import { registerInquiryShareRoutes } from './inquiryShare.js';
 import { registerEdgesRoutes } from './edges.js';
+import { registerCorpusCountRoutes } from './corpusCount.js';
 import { registerAdminRoutes } from './admin.js';
 import { registerDataRoutes } from './data.js';
 import { registerKeysRoutes } from './keys.js';
@@ -63,6 +64,7 @@ export function registerAllRoutes(router: Router, ctx: ServerCtx): void {
   registerOpedShareRoutes(router, ctx);
   registerInquiryShareRoutes(router, ctx); // t/3653 — GET /api/public/inquiry/:shareId (anon public read)
   registerEdgesRoutes(router, ctx);
+  registerCorpusCountRoutes(router, ctx); // t/1217 — GET /api/corpus/source-count (Home "N source documents")
   registerAdminRoutes(router, ctx);
   registerDataRoutes(router, ctx);
   registerKeysRoutes(router, ctx);
