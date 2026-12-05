@@ -26,8 +26,8 @@ export async function loadGraphologyLouvain() {
       problem: `graphology or graphology-communities-louvain could not be imported (${err.message})`,
       location: 'operations/devops/cohesion/louvain.mjs loadGraphologyLouvain',
       nextSteps: [
-        'Add "graphology" and "graphology-communities-louvain" (both MIT; leidenalg and igraph are GPL and banned by docs/security/dependency-policy.md) to the root package.json dependencies',
-        'Run `pnpm install` and commit the lockfile change with the SBOM refresh the dependency policy requires',
+        'Both are pinned exactly in the root package.json (graphology and graphology-communities-louvain, MIT; leidenalg and igraph are GPL and banned by docs/security/dependency-policy.md) and in pnpm-lock.yaml: they are only not installed in this checkout',
+        'Run `pnpm install --frozen-lockfile --filter ai-triad-research` at the root of THIS checkout (a git worktree has no node_modules of its own; the install takes seconds)',
         'Or pass --louvain-module <file> exporting a default louvain function (see test/helpers/tiny-louvain.mjs)',
       ],
     });
