@@ -1456,12 +1456,10 @@ const rawApi: AppAPI = {
   getErrorSummary: () => get('/api/admin/errors/summary'),
   listErrors: (opts) => {
     const params = new URLSearchParams();
-    if (opts?.since) params.set('since', opts.since);
-    if (opts?.until) params.set('until', opts.until);
-    if (opts?.userId) params.set('userId', opts.userId);
-    if (opts?.errorName) params.set('errorName', opts.errorName);
-    if (opts?.limit) params.set('limit', String(opts.limit));
-    if (opts?.offset) params.set('offset', String(opts.offset));
+    for (const key of ['since', 'until', 'userId', 'errorName', 'limit', 'offset'] as const) {
+      const value = opts?.[key];
+      if (value) params.set(key, String(value));
+    }
     const qs = params.toString();
     return get(`/api/admin/errors${qs ? `?${qs}` : ''}`);
   },
