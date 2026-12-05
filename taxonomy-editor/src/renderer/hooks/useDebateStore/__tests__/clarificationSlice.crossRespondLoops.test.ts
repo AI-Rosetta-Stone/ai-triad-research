@@ -169,6 +169,19 @@ describe('runWatchOnlyLoop (t/1035)', () => {
     expect(cross).toHaveBeenCalledTimes(2);
   });
 
+  it('stops when the lease is lost between rounds', async () => {
+    seed({}, 3);
+    const cross = stubCross(() => undefined);
+    cross.mockImplementation(async (opts: never) => {
+      const o = opts as { lease: { isValid: () => boolean } };
+      const d = useDebateStore.getState().activeDebate as Entry;
+      useDebateStore.setState({ activeDebate: { ...d, transcript: [...d.transcript, entry('s1', 'statement')] } as never });
+      o.lease.isValid = () => false;
+    });
+    await s().runOpeningStatements();
+    expect(cross).toHaveBeenCalledTimes(1);
+  });
+
   it('runs no rounds when the setting is zero', async () => {
     seed({}, 0);
     const cross = stubCross((n) => statement(n));
@@ -251,18 +264,41 @@ describe('runAdaptiveLoop and processAdaptiveIteration (t/1035)', () => {
 
   it('a daily-limit failure pauses the run with the limit message, ends as daily_token_limit and never forces a synthesis', async () => {
     seed(adaptive());
-    stubCross((n) => { if (n === 3) throw Object.assign(new Error('HTTP 429 daily token limit'), { limitType: 'tokens_per_day', httpStatus: 429 }); return statement(n); });
+    stubCross((n) => { if (n === 3) throw Object.assign(new Error('daily token limit'), { limitType: 'tokens_per_day' }); return statement(n); });
     const sy = synth();
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     await s().runOpeningStatements();
     err.mockRestore();
-    if (s().dailyLimitPaused) {
-      expect(s().debateError).toBe(DAILY_LIMIT_MESSAGE);
-      expect(ended()!.data.exit_reason).toBe('daily_token_limit');
-      expect(sy).not.toHaveBeenCalled();
-    } else {
-      expect(s().debateError).toMatch(/^Cross-respond failed: /);
-    }
+    expect(s().dailyLimitPaused).toBe(true);
+    expect(s().debateError).toBe(DAILY_LIMIT_MESSAGE);
+    expect(ended()!.data).toMatchObject({ exit_reason: 'daily_token_limit', iterations: 3 });
+    expect(rec('Adaptive loop failed at iteration 2')).toBeTruthy();
+    expect(sy).not.toHaveBeenCalled();
+  });
+
+  it('a lost lease ends the loop as lease_lost before the next turn', async () => {
+    seed(adaptive());
+    const cross = stubCross((n) => statement(n));
+    cross.mockImplementation(async (opts: never) => {
+      const o = opts as { lease: { isValid: () => boolean } };
+      const d = useDebateStore.getState().activeDebate as Entry;
+      useDebateStore.setState({ activeDebate: { ...d, transcript: [...d.transcript, entry('s1', 'statement')] } as never });
+      o.lease.isValid = () => false;
+    });
+    synth();
+    await s().runOpeningStatements();
+    expect(cross).toHaveBeenCalledTimes(1);
+    expect(ended()!.data.exit_reason).toBe('lease_lost');
+  });
+
+  it('turns run up to the ceiling, then the loop ends as maxRounds_exhausted', async () => {
+    seed(adaptive());
+    const cross = stubCross((n) => statement(n));
+    synth();
+    await s().runOpeningStatements();
+    const ceiling = rec('Adaptive loop started')!.data.turnCeiling as number;
+    expect(cross).toHaveBeenCalledTimes(ceiling);
+    expect(ended()!.data).toMatchObject({ exit_reason: 'maxRounds_exhausted', iterations: ceiling, maxRounds: ceiling });
   });
 
   it('a pause set by the turn itself ends the loop as daily_token_limit without a synthesis', async () => {
