@@ -256,6 +256,67 @@ describe('generateSingleSpeakerOpening and deliverOpeningResult (t/1035)', () =>
     expect(rec('runOpeningStatements aborted post-pipeline')).toMatchObject({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', data: { speaker: LABEL } });
     expect(opening().content).toBe('');
   });
+
+  it('a statement of 49 characters is too short and one of 50 is delivered', async () => {
+    arrange('x'.repeat(49));
+    setActive();
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await s().runOpeningStatements();
+    expect(opening().status).toBe('error');
+    expect(opening().errorMessage).toContain('(49 chars)');
+    arrange('y'.repeat(50));
+    setActive();
+    await s().runOpeningStatements();
+    err.mockRestore();
+    expect(opening()).toMatchObject({ status: 'done', content: 'y'.repeat(50) });
+  });
+
+  it('whitespace around a statement does not count toward the length, and it is stored as returned', async () => {
+    arrange(`   ${'z'.repeat(40)}   `);
+    setActive();
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await s().runOpeningStatements();
+    err.mockRestore();
+    expect(opening().status).toBe('error');
+    expect(opening().errorMessage).toContain('(40 chars)');
+  });
+
+  it('marks the speaker as generating, with the step start, while the pipeline runs', async () => {
+    arrange();
+    setActive();
+    let during: Record<string, unknown> = {};
+    vi.mocked(runOpeningPipelineWithRepair).mockImplementation(async () => { during = { gen: s().debateGenerating, started: s().debateStepStartedAt, slot: opening()?.status }; return okResult() as never; });
+    await s().runOpeningStatements();
+    expect(during.gen).toBe('skeptic');
+    expect(typeof during.started).toBe('number');
+    expect(during.slot).toBe('generating');
+  });
+
+  it('the pipeline progress callback sets the activity label', async () => {
+    arrange();
+    setActive();
+    let label: unknown;
+    vi.mocked(runOpeningPipelineWithRepair).mockImplementation(async (_i: unknown, _g: unknown, onProgress: (st: string, l: string) => void) => { onProgress('draft', 'Drafting…'); label = s().debateActivity; return okResult() as never; });
+    await s().runOpeningStatements();
+    expect(label).toBe('Drafting…');
+  });
+
+  it("each speaker's narrative check from the draft is recorded on the stored voicing", async () => {
+    arrange();
+    vi.mocked(runOpeningPipelineWithRepair).mockResolvedValue(okResult({ draft: { narrative_check: { verdict: 'amend', amendment: 'We also remember X.' } } }) as never);
+    setActive({ narrative_voicing: { entry_id: 'v1', narratives: [{ speaker: 'skeptic', pov: 'skeptic', fears_losing: 'f', history_carried: 'h', narrative: 'If I were a skeptic, I would remember.' }] } });
+    await s().runOpeningStatements();
+    const n = (s().activeDebate!.narrative_voicing!.narratives as unknown as Array<Record<string, any>>).find(x => x.speaker === 'skeptic')!; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(n.acknowledgment).toEqual({ verdict: 'amend', amendment: 'We also remember X.' });
+  });
+
+  it('an opening whose draft carries no usable narrative check records a warning and leaves the voicing unamended', async () => {
+    arrange();
+    setActive({ narrative_voicing: { entry_id: 'v1', narratives: [{ speaker: 'skeptic', pov: 'skeptic', fears_losing: 'f', history_carried: 'h', narrative: 'N' }] } });
+    await s().runOpeningStatements();
+    expect(recMatch(/opening returned no usable narrative_check/)).toMatchObject({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: 'session-1' });
+    expect((s().activeDebate!.narrative_voicing!.narratives as unknown as Array<Record<string, any>>)[0].acknowledgment).toBeUndefined(); // eslint-disable-line @typescript-eslint/no-explicit-any
+  });
 });
 
 describe('buildOpeningContextForSpeaker: the pipeline input (t/1035)', () => {
