@@ -122,6 +122,8 @@ Describe 'Invoke-R5PilotRun (mock model)' -Tag 'ingestion' {
         @(($c | Where-Object proposition -eq 'Reminders cut missed visits.').evidence).Count | Should -BeGreaterThan 0
         ($c | Where-Object proposition -eq 'A quote that is not in the text.').traceable | Should -BeFalse
         ($c | Where-Object proposition -eq 'Two spans.').traceable | Should -BeTrue
+        ($c | Where-Object proposition -eq 'Two spans.').kind | Should -Be 'key_point'; ($c | Where-Object proposition -eq 'Two spans.').camp | Should -Be 'safetyist'
+        ($c | Where-Object proposition -eq 'Reminders cut missed visits by 31 percent.').kind | Should -Be 'factual_claim'
         ($c | Where-Object proposition -eq 'Reminders cut missed visits by 31 percent.').traceable | Should -BeFalse
         $x.Result.Calls | Should -Be 0
     }
@@ -178,6 +180,20 @@ Describe 'Judge step (claimJudgeCli arguments and items)' -Tag 'ingestion' {
         $calls[0] | Should -Match '--max-usd 1 '; $calls[1] | Should -Match '--max-usd 0\.6 '
         $j.JudgeUsd | Should -Be 0.8
         Test-Path -LiteralPath (Join-Path $x.Out 'arms/A/judge-items.json') | Should -BeTrue
+        # statuses and judge cost are written back after the CLI (first verdicts: accept -> accepted, fail -> rejected)
+        $armDir = Join-Path $x.Out 'arms/A'
+        $cl = @(Get-Content -LiteralPath (Join-Path $armDir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        $cl.Count | Should -BeGreaterOrEqual 2
+        $det = [ordered]@{}
+        $det[$cl[0].id] = @{ verdict = 'accept'; cached = $false }; $det[$cl[1].id] = @{ verdict = 'fail'; label = 'unsupported'; reason = 'r'; cached = $true }
+        $armCli = { param($cliArgs) [System.IO.File]::WriteAllText((Join-Path $armDir 'verdicts-detail.json'), ($det | ConvertTo-Json -Depth 4)); "claimJudgeCli: ok, cost `$0.30 -> x`nEXIT=0" }.GetNewClosure()
+        In { param($pd, $d, $s, $r) Invoke-R5PilotJudge -PilotDir $pd -Documents $d -SourcesDir $s -MaxUsd 1.0 -Arms @('A') -ConfirmSpend -CliRunner $r } @($x.Out, $script:Docs, $script:Src, $armCli) | Out-Null
+        $after = @(Get-Content -LiteralPath (Join-Path $armDir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        $after[0].status | Should -Be 'accepted'; $after[1].status | Should -Be 'rejected'
+        $rj = Get-Content -Raw -LiteralPath (Join-Path $armDir 'run.json') | ConvertFrom-Json
+        $rj.totals.judge_usd | Should -Be 0.3; $rj.totals.judge_items_judged | Should -Be 2; $rj.totals.judge_items_cached | Should -Be 1
+        $rj.judge_cost_rule | Should -Match 'proportion to the items judged'
+        (@($rj.docs.PSObject.Properties | ForEach-Object { $_.Value.judge_cost_usd }) | Measure-Object -Sum).Sum | Should -Be 0.3
         $stop = { param($cliArgs) "claimJudgeCli: STOPPED`nEXIT=3" }
         $j2 = In { param($pd, $d, $s, $r) Invoke-R5PilotJudge -PilotDir $pd -Documents $d -SourcesDir $s -MaxUsd 1.0 -Arms @('A', 'B') -ConfirmSpend -CliRunner $r } @($x.Out, $script:Docs, $script:Src, $stop)
         $j2.StoppedBecause | Should -Match 'arm A'

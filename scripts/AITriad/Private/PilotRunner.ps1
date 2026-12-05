@@ -232,7 +232,7 @@ function Write-R5PilotArmFiles {
     Write-Utf8NoBom -Path (Join-Path $dir 'run.json') -Value ($Run | ConvertTo-Json -Depth 8)
     $lines = foreach ($c in $Claims) {
         [ordered]@{ id = $c.id; doc = $c.doc; status = $c.status; traceable = [bool]$c.traceable; evidence = @($c.evidence); hard_check_failures = @($c.hard_check_failures); flags = @($c.flags)
-            proposition = $c.proposition } | ConvertTo-Json -Depth 4 -Compress
+            proposition = $c.proposition; kind = (Get-CwField $c 'kind'); camp = (Get-CwField $c 'camp') } | ConvertTo-Json -Depth 4 -Compress   # kind: key_point or factual_claim for the baseline, null for extracted claims
     }
     Write-Utf8NoBom -Path (Join-Path $dir 'claims.jsonl') -Value (@($lines) -join "`n")
 }
@@ -326,6 +326,44 @@ function Get-R5JudgeCliArgs {
     $a
 }
 
+function Update-R5ArmAfterJudge {
+    <#
+    .SYNOPSIS
+        After the judge step for one arm (pilot has no judge repair loop): a claim whose FIRST verdict is accept becomes status 'accepted', one whose
+        first verdict is fail becomes 'rejected', an error leaves the status as it was. The arm's judge cost from the CLI cost line goes into run.json:
+        totals.judge_usd, totals.judge_items_judged, totals.judge_items_cached, and docs.<doc>.judge_cost_usd, spread over documents in proportion to the
+        items judged (accept or fail, cached or not) in each; the rule is written to judge_cost_rule.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ArmDir, [Parameter(Mandatory)][double]$ArmCostUsd)
+    $vp = Join-Path $ArmDir 'verdicts-detail.json'
+    if (-not (Test-Path -LiteralPath $vp)) { return }
+    $detail = [System.IO.File]::ReadAllText($vp) | ConvertFrom-Json
+    $cp = Join-Path $ArmDir 'claims.jsonl'
+    $claims = @(Get-Content -LiteralPath $cp | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+    $judgedByDoc = @{}; $cached = 0; $judged = 0
+    foreach ($c in $claims) {
+        $v = $detail.PSObject.Properties[[string]$c.id]
+        if (-not $v) { continue }
+        $verdict = [string]$v.Value.verdict
+        if ($verdict -eq 'accept') { $c.status = 'accepted' } elseif ($verdict -eq 'fail') { $c.status = 'rejected' } else { continue }
+        $judged++; if ($v.Value.PSObject.Properties['cached'] -and $v.Value.cached) { $cached++ }
+        $judgedByDoc[[string]$c.doc] = 1 + $(if ($judgedByDoc.ContainsKey([string]$c.doc)) { $judgedByDoc[[string]$c.doc] } else { 0 })
+    }
+    Write-Utf8NoBom -Path $cp -Value ((@($claims | ForEach-Object { $_ | ConvertTo-Json -Depth 4 -Compress })) -join "`n")
+    $rp = Join-Path $ArmDir 'run.json'
+    $run = [System.IO.File]::ReadAllText($rp) | ConvertFrom-Json
+    foreach ($dp in $run.docs.PSObject.Properties) {
+        $n = if ($judgedByDoc.ContainsKey($dp.Name)) { $judgedByDoc[$dp.Name] } else { 0 }
+        $dp.Value.judge_cost_usd = if ($judged -gt 0) { [math]::Round($ArmCostUsd * $n / $judged, 6) } else { 0.0 }
+    }
+    $tot = [ordered]@{}; foreach ($t in $run.totals.PSObject.Properties) { $tot[$t.Name] = $t.Value }
+    $tot['judge_usd'] = [math]::Round($ArmCostUsd, 6); $tot['judge_items_judged'] = $judged; $tot['judge_items_cached'] = $cached
+    $run.totals = [pscustomobject]$tot
+    $run | Add-Member -NotePropertyName judge_cost_rule -NotePropertyValue 'judge cost is the CLI cost line of this arm, spread over documents in proportion to the items judged (accept or fail, cached or not) in each' -Force
+    Write-Utf8NoBom -Path $rp -Value ($run | ConvertTo-Json -Depth 8)
+}
+
 function Invoke-R5PilotJudge {
     <#
     .SYNOPSIS
@@ -356,6 +394,8 @@ function Invoke-R5PilotJudge {
         $exit = if ($out -match 'EXIT=(\d+)') { [int]$Matches[1] } else { 0 }
         if ($out -match 'cost \$([0-9.]+)') { $spent += [double]$Matches[1] }
         Write-Verbose "judge arm ${arm}: $($built.Items.Count) items, $($built.Skipped) skipped, exit $exit"
+        $armCost = if ($out -match 'cost \$([0-9.]+)') { [double]$Matches[1] } else { 0.0 }
+        if ($exit -eq 0 -or $exit -eq 3) { Update-R5ArmAfterJudge -ArmDir $dir -ArmCostUsd $armCost }
         if ($exit -eq 3) { $stopped = "judge stopped at its cap in arm $arm"; break }
         if ($exit -ne 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Judge the pilot claims' -Problem "claimJudgeCli exited $exit for arm $arm. $out" -Location 'PilotRunner.ps1 Invoke-R5PilotJudge' -NextSteps @('Read the CLI output above', 'Check the items file and the API key')) }
     }
