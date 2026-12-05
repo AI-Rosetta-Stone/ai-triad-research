@@ -17,6 +17,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+
+/** Read a file, or null when it does not exist. One read, no separate existence check (a check-then-use pair is a file-system race, CodeQL js/file-system-race). */
+function readIfExists(file) {
+  try { return fs.readFileSync(file); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+}
 import {
   git, commitSymbols, filterCommits, ticketsOf, TOP_LEVEL,
 } from './lib/git-cochange/index.mjs';
@@ -384,8 +389,9 @@ async function cmdPredict(args) {
     planBlobSha: prediction.plan.blobSha, planCommit: prediction.plan.commit,
   };
   const preregFile = args['prereg-file'] ? path.resolve(args['prereg-file']) : PREREG_FILE;
-  if (fs.existsSync(preregFile) && !args.force) {
-    const old = JSON.parse(fs.readFileSync(preregFile, 'utf8'));
+  const oldBytes = args.force ? null : readIfExists(preregFile);
+  if (oldBytes) {
+    const old = JSON.parse(oldBytes.toString('utf8'));
     if (old.predictionSha256 !== sha) {
       throw actionableError({ goal: 'Write the preregistration', problem: `${preregFile} already registers ${old.predictionSha256}, this prediction hashes to ${sha}`, location: preregFile, nextSteps: ['A registered prediction is not overwritten: restore the committed file or record a dated amendment', 'Pass --force only for a deliberate re-registration before any outcome (it also clears the registered MDE)'] });
     }
@@ -588,12 +594,13 @@ const planPath = (args) => (args['plan-file'] ? path.resolve(args['plan-file']) 
 async function cmdMde(args) {
   const studyDir = path.resolve(args['study-dir'] ?? DEFAULT_STUDY_DIR);
   const preregFile = preregPath(args);
-  if (!fs.existsSync(preregFile)) {
+  const preregBytes = readIfExists(preregFile);
+  if (!preregBytes) {
     throw actionableError({ goal: 'Register the MDE', problem: `${preregFile} does not exist: the prediction is registered first (study.mjs predict)`, location: preregFile, nextSteps: ['Run `node study.mjs predict`, commit the preregistration, then run mde'] });
   }
   const predFile = path.join(studyDir, 'prediction.json');
-  const old = JSON.parse(fs.readFileSync(preregFile, 'utf8'));
-  const predBytes = fs.existsSync(predFile) ? fs.readFileSync(predFile) : null;
+  const old = JSON.parse(preregBytes.toString('utf8'));
+  const predBytes = readIfExists(predFile);
   if (!predBytes || sha256Bytes(predBytes) !== old.predictionSha256) {
     throw actionableError({ goal: 'Register the MDE', problem: `prediction.json is missing or its SHA-256 does not match the registered ${old.predictionSha256}`, location: predFile, nextSteps: ['Restore the registered prediction.json before computing the MDE'] });
   }
