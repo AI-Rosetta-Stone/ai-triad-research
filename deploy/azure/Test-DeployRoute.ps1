@@ -57,6 +57,7 @@ param(
 Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..' '..' 'scripts' 'AITriad' 'Private' 'New-ActionableError.ps1')
+. (Join-Path $PSScriptRoot '..' '..' 'scripts' 'AITriad' 'Private' 'TrustedCiRule.ps1')
 
 # ── Thin wrappers around the CLIs, so tests can replace them ───────────────────────────────────
 
@@ -135,12 +136,7 @@ function Test-BranchPolicy {
 
 function Test-TrustedEvent {
     param([string]$Event, [string]$Branch)
-    switch ($Event) {
-        'merge_group' { return $true }
-        'workflow_dispatch' { return $true }
-        'push' { return ($Branch -eq 'main' -or $Branch -like 'epic/*') }
-        default { return $false }
-    }
+    return (Test-TrustedCiEvent -EventName $Event -HeadBranch $Branch) # t/1049: the one rule, scripts/AITriad/Private/TrustedCiRule.ps1
 }
 
 function Test-TrustedCi {

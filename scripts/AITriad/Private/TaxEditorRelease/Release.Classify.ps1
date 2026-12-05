@@ -136,12 +136,7 @@ function Test-ReleaseTrustedEvent {
     # t/591 + verify-deploy-ci.sh trusted(): push to main or epic/**, merge_group, workflow_dispatch.
     [CmdletBinding()]
     param([Alias('Event')][string]$EventName, [string]$HeadBranch)
-    switch ($EventName) {
-        'merge_group' { return $true }
-        'workflow_dispatch' { return $true }
-        'push' { return ($HeadBranch -eq 'main' -or $HeadBranch -like 'epic/*') }
-        default { return $false }
-    }
+    return (Test-TrustedCiEvent -EventName $EventName -HeadBranch $HeadBranch) # t/1049: the one rule, Private/TrustedCiRule.ps1
 }
 
 function Test-ReleaseTestContainerCountsGreen {
