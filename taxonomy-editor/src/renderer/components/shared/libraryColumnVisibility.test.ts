@@ -57,6 +57,13 @@ describe('the Debate list columns (t/1183)', () => {
     expect(shown(mixed, 'advanced')).toContain('model');
   });
 
+  it('Status stays when a Question row is among CLOSED rows: the Question badge lives in that cell (Quality probe, p/57#251)', () => {
+    const withQuestion = [{ id: '1', phase: 'closed' }, { id: '2', phase: 'closed', origin_mode: 'inquiry' }] as never[];
+    expect(shown(withQuestion, 'advanced')).toContain('status');
+    const allQuestions = [{ id: '1', phase: 'closed', origin_mode: 'inquiry' }, { id: '2', phase: 'closed', origin_mode: 'inquiry' }] as never[];
+    expect(shown(allQuestions, 'advanced')).not.toContain('status'); // every row alike: nothing to tell apart
+  });
+
   it('Status is hidden when every row is CLOSED and shown when phases differ', () => {
     expect(shown(debateRows, 'advanced')).not.toContain('status');
     expect(shown(mixed, 'advanced')).toContain('status');

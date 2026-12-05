@@ -148,7 +148,9 @@ export function InquiryTab() {
     setQuestion(parked);
     reset();
     openAskDialog();
-    // Mount-time restore only: takeInquiryDraft clears the draft, so a re-run finds nothing.
+    // Mount-time restore only: takeInquiryDraft clears the draft, so a re-run finds nothing. Note: isAnonymous is false
+    // until the auth answer is in, so a still-anonymous visitor who reloads can consume the draft and see the dialog
+    // (harmless: the question is put in the box and the Ask still asks for sign-in; Quality p/57#251 b).
   }, [isAnonymous]);
 
   const handlePickStarter = useCallback((question: string) => {

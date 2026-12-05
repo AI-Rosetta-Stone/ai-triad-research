@@ -154,14 +154,14 @@ export const PRESET_DEFAULTS: Record<BuiltInPresetId, {
   socratic: { protocolId: 'socratic',     dialecticalStyle: 'integrative',  confrontationRounds: 2, argumentationRounds: 4, concludingRounds: 2, stepMode: true  },
 };
 
-// t/1173: the summary counts every phase (opening + argument + closing, as in PRESET_DEFAULTS). The old
-// '~4 / ~12 / ~20 min' estimates were wrong (a Quick take staging run took 46 min), so only Quick take
-// shows a time, 'About 30 minutes', the figure Debate Engine gave until runs are timed (t/1159#10, t/1189#1
-// item 8); Deep dive and Socratic show none. estimatedMinutes stays optional for that.
+// t/1173: the summary names every phase (opening + argument + closing, as in PRESET_DEFAULTS). The old
+// '~4 / ~12 / ~20 min' estimates were wrong (a Quick take staging run took 46 min), so only Quick take shows a
+// time, '30 minutes or more' (TL p/10#553: true even for a 46-minute run); Deep dive and Socratic show none until
+// runs are timed. estimatedMinutes stays optional for that.
 const SCREEN_A_PRESETS: { id: BuiltInPresetId; label: string; summary: string; estimatedMinutes?: number }[] = [
-  { id: 'quick',    label: 'Quick take', summary: 'About 30 minutes: each side states its case, answers once, then closes' },
-  { id: 'deep',     label: 'Deep dive',  summary: 'Each side responds three times, aiming to work out where they agree' },
-  { id: 'socratic', label: 'Socratic',   summary: 'One perspective is questioned step by step, with you approving each step' },
+  { id: 'quick',    label: 'Quick take', summary: 'Opening, 1 round, closing · 30 minutes or more' },
+  { id: 'deep',     label: 'Deep dive',  summary: 'Opening, 3 rounds, closing' },
+  { id: 'socratic', label: 'Socratic',   summary: '2 opening rounds, 4 rounds, 2 closing rounds · step by step' },
 ];
 
 function countSettingsDiff(

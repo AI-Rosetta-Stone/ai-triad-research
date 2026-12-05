@@ -153,7 +153,9 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
     width: '100px',
     sortable: true,
     phone: 'meta', // t/4571#4: Debates' phone meta row shows status, turns, date
-    hideIfConstant: (row) => (row as SessionRowData).phase, // t/1183: 'CLOSED' on every row says nothing
+    // t/1183: 'CLOSED' on every row says nothing, but the 'Question' badge lives in this cell, so a Question row
+    // counts as a different value (Quality, p/57#251).
+    hideIfConstant: (row) => (isInquiryRow(row as DebateRow) ? `question:${(row as SessionRowData).phase ?? ''}` : (row as SessionRowData).phase),
     compare: (a, b) => localeCompare(a.phase ?? '', b.phase ?? ''),
     render: (row) => renderDebateStatus(row),
   },

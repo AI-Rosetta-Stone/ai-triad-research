@@ -90,7 +90,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     }
     // t/1173: no time estimate is shown (the old ~4 min was wrong); the summary counts all three phases.
     expect(within(card(/Quick take/)).queryByText(/min$/)).toBeNull();
-    expect(within(card(/Quick take/)).getByText('About 30 minutes: each side states its case, answers once, then closes')).toBeTruthy();
+    expect(within(card(/Quick take/)).getByText('Opening, 1 round, closing · 30 minutes or more')).toBeTruthy();
   });
 
   it('clicking a locked card does nothing', () => {
@@ -124,7 +124,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     expect(screen.queryByText(PRESET_LINE)).toBeNull();
     expect(screen.queryByText('Sign in to use')).toBeNull();
     expect(card(/Deep dive/).getAttribute('aria-disabled')).toBeNull();
-    expect(within(card(/Deep dive/)).getByText('Each side responds three times, aiming to work out where they agree')).toBeTruthy();
+    expect(within(card(/Deep dive/)).getByText('Opening, 3 rounds, closing')).toBeTruthy();
     fireEvent.click(card(/Deep dive/));
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('true');
   });
