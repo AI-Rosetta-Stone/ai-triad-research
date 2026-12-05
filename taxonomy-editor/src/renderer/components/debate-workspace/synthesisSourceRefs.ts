@@ -11,8 +11,9 @@ import type { TranscriptEntry, TaxonomyRef } from '@lib/debate/types';
 export const MAX_SOURCE_NODES = 5;
 
 export interface StatementRefs {
-  /** The statement the refs belong to. */
+  /** The statement the refs belong to (its text and speaker head the drawer). */
   entryId: string;
+  statement: TranscriptEntry;
   /** Highest relevance score first; refs without a score keep their order after the scored ones. Length <= MAX_SOURCE_NODES. */
   shown: TaxonomyRef[];
   /** How many more refs the statement has beyond `shown`. */
@@ -26,9 +27,9 @@ function byScoreDesc(a: { r: TaxonomyRef; i: number }, b: { r: TaxonomyRef; i: n
 }
 
 /**
- * The refs of the statement `entryId`, or null when there is nothing to show: no id, no such entry in the loaded
- * transcript, or an entry with no refs. Null means no Sources link at all (nothing implied). Duplicate node ids
- * collapse to the first one.
+ * The refs of the statement `entryId`, or null when there is no statement to open: no id, or no such entry in the loaded
+ * transcript. Null means no link at all (nothing implied). A statement with no refs is NOT null: the drawer opens and
+ * says so (Design t/1203#2 section 4), with `shown: []`. Duplicate node ids collapse to the first one.
  */
 export function refsForStatement(transcript: readonly TranscriptEntry[] | undefined, entryId: string | undefined): StatementRefs | null {
   if (!entryId || !transcript) return null;
@@ -40,7 +41,7 @@ export function refsForStatement(transcript: readonly TranscriptEntry[] | undefi
     seen.add(r.node_id);
     return true;
   });
-  if (unique.length === 0) return null;
+  if (!entry) return null;
   const sorted = unique.map((r, i) => ({ r, i })).sort(byScoreDesc).map(x => x.r);
-  return { entryId, shown: sorted.slice(0, MAX_SOURCE_NODES), more: Math.max(0, sorted.length - MAX_SOURCE_NODES) };
+  return { entryId, statement: entry, shown: sorted.slice(0, MAX_SOURCE_NODES), more: Math.max(0, sorted.length - MAX_SOURCE_NODES) };
 }

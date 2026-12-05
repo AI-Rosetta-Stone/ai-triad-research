@@ -32,18 +32,23 @@ describe('refsForStatement', () => {
     expect(refsForStatement(t, 'e1')?.more).toBe(0);
   });
 
-  it('returns null, so no Sources link shows, with no id, no transcript, an unknown entry, or no refs', () => {
+  it('returns null, so no link shows, with no id, no transcript or an unknown entry', () => {
     const t = [entry('e1', [ref('a')]), entry('e2', [])];
     expect(refsForStatement(t, undefined)).toBeNull();
     expect(refsForStatement(t, '')).toBeNull();
     expect(refsForStatement(undefined, 'e1')).toBeNull();
     expect(refsForStatement(t, 'nope')).toBeNull();
-    expect(refsForStatement(t, 'e2')).toBeNull();
+  });
+
+  it('a statement with no refs still opens (empty list, never null), so the drawer can say so', () => {
+    const t = [entry('e2', [])];
+    expect(refsForStatement(t, 'e2')).toMatchObject({ entryId: 'e2', shown: [], more: 0 });
+    expect(refsForStatement(t, 'e2')?.statement.id).toBe('e2');
   });
 
   it('ignores a malformed ref (no node id) and an entry whose refs are missing', () => {
     const bad = { id: 'e3', timestamp: 't', type: 'statement', speaker: 's', content: 'c' } as unknown as TranscriptEntry;
-    expect(refsForStatement([bad], 'e3')).toBeNull();
+    expect(refsForStatement([bad], 'e3')?.shown).toEqual([]);
     const t = [entry('e1', [{ node_id: '', relevance: 'x' } as never, ref('a')])];
     expect(refsForStatement(t, 'e1')?.shown.map(r => r.node_id)).toEqual(['a']);
   });
