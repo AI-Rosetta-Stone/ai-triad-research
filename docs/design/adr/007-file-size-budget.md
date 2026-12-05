@@ -1,6 +1,6 @@
 # ADR-007: File-size budget + cohesion-extraction pattern for oversized source files
 
-**Status:** accepted
+**Status:** accepted; amended twice (see "Amendment (2026-07-22)" and "Amendment 1 (2026-12-05)" below; Amendment 1 adds a ratcheted exemption for files whose best split fails replay)
 **Date:** 2026-07-22
 **Author:** Technical Lead
 
@@ -50,3 +50,31 @@ Design review of the gate implementation (t/1685) surfaced that a LOC gate **alr
 - **Sequencing:** the eslint gates (lib t/1685; taxonomy-editor mirror t/1691) must be in place *with teeth* before the script's `.ts` ceilings are removed, or the current offenders briefly lose LOC coverage. t/1692 is blocked_by both.
 - **Generated-file exemption** ships as a documented path-glob override (flat-config globs match by path, not a `@generated` header marker) — a minor wording deviation from §3, since there are no generated `.ts` files today.
 - **Soft-warn tiers (1000/1500) are deferred** to a follow-up: a single `max-lines` instance cannot emit warn@1000 *and* error@1500 (last-match-wins, they don't stack). Hard-fail ships now; the soft tier needs a second mechanism.
+
+## Amendment 1 (2026-12-05): ratcheted exemption when a file's best split fails replay
+
+**Status:** accepted (Tech Lead, 2026-12-05; PI go in session). **Amends:** ADR-007, "File-size budget + cohesion-extraction pattern for oversized source files". **Evidence:** t/1138 (Cohesion Review Phase 0), t/1130.
+
+### Context
+
+ADR-007 caps non-test source at 1,500 lines so an agent can read a whole file, and burns the existing offenders down by splitting each one "by cohesion" behind a barrel export. The split is assumed to help: a smaller file is cheaper to read.
+
+The Cohesion Review (t/1130) tested that assumption on this repository. For each oversized file it proposed the best available split (a Louvain partition of the file's symbols, built from 120 days of ticket co-change history). It then replayed the next 60 days of real tickets to measure whether the split cut the modelled read cost. A split passed only if it cut read cost by at least 10% and beat 95% of 200 random partitions of the same sizes.
+
+Of the 7 files with enough history to test, **1 passed** (`taxonomy-editor/src/server/storage/githubAPIBackend.ts`, a 33% cut) and **6 failed**. Four of the six cut read cost by less than 10% or raised it (`chatStream.ts` family, `DebateWorkspace.tsx`, `NewDebateDialog.tsx`, `App.tsx`). Two cut it more (`server.ts` 35%, `DebateTab.tsx` 13%) but no more than random splits of the same sizes did. The one permitted threshold refit changed nothing (t/1138#10). A study of the eight splits landed in July was inconclusive (t/1135).
+
+So for most oversized files here, a forced split adds file boundaries and imports without reducing what an agent reads for a real task. Agents already read these files in ranges (Grep plus offset and limit), which is what ADR-007's stopgap asked for.
+
+### Decision
+
+1. **Ratcheted exemption.** An existing file over the hard limit whose best proposed split fails replay is exempt from a forced split. Its entry in the `max-lines` baseline stays and is **ratcheted**: the allowed size is the file's size when the exemption is recorded, and every later change may only keep or lower it. A file whose split *passes* replay is split as before.
+2. **Unchanged:** a new file may not exceed the hard limit; no file may grow past its baseline; the soft-warn level, the barrel-export extraction pattern and the gate rules (co-location, proof of the failure case) stand.
+3. **Re-test on request.** An owner may propose a split of an exempt file at any time; it lands if it passes replay with the read-only cohesion tools on main (`operations/devops/cohesion`), and the file then leaves the baseline as ADR-007 describes.
+4. **Record.** Each exemption names its replay result (run id, change and interval) next to its baseline entry, so the reason is co-located with the gate.
+
+### Consequences
+
+- The exempt files keep their size; agents keep reading them in ranges. The root `AGENTS.md` range-read rule therefore stays for those files.
+- `githubAPIBackend.ts` is split (ServerStorage owns it; RefactorerComplex does it, behaviour-preserving).
+- The Cohesion Review program stops at Phase 0 (two misses). No model spend was made; the tools stay on main, read-only and unscheduled, for re-tests under item 3.
+- Files that were not testable (fewer than 8 held-out tickets) keep their current baseline entries and are neither split nor exempted until a re-test says which.
