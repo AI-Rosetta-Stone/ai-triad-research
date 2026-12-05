@@ -201,4 +201,21 @@ describe('listDirectory WARN floor (t/3300)', () => {
     const res = await backend.listDirectoryDetailed('summaries');
     expect(res.degraded).toBe('listing-truncated');
   });
+
+  it('(8) an OK answer that is not an array is a genuine empty answer, not degraded (the resp.ok half of the 404 check)', async () => {
+    mockGetCredentials.mockResolvedValue(TEST_CREDS);
+    mockRequest.mockResolvedValue({ ok: true, status: 200, data: { message: 'a file, not a directory' } });
+    const backend = makeBackend();
+    const res = await backend.listDirectoryDetailed('summaries');
+    expect(res.degraded).toBeNull();
+    expect(res.names).toEqual([]);
+  });
+
+  it('(9) a 404 is a genuine empty answer, and any other non-OK status is degraded', async () => {
+    mockGetCredentials.mockResolvedValue(TEST_CREDS);
+    mockRequest.mockResolvedValue({ ok: false, status: 404 });
+    expect((await makeBackend().listDirectoryDetailed('nope')).degraded).toBeNull();
+    mockRequest.mockResolvedValue({ ok: false, status: 500 });
+    expect((await makeBackend().listDirectoryDetailed('nope')).degraded).toBe('api-unavailable');
+  });
 });

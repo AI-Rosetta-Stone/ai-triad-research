@@ -65,6 +65,13 @@ describe('completeCappedListing (t/1220)', () => {
     expect(await completeCappedListing(client, creds, 'main', 'summaries', new Set(names(1000)))).toBe('listing-truncated');
   });
 
+  it('a not-OK answer is degraded even if its body carries a tree (the !resp.ok clause)', async () => {
+    const { client } = fakeClient(() => ({ ok: false, status: 502, data: { tree: [{ path: 'a.json' }], truncated: false } }));
+    const seen = new Set<string>();
+    expect(await completeCappedListing(client, creds, 'main', 'summaries', seen)).toBe('listing-truncated');
+    expect(seen.size).toBe(0);
+  });
+
   it('an OK answer with no tree array is reported degraded', async () => {
     const { client } = fakeClient(() => ({ ok: true, status: 200, data: { message: 'weird' } }));
     expect(await completeCappedListing(client, creds, 'main', 'summaries', new Set())).toBe('listing-truncated');
