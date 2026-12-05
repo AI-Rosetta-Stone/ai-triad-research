@@ -1,0 +1,1100 @@
+{
+  "candidates": [
+    {
+      "editSetWeight": 94672,
+      "files": [
+        "taxonomy-editor/src/renderer/bridge/chatStream.ts",
+        "taxonomy-editor/src/renderer/bridge/electron-bridge.ts",
+        "taxonomy-editor/src/renderer/bridge/healthProbe.ts",
+        "taxonomy-editor/src/renderer/bridge/httpErrorSteps.ts",
+        "taxonomy-editor/src/renderer/bridge/index.ts",
+        "taxonomy-editor/src/renderer/bridge/instrumentBridge.ts",
+        "taxonomy-editor/src/renderer/bridge/opedStream.ts",
+        "taxonomy-editor/src/renderer/bridge/resilience.ts",
+        "taxonomy-editor/src/renderer/bridge/types.ts",
+        "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
+      ],
+      "id": "4a6d280d20d8",
+      "kind": "bad_split",
+      "rank": 1
+    },
+    {
+      "editSetWeight": 65366,
+      "files": [
+        "taxonomy-editor/src/server/server.ts"
+      ],
+      "id": "f09e570641e9",
+      "kind": "split",
+      "rank": 2
+    },
+    {
+      "editSetWeight": 55340,
+      "files": [
+        "taxonomy-editor/src/server/storage/githubAPIBackend.ts"
+      ],
+      "id": "725fcc790916",
+      "kind": "split",
+      "rank": 3
+    },
+    {
+      "editSetWeight": 51905,
+      "files": [
+        "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
+      ],
+      "id": "db61a9b0c9f6",
+      "kind": "split",
+      "rank": 4
+    },
+    {
+      "editSetWeight": 40284,
+      "files": [
+        "lib/debate/debateEngine.ts"
+      ],
+      "id": "4b2a103917e2",
+      "kind": "split",
+      "rank": 5
+    },
+    {
+      "editSetWeight": 28161,
+      "files": [
+        "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx"
+      ],
+      "id": "ea1d4e0353d4",
+      "kind": "split",
+      "rank": 6
+    },
+    {
+      "editSetWeight": 26296,
+      "files": [
+        "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.tsx"
+      ],
+      "id": "f239300cc88c",
+      "kind": "split",
+      "rank": 7
+    },
+    {
+      "editSetWeight": 25466,
+      "files": [
+        "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx"
+      ],
+      "id": "3fe418f6070f",
+      "kind": "split",
+      "rank": 8
+    },
+    {
+      "editSetWeight": 23968,
+      "files": [
+        "taxonomy-editor/src/server/ai/aiBackends.ts"
+      ],
+      "id": "2cff49004b6d",
+      "kind": "split",
+      "rank": 9
+    },
+    {
+      "editSetWeight": 22410,
+      "files": [
+        "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts"
+      ],
+      "id": "0f3b5d8b9aa8",
+      "kind": "ceiling",
+      "rank": 10
+    },
+    {
+      "editSetWeight": 16320,
+      "files": [
+        "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.tsx"
+      ],
+      "id": "7393555edcb2",
+      "kind": "split",
+      "rank": 11
+    },
+    {
+      "editSetWeight": 14808,
+      "files": [
+        "lib/oped/generate.ts"
+      ],
+      "id": "5547e129e8fb",
+      "kind": "split",
+      "rank": 12
+    },
+    {
+      "editSetWeight": 14430,
+      "files": [
+        "lib/ai-client/cache-pricing-cli.ts",
+        "lib/ai-client/client.ts",
+        "lib/ai-client/defaults.ts",
+        "lib/ai-client/index.ts",
+        "lib/ai-client/instrumentation.ts",
+        "lib/ai-client/registry.ts",
+        "lib/ai-client/retry.ts",
+        "lib/ai-client/servedIdentity.ts",
+        "lib/ai-client/types.ts",
+        "lib/ai-client/usageRegistry.ts",
+        "lib/ai-client/usageTypes.ts"
+      ],
+      "id": "ee6efaeb57c7",
+      "kind": "bad_split",
+      "rank": 13
+    },
+    {
+      "editSetWeight": 14384,
+      "files": [
+        "lib/debate/cli.ts"
+      ],
+      "id": "998b14f6da22",
+      "kind": "split",
+      "rank": 14
+    },
+    {
+      "editSetWeight": 13491,
+      "files": [
+        "taxonomy-editor/src/renderer/data/promptCatalog.ts"
+      ],
+      "id": "1ac121582e8f",
+      "kind": "ceiling",
+      "rank": 15
+    },
+    {
+      "editSetWeight": 11140,
+      "files": [
+        "taxonomy-editor/src/main/embeddings.ts"
+      ],
+      "id": "639ffbcb1c2e",
+      "kind": "split",
+      "rank": 16
+    },
+    {
+      "editSetWeight": 9189,
+      "files": [
+        "lib/debate/taxonomyRelevance.ts"
+      ],
+      "id": "5fd067196136",
+      "kind": "split",
+      "rank": 17
+    },
+    {
+      "editSetWeight": 9174,
+      "files": [
+        "taxonomy-editor/src/renderer/App.tsx"
+      ],
+      "id": "d011703f2346",
+      "kind": "split",
+      "rank": 18
+    }
+  ],
+  "changedSince": null,
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "configSha": "f766f66c4540939c",
+  "counts": {
+    "byKind": {
+      "bad_split": 2,
+      "ceiling": 2,
+      "merge": 0,
+      "split": 14
+    },
+    "eligibleFiles": 93
+  },
+  "dispositions": [
+    {
+      "file": ".github/ci/workflow-lint.py",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.37) but only 2 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/ai-client/registry.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "lib/debate/calibrationLogger/extract-metrics.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.62) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/debate/calibrationLogger/extract.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "lib/debate/calibrationOptimizer.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "lib/debate/cli.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "lib/debate/debateEngine.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "lib/debate/debateEngine/phases/crossRespond.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "lib/debate/helpers.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.73) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/debate/lookaheadGate.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.43) but only 2 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/debate/moderator.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.78) but only 3 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/debate/orchestration.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.64) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/debate/phaseTransitions.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "lib/debate/prompts/synthesis.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "lib/debate/prompts/turn-pipeline.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.63) but only 2 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/debate/taxonomyRelevance.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "lib/debate/topicCritique.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.55) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/debate/turnPipeline/runTurn.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "lib/debate/types/session.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.59) but only 2 train tickets (floor 8)"
+    },
+    {
+      "file": "lib/electron-shared/modelDiscovery.ts",
+      "outcome": "watchlist",
+      "reason": "split seam found but only 6 train tickets"
+    },
+    {
+      "file": "lib/oped/generate.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "management/project-manager/build-deck.py",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.3) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "research/comp-linguist/archive/_archetype_templates.py",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.31) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "research/comp-linguist/scripts/reconcile_grounding.py",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.4) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "research/comp-linguist/scripts/taxonomy-injection-experiment.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.54) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/AIEnrich.psm1",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.56) but only 3 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/AITriad/AITriad.psm1",
+      "outcome": "no_action",
+      "reason": "no symbol table"
+    },
+    {
+      "file": "scripts/AITriad/Private/FinalizeSummarySteps.ps1",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.48) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/AITriad/Private/Invoke-DocumentSummary.ps1",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "scripts/AITriad/Private/InvokeEntityExtractionSteps.ps1",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.7) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/AITriad/Private/RepairPovLineageSteps.ps1",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.57) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/AITriad/Private/TaxEditorRelease/Release.Steps.ps1",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.83) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/AITriad/Private/VerbatimGrounding.ps1",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.43) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/AITriad/Public/Register-AIBackend.ps1",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "scripts/embed_taxonomy.py",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.46) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "scripts/enrich_conflicts_qbaf.py",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.49) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/main/embeddings.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/main/fileIO.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.65) but only 2 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.32) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/App.tsx",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/bridge/types.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/bridge/web-bridge.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/PovProgression/PovProgressionView.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.46) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/chat/ChatTab.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.58) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/chat/PromptDiffPane.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.64) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/conflict/ConflictDetail.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.55) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/chat/DiagnosticsChatSidebar.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.5) but only 6 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/EntryView.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.72) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/OverviewView.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.52) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/OverviewTabRouter.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.65) but only 7 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DetailsTab.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.58) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DraftTab.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.66) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/ClarificationPanel.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.51) but only 7 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/DebateActionBar.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.51) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.tsx",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/StatementCard.tsx",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.47) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/TaxonomyRefs.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.72) but only 3 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.tsx",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate/SituationDetail.tsx",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/edge-browser/SearchPanel.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.54) but only 1 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/opeds/NewOpEdDialog.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.39) but only 2 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/settings/HelpDialog.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.41) but only 4 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/settings/SettingsDialog.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.51) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/shared/HarvestDialog.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.44) but only 3 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/shared/LibraryListPage.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.48) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/shared/ReflectionsPanel.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.63) but only 7 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/taxonomy/GraphAttributesPanel.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.47) but only 1 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/taxonomy/PovTab.tsx",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/taxonomy/TaxonomyRefDetail.tsx",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.51) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/data/promptCatalog.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useChatStore.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.59) but only 6 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.57) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.71) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.51) but only 7 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/lib/flightRecorderInit.ts",
+      "outcome": "no_action",
+      "reason": "history and structure disagree: the low-overlap change clusters sit in the same call-graph community"
+    },
+    {
+      "file": "taxonomy-editor/src/server/ai/aiBackends.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/server/community/community.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.66) but only 5 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/server/community/draftStore.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.5) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/server/routes/admin.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/server/routes/ai.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.49) but only 3 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/server/server.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/fileIO.ts",
+      "outcome": "no_action",
+      "reason": "no history signal: no two change clusters with ticket overlap under the threshold"
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/freePoolBudget.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.55) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/githubAPIBackend.ts",
+      "outcome": "nominate",
+      "reason": "history and structure agree"
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/nodeSourceIndex.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.61) but only 0 train tickets (floor 8)"
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/sessionBranchManager.ts",
+      "outcome": "watchlist",
+      "reason": "structural seam (modularity 0.63) but only 4 train tickets (floor 8)"
+    }
+  ],
+  "max": 25,
+  "overflow": [],
+  "schema": "cohesion-nominations/1",
+  "subsumed": [
+    {
+      "by": "4a6d280d20d8",
+      "files": [
+        "taxonomy-editor/src/renderer/bridge/electron-bridge.ts",
+        "taxonomy-editor/src/renderer/bridge/types.ts"
+      ]
+    }
+  ],
+  "watchlist": [
+    {
+      "file": ".github/ci/workflow-lint.py",
+      "lines": 1960,
+      "modularity": 0.3742,
+      "reason": "structural seam (modularity 0.37) but only 2 train tickets (floor 8)",
+      "trainTickets": 2
+    },
+    {
+      "file": "lib/debate/calibrationLogger/extract-metrics.ts",
+      "lines": 1057,
+      "modularity": 0.615,
+      "reason": "structural seam (modularity 0.62) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "lib/debate/helpers.ts",
+      "lines": 1010,
+      "modularity": 0.7346,
+      "reason": "structural seam (modularity 0.73) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "lib/debate/lookaheadGate.ts",
+      "lines": 808,
+      "modularity": 0.4328,
+      "reason": "structural seam (modularity 0.43) but only 2 train tickets (floor 8)",
+      "trainTickets": 2
+    },
+    {
+      "file": "lib/debate/moderator.ts",
+      "lines": 1273,
+      "modularity": 0.7784,
+      "reason": "structural seam (modularity 0.78) but only 3 train tickets (floor 8)",
+      "trainTickets": 3
+    },
+    {
+      "file": "lib/debate/orchestration.ts",
+      "lines": 1453,
+      "modularity": 0.6376,
+      "reason": "structural seam (modularity 0.64) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "lib/debate/prompts/turn-pipeline.ts",
+      "lines": 808,
+      "modularity": 0.625,
+      "reason": "structural seam (modularity 0.63) but only 2 train tickets (floor 8)",
+      "trainTickets": 2
+    },
+    {
+      "file": "lib/debate/topicCritique.ts",
+      "lines": 841,
+      "modularity": 0.5544,
+      "reason": "structural seam (modularity 0.55) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "lib/debate/turnPipeline/runTurn.ts",
+      "files": [
+        "lib/debate/turnPipeline/runTurn.ts"
+      ],
+      "kind": "ceiling",
+      "lines": 1474,
+      "reason": "ceiling candidate has only 7 train tickets (floor 8): no basis to judge it",
+      "trainTickets": 7
+    },
+    {
+      "file": "lib/debate/types/session.ts",
+      "lines": 874,
+      "modularity": 0.588,
+      "reason": "structural seam (modularity 0.59) but only 2 train tickets (floor 8)",
+      "trainTickets": 2
+    },
+    {
+      "file": "lib/electron-shared/modelDiscovery.ts",
+      "files": [
+        "lib/electron-shared/modelDiscovery.ts"
+      ],
+      "kind": "split",
+      "lines": 962,
+      "reason": "split candidate has only 6 train tickets (floor 8): no basis to judge it",
+      "trainTickets": 6
+    },
+    {
+      "file": "management/project-manager/build-deck.py",
+      "lines": 1195,
+      "modularity": 0.3,
+      "reason": "structural seam (modularity 0.3) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "research/comp-linguist/archive/_archetype_templates.py",
+      "lines": 828,
+      "modularity": 0.314,
+      "reason": "structural seam (modularity 0.31) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "research/comp-linguist/scripts/reconcile_grounding.py",
+      "lines": 893,
+      "modularity": 0.3993,
+      "reason": "structural seam (modularity 0.4) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "research/comp-linguist/scripts/taxonomy-injection-experiment.ts",
+      "lines": 827,
+      "modularity": 0.5376,
+      "reason": "structural seam (modularity 0.54) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "scripts/AIEnrich.psm1",
+      "lines": 2457,
+      "modularity": 0.5647,
+      "reason": "structural seam (modularity 0.56) but only 3 train tickets (floor 8)",
+      "trainTickets": 3
+    },
+    {
+      "file": "scripts/AITriad/Private/FinalizeSummarySteps.ps1",
+      "lines": 981,
+      "modularity": 0.4768,
+      "reason": "structural seam (modularity 0.48) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "scripts/AITriad/Private/InvokeEntityExtractionSteps.ps1",
+      "lines": 946,
+      "modularity": 0.7044,
+      "reason": "structural seam (modularity 0.7) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "scripts/AITriad/Private/RepairPovLineageSteps.ps1",
+      "lines": 1133,
+      "modularity": 0.568,
+      "reason": "structural seam (modularity 0.57) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "scripts/AITriad/Private/TaxEditorRelease/Release.Steps.ps1",
+      "lines": 829,
+      "modularity": 0.8333,
+      "reason": "structural seam (modularity 0.83) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "scripts/AITriad/Private/VerbatimGrounding.ps1",
+      "lines": 2223,
+      "modularity": 0.4292,
+      "reason": "structural seam (modularity 0.43) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "scripts/embed_taxonomy.py",
+      "lines": 1339,
+      "modularity": 0.4595,
+      "reason": "structural seam (modularity 0.46) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "scripts/enrich_conflicts_qbaf.py",
+      "lines": 1078,
+      "modularity": 0.4896,
+      "reason": "structural seam (modularity 0.49) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/main/fileIO.ts",
+      "lines": 1490,
+      "modularity": 0.6536,
+      "reason": "structural seam (modularity 0.65) but only 2 train tickets (floor 8)",
+      "trainTickets": 2
+    },
+    {
+      "file": "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts",
+      "lines": 948,
+      "modularity": 0.32,
+      "reason": "structural seam (modularity 0.32) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/PovProgression/PovProgressionView.tsx",
+      "lines": 804,
+      "modularity": 0.4638,
+      "reason": "structural seam (modularity 0.46) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/chat/ChatTab.tsx",
+      "lines": 1223,
+      "modularity": 0.5789,
+      "reason": "structural seam (modularity 0.58) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/chat/PromptDiffPane.tsx",
+      "lines": 1142,
+      "modularity": 0.636,
+      "reason": "structural seam (modularity 0.64) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/conflict/ConflictDetail.tsx",
+      "lines": 909,
+      "modularity": 0.5549,
+      "reason": "structural seam (modularity 0.55) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/chat/DiagnosticsChatSidebar.tsx",
+      "lines": 1180,
+      "modularity": 0.5039,
+      "reason": "structural seam (modularity 0.5) but only 6 train tickets (floor 8)",
+      "trainTickets": 6
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/EntryView.tsx",
+      "lines": 1331,
+      "modularity": 0.7207,
+      "reason": "structural seam (modularity 0.72) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/OverviewView.tsx",
+      "lines": 1120,
+      "modularity": 0.5221,
+      "reason": "structural seam (modularity 0.52) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/OverviewTabRouter.tsx",
+      "lines": 1163,
+      "modularity": 0.648,
+      "reason": "structural seam (modularity 0.65) but only 7 train tickets (floor 8)",
+      "trainTickets": 7
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DetailsTab.tsx",
+      "lines": 830,
+      "modularity": 0.585,
+      "reason": "structural seam (modularity 0.58) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DraftTab.tsx",
+      "lines": 1310,
+      "modularity": 0.6565,
+      "reason": "structural seam (modularity 0.66) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/ClarificationPanel.tsx",
+      "lines": 1193,
+      "modularity": 0.5128,
+      "reason": "structural seam (modularity 0.51) but only 7 train tickets (floor 8)",
+      "trainTickets": 7
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/DebateActionBar.tsx",
+      "lines": 1066,
+      "modularity": 0.5136,
+      "reason": "structural seam (modularity 0.51) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.tsx",
+      "lines": 834,
+      "modularity": 0.4729,
+      "reason": "structural seam (modularity 0.47) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/debate-workspace/TaxonomyRefs.tsx",
+      "lines": 971,
+      "modularity": 0.7177,
+      "reason": "structural seam (modularity 0.72) but only 3 train tickets (floor 8)",
+      "trainTickets": 3
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/edge-browser/SearchPanel.tsx",
+      "lines": 1101,
+      "modularity": 0.5373,
+      "reason": "structural seam (modularity 0.54) but only 1 train tickets (floor 8)",
+      "trainTickets": 1
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/opeds/NewOpEdDialog.tsx",
+      "lines": 961,
+      "modularity": 0.3942,
+      "reason": "structural seam (modularity 0.39) but only 2 train tickets (floor 8)",
+      "trainTickets": 2
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/settings/HelpDialog.tsx",
+      "lines": 813,
+      "modularity": 0.4121,
+      "reason": "structural seam (modularity 0.41) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/settings/SettingsDialog.tsx",
+      "lines": 1086,
+      "modularity": 0.5068,
+      "reason": "structural seam (modularity 0.51) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/shared/HarvestDialog.tsx",
+      "lines": 1116,
+      "modularity": 0.4444,
+      "reason": "structural seam (modularity 0.44) but only 3 train tickets (floor 8)",
+      "trainTickets": 3
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/shared/LibraryListPage.tsx",
+      "lines": 1209,
+      "modularity": 0.4803,
+      "reason": "structural seam (modularity 0.48) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/shared/ReflectionsPanel.tsx",
+      "lines": 1371,
+      "modularity": 0.6298,
+      "reason": "structural seam (modularity 0.63) but only 7 train tickets (floor 8)",
+      "trainTickets": 7
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/taxonomy/GraphAttributesPanel.tsx",
+      "lines": 831,
+      "modularity": 0.4706,
+      "reason": "structural seam (modularity 0.47) but only 1 train tickets (floor 8)",
+      "trainTickets": 1
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/components/taxonomy/TaxonomyRefDetail.tsx",
+      "lines": 925,
+      "modularity": 0.5108,
+      "reason": "structural seam (modularity 0.51) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useChatStore.ts",
+      "lines": 875,
+      "modularity": 0.5946,
+      "reason": "structural seam (modularity 0.59) but only 6 train tickets (floor 8)",
+      "trainTickets": 6
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts",
+      "lines": 1489,
+      "modularity": 0.5695,
+      "reason": "structural seam (modularity 0.57) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts",
+      "files": [
+        "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts"
+      ],
+      "kind": "ceiling",
+      "lines": 1489,
+      "reason": "ceiling candidate has only 5 train tickets (floor 8): no basis to judge it",
+      "trainTickets": 5
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts",
+      "lines": 1367,
+      "modularity": 0.7115,
+      "reason": "structural seam (modularity 0.71) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts",
+      "lines": 1342,
+      "modularity": 0.5112,
+      "reason": "structural seam (modularity 0.51) but only 7 train tickets (floor 8)",
+      "trainTickets": 7
+    },
+    {
+      "file": "taxonomy-editor/src/server/community/community.ts",
+      "lines": 1475,
+      "modularity": 0.6584,
+      "reason": "structural seam (modularity 0.66) but only 5 train tickets (floor 8)",
+      "trainTickets": 5
+    },
+    {
+      "file": "taxonomy-editor/src/server/community/draftStore.ts",
+      "lines": 863,
+      "modularity": 0.4966,
+      "reason": "structural seam (modularity 0.5) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "taxonomy-editor/src/server/routes/ai.ts",
+      "lines": 1064,
+      "modularity": 0.49,
+      "reason": "structural seam (modularity 0.49) but only 3 train tickets (floor 8)",
+      "trainTickets": 3
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/freePoolBudget.ts",
+      "lines": 861,
+      "modularity": 0.5488,
+      "reason": "structural seam (modularity 0.55) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/nodeSourceIndex.ts",
+      "lines": 997,
+      "modularity": 0.6102,
+      "reason": "structural seam (modularity 0.61) but only 0 train tickets (floor 8)",
+      "trainTickets": 0
+    },
+    {
+      "file": "taxonomy-editor/src/server/storage/sessionBranchManager.ts",
+      "lines": 813,
+      "modularity": 0.6263,
+      "reason": "structural seam (modularity 0.63) but only 4 train tickets (floor 8)",
+      "trainTickets": 4
+    }
+  ]
+}

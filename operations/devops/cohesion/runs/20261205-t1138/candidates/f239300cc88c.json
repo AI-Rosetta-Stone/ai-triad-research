@@ -1,0 +1,117 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "ActiveDebateSession",
+        "ActiveTranscriptEntry",
+        "DWStore",
+        "DebateSideRail",
+        "DebateToolbar",
+        "DebateTranscriptColumn",
+        "TranscriptEntryRow",
+        "isHiddenTranscriptType"
+      ]
+    },
+    {
+      "symbols": [
+        "CommentStoreState",
+        "ContextMenuState",
+        "DebateContextMenu",
+        "DebateModals",
+        "DebatePhaseHeader",
+        "DebateWorkspace",
+        "FindBar",
+        "PHASE_TITLES",
+        "useDebateCoverage",
+        "useDebateFind",
+        "useDebateWorkspaceEffects"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateActionRegion",
+        "DebateScrollPanels",
+        "NeutralEvalSlot",
+        "PhaseActionBar",
+        "computeSelectionAnchor",
+        "computeTranscriptHairline",
+        "findSelectedEntry",
+        "isDebateStart",
+        "isOpeningStart",
+        "isSynthesisStart",
+        "useDebateSelectionMenu"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateSimilarPovPanel"
+      ]
+    },
+    {
+      "symbols": [
+        "ShareToCommunityButton",
+        "isElectronLike"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.tsx"
+  ],
+  "id": "f239300cc88c",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "DebateWorkspace"
+        ],
+        "tickets": 12
+      },
+      {
+        "symbols": [
+          "ActiveDebateSession",
+          "ActiveTranscriptEntry",
+          "CommentStoreState",
+          "CrossCuttingDialog",
+          "DWStore",
+          "DebateActionRegion",
+          "DebateModals",
+          "DebatePhaseHeader",
+          "DebateScrollPanels",
+          "DebateSideRail",
+          "DebateToolbar",
+          "DebateTopicInfo",
+          "DebateTranscriptColumn",
+          "NeutralEvalSlot",
+          "PhaseActionBar",
+          "RemoteDriverOverlay",
+          "RerunInsightsSlot",
+          "TranscriptEntryRow",
+          "computeSelectionAnchor",
+          "computeTranscriptHairline",
+          "findSelectedEntry",
+          "isDebateStart",
+          "isOpeningStart",
+          "isSynthesisStart",
+          "useDebateCoverage",
+          "useDebateFind",
+          "useDebateSelectionMenu"
+        ],
+        "tickets": 10
+      },
+      {
+        "symbols": [
+          "useDebateWorkspaceEffects"
+        ],
+        "tickets": 3
+      }
+    ],
+    "clusterOverlap": 0.0833,
+    "editSetWeight": 26296,
+    "fanIn": 2,
+    "lines": 1384,
+    "modularity": 0.4285,
+    "trainTickets": 19
+  }
+}

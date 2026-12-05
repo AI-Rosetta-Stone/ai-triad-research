@@ -1,0 +1,131 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "EDIT_SCHEMA",
+        "ESSAY_SCHEMA",
+        "EditResponse",
+        "EssayResponse",
+        "GenerateOpEdRequest",
+        "OpEdGeneratorDeps",
+        "REFLECTION_SCHEMA",
+        "ReflectionResponse",
+        "VOICE_ONLY_GROUNDING",
+        "VOICE_ONLY_SITUATIONS",
+        "buildGroundingList",
+        "buildVoiceBlock",
+        "bylineFor",
+        "disclosureFor",
+        "formatGroundingNodes",
+        "formatSituationNodes",
+        "parseNodeScope",
+        "runVoiceGeneration",
+        "voiceName"
+      ]
+    },
+    {
+      "symbols": [
+        "OPED_STAGE_TEXT_CAP",
+        "OpEdProgressEvent",
+        "SOURCE_BRIEF_SCHEMA",
+        "callStage",
+        "capStageText",
+        "generateOpEdSet",
+        "withAppliedTag"
+      ]
+    },
+    {
+      "symbols": [
+        "OPED_TUNING_DEFAULTS",
+        "OpEdTuning",
+        "clampParam",
+        "resolveOpEdTuning"
+      ]
+    },
+    {
+      "symbols": [
+        "OpEdTagPlan",
+        "SoulDoc",
+        "SoulVoice",
+        "VoiceSoul",
+        "embeddedNodeIds",
+        "loadSoulDoc",
+        "parseTagSoul",
+        "preflightOpEdTag",
+        "refuseThinTag",
+        "tagRefusal",
+        "voiceFor"
+      ]
+    },
+    {
+      "symbols": [
+        "applyOpEdTag",
+        "selectCampGrounding",
+        "selectSetGrounding",
+        "warnScopeNarrowing",
+        "warnUnembeddedTagged"
+      ]
+    },
+    {
+      "symbols": [
+        "opedSoulProvenance"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "lib/oped/generate.ts"
+  ],
+  "id": "5547e129e8fb",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "runVoiceGeneration"
+        ],
+        "tickets": 9
+      },
+      {
+        "symbols": [
+          "generateOpEdSet"
+        ],
+        "tickets": 5
+      },
+      {
+        "symbols": [
+          "ESSAY_SCHEMA",
+          "EssayResponse",
+          "GenerateOpEdRequest",
+          "OpEdGeneratorDeps",
+          "OpEdProgressEvent",
+          "SOURCE_BRIEF_SCHEMA",
+          "SoulDoc",
+          "SoulVoice",
+          "VOICE_ONLY_GROUNDING",
+          "VOICE_ONLY_SITUATIONS",
+          "buildGroundingList",
+          "buildVoiceBlock",
+          "formatGroundingNodes",
+          "formatSituationNodes",
+          "loadSoulDoc",
+          "parseNodeScope"
+        ],
+        "tickets": 4
+      },
+      {
+        "symbols": [
+          "REFLECTION_SCHEMA",
+          "ReflectionResponse"
+        ],
+        "tickets": 3
+      }
+    ],
+    "clusterOverlap": 0.1429,
+    "editSetWeight": 14808,
+    "fanIn": 2,
+    "lines": 1234,
+    "modularity": 0.6248,
+    "trainTickets": 12
+  }
+}

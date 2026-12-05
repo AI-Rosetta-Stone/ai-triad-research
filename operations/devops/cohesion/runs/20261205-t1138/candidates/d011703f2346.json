@@ -1,0 +1,92 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "AdminPanel",
+        "AdminReviewPanel",
+        "AnalyticsDashboard",
+        "ChatWindow",
+        "CommunityLibrary",
+        "DebatePopoutWindow",
+        "DiffWindow",
+        "PovProgressionWindow",
+        "PromptDiffWindow",
+        "WINDOW_ROUTES",
+        "YourActivityPanel"
+      ]
+    },
+    {
+      "symbols": [
+        "App",
+        "AppRouter",
+        "BUILD_FINGERPRINT",
+        "DiagnosticsWindow",
+        "EngagementDashboard",
+        "FileViewerApp",
+        "HarvestDialog",
+        "_checkFlagGate",
+        "_matchWindowRoute",
+        "_tryRenderWindowRoute"
+      ]
+    },
+    {
+      "symbols": [
+        "ChatTab",
+        "ConflictsTab",
+        "CruxesTab",
+        "DataUpdateInfo",
+        "DebateTab",
+        "InquiryTab",
+        "MainApp",
+        "OpEdTab",
+        "OrganizationsTab",
+        "SituationsTab",
+        "SummariesTab",
+        "THEME_COLORS",
+        "UpdatePrompt",
+        "ValidationTab",
+        "bootstrapAfterModelsLoaded"
+      ]
+    },
+    {
+      "symbols": [
+        "TABS_WITH_OWN_TOOLBAR_PANE",
+        "TabBody",
+        "tabNeedsToolbarFallback"
+      ]
+    },
+    {
+      "symbols": [
+        "WindowRouteEntry"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/renderer/App.tsx"
+  ],
+  "id": "d011703f2346",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "MainApp"
+        ],
+        "tickets": 7
+      },
+      {
+        "symbols": [
+          "App"
+        ],
+        "tickets": 4
+      }
+    ],
+    "clusterOverlap": 0,
+    "editSetWeight": 9174,
+    "fanIn": 1,
+    "lines": 834,
+    "modularity": 0.6053,
+    "trainTickets": 11
+  }
+}

@@ -1,0 +1,492 @@
+{
+  "candidates": [
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/bridge/chatStream.ts",
+        "taxonomy-editor/src/renderer/bridge/electron-bridge.ts",
+        "taxonomy-editor/src/renderer/bridge/healthProbe.ts",
+        "taxonomy-editor/src/renderer/bridge/httpErrorSteps.ts",
+        "taxonomy-editor/src/renderer/bridge/index.ts",
+        "taxonomy-editor/src/renderer/bridge/instrumentBridge.ts",
+        "taxonomy-editor/src/renderer/bridge/opedStream.ts",
+        "taxonomy-editor/src/renderer/bridge/resilience.ts",
+        "taxonomy-editor/src/renderer/bridge/types.ts",
+        "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 10,
+      "id": "4a6d280d20d8",
+      "kind": "bad_split",
+      "rank": 1,
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "4a6d280d20d8",
+        "heldOutTickets": 10,
+        "interval90": [
+          -0.0115,
+          0.2272
+        ],
+        "partitionSource": "louvain",
+        "randomPercentile": 100,
+        "readCostChange": -0.0115,
+        "verdict": "fail"
+      },
+      "replayEligible": true,
+      "trainTickets": 93
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/server/server.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 9,
+      "id": "f09e570641e9",
+      "kind": "split",
+      "rank": 2,
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "f09e570641e9",
+        "heldOutTickets": 9,
+        "interval90": [
+          -0.5328,
+          -0.3521
+        ],
+        "partitionSource": "louvain",
+        "randomPercentile": 55,
+        "readCostChange": -0.3521,
+        "verdict": "fail"
+      },
+      "replayEligible": true,
+      "trainTickets": 49
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/server/storage/githubAPIBackend.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 21,
+      "id": "725fcc790916",
+      "kind": "split",
+      "rank": 3,
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "725fcc790916",
+        "heldOutTickets": 21,
+        "interval90": [
+          -0.4979,
+          -0.2663
+        ],
+        "partitionSource": "louvain",
+        "randomPercentile": 100,
+        "readCostChange": -0.3293,
+        "verdict": "pass"
+      },
+      "replayEligible": true,
+      "trainTickets": 10
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/bridge/web-bridge.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 6,
+      "id": "db61a9b0c9f6",
+      "kind": "split",
+      "rank": 4,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "db61a9b0c9f6",
+        "heldOutTickets": 6,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 35
+    },
+    {
+      "files": [
+        "lib/debate/debateEngine.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 6,
+      "id": "4b2a103917e2",
+      "kind": "split",
+      "rank": 5,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "4b2a103917e2",
+        "heldOutTickets": 6,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 27
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 6,
+      "id": "ea1d4e0353d4",
+      "kind": "split",
+      "rank": 6,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "ea1d4e0353d4",
+        "heldOutTickets": 6,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 21
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.tsx"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 9,
+      "id": "f239300cc88c",
+      "kind": "split",
+      "rank": 7,
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "f239300cc88c",
+        "heldOutTickets": 9,
+        "interval90": [
+          -0.1987,
+          0.0142
+        ],
+        "partitionSource": "louvain",
+        "randomPercentile": 99,
+        "readCostChange": 0.0142,
+        "verdict": "fail"
+      },
+      "replayEligible": true,
+      "trainTickets": 19
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 8,
+      "id": "3fe418f6070f",
+      "kind": "split",
+      "rank": 8,
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "3fe418f6070f",
+        "heldOutTickets": 8,
+        "interval90": [
+          -0.6907,
+          -0.1306
+        ],
+        "partitionSource": "louvain",
+        "randomPercentile": 90,
+        "readCostChange": -0.1306,
+        "verdict": "fail"
+      },
+      "replayEligible": true,
+      "trainTickets": 17
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/server/ai/aiBackends.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 5,
+      "id": "2cff49004b6d",
+      "kind": "split",
+      "rank": 9,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "2cff49004b6d",
+        "heldOutTickets": 5,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 16
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 4,
+      "id": "0f3b5d8b9aa8",
+      "kind": "ceiling",
+      "rank": 10,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "0f3b5d8b9aa8",
+        "heldOutTickets": 4,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 15
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.tsx"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 11,
+      "id": "7393555edcb2",
+      "kind": "split",
+      "rank": 11,
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "7393555edcb2",
+        "heldOutTickets": 11,
+        "interval90": [
+          -0.7313,
+          0.1961
+        ],
+        "partitionSource": "louvain",
+        "randomPercentile": 0,
+        "readCostChange": 0.1961,
+        "verdict": "fail"
+      },
+      "replayEligible": true,
+      "trainTickets": 12
+    },
+    {
+      "files": [
+        "lib/oped/generate.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 2,
+      "id": "5547e129e8fb",
+      "kind": "split",
+      "rank": 12,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "5547e129e8fb",
+        "heldOutTickets": 2,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 12
+    },
+    {
+      "files": [
+        "lib/ai-client/cache-pricing-cli.ts",
+        "lib/ai-client/client.ts",
+        "lib/ai-client/defaults.ts",
+        "lib/ai-client/index.ts",
+        "lib/ai-client/instrumentation.ts",
+        "lib/ai-client/registry.ts",
+        "lib/ai-client/retry.ts",
+        "lib/ai-client/servedIdentity.ts",
+        "lib/ai-client/types.ts",
+        "lib/ai-client/usageRegistry.ts",
+        "lib/ai-client/usageTypes.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 2,
+      "id": "ee6efaeb57c7",
+      "kind": "bad_split",
+      "rank": 13,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "ee6efaeb57c7",
+        "heldOutTickets": 2,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 45
+    },
+    {
+      "files": [
+        "lib/debate/cli.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 1,
+      "id": "998b14f6da22",
+      "kind": "split",
+      "rank": 14,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "998b14f6da22",
+        "heldOutTickets": 1,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 16
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/data/promptCatalog.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 1,
+      "id": "1ac121582e8f",
+      "kind": "ceiling",
+      "rank": 15,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "1ac121582e8f",
+        "heldOutTickets": 1,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 9
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/main/embeddings.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 1,
+      "id": "639ffbcb1c2e",
+      "kind": "split",
+      "rank": 16,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "639ffbcb1c2e",
+        "heldOutTickets": 1,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 10
+    },
+    {
+      "files": [
+        "lib/debate/taxonomyRelevance.ts"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 0,
+      "id": "5fd067196136",
+      "kind": "split",
+      "rank": 17,
+      "reason": "fewer than 8 held-out tickets",
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "5fd067196136",
+        "heldOutTickets": 0,
+        "interval90": null,
+        "partitionSource": "louvain",
+        "randomPercentile": null,
+        "readCostChange": null,
+        "verdict": "watchlist"
+      },
+      "replayEligible": false,
+      "trainTickets": 9
+    },
+    {
+      "files": [
+        "taxonomy-editor/src/renderer/App.tsx"
+      ],
+      "hasBaselinePartition": true,
+      "heldOutTickets": 8,
+      "id": "d011703f2346",
+      "kind": "split",
+      "rank": 18,
+      "replay": {
+        "beatsBaseline": null,
+        "candidateId": "d011703f2346",
+        "heldOutTickets": 8,
+        "interval90": [
+          -0.0461,
+          -0.0461
+        ],
+        "partitionSource": "louvain",
+        "randomPercentile": 100,
+        "readCostChange": -0.0461,
+        "verdict": "fail"
+      },
+      "replayEligible": true,
+      "trainTickets": 11
+    }
+  ],
+  "summary": {
+    "byKind": {
+      "bad_split": 2,
+      "ceiling": 2,
+      "merge": 0,
+      "split": 14
+    },
+    "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+    "configSha": "f766f66c4540939c",
+    "fail": 6,
+    "minTickets": 8,
+    "nominated": 18,
+    "pass": 1,
+    "replayEligible": 7,
+    "watchlistFiles": 59
+  },
+  "warnings": [
+    "0f3b5d8b9aa8: 4 held-out ticket(s), minimum 8: watchlist, not scored",
+    "1ac121582e8f: 1 held-out ticket(s), minimum 8: watchlist, not scored",
+    "2cff49004b6d: 5 held-out ticket(s), minimum 8: watchlist, not scored",
+    "4b2a103917e2: 6 held-out ticket(s), minimum 8: watchlist, not scored",
+    "5547e129e8fb: 2 held-out ticket(s), minimum 8: watchlist, not scored",
+    "5fd067196136: 0 held-out ticket(s), minimum 8: watchlist, not scored",
+    "639ffbcb1c2e: 1 held-out ticket(s), minimum 8: watchlist, not scored",
+    "998b14f6da22: 1 held-out ticket(s), minimum 8: watchlist, not scored",
+    "db61a9b0c9f6: 6 held-out ticket(s), minimum 8: watchlist, not scored",
+    "ea1d4e0353d4: 6 held-out ticket(s), minimum 8: watchlist, not scored",
+    "ee6efaeb57c7: 2 held-out ticket(s), minimum 8: watchlist, not scored",
+    "ticket t/1013: ignoring 2 symbol(s) not in the symbol table: EXPORT_FORMATS_INLINE, ExportButtonInline",
+    "ticket t/1168: ignoring 7 symbol(s) not in the symbol table: GroundingSource, SearchResult, _groundingFallbacks, _resetGroundingFallbackCountsForTest, degradeGroundedSearch",
+    "ticket t/4167 skipped: it edits no symbol in the symbol table",
+    "ticket t/4167: ignoring 1 symbol(s) not in the symbol table: NodeDetailContentTab",
+    "ticket t/4258: ignoring 1 symbol(s) not in the symbol table: GitHubAPIBackend.warnUncommittedOverlay",
+    "ticket t/4532: ignoring 6 symbol(s) not in the symbol table: IntellectualLineageSection, IntellectualLineageSectionProps, NodeDetailContentTab, NodeDetailContentTabProps, SteelmanVulnerabilitySection",
+    "ticket t/475 skipped: it edits no symbol in the symbol table",
+    "ticket t/475: ignoring 3 symbol(s) not in the symbol table: enforceAnonRouteGuard, enforceOptionalAuthGate, isFreeTierRoute",
+    "ticket t/4773: ignoring 3 symbol(s) not in the symbol table: RESOLVE_FAILED, computeDebateModelOverride, resolveDebateSpeakerModels",
+    "ticket t/4901: ignoring 1 symbol(s) not in the symbol table: BulkDeleteDialog",
+    "ticket t/505: ignoring 1 symbol(s) not in the symbol table: BASE_BRANCH_REF",
+    "ticket t/87: ignoring 3 symbol(s) not in the symbol table: BulkDeleteDialog, SessionSummary, formatDate"
+  ]
+}

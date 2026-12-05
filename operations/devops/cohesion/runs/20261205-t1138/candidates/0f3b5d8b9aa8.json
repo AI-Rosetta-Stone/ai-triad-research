@@ -1,0 +1,106 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "AdaptiveIterResult",
+        "processAdaptiveIteration",
+        "resolveLoopCaps",
+        "runAdaptiveLoop"
+      ]
+    },
+    {
+      "symbols": [
+        "ClarificationSlice",
+        "checkClarificationGuards",
+        "compressIfDue",
+        "createClarificationSlice",
+        "extractAndStoreTopicClauses",
+        "extractAndStoreUserSeedClaims",
+        "guardWithLease",
+        "needsDocumentAnalysis",
+        "recordAdaptiveConfigAtStart",
+        "resolveOpeningOrder",
+        "runDocumentAnalysis",
+        "runInitialCrossRespondRounds",
+        "selectClarificationPrompt"
+      ]
+    },
+    {
+      "symbols": [
+        "OpeningContextData",
+        "OpeningResult",
+        "PassOutcome",
+        "buildOpeningContextForSpeaker",
+        "buildOpeningDiagnosticRecord",
+        "deliverOpeningResult",
+        "generateSingleSpeakerOpening",
+        "isDeliveredOpening",
+        "isSpeakerAlreadyDelivered",
+        "runOpeningRetryLoop",
+        "runSingleOpeningPass"
+      ]
+    },
+    {
+      "symbols": [
+        "RefinementAttemptOutcome",
+        "RefinementResult",
+        "TopicScoringOutcome",
+        "runTopicRefinementLoop",
+        "scoreRefinedTopicCandidate",
+        "scoreTopicRefinementAttempt"
+      ]
+    },
+    {
+      "symbols": [
+        "WATCH_ONLY_MAX_CROSS_RESPOND_ROUNDS",
+        "runWatchOnlyLoop"
+      ]
+    },
+    {
+      "symbols": [
+        "buildTopicScopeFromJson",
+        "extractTopicScope"
+      ]
+    },
+    {
+      "symbols": [
+        "cacheOpeningEmbeddings",
+        "finalizeOpeningStatements",
+        "processOneOpeningEmbedding"
+      ]
+    },
+    {
+      "symbols": [
+        "embedAndStoreClauses",
+        "embedSingleClause",
+        "embedTopicResolution"
+      ]
+    },
+    {
+      "symbols": [
+        "normalizeClarificationQuestion",
+        "parseClarificationResponse",
+        "runClarificationCore"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts"
+  ],
+  "id": "0f3b5d8b9aa8",
+  "kind": "ceiling",
+  "signals": {
+    "editSetWeight": 22410,
+    "fanIn": 2,
+    "lines": 1494,
+    "sizeState": {
+      "ceiling": 1500,
+      "exempt": false,
+      "growth": null,
+      "lines": 1494,
+      "nearDays": 37
+    },
+    "trainTickets": 15
+  }
+}

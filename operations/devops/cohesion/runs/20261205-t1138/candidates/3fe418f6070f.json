@@ -1,0 +1,114 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "AuthStatus",
+        "CommunityConfigSection",
+        "CommunityStatsSection",
+        "CopyDebateFn"
+      ]
+    },
+    {
+      "symbols": [
+        "CommunityDebateDetail",
+        "DebateDetailPane",
+        "DebateRightPane",
+        "isMobilePlatform",
+        "useOwnDebateRunInFlight"
+      ]
+    },
+    {
+      "symbols": [
+        "CommunityInfoSection",
+        "CommunitySourceSection",
+        "DebateDetailSummary",
+        "DebateSourceSection",
+        "DebateStatsSection",
+        "PHASE_LABELS",
+        "POVER_LABELS",
+        "SOURCE_TYPE_LABELS",
+        "formatDateLong"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateConfigSection",
+        "ORIGIN_MODE_LABELS",
+        "debateOrigin"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateLibraryPanel",
+        "DebateLibraryPanelProps",
+        "DebateTableDetail",
+        "DebateTableMode"
+      ]
+    },
+    {
+      "symbols": [
+        "DebatePrefill",
+        "DebateTab",
+        "NewDebateDialogHost",
+        "ToolbarLeftPanel",
+        "resolveExportLoader",
+        "usePhoneStackFollowsOpenItem"
+      ]
+    },
+    {
+      "symbols": [
+        "DebateRightPaneProps",
+        "NavApi",
+        "ResizablePanel"
+      ]
+    },
+    {
+      "symbols": [
+        "EXPORT_OPTIONS_STORAGE_KEY",
+        "ExportOptions",
+        "ExportOptionsDialog",
+        "loadExportOptions"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx"
+  ],
+  "id": "3fe418f6070f",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "DebateTab"
+        ],
+        "tickets": 10
+      },
+      {
+        "symbols": [
+          "CommunityListItem",
+          "DebateCommunityList",
+          "DebateDetailPane",
+          "DebateListHeaderActions",
+          "DebateListPanel",
+          "DebateListProps",
+          "DebateMyList"
+        ],
+        "tickets": 4
+      },
+      {
+        "symbols": [
+          "DebateDetailSummary"
+        ],
+        "tickets": 3
+      }
+    ],
+    "clusterOverlap": 0,
+    "editSetWeight": 25466,
+    "fanIn": 0,
+    "lines": 1498,
+    "modularity": 0.6362,
+    "trainTickets": 17
+  }
+}

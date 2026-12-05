@@ -1,0 +1,104 @@
+{
+  "baselinePartition": [
+    {
+      "symbols": [
+        "ANClaimEmbedding",
+        "NodeRelevanceScore",
+        "buildRelevanceQuery",
+        "scoreNodeRelevance"
+      ]
+    },
+    {
+      "symbols": [
+        "BranchBoostResult",
+        "NO_SIT_COVERAGE_MARGIN",
+        "ScoredSituationNode",
+        "buildSituationRootLookup",
+        "selectRelevantSituationNodes"
+      ]
+    },
+    {
+      "symbols": [
+        "CATASTROPHIC_SIGNALS",
+        "ScoredPovNode",
+        "TopicConstraintFilterConfig",
+        "TopicConstraintFilterResult",
+        "filterByTopicConstraints"
+      ]
+    },
+    {
+      "symbols": [
+        "DIVERSITY_BONUS",
+        "STALE_PENALTY",
+        "SituationReScoreInput",
+        "SituationReScoreResult",
+        "reScoreSituationsForCruxes",
+        "reScoreSituationsForCruxesDetailed"
+      ]
+    },
+    {
+      "symbols": [
+        "GreatestHitsExcludeResult",
+        "LineageBoostResult",
+        "PovDiversityResult",
+        "WellTestedExclusionResult",
+        "selectRelevantNodes"
+      ]
+    },
+    {
+      "symbols": [
+        "LineageBoostConfig",
+        "RelevanceOptions",
+        "SituationBranchBoostConfig",
+        "WellTestedConfig"
+      ]
+    },
+    {
+      "symbols": [
+        "POLICYMAKER_KEYWORDS",
+        "computePolicymakerRelevanceBoost"
+      ]
+    },
+    {
+      "symbols": [
+        "STOPWORDS",
+        "scoreNodesLexical",
+        "tokenize"
+      ]
+    },
+    {
+      "symbols": [
+        "scoreNodeRelevanceMeanTopN",
+        "scoreNodesViaAN"
+      ]
+    }
+  ],
+  "commit": "87733994cb9403d17cacbbfe8b1492ece72bcd41",
+  "files": [
+    "lib/debate/taxonomyRelevance.ts"
+  ],
+  "id": "5fd067196136",
+  "kind": "split",
+  "signals": {
+    "changeClusters": [
+      {
+        "symbols": [
+          "reScoreSituationsForCruxesDetailed"
+        ],
+        "tickets": 3
+      },
+      {
+        "symbols": [
+          "selectRelevantNodes"
+        ],
+        "tickets": 3
+      }
+    ],
+    "clusterOverlap": 0,
+    "editSetWeight": 9189,
+    "fanIn": 13,
+    "lines": 1021,
+    "modularity": 0.8064,
+    "trainTickets": 9
+  }
+}
