@@ -1,0 +1,80 @@
+# t/1206 (option c, TL t/1206#6): when the consult-hold label is REMOVED, re-run the consult-hold-guard runs that failed
+# for the PR's head on a pull_request_review event.
+#
+# WHY: consult-hold-guard.yml runs on pull_request and on pull_request_review. A review event that lands while the label
+# is on makes a SEPARATE check run (same context name, same head) fail. Removing the label starts a new pull_request run
+# that goes green, but the earlier review-event run stays red and keeps the required context red until another review
+# event re-runs it (#5900 stayed BLOCKED ~3 h; `gh run rerun` cleared it). This workflow does that re-run.
+#
+# LIVE LABELS (verified, not assumed): a re-run reuses the ORIGINAL event payload, so the re-run is only correct if the
+# guard does not judge from the payload's labels. consult-hold-guard.yml takes only the PR NUMBER from the payload
+# (`PR_NUMBER="${{ github.event.pull_request.number }}"`), then reads the PR over REST with `guard_read_pr consult-hold-guard
+# "$REPO" "$PR_NUMBER" "a hold"` (gh api repos/<repo>/pulls/<n>) and computes
+# `HAS_HOLD=$(echo "$PR_JSON" | jq -r '[.labels[].name] | contains(["consult-hold"]) | tostring')` from that fresh read.
+# So a re-run sees the labels as they are now.
+#
+# WHY A SEPARATE WORKFLOW: consult-hold-guard.yml is a required check and keeps `pull-requests: read` only. This one holds
+# `actions: write` and `pull-requests: read`. SECURITY (pinned by consult-hold-rerun.test.mjs): pull_request_target so the
+# file comes from the BASE branch; NO checkout, no secret reference, no PR code executed; nothing is interpolated into a
+# script (github-script reads values from context); skipped unless the PR base is main; at most 30 runs are listed; a failed
+# re-run is a WARN and never fails the job. Not a required context, so a failure here blocks nothing.
+name: consult-hold-rerun
+
+on:
+  pull_request_target:
+    types: [unlabeled]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+jobs:
+  rerun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run failed review-event consult-hold-guard runs (t/1206)
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        with:
+          script: |
+            // BEGIN select-reruns
+            function selectRerunRuns(runs, headSha) {
+              const out = [];
+              for (const r of (Array.isArray(runs) ? runs : []).slice(0, 30)) {
+                if (!r || r.event !== 'pull_request_review') continue;
+                if (r.head_sha !== headSha) continue;
+                if (r.status !== 'completed' || r.conclusion !== 'failure') continue;
+                out.push(r.id);
+              }
+              return out;
+            }
+            // END select-reruns
+            const pr = context.payload.pull_request || {};
+            const label = (context.payload.label || {}).name;
+            const sha = (pr.head || {}).sha || '';
+            const logLine = (rerun, reason) => core.info(`t/1206 rerun: pr=${pr.number} sha=${sha} rerun=${rerun} reason=${reason}`);
+            if (label !== 'consult-hold') { logLine('none', `label ${JSON.stringify(label)} is not consult-hold`); return; }
+            if (((pr.base || {}).ref) !== 'main') { logLine('none', 'PR base is not main'); return; }
+            if (!/^[0-9a-f]{40}$/.test(sha)) { logLine('none', 'no full head sha in the payload'); return; }
+            let runs;
+            try {
+              const res = await github.rest.actions.listWorkflowRuns({ owner: context.repo.owner, repo: context.repo.repo, workflow_id: 'consult-hold-guard.yml', head_sha: sha, event: 'pull_request_review', per_page: 30 });
+              runs = res.data.workflow_runs;
+            } catch (e) {
+              core.warning(`t/1206 rerun: pr=${pr.number} sha=${sha} could not list consult-hold-guard runs (${String(e && e.message).slice(0, 200)}); nothing re-run`);
+              logLine('none', 'list failed');
+              return;
+            }
+            const ids = selectRerunRuns(runs, sha);
+            if (ids.length === 0) { logLine('none', 'no failed pull_request_review run for this head'); return; }
+            const done = [];
+            for (const id of ids) {
+              try {
+                await github.rest.actions.reRunWorkflowFailedJobs({ owner: context.repo.owner, repo: context.repo.repo, run_id: id });
+                done.push(id);
+              } catch (e) {
+                core.warning(`t/1206 rerun: pr=${pr.number} sha=${sha} could not re-run run ${id} (${String(e && e.message).slice(0, 200)})`);
+              }
+            }
+            logLine(done.length ? done.join(',') : 'none', done.length ? 'label removed; failed review-event runs re-run' : 'every re-run failed');
