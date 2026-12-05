@@ -123,6 +123,12 @@ export function RosettaStoneTab() {
     },
   ];
 
+  // t/1192 (Design p/25#526): a real link, so it can be opened in a new tab or copied; a plain click navigates in the app.
+  const openReplay = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    goToPath(HOME_REPLAY_PATH);
+  };
   const taskCards = cards.filter(c => TASK_CARD_IDS.includes(c.id));
   const moreCards = cards.filter(c => !TASK_CARD_IDS.includes(c.id));
 
@@ -167,7 +173,7 @@ export function RosettaStoneTab() {
             {INTRO_CODA.map((seg, i) => (seg.strong ? <strong key={i}>{seg.text}</strong> : seg.text))}
           </p>
           <p className="rosetta-tab-specimen-links">
-            <button type="button" className="rosetta-tab-link" onClick={() => goToPath(HOME_REPLAY_PATH)}>{HOME_SPECIMEN_LINK}</button>
+            <a className="rosetta-tab-link" href={HOME_REPLAY_PATH} onClick={openReplay}>{HOME_SPECIMEN_LINK}</a>
             <button type="button" className="rosetta-tab-link" onClick={() => setActiveTab('inquiry')}>{HOME_ASK_YOUR_OWN}</button>
           </p>
         </div>

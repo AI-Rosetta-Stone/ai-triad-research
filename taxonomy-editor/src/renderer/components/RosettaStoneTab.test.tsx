@@ -6,7 +6,7 @@
 // each other tool via the feature cards.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const mockSetActiveTab = vi.fn();
@@ -125,8 +125,14 @@ describe('RosettaStoneTab (t/4543)', () => {
   it('t/1192: the specimen link opens the featured debate (one named constant) and the second link goes to Ask a Question', async () => {
     render(<RosettaStoneTab />);
     expect(HOME_REPLAY_PATH).toBe('/debate/953c4d1e-b601-443e-986b-ec6b4486465c?community=1');
-    await userEvent.click(screen.getByRole('button', { name: HOME_SPECIMEN_LINK }));
+    const link = screen.getByRole('link', { name: HOME_SPECIMEN_LINK });
+    expect(link.getAttribute('href')).toBe(HOME_REPLAY_PATH); // a real link: openable in a new tab, copyable
+    await userEvent.click(link);
     expect(mockGoToPath).toHaveBeenCalledWith(HOME_REPLAY_PATH);
+    mockGoToPath.mockClear();
+    fireEvent.click(link, { ctrlKey: true }); // a modified click keeps the browser's default (a new tab)
+    fireEvent.click(link, { metaKey: true });
+    expect(mockGoToPath).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: HOME_ASK_YOUR_OWN }));
     expect(mockSetActiveTab).toHaveBeenCalledWith('inquiry');
   });
