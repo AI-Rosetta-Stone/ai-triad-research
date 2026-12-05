@@ -40,11 +40,17 @@
 
 .evid-meta-row {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap; /* t/1276: wrap between items, never inside one */
+  gap: 2px 8px;
   align-items: center;
   margin-bottom: 6px;
   font-size: var(--text-2xs);
   color: var(--text-muted);
+}
+
+/* t/1276: a model name, a node id or a duration is one token; it must not break mid-way. */
+.evid-nowrap {
+  white-space: nowrap;
 }
 
 .evid-parse-error {
