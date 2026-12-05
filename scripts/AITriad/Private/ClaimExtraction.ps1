@@ -198,12 +198,33 @@ function Invoke-ClaimWindowExtraction {
     [pscustomobject]@{ Claims = @($claims); Log = @($log); NeedsHalving = $false }
 }
 
+function Get-ClaimModelPrice {
+    <#
+    .SYNOPSIS
+        The registry price of a model (USD per million tokens) from ai-models.json 'pricing', through the same loader as Get-AICostReport.
+        Fails closed: a model with no price, or a row without inputPer1M and outputPer1M, throws, because an unpriced call cannot be capped
+        (the same rule as claimJudgeCli). A missing cachedInputPer1M falls back to the full input rate.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Model, [hashtable]$PriceTable)
+    if (-not $PriceTable) { $PriceTable = (Get-AICostPricing).Pricing }
+    $row = if ($PriceTable.ContainsKey($Model) -and -not $Model.StartsWith('_')) { $PriceTable[$Model] } else { $null }
+    $in = if ($row) { Get-CwField $row 'inputPer1M' } else { $null }
+    $out = if ($row) { Get-CwField $row 'outputPer1M' } else { $null }
+    if ($null -eq $in -or $null -eq $out) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Price a model for a spend cap' -Problem "Model '$Model' has no inputPer1M/outputPer1M price in ai-models.json, so a USD cap cannot be enforced." `
+            -Location 'ClaimExtraction.ps1 Get-ClaimModelPrice' -NextSteps @('Add the model''s pricing to ai-models.json (pricing.<model id>)', 'Use a priced model'))
+    }
+    $cached = Get-CwField $row 'cachedInputPer1M'
+    [pscustomobject]@{ Model = $Model; InputPer1M = [double]$in; OutputPer1M = [double]$out; CachedInputPer1M = $(if ($null -ne $cached) { [double]$cached } else { [double]$in }) }
+}
+
 function New-ClaimBudgetedInvoke {
     <#
     .SYNOPSIS
         Wraps a model caller with a hard budget: before each call it aborts (throws) when MaxCalls is reached or the tallied
-        cost has reached CapUsd; after each call it adds the reported tokens. Prices are an ASSUMPTION the caller states
-        (ai-models.json holds none for the flash-lite models), set conservatively high so the cap bites early.
+        cost has reached CapUsd; after each call it adds the reported tokens at the model's price from ai-models.json (Get-ClaimModelPrice,
+        fail closed on an unpriced model). Cached input tokens are billed at the cached rate; thinking tokens at the output rate.
     .OUTPUTS
         { Invoke; Tally } where Tally is a live object { Calls; InputTokens; OutputTokens; Usd; Aborted }.
     #>
@@ -212,13 +233,15 @@ function New-ClaimBudgetedInvoke {
         [Parameter(Mandatory)][scriptblock]$Caller,
         [Parameter(Mandatory)][int]$MaxCalls,
         [Parameter(Mandatory)][double]$CapUsd,
-        [Parameter(Mandatory)][double]$InputUsdPerMillion,
-        [Parameter(Mandatory)][double]$OutputUsdPerMillion
+        [Parameter(Mandatory)][string]$Model,
+        # test seam only: a price table shaped like ai-models.json 'pricing'. The default is the real registry.
+        [hashtable]$PriceTable
     )
-    $tally = [pscustomobject]@{ Calls = 0; InputTokens = 0L; OutputTokens = 0L; Usd = 0.0; Aborted = '' }
+    $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
+    $tally = [pscustomobject]@{ Calls = 0; InputTokens = 0L; OutputTokens = 0L; CachedTokens = 0L; Usd = 0.0; Aborted = ''; Model = $Model; InputPer1M = $price.InputPer1M; OutputPer1M = $price.OutputPer1M; CachedInputPer1M = $price.CachedInputPer1M }
     # $core is a module-bound scriptblock (keeps module command resolution); the closure below only forwards to it.
     $core = {
-        param($tally, $Caller, $MaxCalls, $CapUsd, $InputUsdPerMillion, $OutputUsdPerMillion, $Prompt, $System, $Schema)
+        param($tally, $Caller, $MaxCalls, $CapUsd, $price, $Prompt, $System, $Schema)
         if ($tally.Calls -ge $MaxCalls) { $tally.Aborted = "MaxCalls $MaxCalls reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The call limit of $MaxCalls is reached ($($tally.Calls) calls, $([math]::Round($tally.Usd, 5)) USD)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
         if ($tally.Usd -ge $CapUsd) { $tally.Aborted = "cap $CapUsd USD reached"; throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim extraction smoke within its budget' -Problem "The spend cap of $CapUsd USD is reached ($([math]::Round($tally.Usd, 5)) USD after $($tally.Calls) calls)." -Location 'ClaimExtraction.ps1 New-ClaimBudgetedInvoke' -NextSteps @('Stop; anything beyond the approved run needs a new TL go')) }
         $tally.Calls++
@@ -227,13 +250,14 @@ function New-ClaimBudgetedInvoke {
         $u = if ($r -and $r.PSObject.Properties['Usage']) { $r.Usage } else { $null }
         if ($u) {
             $in = [long]$u.InputTokens; $out = [long]$u.OutputTokens + $(if ($u.PSObject.Properties['ThoughtsTokens']) { [long]$u.ThoughtsTokens } else { 0 })
-            $tally.InputTokens += $in; $tally.OutputTokens += $out
-            $tally.Usd += ($in * $InputUsdPerMillion + $out * $OutputUsdPerMillion) / 1e6
+            $cached = if ($u.PSObject.Properties['CachedTokens']) { [math]::Min([long]$u.CachedTokens, $in) } else { 0L }
+            $tally.InputTokens += $in; $tally.OutputTokens += $out; $tally.CachedTokens += $cached
+            $tally.Usd += (($in - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $out * $price.OutputPer1M) / 1e6
         }
         else { $tally.Usd += 0.001   # no usage reported: count a flat 0.001 USD so a silent provider cannot dodge the cap
         }
         $r
     }
-    $inv = { param($Prompt, $System, $Schema) & $core $tally $Caller $MaxCalls $CapUsd $InputUsdPerMillion $OutputUsdPerMillion $Prompt $System $Schema }.GetNewClosure()
+    $inv = { param($Prompt, $System, $Schema) & $core $tally $Caller $MaxCalls $CapUsd $price $Prompt $System $Schema }.GetNewClosure()
     [pscustomobject]@{ Invoke = $inv; Tally = $tally }
 }
