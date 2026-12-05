@@ -1,0 +1,1 @@
+Your claim: "{{claim}}" citing {{ids}}. It failed: {{label}}: {{reason}}. The cited segments say: "{{evidence_text}}". Return a corrected claim that these segments support, no more and no less, or a corrected evidence list, or `drop` if the document does not make this claim.
