@@ -28,6 +28,12 @@ const table = (rows, header = '| Ticket | Owner | Change |') => [header, '|---|-
 
 test('classifyBranch: every area train, the weekly docs train, feature, incident and the base re-pin', () => {
   for (const a of TRAIN_AREAS) assert.equal(classifyBranch(`train/${a}-20261126`).kind, 'train', a);
+  // t/1215: config is an area train (ai-models.json); a lookalike is still refused.
+  assert.ok(TRAIN_AREAS.includes('config'));
+  assert.equal(classifyBranch('train/config-20261205').kind, 'train');
+  assert.equal(classifyBranch('train/config-20261205b').kind, 'train');
+  assert.notEqual(classifyBranch('train/configs-20261205').kind, 'train');
+  assert.notEqual(classifyBranch('train/config-20261205-pm').kind, 'train');
   assert.equal(classifyBranch('train/devops-20261125b').kind, 'train');
   assert.equal(classifyBranch('docs/weekly-2026-48').kind, 'train');
   assert.deepEqual(classifyBranch('feat/t656-landing-vehicle'), { kind: 'feature', ticket: 't/656' });
