@@ -189,13 +189,9 @@ function optimizeExplorationExit(data: CalibrationDataPoint[]): OptimizationResu
 }
 
 /**
- * Parameter 2: Embedding relevance threshold.
- * Minimize waste (1 - utilization) while keeping primary utilization high.
- */
-/**
  * The relevance threshold the selector reads, taken from the same calibration-config.json the apply
  * paths write (default: the bundled one), read fresh, not from the cached weights. undefined when the
- * file or the value is missing, so the caller can say it fell back (t/1261).
+ * file or the value is missing; optimizeRelevanceThreshold then makes no recommendation (t/1261).
  */
 export function readConfiguredRelevanceThreshold(weightsPath?: string): number | undefined {
   const p = weightsPath ?? path.resolve(__dirname, 'calibration-config.json');
@@ -208,6 +204,9 @@ export function readConfiguredRelevanceThreshold(weightsPath?: string): number |
 }
 
 /**
+ * Parameter 2: Embedding relevance threshold.
+ * Minimize waste (1 - utilization) while keeping primary utilization high.
+ *
  * `liveThreshold` is the value the selector actually uses. The step is taken from it, not from a logged
  * row: every row written before t/1260 carries the constant 0.45, and readCalibrationLog returns the
  * oldest rows first, so valid[0] is one of those (t/1261). Without a live value there is NO recommendation
