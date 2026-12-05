@@ -170,23 +170,35 @@ export function observeStatus(
 
   const prevStage = asStage(prev.status);
   const nextStage = asStage(view.status);
+  observeStageTransition(timings, prevStage, nextStage, now);
+  mergeServerTimings(timings, view);
+  return { stageTimings: timings, stageDetailHistory: appendStageDetail(prev.stageDetailHistory, nextStage, view.stageDetail) };
+}
+
+function observeStageTransition(timings: InquiryStageTimings, prevStage: InquiryPipelineStage | undefined, nextStage: InquiryPipelineStage | undefined, now: number): void {
   if (nextStage && nextStage !== prevStage) {
     advanceStageTimings(timings, prevStage, nextStage, now);
   } else if (!nextStage && prevStage && timings[prevStage].endedAt === undefined) {
     timings[prevStage].endedAt = now; // terminal status: the last running stage ends here
   }
+}
+
+function mergeServerTimings(timings: InquiryStageTimings, view: InquiryStatusResponse): void {
   for (const s of PIPELINE_STAGES) {
     const server = view.stageTimings?.[s];
     if (server) timings[s] = { ...timings[s], ...server };
   }
+}
 
-  let history = prev.stageDetailHistory;
-  const detail = view.stageDetail;
+function appendStageDetail(
+  prevHistory: Partial<Record<InquiryPipelineStage, string[]>>, nextStage: InquiryPipelineStage | undefined, detail: string | null | undefined,
+): Partial<Record<InquiryPipelineStage, string[]>> {
+  let history = prevHistory;
   if (nextStage && detail) {
     const steps = history[nextStage] ?? [];
     if (steps[steps.length - 1] !== detail) history = { ...history, [nextStage]: [...steps, detail] };
   }
-  return { stageTimings: timings, stageDetailHistory: history };
+  return history;
 }
 
 function finishPollStep(status: InquiryJobStatus | null, schedule: () => void): void {
