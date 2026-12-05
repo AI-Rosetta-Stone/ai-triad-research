@@ -329,8 +329,8 @@ function Get-R5JudgeCliArgs {
 function Update-R5ArmAfterJudge {
     <#
     .SYNOPSIS
-        After the judge step for one arm (pilot has no judge repair loop): a claim whose FIRST verdict is accept becomes status 'accepted', one whose
-        first verdict is fail becomes 'rejected', an error leaves the status as it was. The arm's judge cost from the CLI cost line goes into run.json:
+        After the judge step for one arm (pilot has no judge repair loop): the first verdict of every judged claim is written to the new claims.jsonl field `judge`
+        (accept|fail|error). Status changes only for an 'unjudged' claim whose first verdict is accept (-> 'accepted'); fail and error leave it, and an 'unresolved' claim keeps it. The arm's judge cost from the CLI cost line goes into run.json:
         totals.judge_usd, totals.judge_items_judged, totals.judge_items_cached, and docs.<doc>.judge_cost_usd, spread over documents in proportion to the
         items judged (accept or fail, cached or not) in each; the rule is written to judge_cost_rule.
     #>
@@ -346,7 +346,12 @@ function Update-R5ArmAfterJudge {
         $v = $detail.PSObject.Properties[[string]$c.id]
         if (-not $v) { continue }
         $verdict = [string]$v.Value.verdict
-        if ($verdict -eq 'accept') { $c.status = 'accepted' } elseif ($verdict -eq 'fail') { $c.status = 'rejected' } else { continue }
+        if ($verdict -notin @('accept', 'fail', 'error')) { continue }
+        $c | Add-Member -NotePropertyName judge -NotePropertyValue $verdict -Force   # the first verdict, written beside the status
+        # Status is touched only for an 'unjudged' claim that was accepted: a failed claim stays in the item set (a re-run after a cap stop must see it again),
+        # and an 'unresolved' claim keeps its status so the unresolved rate is not lost.
+        if ($verdict -eq 'accept' -and [string]$c.status -eq 'unjudged') { $c.status = 'accepted' }
+        if ($verdict -eq 'error') { continue }
         $judged++; if ($v.Value.PSObject.Properties['cached'] -and $v.Value.cached) { $cached++ }
         $judgedByDoc[[string]$c.doc] = 1 + $(if ($judgedByDoc.ContainsKey([string]$c.doc)) { $judgedByDoc[[string]$c.doc] } else { 0 })
     }

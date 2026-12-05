@@ -154,6 +154,30 @@ Describe 'Invoke-R5PilotRun (mock model)' -Tag 'ingestion' {
     }
 }
 
+Describe 'Judge write-back after a cap stop (CL #6026)' -Tag 'ingestion' {
+    It 'keeps failed claims in the item set for a re-run, keeps an unresolved claim''s status after an accept, and writes the first verdict to judge' {
+        $dir = Join-Path $TestDrive 'armx'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $recs = @(
+            [ordered]@{ id = 'A:d:w0:c1'; doc = 'd'; status = 'unjudged'; traceable = $true; evidence = @('s1'); hard_check_failures = @(); flags = @(); proposition = 'P1' }
+            [ordered]@{ id = 'A:d:w0:c2'; doc = 'd'; status = 'unjudged'; traceable = $true; evidence = @('s1'); hard_check_failures = @(); flags = @(); proposition = 'P2' }
+            [ordered]@{ id = 'A:d:w0:c3'; doc = 'd'; status = 'unresolved'; traceable = $true; evidence = @('s1'); hard_check_failures = @(); flags = @(); proposition = 'P3' })
+        [System.IO.File]::WriteAllText((Join-Path $dir 'claims.jsonl'), ((@($recs | ForEach-Object { $_ | ConvertTo-Json -Compress })) -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $dir 'run.json'), '{"docs":{"d":{"input_tokens":1,"output_tokens":1,"extract_cost_usd":0,"judge_cost_usd":0}},"totals":{"claims":3}}')
+        # the cap stops the judge after c2 (accept, fail judged; c3 not judged): first verdicts so far
+        $det = [ordered]@{ 'A:d:w0:c1' = @{ verdict = 'fail'; label = 'unsupported'; reason = 'r'; cached = $false }; 'A:d:w0:c2' = @{ verdict = 'accept'; cached = $false }; 'A:d:w0:c3' = @{ verdict = 'accept'; cached = $false } }
+        [System.IO.File]::WriteAllText((Join-Path $dir 'verdicts-detail.json'), ($det | ConvertTo-Json -Depth 4))
+        In { param($d) Update-R5ArmAfterJudge -ArmDir $d -ArmCostUsd 0.2 } @($dir)
+        $after = @(Get-Content -LiteralPath (Join-Path $dir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        $after[0].status | Should -Be 'unjudged'; $after[0].judge | Should -Be 'fail'      # a failed claim is NOT turned into rejected
+        $after[1].status | Should -Be 'accepted'; $after[1].judge | Should -Be 'accept'
+        $after[2].status | Should -Be 'unresolved'; $after[2].judge | Should -Be 'accept'  # keeps its status; the unresolved rate is not lost
+        # a re-run builds items for ALL three (none is skipped as rejected), so every first verdict stays in the new verdicts-detail.json
+        $segs = @{ d = @{ s1 = [pscustomobject]@{ id = 's1'; text = 'T.' } } }
+        $r = In { param($c, $s) New-R5JudgeItems -Claims $c -SegmentsByDoc $s } @($after, $segs)
+        @($r.Items).Count | Should -Be 3
+    }
+}
+
 Describe 'Judge step (claimJudgeCli arguments and items)' -Tag 'ingestion' {
     It 'always passes --max-usd, passes --confirm-spend only when asked' {
         $dry = In { Get-R5JudgeCliArgs -ItemsPath 'i.json' -OutDir 'o' -CachePath 'c.json' -MaxUsd 1.5 }
@@ -180,7 +204,7 @@ Describe 'Judge step (claimJudgeCli arguments and items)' -Tag 'ingestion' {
         $calls[0] | Should -Match '--max-usd 1 '; $calls[1] | Should -Match '--max-usd 0\.6 '
         $j.JudgeUsd | Should -Be 0.8
         Test-Path -LiteralPath (Join-Path $x.Out 'arms/A/judge-items.json') | Should -BeTrue
-        # statuses and judge cost are written back after the CLI (first verdicts: accept -> accepted, fail -> rejected)
+        # statuses and judge cost are written back after the CLI (first verdict -> the judge field; unjudged + accept -> accepted; fail leaves the status)
         $armDir = Join-Path $x.Out 'arms/A'
         $cl = @(Get-Content -LiteralPath (Join-Path $armDir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
         $cl.Count | Should -BeGreaterOrEqual 2
@@ -189,7 +213,7 @@ Describe 'Judge step (claimJudgeCli arguments and items)' -Tag 'ingestion' {
         $armCli = { param($cliArgs) [System.IO.File]::WriteAllText((Join-Path $armDir 'verdicts-detail.json'), ($det | ConvertTo-Json -Depth 4)); "claimJudgeCli: ok, cost `$0.30 -> x`nEXIT=0" }.GetNewClosure()
         In { param($pd, $d, $s, $r) Invoke-R5PilotJudge -PilotDir $pd -Documents $d -SourcesDir $s -MaxUsd 1.0 -Arms @('A') -ConfirmSpend -CliRunner $r } @($x.Out, $script:Docs, $script:Src, $armCli) | Out-Null
         $after = @(Get-Content -LiteralPath (Join-Path $armDir 'claims.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
-        $after[0].status | Should -Be 'accepted'; $after[1].status | Should -Be 'rejected'
+        $after[0].status | Should -Be 'accepted'; $after[0].judge | Should -Be 'accept'; $after[1].status | Should -Be $cl[1].status; $after[1].judge | Should -Be 'fail'
         $rj = Get-Content -Raw -LiteralPath (Join-Path $armDir 'run.json') | ConvertFrom-Json
         $rj.totals.judge_usd | Should -Be 0.3; $rj.totals.judge_items_judged | Should -Be 2; $rj.totals.judge_items_cached | Should -Be 1
         $rj.judge_cost_rule | Should -Match 'proportion to the items judged'
