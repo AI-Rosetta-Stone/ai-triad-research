@@ -158,6 +158,9 @@ export const api: AppAPI = {
       nextSteps: ['Update to a desktop build that includes the node-source-index IPC handler (t/4342).'],
     })),
 
+  // t/1217: the live source count is a hosted route; the desktop app has none, and Home shows no count then (not a failure).
+  getCorpusSourceCount: () => Promise.resolve(null),
+
   // Conflict CRUD
   loadConflictFiles: () => window.electronAPI.loadConflictFiles(),
   loadConflictClusters: () => window.electronAPI.loadConflictClusters?.() ?? Promise.resolve(null),

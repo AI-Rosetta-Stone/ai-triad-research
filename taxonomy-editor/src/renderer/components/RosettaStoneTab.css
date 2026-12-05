@@ -227,6 +227,12 @@
   margin: 0 0 24px;
 }
 
+.rosetta-tab-corpus-count {
+  margin: -8px 0 24px;
+  font-size: var(--text-sm, 0.8125rem);
+  color: var(--text-secondary);
+}
+
 .rosetta-tab-how-label {
   margin: 0 0 8px;
   font-size: 0.75rem;

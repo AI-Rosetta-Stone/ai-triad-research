@@ -15,7 +15,7 @@ const mockOpenSettings = vi.fn();
 // vi.mock's factory below runs hoisted above this file's other const declarations, so a plain
 // `const mockOpenExternal = vi.fn()` referenced directly inside it (not behind a closure, unlike
 // the two selectors above) hits the TDZ — vi.hoisted() initializes it before the mock runs.
-const { mockOpenExternal } = vi.hoisted(() => ({ mockOpenExternal: vi.fn() }));
+const { mockOpenExternal, mockCount, mockRecord } = vi.hoisted(() => ({ mockOpenExternal: vi.fn(), mockCount: vi.fn(), mockRecord: vi.fn() }));
 
 vi.mock('../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: (selector: (s: { setActiveTab: typeof mockSetActiveTab }) => unknown) =>
@@ -27,7 +27,8 @@ vi.mock('../hooks/useSettingsDialog', () => ({
     selector({ open: mockOpenSettings }),
 }));
 
-vi.mock('@bridge', () => ({ api: { openExternal: mockOpenExternal } }));
+vi.mock('@bridge', () => ({ api: { openExternal: mockOpenExternal, getCorpusSourceCount: mockCount } }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord }) }));
 const { mockGoToPath } = vi.hoisted(() => ({ mockGoToPath: vi.fn() }));
 vi.mock('../navigation/restore', () => ({ goToPath: mockGoToPath }));
 
@@ -51,6 +52,8 @@ describe('RosettaStoneTab (t/4543)', () => {
     mockOpenSettings.mockClear();
     mockOpenExternal.mockClear();
     mockGoToPath.mockClear();
+    mockRecord.mockClear();
+    mockCount.mockReset().mockResolvedValue(null);
   });
 
   it('renders the hero title and the specimen question with all three POV voices', () => {
@@ -244,6 +247,42 @@ describe('RosettaStoneTab (t/4543)', () => {
     render(<RosettaStoneTab />);
     expect(screen.getByText('Generate framing for a story from three perspectives, with the sources recorded for each position.')).toBeInTheDocument();
     expect(screen.queryByText(/balanced framing|citeable/)).toBeNull();
+  });
+
+  // t/1217: Home's live corpus count comes only from the server route; it never shows '0' or a guess.
+  describe('live source count (t/1217)', () => {
+    it('shows the number from the route, grouped, under the steps', async () => {
+      mockCount.mockResolvedValue({ count: 883 });
+      const { container } = render(<RosettaStoneTab />);
+      expect(await screen.findByText('883 source documents')).toBeInTheDocument();
+      const how = container.querySelector('.rosetta-tab-how')!;
+      const line = container.querySelector('.rosetta-tab-corpus-count')!;
+      expect(how.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('shows nothing and records nothing when this build has no route (desktop: null)', async () => {
+      mockCount.mockResolvedValue(null);
+      const { container } = render(<RosettaStoneTab />);
+      await vi.waitFor(() => expect(mockCount).toHaveBeenCalled());
+      expect(container.querySelector('.rosetta-tab-corpus-count')).toBeNull();
+      expect(mockRecord).not.toHaveBeenCalled();
+    });
+
+    it.each([0, -1, 3.5, Number.NaN])('shows nothing and records a WARN for an unusable count (%s)', async (bad) => {
+      mockCount.mockResolvedValue({ count: bad });
+      const { container } = render(<RosettaStoneTab />);
+      await vi.waitFor(() => expect(mockRecord).toHaveBeenCalled());
+      expect(container.querySelector('.rosetta-tab-corpus-count')).toBeNull();
+      expect(mockRecord.mock.calls[0][0]).toMatchObject({ type: 'system.error', level: 'warn', component: 'rosetta-stone-home' });
+    });
+
+    it('shows nothing and records a WARN when the request fails', async () => {
+      mockCount.mockRejectedValue(new Error('boom'));
+      const { container } = render(<RosettaStoneTab />);
+      await vi.waitFor(() => expect(mockRecord).toHaveBeenCalled());
+      expect(container.querySelector('.rosetta-tab-corpus-count')).toBeNull();
+      expect(mockRecord.mock.calls[0][0]).toMatchObject({ level: 'warn', error: { message: 'Error: boom' } });
+    });
   });
 
   // t/1283 (PI D-20): Ask a Question never shows in Simple view.
