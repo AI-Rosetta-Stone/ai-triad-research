@@ -189,6 +189,42 @@ export function observeStatus(
   return { stageTimings: timings, stageDetailHistory: history };
 }
 
+function finishPollStep(status: InquiryJobStatus | null, schedule: () => void): void {
+  if (isTerminalStatus(status)) clearPollTimer();
+  else schedule();
+}
+
+function whenCurrentJob(current: string | null, jobId: string, run: () => void): void {
+  if (current === jobId) run();
+}
+
+function pollErrorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function pollCeilingFailure() {
+  return {
+    status: 'failed' as const,
+    error: 'Timed out waiting for a status update — the inquiry may still be running server-side, but this client gave up polling.',
+  };
+}
+
+function isTerminalStatus(status: InquiryJobStatus | null): boolean {
+  return status === 'done' || status === 'done_truncated' || status === 'failed';
+}
+
+function polledViewUpdate(prev: InquiryStoreState, view: InquiryStatusResponse) {
+  return {
+    ...statusFields(view),
+    ...observeStatus(prev, view, Date.now()),
+    // t/4714: defensive clamp — the lib-side mapping is monotonic by contract, but an
+    // out-of-order poll response (retry landing after a newer one) must never visually move
+    // the bar backwards.
+    progressPct: Math.max(prev.progressPct, view.progressPct),
+    pollError: null,
+  };
+}
+
 export const useInquiryStore = create<InquiryStoreState>((set, get) => {
   function schedulePoll(jobId: string): void {
     clearPollTimer();
@@ -213,10 +249,7 @@ export const useInquiryStore = create<InquiryStoreState>((set, get) => {
     // Ceiling: a lost job (swept server-side, or a stuck desktop process) must not poll forever.
     if (performance.now() - pollStartedAt > POLL_CEILING_MS) {
       clearPollTimer();
-      set({
-        status: 'failed',
-        error: 'Timed out waiting for a status update — the inquiry may still be running server-side, but this client gave up polling.',
-      });
+      set(pollCeilingFailure());
       return;
     }
     // Stale poll guard: a reset()/new startInquiry() during this poll's flight must not clobber
@@ -255,30 +288,18 @@ export const useInquiryStore = create<InquiryStoreState>((set, get) => {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
         data: { attempt: consecutivePollFailures, backoff_interval_ms: backoffIntervalMs, is_terminal: false },
       });
-      if (get().jobId === jobId) {
-        set({ pollError: err instanceof Error ? err.message : String(err) });
+      whenCurrentJob(get().jobId, jobId, () => {
+        set({ pollError: pollErrorText(err) });
         schedulePoll(jobId);
-      }
+      });
       return;
     }
     if (get().jobId !== jobId) return; // superseded while this request was in flight
 
     consecutivePollFailures = 0;
-    set({
-      ...statusFields(view),
-      ...observeStatus(get(), view, Date.now()),
-      // t/4714: defensive clamp — the lib-side mapping is monotonic by contract, but an
-      // out-of-order poll response (retry landing after a newer one) must never visually move
-      // the bar backwards.
-      progressPct: Math.max(get().progressPct, view.progressPct),
-      pollError: null,
-    });
+    set(polledViewUpdate(get(), view));
 
-    if (view.status === 'done' || view.status === 'done_truncated' || view.status === 'failed') {
-      clearPollTimer();
-      return;
-    }
-    schedulePoll(jobId);
+    finishPollStep(view.status, () => schedulePoll(jobId));
   }
 
   return {
