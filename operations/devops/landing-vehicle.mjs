@@ -24,7 +24,7 @@
 import { exemptionVerdict, exemptLogLine, fetchExemptReview, gh as ghDefault, isDependabotAuthor, readPrFacts } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 
-export const TRAIN_AREAS = Object.freeze(['devops', 'server', 'renderer', 'debate', 'powershell', 'security']);
+export const TRAIN_AREAS = Object.freeze(['devops', 'server', 'renderer', 'debate', 'powershell', 'security', 'config']);   // config (t/1215, TL p/7#446, p/9#1328): ai-models.json and the model-registry gate; owner AI Rosetta Stone
 export const TRAIN_RE = new RegExp(`^train\\/(${TRAIN_AREAS.join('|')})-\\d{8}[a-z]?$`);
 export const WEEKLY_RE = /^docs\/weekly-\d{4}-\d{2}$/;
 export const FEATURE_RE = /^feat\/t(\d+)-[a-z0-9][a-z0-9-]*$/;

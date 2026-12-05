@@ -112,6 +112,7 @@ export const TRAIN_OWNERS = Object.freeze({
   debate: '0529ba14-3572-4349-b481-faaa3c8eba2d', // Debate Engine
   powershell: '73fad27e-2c27-4559-be5e-8f2757bd4c58', // PowerShell
   security: 'f76282c8-cab4-442b-8e99-cc75b188af2e', // Security
+  config: 'bc7da50b-e160-41ae-979e-299be1e700c7', // AI Rosetta Stone (ai-models.json, t/1215)
   'docs-weekly': 'bc7da50b-e160-41ae-979e-299be1e700c7', // AI Rosetta Stone (docs/weekly-*)
 });
 /** PURE. The train area of a branch ('devops', 'docs-weekly', ...), or null if it is not a train branch. */
