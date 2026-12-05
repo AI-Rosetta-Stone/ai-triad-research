@@ -31,6 +31,7 @@ import { sortSituationNodes, type SitSortMode } from './situationSort';
 import { SituationListItem } from './SituationListItem';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
 import { Term } from '../shared/Term';
+import { useEdgeWording } from '../shared/edgeWording';
 import './SituationsTab.css';
 
 // --- Presentational sub-components (props in → JSX out, NO hooks) ---------
@@ -300,6 +301,7 @@ function SituationsDetailPane({
   showEdgeDetail, selectedPromptEntry, selectedFallacyKey, handleFallacyNodeSelect,
   renderLineagePreview, lineageLinkUrl, setLineageLinkUrl, normalDetail,
 }: SituationsDetailPaneProps) {
+  const wording = useEdgeWording();
   return (
     toolbarPanel === 'search' ? (
       <div className="detail-panel">
@@ -310,7 +312,7 @@ function SituationsDetailPane({
         {showEdgeDetail ? (
           <EdgeDetailPanel />
         ) : (
-          <div className="detail-panel-empty">Select an edge to view details</div>
+          <div className="detail-panel-empty">{wording.selectToView}</div>
         )}
       </div>
     ) : isFullWidthPanel(toolbarPanel, promptInspectorActive) ? null
