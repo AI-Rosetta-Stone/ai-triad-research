@@ -244,6 +244,84 @@ function diverseGreedySelect(
   return selected;
 }
 
+// ── Key-point selection (t/1247) ──────────────────────────
+
+/** A key point counts as quoted only when it holds a non-blank quote. An empty string or an
+ *  empty/blank array is no quote. (Local to the engine until lib/sourceIndex/verbatim.ts, t/1222,
+ *  is on main; then switch to verbatimSpans.) */
+function hasQuote(kp: SourceKeyPoint): boolean {
+  const v: unknown = kp.verbatim;
+  if (Array.isArray(v)) return v.some(x => typeof x === 'string' && x.trim() !== '');
+  return typeof v === 'string' && v.trim() !== '';
+}
+
+function keyPointDedupKey(kp: SourceKeyPoint): string {
+  return kp.point.slice(0, 80).toLowerCase();
+}
+
+/** 0 = own perspective with a quote, 1 = own, no quote, 2 = other with a quote, 3 = other, no quote. */
+function keyPointTier(kp: SourceKeyPoint, debaterPov: string): number {
+  return (kp.pov === debaterPov ? 0 : 2) + (hasQuote(kp) ? 0 : 1);
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * A total order that does not depend on the index's row order (which changes whenever the index is
+ * rebuilt): tier, then doc_id, then the point's first 80 lowercase characters, then the full point
+ * and stance so equal-keyed items still order the same way.
+ */
+function compareKeyPoints(a: SourceKeyPoint, b: SourceKeyPoint, debaterPov: string): number {
+  return keyPointTier(a, debaterPov) - keyPointTier(b, debaterPov)
+    || compareText(a.doc_id, b.doc_id)
+    || compareText(keyPointDedupKey(a), keyPointDedupKey(b))
+    || compareText(a.point, b.point)
+    || compareText(a.stance ?? '', b.stance ?? '');
+}
+
+/** Order candidates (stable across index rebuilds), then drop repeats of the same first 80 characters. */
+export function rankAndDedupKeyPoints(candidates: SourceKeyPoint[], debaterPov: string): SourceKeyPoint[] {
+  const ranked = [...candidates].sort((a, b) => compareKeyPoints(a, b, debaterPov));
+  const seen = new Set<string>();
+  return ranked.filter(kp => {
+    const key = keyPointDedupKey(kp);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * Pick up to `max` key points from an already ranked, deduplicated list. Each slot is filled from
+ * the best tier still holding items (own perspective ahead of other perspectives, quoted ahead of
+ * unquoted, so spread never outranks a tier); inside that tier it prefers a document not yet picked,
+ * then a stance not yet picked, then the list order. The first pick is therefore the top-ranked item.
+ * Retrieval has no query (the statement being answered), so inside one document the choice is stance
+ * spread then the stable order, not relevance.
+ */
+export function selectKeyPoints(ranked: SourceKeyPoint[], debaterPov: string, max: number): SourceKeyPoint[] {
+  const remaining = [...ranked];
+  const picked: SourceKeyPoint[] = [];
+  const usedDocs = new Set<string>();
+  const usedStances = new Set<string>();
+  while (picked.length < max && remaining.length > 0) {
+    const bestTier = Math.min(...remaining.map(kp => keyPointTier(kp, debaterPov)));
+    const pool = remaining.filter(kp => keyPointTier(kp, debaterPov) === bestTier);
+    // New document and new stance, then a new document, then a new stance, then the first in order.
+    const chosen = pool.find(kp => !usedDocs.has(kp.doc_id) && !usedStances.has(kp.stance))
+      ?? pool.find(kp => !usedDocs.has(kp.doc_id))
+      ?? pool.find(kp => !usedStances.has(kp.stance))
+      ?? pool[0];
+    picked.push(chosen);
+    usedDocs.add(chosen.doc_id);
+    usedStances.add(chosen.stance);
+    remaining.splice(remaining.indexOf(chosen), 1);
+  }
+  return picked;
+}
+
 /**
  * Retrieve evidence for a set of taxonomy node IDs from the pre-built index.
  *
@@ -298,26 +376,9 @@ export function retrieveSourceEvidence(
     if (entry?.keyPoints) candidateKPs.push(...entry.keyPoints);
   }
 
-  // Rank: matching POV first, then by stance relevance, prefer items with verbatim
-  const rankedKPs = candidateKPs.sort((a, b) => {
-    const aPov = a.pov === debaterPov ? 10 : 0;
-    const bPov = b.pov === debaterPov ? 10 : 0;
-    if (aPov !== bPov) return bPov - aPov;
-    const aVerb = a.verbatim ? 2 : 0;
-    const bVerb = b.verbatim ? 2 : 0;
-    return bVerb - aVerb;
-  });
-
-  // Deduplicate key points
-  const seenPoints = new Set<string>();
-  const uniqueKPs = rankedKPs.filter(kp => {
-    const key = kp.point.slice(0, 80).toLowerCase();
-    if (seenPoints.has(key)) return false;
-    seenPoints.add(key);
-    return true;
-  });
-
-  const selectedKPs = uniqueKPs.slice(0, maxKeyPoints);
+  // t/1247: tiered, then spread across documents and stances, then a stable tie-break (see selectKeyPoints).
+  const uniqueKPs = rankAndDedupKeyPoints(candidateKPs, debaterPov);
+  const selectedKPs = selectKeyPoints(uniqueKPs, debaterPov, maxKeyPoints);
   const totalCandidates = deduped.length + uniqueKPs.length;
   const nodesCovered = [...nodeSet].filter(n => index[n]?.facts?.length || index[n]?.keyPoints?.length);
 
