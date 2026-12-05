@@ -113,6 +113,15 @@ describe('judgeClaims', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
+  it('with no promptHash dep, every cache key carries the module prompt hash (t/1282, Quality)', async () => {
+    const keys: string[] = [];
+    const cache = { get: (k: string) => { keys.push(k); return undefined; }, set: () => undefined };
+    await judgeClaims([claim('a')], { model: 'm', call: async () => reply({ v: 'accept' }), cache });
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toBe(cacheKey(claimHash(claim('a')), 'm', JUDGE_PROMPT_HASH));
+    expect(keys[0].endsWith(`|${JUDGE_PROMPT_HASH}`)).toBe(true);
+  });
+
   it('a changed prompt hash misses the cache; the same prompt hash hits (t/1282)', async () => {
     const cache = createMemoryJudgeCache();
     const call = vi.fn<JudgeCall>(async () => reply({ v: 'accept' }));
