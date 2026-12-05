@@ -8,9 +8,10 @@
 # NO consumer branches on it, and the cmdlet itself never throws on offenders either way.
 $script:CitationIntegrityBlocking = $true
 
-# Leg (e), source-summary parity (t/1214): alert-only. Flip to $true once the t/1208 cleanup has landed
-# (then the data CI may make leg e a gate, like leg a). While $false it never changes `.pass`.
-$script:SourceSummaryParityBlocking = $false
+# Leg (e), source-summary parity (t/1214): blocking since the t/1208 cleanup landed (a run on data 61c2e27b + sources
+# 7765cdf0 shows 0 e1 and 0 e2 offenders; CL's condition). A leg e failure now makes `.pass` false, like leg a. Leg e is
+# skipped under -SkipSourceResolution (the data repo's CI passes it), so that gate is unchanged.
+$script:SourceSummaryParityBlocking = $true
 
 # Leg-b accepted-baseline allowlist (t/3743, CL disposition t/3598#8). These 3 source_ids are
 # genuine cross-repo orphans — the summary exists with real content, but the source dir is
@@ -73,8 +74,8 @@ function Test-CitationLinkIntegrity {
               (e2) 'summary-without-source': a summary whose id has no <SourcesRoot>/<id>/metadata.json,
               except an id the legacy-chunk manifest lists (spec 6.2, source-identity-legacy-chunks.json) or
               one on the accepted-baseline list (CL t/3598#8): both are expected, so that direction starts at
-              zero findings. Advisory ($script:SourceSummaryParityBlocking is $false) until the t/1208 cleanup
-              has landed; reported as leg 'e', skipped with -SkipSourceResolution (it needs the sources checkout).
+              zero findings. Blocking ($script:SourceSummaryParityBlocking is $true, t/1214) since the t/1208 cleanup
+              landed; reported as leg 'e', skipped with -SkipSourceResolution (it needs the sources checkout).
 
         Advisory: failing legs emit a WARN with offender detail and set the returned .pass to
         $false, but the cmdlet NEVER throws on offenders. $script:CitationIntegrityBlocking is
@@ -327,7 +328,7 @@ function Test-CitationLinkIntegrity {
         [pscustomobject]@{ leg = 'd'; name = 'duplicate-claim-links'; pass = ($dOff.Count -eq 0); offenders = @($dOff) }
         [pscustomobject]@{ leg = 'e'; name = 'source-summary-parity'; pass = ($eOff.Count -eq 0); offenders = @($eOff); skipped = $bSkipped; summariesChecked = $eSummaryIds.Count; sourcesChecked = $eSourcesChecked; blocking = $script:SourceSummaryParityBlocking }
     )
-    # Leg e is alert-only until $script:SourceSummaryParityBlocking flips (t/1214): its failure warns but never changes `.pass`.
+    # Leg e blocks (t/1214: $script:SourceSummaryParityBlocking is $true): its failure changes `.pass`. Set it to $false to make it alert-only again.
     $overall = @($results | Where-Object { -not $_.pass -and ($_.leg -ne 'e' -or $script:SourceSummaryParityBlocking) }).Count -eq 0
 
     # Statistic-provenance (t/3598 CL ask): always log leg-b's N distinct source_ids + the
