@@ -41,3 +41,6 @@
   }
   .syn-drew-head { flex-direction: row; }
 }
+
+/* The link sits after "Show in transcript" on a position row. */
+.syn-drew-link { margin-left: var(--sp-2); }
