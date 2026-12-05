@@ -387,7 +387,7 @@ function OpEdSettingsDrawer({
                 <div className="oped-settings-field">
                   <label className="oped-field-label" htmlFor="oped-s-model">Model</label>
                   <select id="oped-s-model" className="oped-select" value={model} onChange={e => setModel(e.target.value)}>
-                    {(MODELS_BY_BACKEND[family] ?? []).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    {(MODELS_BY_BACKEND[family] ?? []).map(m => <option key={m.value} value={m.value} title={m.title}>{m.label}</option>)}
                   </select>
                 </div>
                 <div className="oped-settings-field">

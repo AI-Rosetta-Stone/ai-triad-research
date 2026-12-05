@@ -66,7 +66,7 @@ export function ModelPicker({
     setRefreshing(false);
   }
 
-  const modelLabel = (m: { value: string; label: string }): string => (m.value === defaultModelId ? `${m.label} (default)` : m.label);
+  const modelLabel = (m: { value: string; label: string; title?: string }): string => (m.value === defaultModelId ? `${m.label} (default)` : m.label);
 
   return (
     <div className="model-picker">
@@ -100,7 +100,7 @@ export function ModelPicker({
       <div className="model-picker-field">
         <label className="model-picker-label" htmlFor={`${idPrefix}-model`}>Model</label>
         <select id={`${idPrefix}-model`} className="model-picker-select" value={model} onChange={(e) => onModelChange(e.target.value)}>
-          {(MODELS_BY_BACKEND[family] ?? []).map((m) => <option key={m.value} value={m.value}>{modelLabel(m)}</option>)}
+          {(MODELS_BY_BACKEND[family] ?? []).map((m) => <option key={m.value} value={m.value} title={m.title}>{modelLabel(m)}</option>)}
         </select>
       </div>
       {temperature && (

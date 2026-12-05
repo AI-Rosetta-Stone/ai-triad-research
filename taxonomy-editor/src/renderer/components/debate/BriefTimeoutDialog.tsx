@@ -64,7 +64,7 @@ export function BriefTimeoutDialog({
               onChange={e => setModel(e.target.value)}
             >
               {modelOptions.map(m => (
-                <option key={m.value} value={m.value}>{m.label}</option>
+                <option key={m.value} value={m.value} title={m.title}>{m.label}</option>
               ))}
             </select>
           </div>

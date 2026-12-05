@@ -30,6 +30,7 @@ const require = createRequire(import.meta.url);
 import {
   deriveModelsByBackend,
   modelPickerLabel,
+  modelPurposeTitle,
   deriveBackends,
   resolveStoredModel,
   resolveStoredBackend,
@@ -308,6 +309,15 @@ describe('picker purpose label (t/1189)', () => {
   it('shows a value this build does not know as the name alone (never a guessed label)', () => {
     const odd = { ...config, models: [{ id: 'azure-q', label: 'Q', backend: 'azure', picker: { label: 'Q', order: 1, purpose: 'cheapest' as never } }] };
     expect(deriveModelsByBackend(odd).azure.map(m => m.label)).toEqual(['Q']);
+  });
+
+  it('gives a hover title for each purpose and none without one (TL wording, t/1215#6)', () => {
+    const entries = deriveModelsByBackend(config).azure;
+    expect(entries[0].title).toBe('The quickest model this provider offers here.');
+    expect(entries[1]).not.toHaveProperty('title');
+    expect(entries[2].title).toBe('The most capable model this provider offers here.');
+    expect(modelPurposeTitle('balanced')).toBe("A middle choice between this provider's fastest and most capable models.");
+    expect(modelPurposeTitle('cheapest')).toBeUndefined();
   });
 
   it('modelPickerLabel covers the three purposes', () => {
