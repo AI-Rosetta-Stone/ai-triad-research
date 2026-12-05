@@ -135,4 +135,22 @@ describe('a GitHub-truncated repo tree is reported degraded (t/1240)', () => {
     expect(await (backend as unknown as Loadable).fetchRepoTree('d'.repeat(40))).toBe(true);
     expect((await backend.listDirectoryDetailed('summaries')).degraded).toBeNull();
   });
+  it('the poll tick retries the full tree load for a manifest-seeded tree even though the head has not moved (t/1277)', async () => {
+    const backend = new GitHubAPIBackend({ cacheDir: '/fake/cache' });
+    const b = backend as unknown as { manifest: unknown; loadTreeOnCacheHit(s: string): Promise<string>; retryPartialTree(): Promise<void> };
+    const sha = 'e'.repeat(40);
+    b.manifest = { lastCommitSha: sha, files: { 'summaries/a.json': { sha: 'b1' } } };
+    mockRequest.mockResolvedValue({ ok: false, status: 502, data: null });
+    expect(await b.loadTreeOnCacheHit(sha)).toBe('manifest');
+    await b.retryPartialTree(); // GitHub still failing: stays seeded and degraded
+    expect((await backend.listDirectoryDetailed('summaries')).degraded).toBe('listing-truncated');
+    respondWithTree(false);
+    await b.retryPartialTree(); // GitHub back: the full tree replaces the seeded one
+    const res = await backend.listDirectoryDetailed('summaries');
+    expect(res.degraded).toBeNull();
+    expect([...res.names].sort()).toEqual(['a.json', 'b.json']);
+    mockRequest.mockClear();
+    await b.retryPartialTree(); // complete tree: no further load
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
 });

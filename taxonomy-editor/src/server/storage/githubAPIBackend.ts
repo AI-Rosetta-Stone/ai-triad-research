@@ -181,6 +181,7 @@ const POLL_INTERVAL_MS = 60_000;
 export { BASE_BRANCH_REF } from './baseBranchRef.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 import type { OverlayCommitResult } from './overlayCommitScheduler.js';
+import { createPartialTreeRetry } from './partialTreeRetry.js';
 const ERROR_BUFFER_CAPACITY = 100;
 
 // t/4179 (TL R1/R2/R3): single-holder poll coordination constants.
@@ -355,8 +356,8 @@ export class GitHubAPIBackend implements StorageBackend {
   // In-memory repo tree (path→TreeEntry)
   private repoTree: Map<string, TreeEntry> = new Map();
   /** t/1240: the last getTree() result was cut by GitHub (over 100,000 entries); `repoTreePartial` is that flag for the loaded repoTree; it is also set when the tree was seeded from the manifest (t/1277), which lists only cached files. */
-  private lastTreeTruncated = false;
-  private repoTreePartial = false;
+  private lastTreeTruncated = false; private repoTreePartial = false;
+  private readonly retryPartialTree = createPartialTreeRetry({ isPartial: () => this.repoTreePartial, commitSha: () => this.manifest?.lastCommitSha, load: (sha) => this.fetchRepoTree(sha), onRecovered: (sha) => log.storage.warn({ sha, treeSize: this.repoTree.size }, 'poll: the full repo tree loaded after a manifest-seeded one; listings are no longer degraded (t/1277)') });
   private treeSha: string | null = null;
 
   // Cache manifest
@@ -2039,8 +2040,7 @@ export class GitHubAPIBackend implements StorageBackend {
    * without a genuine answer (no tree on a non-holder, circuit breaker open, API unavailable, no
    * credentials). A missing directory (404) is a genuine [] and is not degraded. Callers that count
    * records (job caps) must fail closed on a degraded listing, not read it as "no records".
-   * t/1240: on the in-memory repo-tree path (the normal one) `opts.ref` is IGNORED (the tree is the base branch's)
-   * and the session overlay is merged in; a tree GitHub cut at 100,000 entries reports 'listing-truncated'.
+   * t/1240: the in-memory repo-tree path (the normal one) IGNORES `opts.ref` (the tree is the base branch's) and merges the session overlay; a partial tree reports 'listing-truncated'.
    */
   async listDirectoryDetailed(dirPath: string, opts?: { ref?: string }): Promise<{ names: string[]; degraded: DirListingDegradation | null }> {
     const repoPath = this.toRepoPath(dirPath);
@@ -3937,6 +3937,7 @@ export class GitHubAPIBackend implements StorageBackend {
       if (this._dataLoadFailure === 'known') await this.attemptLoadRecovery();
       return;
     }
+    await this.retryPartialTree(); // t/1277: replace a manifest-seeded tree even when the head has not moved
     if (!this.blobLease) return this.pollDirect();
     if (this.blobLease.isHolder()) return this.pollAsHolder();
     return this.pollAsNonHolder();
