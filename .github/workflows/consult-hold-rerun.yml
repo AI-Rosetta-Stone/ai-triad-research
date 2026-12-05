@@ -13,6 +13,12 @@
 # `HAS_HOLD=$(echo "$PR_JSON" | jq -r '[.labels[].name] | contains(["consult-hold"]) | tostring')` from that fresh read.
 # So a re-run sees the labels as they are now.
 #
+# SECOND TRIGGER (t/1206#9): the unlabel event is not the only way a stale failed run survives (#5955: a guard run failed, the
+# hold was already off, nothing re-ran it). workflow_run on consult-hold-guard `completed`: a SUCCESSFUL pull_request_review run
+# means the guard just read live state and passed, so every failed guard run of that head (either event) is stale and is re-run.
+# No loop: a re-run keeps its original event, so a re-run pull_request run is ignored by the event filter, and a re-run that fails
+# triggers nothing.
+#
 # WHY A SEPARATE WORKFLOW: consult-hold-guard.yml is a required check and keeps `pull-requests: read` only. This one holds
 # `actions: write` and `pull-requests: read`. SECURITY (pinned by consult-hold-rerun.test.mjs): pull_request_target so the
 # file comes from the BASE branch; NO checkout, no secret reference, no PR code executed; nothing is interpolated into a
@@ -23,6 +29,11 @@ name: consult-hold-rerun
 on:
   pull_request_target:
     types: [unlabeled]
+  # Second trigger (t/1206#9): a successful pull_request_review run of the guard sweeps the failed guard runs of its head (see the
+  # sweep step). workflow_run always runs from the default branch's copy of this file: no PR code, no checkout, no secret.
+  workflow_run:
+    workflows: [consult-hold-guard]
+    types: [completed]
 
 permissions:
   actions: write
@@ -34,6 +45,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Re-run failed review-event consult-hold-guard runs (t/1206)
+        if: github.event_name == 'pull_request_target'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
@@ -78,3 +90,58 @@ jobs:
               }
             }
             logLine(done.length ? done.join(',') : 'none', done.length ? 'label removed; failed review-event runs re-run' : 'every re-run failed');
+
+      # t/1206#9: the SWEEP. A review-event guard run that PASSES proves the hold is off and the guard read live state, so any failed
+      # guard run of the same head (either event) is stale and is re-run. It cannot loop: a re-run keeps its original event, so a
+      # re-run of a failed pull_request run completes as event pull_request and is ignored here; only a SUCCESSFUL review-event
+      # run triggers a sweep, and a re-run that fails triggers nothing.
+      - name: Sweep failed consult-hold-guard runs after a passing review-event run (t/1206)
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        with:
+          script: |
+            // BEGIN select-sweep
+            function selectSweepRuns(runs, headSha) {
+              const out = [];
+              for (const r of (Array.isArray(runs) ? runs : []).slice(0, 30)) {
+                if (!r || (r.event !== 'pull_request_review' && r.event !== 'pull_request')) continue;
+                if (r.head_sha !== headSha) continue;
+                if (r.status !== 'completed' || r.conclusion !== 'failure') continue;
+                out.push(r.id);
+              }
+              return out;
+            }
+            // END select-sweep
+            const wr = context.payload.workflow_run || {};
+            const sha = wr.head_sha || '';
+            const prRef = (wr.pull_requests || [])[0] || {};
+            const logLine = (rerun, reason) => core.info(`t/1206 rerun: pr=${prRef.number} sha=${sha} rerun=${rerun} reason=${reason}`);
+            if (wr.event !== 'pull_request_review') { logLine('none', `trigger run event ${JSON.stringify(wr.event)} is not pull_request_review`); return; }
+            if (wr.conclusion !== 'success') { logLine('none', `trigger run conclusion ${JSON.stringify(wr.conclusion)} is not success`); return; }
+            if (!/^[0-9a-f]{40}$/.test(sha)) { logLine('none', 'no full head sha in the payload'); return; }
+            if (!prRef.number) { logLine('none', 'no pull request linked to the run'); return; }
+            let runs;
+            try {
+              const pr = (await github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: prRef.number })).data;
+              if (((pr.base || {}).ref) !== 'main') { logLine('none', 'PR base is not main'); return; }
+              if (((pr.head || {}).sha) !== sha) { logLine('none', 'PR head moved on; this run is not for the current head'); return; }
+              const res = await github.rest.actions.listWorkflowRuns({ owner: context.repo.owner, repo: context.repo.repo, workflow_id: 'consult-hold-guard.yml', head_sha: sha, per_page: 30 });
+              runs = res.data.workflow_runs;
+            } catch (e) {
+              core.warning(`t/1206 rerun: pr=${prRef.number} sha=${sha} could not read the PR or list consult-hold-guard runs (${String(e && e.message).slice(0, 200)}); nothing re-run`);
+              logLine('none', 'read failed');
+              return;
+            }
+            const ids = selectSweepRuns(runs, sha).filter((id) => id !== wr.id);
+            if (ids.length === 0) { logLine('none', 'no failed consult-hold-guard run for this head'); return; }
+            const done = [];
+            for (const id of ids) {
+              try {
+                await github.rest.actions.reRunWorkflowFailedJobs({ owner: context.repo.owner, repo: context.repo.repo, run_id: id });
+                done.push(id);
+              } catch (e) {
+                core.warning(`t/1206 rerun: pr=${prRef.number} sha=${sha} could not re-run run ${id} (${String(e && e.message).slice(0, 200)})`);
+              }
+            }
+            logLine(done.length ? done.join(',') : 'none', done.length ? 'review-event run passed; failed guard runs of this head re-run' : 'every re-run failed');

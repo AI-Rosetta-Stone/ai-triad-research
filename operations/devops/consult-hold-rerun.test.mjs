@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectRerunRuns } from './consult-hold-rerun.mjs';
+import { selectRerunRuns, selectSweepRuns } from './consult-hold-rerun.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -22,14 +22,15 @@ const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 const run = (o) => ({ id: 1, event: 'pull_request_review', head_sha: SHA, status: 'completed', conclusion: 'failure', ...o });
 
-function block(text, indent) {
-  const m = text.match(/^ *\/\/ BEGIN select-reruns\n([\s\S]*?)^ *\/\/ END select-reruns$/m);
-  assert.ok(m, 'select-reruns block present');
+function block(text, indent, name = 'select-reruns') {
+  const m = text.match(new RegExp(`^ *// BEGIN ${name}\\n([\\s\\S]*?)^ *// END ${name}$`, 'm'));
+  assert.ok(m, `${name} block present`);
   return m[1].split('\n').map((l) => l.slice(indent)).join('\n');
 }
-function stepScript() {
-  const m = wf.match(/script: \|\n((?: {12}.*\n|\n)+)/);
-  assert.ok(m, 'github-script step script');
+function stepScript(n = 0) {
+  const all = [...wf.matchAll(/script: \|\n((?: {12}.*\n|\n)+)/g)];
+  assert.equal(all.length, 2, 'two github-script steps');
+  const m = all[n];
   return m[1].split('\n').map((l) => l.slice(12)).join('\n');
 }
 async function runStep({ label = 'consult-hold', base = 'main', sha = SHA, runs = [], listThrows = false, rerunThrowsFor = [] }) {
@@ -128,4 +129,96 @@ test('the guard still reads the LIVE labels (a re-run reuses the original payloa
   assert.match(guard, /gh api -i "repos\/\$\{repo\}\/pulls\/\$\{pr\}"/);
   assert.match(guard, /HAS_HOLD=\$\(echo "\$PR_JSON" \| jq -r '\[\.labels\[\]\.name\] \| contains\(\["consult-hold"\]\) \| tostring'\)/);
   assert.doesNotMatch(guard, /github\.event\.pull_request\.labels/, 'the guard must never read labels from the event payload');
+});
+
+// ---- t/1206#9: the sweep (workflow_run on consult-hold-guard completed) ----
+const guardRun = (o) => ({ id: 1, event: 'pull_request', head_sha: SHA, status: 'completed', conclusion: 'failure', ...o });
+async function runSweep({ trigger = {}, pr = {}, runs = [], getThrows = false, listThrows = false, rerunThrowsFor = [] }) {
+  const calls = { listed: [], rerun: [], got: [] };
+  const infos = [];
+  const warnings = [];
+  const github = { rest: {
+    pulls: { get: async (a) => { calls.got.push(a); if (getThrows) throw new Error('boom'); return { data: { base: { ref: 'main' }, head: { sha: SHA }, ...pr } }; } },
+    actions: {
+      listWorkflowRuns: async (a) => { calls.listed.push(a); if (listThrows) throw new Error('boom'); return { data: { workflow_runs: runs } }; },
+      reRunWorkflowFailedJobs: async (a) => { if (rerunThrowsFor.includes(a.run_id)) throw new Error('nope'); calls.rerun.push(a.run_id); return {}; },
+    },
+  } };
+  const workflow_run = { id: 900, event: 'pull_request_review', conclusion: 'success', head_sha: SHA, pull_requests: [{ number: 7 }], ...trigger };
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: { workflow_run } };
+  const core = { info: (m) => infos.push(m), warning: (m) => warnings.push(m) };
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  await new AsyncFunction('github', 'context', 'core', stepScript(1))(github, context, core);
+  return { calls, infos, warnings };
+}
+
+test('sweep selection: failed completed runs of EITHER guard event for this head only', () => {
+  const runs = [
+    guardRun({ id: 1 }), guardRun({ id: 2, event: 'pull_request_review' }), guardRun({ id: 3, event: 'push' }),
+    guardRun({ id: 4, head_sha: OTHER }), guardRun({ id: 5, conclusion: 'success' }), guardRun({ id: 6, status: 'in_progress', conclusion: null }),
+  ];
+  assert.deepEqual(selectSweepRuns(runs, SHA), [1, 2]);
+  assert.deepEqual(selectSweepRuns(undefined, SHA), []);
+  assert.equal(selectSweepRuns(Array.from({ length: 40 }, (_, i) => guardRun({ id: i + 1 })), SHA).length, 30);
+});
+
+test('the sweep copy inside the workflow is identical to the tested module', () => {
+  assert.equal(block(wf, 12, 'select-sweep').trim(), block(mjs, 0, 'select-sweep').trim());
+});
+
+test('sweep, the real step script: a passing review-event run re-runs the failed runs of that head (both events), not itself', async () => {
+  const runs = [guardRun({ id: 11 }), guardRun({ id: 12, event: 'pull_request_review' }), guardRun({ id: 13, conclusion: 'success' }), guardRun({ id: 14, head_sha: OTHER }), guardRun({ id: 900, event: 'pull_request_review' })];
+  const r = await runSweep({ runs });
+  assert.deepEqual(r.calls.rerun, [11, 12]);
+  assert.equal(r.calls.listed[0].workflow_id, 'consult-hold-guard.yml');
+  assert.equal(r.calls.listed[0].head_sha, SHA);
+  assert.equal(r.calls.listed[0].per_page, 30);
+  assert.deepEqual(r.infos, [`t/1206 rerun: pr=7 sha=${SHA} rerun=11,12 reason=review-event run passed; failed guard runs of this head re-run`]);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('sweep, the real step script: only a SUCCESSFUL review-event run triggers it (a re-run of a pull_request run, or a failed review run, cannot retrigger)', async () => {
+  const runs = [guardRun({ id: 11 })];
+  for (const trigger of [{ event: 'pull_request' }, { event: 'pull_request', conclusion: 'failure' }, { event: 'pull_request_review', conclusion: 'failure' }, { event: 'pull_request_review', conclusion: 'cancelled' }, { event: 'push' }]) {
+    const r = await runSweep({ trigger, runs });
+    assert.deepEqual(r.calls.rerun, [], JSON.stringify(trigger));
+    assert.equal(r.calls.listed.length + r.calls.got.length, 0, 'no API call');
+    assert.match(r.infos[0], /rerun=none reason=trigger run (event|conclusion)/);
+  }
+});
+
+test('sweep, the real step script: nothing for a non-main base, a moved head, no linked PR, a bad sha, or no failed run', async () => {
+  const runs = [guardRun({ id: 11 })];
+  const notMain = await runSweep({ pr: { base: { ref: 'feature' } }, runs });
+  assert.deepEqual(notMain.calls.rerun, []);
+  assert.match(notMain.infos[0], /PR base is not main/);
+  const moved = await runSweep({ pr: { head: { sha: OTHER } }, runs });
+  assert.deepEqual(moved.calls.rerun, []);
+  assert.match(moved.infos[0], /head moved on/);
+  const noPr = await runSweep({ trigger: { pull_requests: [] }, runs });
+  assert.equal(noPr.calls.got.length, 0);
+  assert.match(noPr.infos[0], /no pull request linked/);
+  const badSha = await runSweep({ trigger: { head_sha: 'abc' }, runs });
+  assert.equal(badSha.calls.got.length, 0);
+  const none = await runSweep({ runs: [guardRun({ id: 12, conclusion: 'success' })] });
+  assert.deepEqual(none.calls.rerun, []);
+  assert.match(none.infos[0], /rerun=none reason=no failed consult-hold-guard run/);
+});
+
+test('sweep, the real step script: a failed read or re-run is a warning, never a throw', async () => {
+  const g = await runSweep({ getThrows: true });
+  assert.equal(g.warnings.length, 1);
+  assert.match(g.infos[0], /reason=read failed/);
+  const l = await runSweep({ listThrows: true });
+  assert.equal(l.warnings.length, 1);
+  const r = await runSweep({ runs: [guardRun({ id: 11 }), guardRun({ id: 12 })], rerunThrowsFor: [11] });
+  assert.deepEqual(r.calls.rerun, [12]);
+  assert.equal(r.warnings.length, 1);
+});
+
+test('sweep security pins: workflow_run on consult-hold-guard completed, each step gated by its own event, permissions unchanged', () => {
+  assert.match(wf, /\n {2}workflow_run:\n {4}workflows: \[consult-hold-guard\]\n {4}types: \[completed\]\n/);
+  assert.match(wf, /if: github\.event_name == 'pull_request_target'\n {8}continue-on-error: true/);
+  assert.match(wf, /if: github\.event_name == 'workflow_run'\n {8}continue-on-error: true/);
+  assert.match(wf, /\npermissions:\n {2}actions: write\n {2}pull-requests: read\n\njobs:/);
 });
