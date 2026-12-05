@@ -37,7 +37,7 @@ function refuseUnavailable(res: http.ServerResponse, asJson: boolean, err: unkno
  *  `next` is WARNed (the value is not logged: it is attacker-controlled). */
 function returnLocation(req: http.IncomingMessage): string {
   let next: string | null;
-  try { next = new URL(req.url ?? '/', 'http://local').searchParams.get('next'); } catch { return '/'; }
+  try { next = new URL(req.url ?? '/', 'http://local').searchParams.get('next'); } catch { log.server.warn({ component: 'anon-session', reason: 'return_path_unparseable_url' }, 'GET /.auth/anonymous: request URL not parseable, redirecting to / (t/1230)'); return '/'; }
   if (next === null) return '/';
   const safe = sanitizeReturnPath(next);
   if (safe) return safe;

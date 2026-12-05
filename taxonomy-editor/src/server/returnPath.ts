@@ -5,6 +5,8 @@
 // (GET /.auth/anonymous?next=<path>). It is an open-redirect surface, so only a same-origin
 // RELATIVE path is accepted; anything else falls back to '/' (the caller WARNs).
 
+import { log } from './logger.js';
+
 const MAX_LEN = 2048;
 // A control character, or any whitespace other than a plain space, in the target.
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -25,7 +27,7 @@ export function sanitizeReturnPath(raw: unknown): string | null {
   for (let i = 0; i < 4; i++) {
     if (unsafeShape(cur)) return null;
     let next: string;
-    try { next = decodeURIComponent(cur); } catch { return null; } // malformed escape: refuse
+    try { next = decodeURIComponent(cur); } catch { log.server.warn({ component: 'anon-session', reason: 'return_path_bad_escape' }, 'return path has a malformed percent escape; refused (t/1230)'); return null; }
     if (next === cur) break;
     cur = next;
   }
