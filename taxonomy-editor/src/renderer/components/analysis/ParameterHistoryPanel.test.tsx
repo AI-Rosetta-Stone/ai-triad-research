@@ -22,7 +22,7 @@ describe('ParameterHistoryPanel (t/1025)', () => {
   });
 
   it('renders the current values table', async () => {
-    historyResp = { current: { exploration_exit: 0.55, relevance_threshold: 0.3 }, history: [] };
+    historyResp = { current: { argumentation_exit: 0.55, relevance_threshold: 0.3 }, history: [] };
     render(<ParameterHistoryPanel />);
     await waitFor(() => expect(screen.getByText('Current Values')).toBeInTheDocument());
     expect(screen.getByText('Exploration Exit')).toBeInTheDocument();
@@ -31,11 +31,11 @@ describe('ParameterHistoryPanel (t/1025)', () => {
 
   it('expands a change-history entry to show the diff and rationale', async () => {
     historyResp = {
-      current: { exploration_exit: 0.55 },
+      current: { argumentation_exit: 0.55 },
       history: [{
         source: 'optimizer', timestamp: '2026-01-01T00:00:00Z', data_points: 10,
-        before: {}, after: { exploration_exit: 0.55 },
-        changes: [{ parameter: 'exploration_exit', from: 0.5, to: 0.55, confidence: 'high', rationale: 'tuned after 10 debates' }],
+        before: {}, after: { argumentation_exit: 0.55 },
+        changes: [{ parameter: 'argumentation_exit', from: 0.5, to: 0.55, confidence: 'high', rationale: 'tuned after 10 debates' }],
       }],
     };
     render(<ParameterHistoryPanel />);
@@ -43,5 +43,18 @@ describe('ParameterHistoryPanel (t/1025)', () => {
     // The expand toggle carries the ▶ arrow; the subtitle also says "1 change".
     fireEvent.click(screen.getByText(/▶ 1 change/));
     expect(screen.getByText('tuned after 10 debates')).toBeInTheDocument();
+  });
+
+  it('labels an evaluator-cutover entry as a new evaluator', async () => {
+    historyResp = {
+      current: { argumentation_exit: 0.55 },
+      history: [{
+        source: 'evaluator-cutover', timestamp: '2026-01-01T00:00:00Z', data_points: 0,
+        before: {}, after: { argumentation_exit: 0.55 }, changes: [],
+      }],
+    };
+    render(<ParameterHistoryPanel />);
+    await waitFor(() => expect(screen.getByText('Change History')).toBeInTheDocument());
+    expect(screen.getByText('New evaluator')).toBeInTheDocument();
   });
 });
