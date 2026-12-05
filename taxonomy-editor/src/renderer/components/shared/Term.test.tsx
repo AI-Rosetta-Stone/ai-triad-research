@@ -41,7 +41,7 @@ describe('Term (t/1191)', () => {
     render(<Term term="Steelman" />);
     const trigger = screen.getByRole('button', { name: 'Steelman' });
     expect(screen.queryByRole('tooltip')).toBeNull();
-    fireEvent.mouseEnter(trigger.parentElement!);
+    fireEvent.pointerEnter(trigger.parentElement!);
     act(() => { vi.advanceTimersByTime(HOVER_DELAY_MS - 1); });
     expect(screen.queryByRole('tooltip')).toBeNull();
     act(() => { vi.advanceTimersByTime(2); });
@@ -52,8 +52,8 @@ describe('Term (t/1191)', () => {
   it('a quick pass over the text never opens it', () => {
     render(<Term term="Steelman" />);
     const wrap = screen.getByRole('button').parentElement!;
-    fireEvent.mouseEnter(wrap);
-    fireEvent.mouseLeave(wrap);
+    fireEvent.pointerEnter(wrap);
+    fireEvent.pointerLeave(wrap);
     act(() => { vi.advanceTimersByTime(HOVER_DELAY_MS * 2); });
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
@@ -84,7 +84,7 @@ describe('Term (t/1191)', () => {
     render(<div><Term term="Taxonomy" /><p>elsewhere</p></div>);
     fireEvent.click(screen.getByRole('button', { name: 'Taxonomy' }));
     const tip = screen.getByRole('tooltip');
-    fireEvent.mouseEnter(tip.parentElement!); // the card is inside the same wrapper: no close
+    fireEvent.pointerEnter(tip.parentElement!); // the card is inside the same wrapper: no close
     expect(screen.getByRole('tooltip')).toBeTruthy();
     fireEvent.mouseDown(screen.getByText('elsewhere'));
     expect(screen.queryByRole('tooltip')).toBeNull();
@@ -152,6 +152,50 @@ describe('Term: a real pointer click and placement (t/1191, Design p/25#498)', (
     render(<Term term="Crux" />);
     fireEvent.click(screen.getByRole('button', { name: 'Crux' }));
     expect(screen.getByRole('tooltip').className).toContain('glossary-term-tooltip--below');
+    vi.unstubAllGlobals(); vi.restoreAllMocks();
+  });
+});
+
+describe('Term: touch, edges and reopening (t/1213)', () => {
+  it('a touch pointer never starts the hover timer, so a tap is not marked hover-opened (late emulated mouseenter)', () => {
+    render(<Term term="Steelman" />);
+    const trigger = screen.getByRole('button', { name: 'Steelman' });
+    fireEvent.pointerEnter(trigger.parentElement!, { pointerType: 'touch' });
+    act(() => { vi.advanceTimersByTime(HOVER_DELAY_MS * 2); });
+    expect(screen.queryByRole('tooltip')).toBeNull(); // the emulated hover does nothing
+    fireEvent.click(trigger); // the tap opens it, marked as a click
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    fireEvent.pointerEnter(trigger.parentElement!, { pointerType: 'touch' });
+    act(() => { vi.advanceTimersByTime(HOVER_DELAY_MS * 2); });
+    fireEvent.click(trigger); // the next tap closes it
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  const rectOf = (r: Partial<DOMRect>) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return (this.getAttribute('role') === 'tooltip' ? { left: 0, top: 100, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...r } : new DOMRect()) as DOMRect;
+  });
+
+  it('shifts the card right when it would run off the left edge', () => {
+    vi.stubGlobal('innerWidth', 1280);
+    rectOf({ left: -50, right: 230 });
+    render(<Term term="Crux" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Crux' }));
+    expect(screen.getByRole('tooltip').style.transform).toBe('translateX(58px)'); // 8 - (-50)
+    vi.unstubAllGlobals(); vi.restoreAllMocks();
+  });
+
+  it('measures fresh on reopen: a shift from one open does not carry into the next', () => {
+    vi.stubGlobal('innerWidth', 390);
+    const spy = rectOf({ left: 300, right: 580 });
+    render(<Term term="Crux" />);
+    const trigger = screen.getByRole('button', { name: 'Crux' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('tooltip').style.transform).toBe('translateX(-198px)');
+    fireEvent.click(trigger); // close
+    spy.mockRestore();
+    rectOf({ left: 20, right: 300 }); // fits now
+    fireEvent.click(trigger);
+    expect(screen.getByRole('tooltip').style.transform).toBe('translateX(0px)');
     vi.unstubAllGlobals(); vi.restoreAllMocks();
   });
 });

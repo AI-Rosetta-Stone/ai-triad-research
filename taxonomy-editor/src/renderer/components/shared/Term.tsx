@@ -5,7 +5,8 @@
 // focus and on tap/click (hover alone fails on touch). It stays open while the pointer is over the term or the card, or while
 // the term has focus (WCAG 1.4.13), closes on Escape, on leaving, and on a tap outside, and names the tooltip with
 // aria-describedby. A real click is pointerdown, focus, click: opening on focus and toggling on click would close it again,
-// so focus opens only when it did not come from a pointer, and a click on a card that hover or focus opened keeps it open.
+// so a click on a card that hover or focus opened keeps it open (and a second click closes it). A touch tap makes the browser emit a late
+// emulated mouseenter; only a real mouse pointer (not touch) starts the hover timer, so a tapped card is never marked hover-opened.
 // The card is clamped to the viewport and flips below the term when there is no room above. A term the glossary does not define renders as plain text (and a WARN says so).
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -30,7 +31,6 @@ export function Term({ term, children }: TermProps) {
   const wrapRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pointerFocus = useRef(false);
   const openedBy = useRef<'hover' | 'focus' | 'click' | null>(null);
   const tipId = useId();
 
@@ -80,17 +80,16 @@ export function Term({ term, children }: TermProps) {
 
   return (
     <span className="glossary-term" ref={wrapRef}
-      onMouseEnter={() => { clearHover(); hoverTimer.current = setTimeout(() => show('hover'), HOVER_DELAY_MS); }}
-      onMouseLeave={() => { clearHover(); hide(); }}>
+      onPointerEnter={(e) => { if (e.pointerType === 'touch') return; clearHover(); hoverTimer.current = setTimeout(() => show('hover'), HOVER_DELAY_MS); }}
+      onPointerLeave={(e) => { if (e.pointerType === 'touch') return; clearHover(); hide(); }}>
       <button
         type="button"
         className="glossary-term-trigger"
         aria-describedby={open ? tipId : undefined}
         aria-expanded={open}
-        onPointerDown={() => { pointerFocus.current = true; }}
         onClick={() => { if (open && openedBy.current === 'click') hide(); else show('click'); }}
-        onFocus={() => { if (!pointerFocus.current) show('focus'); }}
-        onBlur={() => { pointerFocus.current = false; hide(); }}
+        onFocus={() => show('focus')}
+        onBlur={hide}
         onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); hide(); } }}
       >
         {children ?? term}

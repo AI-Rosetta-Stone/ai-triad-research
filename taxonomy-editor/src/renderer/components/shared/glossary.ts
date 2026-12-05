@@ -13,8 +13,8 @@ export interface GlossaryEntry {
   tooltip: string;
   /** The longer line shown in the Help Glossary tab. */
   longer: string;
-  /** Whether the PI has approved this wording (Documentation's flag; not shown to readers). */
-  piApproved: boolean;
+  /** True for the entries that are research claims (PI-approved, proposal.md F2 decision 9). A note for reviewers; never shown to readers, never a gate. */
+  researchClaim: boolean;
 }
 
 export const GLOSSARY: readonly GlossaryEntry[] = glossaryData as GlossaryEntry[];
