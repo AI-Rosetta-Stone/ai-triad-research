@@ -24,7 +24,10 @@ function Set-BatchDocCurrent {
             # import_time to [datetime], which this whole-object rewrite re-emits in the local offset.
             $MetaUpdated = ConvertFrom-JsonPreserveShape -Json $MetaRaw -AsOrderedHashtable
             $MetaUpdated['summary_version'] = $TaxonomyVersion
-            $MetaUpdated['summary_status']  = 'current'
+            # t/1246: flag an under-extracted summary here too (needs the stored total_claims; absent = not tested, WARN).
+            $StoredClaims = if ($MetaUpdated.Contains('total_claims')) { $MetaUpdated['total_claims'] } else { $null }
+            $Under = Get-SummaryStatusForClaimCount -SnapshotFile $(if ($Item.ContainsKey('SnapshotFile')) { $Item['SnapshotFile'] } else { '' }) -FactualClaimCount $StoredClaims -DocId $Item['DocId']
+            $MetaUpdated['summary_status']  = $Under.Status
             $MetaUpdated['summary_updated'] = $Now
             Write-Utf8NoBom -Path $Item.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10)
             Write-Info "  Marked current: $($Item.DocId)"

@@ -438,6 +438,35 @@ function Test-POVSummaryUnderExtracted {
     [pscustomobject]@{ Flagged = ($FactualClaimCount -lt 3 -and $SnapshotSizeKB -gt 30); SizeKB = $SnapshotSizeKB }
 }
 
+function Get-SummaryStatusForClaimCount {
+    <#
+    .SYNOPSIS
+        t/1246 (CL R5): the summary_status a freshly written summary gets: 'needs_reextraction' when it is under-extracted
+        (Test-POVSummaryUnderExtracted: fewer than 3 factual claims from a snapshot over 30 KB), else 'current'. Used by
+        the batch writers (Finalize-Summary, Set-BatchDocCurrent) as Invoke-POVSummary already did, so every path flags.
+        Nothing is re-extracted here; the status only marks the document for Invoke-POVSummary -ReExtract.
+    .OUTPUTS
+        [pscustomobject] { Status; Flagged [bool]; SizeKB } . A missing snapshot or an unknown claim count cannot be
+        tested: the status stays 'current' and a WARN says why (the old, unchecked behaviour, never silent).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([string]$SnapshotFile, [AllowNull()]$FactualClaimCount, [string]$DocId = '')
+    Set-StrictMode -Version Latest
+    $isCount = $null -ne $FactualClaimCount -and $FactualClaimCount -is [ValueType]
+    if ([string]::IsNullOrWhiteSpace($SnapshotFile)) {
+        # The caller has no snapshot to give (a context without one): nothing to test, not a failure.
+        Write-Verbose "Under-extraction check not applicable for '$DocId': no snapshot path given."
+        return [pscustomobject]@{ Status = 'current'; Flagged = $false; SizeKB = $null }
+    }
+    if (-not $isCount -or -not (Test-Path -LiteralPath $SnapshotFile -PathType Leaf)) {
+        Write-Warning "Under-extraction check skipped for '$DocId': $(if (-not $isCount) { 'no factual-claim count' } else { "no snapshot at '$SnapshotFile'" }); summary_status stays 'current' (t/1246)."
+        return [pscustomobject]@{ Status = 'current'; Flagged = $false; SizeKB = $null }
+    }
+    $Under = Test-POVSummaryUnderExtracted -SnapshotFile $SnapshotFile -FactualClaimCount $FactualClaimCount
+    [pscustomobject]@{ Status = $(if ($Under.Flagged) { 'needs_reextraction' } else { 'current' }); Flagged = [bool]$Under.Flagged; SizeKB = $Under.SizeKB }
+}
+
 function Write-POVSummaryMetadataFile {
     # Rewrites metadata.json with status, version and summary statistics, then rebuilds the source
     # index. A failure here is reported and swallowed: the summary file is already written.

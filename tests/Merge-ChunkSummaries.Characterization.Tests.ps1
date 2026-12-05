@@ -18,6 +18,8 @@
 BeforeAll {
     $FileUnderTest = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'Merge-ChunkSummaries.ps1'
     . $FileUnderTest
+    # t/1246: the numeric-token guard moved to its own file, shared with Remove-DuplicateClaims.
+    . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'SummaryClaimGuard.ps1')
 
     # ── Canonical constants (mirrors Get-SummaryProp.ps1) ──────────────────
     $script:AITriadPovCamps      = @('accelerationist', 'safetyist', 'skeptic')
