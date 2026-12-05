@@ -12,6 +12,8 @@ import { buildSynthesisView } from '@lib/debate/synthesisView';
 
 const getNodeSources = vi.fn();
 vi.mock('@bridge', () => ({ api: { getNodeSources: (id: string) => getNodeSources(id) } }));
+const labelFor = vi.fn((id: string) => (id === 'n2' ? 'Taxonomy label two' : ''));
+vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel({ getLabelForId: labelFor }) }));
 const record = vi.fn();
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 vi.mock('../policy/SourcesPanel', () => ({ SourcesPanel: ({ nodeId }: { nodeId: string }) => <div data-testid={`sp-${nodeId}`}>sources panel {nodeId}</div> }));
@@ -159,6 +161,22 @@ describe('the drawer', () => {
     fireEvent.click(openLink());
     expect(await screen.findByRole('button', { name: 'Documents (2)' })).toBeTruthy();
     expect(getNodeSources).toHaveBeenCalledWith('n1');
+  });
+});
+
+describe('the node row title', () => {
+  it('shows the taxonomy label with the id as small text after it; the id alone when nothing resolves; a camp dot for a camp node', async () => {
+    getNodeSources.mockResolvedValue(docs(0));
+    mount([{ node_id: 'n2', relevance: 'r' }, { node_id: 'saf-beliefs-001', relevance: 'r' }, { node_id: 'sit-091', relevance: 'r' }]);
+    fireEvent.click(openLink());
+    const rows = await screen.findAllByRole('listitem');
+    const byId = (id: string) => rows.find(r => r.getAttribute('data-node-id') === id)!;
+    expect(byId('n2').querySelector('.syn-drew-node')?.textContent).toBe('Taxonomy label twon2');
+    expect(byId('n2').querySelector('.syn-drew-id')?.textContent).toBe('n2');
+    expect(byId('sit-091').querySelector('.syn-drew-node')?.textContent).toBe('sit-091');
+    expect(byId('sit-091').querySelector('.syn-drew-id')).toBeNull();
+    expect(byId('sit-091').querySelector('.syn-drew-dot')).toBeNull();
+    expect(byId('saf-beliefs-001').querySelector('.syn-drew-dot.syn-camp-saf')).toBeTruthy();
   });
 });
 

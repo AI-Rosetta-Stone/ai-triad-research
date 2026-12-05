@@ -44,3 +44,6 @@
 
 /* The link sits after "Show in transcript" on a position row. */
 .syn-drew-link { margin-left: var(--sp-2); }
+.syn-drew-node { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+.syn-drew-dot { flex: 0 0 auto; align-self: center; }
+.syn-drew-id { font-size: var(--text-xs); font-weight: 400; color: var(--text-secondary); }

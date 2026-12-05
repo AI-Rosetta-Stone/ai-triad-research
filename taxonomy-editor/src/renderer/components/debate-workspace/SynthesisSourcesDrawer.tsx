@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@bridge';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TaxonomyRef } from '@lib/debate/types';
 import { SourcesPanel } from '../policy/SourcesPanel';
@@ -20,6 +21,8 @@ type NodeState = { status: 'loading' } | { status: 'ok'; docs: number } | { stat
 
 const campClassOf = (id: string): string =>
   id === 'accelerationist' ? 'syn-camp-acc' : id === 'safetyist' ? 'syn-camp-saf' : id === 'skeptic' ? 'syn-camp-skp' : 'syn-camp-other';
+/** The camp a node id belongs to by its prefix (acc-, saf-, skp-); none for situations and cross-cutting nodes. */
+export const campOfNode = (id: string): string | null => ({ acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' } as Record<string, string>)[id.split('-')[0]] ?? null;
 const campName = (id: string): string => (id ? id.charAt(0).toUpperCase() + id.slice(1) : 'Unknown');
 
 /** Distinct documents the node has: the index lists one reference per key point, grouped by canonical document. */
@@ -62,10 +65,18 @@ function NodeRow({ r, state, open, onToggle, onRetry }: {
   r: TaxonomyRef; state: NodeState; open: boolean; onToggle: () => void; onRetry: () => void;
 }) {
   const panelId = useId();
-  const label = r.label || r.node_id;
+  const getLabelForId = useTaxonomyStore(s => s.getLabelForId);
+  // The label the taxonomy knows (Design t/1201: a bare id is no use to a reader); the id alone only when nothing resolves.
+  const label = r.label || getLabelForId(r.node_id) || '';
+  const showId = !!label && label !== r.node_id;
+  const camp = campOfNode(r.node_id);
   return (
     <li className="syn-drew-row" data-node-id={r.node_id}>
-      <div className="syn-drew-node">{label}</div>
+      <div className="syn-drew-node">
+        {camp && <span className={`syn-camp-dot syn-drew-dot ${campClassOf(camp)}`} aria-hidden="true" />}
+        <span>{label || r.node_id}</span>
+        {showId && <span className="syn-drew-id">{r.node_id}</span>}
+      </div>
       {r.relevance && <p className="syn-drew-rel">{T.relevanceLine(r.relevance)}</p>}
       {state.status === 'loading' && <p className="syn-drew-status">{T.DREW_ON_LOADING}</p>}
       {state.status === 'failed' && (
