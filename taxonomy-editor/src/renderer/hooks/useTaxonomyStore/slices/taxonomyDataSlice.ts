@@ -592,6 +592,16 @@ function conflictLabelForId(state: TaxonomyDataSlice, id: string): string {
   return conflict?.claim_label || '';
 }
 
+function policyDescriptionForId(state: TaxonomyDataSlice, id: string): string {
+  const pol = state.policyRegistry?.find(p => p.id === id);
+  return pol?.description || '';
+}
+
+function situationDescriptionForId(state: TaxonomyDataSlice, id: string): string {
+  const node = state.situations?.nodes.find(n => n.id === id);
+  return node?.description || '';
+}
+
 export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], TaxonomyDataSlice> = (set, get) => ({
   accelerationist: null,
   safetyist: null,
@@ -1350,14 +1360,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
   getDescriptionForId: (id: string) => {
     const state = get();
-    if (id.startsWith('pol-')) {
-      const pol = state.policyRegistry?.find(p => p.id === id);
-      return pol?.description || '';
-    }
-    if (nodeTypeFromId(id) === 'situation') {
-      const node = state.situations?.nodes.find(n => n.id === id);
-      return node?.description || '';
-    }
+    if (id.startsWith('pol-')) return policyDescriptionForId(state, id);
+    if (nodeTypeFromId(id) === 'situation') return situationDescriptionForId(state, id);
     return allNodesById(state).get(id)?.description ?? ''; // t/4355: exact node, superseded included
   },
 
