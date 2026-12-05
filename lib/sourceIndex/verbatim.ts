@@ -30,11 +30,33 @@ export function formatVerbatim(v: Verbatim | undefined | null): string {
   return verbatimSpans(v).map((s) => `"${s}"`).join(' ... ');
 }
 
-/** formatVerbatim cut at `maxChars`, with '…' appended when it was cut. Replaces every `.slice()` on a verbatim,
- *  which would cut an array's JSON or a span in the middle of the join. */
+const cpLength = (s: string): number => Array.from(s).length;
+
+/** The display form cut to at most `maxChars` code points (so a cut never splits a surrogate pair), with '…' after
+ *  the cut. Replaces every `.slice()` on a verbatim, which would cut an array in the middle of the join (CL t/1222#2).
+ *  The cut is always inside a span or between spans: a cut span is closed with its quote and the ellipsis stays
+ *  OUTSIDE it (`"first span" ... "second sp"…`), and the result never ends on ' ... ' or on a bare quote. */
 export function previewVerbatim(v: Verbatim | undefined | null, maxChars: number): string {
-  const text = formatVerbatim(v);
-  return text.length > maxChars ? `${text.slice(0, Math.max(0, maxChars))}…` : text;
+  const full = formatVerbatim(v);
+  if (cpLength(full) <= maxChars) return full;
+  const budget = maxChars - 1; // room for the ellipsis
+  if (budget < 1) return maxChars >= 1 ? '…' : '';
+  let out = '';
+  let used = 0;
+  verbatimSpans(v).some((span, i) => {
+    const prefix = i > 0 ? ' ... ' : '';
+    const piece = `${prefix}"${span}"`;
+    if (used + cpLength(piece) <= budget) {
+      out += piece;
+      used += cpLength(piece);
+      return false;
+    }
+    const room = budget - used - cpLength(prefix) - 2; // code points of the span that still fit between the quotes
+    const part = room >= 1 ? Array.from(span).slice(0, room).join('').trimEnd() : '';
+    if (part !== '') out += `${prefix}"${part}"`;
+    return true;
+  });
+  return `${out}…`;
 }
 
 /** Comparison text only, never displayed or stored: the non-blank spans joined with ONE space, in order. The same

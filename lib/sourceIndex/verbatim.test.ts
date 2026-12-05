@@ -51,16 +51,39 @@ describe('previewVerbatim', () => {
     expect(previewVerbatim('abc', 5)).toBe('"abc"');
   });
 
-  it('cuts at maxChars with an ellipsis, on the display form and not the raw array', () => {
-    const out = previewVerbatim(['First span.', 'Second span.'], 12);
-    expect(out).toBe('"First span.…');
-    expect(previewVerbatim('x'.repeat(50), 10)).toBe(`"${'x'.repeat(9)}…`);
+  it('cuts inside a span: the quote is closed and the ellipsis is outside it', () => {
+    expect(previewVerbatim('x'.repeat(50), 10)).toBe(`"${'x'.repeat(7)}"…`);
+    expect(previewVerbatim(['first span', 'second span'], 25)).toBe('"first span" ... "secon"…');
+  });
+
+  it('a cut that falls in the joiner never ends on " ... " or a bare quote', () => {
+    // '"first span"' is 12 chars; a budget of 14 leaves no room for a span after the joiner.
+    expect(previewVerbatim(['first span', 'second span'], 15)).toBe('"first span"…');
+    expect(previewVerbatim(['first span', 'second span'], 13)).toBe('"first span"…');
+  });
+
+  it('a cut that falls in the second span keeps the first whole', () => {
+    expect(previewVerbatim(['first span', 'second span'], 22)).toBe('"first span" ... "se"…');
+  });
+
+  it('never exceeds maxChars, and counts code points so an emoji is not split', () => {
+    const out = previewVerbatim(['\u{1F600}'.repeat(10)], 6);
+    expect(Array.from(out).length).toBeLessThanOrEqual(6);
+    expect(out).toBe('"\u{1F600}\u{1F600}\u{1F600}"…');
+    for (const n of [1, 2, 3, 5, 8, 13, 20]) {
+      expect(Array.from(previewVerbatim(['first span', 'second span'], n)).length, String(n)).toBeLessThanOrEqual(n);
+    }
   });
 
   it('is empty for no spans, and for undefined', () => {
     expect(previewVerbatim([], 10)).toBe('');
     expect(previewVerbatim(undefined, 10)).toBe('');
     expect(previewVerbatim(['', ' '], 10)).toBe('');
+  });
+
+  it('handles a budget too small for any quote', () => {
+    expect(previewVerbatim('abcdef', 1)).toBe('…');
+    expect(previewVerbatim('abcdef', 0)).toBe('');
   });
 });
 
