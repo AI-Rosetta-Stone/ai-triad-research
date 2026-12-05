@@ -131,6 +131,16 @@ describe('updatePovNode state update (t/1035)', () => {
     expect(s.accelerationist.nodes[0].label_history[0]).toEqual({ date: '2026-12-05', previous: 'L-acc-beliefs-001', value: 'X', source: 'debate' });
   });
 
+  it('a debate id alone, or a reason alone, is carried on a label and on a description entry', () => {
+    const { s } = makeSlice(base());
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'A', description: 'B' }, { source: 'debate', debateId: 'deb-9' });
+    expect(s.accelerationist.nodes[0].label_history[0]).toEqual({ date: '2026-12-05', previous: 'L-acc-beliefs-001', value: 'A', source: 'debate', debate_id: 'deb-9' });
+    expect(s.accelerationist.nodes[0].description_history[0]).toEqual({ date: '2026-12-05', previous: 'D-acc-beliefs-001', value: 'B', source: 'debate', debate_id: 'deb-9' });
+    s.updatePovNode('accelerationist', 'acc-beliefs-002', { label: 'C', description: 'D' }, { source: 'debate', reason: 'why' });
+    expect(s.accelerationist.nodes[1].label_history[0]).toEqual({ date: '2026-12-05', previous: 'L-acc-beliefs-002', value: 'C', source: 'debate', reason: 'why' });
+    expect(s.accelerationist.nodes[1].description_history[0]).toEqual({ date: '2026-12-05', previous: 'D-acc-beliefs-002', value: 'D', source: 'debate', reason: 'why' });
+  });
+
   it('an update without label or description changes only those fields and adds no history', () => {
     const { s } = makeSlice(base());
     s.updatePovNode('accelerationist', 'acc-beliefs-001', { parent_id: 'acc-beliefs-002' });
