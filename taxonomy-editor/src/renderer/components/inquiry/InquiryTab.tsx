@@ -19,6 +19,7 @@ import type { InquiryResultSummary, InquiryResult } from '../../bridge/types';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
 import { useDialog } from '../shared/useDialog'; // t/4901
 import { InquiryAskPanel } from './InquiryAskPanel';
+import { takeInquiryDraft } from './inquiryDraft';
 import { InquiryRunningPanel } from './InquiryRunningPanel';
 import { InquiryAnswerPanel } from './InquiryAnswerPanel';
 import { LibraryListPage } from '../shared/LibraryListPage';
@@ -139,6 +140,17 @@ export function InquiryTab() {
     openAskDialog();
   }, [setQuestion, reset, openAskDialog]);
 
+  // t/1187: a question parked before sign-in comes back once, in the box, when a signed-in visitor lands here.
+  useEffect(() => {
+    if (isAnonymous) return;
+    const parked = takeInquiryDraft();
+    if (parked === null) return;
+    setQuestion(parked);
+    reset();
+    openAskDialog();
+    // Mount-time restore only: takeInquiryDraft clears the draft, so a re-run finds nothing.
+  }, [isAnonymous]);
+
   const handlePickStarter = useCallback((question: string) => {
     setQuestion(question);
     reset();
@@ -233,9 +245,9 @@ export function InquiryTab() {
   const libConfig: LibraryListPageConfig<InquiryMyLibRow, InquiryCommunityLibRow> = useMemo(() => ({
     title: 'Ask a Question',
     newLabel: '+ New Question',
-    // t/719 (Design p/25#201): the server refuses anonymous asks and an anonymous visitor has no questions of
-    // their own, so there is no '+ New Question' and no My tab; the intro shows a sign-in notice instead.
-    onNew: isAnonymous ? undefined : handleOpenNew,
+    // t/1187: an anonymous visitor sees the question box like anyone else; sign-in is asked on submit (the server
+    // still refuses an anonymous ask). They have no questions of their own, so there is no My tab (t/719).
+    onNew: handleOpenNew,
     showEdit: true,
     anonymousHasMyContent: false,
     editMode: {
@@ -324,7 +336,7 @@ export function InquiryTab() {
           communityLoading={communityLoading}
           onOpenMy={id => void openFromHistory(id)}
           onOpenCommunity={id => void openCommunityResult(id)}
-          intro={<InquiryGettingStarted hasNoQuestions={myLibRows.length === 0} onPickStarter={handlePickStarter} isAnonymous={isAnonymous} />}
+          intro={<InquiryGettingStarted hasNoQuestions={myLibRows.length === 0} onPickStarter={handlePickStarter} />}
           defaultCommunityOnWeb
           restoreKey="inquiry"
         />
