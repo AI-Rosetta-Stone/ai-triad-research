@@ -1212,25 +1212,29 @@ export async function discoverSources(): Promise<DiscoveredSource[]> {
       if (metaRaw === null) continue; // not a source directory (no metadata)
       const meta = JSON.parse(metaRaw);
       const summaryPath = path.join(summariesDir, `${name}.json`);
-      sources.push({
-        id: name,
-        title: meta.title || name,
-        url: meta.url || null,
-        sourceType: meta.source_type || 'unknown',
-        datePublished: meta.date_published || meta.source_time || '',
-        dateIngested: meta.date_ingested || '',
-        // t/4428: pinned to main — same pipeline-generated-data rule as the
-        // sourceEntries/metaPath reads above and loadSummary() below; this
-        // also keeps the check off the session-branch Contents-API path for
-        // every source in this loop (the hot-path concern from t/4428#2
-        // condition 2) rather than needing a per-request memo.
-        hasSummary: await backend.fileExists(summaryPath, { ref: BASE_BRANCH_REF }),
-        tags: meta.pov_tags || [],
-        authors: meta.authors || [],
-      });
+      sources.push(await discoveredSourceFrom(name, meta, summaryPath));
     } catch { /* telemetry — silent by design;  skip */ }
   }
   return sources.sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''));
+}
+
+async function discoveredSourceFrom(name: string, meta: Record<string, any>, summaryPath: string): Promise<DiscoveredSource> {
+  return {
+    id: name,
+    title: meta.title || name,
+    url: meta.url || null,
+    sourceType: meta.source_type || 'unknown',
+    datePublished: meta.date_published || meta.source_time || '',
+    dateIngested: meta.date_ingested || '',
+    // t/4428: pinned to main — same pipeline-generated-data rule as the
+    // sourceEntries/metaPath reads above and loadSummary() below; this
+    // also keeps the check off the session-branch Contents-API path for
+    // every source in this loop (the hot-path concern from t/4428#2
+    // condition 2) rather than needing a per-request memo.
+    hasSummary: await backend.fileExists(summaryPath, { ref: BASE_BRANCH_REF }),
+    tags: meta.pov_tags || [],
+    authors: meta.authors || [],
+  };
 }
 
 /** t/1118 (t/1059): the canonical id when `docId` is a valid `duplicate_of` copy (one hop), else null.
@@ -1379,16 +1383,21 @@ export async function loadDictionary(): Promise<{ standardized: unknown[]; collo
   const stdDir = path.join(dictDir, 'standardized');
   const colDir = path.join(dictDir, 'colloquial');
 
+  const standardized = await loadStandardizedTerms(stdDir);
+
+  const colloquial = await loadColloquialTerms(colDir);
+
+  return { standardized, colloquial, lintViolations: [] };
+}
+
+async function loadStandardizedTerms(stdDir: string): Promise<unknown[]> {
   const standardized: unknown[] = [];
   try {
     const stdFiles = await backend.listDirectory(stdDir);
     const stdJson = stdFiles.filter(f => f.endsWith('.json'));
     if (stdJson.length === 0) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'file-io', level: 'warn',
-        message: 'loadDictionary: standardized dir present but zero .json files (empty-listing) — returning empty (t/3289)',
-        data: { dir: stdDir, cause: 'empty-listing', fileCount: stdFiles.length },
-      });
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: standardized dir present but zero .json files (empty-listing) — returning empty (t/3289)',
+      data: { dir: stdDir, cause: 'empty-listing', fileCount: stdFiles.length } });
     }
     for (const f of stdJson) {
       try {
@@ -1398,23 +1407,20 @@ export async function loadDictionary(): Promise<{ standardized: unknown[]; collo
     }
   } catch (err: unknown) {
     const cause = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'dir-missing' : 'read-error';
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'file-io', level: 'warn',
-      message: `loadDictionary: standardized dir unreadable — returning empty (${cause}) (t/3289)`,
-      data: { dir: stdDir, cause, error: String(err) },
-    });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: `loadDictionary: standardized dir unreadable — returning empty (${cause}) (t/3289)`,
+      data: { dir: stdDir, cause, error: String(err) } });
   }
+  return standardized;
+}
 
+async function loadColloquialTerms(colDir: string): Promise<unknown[]> {
   const colloquial: unknown[] = [];
   try {
     const colFiles = await backend.listDirectory(colDir);
     const colJson = colFiles.filter(f => f.endsWith('.json'));
     if (colJson.length === 0) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'file-io', level: 'warn',
-        message: 'loadDictionary: colloquial dir present but zero .json files (empty-listing) — returning empty (t/3289)',
-        data: { dir: colDir, cause: 'empty-listing', fileCount: colFiles.length },
-      });
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: colloquial dir present but zero .json files (empty-listing) — returning empty (t/3289)',
+      data: { dir: colDir, cause: 'empty-listing', fileCount: colFiles.length } });
     }
     for (const f of colJson) {
       try {
@@ -1424,14 +1430,10 @@ export async function loadDictionary(): Promise<{ standardized: unknown[]; collo
     }
   } catch (err: unknown) {
     const cause = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'dir-missing' : 'read-error';
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'file-io', level: 'warn',
-      message: `loadDictionary: colloquial dir unreadable — returning empty (${cause}) (t/3289)`,
-      data: { dir: colDir, cause, error: String(err) },
-    });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: `loadDictionary: colloquial dir unreadable — returning empty (${cause}) (t/3289)`,
+      data: { dir: colDir, cause, error: String(err) } });
   }
-
-  return { standardized, colloquial, lintViolations: [] };
+  return colloquial;
 }
 
 // ── PowerShell prompts (project-root I/O — always local) ──
