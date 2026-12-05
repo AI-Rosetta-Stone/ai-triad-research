@@ -4,7 +4,7 @@
 import React from 'react';
 import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
 import type { Verbatim } from '@lib/sourceIndex/types';
-import { formatVerbatim } from '@lib/sourceIndex/verbatim';
+import { formatVerbatimDisplay } from '@lib/sourceIndex/verbatim';
 import { Highlight, Section, CopyButton } from '../helpers';
 import './EvidenceTab.css';
 
@@ -65,10 +65,20 @@ function SummaryMetaRow({ evidenceStage, evidenceWP }: {
 }) {
   return (
     <div className="evid-meta-row">
-      <span>{evidenceStage.model}</span>
-      <span>{(evidenceStage.response_time_ms / 1000).toFixed(1)}s</span>
-      {evidenceWP?.nodesCovered && <span>Nodes covered: {evidenceWP.nodesCovered.join(', ')}</span>}
-      {evidenceWP?.totalCandidates != null && <span>({evidenceWP.totalCandidates} candidates screened)</span>}
+      <span className="evid-nowrap">{evidenceStage.model}</span>
+      <span className="evid-nowrap">{(evidenceStage.response_time_ms / 1000).toFixed(1)}s</span>
+      {evidenceWP?.nodesCovered && (
+        <span>
+          <span className="evid-nowrap">Nodes covered:</span>{' '}
+          {evidenceWP.nodesCovered.map((id, i, all) => (
+            <React.Fragment key={id}>
+              <span className="evid-nowrap">{id}{i < all.length - 1 ? ',' : ''}</span>
+              {i < all.length - 1 ? ' ' : null}
+            </React.Fragment>
+          ))}
+        </span>
+      )}
+      {evidenceWP?.totalCandidates != null && <span className="evid-nowrap">({evidenceWP.totalCandidates} candidates screened)</span>}
     </div>
   );
 }
@@ -178,10 +188,10 @@ function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }
               </a>
             </div>
             <div className="evid-claim">{kp.point}</div>
-            {/* t/1228: a multi-span quote is an array; formatVerbatim quotes each span and joins them with ' ... ' (t/1222). */}
-            {formatVerbatim(kp.verbatim) && (
+            {/* t/1228: a multi-span quote is an array; formatVerbatimDisplay quotes each span and joins them with ' ... ' (t/1222). */}
+            {formatVerbatimDisplay(kp.verbatim) && (
               <div className="evid-verbatim">
-                {formatVerbatim(kp.verbatim)}
+                {formatVerbatimDisplay(kp.verbatim)}
               </div>
             )}
           </div>

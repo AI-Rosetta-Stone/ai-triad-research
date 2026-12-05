@@ -64,6 +64,9 @@ describe('nodeSourceIndex: an empty index is visible in its status and the log (
     fs.writeFileSync(path.join(dataRoot, 'summaries', 'doc-1.json'), JSON.stringify({
       pov_summaries: { accelerationist: { key_points: [{ taxonomy_node_id: 'n1', stance: 'supports', point: 'p', verbatim: 'v', excerpt_context: 'c' }] } },
     }));
+    // t/1278: a document with no source metadata at all reads as incomplete, so the healthy control carries its metadata.
+    fs.mkdirSync(path.join(sourcesRoot, 'doc-1'), { recursive: true });
+    fs.writeFileSync(path.join(sourcesRoot, 'doc-1', 'metadata.json'), JSON.stringify({ title: 'Doc One', url: 'https://example.com/1' }));
     const status = await buildAndGetStatus();
     expect(status?.empty).toBe(false);
     expect(status?.entryCount).toBeGreaterThan(0);

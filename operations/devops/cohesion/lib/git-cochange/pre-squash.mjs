@@ -62,12 +62,15 @@ function parseLog(out) {
 }
 
 /** sha -> stable patch-id for these commits (one `git log -p | git patch-id --stable`). Commits with an empty patch have no entry. */
-export function patchIds(repo, shas) {
+export function patchIds(repo, shas, { chunk = 40 } = {}) {
+  // t/1135: in chunks, because the diff text of thousands of commits at once exceeds the 512 MB string limit on a long window (the ids are per commit, so chunking changes nothing).
   const out = new Map();
-  if (shas.length === 0) return out;
-  const patches = execFileSync('git', ['-c', 'core.quotepath=off', 'log', '--no-walk=unsorted', '--stdin', '--no-merges', '--no-renames', '-p', '--format=commit %H'], { cwd: repo, input: `${shas.join('\n')}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
-  const ids = execFileSync('git', ['patch-id', '--stable'], { cwd: repo, input: patches, encoding: 'utf8', maxBuffer: 1 << 28 });
-  for (const line of ids.split(/\r?\n/)) { const [pid, sha] = line.trim().split(/\s+/); if (pid && sha) out.set(sha, pid); }
+  for (let i = 0; i < shas.length; i += chunk) {
+    const part = shas.slice(i, i + chunk);
+    const patches = execFileSync('git', ['-c', 'core.quotepath=off', 'log', '--no-walk=unsorted', '--stdin', '--no-merges', '--no-renames', '-p', '--format=commit %H'], { cwd: repo, input: `${part.join('\n')}\n`, maxBuffer: 1 << 30 });
+    const ids = execFileSync('git', ['patch-id', '--stable'], { cwd: repo, input: patches, encoding: 'utf8', maxBuffer: 1 << 28 });
+    for (const line of ids.split(/\r?\n/)) { const [pid, sha] = line.trim().split(/\s+/); if (pid && sha) out.set(sha, pid); }
+  }
   return out;
 }
 

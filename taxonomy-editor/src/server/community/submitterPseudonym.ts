@@ -99,6 +99,10 @@ export function publicCommunityMetadata(meta: unknown): unknown {
   const publishedBeforeT693 = typeof rest.owner_storage_id !== 'string' || rest.owner_storage_id === '';
   if (publishedBeforeT693 && 'submitted_by_display' in rest) {
     rest.submitted_by_display = communityPseudonym(typeof rest.submitted_by_display === 'string' ? rest.submitted_by_display : '');
+  } else if (!publishedBeforeT693 && typeof rest.submitted_by_display === 'string'
+    && rest.submitted_by_display.toLowerCase() === (rest.owner_storage_id as string).toLowerCase()) {
+    // t/1236: defense in depth. A display that equals the owner key (any letter case) is the storage id; never serve it.
+    rest.submitted_by_display = communityPseudonym(rest.owner_storage_id as string);
   }
   delete rest.original_id;
   delete rest.owner_storage_id;

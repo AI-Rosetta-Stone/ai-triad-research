@@ -71,6 +71,6 @@ jobs:
       - name: "Apply (staging account and share only; mode=apply, confirmed, guard passed)"
         if: inputs.mode == 'apply' && inputs.confirm == 'APPLY-STAGING-DATA-ACCOUNT'
         run: |
-          az deployment group create -g "$AZ_RG" -f "$TEMPLATE"
+          az deployment group create -g "$AZ_RG" -f "$TEMPLATE" -o none
           az storage account show -n staitriadstg19 -g "$AZ_RG" \
             --query "{aad:azureFilesIdentityBasedAuthentication.directoryServiceOptions,sharedKey:allowSharedKeyAccess}" -o json

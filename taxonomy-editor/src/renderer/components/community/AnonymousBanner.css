@@ -60,6 +60,11 @@
   line-height: 1;
 }
 
+/* Desktop: the close stays at the right end, after the links. */
+.anonymous-banner-close {
+  order: 3;
+}
+
 .anonymous-banner-details {
   flex: 1 0 100%;
   padding-left: 24px;
@@ -77,6 +82,15 @@
 
 /* t/1185 (Design): 44 px tap targets on a phone, and the group wraps onto at most two link rows. */
 @media (max-width: 767px) {
+  /* Design p/25#559: phone, the close sits at the end of the message row (icon + text + 44 px close), the links below. */
+  .anonymous-banner-close {
+    order: 0;
+  }
+
+  .anonymous-banner-text {
+    flex-basis: calc(100% - 24px - 52px);
+  }
+
   .anonymous-banner-btn,
   .anonymous-banner-actions .anonymous-banner-link {
     min-height: 44px;

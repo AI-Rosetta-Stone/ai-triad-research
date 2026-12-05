@@ -1,7 +1,7 @@
 {
   "version": 1,
   "spec": "docs/specs/source-identity.md",
-  "note": "Summaries accepted as cross-repo orphans (summary exists, no source dir). They are not counted as source documents on Home (t/1217). Mirrors $script:CitationIntegrityAcceptedBaseline in scripts/AITriad/Public/Test-CitationLinkIntegrity.ps1 until that script reads this file; a server test fails if the two drift.",
+  "note": "Summaries accepted as cross-repo orphans (summary exists, no source dir). They are not counted as source documents on Home (t/1217). Test-CitationLinkIntegrity (scripts/AITriad/Public) and the server's Home count both read this file. Adding an id needs Comp-Linguist's disposition (t/3598#8): do not extend the list to make a check pass.",
   "accepted": [
     { "source_id": "adversarialaithreatmodelingframework-aatmfv3-kaiaizen-2026", "reason": "pre-existing cross-repo orphan; summary exists, no source dir / no source_url / no git history; accepted-baseline CL t/3598#8" },
     { "source_id": "adversarialaithreatmodelingframework-aatmfv3-kaiaizen-2026-1", "reason": "pre-existing cross-repo orphan; summary exists, no source dir / no source_url / no git history; accepted-baseline CL t/3598#8" },

@@ -96,7 +96,7 @@ jobs:
         env:
           STAGING_PRINCIPAL: ${{ steps.principal.outputs.id }}
         run: |
-          az deployment group create -g "$AZ_RG" -f "$TEMPLATE" --parameters stagingPrincipalId="$STAGING_PRINCIPAL"
+          az deployment group create -g "$AZ_RG" -f "$TEMPLATE" --parameters stagingPrincipalId="$STAGING_PRINCIPAL" -o none
           # Read-back: the vault, and the role assignments on it (expect exactly staging's Secrets Officer).
           az keyvault show -n "$STAGING_VAULT" -g "$AZ_RG" \
             --query "{uri:properties.vaultUri,rbac:properties.enableRbacAuthorization,purgeProtection:properties.enablePurgeProtection}" -o json

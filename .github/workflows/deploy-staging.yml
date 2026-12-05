@@ -895,7 +895,7 @@ jobs:
               continue
             }
             az containerapp revision deactivate `
-              --name '${{ env.CONTAINER_APP_NAME }}' -g '${{ env.RESOURCE_GROUP }}' --revision $c.name
+              --name '${{ env.CONTAINER_APP_NAME }}' -g '${{ env.RESOURCE_GROUP }}' --revision $c.name -o none
             Write-Host "Deactivated: $($c.name)"
           }
           Write-Host "Active: $serving (serving)$(if ($prior) { ', ' + $prior + ' (rollback)' })"

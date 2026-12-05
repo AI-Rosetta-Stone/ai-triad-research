@@ -93,13 +93,13 @@ describe('SourcesPanel grouping (one row per real document)', () => {
   it('shows a string verbatim as one quoted span (t/1226)', async () => {
     getNodeSources.mockResolvedValue(payload([ref({})]));
     render(<SourcesPanel nodeId="acc-B-001" />);
-    expect(await screen.findByText('"AI development should be open"')).toBeInTheDocument();
+    expect(await screen.findByText('“AI development should be open”')).toBeInTheDocument();
   });
 
   it('shows an array verbatim as separate quoted spans joined by " ... ", never run on or comma-joined (t/1226)', async () => {
     getNodeSources.mockResolvedValue(payload([ref({ verbatim: ['open weights help audit', 'closed weights limit misuse'] })]));
     render(<SourcesPanel nodeId="acc-B-001" />);
-    const quote = await screen.findByText('"open weights help audit" ... "closed weights limit misuse"');
+    const quote = await screen.findByText('“open weights help audit” ... “closed weights limit misuse”');
     expect(quote.tagName).toBe('BLOCKQUOTE');
     expect(quote.textContent).not.toContain(',');
   });

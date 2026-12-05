@@ -123,6 +123,7 @@
         'Get-LatestFlightRecorderDump'
         'Get-AzureFlightRecorder'
         'Show-FlightRecorder'
+        'Export-ClaimSegmentStore',
         'Export-SourcesIndex',
         'Update-AITSourceIndex'
         'Get-PovLineage'

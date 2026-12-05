@@ -117,6 +117,13 @@ Describe 'Remove-DuplicateClaims' -Tag 'ingestion' {
             $Result.Metrics.used_embeddings | Should -BeTrue
             # Should keep the higher-confidence version (0.95)
             $Result.Summary.pov_summaries.accelerationist.key_points[0].extraction_confidence | Should -Be 0.95
+            # t/1250: the dropped pair is recorded (kept, dropped, cosine, camp)
+            @($Result.Metrics.dropped_point_pairs).Count | Should -Be 1
+            $Pair = @($Result.Metrics.dropped_point_pairs)[0]
+            $Pair.camp | Should -Be 'accelerationist'
+            $Pair.cosine | Should -BeGreaterThan 0.99
+            $Pair.kept | Should -Be 'Open sourcing AI is a security imperative'
+            $Pair.dropped | Should -Not -Be $Pair.kept
         }
     }
 
@@ -199,6 +206,26 @@ Describe 'Remove-DuplicateClaims' -Tag 'ingestion' {
             $Result = Remove-DuplicateClaims -SummaryObject $Summary
             $Result.Metrics.claims_removed | Should -Be 0
             $Result.Metrics.claims_after | Should -Be 2
+        }
+    }
+
+    # t/1246 follow-up (Quality): a decimal is one token, not two integers.
+    It 'Keeps factual_claims 3.5 vs 3 and 3.5 vs 5 apart (a decimal is one numeric token)' {
+        InModuleScope AITriad {
+            @(Get-CmNumericTokens 'growth of 3.5 percent').Count | Should -Be 1
+            @(Get-CmNumericTokens 'growth of 3.5 percent')[0] | Should -Be '3.5'
+            foreach ($other in '3', '5') {
+                $Summary = [PSCustomObject]@{
+                    pov_summaries = [PSCustomObject]@{ accelerationist = [PSCustomObject]@{ key_points = @() }; safetyist = [PSCustomObject]@{ key_points = @() }; skeptic = [PSCustomObject]@{ key_points = @() } }
+                    factual_claims = @(
+                        [PSCustomObject]@{ claim = 'Output grew 3.5 percent last year'; claim_label = 'a'; extraction_confidence = 0.9 }
+                        [PSCustomObject]@{ claim = "Output grew $other percent last year"; claim_label = 'b'; extraction_confidence = 0.9 }
+                    )
+                }
+                Mock Get-TextEmbedding { @{ 'fc-0' = [double[]](@(0.7) * 384); 'fc-1' = [double[]](@(0.7) * 383 + @(0.71)) } }
+                $Result = Remove-DuplicateClaims -SummaryObject $Summary
+                $Result.Metrics.claims_removed | Should -Be 0 -Because "3.5 vs $other must not fold"
+            }
         }
     }
 
