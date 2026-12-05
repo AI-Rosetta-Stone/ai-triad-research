@@ -181,18 +181,18 @@ Describe 'Get-ClaimModelPrice (t/1268, TL p/37#682)' -Tag 'ingestion' {
         $p.InputPer1M | Should -BeGreaterThan 0
     }
     It 'refuses (fails closed) a model with no price, and a row missing a rate' {
-        { & (Get-Module AITriad) { Get-ClaimModelPrice -Model 'no-such-model' } } | Should -Throw '*no inputPer1M/outputPer1M price*'
-        { & (Get-Module AITriad) { Get-ClaimModelPrice -Model 'half' -PriceTable @{ half = @{ inputPer1M = 1 } } } } | Should -Throw
-        { & (Get-Module AITriad) { New-ClaimBudgetedInvoke -Caller { } -MaxCalls 1 -CapUsd 1 -Model 'no-such-model' } } | Should -Throw
+        { & (Get-Module AITriad) { Get-ClaimModelPrice -Model 'no-such-model' } } | Should -Throw '*no inputPer1M/outputPer1M price*'   # model-lint:allow-nonselect deliberately unpriced id: the refusal is the test
+        { & (Get-Module AITriad) { Get-ClaimModelPrice -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1 } } } } | Should -Throw
+        { & (Get-Module AITriad) { New-ClaimBudgetedInvoke -Caller { } -MaxCalls 1 -CapUsd 1 -Model 'no-such-model' } } | Should -Throw   # model-lint:allow-nonselect deliberately unpriced id: the refusal is the test
     }
     It 'uses the cached rate for cached tokens and falls back to the input rate when none is published' {
         & (Get-Module AITriad) {
             $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 0; CachedTokens = 400 } } }
-            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 5 -CapUsd 10 -Model 'm' -PriceTable @{ m = @{ inputPer1M = 1; outputPer1M = 10; cachedInputPer1M = 0.1 } }
+            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 5 -CapUsd 10 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 10; cachedInputPer1M = 0.1 } }
             & $b.Invoke 'p' 's' @{} | Out-Null
             [math]::Round($b.Tally.Usd, 8) | Should -Be 0.00064   # 600 x 1 + 400 x 0.1 per million
             $b.Tally.CachedTokens | Should -Be 400
-            $c = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 5 -CapUsd 10 -Model 'm' -PriceTable @{ m = @{ inputPer1M = 1; outputPer1M = 10 } }
+            $c = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 5 -CapUsd 10 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 10 } }
             & $c.Invoke 'p' 's' @{} | Out-Null
             [math]::Round($c.Tally.Usd, 8) | Should -Be 0.001
         }
@@ -203,14 +203,14 @@ Describe 'New-ClaimBudgetedInvoke' -Tag 'ingestion' {
     It 'tallies tokens and cost, and aborts at the call limit and at the cap' {
         & (Get-Module AITriad) {
             $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 0 } } }
-            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 3 -CapUsd 1.0 -Model 'test-model' -PriceTable @{ 'test-model' = @{ inputPer1M = 1; outputPer1M = 10 } }
+            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 3 -CapUsd 1.0 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 10 } }
             1..3 | ForEach-Object { & $b.Invoke 'p' 's' @{} | Out-Null }
             $b.Tally.Calls | Should -Be 3; $b.Tally.InputTokens | Should -Be 3000; $b.Tally.OutputTokens | Should -Be 300
             [math]::Round($b.Tally.Usd, 6) | Should -Be 0.006
             { & $b.Invoke 'p' 's' @{} } | Should -Throw
             $b.Tally.Calls | Should -Be 3
             $b.Tally.Aborted | Should -Match 'MaxCalls'
-            $c = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 100 -CapUsd 0.0035 -Model 'test-model' -PriceTable @{ 'test-model' = @{ inputPer1M = 1; outputPer1M = 10 } }
+            $c = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 100 -CapUsd 0.0035 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 10 } }
             & $c.Invoke 'p' 's' @{} | Out-Null; & $c.Invoke 'p' 's' @{} | Out-Null
             { & $c.Invoke 'p' 's' @{} } | Should -Throw
             $c.Tally.Calls | Should -Be 2
@@ -220,15 +220,15 @@ Describe 'New-ClaimBudgetedInvoke' -Tag 'ingestion' {
     It 'aborts exactly at the cap (cost equal to the cap counts as reached), counts thinking tokens, and counts a flat amount when the caller throws' {
         & (Get-Module AITriad) {
             $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 0 } } }
-            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 10 -CapUsd 0.002 -Model 'test-model' -PriceTable @{ 'test-model' = @{ inputPer1M = 1; outputPer1M = 10 } }
+            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 10 -CapUsd 0.002 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 10 } }
             & $b.Invoke 'p' 's' @{} | Out-Null
             { & $b.Invoke 'p' 's' @{} } | Should -Throw
             $b.Tally.Calls | Should -Be 1
             $th = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 0; OutputTokens = 10; ThoughtsTokens = 500 } } }
-            $t = New-ClaimBudgetedInvoke -Caller $th -MaxCalls 10 -CapUsd 1 -Model 'test-model' -PriceTable @{ 'test-model' = @{ inputPer1M = 1; outputPer1M = 1 } }
+            $t = New-ClaimBudgetedInvoke -Caller $th -MaxCalls 10 -CapUsd 1 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 1 } }
             & $t.Invoke 'p' 's' @{} | Out-Null
             $t.Tally.OutputTokens | Should -Be 510
-            $boom = New-ClaimBudgetedInvoke -Caller { throw 'provider failed' } -MaxCalls 10 -CapUsd 0.0015 -Model 'test-model' -PriceTable @{ 'test-model' = @{ inputPer1M = 1; outputPer1M = 1 } }
+            $boom = New-ClaimBudgetedInvoke -Caller { throw 'provider failed' } -MaxCalls 10 -CapUsd 0.0015 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 1 } }
             { & $boom.Invoke 'p' 's' @{} } | Should -Throw
             { & $boom.Invoke 'p' 's' @{} } | Should -Throw
             $boom.Tally.Calls | Should -Be 2
@@ -238,7 +238,7 @@ Describe 'New-ClaimBudgetedInvoke' -Tag 'ingestion' {
     }
     It 'counts a flat amount when the provider reports no usage' {
         & (Get-Module AITriad) {
-            $b = New-ClaimBudgetedInvoke -Caller { [pscustomobject]@{ Text = '{}'; FinishedByLength = $false } } -MaxCalls 10 -CapUsd 0.0015 -Model 'test-model' -PriceTable @{ 'test-model' = @{ inputPer1M = 1; outputPer1M = 1 } }
+            $b = New-ClaimBudgetedInvoke -Caller { [pscustomobject]@{ Text = '{}'; FinishedByLength = $false } } -MaxCalls 10 -CapUsd 0.0015 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 1 } }
             & $b.Invoke 'p' 's' @{} | Out-Null; & $b.Invoke 'p' 's' @{} | Out-Null
             { & $b.Invoke 'p' 's' @{} } | Should -Throw
         }
