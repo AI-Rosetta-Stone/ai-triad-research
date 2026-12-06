@@ -404,7 +404,7 @@ function ClaimMapRow({ claim, selectedPlanNodeId, setSelectedPlanNodeId }: {
           </div>
         ) : (
           <div className="claim-map-no-attack">
-            <p className="claim-map-no-attack-title">No attack mapped to C{claim.index}</p>
+            <p className="claim-map-no-attack-title">No attack mapped</p>
             <p className="claim-map-no-attack-text">No anticipated attack targets this claim.</p>
           </div>
         )}
