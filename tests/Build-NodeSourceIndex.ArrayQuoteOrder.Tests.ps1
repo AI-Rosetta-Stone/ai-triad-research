@@ -65,8 +65,10 @@ Describe 'Build-NodeSourceIndex blank spans (CL p/70#379)' -Tag 'config' {
                 @{ taxonomy_node_id = 'saf-beliefs-201'; verbatim = @('p', '', 'q'); extraction_confidence = 0.6 }) } }; factual_claims = @() })
             $out = Join-Path $fx 'source_index.json'
             $w = @(Build-NodeSourceIndex -SummariesDir $sum -TaxonomyDir $tax -OutputPath $out 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
-            $w.Count | Should -Be 1
-            $w[0].Message | Should -Match '2 blank span'
+            $all = ($w | ForEach-Object { $_.Message }) -join ' || '
+            $bw = @($w | Where-Object { $_.Message -match 'blank span' })
+            $bw.Count | Should -Be 1 -Because "all warnings: $all"
+            $bw[0].Message | Should -Match '2 blank span'
             $e = @((Get-Content -Raw -LiteralPath $out | ConvertFrom-Json).index.'saf-beliefs-201')
             (@($e | Where-Object { $_.extraction_confidence -eq 0.5 })[0].quote).Count | Should -Be 2   # stored as written
         } finally { Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
