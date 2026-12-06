@@ -432,6 +432,8 @@ describe('toolbar', () => {
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Statement', 'Why', 'How']);
     // each segment explains itself in a tooltip (human request, d8)
     expect(screen.getAllByRole('radio').map((r) => r.getAttribute('title'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
+    // Keyboard and touch readers get the same one-liner as the description (Design t/1380).
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-description'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
     const group = screen.getByRole('group', { name: 'Statement length' });
     expect(Array.from(group.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Brief', 'Full']);
     expect(container.querySelector('select.debate-value-dropdown')).toBeNull();
@@ -782,6 +784,18 @@ describe('phase routing', () => {
     expect(cells.map(c => c.querySelector('.debate-hdr-pov-name')?.textContent)).toEqual(['Accelerationist', 'Safetyist', 'Skeptic']);
     expect(cells.map(c => c.querySelector('.debate-hdr-pov-turns')?.textContent)).toEqual(['0 turns', '2 turns, sitting out', '1 turn']);
     expect(container.querySelector('.debate-hdr-debaters-count')?.textContent).toBe('2 positions'); // the active camps
+  });
+
+  it('an inactive camp that never spoke is NOT in the Debaters band (t/1378, Quality survivor)', () => {
+    mockStore.activeDebate = makeDebate({
+      active_povers: ['accelerationist', 'skeptic'],
+      transcript: [{ id: 'e1', type: 'statement', speaker: 'skeptic', content: 'z', taxonomy_refs: [] }],
+    });
+    const { container } = render(<DebateWorkspace />);
+    const names = Array.from(container.querySelectorAll('.debate-hdr-pov-cell .debate-hdr-pov-name')).map(n => n.textContent);
+    expect(names).toEqual(['Accelerationist', 'Skeptic']); // Safetyist is out and has no turns: absent
+    expect(container.querySelector('.debate-hdr-pov-out')).toBeNull();
+    expect(container.querySelector('.debate-hdr-pov-cell-out')).toBeNull();
   });
 
   it('has no Debaters toggle row in any phase (t/1378: the remove-a-camp-from-next-rounds control is gone)', () => {

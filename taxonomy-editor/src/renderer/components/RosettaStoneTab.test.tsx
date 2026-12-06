@@ -29,13 +29,13 @@ vi.mock('../hooks/useSettingsDialog', () => ({
     selector({ open: mockOpenSettings }),
 }));
 
-vi.mock('@bridge', () => ({ api: { openExternal: mockOpenExternal, getCorpusSourceCount: mockCount } }));
+vi.mock('@bridge', () => ({ api: { openExternal: mockOpenExternal, getCorpusSourceCount: mockCount, listCommunityDebates: mockListDebates, listDebateSessions: mockListLocal }, isElectronMode: () => mockElectron() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord }) }));
-const { mockGoToPath } = vi.hoisted(() => ({ mockGoToPath: vi.fn() }));
+const { mockGoToPath, mockListDebates, mockListLocal, mockElectron } = vi.hoisted(() => ({ mockGoToPath: vi.fn(), mockListDebates: vi.fn(), mockListLocal: vi.fn(), mockElectron: vi.fn() }));
 vi.mock('../navigation/restore', () => ({ goToPath: mockGoToPath }));
 
-import { RosettaStoneTab, HOME_REPLAY_PATH } from './RosettaStoneTab';
-import { openedFromHome, clearOpenedFromHome } from './homeReplay';
+import { RosettaStoneTab } from './RosettaStoneTab';
+import { openedFromHome, clearOpenedFromHome, HOME_REPLAY_SESSION_KEY } from './homeReplay';
 import { HOME_INTRO, HOME_SPECIMEN_LINK, HOME_ASK_YOUR_OWN } from '@lib/electron-shared/introCopy';
 
 /** t/4739: the tagline lines and the coda are split across text nodes and <strong> elements,
@@ -47,6 +47,9 @@ function getByFullText(text: string, selector: string): HTMLElement {
 const TAGLINE_LINE = '.rosetta-tab-tagline > span';
 const CODA = '.rosetta-tab-specimen-coda';
 
+const GOOD_DEBATE = { id: 'deb-good', title: 'T', created_at: '', updated_at: '', phase: 'closed', turn_count: 12, camps: ['acc', 'saf', 'skp'] };
+const HOME_PATH = '/debate/deb-good?community=1&from=home';
+
 describe('RosettaStoneTab (t/4543)', () => {
   beforeEach(() => {
     usePreferencesStore.setState({ viewMode: 'advanced' }); // t/1283: Ask a Question shows in Advanced only; Simple is tested below
@@ -56,6 +59,10 @@ describe('RosettaStoneTab (t/4543)', () => {
     mockGoToPath.mockClear();
     mockRecord.mockClear();
     mockCount.mockReset().mockResolvedValue(null);
+    sessionStorage.clear();
+    mockListDebates.mockReset().mockResolvedValue([GOOD_DEBATE]);
+    mockListLocal.mockReset().mockResolvedValue([]);
+    mockElectron.mockReset().mockReturnValue(false);
   });
 
   it('renders the hero title and the specimen question with all three POV voices', () => {
@@ -129,13 +136,13 @@ describe('RosettaStoneTab (t/4543)', () => {
     expect(steps).toEqual(['Ask', 'Compare', 'Explore']);
   });
 
-  it('t/1192: the specimen link opens the featured debate (one named constant) and the second link goes to Ask a Question', async () => {
+  it('t/1382: the specimen link opens a community debate picked from the list (not a fixed id), and the second link goes to Ask a Question', async () => {
     render(<RosettaStoneTab />);
-    expect(HOME_REPLAY_PATH).toBe('/debate/953c4d1e-b601-443e-986b-ec6b4486465c?community=1&from=home');
-    const link = screen.getByRole('link', { name: HOME_SPECIMEN_LINK });
-    expect(link.getAttribute('href')).toBe(HOME_REPLAY_PATH); // a real link: openable in a new tab, copyable
+    const link = await screen.findByRole('link', { name: HOME_SPECIMEN_LINK });
+    expect(link.getAttribute('href')).toBe(HOME_PATH); // a real link: openable in a new tab, copyable
+    expect(sessionStorage.getItem(HOME_REPLAY_SESSION_KEY)).toBe('deb-good');
     await userEvent.click(link);
-    expect(mockGoToPath).toHaveBeenCalledWith(HOME_REPLAY_PATH);
+    expect(mockGoToPath).toHaveBeenCalledWith(HOME_PATH);
     expect(openedFromHome('')).toBe(true); // the in-app click is remembered, for the 'example' bar on the debate
     clearOpenedFromHome();
     mockGoToPath.mockClear();
@@ -149,6 +156,59 @@ describe('RosettaStoneTab (t/4543)', () => {
     expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: HOME_ASK_YOUR_OWN }));
     expect(mockSetActiveTab).toHaveBeenCalledWith('inquiry');
+  });
+
+  it('t/1382 (TL p/157#62): on the desktop the link comes from the local debate list and opens the reader\'s own debate (no community=1)', async () => {
+    mockElectron.mockReturnValue(true);
+    mockListLocal.mockResolvedValue([{ ...GOOD_DEBATE, id: 'local-1' }, { ...GOOD_DEBATE, id: 'local-2', phase: 'setup' }]);
+    render(<RosettaStoneTab />);
+    const link = await screen.findByRole('link', { name: HOME_SPECIMEN_LINK });
+    expect(link.getAttribute('href')).toBe('/debate/local-1?from=home');
+    expect(mockListDebates).not.toHaveBeenCalled(); // the community list is not used on the desktop
+    await userEvent.click(link);
+    expect(mockGoToPath).toHaveBeenCalledWith('/debate/local-1?from=home');
+  });
+
+  it('t/1382: a desktop with no qualifying local debate hides the link and logs a WARN naming the local list', async () => {
+    mockElectron.mockReturnValue(true);
+    mockListLocal.mockResolvedValue([{ ...GOOD_DEBATE, turn_count: 4 }]);
+    render(<RosettaStoneTab />);
+    await screen.findByRole('button', { name: HOME_ASK_YOUR_OWN });
+    await vi.waitFor(() => expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'home-replay', message: expect.stringContaining('local debates') })));
+    expect(screen.queryByRole('link', { name: HOME_SPECIMEN_LINK })).toBeNull();
+  });
+
+  it('t/1382: with no candidate the specimen row has no replay link at all, so no click can navigate or set the Home flag', async () => {
+    clearOpenedFromHome();
+    mockListDebates.mockResolvedValue([]);
+    render(<RosettaStoneTab />);
+    await screen.findByRole('button', { name: HOME_ASK_YOUR_OWN });
+    await vi.waitFor(() => expect(mockRecord).toHaveBeenCalled());
+    expect(document.querySelector('.rosetta-tab-specimen-links a')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: HOME_ASK_YOUR_OWN }));
+    expect(mockGoToPath).not.toHaveBeenCalled();
+    expect(openedFromHome('')).toBe(false);
+  });
+
+  it('t/1382: the pick is kept for the session: a second render reuses it and does not fetch the list again', async () => {
+    sessionStorage.setItem(HOME_REPLAY_SESSION_KEY, 'deb-kept');
+    render(<RosettaStoneTab />);
+    const link = await screen.findByRole('link', { name: HOME_SPECIMEN_LINK });
+    expect(link.getAttribute('href')).toBe('/debate/deb-kept?community=1&from=home');
+    expect(mockListDebates).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an empty list', () => mockListDebates.mockResolvedValue([])],
+    ['no debate that qualifies', () => mockListDebates.mockResolvedValue([{ ...GOOD_DEBATE, phase: 'running' }, { ...GOOD_DEBATE, turn_count: 9 }, { ...GOOD_DEBATE, camps: ['acc', 'saf'] }])],
+    ['a failed load', () => mockListDebates.mockRejectedValue(new Error('offline'))],
+  ])('t/1382: %s hides the specimen link (no dead link) and logs a WARN; the other link stays', async (_name, arrange) => {
+    arrange();
+    render(<RosettaStoneTab />);
+    await screen.findByRole('button', { name: HOME_ASK_YOUR_OWN });
+    await vi.waitFor(() => expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'home-replay' })));
+    expect(screen.queryByRole('link', { name: HOME_SPECIMEN_LINK })).toBeNull();
+    expect(sessionStorage.getItem(HOME_REPLAY_SESSION_KEY)).toBeNull();
   });
 
   it('t/1192: only the Debate card says Start here', () => {
