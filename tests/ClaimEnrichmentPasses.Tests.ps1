@@ -45,6 +45,14 @@ BeforeAll {
             & $Cmd -Run $run -Ledger $led -Caller $Caller -Model $Model -PriceTable $Price
         } @($script:Root, $Cmd, $script:Caller, $script:Model, $script:Price, $script:LedgerPath, $CapUsd, $CapCalls)
     }
+    function script:Embed { script:M { param($Root, $E) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; [void](Invoke-ClaimEmbeddingPass -Run $run -Embedder $E) } @($script:Root, $script:Embedder) }
+    function script:EditClaims([scriptblock]$Edit) {
+        $f = Join-Path $script:RunDir 'claims.jsonl'
+        $c = @([System.IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
+        foreach ($x in $c) { & $Edit $x }
+        [System.IO.File]::WriteAllText($f, ((($c | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 8 }) -join "`n") + "`n"))
+    }
+
     function script:Analyse { script:M { param($Root, $Caller, $Model, $Price, $LedgerPath, $Meta) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'
             $led = New-ClaimLedger -Path $LedgerPath -RunId 'run-1' -CapUsd 100 -CapCalls 100
             Invoke-ClaimDocAnalysisPass -Run $run -Ledger $led -Caller $Caller -Model $Model -PriceTable $Price -Metadata $Meta } @($script:Root, $script:Caller, $script:Model, $script:Price, $script:LedgerPath, $script:Meta) }
@@ -184,4 +192,76 @@ Describe 'E6 document analysis' {
         { script:Analyse } | Should -Throw '*evidence profile*'
     }
 }
+}
+
+Describe 'Survivors from the Quality sweep (E2, E8, E6)' {
+    BeforeEach {
+        $script:Root = Join-Path ([System.IO.Path]::GetTempPath()) ("enq-" + [guid]::NewGuid().ToString('N')); $script:RunDir = script:NewRun $script:Root
+        $script:Called.Clear(); $script:LedgerPath = Join-Path $script:Root 'ledger/ledger.jsonl'
+        $script:Vectors['Reminders work.'] = (script:Vec @{ 0 = 0.9; 1 = 0.3 })   # an earlier test replaces it
+    }
+    AfterEach { Remove-Item -Recurse -Force $script:Root -ErrorAction SilentlyContinue }
+    It 'E2 pairs: Nearest limits each claim to its closest others (ties by id), the cosine bar is honoured, and the lower id is always A' {
+        $v = [double[]]@(1) + [double[]]@(0) * 383
+        $same = @{ 'c1' = $v; 'c2' = $v; 'c3' = $v; 'c4' = $v }
+        $all = script:M { param($vecs) @(Get-ClaimRelationPairs -Ids @('c4', 'c3', 'c2', 'c1') -Vectors $vecs -Nearest 5) } @($same)
+        $all.Count | Should -Be 6
+        $one = script:M { param($vecs) @(Get-ClaimRelationPairs -Ids @('c4', 'c3', 'c2', 'c1') -Vectors $vecs -Nearest 1) } @($same)
+        @($one | ForEach-Object { "$($_.A)-$($_.B)" }) | Should -Be @('c1-c2', 'c1-c3', 'c1-c4')
+        $lo = [double[]]@(0.59, [Math]::Sqrt(1 - 0.59 * 0.59)) + [double[]]@(0) * 382; $hi = [double[]]@(0.61, [Math]::Sqrt(1 - 0.61 * 0.61)) + [double[]]@(0) * 382
+        $x = [double[]]@(1) + [double[]]@(0) * 383
+        (script:M { param($a, $b) @(Get-ClaimRelationPairs -Ids @('a', 'b') -Vectors @{ a = $a; b = $b }) } @($x, $lo)).Count | Should -Be 0
+        (script:M { param($a, $b) @(Get-ClaimRelationPairs -Ids @('a', 'b') -Vectors @{ a = $a; b = $b }) } @($x, $hi)).Count | Should -Be 1
+    }
+    It 'E2 splits the pairs into batches (one call per batch) and warns on a duplicate answer without a second row' {
+        $script:Vectors['Fund it.'] = (script:Vec @{ 0 = 0.8; 1 = 0.2 }); script:Embed
+        script:M { $script:ClaimRelationBatch = 2 }
+        try {
+            $script:Reply = '{"pairs":[{"n":1,"relation":"supports","reason":"r"},{"n":1,"relation":"refines","reason":"r"},{"n":2,"relation":"none","reason":"r"}]}'
+            $res = script:Pass 'Invoke-ClaimRelationPass' 3>$null
+        }
+        finally { script:M { $script:ClaimRelationBatch = 40 } }
+        $pairs = script:M { param($Root) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; $e = Read-ClaimEmbeddingFile -Run $run; @(Get-ClaimRelationPairs -Ids @($run.Claims | ForEach-Object { [string]$_.claim_id }) -Vectors $e.Vectors).Count } @($script:Root)
+        $pairs | Should -Be 3
+        $script:Called.Count | Should -Be 2           # 3 pairs, batch size 2
+        $res.Warnings.duplicate_pair_answer | Should -Be 2   # one per batch: the same reply serves both
+        @($res.Rows | Where-Object { $_.claim_id -eq 'doc-a@a#0' -and $_.other_claim_id -eq 'doc-a@b#0' }).Count | Should -Be 1
+    }
+
+    It 'E8 leaves out rejected claims and non-assertions, orders claims by document position and puts an unplaced claim last' {
+        script:EditClaims { param($c)
+            if ($c.claim_id -eq 'doc-a@a#0') { $c.evidence[0].start = 50; $c.evidence[0].end = 60 }
+            if ($c.claim_id -eq 'doc-a@b#0') { $c.evidence[0].start = 10; $c.evidence[0].end = 20 }
+        }
+        $mk = { param($id, $node) @{ claim_id = $id; node_id = $node; rank = 1; cosine = 0.9; stance = 'supports'; reason = 'r'; node_description_hash = 'h'; call_id = 'x'; stance_config_sha256 = 'c' } }
+        $rows = @((& $mk 'doc-a@a#0' 'saf-i-001'), (& $mk 'doc-a@b#0' 'saf-i-001'), (& $mk 'doc-a@c#0' 'saf-i-001'))
+        $text = (($rows | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n") + "`n"
+        $get = { param($Root, $Text) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; [void](Write-ClaimEnrichFile -Run $run -Pass 'stance' -ConfigSha256 ('a' * 64) -Ext 'jsonl' -Text $Text); Get-ClaimKeyPointView -Run (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a') }
+        $res = script:M $get @($script:Root, $text)
+        @($res.View.groups[0].claims.claim_id) | Should -Be @('doc-a@b#0', 'doc-a@a#0', 'doc-a@c#0')
+        script:EditClaims { param($c) if ($c.claim_id -eq 'doc-a@a#0') { $c.status = 'rejected' }; if ($c.claim_id -eq 'doc-a@b#0') { $c.speech_act = 'question' } }
+        Remove-Item -Recurse -Force (Join-Path $script:RunDir 'enrich')
+        $res2 = script:M $get @($script:Root, $text)
+        @($res2.View.groups[0].claims.claim_id) | Should -Be @('doc-a@c#0')
+    }
+
+    It 'E6 leaves rejected claims out of the call, skips a document with no eligible claim, nulls a bad perspective stance and de-duplicates labels' {
+        $script:Reply = '{"evidence_type":"survey","numbers":[],"refers_to_date":null,"named_sources":[]}'
+        [void](script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null); script:EditClaims { param($c) if ($c.claim_id -eq 'doc-a@a#0') { $c.status = 'rejected' } }
+        $script:Called.Clear(); Remove-Item -Recurse -Force (Join-Path $script:Root 'ledger')
+        $script:Reply = '{"thesis":"T.","argument_structure":[{"conclusion":["c1"],"premises":["c2","c2"]}],"counterarguments_addressed":[],"concessions":[],"perspective_stance":{"accelerationist":{"stance":"maybe","basis":["c1"]},"safetyist":{"stance":"not_addressed","basis":[]},"skeptic":{"stance":"not_addressed","basis":[]}},"schools_of_thought":[]}'
+        $res = script:Analyse 3>$null
+        $script:Called[0] | Should -Not -Match 'Item 1 matters|The trial cut missed visits'   # the rejected claim a is not shown
+        $script:Called[0] | Should -Match '\[c1\] Reminders work\.'
+        $r = $res.Rows[0]
+        @($r.argument_structure[0].premises).Count | Should -Be 1
+        $r.perspective_stance.accelerationist | Should -BeNullOrEmpty
+        $res.Warnings.bad_perspective_stance | Should -Be 1
+        # no eligible claim at all: no call
+        script:EditClaims { param($c) $c.status = 'rejected' }
+        $script:Called.Clear(); Remove-Item -Recurse -Force (Join-Path $script:Root 'ledger'); Remove-Item -Recurse -Force (Join-Path $script:RunDir 'enrich/doc_analysis*')
+        $res3 = script:Analyse 3>$null
+        $script:Called.Count | Should -Be 0
+        $res3.Warnings.no_claims | Should -Be 1
+    }
 }

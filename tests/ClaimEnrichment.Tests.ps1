@@ -174,3 +174,24 @@ Describe 'E1 stance' {
         $script:Called.Count | Should -Be 0
     }
 }
+
+Describe 'Survivors from the Quality sweep (E1 order, run-id check)' {
+    It 'E1 candidates: equal cosines rank by node id, and only the top K are kept' {
+        $v = [double[]]@(1) + [double[]]@(0) * 383
+        $nodes = @('z-node', 'a-node', 'm-node', 'b-node') | ForEach-Object { [pscustomobject]@{ id = $_; label = $_; description = $_ } }
+        $vec = @{ 'z-node' = $v; 'a-node' = $v; 'm-node' = $v; 'b-node' = $v }
+        $top = script:M { param($cv, $n, $nv) @(Get-ClaimStanceCandidates -ClaimVector $cv -Nodes $n -NodeVectors $nv) } @($v, $nodes, $vec)
+        @($top | ForEach-Object { $_.Node.id }) | Should -Be @('a-node', 'b-node', 'm-node')
+        @($top | ForEach-Object Rank) | Should -Be @(1, 2, 3)
+    }
+    It 'the run-id check is what refuses a path out of runs/: a planted sibling directory with a manifest is not read' {
+        $root = Join-Path ([System.IO.Path]::GetTempPath()) ("enr-" + [guid]::NewGuid().ToString('N'))
+        try {
+            $runDir = script:NewRun $root @('claim one')
+            $planted = Join-Path $root 'doc-a/planted'; New-Item -ItemType Directory -Force -Path $planted | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $planted 'manifest.json'), '{"run_id":"planted","doc_id":"doc-a","enrich_current":{}}'); [System.IO.File]::WriteAllText((Join-Path $planted 'claims.jsonl'), '')
+            { script:M { param($R) Get-ClaimEnrichRun -StoreRoot $R -DocId 'doc-a' -RunId '../planted' } @($root) } | Should -Throw '*not a plain file name*'
+        }
+        finally { Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue }
+    }
+}
