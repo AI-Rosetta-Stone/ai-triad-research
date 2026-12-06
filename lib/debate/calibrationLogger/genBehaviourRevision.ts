@@ -7,8 +7,8 @@
  * Run via:  npm run gen:behaviour-revision
  *
  * behaviour_revision = first 12 hex chars of SHA-256 over all declared behaviour-bearing
- * source files (see behaviourRevisionFiles.ts), after normalizing each file by stripping
- * comments and collapsing whitespace runs to a single space, then sorting paths and
+ * source files (see behaviourRevisionFiles.ts), after normalizing each file (TypeScript: strip
+ * comments and collapse whitespace runs; JSON: canonical key order, no whitespace), then sorting paths and
  * concatenating. This produces a stable hash that changes exactly when behaviour changes.
  *
  * The generated constant is imported at runtime by io.ts — no file I/O at log time, which
@@ -53,9 +53,32 @@ export function normalizeSource(source: string): string {
   return result.replace(/\s+/g, ' ').trim();
 }
 
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value as object).sort().map(k => [k, sortKeys((value as Record<string, unknown>)[k])]),
+    );
+  }
+  return value;
+}
+
+/**
+ * Canonicalise JSON for stable hashing (t/1419): parse, sort object keys at every level, no whitespace.
+ * Array order is kept (it is meaningful). Throws on invalid JSON rather than hashing garbage.
+ */
+export function normalizeJson(source: string): string {
+  return JSON.stringify(sortKeys(JSON.parse(source)));
+}
+
+/** Normalize a behaviour file by type: .json is canonicalised, everything else goes through the TS scanner. */
+export function normalizeFile(file: string, source: string): string {
+  return file.endsWith('.json') ? normalizeJson(source) : normalizeSource(source);
+}
+
 export function computeBehaviourRevision(files: string[]): string {
   const sorted = [...files].sort();
-  const normalized = sorted.map(f => normalizeSource(readFileSync(f, 'utf-8'))).join('\n');
+  const normalized = sorted.map(f => normalizeFile(f, readFileSync(f, 'utf-8'))).join('\n');
   return createHash('sha256').update(normalized).digest('hex').slice(0, 12);
 }
 

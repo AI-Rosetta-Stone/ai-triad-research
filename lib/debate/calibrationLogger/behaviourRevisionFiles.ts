@@ -12,6 +12,12 @@
  *
  * Normalization uses the TypeScript scanner (t/4205), so `//` inside string and
  * template literals is preserved as code and not stripped as a comment.
+ *
+ * soul-docs/*.soul.json and pov-tags.json are hashed too (t/1419): the runtime reads them
+ * (poverInfo.ts, soulDocLoader.ts), so what a debater is told changes when they change. JSON is
+ * hashed canonicalised (parsed, keys sorted, no whitespace), so a reformat does not move the
+ * revision. The *.soul.md mirrors are not hashed. CI's debate: paths filter (lib/debate/**)
+ * already covers lib/debate/soul-docs/.
  */
 
 import { readdirSync } from 'node:fs';
@@ -35,6 +41,14 @@ function tsFiles(dir: string): string[] {
     .sort();
 }
 
+/** Enumerate the runtime-read soul JSON files (*.soul.json plus pov-tags.json), sorted. */
+function soulDocJsonFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(e => e.isFile() && (e.name.endsWith('.soul.json') || e.name === 'pov-tags.json'))
+    .map(e => path.join(dir, e.name))
+    .sort();
+}
+
 /**
  * Returns the sorted list of absolute paths that make up the behaviour_revision hash.
  * Called by genBehaviourRevision.ts at build time and by behaviourRevision.test.ts in CI.
@@ -43,6 +57,7 @@ export function getBehaviourFiles(): string[] {
   return [
     ...tsFiles(path.join(debateDir, 'prompts')),
     ...tsFiles(path.join(debateDir, 'turnPipeline')),
+    ...soulDocJsonFiles(path.join(debateDir, 'soul-docs')),
     path.join(debateDir, 'convergenceSignals.ts'),
     path.join(debateDir, 'phaseTransitions.ts'),
     path.join(debateDir, 'cruxResolution.ts'),
