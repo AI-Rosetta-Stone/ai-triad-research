@@ -2,13 +2,12 @@
 // attacks and supports, collapsed to three per claim with "Show N more". Claims are labelled by their
 // argument-graph node id (AN-n, or the node's own id for D-n and user-seed-n).
 
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { collapseItems, type StatementHowClaim, type StatementHowItem } from './statementHow';
 import { anLabel } from './anLabel';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
-// Loaded on first open, so this module does not evaluate the taxonomy-store chain on render.
-const TaxNodeDetail = lazy(() => import('../shared/TaxNodeDetail').then(m => ({ default: m.TaxNodeDetail })));
+import { NodePopupButton } from './NodePopupButton';
 
 const COLLAPSE_AT = 3;
 
@@ -66,10 +65,9 @@ export function noAnchorText(reason: string | undefined): string {
 }
 
 /** One claim and its attacks and supports. The first three are shown; the rest sit behind "Show N more".
- *  The anchor chip (the claim's first taxonomy reference, as on Openings) toggles the node detail inline. */
+ *  The anchor chip (the claim's own taxonomy attribution) opens the node popup (t/1327). */
 export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
   const [expanded, setExpanded] = useState(false);
-  const [anchorOpen, setAnchorOpen] = useState(false);
   const items: StatementHowItem[] = [...claim.attacks, ...claim.supports];
   const { shown, hidden } = collapseItems(items, COLLAPSE_AT);
   const visible = expanded ? items : shown;
@@ -86,21 +84,9 @@ export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
           <p className="claim-map-claim-point">{claim.node.text ?? ''}</p>
           {!anchor && <span className="sh-no-anchor-chip">{noAnchorText(attr?.unattributed_reason)}</span>}
           {anchor && (
-            <button
-              type="button"
-              className="claim-map-anchor-chip"
-              aria-expanded={anchorOpen}
-              onClick={() => setAnchorOpen(o => !o)}
-            >
-              {anchor}
-            </button>
+            <NodePopupButton nodeId={anchor} className="claim-map-anchor-chip" />
           )}
         </div>
-        {anchorOpen && anchor && (
-          <Suspense fallback={null}>
-            <TaxNodeDetail nodeId={anchor} onClose={() => setAnchorOpen(false)} />
-          </Suspense>
-        )}
       </div>
       <div className="sh-item-col" role="group" aria-label={items.length === 0 ? `No attack mapped to ${claimId}` : `Attacks and supports on ${claimId}`}>
         {items.length === 0 && (
