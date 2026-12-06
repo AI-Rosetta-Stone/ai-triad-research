@@ -5,15 +5,43 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AttackStatusPill, UNVERIFIED_EXPLANATION } from './AttackStatusPill';
+import { AttackStatusPill, UNVERIFIED_EXPLANATION, FAITHFUL_EXPLANATION, MISREPRESENTS_EXPLANATION } from './AttackStatusPill';
 
 const card = () => document.querySelector('.attack-status-card');
 
-describe('AttackStatusPill (t/1327)', () => {
-  it('a verdict status stays a plain label with no button and no card', () => {
-    render(<AttackStatusPill status="Faithful to target" />);
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.getByText('Faithful to target')).toBeInTheDocument();
+describe('AttackStatusPill (t/1327, t/1361)', () => {
+  it.each([
+    ['Faithful to target', FAITHFUL_EXPLANATION],
+    ['Misrepresents target', MISREPRESENTS_EXPLANATION],
+  ])('the verdict %s explains itself like Unverified (t/1361)', (status, explanation) => {
+    render(<AttackStatusPill status={status} />);
+    const btn = screen.getByRole('button', { name: status });
+    expect(btn).toHaveAccessibleDescription(explanation);
+    expect(card()).toBeNull();
+    fireEvent.click(btn);
+    expect(card()?.textContent).toBe(explanation);
+  });
+
+  it('the verdict explanations say it is an automatic check against what the camp said, and that it can be wrong', () => {
+    expect(FAITHFUL_EXPLANATION).toMatch(/^Faithful to target: /);
+    expect(FAITHFUL_EXPLANATION).toContain('agrees with something that camp actually said');
+    expect(MISREPRESENTS_EXPLANATION).toMatch(/^Misrepresents target: /);
+    expect(MISREPRESENTS_EXPLANATION).toContain('found nothing that camp said recently');
+    for (const e of [FAITHFUL_EXPLANATION, MISREPRESENTS_EXPLANATION]) expect(e).toContain('The check is automatic and can be wrong.');
+  });
+
+  it('a status with no explanation, including an object-prototype key, stays a plain label', () => {
+    for (const status of ['Pending', 'toString', 'constructor']) {
+      const { unmount } = render(<AttackStatusPill status={status} />);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getByText(status)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('a verdict pill is the shared chip with the pill classes', () => {
+    render(<AttackStatusPill status="Misrepresents target" />);
+    expect(screen.getByRole('button', { name: 'Misrepresents target' }).className).toBe('explained-chip claim-map-attack-status claim-map-attack-status-btn');
   });
 
   it('Unverified is a focusable button described by the explanation, with no card until used', () => {

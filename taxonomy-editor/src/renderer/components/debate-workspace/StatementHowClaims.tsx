@@ -8,17 +8,24 @@ import { anLabel } from './anLabel';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
 import { NodePopupButton } from './NodePopupButton';
-import { AttackStatusPill } from './AttackStatusPill';
+import { AttackStatusPill, ExplainedChip } from './AttackStatusPill';
 
 const COLLAPSE_AT = 3;
 
-/** t/1343: the attack type in plain words, as a small label on the 'Attacked by' card. Wording: Comp-Linguist p/415#2,
- *  from the engine's own definitions. No label when the edge has no attack_type. A stored 'rebut' may be the engine's
- *  fallback for a missing or invalid type (processClaims.ts), so it is shown as stored. */
+/** t/1343, t/1361: the attack type as a small tag on the 'Attacked by' card. The tag is the term; its plain-words gloss
+ *  (Comp-Linguist p/415#2, from the engine's own definitions) shows on hover, focus and tap. No tag when the edge has
+ *  no attack_type. A stored 'rebut' may be the engine's fallback for a missing or invalid type (processClaims.ts), so
+ *  it is shown as stored and its explanation says so. */
 export const ATTACK_TYPE_LABEL: Record<NonNullable<StatementHowItem['attackType']>, string> = {
-  rebut: 'Rebuts: says the claim is false',
-  undercut: 'Undercuts: says the reasons given do not lead to the claim',
-  undermine: 'Undermines: doubts something the claim relies on',
+  rebut: 'Rebuts',
+  undercut: 'Undercuts',
+  undermine: 'Undermines',
+};
+
+export const ATTACK_TYPE_EXPLANATION: Record<NonNullable<StatementHowItem['attackType']>, string> = {
+  rebut: 'Rebuts: says the claim is false. The engine also records this type when it could not tell which kind of attack it was, so it can be a default.',
+  undercut: 'Undercuts: says the reasons given do not lead to the claim. The claim itself could still be true.',
+  undermine: 'Undermines: doubts something the claim relies on.',
 };
 
 /** t/1343: the note under a claim that both supports and attacks the same target. Order-free wording (Comp-Linguist
@@ -158,7 +165,11 @@ function HowItemCard({ item, onGoToClaim }: { item: StatementHowItem; onGoToClai
         <div className="claim-map-attack-eyebrow"><PairLabel item={item} onGoToClaim={onGoToClaim} /></div>
         <p className="claim-map-attack-text">{item.text}</p>
         <div className="claim-map-attack-footer">
-          {item.attackType && <span className="claim-map-attack-status sh-attack-type">{ATTACK_TYPE_LABEL[item.attackType]}</span>}
+          {item.attackType && (
+            <ExplainedChip className="claim-map-attack-status claim-map-attack-status-btn sh-attack-type" explanation={ATTACK_TYPE_EXPLANATION[item.attackType]}>
+              {ATTACK_TYPE_LABEL[item.attackType]}
+            </ExplainedChip>
+          )}
           <AttackStatusPill status="Unverified" />
         </div>
       </div>
