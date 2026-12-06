@@ -138,7 +138,10 @@ async function readStance(reader: EvidenceReader, runDir: string, m: Manifest, d
   return out;
 }
 
-async function readV2(docId: string, reader: EvidenceReader, opts: EvidenceOptions, warn: (l: string) => void): Promise<DocumentEvidence> {
+interface VerifiedRun { runId: string; runDir: string; manifest: Manifest; canonical: string; claims: ClaimRecord[] }
+
+/** Resolve the document's current run and refuse it unless it is complete, checked and intact. Throws V2Unusable. */
+async function loadRun(docId: string, reader: EvidenceReader): Promise<VerifiedRun> {
   const root = `claims/v2/${docId}`;
   const cur = await readOrNull(reader, `${root}/current.json`, 'current.json');
   if (cur === null) throw new V2Unusable('no_v2_run', 'no current.json');
@@ -148,38 +151,51 @@ async function readV2(docId: string, reader: EvidenceReader, opts: EvidenceOptio
 
   const mText = await readOrNull(reader, `${runDir}/manifest.json`, 'manifest.json');
   if (mText === null) throw new V2Unusable('unreadable_v2', `run ${runId} has no manifest.json`);
-  const m = parseJson<Manifest>(mText, 'manifest.json');
-  if (m.aborted) throw new V2Unusable('aborted_run', `run ${runId} aborted: ${typeof m.aborted === 'string' ? m.aborted : JSON.stringify(m.aborted)}`);
-  if (!m.finished_at) throw new V2Unusable('aborted_run', `run ${runId} has no finished_at`);
-  if (m.checks?.passed !== true) throw new V2Unusable('checks_failed', `run ${runId} manifest.checks.passed is ${String(m.checks?.passed)}`);
+  const manifest = parseJson<Manifest>(mText, 'manifest.json');
+  if (manifest.aborted) throw new V2Unusable('aborted_run', `run ${runId} aborted: ${typeof manifest.aborted === 'string' ? manifest.aborted : JSON.stringify(manifest.aborted)}`);
+  if (!manifest.finished_at) throw new V2Unusable('aborted_run', `run ${runId} has no finished_at`);
+  if (manifest.checks?.passed !== true) throw new V2Unusable('checks_failed', `run ${runId} manifest.checks.passed is ${String(manifest.checks?.passed)}`);
 
   const canonical = await readOrNull(reader, `${runDir}/canonical.txt`, 'canonical.txt');
   if (canonical === null) throw new V2Unusable('unreadable_v2', `run ${runId} has no canonical.txt`);
-  const perReader = verifiedCanonical.get(reader) ?? new Map<string, string>();
-  verifiedCanonical.set(reader, perReader);
-  const key = `${docId}|${runId}`;
-  if (perReader.get(key) !== m.canonical_sha256 || m.canonical_sha256 === undefined) {
-    if (sha256(canonical) !== m.canonical_sha256) throw new V2Unusable('canonical_mismatch', `run ${runId} canonical.txt hash differs from manifest.canonical_sha256`);
-    perReader.set(key, m.canonical_sha256);
-  }
+  checkCanonical(reader, docId, runId, manifest, canonical);
 
   const claimsText = await readOrNull(reader, `${runDir}/claims.jsonl`, 'claims.jsonl');
   if (claimsText === null) throw new V2Unusable('unreadable_v2', `run ${runId} has no claims.jsonl`);
-  const claims = claimsText.split('\n').filter((l) => l.trim() !== '').map((l, i) => parseJson<ClaimRecord>(l, `claims.jsonl line ${i + 1}`));
+  const claims = claimsText.split('
+').filter((l) => l.trim() !== '').map((l, i) => parseJson<ClaimRecord>(l, `claims.jsonl line ${i + 1}`));
+  return { runId, runDir, manifest, canonical, claims };
+}
 
-  const served = servedStatuses(m, opts.includeRejected === true);
-  const stanceShipped = m.stance_shipped === true;
-  const stance = await readStance(reader, runDir, m, docId, warn);
-  const items: EvidenceItem[] = claims.filter((c) => served.has(c.status)).map((c) => {
-    const spans: EvidenceSpan[] = (c.evidence ?? []).filter((e) => e.start !== null && e.end !== null).map((e) => ({ segmentId: e.segment_id, start: e.start as number, end: e.end as number, text: canonical.substring(e.start as number, e.end as number), textSha256: e.text_sha256 }));
-    const [best, ...others] = nodeLinksFor(stance.get(c.claim_id) ?? [], stanceShipped);
-    const item: EvidenceItem = { id: c.claim_id, kind: 'claim', text: c.proposition, status: c.status as EvidenceStatus, spans, nodeLink: best ?? null, otherNodeLinks: others };
-    if (c.attribution) item.attribution = c.attribution;
-    if (c.type) item.type = c.type;
-    if (c.speech_act) item.speechAct = c.speech_act;
-    return item;
-  });
-  return { docId, format: 'claims', runId, stanceShipped, items };
+/** The canonical.txt hash check, cached per (reader, doc, run): runs are immutable. */
+function checkCanonical(reader: EvidenceReader, docId: string, runId: string, m: Manifest, canonical: string): void {
+  const perReader = verifiedCanonical.get(reader) ?? new Map<string, string>();
+  verifiedCanonical.set(reader, perReader);
+  const key = `${docId}|${runId}`;
+  if (m.canonical_sha256 !== undefined && perReader.get(key) === m.canonical_sha256) return;
+  if (sha256(canonical) !== m.canonical_sha256) throw new V2Unusable('canonical_mismatch', `run ${runId} canonical.txt hash differs from manifest.canonical_sha256`);
+  perReader.set(key, m.canonical_sha256 as string);
+}
+
+function claimItem(c: ClaimRecord, canonical: string, links: readonly StanceRow[], stanceShipped: boolean): EvidenceItem {
+  const spans: EvidenceSpan[] = (c.evidence ?? [])
+    .filter((e) => e.start !== null && e.end !== null)
+    .map((e) => ({ segmentId: e.segment_id, start: e.start as number, end: e.end as number, text: canonical.substring(e.start as number, e.end as number), textSha256: e.text_sha256 }));
+  const [best, ...others] = nodeLinksFor(links, stanceShipped);
+  const item: EvidenceItem = { id: c.claim_id, kind: 'claim', text: c.proposition, status: c.status as EvidenceStatus, spans, nodeLink: best ?? null, otherNodeLinks: others };
+  if (c.attribution) item.attribution = c.attribution;
+  if (c.type) item.type = c.type;
+  if (c.speech_act) item.speechAct = c.speech_act;
+  return item;
+}
+
+async function readV2(docId: string, reader: EvidenceReader, opts: EvidenceOptions, warn: (l: string) => void): Promise<DocumentEvidence> {
+  const run = await loadRun(docId, reader);
+  const served = servedStatuses(run.manifest, opts.includeRejected === true);
+  const stanceShipped = run.manifest.stance_shipped === true;
+  const stance = await readStance(reader, run.runDir, run.manifest, docId, warn);
+  const items = run.claims.filter((c) => served.has(c.status)).map((c) => claimItem(c, run.canonical, stance.get(c.claim_id) ?? [], stanceShipped));
+  return { docId, format: 'claims', runId: run.runId, stanceShipped, items };
 }
 
 // ── legacy ──
