@@ -876,7 +876,22 @@
   color: var(--text-secondary);
   cursor: pointer;
 }
-.debate-why-row-caret:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
+/* The ring is drawn on a 24px box centred in the target, not on the whole 44px box, so at 390 it stays inside the target and never
+   covers the id or title beside it (Design t/1443#7). It is a pseudo-element, so the glyph's rotation does not turn it. */
+.debate-why-row-caret { position: relative; }
+.debate-why-row-caret:focus-visible { outline: none; }
+.debate-why-row-caret:focus-visible::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--radius-sm);
+}
 .debate-why-row-caret-glyph { font-size: var(--text-sm); transition: transform 0.12s ease-out; }
 .debate-why-row--open .debate-why-row-caret-glyph { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .debate-why-row-caret-glyph { transition: none; } }
@@ -884,6 +899,8 @@
   /* The 44px target stays, but its extra size is negative margin, so the row only spends ~30px of width and 24px of height
      and the title column keeps its room (Design t/1443). */
   .debate-why-row-caret { min-width: 44px; min-height: 44px; margin: -10px -10px -10px -4px; }
+  /* Room between a group heading and its first row, so the ring never touches the heading. */
+  .debate-why-head { margin-bottom: 8px; }
 }
 
 .debate-why-row {
