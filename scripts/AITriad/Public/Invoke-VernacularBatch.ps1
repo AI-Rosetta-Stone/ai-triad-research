@@ -178,6 +178,13 @@ Rules:
         return [PSCustomObject]@{ Generated = 0; Skipped = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter; Failed = 0 }
     }
 
+    # t/1420: -WhatIf (and -Confirm) must stop BEFORE any model call or write. The cmdlet declared SupportsShouldProcess but never asked,
+    # so -WhatIf ran the whole batch and spent. Say what would happen, then return without touching anything.
+    if (-not $PSCmdlet.ShouldProcess("$Total node(s) in $TaxonomyPath", "Generate plain descriptions with $Model (one call per node, written to the taxonomy files)")) {
+        Write-Host "WhatIf: would generate plain descriptions for $Total node(s) with $Model; skipped $($SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter)." -ForegroundColor Yellow
+        return [PSCustomObject]@{ Generated = 0; Skipped = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter; Failed = 0; Written = 0; WouldGenerate = $Total }
+    }
+
     $Generated = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
     $Failed    = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
 
