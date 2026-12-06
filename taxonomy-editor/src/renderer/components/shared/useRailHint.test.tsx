@@ -59,7 +59,9 @@ describe('useRailHint', () => {
     const b = screen.getByRole('button');
     b.getBoundingClientRect = () => ({ left: 0, right: 40, top: 10, bottom: 30, width: 40, height: 20, x: 0, y: 10, toJSON: () => ({}) });
     fireEvent.mouseEnter(b);
-    expect((document.querySelector('.toolbar-hint') as HTMLElement).style.left).toBe('8px');
+    const card = document.querySelector('.toolbar-hint') as HTMLElement;
+    expect(card.style.left).toBe('8px');
+    expect(card.style.maxWidth).toBe(`${window.innerWidth - 16}px`); // the width is capped so the right edge keeps its 8px too
   });
 
   it('a mouse-click focus (not focus-visible) shows no card', () => {

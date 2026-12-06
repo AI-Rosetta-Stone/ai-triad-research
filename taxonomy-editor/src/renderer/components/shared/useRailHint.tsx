@@ -40,6 +40,9 @@ export function useRailHint(hint: string | undefined, placement: RailHintPlaceme
     const w = el.offsetWidth;
     const left = Math.max(EDGE, Math.min(parseFloat(el.style.left), window.innerWidth - EDGE - w));
     el.style.left = `${left}px`;
+    // The card is placed by `left` alone, so its shrink-to-fit width would run to the viewport edge: cap it by the room that is left.
+    el.style.maxWidth = `${Math.max(0, window.innerWidth - EDGE - left)}px`;
+    if (el.scrollWidth > el.clientWidth) el.style.whiteSpace = 'normal';
   }, [rect]);
   // The card is placed once, from the rect at show time: hide it when anything scrolls (the rail or the page) rather than leave it adrift.
   useEffect(() => {
