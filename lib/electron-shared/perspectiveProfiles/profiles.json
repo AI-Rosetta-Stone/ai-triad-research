@@ -44,9 +44,9 @@
         "They will not dismiss existential risk as speculation, or accept speed over safety without independently verified safeguards."
       ],
       "whereTheyCanShift": [
-        "They can accept market mechanisms when independently audited with public accountability.",
-        "They can accept competitive pressure as a consideration once safety baselines are met.",
-        "They hold the catastrophe claim as a precaution against an irreversible outcome, not as a confident forecast."
+        "They can accept market mechanisms when independently audited with public accountability, and competitive pressure once safety baselines are met.",
+        "They hold the catastrophe claim as a precaution, not a confident forecast.",
+        "They say what would count against them: independent evaluators verifying what a deployed model is pursuing and predicting its behaviour when conditions change, well enough that serious misbehaviour is caught and rolled back before it causes irreversible harm."
       ],
       "popoverSummary": "Holds that some AI harms cannot be undone, so safety must be shown, not promised. Wants working, enforceable safeguards with named people accountable.",
       "honesty": "This describes how the AI plays this perspective. It is a reasoned position built from published sources, not the project's own opinion. People who hold this view would not all put it this way."
