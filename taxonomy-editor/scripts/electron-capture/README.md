@@ -40,11 +40,15 @@ CAPTURE_FIXTURES=/c/tmp/capture-fixtures \
 ```
 
 - `--exe <path>`: launch a specific packed exe. The default is `release/win-unpacked/*.exe`.
-- `--dev`: launch the dev build (`electron .`). It loads http://localhost:5173, so run
-  `npm run dev:vite` in the same worktree and make sure nothing else holds that port.
+- `--dev`: launch the dev build (`electron .`). **Build first**: run `npm run build:main` in the same tree
+  (without `dist/`, Electron would show an "Error launching app" dialog; the harness now refuses with exit 2 and starts
+  nothing). The app loads http://localhost:5173 (hardcoded), so run `npm run dev:vite` in the same tree. The harness
+  compares the server's `App.tsx`, `bridge/web-bridge.ts` and `hooks/useAuthStatus.ts` with this tree's files and refuses
+  (exit 2) if they differ or nothing answers, e.g. when another tree's Vite owns the port. Stop that one first.
+- `--timeout-ms <n>` (default 300000): after this long the harness closes the app it launched and exits 1.
 - `--data-root` (required): the scratch copy. The app won't start without `taxonomy/` and `dictionary/` in it.
 
-Exit 0 means the scenario finished; exit 2 means the arguments were refused (the reason is printed). On failure, `--out` holds `harness.log` and `error.png`.
+Exit 0 means the scenario finished; exit 2 means the arguments or the tree were refused (unbuilt, or the wrong dev server; the reason is printed and no Electron started). The app the harness launched is closed on every way out (finish, error, Ctrl+C/SIGTERM, timeout; if it won't close, its process tree is killed). On failure, `--out` holds `harness.log` and `error.png`.
 
 ## Write a scenario
 
