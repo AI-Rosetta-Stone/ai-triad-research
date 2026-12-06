@@ -22,6 +22,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ActionableError } from '../debate/errors.js';
 import type { DictionaryLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
 import { resolveWithEnsemble } from './ensemble.js';
@@ -125,7 +126,14 @@ interface RawValidation {
 
 export function parseValidationSet(raw: unknown): Gold[] {
   const v = raw as RawValidation;
-  if (!v || !Array.isArray(v.occurrences)) throw new Error('validation set must have an "occurrences" array');
+  if (!v || !Array.isArray(v.occurrences)) {
+    throw new ActionableError({
+      goal: 'Read the translation validation set',
+      problem: 'validation set must have an "occurrences" array',
+      location: 'validationScore.parseValidationSet',
+      nextSteps: ['Check the --validation-set path', 'Use dictionary/validation_set.json from the data repo'],
+    });
+  }
   return v.occurrences.map((o) => ({
     id: o.id,
     document: o.document,
