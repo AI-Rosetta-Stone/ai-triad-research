@@ -18,6 +18,13 @@ BeforeAll {
             , $parts.ToArray()
         }
     }
+    # Calls Test-AttributionLooseMention in module scope and returns its result as-is.
+    function script:Loose([string]$TextKey, [string[]]$NameKeys) {
+        InModuleScope AITriad -Parameters @{ T = $TextKey; N = $NameKeys } {
+            param($T, $N)
+            Test-AttributionLooseMention -TextKey $T -NameKeys $N
+        }
+    }
 }
 
 Describe 'Add-AttributionKeyPointParts' {
@@ -157,5 +164,107 @@ Describe 'Add-AttributionKeyPointParts' {
         }
         $r.source_refs | Should -Be @('doc-s')
         $r.source_refs_basis['doc-s'] | Should -Be 'summary-mention'
+    }
+}
+
+Describe 'Test-AttributionLooseMention' {
+    It 'is false for an empty or null text key' {
+        script:Loose '' @('open model weights') | Should -BeFalse
+        script:Loose $null @('open model weights') | Should -BeFalse
+        (script:Loose '' @('open model weights')) | Should -BeOfType ([bool])
+    }
+
+    It 'returns a real boolean' {
+        (script:Loose 'open model weights' @('open model weights')) | Should -BeOfType ([bool])
+        (script:Loose 'nothing here' @('open model weights')) | Should -BeOfType ([bool])
+    }
+
+    It 'is false when there are no name keys' {
+        script:Loose 'open model weights' @() | Should -BeFalse
+    }
+
+    It 'is true when every content token of a name occurs in the text' {
+        script:Loose 'policies for open model weights release were debated' @('open model weights') | Should -BeTrue
+    }
+
+    It 'is false when one content token of the name is missing' {
+        script:Loose 'policies for open weights release were debated' @('open model weights') | Should -BeFalse
+    }
+
+    It 'is false for a name with fewer than 2 content tokens' {
+        script:Loose 'open model weights' @('open') | Should -BeFalse
+        script:Loose 'open model weights' @('') | Should -BeFalse
+    }
+
+    It 'ignores tokens of 3 characters or fewer when counting content tokens' {
+        # "ai" and "act" are 3 or fewer: only "regulation" counts, so the name has fewer than 2 content tokens.
+        script:Loose 'ai act regulation' @('ai act regulation') | Should -BeFalse
+    }
+
+    It 'counts a token of exactly 4 characters as content' {
+        script:Loose 'open data' @('open data') | Should -BeTrue
+    }
+
+    It 'counts a repeated token once, so a name of one distinct token never matches' {
+        script:Loose 'data data data' @('data data') | Should -BeFalse
+    }
+
+    It 'matches when the tokens sit at the edge of a 6-token window' {
+        script:Loose 'open one two three four model' @('open model') | Should -BeTrue
+    }
+
+    It 'does not match when the tokens are 7 apart' {
+        script:Loose 'open one two three four five model' @('open model') | Should -BeFalse
+    }
+
+    It 'finds a window that starts later in the text' {
+        script:Loose 'aaa bbb ccc ddd eee fff ggg open model' @('open model') | Should -BeTrue
+    }
+
+    It 'matches in either word order' {
+        script:Loose 'model then open' @('open model') | Should -BeTrue
+    }
+
+    It 'matches singular against plural in both directions' {
+        script:Loose 'policies for releases' @('policy release') | Should -BeTrue
+        script:Loose 'policy for release' @('policies releases') | Should -BeTrue
+    }
+
+    It 'folds es and ies endings' {
+        script:Loose 'matches of companies' @('match company') | Should -BeTrue
+        script:Loose 'match of company' @('matches companies') | Should -BeTrue
+    }
+
+    It 'does not fold a word ending in ss' {
+        script:Loose 'glass wall' @('glas wall') | Should -BeFalse
+    }
+
+    It 'skips a name that is too short and tries the next one' {
+        script:Loose 'open model weights' @('open', 'open model') | Should -BeTrue
+    }
+
+    It 'tries the next name when the first does not match' {
+        script:Loose 'open model weights' @('closed source', 'open weights') | Should -BeTrue
+    }
+
+    It 'is false when no name matches' {
+        script:Loose 'open model weights' @('closed source', 'solar panels') | Should -BeFalse
+    }
+
+    It 'handles a text shorter than the window' {
+        script:Loose 'open model' @('open model') | Should -BeTrue
+    }
+
+    It 'handles a text with a single token' {
+        script:Loose 'open' @('open model') | Should -BeFalse
+    }
+
+    It 'is reached by Get-EntitySourceAttribution as the first recall step (mention-verified-loose)' {
+        $r = InModuleScope AITriad {
+            Get-EntitySourceAttribution -Names @('Open Model Weights Policy') -Quotes @() -Facts @() -CandidateDocs @('doc-l') `
+                -GetSnapshotText { param($id) 'Policies for open model weights release were debated at length.' }
+        }
+        $r.source_refs | Should -Be @('doc-l')
+        $r.source_refs_basis['doc-l'] | Should -Be 'mention-verified-loose'
     }
 }
