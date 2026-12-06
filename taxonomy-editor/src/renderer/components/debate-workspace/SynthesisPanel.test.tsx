@@ -85,14 +85,10 @@ describe('SynthesisPanelView', () => {
     }
   });
 
-  it('Export brief is no longer in the header row (t/1325); the foot of the synthesis keeps it and calls the handler', () => {
-    const onExportBrief = vi.fn();
-    mount(synthesis(), { onExportBrief });
-    const buttons = screen.getAllByRole('button', { name: 'Export brief' });
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0].closest('header')).toBeNull();
-    fireEvent.click(buttons[0]);
-    expect(onExportBrief).toHaveBeenCalledOnce();
+  it('there is no Export brief button anywhere in the synthesis (t/1325 header row, t/1367 foot); the foot keeps its closing line', () => {
+    mount(synthesis());
+    expect(screen.queryByRole('button', { name: /export brief/i })).toBeNull();
+    expect(screen.getByText('Synthesis of the full debate transcript.')).toBeTruthy();
   });
 
   it('a next-move card has a fixed title with no dispute text, and the full dispute in the card (t/835)', () => {

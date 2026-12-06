@@ -1074,7 +1074,7 @@ describe('export (in More, t/1316)', () => {
     openMore();
     const menu = screen.getByRole('menu');
     expect(within(menu).getAllByRole('menuitem').map(i => i.getAttribute('aria-label') ?? i.textContent)).toEqual([
-      'Details', 'Comments', 'Diagnostics', 'Find in debate', 'Export as JSON', 'Export as Markdown', 'Export as Plain Text', 'Export as PDF', 'Export as Package (ZIP)', 'Share',
+      'Details', 'Comments', 'Diagnostics', 'Find in debate', 'Export as JSON', 'Export as Markdown (brief)', 'Export as Plain Text', 'Export as PDF', 'Export as Package (ZIP)', 'Share',
     ]);
     expect(within(menu).getByText('Export')).toBeInTheDocument();
     expect(within(menu).getAllByRole('separator').length).toBeGreaterThanOrEqual(1);
@@ -1087,7 +1087,7 @@ describe('export (in More, t/1316)', () => {
     expect(screen.getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
   });
 
-  it.each([['JSON', 'json'], ['Markdown', 'markdown'], ['PDF', 'pdf']])('calls onExport with the format when "Export as %s" is chosen, and closes the menu', (label, fmt) => {
+  it.each([['JSON', 'json'], ['Markdown (brief)', 'markdown'], ['PDF', 'pdf']])('calls onExport with the format when "Export as %s" is chosen, and closes the menu', (label, fmt) => {
     const onExport = vi.fn();
     render(<DebateWorkspace onExport={onExport} />);
     openMore();
