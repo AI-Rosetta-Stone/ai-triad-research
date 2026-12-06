@@ -342,3 +342,48 @@ describe('SourcesPanel document rows (t/1377)', () => {
     expect(getNodeSources).not.toHaveBeenCalledWith('acc-B-009');
   });
 });
+
+describe('SourcesPanel details (t/1377, Quality survivors)', () => {
+  const longUrl = `https://example.org/${'a'.repeat(70)}`;
+
+  it('shortUrl drops the scheme and adds an ellipsis only when it cut the text at 60 characters', async () => {
+    const { shortUrl } = await import('./SourcesPanel');
+    expect(shortUrl('https://example.org/x')).toBe('example.org/x');
+    expect(shortUrl(`http://${'b'.repeat(60)}`)).toBe('b'.repeat(60));            // exactly 60: not cut
+    expect(shortUrl(`http://${'b'.repeat(61)}`)).toBe(`${'b'.repeat(60)}...`);   // 61: cut
+    expect(shortUrl(longUrl)).toBe(`${longUrl.replace('https://', '').slice(0, 60)}...`);
+  });
+
+  it('without a card, the reference URL is the link; with a card, the card URL wins', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({ url: 'https://ref.example/page' })]));
+    const { unmount } = render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByRole('link', { name: 'ref.example/page' })).toHaveAttribute('href', 'https://ref.example/page');
+    unmount();
+    getNodeSources.mockResolvedValue({ ...payload([ref({ url: 'https://ref.example/page' })]), cards: { 'doc-1': CARD } });
+    render(<SourcesPanel nodeId="acc-B-002" />);
+    expect(await screen.findByRole('link', { name: 'example.org/report' })).toHaveAttribute('href', 'https://example.org/report');
+    expect(screen.queryByRole('link', { name: 'ref.example/page' })).toBeNull();
+  });
+
+  it('the header names its body (aria-controls) and shows the open caret when expanded, the closed caret when not', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({})]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    const header = await screen.findByRole('button', { name: /AI Governance Report/ });
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(header.getAttribute('aria-controls')!)).not.toBeNull();
+    expect(header.querySelector('.sources-panel-doc-caret')?.textContent).toBe('▾');
+    fireEvent.click(header);
+    expect(header.querySelector('.sources-panel-doc-caret')?.textContent).toBe('▸');
+    expect(header.getAttribute('aria-controls') && document.getElementById(header.getAttribute('aria-controls')!)).toBeNull();
+  });
+
+  it('blank authors and blank tags are left out of the byline and the tag list', async () => {
+    getNodeSources.mockResolvedValue({
+      ...payload([ref({ datePublished: '' })]),
+      cards: { 'doc-1': { ...CARD, authors: ['  ', 'A. Author'], datePublished: '', topicTags: ['', ' ', 'governance'] } },
+    });
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByText('A. Author')).toBeInTheDocument();       // no leading comma, no empty author
+    expect(document.querySelectorAll('.sources-panel-doc-tag')).toHaveLength(1);
+  });
+});

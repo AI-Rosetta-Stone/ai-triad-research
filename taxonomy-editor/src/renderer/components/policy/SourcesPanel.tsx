@@ -109,7 +109,7 @@ function useNodeSources(nodeId: string, preloaded?: NodeSources): { data: NodeSo
 }
 
 /** The URL without its scheme, cut at 60 characters with an ellipsis only when it was cut. */
-function shortUrl(href: string): string {
+export function shortUrl(href: string): string {
   const bare = href.replace(/^https?:\/\//, '');
   return bare.length > 60 ? `${bare.slice(0, 60)}...` : bare;
 }
