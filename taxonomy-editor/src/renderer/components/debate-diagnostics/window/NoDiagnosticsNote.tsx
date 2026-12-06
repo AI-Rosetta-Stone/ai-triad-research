@@ -8,7 +8,7 @@ import React from 'react';
 import './NoDiagnosticsNote.css';
 import { useNoDiagnosticsReason } from './useNoDiagnosticsReason';
 
-export function NoDiagnosticsNote({ debate }: { debate: { id?: string; diagnostics?: { entries?: Record<string, unknown> } } }) {
+export function NoDiagnosticsNote({ debate }: { debate: { id?: string; diagnostics?: { entries?: Record<string, unknown> }; transcript?: ReadonlyArray<unknown> } }) {
   const reason = useNoDiagnosticsReason(debate, true, 'overview');
   if (!reason) return null;
   return <div className="ndn-note" role="note" data-reason={reason.kind}>{reason.text}</div>;

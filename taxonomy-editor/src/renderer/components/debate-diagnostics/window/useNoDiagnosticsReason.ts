@@ -9,7 +9,7 @@ import { useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { noDiagnosticsReason, noDiagnosticsOverviewReason, type NoDiagnosticsReason } from './noDiagnosticsReason';
 
-type DebateLike = { id?: string; diagnostics?: { entries?: Record<string, unknown> } };
+type DebateLike = { id?: string; diagnostics?: { entries?: Record<string, unknown> }; transcript?: ReadonlyArray<unknown> };
 
 export function useNoDiagnosticsReason(debate: DebateLike, show: boolean, scope: 'entry' | 'overview' = 'entry'): NoDiagnosticsReason | null {
   let reason: NoDiagnosticsReason | null = null;
