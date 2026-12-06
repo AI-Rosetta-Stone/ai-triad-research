@@ -69,7 +69,8 @@ function resolvedColWidth(px: number | null | undefined, fallback: string): stri
 /** t/1306 (Design, the human): the title column is the flexible one. A remembered drag width is its MINIMUM, so a stored width
  *  can no longer pin it narrow and leave a blank band between it and the next column. */
 export function titleColumnWidth(px: number | null | undefined): string {
-  return px != null ? `minmax(${px}px, 1fr)` : '1fr';
+  // Capped at 60% of the row so a width stored on a wide screen can never push the other columns out on a narrow one (no horizontal scroll).
+  return px != null ? `minmax(min(${px}px, 60%), 1fr)` : '1fr';
 }
 
 /** t/4561 (t/4689: + remembered): extracted so the branching lives in its own function, not

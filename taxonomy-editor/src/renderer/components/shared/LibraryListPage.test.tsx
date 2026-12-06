@@ -1070,7 +1070,7 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     fireEvent.pointerDown(handle, { clientX: 0 });
     fireEvent.pointerMove(window, { clientX: 100 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('minmax(500px, 1fr) 110px 150px'); // t/1306: the dragged width is the minimum
+    expect(gridTemplate(container)).toBe('minmax(min(500px, 60%), 1fr) 110px 150px'); // t/1306: the dragged width is the minimum
     expect(window.localStorage.getItem('lib-col-width:debate:title')).toBe('500');
   });
 });
@@ -1102,6 +1102,6 @@ describe('titleColumnWidth (t/1306)', () => {
   });
 
   it('uses a remembered width as the minimum, so the column still fills the free width', () => {
-    expect(titleColumnWidth(360)).toBe('minmax(360px, 1fr)');
+    expect(titleColumnWidth(360)).toBe('minmax(min(360px, 60%), 1fr)'); // the 60% cap keeps a stale wide width from overflowing a narrow screen
   });
 });
