@@ -118,7 +118,10 @@ describe('StatementHowLayout', () => {
 
   it('shows the no-attack slot for a claim with no attacks or supports', () => {
     renderHow({ edges: [], nodes: [node('AN-1', 'e2', 'Lonely claim')] });
-    expect(screen.getByRole('group', { name: 'No attack mapped to AN-1' })).toBeTruthy();
+    const slot = screen.getByRole('group', { name: 'No attack mapped to AN-1' });
+    // t/1326: the visible text carries no id; the id stays in the group's accessible name.
+    expect(within(slot).getByText('No attack mapped')).toBeTruthy();
+    expect(slot.textContent).not.toContain('AN-1');
   });
 
   it('hides the focus, moves, assumptions and responses when their fields are absent', () => {

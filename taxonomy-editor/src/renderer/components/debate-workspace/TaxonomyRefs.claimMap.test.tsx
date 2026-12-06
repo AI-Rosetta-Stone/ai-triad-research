@@ -106,6 +106,8 @@ describe('How → Plan claim map (t/331)', () => {
     renderPlan();
     const c2 = screen.getByRole('group', { name: 'No attack mapped to C2' });
     expect(within(c2).getByText('No anticipated attack targets this claim.')).toBeTruthy();
+    // t/1326: the visible title carries no claim id; the id stays in the group's accessible name.
+    expect(within(c2).getByText('No attack mapped')).toBeTruthy();
   });
 
   it('does not attach an attack on acc-B-0012 to acc-B-001 (substring)', () => {

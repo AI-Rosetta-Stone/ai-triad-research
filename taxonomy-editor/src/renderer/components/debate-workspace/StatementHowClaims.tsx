@@ -105,7 +105,7 @@ export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
       <div className="sh-item-col" role="group" aria-label={items.length === 0 ? `No attack mapped to ${claimId}` : `Attacks and supports on ${claimId}`}>
         {items.length === 0 && (
           <div className="claim-map-no-attack">
-            <p className="claim-map-no-attack-title">No attack mapped to {claimId}</p>
+            <p className="claim-map-no-attack-title">No attack mapped</p>
           </div>
         )}
         {visible.map(item => <HowItemCard key={item.id} item={item} />)}
