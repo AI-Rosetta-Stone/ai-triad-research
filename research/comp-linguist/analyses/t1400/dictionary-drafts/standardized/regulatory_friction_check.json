@@ -1,0 +1,35 @@
+{
+  "$schema_version": "1.0.0",
+  "canonical_form": "regulatory_friction_check",
+  "display_form": "regulatory friction (check)",
+  "definition": "Friction as a healthy constraint whose absence lets firms consolidate power unchecked.",
+  "coined_for_taxonomy": true,
+  "primary_camp_origin": "safetyist",
+  "rationale_for_coinage": "D-47 approved term (concept-harvest, t/1400). Accelerationist soul frames regulation as 'centralized friction'; safetyist soul frames the same rules as guardrails. A loaded term whose referent (cost vs safeguard) depends on the camp. The camp origin is my reading of that reason and of the examples, stipulated, not validated.",
+  "characteristic_phrases": [
+    "without regulatory friction",
+    "public oversight",
+    "constraint on firms"
+  ],
+  "used_by_nodes": [],
+  "translates_from_colloquial": [
+    "regulatory friction"
+  ],
+  "coinage_status": "provisional",
+  "coined_at": "2026-12-06",
+  "coined_by": "comp-linguist-d47",
+  "see_also": [
+    "regulatory_friction_obstacle"
+  ],
+  "do_not_confuse_with": [
+    {
+      "term": "regulatory_friction_obstacle",
+      "note": "A different sense of the same words; decided by the surrounding phrases and the object discussed."
+    }
+  ],
+  "_draft_todo": [
+    "used_by_nodes empty: fill by corpus scan at placement",
+    "coinage_log_ref: add the real log-entry-NNN at placement (schema pattern ^log-entry-\\d+$)",
+    "examples: n=1 human-read by one reader; needs 8 to 10 and a second reader before use as validation"
+  ]
+}

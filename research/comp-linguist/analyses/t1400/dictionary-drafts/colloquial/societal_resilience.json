@@ -1,0 +1,25 @@
+{
+  "$schema_version": "1.0.0",
+  "colloquial_term": "societal resilience",
+  "status": "do_not_use_bare",
+  "translation_required": true,
+  "resolves_to": [
+    {
+      "standardized_term": "societal_resilience_shock",
+      "when": "Capacity to absorb, detect and recover from AI-related incidents, as a complement to prevention.",
+      "default_for_camp": "safetyist",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "societal_resilience_foundations",
+      "when": "Strengthening democratic, labour and educational foundations that AI weakens, whatever the future of AI.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    }
+  ],
+  "translation_ambiguous_when": [
+    "The surrounding text gives no cue for any one sense"
+  ],
+  "first_added": "2026-12-06",
+  "last_reviewed": "2026-12-06"
+}

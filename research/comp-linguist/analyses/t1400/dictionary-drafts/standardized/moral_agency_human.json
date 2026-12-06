@@ -1,0 +1,41 @@
+{
+  "$schema_version": "1.0.0",
+  "canonical_form": "moral_agency_human",
+  "display_form": "moral agency (human)",
+  "definition": "A human's sense and exercise of responsibility, which automation can erode.",
+  "coined_for_taxonomy": true,
+  "primary_camp_origin": "safetyist",
+  "rationale_for_coinage": "D-47 approved term (concept-harvest, t/1400). Whether an AI can be a moral agent is answered differently by the camps (safetyist legal-duty nodes, the skeptic soul rejects AI as an autonomous agent); the term needs senses (moral agent, moral patient, tool). The camp origin is my reading of that reason and of the examples, stipulated, not validated.",
+  "characteristic_phrases": [
+    "moral buffer",
+    "personal responsibility",
+    "preserving human moral agency",
+    "diminished sense"
+  ],
+  "used_by_nodes": [],
+  "translates_from_colloquial": [
+    "moral agency"
+  ],
+  "coinage_status": "provisional",
+  "coined_at": "2026-12-06",
+  "coined_by": "comp-linguist-d47",
+  "see_also": [
+    "moral_agency_ai",
+    "moral_agency_collective"
+  ],
+  "do_not_confuse_with": [
+    {
+      "term": "moral_agency_ai",
+      "note": "A different sense of the same words; decided by the surrounding phrases and the object discussed."
+    },
+    {
+      "term": "moral_agency_collective",
+      "note": "A different sense of the same words; decided by the surrounding phrases and the object discussed."
+    }
+  ],
+  "_draft_todo": [
+    "used_by_nodes empty: fill by corpus scan at placement",
+    "coinage_log_ref: add the real log-entry-NNN at placement (schema pattern ^log-entry-\\d+$)",
+    "examples: n=2 human-read by one reader; needs 8 to 10 and a second reader before use as validation"
+  ]
+}

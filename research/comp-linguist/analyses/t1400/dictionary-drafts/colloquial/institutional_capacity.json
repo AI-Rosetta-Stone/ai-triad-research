@@ -1,0 +1,25 @@
+{
+  "$schema_version": "1.0.0",
+  "colloquial_term": "institutional capacity",
+  "status": "do_not_use_bare",
+  "translation_required": true,
+  "resolves_to": [
+    {
+      "standardized_term": "institutional_capacity_state",
+      "when": "A regulator's or state's power, staff and resources to monitor, investigate and enforce.",
+      "default_for_camp": "safetyist",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "institutional_capacity_organisational",
+      "when": "An organisation's own competence, relationships and resources to do a task.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    }
+  ],
+  "translation_ambiguous_when": [
+    "The surrounding text gives no cue for any one sense"
+  ],
+  "first_added": "2026-12-06",
+  "last_reviewed": "2026-12-06"
+}

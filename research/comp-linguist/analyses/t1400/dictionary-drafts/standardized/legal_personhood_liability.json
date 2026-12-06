@@ -1,0 +1,36 @@
+{
+  "$schema_version": "1.0.0",
+  "canonical_form": "legal_personhood_liability",
+  "display_form": "legal personhood (liability)",
+  "definition": "Status that lets an AI be sued, hold liability or be held accountable for damage.",
+  "coined_for_taxonomy": true,
+  "primary_camp_origin": "safetyist",
+  "rationale_for_coinage": "D-47 approved term (concept-harvest, t/1400). Legal personhood for AI is used for different things: duties without rights (safetyist node), expansion of legal status that undermines human-centric law (skeptic node); the senses differ in what they grant. The camp origin is my reading of that reason and of the examples, stipulated, not validated.",
+  "characteristic_phrases": [
+    "sue or be sued",
+    "accountable for damages",
+    "accountability gap",
+    "incorporation"
+  ],
+  "used_by_nodes": [],
+  "translates_from_colloquial": [
+    "legal personhood"
+  ],
+  "coinage_status": "provisional",
+  "coined_at": "2026-12-06",
+  "coined_by": "comp-linguist-d47",
+  "see_also": [
+    "legal_personhood_rights"
+  ],
+  "do_not_confuse_with": [
+    {
+      "term": "legal_personhood_rights",
+      "note": "A different sense of the same words; decided by the surrounding phrases and the object discussed."
+    }
+  ],
+  "_draft_todo": [
+    "used_by_nodes empty: fill by corpus scan at placement",
+    "coinage_log_ref: add the real log-entry-NNN at placement (schema pattern ^log-entry-\\d+$)",
+    "examples: n=3 human-read by one reader; needs 8 to 10 and a second reader before use as validation"
+  ]
+}
