@@ -1265,6 +1265,17 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
+  // t/1374: the PI sees the panel close after an Accept with no event naming why. Record every open and close
+  // (an unmount is a close, whatever caused it) with how many proposals were open.
+  const openCountRef = useRef(0);
+  openCountRef.current = reflections.length;
+  useEffect(() => {
+    getGlobalRecorder()?.record({ type: 'state.change', component: 'reflections-panel', level: 'info', message: 'reflections-panel.open', data: { reflection_camps: openCountRef.current } });
+    return () => {
+      getGlobalRecorder()?.record({ type: 'state.change', component: 'reflections-panel', level: 'info', message: 'reflections-panel.close', data: { reflection_camps: openCountRef.current } });
+    };
+  }, []);
+
   // Drag state
   const [pos, setPos] = useState({ x: 0, y: 0 }); // offset from center
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
@@ -1343,7 +1354,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
               </p>
               <button
                 className="btn btn-primary rp-start-btn"
-                onClick={() => requestReflections()}
+                onClick={() => requestReflections({ caller: 'panel-start' })}
               >
                 Start Post-Debate Reflections
               </button>

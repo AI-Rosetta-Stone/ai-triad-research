@@ -106,7 +106,7 @@ import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-4
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
    *  because the debate provides no evidence about them. Default: engaged nodes only. */
-  requestReflections: (options?: { fullTaxonomySweep?: boolean }) => Promise<void>;
+  requestReflections: (options?: { fullTaxonomySweep?: boolean; caller?: string }) => Promise<void>;
   /** `allowUnsupportedEvidence` (t/3512) applies an edit the evidence check flagged — the caller
    *  must be an explicit human override; without it such an edit is refused. */
   /** `allowCrossTag` (t/4214 R-3) applies an edit the tag gate flagged (foreign, conflict, unchecked or a stale
@@ -910,10 +910,31 @@ async function enrichAppliedEditNode(
   return enrichNodeId;
 }
 
+/**
+ * t/1374 (PI): accepting or dismissing a reflection must never re-run requestReflections (it wipes the open
+ * proposals and bills three AI calls), yet it did, 2 ms after an accept's enrichment completed. The caller is not
+ * yet identified. Every legitimate caller passes a `caller` tag (menu, retry, panel-start); a call with none is
+ * recorded with a stack excerpt so the next repro names it. Once DebateActionBar tags its two calls (t/1375), an
+ * untagged call is refused outright (a one-line change in noteUntaggedCaller), not guessed from timing.
+ */
+function noteUntaggedCaller(debateId: string, options: { caller?: string } | undefined): void {
+  if (options?.caller) return;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'reflection', level: 'warn', debate_id: debateId,
+    message: 'WARN: requestReflections called with no caller tag (t/1374); proceeding, the stack names the caller',
+    data: { caller: 'unknown', stack: (new Error().stack ?? '').split(String.fromCharCode(10)).slice(1, 9).join(' | ') },
+  });
+}
+
 export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], DebateReflectionSlice> = (set, get) => ({
   requestReflections: async (options) => {
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
+    noteUntaggedCaller(activeDebate.id, options);
+    getGlobalRecorder()?.record({
+      type: 'state.change', component: 'reflection', level: 'info', debate_id: activeDebate.id,
+      message: 'requestReflections.called', data: { caller: options?.caller ?? 'unknown' },
+    });
     const fullTaxonomySweep = options?.fullTaxonomySweep ?? false;
 
     const isStillValid = createDebateGuard(get);
@@ -1331,4 +1352,3 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
   },
 
 });
-

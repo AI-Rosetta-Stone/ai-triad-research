@@ -213,3 +213,33 @@ describe('tagging new nodes from reflection proposals (t/4214 R-4)', () => {
     });
   });
 });
+
+// t/1374 (PI): something re-ran requestReflections after an Accept. Until it is named, every call records its
+// caller tag; a call with none is recorded as a WARN with a stack excerpt, so the next repro names it.
+describe('requestReflections names its caller (t/1374)', () => {
+  beforeEach(() => { mockRecord.mockClear(); });
+
+  const seed = () => {
+    seedAccDebate();
+    respondWithEdits({ edit_type: 'revise', node_id: 'acc-beliefs-010', evidence_entries: ['AN-1'] });
+  };
+
+  it('a tagged call records its caller and no WARN', async () => {
+    seed();
+    await useDebateStore.getState().requestReflections({ caller: 'panel-start' });
+    const called = records().find(r => r.message === 'requestReflections.called');
+    expect(called?.data).toMatchObject({ caller: 'panel-start' });
+    expect(records().some(r => /no caller tag/.test(r.message))).toBe(false);
+  });
+
+  it('an untagged call still runs but records a WARN with a stack excerpt and caller unknown', async () => {
+    seed();
+    await useDebateStore.getState().requestReflections();
+    expect(useDebateStore.getState().reflections).toHaveLength(1);
+    const warn = records().find(r => /no caller tag/.test(r.message));
+    expect(warn?.level).toBe('warn');
+    expect(warn?.data).toMatchObject({ caller: 'unknown' });
+    expect(String(warn?.data?.stack).length).toBeGreaterThan(20);
+    expect(records().find(r => r.message === 'requestReflections.called')?.data).toMatchObject({ caller: 'unknown' });
+  });
+});
