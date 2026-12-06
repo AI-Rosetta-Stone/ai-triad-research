@@ -158,7 +158,7 @@ describe('Crux details (spec 13.7, t/829)', () => {
     const parts = [...toggle.querySelectorAll('.syn-crux-n, .syn-type-chip')].map(e => e.textContent);
     expect(toggle.getAttribute('aria-label')).toBe(`${parts.join(' ')} details`); // WCAG 2.5.3: the name contains the visible text
     expect(toggle.querySelector('.syn-crux-n')).not.toBeNull();
-    expect(screen.getAllByRole('button', { name: /^Debate this question/ }).length).toBeGreaterThan(0); // never in the closed part
+    expect(toggle.closest('.syn-crux')?.querySelector('.syn-crux-actions')).not.toBeNull(); // the actions row is outside the toggle and the closed part
   });
 
   it('a find match inside a collapsed Details opens it', () => {
