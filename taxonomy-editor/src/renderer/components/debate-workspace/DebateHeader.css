@@ -12,11 +12,10 @@
   flex-shrink: 0;
 }
 /* Header now scrolls with the transcript (rendered as the first child of the padded
-   .debate-scroll-content) rather than staying pinned. Cancel the container's 16px
-   padding on top/left/right so the header still bleeds edge-to-edge and sits flush at
-   the top; the container's row gap supplies the space to the first transcript card. */
+   .debate-scroll-content) rather than staying pinned. t/1324: it sits inside the aligned column, so it no longer bleeds
+   to the pane edges; only the top 16px of padding is cancelled so it starts flush at the top. */
 .debate-scroll-content > .debate-hdr {
-  margin: -16px -16px 0;
+  margin: -16px 0 0;
 }
 .debate-hdr-band {
   padding: 8px 12px;
