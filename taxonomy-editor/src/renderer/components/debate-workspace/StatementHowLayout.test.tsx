@@ -242,6 +242,18 @@ describe('planned moves show their detail (t/469 amendment)', () => {
   });
 });
 
+describe('a planned move chip explains the move (human request)', () => {
+  it('is a focusable button described by a plain sentence; an unknown move stays a plain chip', () => {
+    const e = { ...ENTRY, metadata: { move_types: [{ move: 'BURDEN SHIFT', detail: 'd1' }, { move: 'MAKE-IT-UP', detail: 'd2' }] } };
+    const { container } = render(<StatementHowLayout entry={e as never} debate={{ argument_network: { nodes: NODES, edges: EDGES } }} />);
+    const chips = container.querySelectorAll('.sh-move-row .sh-move-chip');
+    expect(chips[0].tagName).toBe('BUTTON');
+    const desc = document.getElementById(chips[0].getAttribute('aria-describedby')!);
+    expect(desc?.textContent).toMatch(/must prove their claim/);
+    expect(chips[1].tagName).toBe('SPAN');
+  });
+});
+
 describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
   const atk = { id: 'AN-42', text: '', kind: 'attacks', speaker: 'safetyist' } as const;
   it('labels a card "ATTACKED BY <camp-prefixed id>": no claim id, no camp name (t/988)', () => {
