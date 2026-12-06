@@ -1,0 +1,1 @@
+{"type":"object","properties":{"stance":{"type":"string","enum":["supports","disputes","qualifies","mentions","none"]},"reason":{"type":"string"}},"required":["stance","reason"]}
