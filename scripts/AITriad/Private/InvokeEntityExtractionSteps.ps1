@@ -416,6 +416,31 @@ function Get-EntityResponseList {
     return @()
 }
 
+function Get-EntityValidProposalList {
+    # The parsed response's well-formed proposals as records; each malformed one is added to $InvBag as '<node>: <reason>'.
+    param($Parsed, [string]$NodeId, $KnownTypes, $InvBag)
+    $validProps = [System.Collections.Generic.List[object]]::new()
+    foreach ($p in (Get-EntityResponseList $Parsed 'proposals' $NodeId)) {
+        if ($null -eq $p) { continue }
+        $reason = Get-EntityProposalShapeError -Proposal $p -KnownTypes $KnownTypes
+        if ($reason) {
+            $InvBag.Add("${NodeId}: $reason")
+            continue
+        }
+        $validProps.Add((ConvertTo-EntityProposalRecord -Proposal $p))
+    }
+    return , $validProps
+}
+
+function Get-EntityOrgMentionName {
+    # The names of the organisation mentions that have a non-empty name, as strings.
+    param($OrgList)
+    $names = @(
+        @($OrgList) | Where-Object { $_ -and $_.PSObject.Properties['name'] -and $_.name } | ForEach-Object { [string]$_.name }
+    )
+    return , $names
+}
+
 function ConvertTo-EntityExtractionNode {
     # One work item through the AI: returns the node result; malformed proposals and failures are
     # added to the bags rather than thrown. A node is ParseOk once its response parses.
@@ -440,23 +465,12 @@ function ConvertTo-EntityExtractionNode {
         $Node.Model = if ($ai.PSObject.Properties['Model']) { $ai.Model } else { $Model }
         $Node.ParseOk = $true
 
-        $validProps = [System.Collections.Generic.List[object]]::new()
-        foreach ($p in (Get-EntityResponseList $parsed 'proposals' $Item.NodeId)) {
-            if ($null -eq $p) { continue }
-            $reason = Get-EntityProposalShapeError -Proposal $p -KnownTypes $KnownTypes
-            if ($reason) {
-                $InvBag.Add("$($Item.NodeId): $reason")
-                continue
-            }
-            $validProps.Add((ConvertTo-EntityProposalRecord -Proposal $p))
-        }
+        $validProps = Get-EntityValidProposalList -Parsed $parsed -NodeId $Item.NodeId -KnownTypes $KnownTypes -InvBag $InvBag
         $Node.Proposals = @($validProps)
         # A plain statement, not the head of a pipeline: a caller's -WarningVariable doesn't collect a
         # warning written by the first command of a nested pipeline.
         $OrgList = Get-EntityResponseList $parsed 'org_mentions' $Item.NodeId
-        $Node.OrgMentions = @(
-            @($OrgList) | Where-Object { $_ -and $_.PSObject.Properties['name'] -and $_.name } | ForEach-Object { [string]$_.name }
-        )
+        $Node.OrgMentions = Get-EntityOrgMentionName -OrgList $OrgList
     } catch {
         $FailBag.Add("$($Item.NodeId): $($_.Exception.Message)")
     }
@@ -491,7 +505,8 @@ function Invoke-EntityProposalExtraction {
         }
     } else {
         $FnDefs = @{}
-        foreach ($fn in 'ConvertTo-EntityExtractionNode', 'Get-EntityProposalShapeError', 'ConvertTo-EntityProposalRecord', 'Get-EntityResponseList') {
+        # t/587: the two helpers split out of ConvertTo-EntityExtractionNode are re-defined in each runspace too.
+        foreach ($fn in 'ConvertTo-EntityExtractionNode', 'Get-EntityProposalShapeError', 'ConvertTo-EntityProposalRecord', 'Get-EntityResponseList', 'Get-EntityValidProposalList', 'Get-EntityOrgMentionName') {
             $FnDefs[$fn] = (Get-Command $fn -CommandType Function).ScriptBlock.ToString()
         }
         $WorkItems | ForEach-Object -Parallel {
@@ -614,21 +629,13 @@ function Find-WithinRunDuplicate {
     return $null
 }
 
-function Add-EntityMintCandidate {
-    # Queues an unmatched proposal for minting and registers its keys (first-writer-wins) and probe
-    # vector for the within-run stages. Step 4 (ADVISORY near-variant surfacing, t/1881) is recorded
-    # here: a resemblance to an earlier within-run candidate above the threshold is surfaced as a
-    # pair for curation, never linked (name-only cosine false-merges siblings — GPT-4/GPT-4o 0.90,
-    # Gemini 3.5/3.6 Flash 0.97 — that score ABOVE true dups, so auto-linking would destroy a distinct
-    # entity). The pair is resolved to minted ids after the mint pass.
-    param($State, $Node, $Proposal, [string[]]$Keys, $ProbeVec, [string]$Dolce, [bool]$NearGate,
-        [double]$WithinRunSimilarityThreshold, [double]$LinkSimilarityThreshold)
-    $surfaced = if ($null -ne $ProbeVec -and $State.CandidateVectors.Count -gt 0) { Find-BestCosineMatch -Probe $ProbeVec -Vectors $State.CandidateVectors } else { $null }
-
+function New-EntityMintCandidateRecord {
+    # The mint candidate for one unmatched proposal: its fields, the node's doc ids (case-insensitive) and the quote/facts attribution seed.
+    param($Node, $Proposal, [string]$Dolce, [bool]$NearGate)
     $docIdSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($d in $Node.DocIds) { [void]$docIdSet.Add($d) }
 
-    $candidate = [PSCustomObject]@{
+    [PSCustomObject]@{
         NodeId            = $Node.NodeId
         Name              = $Proposal.name
         EntityType        = $Proposal.entity_type
@@ -645,22 +652,48 @@ function Add-EntityMintCandidate {
         OtherOccurrences  = [System.Collections.Generic.List[object]]::new()
         MintedId          = $null
     }
+}
+
+function Add-EntityPossibleDuplicate {
+    # Records the advisory pair for a new candidate that resembles an earlier within-run one ($Surfaced = { Key; Sim }).
+    param($State, $Node, $Proposal, [int]$NewIndex, $Surfaced)
+    $State.PossibleDuplicates.Add([PSCustomObject]@{
+        NodeId       = $Node.NodeId
+        NewIndex     = $NewIndex
+        MatchedIndex = $Surfaced.Key
+        ProposalName = $Proposal.name
+        MatchedName  = $State.MintCandidates[$Surfaced.Key].Name
+        Similarity   = [math]::Round($Surfaced.Sim, 4)
+    })
+}
+
+function Register-EntityMintKey {
+    # Registers a new candidate's keys, first writer wins; empty keys are skipped.
+    param($State, [string[]]$Keys, [int]$Index)
+    foreach ($key in $Keys) {
+        if (-not [string]::IsNullOrEmpty($key) -and -not $State.MintIndexByKey.ContainsKey($key)) { $State.MintIndexByKey[$key] = $Index }
+    }
+}
+
+function Add-EntityMintCandidate {
+    # Queues an unmatched proposal for minting and registers its keys (first-writer-wins) and probe
+    # vector for the within-run stages. Step 4 (ADVISORY near-variant surfacing, t/1881) is recorded
+    # here: a resemblance to an earlier within-run candidate above the threshold is surfaced as a
+    # pair for curation, never linked (name-only cosine false-merges siblings — GPT-4/GPT-4o 0.90,
+    # Gemini 3.5/3.6 Flash 0.97 — that score ABOVE true dups, so auto-linking would destroy a distinct
+    # entity). The pair is resolved to minted ids after the mint pass.
+    param($State, $Node, $Proposal, [string[]]$Keys, $ProbeVec, [string]$Dolce, [bool]$NearGate,
+        [double]$WithinRunSimilarityThreshold, [double]$LinkSimilarityThreshold)
+    $surfaced = if ($null -ne $ProbeVec -and $State.CandidateVectors.Count -gt 0) { Find-BestCosineMatch -Probe $ProbeVec -Vectors $State.CandidateVectors } else { $null }
+
+    $candidate = New-EntityMintCandidateRecord -Node $Node -Proposal $Proposal -Dolce $Dolce -NearGate $NearGate
     $newIdx = $State.MintCandidates.Count
     $State.MintCandidates.Add($candidate)
     Add-ExistingEntityCandidate -State $State -Node $Node -Proposal $Proposal -NewIndex $newIdx -ProbeVec $ProbeVec -Floor $LinkSimilarityThreshold
-    foreach ($key in $Keys) {
-        if (-not [string]::IsNullOrEmpty($key) -and -not $State.MintIndexByKey.ContainsKey($key)) { $State.MintIndexByKey[$key] = $newIdx }
-    }
+    Register-EntityMintKey -State $State -Keys $Keys -Index $newIdx
     if ($null -ne $ProbeVec) { $State.CandidateVectors[$newIdx] = $ProbeVec }
     if ($null -ne $surfaced -and $null -ne $surfaced.Key -and $surfaced.Sim -ge $WithinRunSimilarityThreshold) {
-        $State.PossibleDuplicates.Add([PSCustomObject]@{
-            NodeId       = $Node.NodeId
-            NewIndex     = $newIdx
-            MatchedIndex = $surfaced.Key
-            ProposalName = $Proposal.name
-            MatchedName  = $State.MintCandidates[$surfaced.Key].Name
-            Similarity   = [math]::Round($surfaced.Sim, 4)
-        })
+        Add-EntityPossibleDuplicate -State $State -Node $Node -Proposal $Proposal -NewIndex $newIdx -Surfaced $surfaced
     }
     if ($NearGate) { $State.NearGateMinted++ }
 }

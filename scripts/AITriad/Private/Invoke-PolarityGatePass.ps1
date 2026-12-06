@@ -69,6 +69,19 @@ function Select-PolarityGatedKeyPoints {
     return ,$gated   # comma prevents pipeline unrolling of an empty/single-item List
 }
 
+# One claim representation's text for a key_point, or $null when the rep is absent, null or blank.
+function Get-PolarityRepText {
+    param($Kp, [string]$Rep)
+    Set-StrictMode -Version Latest
+    if (-not $Kp.PSObject.Properties[$Rep]) { return $null }
+    $raw = $Kp.$Rep
+    if ($null -eq $raw) { return $null }
+    # verbatim may be a single string OR an array of 2-4 non-contiguous spans.
+    $text = if ($raw -is [System.Array]) { (@($raw) -join ' ') } else { [string]$raw }
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return $text
+}
+
 # Build directional pairs: one per available claim REP per gated key_point —
 # opposes-if-any over {verbatim, canonical_proposition, attribution_text}. One
 # pair→one verdict in the engine; the OR aggregation lives in the consumer.
@@ -88,12 +101,8 @@ function Build-PolarityDirectionalPairs {
         $claimPov = [string]$Gated[$i].POV
 
         foreach ($rep in $RepNames) {
-            if (-not $kp.PSObject.Properties[$rep]) { continue }
-            $raw = $kp.$rep
-            if ($null -eq $raw) { continue }
-            # verbatim may be a single string OR an array of 2-4 non-contiguous spans.
-            $text = if ($raw -is [System.Array]) { (@($raw) -join ' ') } else { [string]$raw }
-            if ([string]::IsNullOrWhiteSpace($text)) { continue }
+            $text = Get-PolarityRepText -Kp $kp -Rep $rep
+            if ($null -eq $text) { continue }
 
             $pairs.Add([PSCustomObject]@{
                 Id = $pairs.Count; ClaimProp = $text; NodeProp = $nodeText; ClaimPov = $claimPov; NodePov = $nodePov
@@ -102,6 +111,25 @@ function Build-PolarityDirectionalPairs {
         }
     }
     return [PSCustomObject]@{ Pairs = $pairs; PairMeta = $pairMeta }
+}
+
+# Record an opposing pair as its key_point's strongest opposition so far (mutates $KpOpposes in place).
+function Set-PolarityStrongestOpposition {
+    param($KpOpposes, $Meta, $Pair, $Verdict)
+    Set-StrictMode -Version Latest
+    $kpi  = [int]$Meta.KpIndex
+    $conf = if ($Verdict -and $Verdict.PSObject.Properties['Confidence']) { [double]$Verdict.Confidence } else { 0.0 }
+    if (-not $KpOpposes.ContainsKey($kpi) -or $conf -gt $KpOpposes[$kpi].Conf) {
+        # carry the flagged pair's texts so stage-2 judges the SAME rep deberta flagged.
+        $KpOpposes[$kpi] = @{
+            Conf     = $conf
+            Rep      = [string]$Meta.Rep
+            Claim    = [string]$Pair.ClaimProp
+            NodeProp = [string]$Pair.NodeProp
+            ClaimPov = [string]$Pair.ClaimPov
+            NodePov  = [string]$Pair.NodePov
+        }
+    }
 }
 
 # Tally per-rep verdicts into $Counts (mutated in place) and aggregate opposes-if-any
@@ -121,19 +149,7 @@ function Resolve-PolarityVerdicts {
         if ($Counts.ContainsKey($dir)) { $Counts[$dir]++ } else { $Counts['unresolved']++ }
 
         if ($dir -eq 'opposes') {
-            $kpi  = [int]$PairMeta[$pairIdx].KpIndex
-            $conf = if ($v -and $v.PSObject.Properties['Confidence']) { [double]$v.Confidence } else { 0.0 }
-            if (-not $kpOpposes.ContainsKey($kpi) -or $conf -gt $kpOpposes[$kpi].Conf) {
-                # carry the flagged pair's texts so stage-2 judges the SAME rep deberta flagged.
-                $kpOpposes[$kpi] = @{
-                    Conf     = $conf
-                    Rep      = [string]$PairMeta[$pairIdx].Rep
-                    Claim    = [string]$Pairs[$pairIdx].ClaimProp
-                    NodeProp = [string]$Pairs[$pairIdx].NodeProp
-                    ClaimPov = [string]$Pairs[$pairIdx].ClaimPov
-                    NodePov  = [string]$Pairs[$pairIdx].NodePov
-                }
-            }
+            Set-PolarityStrongestOpposition -KpOpposes $kpOpposes -Meta $PairMeta[$pairIdx] -Pair $Pairs[$pairIdx] -Verdict $v
         }
         # agrees / unrelated / unresolved → no opposition from this rep.
     }

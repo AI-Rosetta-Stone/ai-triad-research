@@ -62,17 +62,30 @@ function Test-AttributionLooseMention {
     $toks = [string[]]@($TextKey -split ' ' | Where-Object { $_ })
     $tokForms = @(foreach ($t in $toks) { , (Get-AttributionTokenForms $t) })
     foreach ($k in $NameKeys) {
-        $want = [string[]]@($k -split ' ' | Where-Object { $_ -and $_.Length -gt 3 -and -not $script:AttributionStopWords.Contains($_) } | Select-Object -Unique)
+        $want = Get-AttributionContentToken -NameKey $k
         if ($want.Count -lt 2) { continue }
         $wantForms = @(foreach ($w in $want) { , (Get-AttributionTokenForms $w) })
-        for ($i = 0; $i -lt $toks.Count; $i++) {
-            $end = [Math]::Min($toks.Count, $i + 6)
-            $window = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-            for ($j = $i; $j -lt $end; $j++) { $window.UnionWith($tokForms[$j]) }
-            $all = $true
-            foreach ($wf in $wantForms) { if (-not $window.Overlaps($wf)) { $all = $false; break } }
-            if ($all) { return $true }
-        }
+        if (Test-AttributionFormsInWindow -TokForms $tokForms -WantForms $wantForms -TokenCount $toks.Count) { return $true }
+    }
+    $false
+}
+
+function Get-AttributionContentToken {
+    # A name key's distinct content tokens: more than 3 characters, stop words dropped.
+    param([string]$NameKey)
+    return , [string[]]@($NameKey -split ' ' | Where-Object { $_ -and $_.Length -gt 3 -and -not $script:AttributionStopWords.Contains($_) } | Select-Object -Unique)
+}
+
+function Test-AttributionFormsInWindow {
+    # True when some 6-token window of the text holds a form of every wanted token.
+    param($TokForms, $WantForms, [int]$TokenCount)
+    for ($i = 0; $i -lt $TokenCount; $i++) {
+        $end = [Math]::Min($TokenCount, $i + 6)
+        $window = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        for ($j = $i; $j -lt $end; $j++) { $window.UnionWith($TokForms[$j]) }
+        $all = $true
+        foreach ($wf in $WantForms) { if (-not $window.Overlaps($wf)) { $all = $false; break } }
+        if ($all) { return $true }
     }
     $false
 }
@@ -198,9 +211,15 @@ function Add-AttributionKeyPointParts {
         if ($null -eq $pov.Value -or -not $pov.Value.PSObject.Properties['key_points']) { continue }
         foreach ($kp in @($pov.Value.key_points)) {
             if (-not $kp) { continue }
-            foreach ($f in 'point', 'verbatim') { if ($kp.PSObject.Properties[$f] -and $kp.$f) { $Parts.Add([string]$kp.$f) } }
+            Add-AttributionKeyPointFieldParts -KeyPoint $kp -Parts $Parts
         }
     }
+}
+
+function Add-AttributionKeyPointFieldParts {
+    # One key point's point + verbatim text, when present and non-empty. Appends to $Parts in place.
+    param($KeyPoint, $Parts)
+    foreach ($f in 'point', 'verbatim') { if ($KeyPoint.PSObject.Properties[$f] -and $KeyPoint.$f) { $Parts.Add([string]$KeyPoint.$f) } }
 }
 
 function Add-AttributionClaimParts {
