@@ -323,6 +323,17 @@ describe('restore() per route calls the tool\'s real open action (t/4640#40 AC3)
     clearOpenedFromHome();
   });
 
+  it('/debate/:id?from=home (the desktop Home link, a local debate) remembers the Home link too, and a plain URL does not', async () => {
+    clearOpenedFromHome();
+    restore('/debate/d-2');
+    await settle();
+    expect(openedFromHome('')).toBe(false);
+    restore('/debate/d-2?from=home');
+    await settle();
+    expect(openedFromHome('')).toBe(true);
+    clearOpenedFromHome();
+  });
+
   it('/debate/:id?community=1 falls back to the library when the community debate is missing', async () => {
     communityState.debates = [];
     restore('/debate/gone?community=1');
