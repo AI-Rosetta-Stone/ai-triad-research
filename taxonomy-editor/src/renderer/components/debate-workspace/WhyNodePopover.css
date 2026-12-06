@@ -1,0 +1,60 @@
+/* t/1308: the Why view's node popup (popover card on desktop, bottom sheet under 700 px). */
+.why-node-card {
+  position: fixed;
+  z-index: 1000;
+  width: min(420px, calc(100vw - 16px));
+  max-height: 70vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: var(--sp-3, 12px) var(--sp-4, 16px);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  animation: why-node-card-in 0.12s ease-out;
+}
+.why-node-card--sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  animation-name: why-node-sheet-in;
+}
+@keyframes why-node-card-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes why-node-sheet-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .why-node-card { animation: none; } }
+
+.why-node-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3, 12px); }
+.why-node-card-id { font-family: monospace; font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+.why-node-card-close {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 var(--sp-3, 12px);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.why-node-card--sheet .why-node-card-close { min-height: 44px; min-width: 44px; }
+.why-node-card-title { margin: var(--sp-2, 8px) 0 0; font-size: var(--text-md); font-weight: 600; line-height: 1.3; }
+.why-node-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2, 8px); margin-top: var(--sp-2, 8px); }
+.why-node-card-category { font-size: var(--text-sm); color: var(--text-secondary); }
+.why-node-card-text { margin: var(--sp-2, 8px) 0 0; font-size: var(--text-md); line-height: 1.45; color: var(--text-primary); }
+.why-node-card-link {
+  margin-top: var(--sp-3, 12px);
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--focus-ring);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.why-node-card--sheet .why-node-card-link { min-height: 44px; }
