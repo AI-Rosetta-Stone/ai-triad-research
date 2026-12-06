@@ -3,8 +3,8 @@
 
 // t/1430: the shared hint hook: card on hover and on keyboard focus, gone on leave, blur and Escape; 'below' placement.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { useRailHint, type RailHintPlacement } from './useRailHint';
 
 function Probe({ hint, placement }: { hint?: string; placement?: RailHintPlacement }) {
@@ -20,7 +20,8 @@ const focusVisible = (value: boolean) => {
 };
 
 describe('useRailHint', () => {
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
   it('shows on hover and hides on leave', () => {
     render(<Probe hint="Do the thing" />);
@@ -28,7 +29,37 @@ describe('useRailHint', () => {
     fireEvent.mouseEnter(b);
     expect(document.querySelector('.toolbar-hint')?.textContent).toBe('Do the thing');
     fireEvent.mouseLeave(b);
+    act(() => { vi.advanceTimersByTime(200); });
     expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
+  it('keeps the card while the pointer moves onto it, hides when it leaves the card (WCAG 1.4.13 hoverable)', () => {
+    render(<Probe hint="Do the thing" />);
+    const b = screen.getByRole('button');
+    fireEvent.mouseEnter(b);
+    fireEvent.mouseLeave(b);
+    fireEvent.mouseEnter(document.querySelector('.toolbar-hint')!);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(document.querySelector('.toolbar-hint')).not.toBeNull();
+    fireEvent.mouseLeave(document.querySelector('.toolbar-hint')!);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
+  it('Escape anywhere dismisses a card shown by hover alone (WCAG 1.4.13 dismissible)', () => {
+    render(<Probe hint="Do the thing" />);
+    fireEvent.mouseEnter(screen.getByRole('button'));
+    expect(document.querySelector('.toolbar-hint')).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
+  it('keeps the card at least 8px inside the viewport edge', () => {
+    render(<Probe hint="Under it" placement="below" />);
+    const b = screen.getByRole('button');
+    b.getBoundingClientRect = () => ({ left: 0, right: 40, top: 10, bottom: 30, width: 40, height: 20, x: 0, y: 10, toJSON: () => ({}) });
+    fireEvent.mouseEnter(b);
+    expect((document.querySelector('.toolbar-hint') as HTMLElement).style.left).toBe('8px');
   });
 
   it('a mouse-click focus (not focus-visible) shows no card', () => {

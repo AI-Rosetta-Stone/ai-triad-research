@@ -1,5 +1,5 @@
 /* t/1186: the purpose hint card for a control, drawn through a portal at its screen position (the rail's top group
-   scrolls and would clip a ::after card). Hover and keyboard focus show it; pointer-events none so it never blocks.
+   scrolls and would clip a ::after card). Hover and keyboard focus show it; pointer-events auto so the pointer can move onto it (WCAG 1.4.13).
    t/1430: 'below' places it under the control, for controls that are not on the left rail. */
 .toolbar-hint {
   position: fixed;
@@ -11,7 +11,7 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   white-space: nowrap;
-  pointer-events: none;
+  pointer-events: auto;
   z-index: 100;
   box-shadow: var(--shadow-2);
 }

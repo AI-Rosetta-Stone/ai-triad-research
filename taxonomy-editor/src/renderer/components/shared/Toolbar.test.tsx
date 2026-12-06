@@ -6,7 +6,7 @@
 // a successful render() call here proves the fix holds.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, within } from '@testing-library/react';
+import { render, screen, act, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // ── Store mocks ──────────────────────────────────────────────────────────────
@@ -322,7 +322,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     expect(card.parentElement).toBe(document.body);
     expect(card.getAttribute('aria-hidden')).toBe('true');
     await userEvent.unhover(debate);
-    expect(document.querySelector('.toolbar-hint')).toBeNull();
+    await waitFor(() => expect(document.querySelector('.toolbar-hint')).toBeNull()); // after the pointer-grace delay (t/1430)
   });
 
   it('the hint card shows on keyboard focus and Escape dismisses it', async () => {
@@ -339,7 +339,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     await userEvent.hover(taxonomy);
     expect(document.querySelector('.toolbar-hint')?.textContent).toBe(HINTS.Taxonomy);
     await userEvent.unhover(taxonomy);
-    expect(document.querySelector('.toolbar-hint')).toBeNull();
+    await waitFor(() => expect(document.querySelector('.toolbar-hint')).toBeNull());
   });
 
   it('the card sits to the right of its button (left = rect.right + 8), centred on it vertically', async () => {
@@ -367,6 +367,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     const chat = screen.getByRole('button', { name: 'Chat' });
     await userEvent.hover(chat);
     await userEvent.unhover(chat);
+    await waitFor(() => expect(document.querySelector('.toolbar-hint')).toBeNull());
     expect(remove.mock.calls.some(c => c[0] === 'scroll')).toBe(true);
     unmount();
     remove.mockRestore();

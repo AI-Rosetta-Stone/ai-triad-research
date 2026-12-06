@@ -4,18 +4,43 @@
 // t/1186, extracted from Toolbar.tsx for t/1430: the hint card for a control, drawn through a portal at the control's
 // screen position. It shows on hover and on keyboard focus (not on a mouse-click focus), and hides on leave, blur,
 // Escape and scroll. The card is a visual aid only: the same text is the control's aria-description, so it is aria-hidden.
+// WCAG 1.4.13 (t/1430): the card stays while the pointer is on it (a short grace after leaving the control), Escape dismisses it
+// even when it was shown by hover alone, and it never sits closer than EDGE px to the viewport edge.
 
-import { useEffect, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './useRailHint.css';
 
 export type RailHintPlacement = 'right' | 'below';
 
+const EDGE = 8;
+const GRACE_MS = 150;
+
 export function useRailHint(hint: string | undefined, placement: RailHintPlacement = 'right') {
   const [rect, setRect] = useState<DOMRect | null>(null);
-  const show = (e: { currentTarget: HTMLElement }) => { if (hint) setRect(e.currentTarget.getBoundingClientRect()); };
-  const hide = () => setRect(null);
+  const cardRef = useRef<HTMLSpanElement | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelHide = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+  const show = (e: { currentTarget: HTMLElement }) => { cancelHide(); if (hint) setRect(e.currentTarget.getBoundingClientRect()); };
+  const hide = () => { cancelHide(); setRect(null); };
+  const hideSoon = () => { cancelHide(); timer.current = setTimeout(hide, GRACE_MS); };
+  useEffect(() => cancelHide, []);
+  // Escape dismisses the card wherever focus is: a hover-only card has no focused control to hear the key.
+  useEffect(() => {
+    if (!rect) return;
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') hide(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rect]);
+  // Keep the card EDGE px inside the viewport: placed at the control's position first, then nudged by its measured size.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!rect || !el) return;
+    const w = el.offsetWidth;
+    const left = Math.max(EDGE, Math.min(parseFloat(el.style.left), window.innerWidth - EDGE - w));
+    el.style.left = `${left}px`;
+  }, [rect]);
   // The card is placed once, from the rect at show time: hide it when anything scrolls (the rail or the page) rather than leave it adrift.
   useEffect(() => {
     if (!rect) return;
@@ -24,7 +49,7 @@ export function useRailHint(hint: string | undefined, placement: RailHintPlaceme
   }, [rect]);
   const handlers = {
     onMouseEnter: show,
-    onMouseLeave: hide,
+    onMouseLeave: hideSoon,
     onFocus: (e: FocusEvent<HTMLElement>) => {
       let keyboard = true;
       try { keyboard = e.currentTarget.matches(':focus-visible'); } catch (err) {
@@ -39,7 +64,7 @@ export function useRailHint(hint: string | undefined, placement: RailHintPlaceme
   const card = rect && hint
     ? createPortal(
       // eslint-disable-next-line local/no-inline-style -- the position is the control's measured screen rect
-      <span className={`toolbar-hint${below ? ' toolbar-hint-below' : ''}`} aria-hidden="true" style={below ? { left: rect.left, top: rect.bottom + 6 } : { left: rect.right + 8, top: rect.top + rect.height / 2 }}>{hint}</span>,
+      <span ref={cardRef} className={`toolbar-hint${below ? ' toolbar-hint-below' : ''}`} aria-hidden="true" onMouseEnter={cancelHide} onMouseLeave={hideSoon} style={below ? { left: rect.left, top: rect.bottom + 6 } : { left: rect.right + 8, top: rect.top + rect.height / 2 }}>{hint}</span>,
       document.body,
     )
     : null;
