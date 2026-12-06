@@ -106,7 +106,7 @@ import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-4
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
    *  because the debate provides no evidence about them. Default: engaged nodes only. */
-  requestReflections: (options?: { fullTaxonomySweep?: boolean }) => Promise<void>;
+  requestReflections: (options?: { fullTaxonomySweep?: boolean; caller?: string }) => Promise<void>;
   /** `allowUnsupportedEvidence` (t/3512) applies an edit the evidence check flagged — the caller
    *  must be an explicit human override; without it such an edit is refused. */
   /** `allowCrossTag` (t/4214 R-3) applies an edit the tag gate flagged (foreign, conflict, unchecked or a stale
@@ -910,10 +910,59 @@ async function enrichAppliedEditNode(
   return enrichNodeId;
 }
 
-export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], DebateReflectionSlice> = (set, get) => ({
+/**
+ * t/1374 (PI): accepting or dismissing a reflection must never re-run requestReflections (it wipes the
+ * open proposals and bills three AI calls). Something called it 2 ms after an accept's enrichment completed;
+ * the caller is not yet identified (no UI event names it). Until it is: a call with no explicit `caller`
+ * tag that would wipe open proposals, while a decision is running or within DECISION_QUIET_MS of the last one, is refused with a WARN that
+ * carries a stack excerpt, which names the caller on the next repro. Every legitimate path (menu, retry,
+ * the panel's Start button) happens seconds after a decision at the earliest.
+ */
+const DECISION_QUIET_MS = 3000;
+let decisionsInFlight = 0;
+let lastDecisionEndedAt = 0;
+
+function trackDecision<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  return (...args: A): R => {
+    decisionsInFlight += 1;
+    let settled = false;
+    const done = () => { if (!settled) { settled = true; decisionsInFlight -= 1; lastDecisionEndedAt = Date.now(); } };
+    let out: R;
+    let threw = true;
+    try { out = fn(...args); threw = false; } finally { if (threw) done(); }
+    if (out && typeof (out as unknown as Promise<unknown>).then === 'function') void (out as unknown as Promise<unknown>).then(done, done);
+    else done();
+    return out;
+  };
+}
+
+function reflectionDecisionIsRecent(): boolean {
+  return decisionsInFlight > 0 || Date.now() - lastDecisionEndedAt < DECISION_QUIET_MS;
+}
+
+/** Test seam: forget the decision tracker. */
+export function resetReflectionDecisionTracker(): void { decisionsInFlight = 0; lastDecisionEndedAt = 0; }
+
+/** t/1374: true (and a WARN with a stack excerpt) when an untagged call would wipe open proposals right after a decision. */
+function refuseUntaggedWipe(get: () => DebateStore, debateId: string, options: { caller?: string } | undefined): boolean {
+  if (options?.caller || get().reflections.length === 0 || !reflectionDecisionIsRecent()) return false;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'reflection', level: 'warn', debate_id: debateId,
+    message: 'WARN: requestReflections refused right after a reflection decision (t/1374); fallback: keep the open proposals',
+    data: { caller: 'unknown', in_flight: decisionsInFlight, ms_since_decision: Date.now() - lastDecisionEndedAt, stack: (new Error().stack ?? '').split(String.fromCharCode(10)).slice(1, 9).join(' | ') },
+  });
+  return true;
+}
+
+const createReflectionSliceInner: StateCreator<DebateStore, [], [], DebateReflectionSlice> = (set, get) => ({
   requestReflections: async (options) => {
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
+    if (refuseUntaggedWipe(get, activeDebate.id, options)) return;
+    getGlobalRecorder()?.record({
+      type: 'state.change', component: 'reflection', level: 'info', debate_id: activeDebate.id,
+      message: 'requestReflections.called', data: { caller: options?.caller ?? 'unknown' },
+    });
     const fullTaxonomySweep = options?.fullTaxonomySweep ?? false;
 
     const isStillValid = createDebateGuard(get);
@@ -1332,3 +1381,14 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
 
 });
 
+export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], DebateReflectionSlice> = (set, get, api) => {
+  const slice = createReflectionSliceInner(set, get, api);
+  return {
+    ...slice,
+    applyReflectionEdit: trackDecision(slice.applyReflectionEdit),
+    retryReflectionEditAfterFix: trackDecision(slice.retryReflectionEditAfterFix),
+    dismissReflectionEdit: trackDecision(slice.dismissReflectionEdit),
+    applyReflectionProposal: trackDecision(slice.applyReflectionProposal),
+    dismissReflectionProposal: trackDecision(slice.dismissReflectionProposal),
+  };
+};

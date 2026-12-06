@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mockApi, mockTaxonomyState, makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
+import { resetReflectionDecisionTracker } from '../slices/debateReflectionSlice';
 import type { ReflectionResult } from '../types';
 
 // The shared harness leaves the recorder unmocked (getGlobalRecorder() is null), so the WARNs this file
@@ -211,5 +212,55 @@ describe('tagging new nodes from reflection proposals (t/4214 R-4)', () => {
       expect(result.error).toMatch(/can't be applied/);
       expect(mockTaxonomyState.createPovNode).not.toHaveBeenCalled();
     });
+  });
+});
+
+// t/1374 (PI): accepting a reflection must not re-run requestReflections, which wipes the open proposals and
+// regenerates all three camps. The caller that did this is not yet identified, so an untagged call right after
+// a decision is refused (with a WARN carrying a stack) and the open proposals stay.
+describe('an Accept never regenerates the open reflections (t/1374)', () => {
+  beforeEach(() => { resetReflectionDecisionTracker(); mockRecord.mockClear(); });
+
+  const twoProposals = () => {
+    seedAccDebate();
+    respondWithEdits(
+      { edit_type: 'revise', node_id: 'acc-beliefs-010', evidence_entries: ['AN-1'] },
+      { edit_type: 'qualify', node_id: 'acc-beliefs-003', evidence_entries: ['AN-1'] },
+    );
+  };
+
+  it('an untagged requestReflections right after an Accept is refused: no new AI call, the other proposal is untouched', async () => {
+    twoProposals();
+    await useDebateStore.getState().requestReflections({ caller: 'test-first-run' });
+    expect(useDebateStore.getState().reflections[0].edits).toHaveLength(2);
+    const accepted = await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    expect(accepted.ok).toBe(true);
+    mockApi.generateText.mockClear();
+    const before = useDebateStore.getState().reflections;
+
+    await useDebateStore.getState().requestReflections(); // what fired 2 ms after the enrichment in the PI's recording
+
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(useDebateStore.getState().reflections).toBe(before); // not wiped, not regenerated
+    expect(useDebateStore.getState().reflections[0].edits[1].status).toBe('pending'); // the other proposal is still actionable
+    const warn = records().find(r => /requestReflections refused right after a reflection decision/.test(r.message));
+    expect(warn?.level).toBe('warn');
+    expect(String(warn?.data?.stack)).toContain('|');
+  });
+
+  it('a tagged call (menu, Retry, the panel\'s Start button) still runs right after a decision', async () => {
+    twoProposals();
+    await useDebateStore.getState().requestReflections({ caller: 'test-first-run' });
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    mockApi.generateText.mockClear();
+    respondWithEdits({ edit_type: 'revise', node_id: 'acc-beliefs-010', evidence_entries: ['AN-1'] });
+    await useDebateStore.getState().requestReflections({ caller: 'panel-start' });
+    expect(mockApi.generateText).toHaveBeenCalled();
+  });
+
+  it('an untagged call with nothing open (first use) still runs', async () => {
+    twoProposals();
+    await useDebateStore.getState().requestReflections();
+    expect(useDebateStore.getState().reflections).toHaveLength(1);
   });
 });
