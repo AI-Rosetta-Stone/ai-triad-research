@@ -4,7 +4,7 @@
 // t/1427 (t/1423, design §4.4): GET /api/documents/:docId/evidence[?includeRejected=1] -> DocumentEvidence.
 // One read layer (lib/claims/documentEvidence.ts, t/1424) answers from the v2 claims store or from the old summaries and
 // says which (`format`); this route only validates the id, supplies the hosted reader (t/1428) and maps the outcomes.
-// Read-only. Same anonymous class as /api/summaries/:docId (shared: summaries, quotes and passages stay anonymous, PI t/574#13);
+// Read-only. NOT in the anonymous GET allowlist (TL ruling, t/1423: anonymous access is phase 3); the anonymous branches below (span cap, includeRejected ignored, per-IP limit) are dormant until a screen needs it.
 // the full snapshot text is not served here, only the spans and passages the evidence items carry.
 
 import type { IncomingMessage, ServerResponse } from 'http';

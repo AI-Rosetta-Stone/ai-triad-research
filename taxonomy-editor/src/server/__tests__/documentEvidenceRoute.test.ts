@@ -19,7 +19,7 @@ vi.mock('../security/rateLimiter.js', () => ({ checkRate: (key: string) => { rat
 
 import { registerDocumentEvidenceRoutes, capSpanText, isValidDocId, ANON_SPAN_TEXT_MAX_CHARS, ANON_EVIDENCE_PER_IP_PER_MINUTE, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_MAX } from '../routes/documentEvidence.js';
 import { clearEvidenceCache } from '../../../../lib/claims/documentEvidence.js';
-import { ANON_GET_ROUTES } from '../security/anonGetAllowlist.js';
+import { ANON_GET_ROUTES, isAnonGetAllowlisted } from '../security/anonGetAllowlist.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
 import type { ServerCtx } from '../routes/context.js';
 
@@ -122,8 +122,9 @@ describe('GET /api/documents/:docId/evidence (t/1427)', () => {
     spy.mockRestore();
   });
 
-  it('the route is classified in the anonymous GET allowlist', () => {
-    expect(ANON_GET_ROUTES['/api/documents/:docId/evidence']).toMatchObject({ class: 'shared' });
+  it('the route is class deny in the anonymous GET allowlist: anonymous access is refused (TL ruling t/1423; phase 3)', () => {
+    expect(ANON_GET_ROUTES['/api/documents/:docId/evidence'].class).toBe('deny');
+    expect(isAnonGetAllowlisted('/api/documents/doc-1/evidence').allowed).toBe(false);
   });
 });
 
