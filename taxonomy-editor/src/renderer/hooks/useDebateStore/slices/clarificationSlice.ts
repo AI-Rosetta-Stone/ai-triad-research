@@ -54,7 +54,7 @@ import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-import { buildTopicScopeFromJson, checkClarificationGuards, guardWithLease, isDeliveredOpening, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt } from './clarificationSliceHelpers.js';
+import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides, deliveredOpeningsOf, assessAdaptiveRound, type AdaptiveIterResult } from './clarificationSliceHelpers.js';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -258,6 +258,17 @@ type RefinementAttemptOutcome =
   | { kind: 'next' }
   | { kind: 'break' };
 
+async function scoreAgainstBaseline(
+  model: string, candidate: string, baselineCritique: NonNullable<ReturnType<typeof parseTopicCritique>>, baselineScore: number,
+  isStillValid: () => boolean, set: (partial: any) => void, debateId: string | undefined,
+): Promise<RefinementAttemptOutcome> {
+  const outcome = await scoreRefinedTopicCandidate(model, candidate, baselineCritique, baselineScore, isStillValid, set, debateId);
+  if (outcome.kind === 'aborted') return { kind: 'aborted' };
+  if (outcome.kind === 'accepted') return { kind: 'accepted', candidate, score: outcome.score, critique: outcome.critique };
+  if (outcome.kind === 'failed') return { kind: 'use_candidate', candidate };
+  return { kind: 'next' };
+}
+
 async function scoreTopicRefinementAttempt(
   attempt: number,
   prompt: string,
@@ -278,11 +289,7 @@ async function scoreTopicRefinementAttempt(
     const parsed = parseAIJson<{ refined_topic?: string }>(text);
     const candidate = parsed?.refined_topic || text.trim();
     if (baselineCritique) {
-      const outcome = await scoreRefinedTopicCandidate(model, candidate, baselineCritique, baselineScore, isStillValid, set, debateId);
-      if (outcome.kind === 'aborted') return { kind: 'aborted' };
-      if (outcome.kind === 'accepted') return { kind: 'accepted', candidate, score: outcome.score, critique: outcome.critique };
-      if (outcome.kind === 'failed') return { kind: 'use_candidate', candidate };
-      return { kind: 'next' };
+      return await scoreAgainstBaseline(model, candidate, baselineCritique, baselineScore, isStillValid, set, debateId);
     }
     return { kind: 'use_candidate', candidate };
   } catch (genErr) {
@@ -382,6 +389,13 @@ async function embedAndStoreClauses(
   if (clauseVectors.length === currentClauses.length && isStillValid()) get().updateTopic({ clause_embeddings: clauseVectors });
 }
 
+async function embedCurrentClauses(get: () => DebateStore, isStillValid: () => boolean, debateId: string | undefined): Promise<void> {
+  const currentClauses = get().activeDebate?.topic.clauses;
+  if (currentClauses?.length && isStillValid()) {
+    await embedAndStoreClauses(currentClauses, isStillValid, debateId, get);
+  }
+}
+
 async function embedTopicResolution(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -393,10 +407,7 @@ async function embedTopicResolution(
     if (!topicForEmbed?.trim()) return;
     const { vector } = await api.computeQueryEmbedding(topicForEmbed.slice(0, 1000));
     if (vector?.length && isStillValid()) get().updateTopic({ embedding: vector });
-    const currentClauses = get().activeDebate?.topic.clauses;
-    if (currentClauses?.length && isStillValid()) {
-      await embedAndStoreClauses(currentClauses, isStillValid, debateId, get);
-    }
+    await embedCurrentClauses(get, isStillValid, debateId);
   } catch (embedErr) {
     getGlobalRecorder()?.record({
       type: 'system.error', debate_id: debateId, component: 'debate-store', level: 'warn',
@@ -404,6 +415,45 @@ async function embedTopicResolution(
       error: { name: (embedErr as Error).name ?? 'Error', message: String(embedErr), stack: (embedErr as Error).stack },
     });
   }
+}
+
+function userSeedQaPairs(clarifications: { speaker: string; questions: string[]; answers: string }[]): string {
+  let qaPairsForClaims = '';
+  for (const c of clarifications) {
+    qaPairsForClaims += `\nQuestions:\n`;
+    for (const q of c.questions) qaPairsForClaims += `  - ${q}\n`;
+    qaPairsForClaims += `User answered: ${c.answers}\n`;
+  }
+  return qaPairsForClaims;
+}
+
+function buildUserSeedNodes(claims: { claim: string; bdi_category?: string }[], sourceEntryId: string): ArgumentNetworkNode[] {
+  return claims.slice(0, 5).map((c, i) => ({
+    id: `user-seed-${String(i + 1).padStart(3, '0')}`, text: c.claim, speaker: 'user' as ArgumentNetworkNode['speaker'], source_entry_id: sourceEntryId,
+    taxonomy_refs: [], turn_number: 0, base_strength: 0.5,
+    bdi_category: (['belief', 'desire', 'intention'].includes(c.bdi_category ?? '') ? c.bdi_category : undefined) as ArgumentNetworkNode['bdi_category'],
+  }));
+}
+
+function userSeedTranscriptContent(seedNodes: ArgumentNetworkNode[]): string {
+  return `Extracted ${seedNodes.length} user position${seedNodes.length > 1 ? 's' : ''} into the argument network:\n${seedNodes.map(n => `- [${n.id}] ${n.text}`).join('\n')}`;
+}
+
+function storeUserSeedClaims(
+  claims: { claim: string; bdi_category?: string }[], set: (partial: any) => void, get: () => DebateStore,
+  addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7],
+): void {
+  const debate = get().activeDebate!;
+  const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
+  const sourceEntryId = debate.transcript.find(e => e.type === 'answer')?.id ?? '';
+  const seedNodes = buildUserSeedNodes(claims, sourceEntryId);
+  set({ activeDebate: { ...debate, argument_network: { nodes: [...existingAN.nodes, ...seedNodes], edges: [...existingAN.edges] } } });
+  addTranscriptEntry({
+    type: 'system', speaker: 'system',
+    content: userSeedTranscriptContent(seedNodes),
+    taxonomy_refs: [],
+    metadata: { user_seed_claims: seedNodes.map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category })) },
+  });
 }
 
 async function extractAndStoreUserSeedClaims(
@@ -417,37 +467,13 @@ async function extractAndStoreUserSeedClaims(
   addTranscriptEntry: (entry: Omit<TranscriptEntry, 'id' | 'timestamp'>) => string,
 ): Promise<void> {
   try {
-    let qaPairsForClaims = '';
-    for (const c of clarifications) {
-      qaPairsForClaims += `\nQuestions:\n`;
-      for (const q of c.questions) qaPairsForClaims += `  - ${q}\n`;
-      qaPairsForClaims += `User answered: ${c.answers}\n`;
-    }
+    const qaPairsForClaims = userSeedQaPairs(clarifications);
     const seedPrompt = userSeedClaimsPrompt(refinedTopic, qaPairsForClaims, activeDebate.audience);
     const { text: seedText } = await generateTextWithProgress(seedPrompt, model, `Extracting user positions (${model})`, set);
     if (!isStillValid()) return;
     const seedParsed = parseAIJson<{ claims?: { claim: string; bdi_category?: string }[] }>(seedText);
     if (seedParsed?.claims && seedParsed.claims.length > 0) {
-      const debate = get().activeDebate!;
-      const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
-      const sourceEntryId = debate.transcript.find(e => e.type === 'answer')?.id ?? '';
-      const seedNodes: ArgumentNetworkNode[] = seedParsed.claims.slice(0, 5).map((c, i) => ({
-        id: `user-seed-${String(i + 1).padStart(3, '0')}`,
-        text: c.claim,
-        speaker: 'user' as ArgumentNetworkNode['speaker'],
-        source_entry_id: sourceEntryId,
-        taxonomy_refs: [],
-        turn_number: 0,
-        bdi_category: (['belief', 'desire', 'intention'].includes(c.bdi_category ?? '') ? c.bdi_category : undefined) as ArgumentNetworkNode['bdi_category'],
-        base_strength: 0.5,
-      }));
-      set({ activeDebate: { ...debate, argument_network: { nodes: [...existingAN.nodes, ...seedNodes], edges: [...existingAN.edges] } } });
-      addTranscriptEntry({
-        type: 'system', speaker: 'system',
-        content: `Extracted ${seedNodes.length} user position${seedNodes.length > 1 ? 's' : ''} into the argument network:\n${seedNodes.map(n => `- [${n.id}] ${n.text}`).join('\n')}`,
-        taxonomy_refs: [],
-        metadata: { user_seed_claims: seedNodes.map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category })) },
-      });
+      storeUserSeedClaims(seedParsed.claims, set, get, addTranscriptEntry);
     }
   } catch (seedErr) {
     getGlobalRecorder()?.record({
@@ -474,18 +500,8 @@ async function runDocumentAnalysis(
   newAbortController();
   const isStillValid = createDebateGuard(get);
   try {
-    const taxStore = useTaxonomyStore.getState();
-    const taxonomySample = buildTaxonomySample({
-      accelerationist: { nodes: (taxStore.accelerationist?.nodes ?? []) as PovNode[] },
-      safetyist: { nodes: (taxStore.safetyist?.nodes ?? []) as PovNode[] },
-      skeptic: { nodes: (taxStore.skeptic?.nodes ?? []) as unknown as PovNode[] },
-      situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
-      policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
-    });
-    const activePovers = activeDebate.active_povers
-      .filter(p => p !== 'user')
-      .map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.pov)
-      .filter(Boolean);
+    const taxonomySample = documentTaxonomySample();
+    const activePovers = documentActivePovers(activeDebate);
     const { prompt: analysisPrompt } = documentAnalysisPrompt(activeDebate.source_content, activeDebate.topic.final, activePovers, taxonomySample);
     const { text: analysisText } = await generateTextWithProgress(analysisPrompt, model, `Analyzing document claims (${model})`, set);
     if (!isStillValid()) {
@@ -493,25 +509,8 @@ async function runDocumentAnalysis(
       return;
     }
     const analysis = parseAIJson<DocumentAnalysis>(analysisText);
-    if (analysis && analysis.i_nodes && analysis.i_nodes.length > 0) {
-      addTranscriptEntry({ type: 'system', speaker: 'system', content: `Document analysis complete: ${analysis.i_nodes.length} claims extracted, ${analysis.tension_points.length} tension points identified.\n\n${analysis.claims_summary}`, taxonomy_refs: [] });
-      const debate = get().activeDebate;
-      if (debate) {
-        const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
-        const sourceEntryId = debate.transcript.slice(-1)[0]?.id ?? '';
-        const docNodes: ArgumentNetworkNode[] = analysis.i_nodes.map(inode => ({
-          id: inode.id, text: inode.text,
-          speaker: 'document' as ArgumentNetworkNode['speaker'],
-          source_entry_id: sourceEntryId, taxonomy_refs: inode.taxonomy_refs, turn_number: 0,
-        }));
-        for (const node of docNodes) {
-          try {
-            const { vector } = await api.computeQueryEmbedding(node.text.slice(0, 300));
-            if (vector && vector.length > 0) node.embedding = vector;
-          } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'warn', message: 'Doc i-node embedding failed', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
-        }
-        set({ activeDebate: { ...debate, document_analysis: analysis, argument_network: { nodes: [...existingAN.nodes, ...docNodes], edges: [...existingAN.edges] } } });
-      }
+    if (hasDocumentClaims(analysis)) {
+      await storeDocumentAnalysis(get, set, addTranscriptEntry, analysis, activeDebate);
     }
   } catch (err) {
     if (isCancellationError(err)) return;
@@ -522,6 +521,38 @@ async function runDocumentAnalysis(
   } finally {
     set({ debateGenerating: null });
     await saveDebate('beginDebate:docAnalysis');
+  }
+}
+
+function documentTaxonomySample() {
+  const taxStore = useTaxonomyStore.getState();
+  const taxonomySample = buildTaxonomySample({
+    accelerationist: { nodes: (taxStore.accelerationist?.nodes ?? []) as PovNode[] },
+    safetyist: { nodes: (taxStore.safetyist?.nodes ?? []) as PovNode[] },
+    skeptic: { nodes: (taxStore.skeptic?.nodes ?? []) as unknown as PovNode[] },
+    situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
+    policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
+  });
+  return taxonomySample;
+}
+
+async function storeDocumentAnalysis(get: () => DebateStore, set: (partial: any) => void, addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7], analysis: DocumentAnalysis, activeDebate: DebateSession): Promise<void> {
+  addTranscriptEntry({ type: 'system', speaker: 'system', content: `Document analysis complete: ${analysis.i_nodes.length} claims extracted, ${analysis.tension_points.length} tension points identified.\n\n${analysis.claims_summary}`, taxonomy_refs: [] });
+  const debate = get().activeDebate;
+  if (debate) {
+    const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
+    const docNodes = documentNodesFor(debate, analysis);
+    await embedDocumentNodes(docNodes, activeDebate);
+    set({ activeDebate: { ...debate, document_analysis: analysis, argument_network: { nodes: [...existingAN.nodes, ...docNodes], edges: [...existingAN.edges] } } });
+  }
+}
+
+async function embedDocumentNodes(docNodes: ArgumentNetworkNode[], activeDebate: DebateSession): Promise<void> {
+  for (const node of docNodes) {
+    try {
+      const { vector } = await api.computeQueryEmbedding(node.text.slice(0, 300));
+      if (vector && vector.length > 0) node.embedding = vector;
+    } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'warn', message: 'Doc i-node embedding failed', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
   }
 }
 
@@ -542,6 +573,34 @@ type OpeningContextData = {
   stageGenerate: ReturnType<typeof makeStageGenerate>;
 };
 
+function speakerCommitBlock(get: () => DebateStore, poverId: string): string {
+  const speakerClaims = (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === poverId);
+  return formatCommitments(get().activeDebate?.commitments?.[poverId] || { asserted: [], conceded: [], challenged: [] }, speakerClaims);
+}
+
+function establishedPointsBlock(get: () => DebateStore, label: string): string {
+  const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  return formatEstablishedPoints(allANNodes, label, 10);
+}
+
+function vocabularyBlock(get: () => DebateStore, info: Parameters<typeof deliverOpeningResult>[7]): string {
+  const vocab = get().vocabularyTerms;
+  return vocab ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: vocab.standardized, colloquialTerms: vocab.colloquial }) : '';
+}
+
+function userSeedNodes(get: () => DebateStore) {
+  return (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === 'user' && n.id.startsWith('user-seed-')).map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category }));
+}
+
+function narrativeBlockFor(get: () => DebateStore, poverId: string) {
+  const voicing = get().activeDebate?.narrative_voicing;
+  return voicing ? narrativeBlockForDebater(voicing.narratives, poverId as any) : undefined;
+}
+
+function stageTimeoutFor(speakerModel: string): number {
+  return Math.max(getDefaultTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry), getModelMinTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry));
+}
+
 async function buildOpeningContextForSpeaker(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -557,20 +616,13 @@ async function buildOpeningContextForSpeaker(
   const stageGenerate = makeStageGenerate(set as unknown as (partial: Record<string, unknown>) => void, speakerModel, servedTurnRecorder(get, set as unknown as (partial: any) => void, poverId));
   const recentText = priorStatements.map(ps => ps.statement).join('\n').slice(-500);
   const ctx = await getRelevantTaxonomyContext(info.pov, topic, recentText);
-  const speakerClaims = (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === poverId);
-  const commitBlock = formatCommitments(get().activeDebate?.commitments?.[poverId] || { asserted: [], conceded: [], challenged: [] }, speakerClaims);
-  const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
-  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, 10);
+  const commitBlock = speakerCommitBlock(get, poverId);
+  const establishedBlock = establishedPointsBlock(get, info.label);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
-  const vocab = get().vocabularyTerms;
-  const vocabBlock = vocab ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: vocab.standardized, colloquialTerms: vocab.colloquial }) : '';
+  const vocabBlock = vocabularyBlock(get, info);
   const taxonomyBlock = formatTaxonomyContext(ctx, info.pov) + commitBlock + establishedBlock + edgeBlock + vocabBlock;
-  let priorBlock = '';
-  if (priorStatements.length > 0) {
-    priorBlock = '\n\n=== PRIOR OPENING STATEMENTS ===\n';
-    for (const ps of priorStatements) priorBlock += `\n${ps.speaker}:\n${ps.statement}\n`;
-  }
-  const userSeeds = (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === 'user' && n.id.startsWith('user-seed-')).map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category }));
+  const priorBlock = priorStatementsBlock(priorStatements);
+  const userSeeds = userSeedNodes(get);
   const resolvedBriefModel = resolveBriefModel(activeDebate, poverId, model);
   const input: OpeningPipelineInput = {
     label: info.label, pov: info.pov, personality: info.personality,
@@ -584,22 +636,31 @@ async function buildOpeningContextForSpeaker(
     documentAnalysis: activeDebate.document_analysis,
     audience: activeDebate.audience,
     model: speakerModel,
-    draftModel: activeDebate.stage_models?.draft || undefined,
-    briefModel: activeDebate.stage_models?.brief || undefined,
-    planModel: activeDebate.stage_models?.plan || undefined,
-    citeModel: activeDebate.stage_models?.cite || undefined,
+    ...stageModelOverrides(activeDebate),
     userSeedClaims: userSeeds.length > 0 ? userSeeds : undefined,
     availablePovNodeIds: [...getSelectableNodeIds()],
     background: activeDebate.topic?.background || undefined,
-    narrativeVoicing: (() => {
-      const voicing = get().activeDebate?.narrative_voicing;
-      return voicing ? narrativeBlockForDebater(voicing.narratives, poverId as any) : undefined;
-    })(),
-    stageTimeoutMs: Math.max(getDefaultTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry), getModelMinTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry)),
+    narrativeVoicing: narrativeBlockFor(get, poverId),
+    stageTimeoutMs: stageTimeoutFor(speakerModel),
     // t/388: the same selection rule the engine uses (offeredSteelmanRefs, lib/debate/steelman.ts), so desktop and CLI agree.
     steelmanRefsOffered: offeredSteelmanRefs(get().activeDebate?.argument_network?.nodes ?? [], info.pov),
   };
   return { input, taxonomyBlock, commitBlock, ctx, resolvedBriefModel, stageGenerate };
+}
+
+function topicAlignmentDiagnostic(
+  pipelineResult: Awaited<ReturnType<typeof runOpeningPipelineWithRepair>>,
+  get: () => DebateStore,
+) {
+  const result = pipelineResult.topicAlignmentResult;
+  return result
+    ? {
+        topic_aligned: result.topic_aligned,
+        repaired: result.repaired || undefined,
+        draft_attempt: result.draft_attempt,
+        scope_used: get().activeDebate?.topic?.scope ?? null,
+      }
+    : undefined;
 }
 
 function buildOpeningDiagnosticRecord(
@@ -610,14 +671,7 @@ function buildOpeningDiagnosticRecord(
   commitBlock: string,
   get: () => DebateStore,
 ) {
-  const topicAlignDiag = pipelineResult.topicAlignmentResult
-    ? {
-        topic_aligned: pipelineResult.topicAlignmentResult.topic_aligned,
-        repaired: pipelineResult.topicAlignmentResult.repaired || undefined,
-        draft_attempt: pipelineResult.topicAlignmentResult.draft_attempt,
-        scope_used: get().activeDebate?.topic?.scope ?? null,
-      }
-    : undefined;
+  const topicAlignDiag = topicAlignmentDiagnostic(pipelineResult, get);
   return {
     prompt: draftDiag?.prompt ?? '',
     raw_response: draftDiag?.raw_response ?? '',
@@ -649,10 +703,7 @@ async function deliverOpeningResult(
 ): Promise<{ statement: string }> {
   const knownNodeIds = getAllKnownNodeIds();
   const { statement, taxonomyRefs, meta } = assembleOpeningPipelineResult(pipelineResult, knownNodeIds);
-  const trimmedLen = statement?.trim().length ?? 0;
-  if (!statement || trimmedLen < 50) {
-    throw new Error(`Opening statement was empty or too short (${trimmedLen} chars). The AI may have returned only structural metadata without prose content.`);
-  }
+  assertOpeningStatementLongEnough(statement);
   recordNarrativeCheck(get, set, poverId as any, pipelineResult.draft as unknown as Record<string, unknown>);
   meta.policy_refs = enrichPolicyRefs(meta.policy_refs, pipelineResult.draft as unknown as Record<string, unknown>);
   if (ctx.nodeScores) {
@@ -692,6 +743,70 @@ type OpeningResult =
   | { kind: 'retryable'; label: string; reason: string; backoffMs: number }
   | { kind: 'terminal_error'; label: string };
 
+function briefEventHandler(debateId: string, resolvedBriefModel: string): BriefEventFn {
+  return (phase, data) => {
+    if (phase === 'brief.timeout' || phase === 'brief.retrying') {
+      emitBriefTimeout({ debateId, speaker: data.agent, attempt: data.attempt, maxAttempts: data.maxRetries, currentModel: resolvedBriefModel });
+    } else if (phase === 'brief.retries_exhausted') {
+      emitBriefRetriesExhausted({ debateId, speaker: data.agent, totalAttempts: data.attempt, currentModel: resolvedBriefModel });
+    }
+  };
+}
+
+function settleOpeningFailure(
+  get: () => DebateStore, slotId: string, label: string, err: unknown, isRetryable: boolean,
+  retryReason: Parameters<typeof retryReasonLabel>[0], retryInMs: number | undefined, openingRetryPass: number,
+): OpeningResult {
+  get().updateTranscriptEntry(slotId, isRetryable
+    ? { status: 'retrying', errorMessage: `${label} ${retryReasonLabel(retryReason)} — retrying automatically…` }
+    : { status: 'error', errorMessage: mapErrorToUserMessage(err, { kind: 'ai' }) });
+  if (isRetryable) {
+    const backoffMs = retryReason === 'rate_limit' ? (retryInMs ?? 5000) : Math.min(5000 * 2 ** openingRetryPass, 30_000);
+    return { kind: 'retryable', label, reason: retryReasonLabel(retryReason), backoffMs };
+  }
+  return { kind: 'terminal_error', label };
+}
+
+function speakerOpeningPreflight(get: () => DebateStore, activeDebate: DebateSession, poverId: string, isStillValid: () => boolean, existingOpenings: Set<string>): OpeningResult | null {
+  if (!isStillValid()) {
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'runOpeningStatements stopped — run lease no longer valid', data: { next_speaker: poverId } });
+    return { kind: 'aborted' };
+  }
+  if (isSpeakerAlreadyDelivered(get, existingOpenings, poverId)) return { kind: 'skipped' };
+  return null;
+}
+
+function retryAdvisedMs(retryReason: Parameters<typeof retryReasonLabel>[0], err: unknown): number | undefined {
+  return retryReason === 'rate_limit' ? parseRetryAfterMs(err) : undefined;
+}
+
+function openingErrorField(err: unknown) {
+  return { name: (err as Error).name ?? 'Error', message: (err as Error).message ?? String(err), stack: (err as Error).stack?.slice(0, 500) };
+}
+
+function openingRetryData(retryReason: Parameters<typeof retryReasonLabel>[0], isRetryable: boolean, openingRetryPass: number, retryInMs: number | undefined) {
+  return { retry_reason: retryReason, retryable: isRetryable, retry_pass: openingRetryPass, ...(retryInMs !== undefined && { retry_in_ms: retryInMs }) };
+}
+
+async function settleOpeningError(
+  get: () => DebateStore,
+  set: (partial: any) => void,
+  addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7],
+  saveDebate: (ctx: string) => Promise<void>,
+  slotId: string, label: string, err: unknown, isRetryable: boolean,
+  retryReason: Parameters<typeof retryReasonLabel>[0], retryInMs: number | undefined, openingRetryPass: number,
+): Promise<OpeningResult> {
+  if (isDailyLimitError(err)) {
+    get().updateTranscriptEntry(slotId, { status: 'error', errorMessage: DAILY_LIMIT_MESSAGE });
+    addTranscriptEntry({ type: 'system', speaker: 'system', content: DAILY_LIMIT_MESSAGE, taxonomy_refs: [] });
+    releaseDebateDriver();
+    set({ debateGenerating: null, debateActivity: null, debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+    await saveDebate('runOpeningStatements:dailyLimit');
+    return { kind: 'daily_limit' };
+  }
+  return settleOpeningFailure(get, slotId, label, err, isRetryable, retryReason, retryInMs, openingRetryPass);
+}
+
 async function generateSingleSpeakerOpening(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -706,11 +821,8 @@ async function generateSingleSpeakerOpening(
   existingOpenings: Set<string>,
   openingRetryPass: number,
 ): Promise<OpeningResult> {
-  if (!isStillValid()) {
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'runOpeningStatements stopped — run lease no longer valid', data: { next_speaker: poverId } });
-    return { kind: 'aborted' };
-  }
-  if (isSpeakerAlreadyDelivered(get, existingOpenings, poverId)) return { kind: 'skipped' };
+  const preflight = speakerOpeningPreflight(get, activeDebate, poverId, isStillValid, existingOpenings);
+  if (preflight) return preflight;
 
   set({ debateGenerating: poverId as SpeakerId, debateStepStartedAt: Date.now() });
   const openingSouls = seatSouls(activeDebate, poverId as any);
@@ -718,28 +830,7 @@ async function generateSingleSpeakerOpening(
   const slotId = get().upsertTranscriptEntry({ type: 'opening', speaker: poverId as SpeakerId, status: 'generating', content: '', taxonomy_refs: [] });
 
   try {
-    const ctx = await buildOpeningContextForSpeaker(get, set, activeDebate, poverId, topic, model, priorStatements, openingSouls);
-    const onBriefEvent: BriefEventFn = (phase, data) => {
-      if (phase === 'brief.timeout' || phase === 'brief.retrying') {
-        emitBriefTimeout({ debateId: activeDebate.id, speaker: data.agent, attempt: data.attempt, maxAttempts: data.maxRetries, currentModel: ctx.resolvedBriefModel });
-      } else if (phase === 'brief.retries_exhausted') {
-        emitBriefRetriesExhausted({ debateId: activeDebate.id, speaker: data.agent, totalAttempts: data.attempt, currentModel: ctx.resolvedBriefModel });
-      }
-    };
-    const pipelineResult = await runOpeningPipelineWithRepair(
-      ctx.input, ctx.stageGenerate,
-      (_stage, label) => set({ debateActivity: label }),
-      onBriefEvent,
-      (m) => getModelMinTimeout(m, aiModelsRegistry as unknown as ModelRegistry),
-    );
-    if (!isStillValid()) {
-      console.warn(`[debate-store] Debate state changed after ${info.label} opening pipeline — remaining speakers will be skipped.`);
-      addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate?.id, message: 'runOpeningStatements aborted post-pipeline', data: { speaker: info.label } });
-      return { kind: 'aborted' };
-    }
-    const { statement } = await deliverOpeningResult(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, info, pipelineResult, model, ctx.taxonomyBlock, ctx.commitBlock, ctx.ctx, priorStatements);
-    return { kind: 'delivered', statement: { speaker: info.label, statement } };
+    return await runSpeakerOpening(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, topic, model, priorStatements, isStillValid, openingSouls);
   } catch (err) {
     if (isCancellationError(err)) {
       releaseDebateDriver();
@@ -748,26 +839,44 @@ async function generateSingleSpeakerOpening(
     }
     const httpStatus = (err as { httpStatus?: number }).httpStatus;
     const { retryable: isRetryable, reason: retryReason } = classifyAiRetry(err);
-    const retryInMs = retryReason === 'rate_limit' ? parseRetryAfterMs(err) : undefined;
+    const retryInMs = retryAdvisedMs(retryReason, err);
     console.error(`[debate] ${info.label} opening statement failed (status=${httpStatus ?? 'unknown'}, retry=${retryReason}):`, err);
-    getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-engine', level: 'error', message: `Opening statement failed: ${info.label} (status=${httpStatus ?? 'unknown'})`, data: { retry_reason: retryReason, retryable: isRetryable, retry_pass: openingRetryPass, ...(retryInMs !== undefined && { retry_in_ms: retryInMs }) }, error: { name: (err as Error).name ?? 'Error', message: (err as Error).message ?? String(err), stack: (err as Error).stack?.slice(0, 500) } });
-    if (isDailyLimitError(err)) {
-      get().updateTranscriptEntry(slotId, { status: 'error', errorMessage: DAILY_LIMIT_MESSAGE });
-      addTranscriptEntry({ type: 'system', speaker: 'system', content: DAILY_LIMIT_MESSAGE, taxonomy_refs: [] });
-      releaseDebateDriver();
-      set({ debateGenerating: null, debateActivity: null, debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
-      await saveDebate('runOpeningStatements:dailyLimit');
-      return { kind: 'daily_limit' };
-    }
-    get().updateTranscriptEntry(slotId, isRetryable
-      ? { status: 'retrying', errorMessage: `${info.label} ${retryReasonLabel(retryReason)} — retrying automatically…` }
-      : { status: 'error', errorMessage: mapErrorToUserMessage(err, { kind: 'ai' }) });
-    if (isRetryable) {
-      const backoffMs = retryReason === 'rate_limit' ? (retryInMs ?? 5000) : Math.min(5000 * 2 ** openingRetryPass, 30_000);
-      return { kind: 'retryable', label: info.label, reason: retryReasonLabel(retryReason), backoffMs };
-    }
-    return { kind: 'terminal_error', label: info.label };
+    getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-engine', level: 'error', message: `Opening statement failed: ${info.label} (status=${httpStatus ?? 'unknown'})`, data: openingRetryData(retryReason, isRetryable, openingRetryPass, retryInMs), error: openingErrorField(err) });
+    return await settleOpeningError(get, set, addTranscriptEntry, saveDebate, slotId, info.label, err, isRetryable, retryReason, retryInMs, openingRetryPass);
   }
+}
+
+async function runSpeakerOpening(
+  get: () => DebateStore,
+  set: (partial: any) => void,
+  addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7],
+  saveDebate: (ctx: string) => Promise<void>,
+  activeDebate: DebateSession,
+  slotId: string,
+  poverId: string,
+  topic: string,
+  model: string,
+  priorStatements: { speaker: string; statement: string }[],
+  isStillValid: () => boolean,
+  openingSouls: ReturnType<typeof seatSouls>,
+): Promise<OpeningResult> {
+  const info = openingSouls.soul;
+  const ctx = await buildOpeningContextForSpeaker(get, set, activeDebate, poverId, topic, model, priorStatements, openingSouls);
+  const onBriefEvent = briefEventHandler(activeDebate.id, ctx.resolvedBriefModel);
+  const pipelineResult = await runOpeningPipelineWithRepair(
+    ctx.input, ctx.stageGenerate,
+    (_stage, label) => set({ debateActivity: label }),
+    onBriefEvent,
+    (m) => getModelMinTimeout(m, aiModelsRegistry as unknown as ModelRegistry),
+  );
+  if (!isStillValid()) {
+    console.warn(`[debate-store] Debate state changed after ${info.label} opening pipeline — remaining speakers will be skipped.`);
+    addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate?.id, message: 'runOpeningStatements aborted post-pipeline', data: { speaker: info.label } });
+    return { kind: 'aborted' };
+  }
+  const { statement } = await deliverOpeningResult(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, info, pipelineResult, model, ctx.taxonomyBlock, ctx.commitBlock, ctx.ctx, priorStatements);
+  return { kind: 'delivered', statement: { speaker: info.label, statement } };
 }
 
 type PassOutcome = { allDone: boolean; retryable: boolean; lastReason: string; backoffMs: number; failedLabels: string[] };
@@ -870,11 +979,6 @@ async function finalizeOpeningStatements(
 
 // ── runInitialCrossRespondRounds helpers ─────────────────────────────
 
-type AdaptiveIterResult =
-  | { kind: 'continue'; consecutiveNoStatement: number }
-  | { kind: 'break'; reason: string }
-  | { kind: 'daily_limit' };
-
 async function processAdaptiveIteration(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -901,10 +1005,6 @@ async function processAdaptiveIteration(
   return assessAdaptiveRound(post, preLen, i, loopDebateId, consecutiveNoStatement);
 }
 
-function isTerminatedPhase(d: DebateSession): boolean {
-  return d.adaptive_staging?.phase_state?.current_phase === 'terminated';
-}
-
 function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): { result: AdaptiveIterResult; loopExitReason: string } {
   if (isDailyLimitError(loopErr)) {
     set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
@@ -912,27 +1012,6 @@ function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): 
   }
   set({ debateError: `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}` });
   return { result: { kind: 'break', reason: 'crossRespond_error' }, loopExitReason: 'crossRespond_error' };
-}
-
-function assessAdaptiveRound(post: DebateSession, preLen: number, i: number, loopDebateId: string | undefined, consecutiveNoStatement: number): { result: AdaptiveIterResult; loopExitReason: string } {
-  const phase = post.adaptive_staging?.phase_state?.current_phase;
-  if (post.transcript.length === preLen) {
-    const reason = `no_transcript_growth(preLen=${preLen},postLen=${post.transcript.length})`;
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: no transcript growth', data: { iteration: i, preLen, postLen: post.transcript.length, phase } });
-    return { result: { kind: 'break', reason }, loopExitReason: reason };
-  }
-  if (!post.transcript.slice(preLen).some(e => e.type === 'statement')) {
-    const newCount = consecutiveNoStatement + 1;
-    const newEntryTypes = post.transcript.slice(preLen).map(e => e.type);
-    if (newCount >= 3) {
-      const reason = `consecutive_no_statement(count=${newCount},types=${newEntryTypes.join(',')})`;
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: 3 consecutive rounds without debater statement', data: { iteration: i, consecutiveNoStatement: newCount, preLen, postLen: post.transcript.length, newEntryTypes, phase } });
-      return { result: { kind: 'break', reason }, loopExitReason: reason };
-    }
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'debug', debate_id: loopDebateId, message: 'No statement in new entries — continuing', data: { iteration: i, consecutiveNoStatement: newCount, newEntryTypes, phase } });
-    return { result: { kind: 'continue', consecutiveNoStatement: newCount }, loopExitReason: '' };
-  }
-  return { result: { kind: 'continue', consecutiveNoStatement: 0 }, loopExitReason: '' };
 }
 
 async function runAdaptiveLoop(
@@ -1047,28 +1126,20 @@ function recordLineagePipelineStatus(activeDebate: DebateSession): void {
   });
 }
 
-function lineageTraditions(lineageFrame: Array<{ cluster_id: string; label?: string }> | undefined): string[] {
-  return lineageFrame?.map((f: { cluster_id: string; label?: string }) => f.label ?? f.cluster_id) ?? [];
+function applyRefinedTopic(get: () => DebateStore, refinedTopic: string, bestCritique: unknown): void {
+  get().updateTopic({ refined: refinedTopic, final: refinedTopic, ...(bestCritique ? { refined_critique: bestCritique as never } : {}) });
 }
 
-function lineageStatusMessage(boostWillBeApplied: boolean, expectedNoFrame: boolean): string {
-  return boostWillBeApplied
-    ? 'Lineage pipeline ready'
-    : expectedNoFrame
-      ? 'Lineage pipeline: no topic-specific frame (expected for URL/document/situations debate)'
-      : 'Lineage pipeline incomplete';
-}
-
-function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (typeof AI_POVERS[number])[]) {
-  const existingOpenings = new Set(
-    activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
-  ) as Set<string>;
-  const priorStatements: { speaker: string; statement: string }[] = [];
-  for (const poverId of aiPovers) {
-    const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
-    if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
-  }
-  return { existingOpenings, priorStatements };
+function addRefinementNote(addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7], keptOriginal: boolean, refinedTopic: string, bestScore: number, baselineScore: number, MAX_REFINEMENT_ATTEMPTS: number): void {
+  addTranscriptEntry({
+    type: 'system',
+    speaker: 'system',
+    content: keptOriginal
+      ? `Topic refinement: all ${MAX_REFINEMENT_ATTEMPTS} attempts scored below baseline (${baselineScore}/20). Keeping original topic.`
+      : `Refined topic: "${refinedTopic}"${bestScore > baselineScore ? ` (score: ${bestScore}/20, was ${baselineScore}/20)` : ''}`,
+    taxonomy_refs: [],
+    metadata: { refined_topic: refinedTopic, refinement_kept_original: keptOriginal || undefined, refinement_score: bestScore || undefined },
+  });
 }
 
 async function runClarificationCore(
@@ -1160,45 +1231,23 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
 
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
-    const clarifications: { speaker: string; questions: string[]; answers: string }[] = [];
-    const clarEntries = get().activeDebate!.transcript.filter((e) => e.type === 'clarification');
-    for (const entry of clarEntries) {
-      const rawQs = entry.metadata?.questions;
-      // Handle both old format (string[]) and new format ({question, options}[])
-      const qs: string[] = Array.isArray(rawQs)
-        ? rawQs.map((q: unknown) => typeof q === 'string' ? q : (q as { question: string }).question ?? String(q))
-        : [entry.content];
-      clarifications.push({
-        speaker: POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.label || entry.speaker,
-        questions: qs,
-        answers,
-      });
-    }
+    const clarifications = clarificationsFromTranscript(get().activeDebate!.transcript, answers);
 
     const model = getConfiguredModel();
-    const baselineCritique = activeDebate.topic.critique;
-    const baselineScore = baselineCritique?.composite_score ?? 0;
+    const baselineCritique = baselineCritiqueOf(activeDebate);
+    const baselineScore = baselineScoreOf(baselineCritique);
     const MAX_REFINEMENT_ATTEMPTS = 3;
 
     try {
       const { bestTopic, bestScore, bestCritique, aborted } = await runTopicRefinementLoop(
-        model, activeDebate, clarifications, baselineCritique ?? null, baselineScore, isStillValid, set,
+        model, activeDebate, clarifications, baselineCritique, baselineScore, isStillValid, set,
       );
       if (aborted) return;
 
-      const refinedTopic = bestTopic ?? activeDebate.topic.final;
-      const keptOriginal = bestTopic === null && baselineCritique != null;
+      const { refinedTopic, keptOriginal } = refinementOutcome(bestTopic, activeDebate, baselineCritique);
 
-      get().updateTopic({ refined: refinedTopic, final: refinedTopic, ...(bestCritique ? { refined_critique: bestCritique } : {}) });
-      addTranscriptEntry({
-        type: 'system',
-        speaker: 'system',
-        content: keptOriginal
-          ? `Topic refinement: all ${MAX_REFINEMENT_ATTEMPTS} attempts scored below baseline (${baselineScore}/20). Keeping original topic.`
-          : `Refined topic: "${refinedTopic}"${bestScore > baselineScore ? ` (score: ${bestScore}/20, was ${baselineScore}/20)` : ''}`,
-        taxonomy_refs: [],
-        metadata: { refined_topic: refinedTopic, refinement_kept_original: keptOriginal || undefined, refinement_score: bestScore || undefined },
-      });
+      applyRefinedTopic(get, refinedTopic, bestCritique);
+      addRefinementNote(addTranscriptEntry, keptOriginal, refinedTopic, bestScore, baselineScore, MAX_REFINEMENT_ATTEMPTS);
 
       await extractAndStoreTopicClauses(model, refinedTopic, isStillValid, set, get, activeDebate?.id);
       await embedTopicResolution(get, set, isStillValid, activeDebate?.id);

@@ -94,10 +94,13 @@ const engineSource = readFileSync(
   path.join(__dirname, '../debateEngine/phases/opening.ts'),
   'utf8',
 );
-const rendererSource = readFileSync(
-  path.join(REPO_ROOT, 'taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts'),
-  'utf8',
-);
+// The slice's pure helpers (t/1035, ADR-007) hold part of the construction site, so read both files.
+const rendererSource = ['clarificationSlice.ts', 'clarificationSliceHelpers.ts']
+  .map((file) => readFileSync(
+    path.join(REPO_ROOT, 'taxonomy-editor/src/renderer/hooks/useDebateStore/slices', file),
+    'utf8',
+  ))
+  .join('\n');
 
 const fields = extractFields(interfaceSource);
 
