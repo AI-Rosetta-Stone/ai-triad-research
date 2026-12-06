@@ -91,6 +91,77 @@ function Test-EvidenceNearEqual {
     20 * ($m - (Get-EvidenceLevenshtein -A $A -B $B)) -ge 17 * $m
 }
 
+function Get-EvidenceProp {
+    # A property of an object, or $null when the object or the property is absent.
+    param($Object, [string]$Name)
+    Set-StrictMode -Version Latest
+    if ($null -ne $Object -and $Object.PSObject.Properties[$Name]) { $Object.$Name } else { $null }
+}
+
+function Get-EvidenceFirstText {
+    # The first usable text among the named properties: a non-blank string, else a multi-span value's non-blank spans joined; '' when none.
+    param($Object, [string[]]$Names)
+    Set-StrictMode -Version Latest
+    foreach ($n in $Names) {
+        $v = Get-EvidenceProp $Object $n
+        if ($v -is [string] -and -not [string]::IsNullOrWhiteSpace($v)) { return $v }
+        # t/1112: a multi-span verbatim compares as its spans joined with one space (never displayed).
+        if ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) {
+            $parts = @($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) })
+            if ($parts.Count -gt 0) { return ($parts -join ' ') }
+        }
+    }
+    ''
+}
+
+function Test-EvidenceNodeId {
+    # True for a non-empty string.
+    param($Value)
+    $Value -is [string] -and $Value.Length -gt 0
+}
+
+function Get-EvidenceKeyPointLink {
+    # The key-point links of a summary, in file order (spec 7.1).
+    param($Summary)
+    Set-StrictMode -Version Latest
+    $povs = Get-EvidenceProp $Summary 'pov_summaries'
+    if ($null -ne $povs) {
+        foreach ($p in $povs.PSObject.Properties) {
+            foreach ($kp in @(Get-EvidenceProp $p.Value 'key_points')) {
+                if ($null -eq $kp) { continue }
+                $n = Get-EvidenceProp $kp 'taxonomy_node_id'
+                if (Test-EvidenceNodeId $n) { [pscustomobject]@{ node = $n; field = 'key_point'; quote = (Get-EvidenceFirstText $kp @('verbatim', 'point')) } }
+            }
+        }
+    }
+}
+
+function Get-EvidenceClaimLink {
+    # The factual-claim links of a summary, in file order (spec 7.1).
+    param($Summary)
+    Set-StrictMode -Version Latest
+    foreach ($fc in @(Get-EvidenceProp $Summary 'factual_claims')) {
+        if ($null -eq $fc) { continue }
+        $q = Get-EvidenceFirstText $fc @('claim')
+        foreach ($f in 'linked_taxonomy_nodes', 'potential_taxonomy_nodes') {
+            foreach ($n in @(Get-EvidenceProp $fc $f)) { if (Test-EvidenceNodeId $n) { [pscustomobject]@{ node = $n; field = 'factual_claim'; quote = $q } } }
+        }
+    }
+}
+
+function Get-EvidenceUnmappedConceptLink {
+    # The resolved unmapped-concept links of a summary, in file order (spec 7.1).
+    param($Summary)
+    Set-StrictMode -Version Latest
+    foreach ($uc in @(Get-EvidenceProp $Summary 'unmapped_concepts')) {
+        if ($null -eq $uc) { continue }
+        $n = Get-EvidenceProp $uc 'resolved_node_id'
+        if (Test-EvidenceNodeId $n) {
+            [pscustomobject]@{ node = $n; field = 'unmapped_concept'; quote = (Get-EvidenceFirstText $uc @('verbatim', 'suggested_description', 'description', 'concept', 'suggested_label')) }
+        }
+    }
+}
+
 function Get-SummaryEvidenceLink {
     <#
     .SYNOPSIS
@@ -102,46 +173,9 @@ function Get-SummaryEvidenceLink {
     param([Parameter(Mandatory)][AllowNull()]$Summary)
     Set-StrictMode -Version Latest
     if ($null -eq $Summary) { return }
-    $prop = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
-    $firstText = {
-        param($o, [string[]]$names)
-        foreach ($n in $names) {
-            $v = & $prop $o $n
-            if ($v -is [string] -and -not [string]::IsNullOrWhiteSpace($v)) { return $v }
-            # t/1112: a multi-span verbatim compares as its spans joined with one space (never displayed).
-            if ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) {
-                $parts = @($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) })
-                if ($parts.Count -gt 0) { return ($parts -join ' ') }
-            }
-        }
-        ''
-    }
-    $isNode = { param($v) $v -is [string] -and $v.Length -gt 0 }
-
-    $povs = & $prop $Summary 'pov_summaries'
-    if ($null -ne $povs) {
-        foreach ($p in $povs.PSObject.Properties) {
-            foreach ($kp in @(& $prop $p.Value 'key_points')) {
-                if ($null -eq $kp) { continue }
-                $n = & $prop $kp 'taxonomy_node_id'
-                if (& $isNode $n) { [pscustomobject]@{ node = $n; field = 'key_point'; quote = (& $firstText $kp @('verbatim', 'point')) } }
-            }
-        }
-    }
-    foreach ($fc in @(& $prop $Summary 'factual_claims')) {
-        if ($null -eq $fc) { continue }
-        $q = & $firstText $fc @('claim')
-        foreach ($f in 'linked_taxonomy_nodes', 'potential_taxonomy_nodes') {
-            foreach ($n in @(& $prop $fc $f)) { if (& $isNode $n) { [pscustomobject]@{ node = $n; field = 'factual_claim'; quote = $q } } }
-        }
-    }
-    foreach ($uc in @(& $prop $Summary 'unmapped_concepts')) {
-        if ($null -eq $uc) { continue }
-        $n = & $prop $uc 'resolved_node_id'
-        if (& $isNode $n) {
-            [pscustomobject]@{ node = $n; field = 'unmapped_concept'; quote = (& $firstText $uc @('verbatim', 'suggested_description', 'description', 'concept', 'suggested_label')) }
-        }
-    }
+    Get-EvidenceKeyPointLink -Summary $Summary
+    Get-EvidenceClaimLink -Summary $Summary
+    Get-EvidenceUnmappedConceptLink -Summary $Summary
 }
 
 $script:EvidenceLegacyChunkManifestPath = Join-Path $PSScriptRoot '..' '..' '..' 'docs' 'specs' 'source-identity-legacy-chunks.json'
@@ -299,6 +333,53 @@ function Get-EvidenceGroupMembers {
     $out.ToArray()
 }
 
+function Get-EvidenceMemberKind {
+    # A group member's kind: its Kind when it has one, else 'copy' (a marked copy; spec 7.1, t/355 R2).
+    param($Member)
+    if ($Member.PSObject.Properties['Kind'] -and $Member.Kind) { [string]$Member.Kind } else { 'copy' }
+}
+
+function Test-EvidenceNearDuplicate {
+    # True when the key is near-equal to any key already kept for the node (spec 7.3).
+    param([string]$Key, $Kept)
+    foreach ($kk in $Kept) { if (Test-EvidenceNearEqual -A $Key -B $kk) { return $true } }
+    return $false
+}
+
+function Add-EvidenceAttribution {
+    # Adds via or chunk_of to a merged entry (mutates $Entry in place).
+    param($Entry, $Member, [string]$Kind, [bool]$Own)
+    Set-StrictMode -Version Latest
+    # Attribution (t/355 R3): a copy's link is via the copy; a chunk of the canonical is chunk_of the chunk;
+    # a chunk of a marked copy is via that copy, never chunk_of.
+    if ($Kind -eq 'copy' -and -not $Own) { $Entry['via'] = [string]$Member.Id }
+    elseif ($Kind -eq 'chunk_D') { $Entry['chunk_of'] = [string]$Member.Id }
+    elseif ($Kind -eq 'chunk_copy') { $Entry['via'] = [string]$Member.Via }
+}
+
+function Add-EvidenceChunkProvenance {
+    # Adds the chunk summary's own generated-at and model to a kept chunk item when they are known (mutates $Entry in place).
+    param($Entry, $Member, [string]$Kind)
+    Set-StrictMode -Version Latest
+    # N2 (t/355, 7.6a): a kept chunk item carries the chunk summary's own provenance when it is known.
+    if ($Kind -like 'chunk_*') {
+        if ($Member.PSObject.Properties['ChunkGeneratedAt'] -and $Member.ChunkGeneratedAt) { $Entry['chunk_generated_at'] = [string]$Member.ChunkGeneratedAt }
+        if ($Member.PSObject.Properties['ChunkModel'] -and $Member.ChunkModel) { $Entry['chunk_model'] = [string]$Member.ChunkModel }
+    }
+}
+
+function New-EvidenceMergedEntry {
+    # One kept link as a merged-union entry: the link, its attribution, the chunk provenance and the caller's payload.
+    param($Link, [string]$Node, $Member, [string]$Kind, [bool]$Own, [string]$CanonicalId)
+    Set-StrictMode -Version Latest
+    $entry = [ordered]@{ node = $Node; field = [string]$Link.field; quote = [string]$Link.quote; doc = $CanonicalId }
+    Add-EvidenceAttribution -Entry $entry -Member $Member -Kind $Kind -Own $Own
+    Add-EvidenceChunkProvenance -Entry $entry -Member $Member -Kind $Kind
+    # A caller's own record for the link (e.g. a source-index entry), carried through untouched.
+    if ($Link.PSObject.Properties['payload']) { $entry['payload'] = $Link.payload }
+    return $entry
+}
+
 function Merge-GroupEvidence {
     <#
     .SYNOPSIS
@@ -324,9 +405,8 @@ function Merge-GroupEvidence {
     $others = [object[]]@($Members | Where-Object { $_.Id -cne $CanonicalId })
     # Spec 7.1 (t/355 R2): a member with no Kind is a marked copy. Copies sort by ordinal id; chunks keep the
     # order the caller gives them, which Get-EvidenceGroupMembers builds (D's own chunks, then each copy's, N ascending).
-    $kindOf = { param($m) if ($m.PSObject.Properties['Kind'] -and $m.Kind) { [string]$m.Kind } else { 'copy' } }
-    $copies = [object[]]@($others | Where-Object { (& $kindOf $_) -eq 'copy' })
-    $chunks = [object[]]@($others | Where-Object { (& $kindOf $_) -ne 'copy' })
+    $copies = [object[]]@($others | Where-Object { (Get-EvidenceMemberKind $_) -eq 'copy' })
+    $chunks = [object[]]@($others | Where-Object { (Get-EvidenceMemberKind $_) -ne 'copy' })
     $ids = [string[]]@(foreach ($m in $copies) { [string]$m.Id })
     # The casts select the non-generic Array.Sort(Array, Array, IComparer). Without them PowerShell
     # binds Sort<TKey,TValue>, converts $copies into a copy, and sorts only the keys.
@@ -335,29 +415,13 @@ function Merge-GroupEvidence {
     $out = [ordered]@{}; $keys = @{}
     foreach ($m in $canonicalMembers + $marked) {
         $own = $m.Id -ceq $CanonicalId
-        $kind = & $kindOf $m
+        $kind = Get-EvidenceMemberKind $m
         foreach ($l in @($m.Links)) {
             if ($null -eq $l) { continue }
             $n = [string]$l.node; $k = ConvertTo-EvidenceKey -Quote ([string]$l.quote)
             if (-not $out.Contains($n)) { $out[$n] = [System.Collections.Generic.List[object]]::new(); $keys[$n] = [System.Collections.Generic.List[string]]::new() }
-            if (-not $own) {
-                $dup = $false
-                foreach ($kk in $keys[$n]) { if (Test-EvidenceNearEqual -A $k -B $kk) { $dup = $true; break } }
-                if ($dup) { continue }
-            }
-            $entry = [ordered]@{ node = $n; field = [string]$l.field; quote = [string]$l.quote; doc = $CanonicalId }
-            # Attribution (t/355 R3): a copy's link is via the copy; a chunk of the canonical is chunk_of the chunk;
-            # a chunk of a marked copy is via that copy, never chunk_of.
-            if ($kind -eq 'copy' -and -not $own) { $entry['via'] = [string]$m.Id }
-            elseif ($kind -eq 'chunk_D') { $entry['chunk_of'] = [string]$m.Id }
-            elseif ($kind -eq 'chunk_copy') { $entry['via'] = [string]$m.Via }
-            # N2 (t/355, 7.6a): a kept chunk item carries the chunk summary's own provenance when it is known.
-            if ($kind -like 'chunk_*') {
-                if ($m.PSObject.Properties['ChunkGeneratedAt'] -and $m.ChunkGeneratedAt) { $entry['chunk_generated_at'] = [string]$m.ChunkGeneratedAt }
-                if ($m.PSObject.Properties['ChunkModel'] -and $m.ChunkModel) { $entry['chunk_model'] = [string]$m.ChunkModel }
-            }
-            # A caller's own record for the link (e.g. a source-index entry), carried through untouched.
-            if ($l.PSObject.Properties['payload']) { $entry['payload'] = $l.payload }
+            if (-not $own -and (Test-EvidenceNearDuplicate -Key $k -Kept $keys[$n])) { continue }
+            $entry = New-EvidenceMergedEntry -Link $l -Node $n -Member $m -Kind $kind -Own $own -CanonicalId $CanonicalId
             $out[$n].Add([pscustomobject]$entry); $keys[$n].Add($k)
         }
     }
