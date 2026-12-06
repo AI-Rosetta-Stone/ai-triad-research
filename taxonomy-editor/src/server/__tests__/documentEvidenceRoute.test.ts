@@ -14,10 +14,7 @@ vi.mock('../logger.js', () => ({ log: { api: { warn: warnMock, info: vi.fn(), er
 const recordMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 vi.mock('../security/userContext.js', () => ({ isHostedAnonymousRequest: () => anonFlag.on }));
-const rateState = vi.hoisted(() => ({ allowed: true, calls: [] as string[] }));
-vi.mock('../security/rateLimiter.js', () => ({ checkRate: (key: string) => { rateState.calls.push(key); return rateState.allowed ? { allowed: true, current: 1, limit: 60 } : { allowed: false, current: 60, limit: 60, retryAfterMs: 12_000 }; } }));
-
-import { registerDocumentEvidenceRoutes, capSpanText, isValidDocId, ANON_SPAN_TEXT_MAX_CHARS, ANON_EVIDENCE_PER_IP_PER_MINUTE, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_MAX } from '../routes/documentEvidence.js';
+import { registerDocumentEvidenceRoutes, isValidDocId, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_MAX } from '../routes/documentEvidence.js';
 import { clearEvidenceCache } from '../../../../lib/claims/documentEvidence.js';
 import { ANON_GET_ROUTES, isAnonGetAllowlisted } from '../security/anonGetAllowlist.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
@@ -51,7 +48,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
-beforeEach(() => { files = {}; throwOn = null; anonFlag.on = false; rateState.allowed = true; rateState.calls = []; warnMock.mockClear(); recordMock.mockClear(); vi.useRealTimers(); clearEvidenceCache(); });
+beforeEach(() => { files = {}; throwOn = null; anonFlag.on = false; warnMock.mockClear(); recordMock.mockClear(); vi.useRealTimers(); clearEvidenceCache(); });
 
 async function get(path: string) {
   const res = await fetch(base + path);
@@ -106,7 +103,7 @@ describe('GET /api/documents/:docId/evidence (t/1427)', () => {
     expect(r.body).toMatchObject({ code: 'EVIDENCE_UNAVAILABLE' });
   });
 
-  it('includeRejected=1 is passed through for a signed-in caller and ignored for a hosted anonymous one', async () => {
+  it('includeRejected=1 is passed through for a signed-in caller only when asked', async () => {
     // Observable through which files the read layer opens is read-layer specific; the route's own decision is asserted
     // by spying on the layer.
     const lib = await import('../../../../lib/claims/documentEvidence.js');
@@ -116,9 +113,22 @@ describe('GET /api/documents/:docId/evidence (t/1427)', () => {
     expect(spy.mock.calls.at(-1)?.[2]).toMatchObject({ includeRejected: true });
     await get(`/api/documents/${LEGACY_DOC}/evidence`);
     expect(spy.mock.calls.at(-1)?.[2]).toMatchObject({ includeRejected: false });
+    spy.mockRestore();
+  });
+
+  it('a hosted anonymous caller gets 403 anon_route_blocked and storage is never read; a signed-in caller is unchanged', async () => {
+    files[`summaries/${LEGACY_DOC}.json`] = JSON.stringify(legacySummary);
+    const spy = vi.spyOn(reader, 'readText');
     anonFlag.on = true;
-    await get(`/api/documents/${LEGACY_DOC}/evidence?includeRejected=1`);
-    expect(spy.mock.calls.at(-1)?.[2]).toMatchObject({ includeRejected: false });
+    const anon = await get(`/api/documents/${LEGACY_DOC}/evidence`);
+    expect(anon.status).toBe(403);
+    expect(anon.headers.get('x-auth-reason')).toBe('anon_route_blocked');
+    expect(anon.body).toMatchObject({ reason: 'anon_route_blocked' });
+    expect((await get(`/api/documents/${LEGACY_DOC}/evidence?includeRejected=1`)).status).toBe(403);
+    expect((await get('/api/documents/bad%20id/evidence')).status).toBe(403); // refused before the id is even read
+    expect(spy).not.toHaveBeenCalled();
+    anonFlag.on = false;
+    expect((await get(`/api/documents/${LEGACY_DOC}/evidence`)).status).toBe(200);
     spy.mockRestore();
   });
 
@@ -152,51 +162,9 @@ describe('a v2 document through the route (t/1427)', () => {
     expect(r.body.items[0].spans[0].truncated).toBeUndefined();
   });
 
-  it('a hosted anonymous caller gets the same passage when it is short, and a capped one with truncated:true when long', async () => {
-    const long = 'x'.repeat(ANON_SPAN_TEXT_MAX_CHARS + 500);
-    Object.assign(files, v2Doc('long-doc', long, [0, long.length]));
-    anonFlag.on = true;
-    const anon = await get('/api/documents/long-doc/evidence');
-    expect(anon.status).toBe(200);
-    const sp = anon.body.items[0].spans[0];
-    expect(sp.text.length).toBe(ANON_SPAN_TEXT_MAX_CHARS);
-    expect(sp).toMatchObject({ truncated: true, start: 0, end: long.length });
-    anonFlag.on = false;
-    const signedIn = await get('/api/documents/long-doc/evidence');
-    expect(signedIn.body.items[0].spans[0].text.length).toBe(long.length);
-    expect(signedIn.body.items[0].spans[0].truncated).toBeUndefined();
-  });
 });
 
-describe('capSpanText (t/1427)', () => {
-  it('caps only over-long spans, keeps offsets and hash, and does not mutate its input', () => {
-    const ev = { docId: 'd', format: 'claims', stanceShipped: false, items: [{ id: 'i', kind: 'claim', text: 't', status: 'accepted', nodeLink: null, otherNodeLinks: [],
-      spans: [{ segmentId: 'a', start: 0, end: 10, text: 'short', textSha256: 'h' }, { segmentId: 'b', start: 0, end: 50, text: 'y'.repeat(50), textSha256: 'h2' }] }] } as never;
-    const out = capSpanText(ev, 20) as any;
-    expect(out.items[0].spans[0]).toEqual({ segmentId: 'a', start: 0, end: 10, text: 'short', textSha256: 'h' });
-    expect(out.items[0].spans[1]).toMatchObject({ text: 'y'.repeat(20), truncated: true, end: 50, textSha256: 'h2' });
-    expect((ev as any).items[0].spans[1].text.length).toBe(50);
-  });
-});
-
-describe('anonymous per-address limit and the unknown-document memory (t/1427, Security)', () => {
-  it('a hosted anonymous caller over the limit gets 429 with Retry-After and the reader is not touched', async () => {
-    anonFlag.on = true; rateState.allowed = false;
-    const spy = vi.spyOn(reader, 'readText');
-    const r = await get('/api/documents/any-doc/evidence');
-    expect(r.status).toBe(429);
-    expect(r.headers.get('retry-after')).toBe('12');
-    expect(spy).not.toHaveBeenCalled();
-    expect(rateState.calls[0]).toMatch(/^doc-evidence:/);
-    spy.mockRestore();
-  });
-
-  it('a signed-in caller is not rate limited by this route', async () => {
-    rateState.allowed = false;
-    expect((await get('/api/documents/nothing-here-2/evidence')).status).toBe(404);
-    expect(rateState.calls).toEqual([]);
-  });
-
+describe('the unknown-document memory (t/1427, Security)', () => {
   it('an unknown document asks storage once; a repeat inside the window is 404 without a read', async () => {
     const spy = vi.spyOn(reader, 'readText');
     expect((await get('/api/documents/never-seen/evidence')).status).toBe(404);
@@ -263,40 +231,9 @@ describe('document id rules and the 500 path (t/1427, Quality p/17#151)', () => 
 });
 
 describe('the numbers and edges Quality pinned (t/1427, p/17#152)', () => {
-  const ev = (text: string) => ({ docId: 'd', format: 'claims', stanceShipped: false, items: [{ id: 'i', kind: 'claim', text: 't', status: 'accepted', nodeLink: null, otherNodeLinks: [],
-    spans: [{ segmentId: 'a', start: 0, end: text.length, text, textSha256: 'h' }] }] } as never);
-  const first = (o: any) => o.items[0].spans[0];
-
-  it('the shipped numbers: 2000 chars, 60 per minute, 60 s memory, 2000 entries', () => {
-    expect(ANON_SPAN_TEXT_MAX_CHARS).toBe(2000);
-    expect(ANON_EVIDENCE_PER_IP_PER_MINUTE).toBe(60);
+  it('the shipped numbers: 60 s memory, 2000 entries', () => {
     expect(NEGATIVE_CACHE_TTL_MS).toBe(60_000);
     expect(NEGATIVE_CACHE_MAX).toBe(2000);
-  });
-
-  it('the cap boundary: exactly max chars is untouched and has no flag; max+1 is cut with truncated === true', () => {
-    const atMax = first(capSpanText(ev('z'.repeat(2000)))); // default cap
-    expect(atMax.text.length).toBe(2000);
-    expect(atMax).not.toHaveProperty('truncated');
-    const over = first(capSpanText(ev('z'.repeat(2001))));
-    expect(over.text.length).toBe(2000);
-    expect(over.truncated).toBe(true);
-  });
-
-  it('the cut never leaves half of a surrogate pair', () => {
-    const text = 'a'.repeat(19) + '\u{1F600}' + 'b'.repeat(10); // the emoji occupies units 19 and 20
-    const out = first(capSpanText(ev(text), 20));
-    expect(out.text).toBe('a'.repeat(19));
-    expect(out.truncated).toBe(true);
-    const clean = first(capSpanText(ev('a'.repeat(18) + '\u{1F600}' + 'b'.repeat(10)), 20));
-    expect(clean.text).toBe('a'.repeat(18) + '\u{1F600}');
-  });
-
-  it('the 429 body carries code RATE_LIMITED and retryAfter', async () => {
-    anonFlag.on = true; rateState.allowed = false;
-    const r = await get('/api/documents/any-doc/evidence');
-    expect(r.status).toBe(429);
-    expect(r.body).toMatchObject({ code: 'RATE_LIMITED', retryAfter: 12 });
   });
 
   it('a transient failure is recorded at warn level and any other failure at error level', async () => {
