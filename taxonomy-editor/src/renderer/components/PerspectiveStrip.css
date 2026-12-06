@@ -12,8 +12,7 @@
 .perspective-strip-dot--accelerationist { background: var(--color-acc, #16a34a); }
 .perspective-strip-dot--safetyist { background: var(--color-saf, #dc2626); }
 .perspective-strip-dot--skeptic { background: var(--color-skp, #ca8a04); }
-.perspective-strip-summary, .perspective-strip-argue { margin: 0; color: var(--text-primary); font-size: 0.9375rem; line-height: 1.5; }
-.perspective-strip-argue strong { color: var(--text-secondary); }
+.perspective-strip-summary { margin: 0; color: var(--text-primary); font-size: 0.9375rem; line-height: 1.5; }
 .perspective-strip-button { margin-top: auto; align-self: flex-start; min-height: 44px; }
 @media (min-width: 900px) {
   .perspective-strip-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }

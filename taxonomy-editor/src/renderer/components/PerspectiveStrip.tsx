@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1385 (Design D-36 A, t/1379): the Home 'Meet the three perspectives' strip. Three cards of equal size and weight in the fixed
-// order (no card is primary), each with the camp name, the full summary, the one-line 'how they argue' and one button that opens
+// order (no card is primary), each with the camp name, the full summary and one button that opens
 // the camp's profile. The words come verbatim from Comp-Linguist's profiles data (lib/electron-shared/perspectiveProfiles).
 // The cards are not clickable as a whole: one control per card.
 
@@ -30,7 +30,6 @@ export function PerspectiveStrip() {
                 {name}
               </h3>
               <p className="perspective-strip-summary">{profile.summary}</p>
-              <p className="perspective-strip-argue"><strong>How they argue:</strong> {profile.howTheyArgueLine}</p>
               <button
                 type="button"
                 className="btn btn-secondary perspective-strip-button"
