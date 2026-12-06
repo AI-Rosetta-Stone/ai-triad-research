@@ -222,7 +222,8 @@
 .syn-dispute-body .syn-about, .syn-dispute-body .syn-why { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
 
 .syn-tabbed { display: flex; flex-direction: column; gap: var(--sp-3); }
-.syn-tabs { position: relative; display: flex; gap: var(--sp-1); overflow-x: auto; border-bottom: 1px solid var(--border-color); scrollbar-width: thin; }
+/* The section tabs wrap as whole tabs when they do not fit (phone): no scrolling strip with a tab cut at its edge (Design, t/1366#). */
+.syn-tabs { position: relative; display: flex; flex-wrap: wrap; gap: var(--sp-1); border-bottom: 1px solid var(--border-color); }
 .syn-tab {
   flex: 0 0 auto; min-height: 44px; padding: 0 var(--sp-3); border: 0; border-bottom: 3px solid transparent; background: none;
   color: var(--text-primary); font: inherit; font-size: var(--text-sm); cursor: pointer; white-space: nowrap;
