@@ -57,8 +57,11 @@ export function PerspectiveCard({ camp, anchor, onClose, openProfile }: {
   );
 }
 
-export function PerspectiveChip({ camp, openProfile = openPerspectiveProfile, className, children }: {
+export function PerspectiveChip({ camp, openProfile = openPerspectiveProfile, className, nameSuffix = CHIP_NAME_SUFFIX, children }: {
   camp: PerspectiveCamp;
+  /** The visually hidden words read after the visible text. Default 'about this perspective'; a trigger whose visible text
+   *  already says 'About' passes its own (t/1399: 'About' + hidden 'Accelerationist perspective'). */
+  nameSuffix?: string;
   /** Defaults to the one shared opener (t/1384); a test may pass its own. */
   openProfile?: OpenProfile;
   /** The surface's own chip classes; the chip adds only the openable cue. */
@@ -82,7 +85,7 @@ export function PerspectiveChip({ camp, openProfile = openPerspectiveProfile, cl
       >
         {children}
         {/* The space is its own text node: a name computation trims a hidden span's leading space ('(6)about'). */}
-        {' '}<span className="perspective-chip-sr">{CHIP_NAME_SUFFIX}</span>
+        {' '}<span className="perspective-chip-sr">{nameSuffix}</span>
       </button>
       {anchor && <PerspectiveCard camp={camp} anchor={anchor} onClose={() => setAnchor(null)} openProfile={openProfile} />}
     </>
