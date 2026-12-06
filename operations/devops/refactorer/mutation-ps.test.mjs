@@ -170,7 +170,7 @@ test('runMutation on a .ps1 packet whose test only checks it runs: UNDEFENDED, s
 });
 
 test('a non-TS, non-PowerShell file is still refused', async () => {
-  await assert.rejects(() => runMutation({ id: 'x', file: 'a.py', startLine: 1, endLine: 2 }, { repoRoot: os.tmpdir(), run: runShell, timeoutMs: 1000 }), /not a TS\/JS or PowerShell file/);
+  await assert.rejects(() => runMutation({ id: 'x', file: 'a.py', startLine: 1, endLine: 2 }, { repoRoot: fs.mkdtempSync(path.join(os.tmpdir(), 't1304-')), run: runShell, timeoutMs: 1000 }), /not a TS\/JS or PowerShell file/);
 });
 
 test('t/1304 (TL p/9#1413): a PowerShell run past its cap says TIMEOUT after N s (not UNKNOWN), the default PS cap is 15 minutes, and the file is restored', needPwsh, async () => {
