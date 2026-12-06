@@ -938,4 +938,8 @@ span.debate-tier-pills {
    the transcript scroller 8 px wider than its box. */
 @media (max-width: 767px) {
   .debate-hdr-actions .debate-tier-pills { margin-left: 0; max-width: 100%; }
+  /* The per-card Statement | Why | How control was 8px wider than its card: let it fill the card and its segments shrink. */
+  .debate-statement-header .debate-tier-pills { max-width: 100%; min-width: 0; }
+  .debate-statement-header .debate-mode-group { max-width: 100%; min-width: 0; }
+  .debate-statement-header .debate-mode-seg { min-width: 0; flex: 1 1 auto; padding-left: var(--sp-2); padding-right: var(--sp-2); }
 }
