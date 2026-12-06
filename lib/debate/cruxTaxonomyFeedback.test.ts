@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   findPromotionCandidates,
   buildDraftSituationNode,
@@ -398,5 +398,53 @@ describe('enrichDraftWithBDI', () => {
     const result = await enrichDraftWithBDI(draft, 'crux-miss', enrichFn);
     expect(result).toBe(false);
     expect(draft.interpretations).toBeUndefined();
+  });
+});
+
+// ── single-object history (t/1348, t/1349) ──────────────
+
+describe('weight history that is not an array', () => {
+  const old = { date: '2026-06-11', value: 0.8, delta: 0, reason: 'Re-evaluated' };
+  const conf = { node_id: 'x', type: 'confidence' as const, delta: -0.05, reason: 'r', crux_description: 'c', irreducible_count: 2 };
+  const prio = { node_id: 'x', type: 'priority' as const, delta: 1, reason: 'r', crux_description: 'c', irreducible_count: 2 };
+
+  it('wraps a single confidence_history object, keeps it, and warns', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const node = makeNode({ confidence: 0.75, confidence_history: old as never });
+    expect(applyConfidenceAdjustment(node, conf).applied).toBe(true);
+    expect(node.confidence_history).toHaveLength(2);
+    expect(node.confidence_history![0]).toEqual(old);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('confidence_history is a single object'));
+    warn.mockRestore();
+  });
+
+  it('wraps a single priority_history object, keeps it, and warns', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const node = makeNode({ priority: 3, priority_history: old as never });
+    expect(applyPriorityAdjustment(node, prio).applied).toBe(true);
+    expect(node.priority_history).toHaveLength(2);
+    expect(node.priority_history![0]).toEqual(old);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('priority_history is a single object'));
+    warn.mockRestore();
+  });
+
+  it('discards a non-object history with a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const node = makeNode({ confidence: 0.75, confidence_history: 'oops' as never });
+    applyConfidenceAdjustment(node, conf);
+    expect(node.confidence_history).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('not an array'));
+    warn.mockRestore();
+  });
+
+  it('does not warn for a normal array or a missing history', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = makeNode({ confidence: 0.75, confidence_history: [old] });
+    const b = makeNode({ confidence: 0.75 });
+    applyConfidenceAdjustment(a, conf); applyConfidenceAdjustment(b, conf);
+    expect(a.confidence_history).toHaveLength(2);
+    expect(b.confidence_history).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

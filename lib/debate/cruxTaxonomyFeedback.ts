@@ -161,6 +161,26 @@ export function computeWeightAdjustments(registry: CruxRegistry): WeightAdjustme
   return adjustments;
 }
 
+/**
+ * Return the node's weight history as an array. A single history object (26 live
+ * nodes, t/1348) is wrapped into a one-element array; anything else that is not an
+ * array is dropped. Each repair logs a WARN so the bad data stays visible (t/1349).
+ */
+function asHistoryArray(
+  node: PovNode,
+  field: 'confidence_history' | 'priority_history',
+): WeightHistoryEntry[] {
+  const raw: unknown = node[field];
+  if (raw == null) return [];
+  if (Array.isArray(raw)) return raw as WeightHistoryEntry[];
+  if (typeof raw === 'object') {
+    console.warn(`[cruxTaxonomyFeedback] WARN ${node.id}.${field} is a single object, not an array (t/1348); wrapping it in an array`);
+    return [raw as WeightHistoryEntry];
+  }
+  console.warn(`[cruxTaxonomyFeedback] WARN ${node.id}.${field} is a ${typeof raw}, not an array; discarding it and starting a new history`);
+  return [];
+}
+
 export function applyConfidenceAdjustment(
   node: PovNode,
   adjustment: WeightAdjustment,
@@ -176,8 +196,9 @@ export function applyConfidenceAdjustment(
     reason: adjustment.reason,
   };
   node.confidence = Math.round(newVal * 100) / 100;
-  node.confidence_history = node.confidence_history ?? [];
-  node.confidence_history.push(entry);
+  const history = asHistoryArray(node, 'confidence_history');
+  history.push(entry);
+  node.confidence_history = history;
   return { applied: true, new_value: node.confidence };
 }
 
@@ -196,8 +217,9 @@ export function applyPriorityAdjustment(
     reason: adjustment.reason,
   };
   node.priority = newVal;
-  node.priority_history = node.priority_history ?? [];
-  node.priority_history.push(entry);
+  const history = asHistoryArray(node, 'priority_history');
+  history.push(entry);
+  node.priority_history = history;
   return { applied: true, new_value: node.priority };
 }
 
