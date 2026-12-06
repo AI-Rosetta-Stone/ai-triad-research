@@ -881,7 +881,9 @@
 .debate-why-row--open .debate-why-row-caret-glyph { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .debate-why-row-caret-glyph { transition: none; } }
 @media (max-width: 767px) {
-  .debate-why-row-caret { min-width: 44px; min-height: 44px; }
+  /* The 44px target stays, but its extra size is negative margin, so the row only spends ~30px of width and 24px of height
+     and the title column keeps its room (Design t/1443). */
+  .debate-why-row-caret { min-width: 44px; min-height: 44px; margin: -10px -10px -10px -4px; }
 }
 
 .debate-why-row {
