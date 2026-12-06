@@ -139,6 +139,7 @@
         'Update-ComplexityBaseline'
         'Test-ComplexityBudget'
         'Get-AITClaim'
+        'Invoke-ClaimPilotRun'
         'Compare-EmbeddingModel'
         'Test-RerankerBaseline'
         'New-OpEd'

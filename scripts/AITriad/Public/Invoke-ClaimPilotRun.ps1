@@ -1,0 +1,117 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+function Invoke-ClaimPilotRun {
+    <#
+    .SYNOPSIS
+        Runs the v2 claim reprocessing over a list of documents (the 12-document pilot, t/1413) under ONE spend ledger: extraction
+        (Invoke-ClaimDocumentRun), then the enrichment passes, per document, stopping the whole run the moment the ledger's cap halts a call.
+    .DESCRIPTION
+        Order per document: extraction -> E7 embeddings -> E1 stance -> E3 evidence profile -> E2 relations -> E6 document analysis -> E8 key points.
+        Resumable: run it again with the same ledger path and run id. A document whose run directory for this run id already exists is not
+        extracted again; every pass rereads its ledger checkpoints, so no finished window or unit is charged twice, and an enrich file that
+        exists is kept. A document whose extraction fails its checks (not a cap halt) is reported and skipped by the enrichment passes; the
+        run continues with the next document. The judge sample is PLANNED per document (manifest.judge_plan, D-40) but no judge call is made
+        here: the judge prompt and the cross-family judge model belong to Comp-Linguist's t/1413 scoring.
+        No model is chosen here and no call is made without -Caller: the caller passes pinned model ids and the ledger's caps.
+    .PARAMETER Caller
+        Scriptblock ($Prompt, $System, $Schema) returning { Text; FinishedByLength; Usage }. Used for extraction and every model pass.
+    .PARAMETER EnrichModel
+        Pinned model id for the enrichment passes when it differs from -Model (the pilot's P4 sets the stance tier). Default: -Model.
+    .PARAMETER Nodes
+        { id; label; description } of every taxonomy node, and NodeVectors id -> double[] (their description vectors); both for E1.
+    .PARAMETER Embedder
+        Scriptblock ($Texts, $Ids) -> hashtable id -> double[]; default Get-TextEmbedding (local MiniLM).
+    .PARAMETER Passes
+        Which enrichment passes to run, in the fixed order above. Default: all six.
+    .OUTPUTS
+        { RunId; Documents = @{ doc_id, extraction, checks_passed, passes = @{ pass -> halted/rows/warnings } }; Halted; SpendUsd; Calls }
+    .EXAMPLE
+        Invoke-ClaimPilotRun -DocIds $twelve -StoreRoot $store -LedgerPath $led -RunId $run -CapUsd 5 -CapCalls 4000 -Caller $c -Model $m -JudgeRate 0.10 -Nodes $n -NodeVectors $v -ArchiveRoot $arch
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]]$DocIds,
+        [Parameter(Mandatory)][string]$StoreRoot,
+        [Parameter(Mandatory)][string]$LedgerPath,
+        [Parameter(Mandatory)][string]$RunId,
+        [Parameter(Mandatory)][double]$CapUsd,
+        [Parameter(Mandatory)][int]$CapCalls,
+        [Parameter(Mandatory)][scriptblock]$Caller,
+        [Parameter(Mandatory)][string]$Model,
+        [Parameter(Mandatory)][double]$JudgeRate,
+        [Parameter(Mandatory)][object[]]$Nodes,
+        [Parameter(Mandatory)][hashtable]$NodeVectors,
+        [string]$EnrichModel,
+        [string]$SourcesDir,
+        [string]$ArchiveRoot,
+        [scriptblock]$Embedder,
+        [ValidateSet('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints')][string[]]$Passes = @('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints'),
+        [int]$WindowTokens = 1500,
+        [string]$TaxonomyVersion = '',
+        [string]$RunnerCommit = '',
+        [string]$LedgerTicket = '',
+        [hashtable]$PriceTable,
+        [int]$MaxOutputTokensPerCall = 0
+    )
+    Set-StrictMode -Version Latest
+    if (@($DocIds | Select-Object -Unique).Count -ne $DocIds.Count) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim pilot' -Problem 'The document list has a duplicate id.' -Location 'Invoke-ClaimPilotRun.ps1' -NextSteps @('Pass each document once'))
+    }
+    if (-not $EnrichModel) { $EnrichModel = $Model }
+    $mod = $ExecutionContext.SessionState.Module
+    $ledger = New-ClaimLedger -Path $LedgerPath -RunId $RunId -CapUsd $CapUsd -CapCalls $CapCalls
+    $order = @('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints')
+    $want = @($order | Where-Object { $Passes -contains $_ })
+    $docs = [System.Collections.Generic.List[object]]::new(); $halted = ''
+
+    foreach ($doc in $DocIds) {
+        $rec = [ordered]@{ doc_id = $doc; run_id = ''; extraction = ''; checks_passed = $false; passes = [ordered]@{} }
+        # The run id this document is written under: $RunId, or $RunId-r2, -r3 ... when an earlier attempt halted on the cap (a written run is
+        # immutable, so a resume writes the next id; the ledger's window checkpoints carry the finished windows across).
+        $docRun = $RunId; $attempt = 1; $state = 'new'
+        while ($true) {
+            $mfPath = Join-Path (Join-Path (Join-Path (Join-Path $StoreRoot $doc) 'runs') $docRun) 'manifest.json'
+            if (-not (Test-Path -LiteralPath $mfPath -PathType Leaf)) { break }
+            $prev = [System.IO.File]::ReadAllText($mfPath) | ConvertFrom-Json
+            $capHalt = $prev.PSObject.Properties['faults'] -and (@($prev.faults) -match 'halted on the cap').Count -gt 0
+            if ($prev.checks.passed -or -not $capHalt) { $state = 'already_done'; break }
+            $attempt++; $docRun = "$RunId-r$attempt"
+        }
+        $rec.run_id = $docRun
+        $runDir = Join-Path (Join-Path (Join-Path $StoreRoot $doc) 'runs') $docRun
+        if ($state -eq 'already_done') { $rec.extraction = 'already_done' }
+        else {
+            $x = Invoke-ClaimDocumentRun -DocId $doc -StoreRoot $StoreRoot -Ledger $ledger -Caller $Caller -Model $Model -JudgeRate $JudgeRate -SourcesDir $SourcesDir -RunId $docRun `
+                -WindowTokens $WindowTokens -ArchiveRoot $ArchiveRoot -TaxonomyVersion $TaxonomyVersion -RunnerCommit $RunnerCommit -LedgerTicket $LedgerTicket -PriceTable $PriceTable -MaxOutputTokensPerCall $MaxOutputTokensPerCall
+            $rec.extraction = if ($x.Halted) { 'halted' } else { 'done' }
+            if ($x.Halted) { $halted = [string]$x.Halted; $docs.Add([pscustomobject]$rec); break }
+        }
+        $mf = [System.IO.File]::ReadAllText((Join-Path $runDir 'manifest.json')) | ConvertFrom-Json
+        $rec.checks_passed = [bool]$mf.checks.passed
+        if (-not $rec.checks_passed) { Write-Warning "Invoke-ClaimPilotRun: $doc extraction failed its checks (traceable_rate $($mf.checks.traceable_rate)); no enrichment for it."; $docs.Add([pscustomobject]$rec); continue }
+
+        foreach ($pass in $want) {
+            $args2 = @{ Doc = $doc; Pass = $pass; Store = $StoreRoot; RunId = $docRun; Ledger = $ledger; Caller = $Caller; Model = $EnrichModel; Nodes = $Nodes; NodeVectors = $NodeVectors; Embedder = $Embedder; Price = $PriceTable; MaxOut = $MaxOutputTokensPerCall; Sources = $SourcesDir }
+            $r = & $mod {
+                param($a)
+                $run = Get-ClaimEnrichRun -StoreRoot $a.Store -DocId $a.Doc -RunId $a.RunId
+                $common = @{ Run = $run; Ledger = $a.Ledger; Caller = $a.Caller; Model = $a.Model; PriceTable = $a.Price; MaxOutputTokensPerCall = $a.MaxOut }
+                switch ($a.Pass) {
+                    'embeddings' { $e = @{ Run = $run }; if ($a.Embedder) { $e.Embedder = $a.Embedder }; $o = Invoke-ClaimEmbeddingPass @e; [pscustomobject]@{ Halted = ''; Rows = $o.Claims; Warnings = @{}; File = $o.Matrix } }
+                    'stance' { Invoke-ClaimStancePass @common -Nodes $a.Nodes -NodeVectors $a.NodeVectors }
+                    'evidence_profile' { Invoke-ClaimEvidenceProfilePass @common }
+                    'relations' { Invoke-ClaimRelationPass @common }
+                    'doc_analysis' { Invoke-ClaimDocAnalysisPass @common -SourcesDir $a.Sources }
+                    'keypoints' { $o = Get-ClaimKeyPointView -Run $run; [pscustomobject]@{ Halted = ''; Rows = @($o.View.groups).Count; Warnings = @{}; File = $o.File } }
+                }
+            } $args2
+            $rec.passes[$pass] = [ordered]@{ halted = [string]$r.Halted; rows = @($r.Rows).Count; warnings = $r.Warnings; file = $r.File }
+            if ($r.Halted) { $halted = [string]$r.Halted; break }
+        }
+        $docs.Add([pscustomobject]$rec)
+        if ($halted) { break }
+    }
+    if ($halted) { Write-Warning "Invoke-ClaimPilotRun: halted ($halted). Rerun with the same -LedgerPath and -RunId to resume; nothing finished is charged again." }
+    [pscustomobject]@{ RunId = $RunId; Documents = @($docs); Halted = $halted; SpendUsd = [Math]::Round([double]$ledger.Spent, 6); Calls = $ledger.Calls }
+}
