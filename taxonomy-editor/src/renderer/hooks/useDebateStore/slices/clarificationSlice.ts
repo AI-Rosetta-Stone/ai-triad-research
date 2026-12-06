@@ -474,18 +474,8 @@ async function runDocumentAnalysis(
   newAbortController();
   const isStillValid = createDebateGuard(get);
   try {
-    const taxStore = useTaxonomyStore.getState();
-    const taxonomySample = buildTaxonomySample({
-      accelerationist: { nodes: (taxStore.accelerationist?.nodes ?? []) as PovNode[] },
-      safetyist: { nodes: (taxStore.safetyist?.nodes ?? []) as PovNode[] },
-      skeptic: { nodes: (taxStore.skeptic?.nodes ?? []) as unknown as PovNode[] },
-      situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
-      policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
-    });
-    const activePovers = activeDebate.active_povers
-      .filter(p => p !== 'user')
-      .map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.pov)
-      .filter(Boolean);
+    const taxonomySample = documentTaxonomySample();
+    const activePovers = documentActivePovers(activeDebate);
     const { prompt: analysisPrompt } = documentAnalysisPrompt(activeDebate.source_content, activeDebate.topic.final, activePovers, taxonomySample);
     const { text: analysisText } = await generateTextWithProgress(analysisPrompt, model, `Analyzing document claims (${model})`, set);
     if (!isStillValid()) {
@@ -493,25 +483,8 @@ async function runDocumentAnalysis(
       return;
     }
     const analysis = parseAIJson<DocumentAnalysis>(analysisText);
-    if (analysis && analysis.i_nodes && analysis.i_nodes.length > 0) {
-      addTranscriptEntry({ type: 'system', speaker: 'system', content: `Document analysis complete: ${analysis.i_nodes.length} claims extracted, ${analysis.tension_points.length} tension points identified.\n\n${analysis.claims_summary}`, taxonomy_refs: [] });
-      const debate = get().activeDebate;
-      if (debate) {
-        const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
-        const sourceEntryId = debate.transcript.slice(-1)[0]?.id ?? '';
-        const docNodes: ArgumentNetworkNode[] = analysis.i_nodes.map(inode => ({
-          id: inode.id, text: inode.text,
-          speaker: 'document' as ArgumentNetworkNode['speaker'],
-          source_entry_id: sourceEntryId, taxonomy_refs: inode.taxonomy_refs, turn_number: 0,
-        }));
-        for (const node of docNodes) {
-          try {
-            const { vector } = await api.computeQueryEmbedding(node.text.slice(0, 300));
-            if (vector && vector.length > 0) node.embedding = vector;
-          } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'warn', message: 'Doc i-node embedding failed', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
-        }
-        set({ activeDebate: { ...debate, document_analysis: analysis, argument_network: { nodes: [...existingAN.nodes, ...docNodes], edges: [...existingAN.edges] } } });
-      }
+    if (hasDocumentClaims(analysis)) {
+      await storeDocumentAnalysis(get, set, addTranscriptEntry, analysis, activeDebate);
     }
   } catch (err) {
     if (isCancellationError(err)) return;
@@ -523,6 +496,59 @@ async function runDocumentAnalysis(
     set({ debateGenerating: null });
     await saveDebate('beginDebate:docAnalysis');
   }
+}
+
+function documentTaxonomySample() {
+  const taxStore = useTaxonomyStore.getState();
+  const taxonomySample = buildTaxonomySample({
+    accelerationist: { nodes: (taxStore.accelerationist?.nodes ?? []) as PovNode[] },
+    safetyist: { nodes: (taxStore.safetyist?.nodes ?? []) as PovNode[] },
+    skeptic: { nodes: (taxStore.skeptic?.nodes ?? []) as unknown as PovNode[] },
+    situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
+    policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
+  });
+  return taxonomySample;
+}
+
+function documentActivePovers(activeDebate: DebateSession) {
+  const activePovers = activeDebate.active_povers
+    .filter(p => p !== 'user')
+    .map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.pov)
+    .filter(Boolean);
+  return activePovers;
+}
+
+async function storeDocumentAnalysis(get: () => DebateStore, set: (partial: any) => void, addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7], analysis: DocumentAnalysis, activeDebate: DebateSession): Promise<void> {
+  addTranscriptEntry({ type: 'system', speaker: 'system', content: `Document analysis complete: ${analysis.i_nodes.length} claims extracted, ${analysis.tension_points.length} tension points identified.\n\n${analysis.claims_summary}`, taxonomy_refs: [] });
+  const debate = get().activeDebate;
+  if (debate) {
+    const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
+    const docNodes = documentNodesFor(debate, analysis);
+    await embedDocumentNodes(docNodes, activeDebate);
+    set({ activeDebate: { ...debate, document_analysis: analysis, argument_network: { nodes: [...existingAN.nodes, ...docNodes], edges: [...existingAN.edges] } } });
+  }
+}
+
+function documentNodesFor(debate: DebateSession, analysis: DocumentAnalysis): ArgumentNetworkNode[] {
+  const sourceEntryId = debate.transcript.slice(-1)[0]?.id ?? '';
+  return analysis.i_nodes.map(inode => ({
+    id: inode.id, text: inode.text,
+    speaker: 'document' as ArgumentNetworkNode['speaker'],
+    source_entry_id: sourceEntryId, taxonomy_refs: inode.taxonomy_refs, turn_number: 0,
+  }));
+}
+
+async function embedDocumentNodes(docNodes: ArgumentNetworkNode[], activeDebate: DebateSession): Promise<void> {
+  for (const node of docNodes) {
+    try {
+      const { vector } = await api.computeQueryEmbedding(node.text.slice(0, 300));
+      if (vector && vector.length > 0) node.embedding = vector;
+    } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'warn', message: 'Doc i-node embedding failed', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
+  }
+}
+
+function hasDocumentClaims(analysis: DocumentAnalysis | null): analysis is DocumentAnalysis {
+  return !!analysis && !!analysis.i_nodes && analysis.i_nodes.length > 0;
 }
 
 // ── _runOpeningStatementsLeased helpers ───────────────────────────────
