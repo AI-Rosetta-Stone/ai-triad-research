@@ -18,7 +18,7 @@ import './SourcesPanel.css';
 
 export type { SourceReference } from '../../../../../lib/sourceIndex/types';
 
-interface NodeSources {
+export interface NodeSources {
   sources: SourceReference[];
   cards: Record<string, SourceCardMeta>;
   indexVersion: number;
@@ -30,20 +30,22 @@ const _nodeCache = new Map<string, NodeSources>();
 /** Test seam: empty the per-node cache. */
 export function __resetSourcesCacheForTests(): void { _nodeCache.clear(); }
 
-const STANCE_LABELS: Record<string, string> = {
-  strongly_aligned: 'Strongly Aligned',
-  aligned: 'Aligned',
-  neutral: 'Neutral',
-  qualifies: 'Qualifies',
-  disputes: 'Disputes',
+// t/1377 (Design t/1365#1 item 2): a reference reads as a line in words, e.g. 'Opposes this position (Accelerationist view), Introduction'.
+const STANCE_PHRASES: Record<string, string> = {
+  strongly_aligned: 'Strongly supports this position',
+  aligned: 'Supports this position',
+  neutral: 'Mentions this position',
+  qualifies: 'Qualifies this position',
+  disputes: 'Opposes this position',
 };
 
-const POV_LABELS: Record<string, string> = {
-  accelerationist: 'Acc',
-  safetyist: 'Saf',
-  skeptic: 'Skp',
-  'situations': 'Situations',
-};
+/** The reference line: stance in words, the perspective it comes from, and where in the document ('Introduction'). */
+export function referenceLine(ref: SourceReference): string {
+  const stance = STANCE_PHRASES[ref.stance] ?? ref.stance;
+  const pov = POV_FULL[ref.pov];
+  const view = pov ? (ref.pov === 'situations' ? ' (Situations)' : ` (${pov} view)`) : ref.pov ? ` (${ref.pov})` : '';
+  return `${stance}${view}${ref.excerptContext ? `, ${ref.excerptContext}` : ''}`;
+}
 
 const POV_FULL: Record<string, string> = {
   accelerationist: 'Accelerationist',
@@ -86,8 +88,8 @@ function recordFetchError(nodeId: string, err: unknown, keptCached: boolean): vo
 }
 
 /** Load a node's sources: the cached copy at once if there is one, then the server's (replacing it if newer). */
-function useNodeSources(nodeId: string): { data: NodeSources | null; error: string | null; loadedFor: string | null; retry: () => void } {
-  const [data, setData] = useState<NodeSources | null>(() => _nodeCache.get(nodeId) ?? null);
+function useNodeSources(nodeId: string, preloaded?: NodeSources): { data: NodeSources | null; error: string | null; loadedFor: string | null; retry: () => void } {
+  const [data, setData] = useState<NodeSources | null>(() => preloaded ?? _nodeCache.get(nodeId) ?? null);
   const [error, setError] = useState<string | null>(null);
   // t/4919 fix (TL review on #4648, p/356#162): the node id `data`/`error` actually belong to.
   // Right after `nodeId` changes, this hook's state still reflects the PREVIOUS node for one
@@ -98,6 +100,13 @@ function useNodeSources(nodeId: string): { data: NodeSources | null; error: stri
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    // t/1377: a caller that already holds this node's getNodeSources response passes it, and the panel makes no call of its own.
+    if (preloaded) {
+      setData(preloaded);
+      setError(null);
+      setLoadedFor(nodeId);
+      return;
+    }
     let cancelled = false;
     const startedAt = performance.now();
     const cached = _nodeCache.get(nodeId);
@@ -118,7 +127,7 @@ function useNodeSources(nodeId: string): { data: NodeSources | null; error: stri
       if (!cached) setError('Could not load the sources for this node.');
     });
     return () => { cancelled = true; };
-  }, [nodeId, attempt]);
+  }, [nodeId, attempt, preloaded]);
 
   return { data, error, loadedFor, retry: () => setAttempt((n) => n + 1) };
 }
@@ -132,23 +141,34 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
   const { first, refs } = g;
   // The card carries the link; without one, fall back to the reference's own URL (http/https only).
   const href = card ? null : safeExternalUrl(first.url);
+  const authors = (card?.authors ?? []).filter(a => a.trim());
+  const date = card?.datePublished || first.datePublished;
+  const byline = [authors.join(', '), date].filter(Boolean).join(', ');
+  const tags = (card?.topicTags ?? []).filter(t => t.trim());
+  const bodyId = `sources-doc-${g.canonicalDocId}`;
   return (
     <div className="sources-panel-doc">
       <button
         className={`sources-panel-doc-header${expanded ? ' sources-panel-doc-expanded' : ''}`}
         onClick={onToggle}
         aria-expanded={expanded}
+        aria-controls={bodyId}
       >
-        <span className="sources-panel-doc-title">{card?.title || first.title}</span>
-        <span className="sources-panel-doc-meta">
-          <span className="sources-panel-doc-count">{refs.length}</span>
-          {first.datePublished && <span className="sources-panel-doc-date">{first.datePublished}</span>}
+        <span className="sources-panel-doc-caret" aria-hidden="true">{expanded ? '\u25BE' : '\u25B8'}</span>
+        <span className="sources-panel-doc-main">
+          <span className="sources-panel-doc-title">{card?.title || first.title}</span>
+          {byline && <span className="sources-panel-doc-byline">{byline}</span>}
+          <span className="sources-panel-doc-count">{refs.length} reference{refs.length !== 1 ? 's' : ''}</span>
         </span>
       </button>
 
       {expanded && (
-        <div className="sources-panel-doc-body">
-          {card && <SourceCard card={card} />}
+        <div className="sources-panel-doc-body" id={bodyId}>
+          {card?.oneLiner && <p className="sources-panel-doc-summary">{card.oneLiner}</p>}
+          {tags.length > 0 && (
+            <div className="sources-panel-doc-tags">{tags.map(t => <span key={t} className="sources-panel-doc-tag">{t}</span>)}</div>
+          )}
+          {card && safeExternalUrl(card.url) && <SourceCard card={{ ...card, title: '', authors: [], datePublished: '', topicTags: [], oneLiner: '' }} />}
           {href && (
             <a
               className="sources-panel-doc-url"
@@ -161,15 +181,15 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
           )}
           {refs.map((ref, i) => (
             <div key={i} className="sources-panel-ref">
-              <div className="sources-panel-ref-header">
-                <span className={`sources-panel-stance sources-panel-stance-${ref.stance}`}>
-                  {STANCE_LABELS[ref.stance] || ref.stance}
-                </span>
-                <span className="sources-panel-ref-pov">{POV_FULL[ref.pov] ? <PovShortLabel short={POV_LABELS[ref.pov]} full={POV_FULL[ref.pov]} /> : ref.pov}</span>
-                {ref.excerptContext && <span className="sources-panel-ref-context">{ref.excerptContext}</span>}
-              </div>
+              <div className="sources-panel-ref-line">{referenceLine(ref)}</div>
+              <div className="sources-panel-ref-label">What the document says (AI summary)</div>
               <div className="sources-panel-ref-point">{ref.point}</div>
-              {formatVerbatimDisplay(ref.verbatim) && <blockquote className="sources-panel-ref-verbatim">{formatVerbatimDisplay(ref.verbatim)}</blockquote>}
+              {formatVerbatimDisplay(ref.verbatim) && (
+                <>
+                  <div className="sources-panel-ref-label">Quoted from the document</div>
+                  <blockquote className="sources-panel-ref-verbatim">{formatVerbatimDisplay(ref.verbatim)}</blockquote>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -180,10 +200,17 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
 
 interface SourcesPanelProps {
   nodeId: string;
+  /** t/1377: this node's getNodeSources response, when the caller already has it (the sources drawer): the panel then makes no fetch. */
+  sources?: NodeSources;
+  /** The caller prints the document and reference counts itself (the sources drawer). */
+  hideSummary?: boolean;
 }
 
-export function SourcesPanel({ nodeId }: SourcesPanelProps) {
-  const { data, error, loadedFor, retry } = useNodeSources(nodeId);
+/** The sort control earns its place only past this many documents (Design t/1365#1). */
+const SORT_MIN_DOCUMENTS = 4;
+
+export function SourcesPanel({ nodeId, sources, hideSummary }: SourcesPanelProps) {
+  const { data, error, loadedFor, retry } = useNodeSources(nodeId, sources);
   const [expanded, setExpanded] = useState<string | null>(null);
   // t/4919: track which node's first group we've already defaulted open, so a background
   // revalidation (new `data` identity, same node) doesn't reopen a group the user collapsed.
@@ -222,12 +249,16 @@ export function SourcesPanel({ nodeId }: SourcesPanelProps) {
   const refCount = groups.reduce((n, g) => n + g.refs.length, 0);
   return (
     <div className="sources-panel">
-      <div className="sources-summary-row">
-        <div className="sources-panel-summary">
-          {refCount} reference{refCount !== 1 ? 's' : ''} across {groups.length} document{groups.length !== 1 ? 's' : ''}
+      {(!hideSummary || groups.length >= SORT_MIN_DOCUMENTS) && (
+        <div className="sources-summary-row">
+          {!hideSummary && (
+            <div className="sources-panel-summary">
+              {refCount} reference{refCount !== 1 ? 's' : ''} across {groups.length} document{groups.length !== 1 ? 's' : ''}
+            </div>
+          )}
+          {groups.length >= SORT_MIN_DOCUMENTS && <SourcesSortControl mode={sortMode} onChange={setSortMode} />}
         </div>
-        <SourcesSortControl mode={sortMode} onChange={setSortMode} />
-      </div>
+      )}
       {groups.map(g => (
         <DocumentRow
           key={g.canonicalDocId}
