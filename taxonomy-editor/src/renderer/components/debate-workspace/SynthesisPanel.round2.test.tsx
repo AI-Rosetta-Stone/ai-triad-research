@@ -136,8 +136,8 @@ describe('Crux details (spec 13.7, t/829)', () => {
 
   it('shows Details only where a field exists, with the lines in order and aria-expanded', () => {
     mountCruxes(cruxes);
-    expect(screen.getAllByRole('button', { name: /^Details/ })).toHaveLength(2);
-    const first = screen.getAllByRole('button', { name: /^Details/ })[0];
+    expect(screen.getAllByRole('button', { name: / details$/ })).toHaveLength(2);
+    const first = screen.getAllByRole('button', { name: / details$/ })[0];
     expect(first.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(first);
     expect(first.getAttribute('aria-expanded')).toBe('true');
@@ -145,10 +145,20 @@ describe('Crux details (spec 13.7, t/829)', () => {
     expect(Array.from(body.querySelectorAll('p')).map(p => p.textContent)).toEqual([
       'If yes: The safetyist position weakens.', 'If no: The skeptic position weakens.',
     ]);
-    const second = screen.getAllByRole('button', { name: /^Details/ })[1];
+    const second = screen.getAllByRole('button', { name: / details$/ })[1];
     fireEvent.click(second);
     const body2 = document.getElementById(second.getAttribute('aria-controls') as string) as HTMLElement;
     expect(Array.from(body2.querySelectorAll('p')).map(p => p.textContent)).toEqual(['If yes: Only the yes line.']);
+  });
+
+  it('the label row is the expand control: no Details button, name = visible label + " details" (t/1366)', () => {
+    mountCruxes(cruxes);
+    expect(screen.queryByText(/^Details/)).toBeNull();
+    const toggle = screen.getAllByRole('button', { name: / details$/ })[0];
+    const parts = [...toggle.querySelectorAll('.syn-crux-n, .syn-type-chip')].map(e => e.textContent);
+    expect(toggle.getAttribute('aria-label')).toBe(`${parts.join(' ')} details`); // WCAG 2.5.3: the name contains the visible text
+    expect(toggle.querySelector('.syn-crux-n')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Debate this question/ }).length).toBeGreaterThan(0); // never in the closed part
   });
 
   it('a find match inside a collapsed Details opens it', () => {
@@ -161,10 +171,10 @@ describe('Crux details (spec 13.7, t/829)', () => {
   it('Show fewer resets every open Details', () => {
     mountCruxes([...cruxes, { question: 'Fourth?', if_yes: 'y4' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
-    const btn = screen.getAllByRole('button', { name: /^Details/ })[0];
+    const btn = screen.getAllByRole('button', { name: / details$/ })[0];
     fireEvent.click(btn);
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
-    expect(screen.getAllByRole('button', { name: /^Details/ })[0].getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getAllByRole('button', { name: / details$/ })[0].getAttribute('aria-expanded')).toBe('false');
   });
 });
