@@ -21,6 +21,7 @@ import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { setTurnCollapsed } from './turnCollapse';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './SynthesisPanel.css';
 
 /** In-debate find state for the panel (spec §12): offsets are per keyed text, see synthesisFind.ts. */
@@ -879,9 +880,20 @@ function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: D
   const opener = useRef<HTMLElement | null>(null);
   const open = useCallback((id: string, el: HTMLElement) => { opener.current = el; setEntryId(id); }, []);
   const close = useCallback(() => { setEntryId(null); window.requestAnimationFrame(() => opener.current?.focus()); }, []);
+  // t/1450 (Design p/409#53, A): a camp chip in the drawer opens the profile dialog. Focus moves to the opener NOW, not on the next
+  // frame, because the dialog returns focus to whatever had it when it opened; a deferred focus would also pull focus out of the dialog.
+  const closeForProfile = useCallback(() => {
+    const el = opener.current;
+    if (el?.isConnected) el.focus({ preventScroll: true });
+    else getGlobalRecorder()?.record({
+      type: 'state.change', component: 'synthesis-sources-drawer', level: 'warn',
+      message: "The drawer's opener is no longer on the page; the profile dialog will return focus to the page, not to the link",
+    });
+    setEntryId(null);
+  }, []);
   const refs = entryId ? refsForStatement(transcript, entryId) : null;
   const api = useMemo(() => (transcript ? { transcript, open } : null), [transcript, open]);
-  return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} /> : null };
+  return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} onCloseForProfile={closeForProfile} /> : null };
 }
 
 export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onDebateTopic }: SynthesisPanelViewProps) {

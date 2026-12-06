@@ -122,7 +122,19 @@ describe('ConcludingSections — camp chips (spec §5, AC4)', () => {
   it('renders one chip per camp for a subset, in fixed order', () => {
     render(<ConcludingSections content="- Tool-level bans work (Safetyist, Accelerationist)" mdComponents={{}} />);
     const group = screen.getByRole('group', { name: 'Held by Accelerationist and Safetyist' });
-    expect(group.textContent).toBe('AccelerationistSafetyist');
+    // t/1449: each chip is a PerspectiveChip; its name is the camp plus a hidden 'about this perspective'.
+    expect([...group.querySelectorAll('button')].map(b => b.firstChild?.textContent)).toEqual(['Accelerationist', 'Safetyist']);
+  });
+
+  it('t/1449: a camp chip opens the About this perspective card for its camp; All three stays plain text', () => {
+    const { unmount } = render(<ConcludingSections content="- Tool-level bans work (Safetyist)" mdComponents={{}} />);
+    const chip = screen.getByRole('button', { name: 'Safetyist about this perspective' });
+    expect(chip.classList.contains('concluding-camp-chip-safetyist')).toBe(true);
+    fireEvent.click(chip);
+    expect(screen.getByRole('dialog', { name: 'About this perspective' }).textContent).toContain('Safetyist');
+    unmount();
+    render(<ConcludingSections content="- Shared (Accelerationist, Safetyist, Skeptic)" mdComponents={{}} />);
+    expect(screen.queryByRole('button', { name: /about this perspective/ })).toBeNull();
   });
 
   it('renders no chips for a bullet with no camp parenthetical', () => {

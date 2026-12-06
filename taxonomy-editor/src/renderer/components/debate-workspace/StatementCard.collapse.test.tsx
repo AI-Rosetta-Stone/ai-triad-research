@@ -182,8 +182,8 @@ describe('StatementCard collapse: the collapsed row (t/701 §8)', () => {
     const row = container.querySelector('[data-entry-id="e1"]') as HTMLElement;
     expect(row.querySelector('.debate-statement-speaker')?.textContent).toBe('Accelerationist');
     expect(row.querySelector('.debate-statement-kind')?.textContent).toBe('· Opening statement');
-    // An old debate has no brief_claim: the claim is the first sentence of the brief string.
-    expect(row.querySelector('.debate-statement-collapsed-claim')?.textContent).toBe('Old brief first sentence.');
+    // t/1447: the collapsed row shows the whole 2-3 sentence brief, not its first sentence.
+    expect(row.querySelector('.debate-statement-collapsed-claim')?.textContent).toBe('Old brief first sentence. Second sentence.');
     expect(row.querySelector('.debate-statement-body')).toBeNull();
     expect(row.querySelector('.debate-tier-pills')).toBeNull();
   });
@@ -199,15 +199,22 @@ describe('StatementCard collapse: the collapsed row (t/701 §8)', () => {
     expect(claim.parentElement).toBe(line.parentElement);
   });
 
-  it('uses brief_claim when the entry has one', () => {
-    const transcript = setTranscript(4, (i) => (i === 1 ? { summaries: { brief: 'b', medium: 'm', brief_claim: 'The structured claim.', brief_points: ['p1', 'p2'] } as TranscriptEntry['summaries'] } : {}));
+  it('shows the brief, not brief_claim, which stays the expanded Brief claim (t/1447)', () => {
+    const transcript = setTranscript(4, (i) => (i === 1 ? { summaries: { brief: 'The brief says this. And then that. And a third thing.', medium: 'm', brief_claim: 'The structured claim.', brief_points: ['p1', 'p2'] } as TranscriptEntry['summaries'] } : {}));
     const { container } = renderAll(transcript);
-    expect(container.querySelector('[data-entry-id="e1"] .debate-statement-collapsed-claim')?.textContent).toBe('The structured claim.');
+    expect(container.querySelector('[data-entry-id="e1"] .debate-statement-collapsed-claim')?.textContent).toBe('The brief says this. And then that. And a third thing.');
   });
 
-  it('an unsummarized turn falls back to the first sentence of the statement', () => {
+  it('an unsummarized turn shows the lead sentences of the statement (t/1447)', () => {
     const { container } = renderAll(setTranscript(4));
-    expect(container.querySelector('[data-entry-id="e1"] .debate-statement-collapsed-claim')?.textContent).toBe('Turn 1 claim.');
+    expect(container.querySelector('[data-entry-id="e1"] .debate-statement-collapsed-claim')?.textContent).toBe('Turn 1 claim. More detail follows here.');
+  });
+
+  it('a brief over about 60 words is clamped at 5 lines by class; a shorter one is not (t/1447, Design)', () => {
+    const long = Array.from({ length: 70 }, (_, i) => `w${i}`).join(' ') + '.';
+    const { container } = renderAll(setTranscript(4, (i) => (i === 1 ? { summaries: { brief: long, medium: 'm' } } : {})));
+    expect(container.querySelector('[data-entry-id="e1"] .debate-statement-collapsed-claim')?.classList.contains('is-long')).toBe(true);
+    expect(container.querySelector('[data-entry-id="e2"] .debate-statement-collapsed-claim')?.classList.contains('is-long')).toBe(false);
   });
 
   it('the caret says the row is collapsed (aria-expanded) and opens it on click', async () => {

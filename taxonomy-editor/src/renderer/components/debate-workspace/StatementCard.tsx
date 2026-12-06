@@ -402,7 +402,7 @@ function StatementCardHeader({
       {collapsed ? (
         <div className="debate-statement-collapsed-body">
           <div className="debate-statement-collapsed-line">{identity}</div>
-          <span className={`debate-statement-collapsed-claim${camp && !isConcluding ? ' has-glyph' : ''}`}>{collapsedClaim}</span>
+          <span className={`debate-statement-collapsed-claim${camp && !isConcluding ? ' has-glyph' : ''}${collapsedClaim.split(/\s+/).length > 60 ? ' is-long' : ''}`}>{collapsedClaim}</span>
         </div>
       ) : (
         <>

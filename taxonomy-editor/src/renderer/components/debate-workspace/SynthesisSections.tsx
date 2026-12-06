@@ -14,6 +14,8 @@ import remarkGfm from 'remark-gfm';
 import { remarkColorizePov } from '../../utils/colorizePovPlugin';
 import { remarkLinkifyRefs } from '../shared/refLinkifyPlugin';
 import { fixMarkdownLinks } from './utils';
+import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
+import { PerspectiveChip } from './PerspectiveCard';
 import './StatementCard.css';
 
 /** Same remark pipeline as StatementCard.tsx's DEBATE_REMARK_PLUGINS (t/1776) — kept
@@ -101,10 +103,11 @@ function CampChipGroup({ camps }: { camps: CampName[] }) {
     : `Held by ${camps.slice(0, -1).join(', ')} and ${camps[camps.length - 1]}`;
   return (
     <span className="concluding-camp-chips" role="group" aria-label={label}>
+      {/* t/1449 (D-36 A): each camp chip opens the 'About this perspective' card. 'All three' above stays plain text. */}
       {camps.map(c => (
-        <span key={c} className={`concluding-camp-chip concluding-camp-chip-${c.toLowerCase()}`}>
+        <PerspectiveChip key={c} camp={c.toLowerCase() as PerspectiveCamp} className={`concluding-camp-chip concluding-camp-chip-${c.toLowerCase()}`}>
           {c}
-        </span>
+        </PerspectiveChip>
       ))}
     </span>
   );

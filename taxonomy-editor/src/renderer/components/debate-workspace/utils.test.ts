@@ -390,7 +390,7 @@ describe('shownTier', () => {
 });
 
 // ── t/701: statement density helpers ──────────────────────
-import { lengthTier, kindLabel, roundedWordCount, splitTagline, firstSentence } from './utils';
+import { lengthTier, kindLabel, roundedWordCount, splitTagline, firstSentence, leadSentences } from './utils';
 
 describe('lengthTier (t/701 §2)', () => {
   it('maps medium to brief and passes every other tier through', () => {
@@ -438,5 +438,23 @@ describe('firstSentence (t/701 §8)', () => {
     expect(firstSentence('One claim here. And more.')).toBe('One claim here.');
     expect(firstSentence('## Heading\nIs it so? Yes.')).toBe('Is it so?');
     expect(firstSentence('no terminator')).toBe('no terminator');
+  });
+});
+
+describe('leadSentences (t/1447)', () => {
+  const o = { min: 2, max: 3, minWords: 30 };
+  it("'Yes.' followed by more gives more than 'Yes.'", () => {
+    expect(leadSentences('Yes. The audit regime works because it is cheap. It also scales.', o)).toBe('Yes. The audit regime works because it is cheap. It also scales.');
+  });
+  it('takes at least 2 sentences, stops once about 30 words are reached, and never takes more than 3', () => {
+    const w = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
+    expect(leadSentences(`${w(5)}. ${w(5)}. ${w(5)}. ${w(5)}.`, o)).toBe(`${w(5)}. ${w(5)}. ${w(5)}.`); // 3 max
+    expect(leadSentences(`${w(20)}. ${w(20)}. ${w(20)}.`, o)).toBe(`${w(20)}. ${w(20)}.`); // 2 sentences, 40 words
+  });
+  it('a one-sentence statement gives that sentence; an unterminated tail counts; headings are dropped', () => {
+    expect(leadSentences('Only one claim here.', o)).toBe('Only one claim here.');
+    expect(leadSentences('no terminator at all', o)).toBe('no terminator at all');
+    expect(leadSentences('## Heading\nIs it so? Yes it is.', o)).toBe('Is it so? Yes it is.');
+    expect(leadSentences('', o)).toBe('');
   });
 });

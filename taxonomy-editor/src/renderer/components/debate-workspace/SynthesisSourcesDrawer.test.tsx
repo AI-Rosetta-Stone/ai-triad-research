@@ -26,6 +26,7 @@ vi.mock('../policy/SourcesPanel', () => ({
 
 import { SynthesisPanelView } from './SynthesisPanel';
 import * as T from './synthesisSourcesText';
+import { PerspectiveProfileHost } from '../perspectiveProfile/PerspectiveProfileHost';
 
 const docs = (n: number) => ({ sources: Array.from({ length: n }, (_, i) => ({ canonicalDocId: `doc-${i}` })), cards: {}, indexVersion: 1 });
 const refsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ node_id: `n${i + 1}`, label: `Node ${i + 1}`, relevance: `why ${i + 1}`, relevance_score: 1 - i / 20 }));
@@ -66,6 +67,38 @@ describe('the link', () => {
     fireEvent.click(openLink());
     expect(screen.getByRole('note').textContent).toBe(T.DREW_ON_NO_REFS_NOTICE);
     expect(getNodeSources).not.toHaveBeenCalled();
+  });
+});
+
+describe('drawer camp chip (t/1450, Design p/409#53 option A)', () => {
+  it('closes the drawer and opens the profile in one action; focus returns to the link that opened the drawer, which stays closed', async () => {
+    getNodeSources.mockResolvedValue(docs(1));
+    mount([{ node_id: 'saf-beliefs-001', label: 'Safety first', relevance: 'why', relevance_score: 1 }]);
+    render(<PerspectiveProfileHost />);
+    const link = openLink();
+    link.focus();
+    fireEvent.click(link);
+    const chip = await screen.findByRole('button', { name: 'Safetyist perspective, read the profile' });
+    expect(chip.getAttribute('aria-haspopup')).toBeNull(); // no card inside the modal
+    fireEvent.click(chip);
+    expect(screen.queryByRole('dialog', { name: T.DREW_ON_TITLE })).toBeNull();
+    const profile = screen.getByRole('dialog');
+    expect(profile.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(link);
+    await new Promise(r => setTimeout(r, 30)); // a stray next-frame focus would show here
+    expect(document.activeElement).toBe(link);
+    expect(screen.queryByRole('dialog', { name: T.DREW_ON_TITLE })).toBeNull(); // not reopened
+  });
+  it("keeps the drawer's own Escape: it closes the drawer only and opens no profile", async () => {
+    getNodeSources.mockResolvedValue(docs(1));
+    mount([{ node_id: 'saf-beliefs-001', label: 'Safety first', relevance: 'why', relevance_score: 1 }]);
+    render(<PerspectiveProfileHost />);
+    fireEvent.click(openLink());
+    const dlg = await screen.findByRole('dialog', { name: T.DREW_ON_TITLE });
+    fireEvent.keyDown(dlg, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
@@ -211,7 +244,11 @@ describe('the node row title', () => {
     expect(byId('sit-091').querySelector('.syn-drew-id')).toBeNull();
     expect(byId('sit-091').querySelector('.syn-drew-dot')).toBeNull();
     expect(byId('saf-beliefs-001').querySelector('.syn-drew-dot.syn-camp-saf')).toBeTruthy();
-    expect(byId('saf-beliefs-001').querySelector('.syn-drew-camp-chip')?.textContent).toBe('Safetyist');
+    // t/1450: the chip is a button named '<Camp> perspective, read the profile'; its visible text is the camp name.
+    const campChip = byId('saf-beliefs-001').querySelector('.syn-drew-camp-chip');
+    expect(campChip?.tagName).toBe('BUTTON');
+    expect(campChip?.textContent).toBe('Safetyist perspective, read the profile');
+    expect(campChip?.querySelector('.perspective-chip-sr')?.textContent).toBe('perspective, read the profile');
     expect(byId('sit-091').querySelector('.syn-drew-camp-chip')).toBeNull();
   });
 });

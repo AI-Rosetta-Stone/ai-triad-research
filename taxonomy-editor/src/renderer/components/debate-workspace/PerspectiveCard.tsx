@@ -57,6 +57,32 @@ export function PerspectiveCard({ camp, anchor, onClose, openProfile }: {
   );
 }
 
+/** Read after the visible camp name on a button that opens the profile directly (Design p/409#46, p/409#53). */
+export const PROFILE_BUTTON_SUFFIX = 'perspective, read the profile';
+
+/** t/1398, t/1450: a camp tag inside a popup or modal opens the profile dialog itself, never a card on top of it (a card is
+ *  outside the popup, so a press in it would close the popup and lose the click). `beforeOpen` closes the host and moves
+ *  focus to where the dialog should return it; the dialog (useDialog) returns focus to whatever had it when it opened. */
+export function PerspectiveProfileButton({ camp, className, beforeOpen, openProfile = openPerspectiveProfile, children }: {
+  camp: PerspectiveCamp;
+  className?: string;
+  beforeOpen: () => void;
+  openProfile?: OpenProfile;
+  /** The visible text: the camp name. */
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`perspective-profile-button${className ? ` ${className}` : ''}`}
+      onClick={() => { beforeOpen(); openProfile({ camp }); }}
+    >
+      {children}
+      {' '}<span className="perspective-chip-sr">{PROFILE_BUTTON_SUFFIX}</span>
+    </button>
+  );
+}
+
 export function PerspectiveChip({ camp, openProfile = openPerspectiveProfile, className, nameSuffix = CHIP_NAME_SUFFIX, children }: {
   camp: PerspectiveCamp;
   /** The visually hidden words read after the visible text. Default 'about this perspective'; a trigger whose visible text
