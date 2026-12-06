@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ONE_UNIT_BRANCH_PATTERNS, SEARCH_CAP, budgetFor, budgetRefusalMessage, budgetVerdict, buildUnits, checkPrBudget,
-  exemptionVerdict, fetchPrsCreated, isAccidentalClose, isOneUnitBranch, rankOf, unitKey, windowStartDay,
+  exemptionVerdict, fetchPrsCreated, isAccidentalClose, isOneUnitBranch, rankOf, readPrFacts, unitKey, windowStartDay,
 } from './pr-budget.mjs';
 import { resolvePrOwner } from './pr-budget-notify.mjs';
 import { GATE_SCRIPTS, REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
@@ -249,6 +249,23 @@ test('checkPrBudget: an unreadable PR, a failed search, or an incomplete listing
   }
   assert.equal(warns.length, 3);
   assert.ok(warns.every((w) => w.startsWith('WARN:')));
+});
+
+test('t/1438: readPrFacts asks for autoMergeRequest and reports queued only for a PR that has one', () => {
+  const stub = (autoMergeRequest) => {
+    const calls = [];
+    const g = (args) => {
+      calls.push(args);
+      return JSON.stringify({ data: { repository: { pullRequest: { number: 7, title: 't', createdAt: '2026-12-06T00:00:00Z', headRefName: 'train/devops-20261206c', state: 'OPEN', author: { login: 'x' }, autoMergeRequest } } } });
+    };
+    g.calls = calls;
+    return g;
+  };
+  const queuedGh = stub({ enabledAt: '2026-12-06T12:00:00Z' });
+  assert.equal(readPrFacts('o/r', 7, queuedGh).queued, true);
+  assert.match(queuedGh.calls[0].find((a) => a.startsWith('query=')), /autoMergeRequest{enabledAt}/); // dropping the field from PR_FIELDS would leave queued false for every PR
+  assert.equal(readPrFacts('o/r', 7, stub(null)).queued, false);
+  assert.equal(readPrFacts('o/r', 7, stub(undefined)).queued, false); // a missing field fails safe: the PR still counts as open
 });
 
 test('fetchPrsCreated: a range over the search cap is split until each part fits; a 1-minute overflow refuses', () => {
