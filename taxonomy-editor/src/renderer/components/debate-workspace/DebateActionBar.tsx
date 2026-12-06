@@ -7,7 +7,6 @@ import type { RunLease } from '../../hooks/useDebateStore/shared/debateRunLease'
 import { useShallow } from 'zustand/react/shallow';
 import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
-import { AI_POVERS } from '@lib/debate/types';
 import { getCurrentPhase } from '@lib/debate/phaseTransitions';
 import { speakerLabel } from './utils';
 import type { AdaptivePhase } from './utils';
@@ -280,45 +279,6 @@ export function UnifiedPhaseIndicator({ phase, roundCount, adaptive }: {
         })}
       </div>
       {showSubTrack && adaptive && <UnifiedAdaptiveSubTrack {...adaptive} />}
-    </div>
-  );
-}
-
-export function DebaterToggles() {
-  const { activeDebate, togglePover, debateGenerating, communityReadOnly } = useDebateStore(
-    useShallow(s => ({ activeDebate: s.activeDebate, togglePover: s.togglePover, debateGenerating: s.debateGenerating, communityReadOnly: s.communityReadOnly }))
-  );
-  // t/4905: choosing who debates the next rounds is a continue control; not for someone else's debate.
-  if (!activeDebate || communityReadOnly) return null;
-
-  const allPovers = AI_POVERS;
-  const isActive = (p: SpeakerId) => activeDebate.active_povers.includes(p);
-  const disabled = !!debateGenerating;
-
-  return (
-    <div className="debate-debater-toggles">
-      <span className="debate-debater-toggles-label">Debaters:</span>
-      {allPovers.map(p => {
-        const info = POVER_INFO[p];
-        const active = isActive(p);
-        const turnCount = activeDebate.transcript.filter(e => e.speaker === p && (e.type === 'statement' || e.type === 'opening')).length;
-        return (
-          <button
-            key={p}
-            className={`debate-debater-pill ${active ? 'debate-debater-pill-active' : 'debate-debater-pill-inactive'}`}
-            style={active ? { borderColor: info.color, color: info.color } : undefined}
-            onClick={() => togglePover(p)}
-            disabled={disabled}
-            aria-pressed={active}
-            title={active
-              ? `Remove ${info.label} from the next rounds. Their turns so far stay in the transcript.`
-              : `Add ${info.label} back to the next rounds.`}
-          >
-            {info.label}{turnCount > 0 ? ` (${turnCount})` : ''}
-            {!active && <span className="debate-debater-pill-status"> · sitting out</span>}
-          </button>
-        );
-      })}
     </div>
   );
 }
