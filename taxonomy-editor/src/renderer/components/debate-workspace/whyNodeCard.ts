@@ -27,7 +27,7 @@ const CAMP_OF_POV: Record<string, WhyCamp> = { accelerationist: 'acc', safetyist
 
 /** The popup is for readers, so it shows the plain-language description; the formal one only where no plain text exists. */
 function readerDescription(node: { description?: string | null; plain_description?: string | null }): string {
-  return node.plain_description || node.description || '';
+  return node.plain_description?.trim() ? node.plain_description : node.description || '';
 }
 
 export function whyNodeCardModel(nodeId: string, data: PinnedData | null | undefined): WhyNodeCardModel {
