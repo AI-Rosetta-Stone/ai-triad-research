@@ -2519,7 +2519,9 @@ jobs:
       always() && !cancelled() &&
       github.event_name != 'merge_group' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.changes.outputs.debate == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 10  # longest green run under 5m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
+    # t/1356: the JOB limit must exceed the golden STEP's own 10 minutes, or the job timeout cancels the whole job before the step times out and the
+    # step that says why (t/1085) never gets to run. Was 10 (longest green run under 5m, 25 runs to 2026-11-06; p/331#2639).
+    timeout-minutes: 15
     env:
       GEMINI_API_KEY: ${{ secrets.CI_GEMINI_KEY }}
     steps:
@@ -2584,16 +2586,17 @@ jobs:
       # t/1085 (TL p/9#1190): continue-on-error turns a dead golden step green, which is a gate that cannot fail. The job stays green by
       # decision (annotation-only); this step makes the failure and its reason visible: a ::warning:: and a job-summary line.
       - name: Say why the golden step failed (t/1085)
-        if: always() && steps.golden.outcome == 'failure'
+        # t/1356: a timeout reads as 'cancelled', not 'failure'; a dead golden eval must be as visible as a failed one.
+        if: always() && (steps.golden.outcome == 'failure' || steps.golden.outcome == 'cancelled')
         continue-on-error: true
         env:
           GOLDEN_OUTCOME: ${{ steps.golden.outcome }}
           GOLDEN_LOG: ${{ runner.temp }}/golden.log
         run: |
-          [ "$GOLDEN_OUTCOME" = "failure" ] || exit 0
+          case "$GOLDEN_OUTCOME" in failure) verb=FAILED ;; cancelled) verb="CANCELLED (a timeout or a cancelled run, not a pass)" ;; *) exit 0 ;; esac
           reason=$(grep -m1 -E 'FATAL|Error:' "$GOLDEN_LOG" 2>/dev/null | tr -d '\015' | cut -c1-300)
           [ -n "$reason" ] || reason='no FATAL or Error: line in the step output (see the golden step log)'
-          msg="debate-eval Tier 2 (golden) FAILED: $reason; the job stays green by decision (annotation-only), this line is the signal"
+          msg="debate-eval Tier 2 (golden) $verb: $reason; the job stays green by decision (annotation-only), this line is the signal"
           echo "::warning::$msg"
           [ -z "$GITHUB_STEP_SUMMARY" ] || echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
