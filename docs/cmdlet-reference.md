@@ -191,6 +191,7 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `Register-AIBackend` | Configure AI backend credentials |
 | `Test-AIApiKey` | Verify an AI provider API key authenticates (auth-only probe of gemini/claude/groq/openai/azure; no token cost). Use `-All` to sweep every backend with a resolvable key. |
 | `Test-AIModelsConfig` | Validate `ai-models.json` — BOM, JSON parse, orphaned model refs in defaults/debateTiers/fallbackChains, incomplete `models[]` entries, and friendly-id-in-`apiModelId` (t/1705). Returns `{Pass; Issues}`; run in a Pester test / CI. |
+| `Test-TaxonomyNodeCompleteness` | Find live POV nodes with no plain description, no non-pruned synthetic phrase or no phrase-index row; fails (`-Strict`) only on gaps not in the baseline (t/1418). Run after adding nodes. |
 
 ### Data-Write Safety
 | Cmdlet | Use when |
