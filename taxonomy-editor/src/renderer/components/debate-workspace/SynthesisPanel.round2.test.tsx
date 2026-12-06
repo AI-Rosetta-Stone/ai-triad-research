@@ -48,24 +48,60 @@ const withNetwork = (argumentNetwork: unknown) => {
 };
 
 describe('Strongest arguments (spec 13.3, t/825)', () => {
-  it('lists camps in a fixed order with ranked, engaged arguments only; a camp with none says so', () => {
-    const { container } = withNetwork({ nodes, edges });
-    const sections = Array.from(container.querySelectorAll('section.syn-arg-camp'));
-    expect(sections.map(s => s.getAttribute('aria-label'))).toEqual([
-      'Strongest arguments: Accelerationist', 'Strongest arguments: Safetyist', 'Strongest arguments: Skeptic',
-    ]);
-    expect(within(sections[1] as HTMLElement).getAllByRole('listitem').map(li => li.querySelector('p')?.textContent)).toEqual([
-      'Safetyist claim one', 'Safetyist claim two',
-    ]);
+  const campTab = (name: RegExp | string) => screen.getByRole('tab', { name });
+  it('t/1370: one tab per camp that has arguments, in camp order, counts in parentheses; the first camp is shown; a camp with none has no tab', () => {
+    withNetwork({ nodes, edges });
+    const tabs = within(screen.getByRole('tablist', { name: 'Strongest arguments by camp' })).getAllByRole('tab');
+    expect(tabs.map(t => t.textContent)).toEqual(['Accelerationist (1)', 'Safetyist (2)']); // Skeptic has no engaged argument
+    expect(tabs.map(t => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(tabs.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    const panel = screen.getByRole('tabpanel', { name: 'Accelerationist (1)' });
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.queryByText('Safetyist claim one')).toBeNull();
+    fireEvent.click(campTab('Safetyist (2)'));
+    const panel2 = screen.getByRole('tabpanel', { name: 'Safetyist (2)' });
+    expect(within(panel2).getAllByRole('listitem').map(li => li.querySelector('p')?.textContent)).toEqual(['Safetyist claim one', 'Safetyist claim two']);
     expect(screen.queryByText('Skeptic claim with no edges')).toBeNull();
-    const none = document.querySelector('.syn-arg-none')!;
-    expect(none.textContent).toBe('No argument from Skeptic was supported or challenged by another.');
-    expect(none.querySelector('.pov-name.pov-skp')?.textContent).toBe('Skeptic'); // t/846
+    expect(document.querySelector('.syn-arg-none')).toBeNull();
+  });
+
+  it('t/1370: Left/Right/Home/End move and select with a roving tab stop', () => {
+    withNetwork({ nodes, edges });
+    const first = campTab('Accelerationist (1)');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(campTab('Safetyist (2)').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(campTab('Safetyist (2)'));
+    fireEvent.keyDown(campTab('Safetyist (2)'), { key: 'ArrowRight' }); // wraps
+    expect(campTab('Accelerationist (1)').getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(campTab('Accelerationist (1)'), { key: 'End' });
+    expect(campTab('Safetyist (2)').getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(campTab('Safetyist (2)'), { key: 'Home' });
+    expect(campTab('Accelerationist (1)').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('t/1370: with only one camp having arguments there is no tab row, only that camp chip and its list', () => {
+    const two = [nodes[0], { ...nodes[0], id: 'A2', text: 'Second accelerationist claim', source_entry_id: 'e9' }];
+    const { container } = withNetwork({ nodes: two, edges: [{ source: 'A2', target: 'A1', type: 'supports' }] });
+    expect(container.querySelector('[role=tablist][aria-label="Strongest arguments by camp"]')).toBeNull();
+    const sec = container.querySelector('section.syn-arg-camp');
+    expect(sec?.getAttribute('aria-label')).toBe('Strongest arguments: Accelerationist');
+    expect(within(sec as HTMLElement).getAllByRole('listitem').length).toBeGreaterThan(0);
+  });
+
+  it('t/1370: find moves to the camp tab that holds the current match', () => {
+    const view = viewWith({ nodes, edges });
+    const q = 'Safetyist claim two';
+    const { offsets } = synthesisFindOffsets(view, q);
+    const r = render(<SynthesisPanelView debateId="d1" view={view} find={{ query: q, current: 0, offsets }} />);
+    expect(r.container.querySelector('mark[data-find-index="0"]')).not.toBeNull();
+    expect(screen.getByRole('tab', { name: 'Safetyist (2)' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('the muted line is Supported by / Challenged by, or Engages N when both are zero', () => {
     withNetwork({ nodes, edges });
     expect(screen.getByText('Supported by 1 · Challenged by 1')).toBeTruthy(); // A1
+    fireEvent.click(campTab('Safetyist (2)'));
     expect(screen.getByText('Supported by 1')).toBeTruthy(); // S1, supported by S2
     expect(screen.getByText('Engages 2 other arguments')).toBeTruthy(); // S2 is only a source
   });
