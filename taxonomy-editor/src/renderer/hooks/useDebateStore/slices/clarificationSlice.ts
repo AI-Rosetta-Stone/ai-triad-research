@@ -886,26 +886,39 @@ async function processAdaptiveIteration(
   const d = get().activeDebate;
   if (!d) return { result: { kind: 'break', reason: 'debate_null' }, loopExitReason: 'debate_null' };
   if (!lease.isValid()) return { result: { kind: 'break', reason: 'lease_lost' }, loopExitReason: 'lease_lost' };
-  if (d.adaptive_staging?.phase_state?.current_phase === 'terminated') return { result: { kind: 'break', reason: 'phase_terminated' }, loopExitReason: 'phase_terminated' };
+  if (isTerminatedPhase(d)) return { result: { kind: 'break', reason: 'phase_terminated' }, loopExitReason: 'phase_terminated' };
   const preLen = d.transcript.length;
   try {
     await get().crossRespond({ lease, caller: 'adaptive-loop' });
   } catch (loopErr) {
     console.error(`[debate] Adaptive loop iteration ${i} failed:`, loopErr);
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'error', debate_id: d.id, message: `Adaptive loop failed at iteration ${i}`, data: { iteration: i, error: String(loopErr), stack: (loopErr as Error).stack?.slice(0, 500) } });
-    if (isDailyLimitError(loopErr)) {
-      set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
-      return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
-    }
-    set({ debateError: `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}` });
-    return { result: { kind: 'break', reason: 'crossRespond_error' }, loopExitReason: 'crossRespond_error' };
+    return adaptiveFailureOutcome(set, loopErr);
   }
   if (get().dailyLimitPaused) return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
   const post = get().activeDebate;
   if (!post) return { result: { kind: 'break', reason: 'post_debate_null' }, loopExitReason: 'post_debate_null' };
+  return assessAdaptiveRound(post, preLen, i, loopDebateId, consecutiveNoStatement);
+}
+
+function isTerminatedPhase(d: DebateSession): boolean {
+  return d.adaptive_staging?.phase_state?.current_phase === 'terminated';
+}
+
+function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): { result: AdaptiveIterResult; loopExitReason: string } {
+  if (isDailyLimitError(loopErr)) {
+    set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+    return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
+  }
+  set({ debateError: `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}` });
+  return { result: { kind: 'break', reason: 'crossRespond_error' }, loopExitReason: 'crossRespond_error' };
+}
+
+function assessAdaptiveRound(post: DebateSession, preLen: number, i: number, loopDebateId: string | undefined, consecutiveNoStatement: number): { result: AdaptiveIterResult; loopExitReason: string } {
+  const phase = post.adaptive_staging?.phase_state?.current_phase;
   if (post.transcript.length === preLen) {
     const reason = `no_transcript_growth(preLen=${preLen},postLen=${post.transcript.length})`;
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: no transcript growth', data: { iteration: i, preLen, postLen: post.transcript.length, phase: post.adaptive_staging?.phase_state?.current_phase } });
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: no transcript growth', data: { iteration: i, preLen, postLen: post.transcript.length, phase } });
     return { result: { kind: 'break', reason }, loopExitReason: reason };
   }
   if (!post.transcript.slice(preLen).some(e => e.type === 'statement')) {
@@ -913,10 +926,10 @@ async function processAdaptiveIteration(
     const newEntryTypes = post.transcript.slice(preLen).map(e => e.type);
     if (newCount >= 3) {
       const reason = `consecutive_no_statement(count=${newCount},types=${newEntryTypes.join(',')})`;
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: 3 consecutive rounds without debater statement', data: { iteration: i, consecutiveNoStatement: newCount, preLen, postLen: post.transcript.length, newEntryTypes, phase: post.adaptive_staging?.phase_state?.current_phase } });
+      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: 3 consecutive rounds without debater statement', data: { iteration: i, consecutiveNoStatement: newCount, preLen, postLen: post.transcript.length, newEntryTypes, phase } });
       return { result: { kind: 'break', reason }, loopExitReason: reason };
     }
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'debug', debate_id: loopDebateId, message: 'No statement in new entries — continuing', data: { iteration: i, consecutiveNoStatement: newCount, newEntryTypes, phase: post.adaptive_staging?.phase_state?.current_phase } });
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'debug', debate_id: loopDebateId, message: 'No statement in new entries — continuing', data: { iteration: i, consecutiveNoStatement: newCount, newEntryTypes, phase } });
     return { result: { kind: 'continue', consecutiveNoStatement: newCount }, loopExitReason: '' };
   }
   return { result: { kind: 'continue', consecutiveNoStatement: 0 }, loopExitReason: '' };
