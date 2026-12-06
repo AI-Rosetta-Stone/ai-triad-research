@@ -1,0 +1,40 @@
+{
+  "$schema_version": "1.0.0",
+  "canonical_form": "technological_progress_valued",
+  "display_form": "technological progress (valued)",
+  "definition": "Progress as a good to be protected or advanced (liberation, abundance, growth).",
+  "coined_for_taxonomy": true,
+  "primary_camp_origin": "accelerationist",
+  "rationale_for_coinage": "D-47 approved term (concept-harvest, t/1400). Accelerationist nodes use progress as liberation and abundance; skeptic nodes ask progress for whom and at whose cost: same word, different referent and loading. The camp origin is my reading of that reason and of the examples, stipulated, not validated.",
+  "characteristic_phrases": [
+    "without chilling technological progress",
+    "threats to technological progress",
+    "economic growth"
+  ],
+  "used_by_nodes": [],
+  "translates_from_colloquial": [
+    "technological progress"
+  ],
+  "coinage_status": "provisional",
+  "coined_at": "2026-12-06",
+  "coined_by": "comp-linguist-d47",
+  "see_also": [
+    "technological_progress_contested",
+    "technological_progress_descriptive"
+  ],
+  "do_not_confuse_with": [
+    {
+      "term": "technological_progress_contested",
+      "note": "A different sense of the same words; decided by the surrounding phrases and the object discussed."
+    },
+    {
+      "term": "technological_progress_descriptive",
+      "note": "A different sense of the same words; decided by the surrounding phrases and the object discussed."
+    }
+  ],
+  "_draft_todo": [
+    "used_by_nodes empty: fill by corpus scan at placement",
+    "coinage_log_ref: add the real log-entry-NNN at placement (schema pattern ^log-entry-\\d+$)",
+    "examples: n=3 human-read by one reader; needs 8 to 10 and a second reader before use as validation"
+  ]
+}

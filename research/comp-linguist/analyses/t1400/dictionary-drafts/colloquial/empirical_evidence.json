@@ -1,0 +1,31 @@
+{
+  "$schema_version": "1.0.0",
+  "colloquial_term": "empirical evidence",
+  "status": "do_not_use_bare",
+  "translation_required": true,
+  "resolves_to": [
+    {
+      "standardized_term": "empirical_evidence_observed",
+      "when": "What has been observed in the world, as against forecast, modelled or theorised.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "empirical_evidence_deployment",
+      "when": "Performance, adoption or production data from deployed systems.",
+      "default_for_camp": "accelerationist",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "empirical_evidence_literature",
+      "when": "The body of published studies or reviews on a question.",
+      "default_for_camp": "safetyist",
+      "confidence_typical": "medium"
+    }
+  ],
+  "translation_ambiguous_when": [
+    "The surrounding text gives no cue for any one sense"
+  ],
+  "first_added": "2026-12-06",
+  "last_reviewed": "2026-12-06"
+}

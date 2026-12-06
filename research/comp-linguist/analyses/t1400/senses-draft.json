@@ -1,0 +1,501 @@
+{
+ "ticket": "t/1422",
+ "status": "DRAFT",
+ "labeller": "Comp-Linguist (one reader, not independent)",
+ "provenance": "human-read single rater, stipulated senses, no agreement statistic",
+ "terms": {
+  "regulatory friction": [
+   {
+    "id": "regulatory_friction_obstacle",
+    "gloss": "Rules or procedures as drag or resistance on an actor's ability to act (cost to developers, or resistance to a regulator's intervention).",
+    "phrases": [
+     "reduce regulatory friction",
+     "regulatory burden",
+     "compliance cost"
+    ],
+    "examples": [
+     [
+      "blueprint-federal-ai-governance",
+      "reduce regulatory friction surrounding development or deployment intervention",
+      "regulatory_friction_obstacle",
+      "friction = resistance to the regulator's action; closest to obstacle"
+     ]
+    ]
+   },
+   {
+    "id": "regulatory_friction_check",
+    "gloss": "Friction as a healthy constraint whose absence lets firms consolidate power unchecked.",
+    "phrases": [
+     "without regulatory friction",
+     "public oversight",
+     "constraint on firms"
+    ],
+    "examples": [
+     [
+      "ai-now-2023-landscape",
+      "Without regulatory friction277 or even much public oversight, they built an ecosystem",
+      "regulatory_friction_check",
+      "absence of friction is the problem"
+     ]
+    ]
+   }
+  ],
+  "legal personhood": [
+   {
+    "id": "legal_personhood_liability",
+    "gloss": "Status that lets an AI be sued, hold liability or be held accountable for damage.",
+    "phrases": [
+     "sue or be sued",
+     "accountable for damages",
+     "accountability gap",
+     "incorporation"
+    ],
+    "examples": [
+     [
+      "liability-ai-agents-2026",
+      "agents limited legal personhood based on their unique properties, thereby holding the agents themselves accountable for damages",
+      "legal_personhood_liability",
+      ""
+     ],
+     [
+      "is-that-bot-pomeranian-or-wolf",
+      "granted legal personhood, in the context of the ability to sue or be sued",
+      "legal_personhood_liability",
+      ""
+     ],
+     [
+      "insuring-ai-role-insurance",
+      "cases where the AI itself has legal personhood",
+      "legal_personhood_liability",
+      "insurance context; weak cue"
+     ]
+    ]
+   },
+   {
+    "id": "legal_personhood_rights",
+    "gloss": "Status as a holder of rights and moral status, with duties owed to the AI.",
+    "phrases": [
+     "rights",
+     "welfare",
+     "duties owed to AI",
+     "moral status"
+    ],
+    "examples": [
+     [
+      "mai-models-code-conduct",
+      "We reject the pursuit of legal personhood, or the idea that models might deserve welfare, or be entitled to rights",
+      "legal_personhood_rights",
+      ""
+     ],
+     [
+      "artificial-intelligence-human-rights-law",
+      "granting legal personhood implies not only assigning obligations to AI but also recognising duties owed to AI itself",
+      "legal_personhood_rights",
+      "same passage opens with the accountability-gap sense; this sentence is rights"
+     ]
+    ]
+   },
+   {
+    "id": "_ambiguous",
+    "gloss": "",
+    "phrases": [],
+    "examples": [
+     [
+      "ai-legislative-update-feb-6-2026",
+      "prohibits any AI system from gaining legal personhood",
+      "ambiguous",
+      "status in general, no cue for either sense"
+     ]
+    ]
+   }
+  ],
+  "empirical evidence": [
+   {
+    "id": "empirical_evidence_observed",
+    "gloss": "What has been observed in the world, as against forecast, modelled or theorised.",
+    "phrases": [
+     "robust empirical evidence",
+     "observed",
+     "modelling exercises",
+     "laboratory studies"
+    ],
+    "examples": [
+     [
+      "international-ai-safety-report-2026",
+      "now have robust empirical evidence",
+      "empirical_evidence_observed",
+      "set against modelling and theoretical evidence"
+     ],
+     [
+      "blockchain-enabled-identity-management",
+      "empirical evidence suggests that a large number of Ethereum-based smart contracts have vulnerabilities",
+      "empirical_evidence_observed",
+      ""
+     ],
+     [
+      "ai-democracy-dilemma-journal-democracy",
+      "Empirical evidence shows that citizen-driven ballot initiatives",
+      "empirical_evidence_observed",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "empirical_evidence_deployment",
+    "gloss": "Performance, adoption or production data from deployed systems.",
+    "phrases": [
+     "deployment data",
+     "adoption",
+     "performance across domains",
+     "production"
+    ],
+    "examples": [
+     [
+      "dataqualityovermodelcomplexity-2026",
+      "The empirical evidence presented across multiple domains demonstrates that AI systems perform best when built on clean",
+      "empirical_evidence_deployment",
+      ""
+     ],
+     [
+      "state-sovereign-ai-exploring-role",
+      "empirical evidence that nations and organizations are pursuing customized and sovereign AI",
+      "empirical_evidence_deployment",
+      "adoption data"
+     ]
+    ]
+   },
+   {
+    "id": "empirical_evidence_literature",
+    "gloss": "The body of published studies or reviews on a question.",
+    "phrases": [
+     "meta-analysed",
+     "systematically reviewed",
+     "studies",
+     "literature"
+    ],
+    "examples": [
+     [
+      "artificial-intelligence-intimacy-develop",
+      "systematically reviewed and meta-analyzed empirical evidence on the association",
+      "empirical_evidence_literature",
+      ""
+     ],
+     [
+      "theory-economic-regulation-2026",
+      "A variety of empirical evidence and illustration is also presented",
+      "empirical_evidence_literature",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "_ambiguous",
+    "gloss": "",
+    "phrases": [],
+    "examples": [
+     [
+      "situational-awareness-decade-ahead-2026",
+      "my best read of the empirical evidence is that the exponents shake out in favor of explosive",
+      "ambiguous",
+      "extrapolation from observed trends; observed vs literature unclear"
+     ]
+    ]
+   }
+  ],
+  "institutional capacity": [
+   {
+    "id": "institutional_capacity_state",
+    "gloss": "A regulator's or state's power, staff and resources to monitor, investigate and enforce.",
+    "phrases": [
+     "enforcement body",
+     "limited state resources",
+     "monitor and investigate",
+     "respond to novel threats"
+    ],
+    "examples": [
+     [
+      "how-brussels-effect-hinders-innovation",
+      "limited state resources and a lack of institutional capacity",
+      "institutional_capacity_state",
+      ""
+     ],
+     [
+      "california-report-frontier-ai-policy",
+      "Creating institutional capacity to monitor and investigate adverse events",
+      "institutional_capacity_state",
+      ""
+     ],
+     [
+      "international-ai-safety-report-2026-2026",
+      "building institutional capacity to respond to novel threats",
+      "institutional_capacity_state",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "institutional_capacity_organisational",
+    "gloss": "An organisation's own competence, relationships and resources to do a task.",
+    "phrases": [
+     "organizational capability",
+     "relationship",
+     "statistical check",
+     "strengthening technical and institutional capacity"
+    ],
+    "examples": [
+     [
+      "we-dont-need-wait-ai-disaster",
+      "giving it institutional capacity and a statistical check that private companies do not have",
+      "institutional_capacity_organisational",
+      "a body's own advantages"
+     ],
+     [
+      "trust-without-teeth-eu-ai-act-healthcare",
+      "Solaiman's paper does not engage institutional capacity",
+      "institutional_capacity_organisational",
+      "organisational capability of healthcare institutions"
+     ]
+    ]
+   },
+   {
+    "id": "_ambiguous",
+    "gloss": "",
+    "phrases": [],
+    "examples": [
+     [
+      "ai-as-normal-technology-2026",
+      "strengthening technical and institutional capacity",
+      "ambiguous",
+      "state or organisational, no cue"
+     ]
+    ]
+   }
+  ],
+  "moral agency": [
+   {
+    "id": "moral_agency_ai",
+    "gloss": "Whether an AI system can be a morally responsible agent.",
+    "phrases": [
+     "moral agent",
+     "consciousness",
+     "intentionality",
+     "assume moral agency"
+    ],
+    "examples": [
+     [
+      "legal-personhood-ai-possible-key-unlocki",
+      "inherently lack a full moral agency of their own",
+      "moral_agency_ai",
+      ""
+     ],
+     [
+      "something-big-is-happening",
+      "Automation can transform tasks. It cannot assume moral agency",
+      "moral_agency_ai",
+      ""
+     ],
+     [
+      "artificial-intelligence-human-rights-law",
+      "mere goal-directed behaviour is inadequate for moral agency without the presence of intentionality",
+      "moral_agency_ai",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "moral_agency_human",
+    "gloss": "A human's sense and exercise of responsibility, which automation can erode.",
+    "phrases": [
+     "moral buffer",
+     "personal responsibility",
+     "preserving human moral agency",
+     "diminished sense"
+    ],
+    "examples": [
+     [
+      "humanai-interactions-public-sector-decis",
+      "diminished sense of moral agency, personal responsibility and accountability for the human actor",
+      "moral_agency_human",
+      ""
+     ],
+     [
+      "can-ai-behave-ethically-during-military",
+      "Preserving human moral agency",
+      "moral_agency_human",
+      "title"
+     ]
+    ]
+   },
+   {
+    "id": "moral_agency_collective",
+    "gloss": "Moral agency attributed to a corporation or institution by analogy.",
+    "phrases": [
+     "corporate moral agency",
+     "corporate criminal liability"
+    ],
+    "examples": [
+     [
+      "law-following-ai-designing-ai-agents",
+      "Corporate Moral Agency at the Convenience of Ethics and Law",
+      "moral_agency_collective",
+      "a citation title, still a clear use"
+     ]
+    ]
+   }
+  ],
+  "societal resilience": [
+   {
+    "id": "societal_resilience_shock",
+    "gloss": "Capacity to absorb, detect and recover from AI-related incidents, as a complement to prevention.",
+    "phrases": [
+     "absorb and recover",
+     "complement to technical safeguards",
+     "incident response",
+     "detect AI-generated content"
+    ],
+    "examples": [
+     [
+      "international-ai-safety-report-2026-2026",
+      "Societal resilience-building measures to absorb and recover from these shocks",
+      "societal_resilience_shock",
+      ""
+     ],
+     [
+      "international-ai-safety-report-2026-exam",
+      "broader societal resilience as a complement to technical safeguards",
+      "societal_resilience_shock",
+      ""
+     ],
+     [
+      "do-ai-risks-require-extraordinary-govern",
+      "building societal resilience to intervene on misuse risks",
+      "societal_resilience_shock",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "societal_resilience_foundations",
+    "gloss": "Strengthening democratic, labour and educational foundations that AI weakens, whatever the future of AI.",
+    "phrases": [
+     "protect the foundations of democracy",
+     "free press",
+     "equitable labor markets",
+     "education",
+     "workforce transition"
+    ],
+    "examples": [
+     [
+      "ai-as-normal-technology-2026",
+      "It is important to redouble efforts to protect the foundations of democracy",
+      "societal_resilience_foundations",
+      "'no regret' policies"
+     ],
+     [
+      "layered-control-architectures-ai-safety",
+      "Societal Resilience Layer: Education, Workforce Transition, and Trust",
+      "societal_resilience_foundations",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "_ambiguous",
+    "gloss": "",
+    "phrases": [],
+    "examples": [
+     [
+      "potential-future-risks-from-autonomous-a",
+      "safety and societal resilience research",
+      "ambiguous",
+      "a research area, no sense cue"
+     ]
+    ]
+   }
+  ],
+  "technological progress": [
+   {
+    "id": "technological_progress_valued",
+    "gloss": "Progress as a good to be protected or advanced (liberation, abundance, growth).",
+    "phrases": [
+     "without chilling technological progress",
+     "threats to technological progress",
+     "economic growth"
+    ],
+    "examples": [
+     [
+      "seen-unseen-ai-liability-2026",
+      "without chilling technological progress",
+      "technological_progress_valued",
+      ""
+     ],
+     [
+      "tescreal-bundle-eugenics-promise-utopia",
+      "scientific and technological progress, and economic growth",
+      "technological_progress_valued",
+      "describing a creed that values it"
+     ],
+     [
+      "insuring-ai-role-insurance",
+      "seeing its earlier awards of liability as threats to technological progress",
+      "technological_progress_valued",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "technological_progress_contested",
+    "gloss": "Progress questioned: for whom, at whose cost, or as an inevitable narrative.",
+    "phrases": [
+     "biased against labor",
+     "no longer trust",
+     "inevitable, linear",
+     "blind spot"
+    ],
+    "examples": [
+     [
+      "foundational-challenges-assuring-alignme",
+      "progress that is biased against labor",
+      "technological_progress_contested",
+      ""
+     ],
+     [
+      "big-tech-fooled-america-once-second-time",
+      "Americans no longer trust that technological progress will make life better",
+      "technological_progress_contested",
+      ""
+     ],
+     [
+      "epistemic-boundaries-macroeconomic-reali",
+      "resist the narrative of inevitable, linear technological progress",
+      "technological_progress_contested",
+      ""
+     ]
+    ]
+   },
+   {
+    "id": "technological_progress_descriptive",
+    "gloss": "A neutral measure of change in capability or productivity over time.",
+    "phrases": [
+     "productivity improvements",
+     "trends in technological progress",
+     "patent"
+    ],
+    "examples": [
+     [
+      "artificial-intelligence-systemic-risk",
+      "As a result of centuries of technological progress it now takes less than 2% of advanced economy employment to feed an entire nation",
+      "technological_progress_descriptive",
+      ""
+     ],
+     [
+      "impact-data-center-construction-urban-en",
+      "International trends in technological progress: evidence from patent Co-Classification analysis",
+      "technological_progress_descriptive",
+      "citation title"
+     ]
+    ]
+   }
+  ]
+ }
+}

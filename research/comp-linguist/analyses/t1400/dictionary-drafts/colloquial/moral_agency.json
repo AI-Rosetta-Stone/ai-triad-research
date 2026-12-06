@@ -1,0 +1,31 @@
+{
+  "$schema_version": "1.0.0",
+  "colloquial_term": "moral agency",
+  "status": "do_not_use_bare",
+  "translation_required": true,
+  "resolves_to": [
+    {
+      "standardized_term": "moral_agency_ai",
+      "when": "Whether an AI system can be a morally responsible agent.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "moral_agency_human",
+      "when": "A human's sense and exercise of responsibility, which automation can erode.",
+      "default_for_camp": "safetyist",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "moral_agency_collective",
+      "when": "Moral agency attributed to a corporation or institution by analogy.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    }
+  ],
+  "translation_ambiguous_when": [
+    "The surrounding text gives no cue for any one sense"
+  ],
+  "first_added": "2026-12-06",
+  "last_reviewed": "2026-12-06"
+}

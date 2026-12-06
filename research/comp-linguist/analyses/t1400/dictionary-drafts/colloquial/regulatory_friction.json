@@ -1,0 +1,25 @@
+{
+  "$schema_version": "1.0.0",
+  "colloquial_term": "regulatory friction",
+  "status": "do_not_use_bare",
+  "translation_required": true,
+  "resolves_to": [
+    {
+      "standardized_term": "regulatory_friction_obstacle",
+      "when": "Rules or procedures as drag or resistance on an actor's ability to act (cost to developers, or resistance to a regulator's intervention).",
+      "default_for_camp": "accelerationist",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "regulatory_friction_check",
+      "when": "Friction as a healthy constraint whose absence lets firms consolidate power unchecked.",
+      "default_for_camp": "safetyist",
+      "confidence_typical": "medium"
+    }
+  ],
+  "translation_ambiguous_when": [
+    "The surrounding text gives no cue for any one sense"
+  ],
+  "first_added": "2026-12-06",
+  "last_reviewed": "2026-12-06"
+}

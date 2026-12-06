@@ -1,0 +1,31 @@
+{
+  "$schema_version": "1.0.0",
+  "colloquial_term": "technological progress",
+  "status": "do_not_use_bare",
+  "translation_required": true,
+  "resolves_to": [
+    {
+      "standardized_term": "technological_progress_valued",
+      "when": "Progress as a good to be protected or advanced (liberation, abundance, growth).",
+      "default_for_camp": "accelerationist",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "technological_progress_contested",
+      "when": "Progress questioned: for whom, at whose cost, or as an inevitable narrative.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "technological_progress_descriptive",
+      "when": "A neutral measure of change in capability or productivity over time.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    }
+  ],
+  "translation_ambiguous_when": [
+    "The surrounding text gives no cue for any one sense"
+  ],
+  "first_added": "2026-12-06",
+  "last_reviewed": "2026-12-06"
+}

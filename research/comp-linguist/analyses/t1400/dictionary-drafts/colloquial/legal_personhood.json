@@ -1,0 +1,25 @@
+{
+  "$schema_version": "1.0.0",
+  "colloquial_term": "legal personhood",
+  "status": "do_not_use_bare",
+  "translation_required": true,
+  "resolves_to": [
+    {
+      "standardized_term": "legal_personhood_liability",
+      "when": "Status that lets an AI be sued, hold liability or be held accountable for damage.",
+      "default_for_camp": "safetyist",
+      "confidence_typical": "medium"
+    },
+    {
+      "standardized_term": "legal_personhood_rights",
+      "when": "Status as a holder of rights and moral status, with duties owed to the AI.",
+      "default_for_camp": "skeptic",
+      "confidence_typical": "medium"
+    }
+  ],
+  "translation_ambiguous_when": [
+    "The surrounding text gives no cue for any one sense"
+  ],
+  "first_added": "2026-12-06",
+  "last_reviewed": "2026-12-06"
+}
