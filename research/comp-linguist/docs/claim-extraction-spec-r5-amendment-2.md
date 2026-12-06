@@ -34,7 +34,7 @@ attribution: document|reported_endorsed|reported_disputed|reported_neutral,
 unresolved: [string], flags: [string], hard_check_failures: [string],
 repaired: bool, status: unjudged|accepted|rejected|unresolved,
 judge: null | { verdict: accept|fail|error,
-                reason_code: supported|unsupported|wrong_referent|strength_changed|missing_qualification|null,
+                reason_code: supported|unsupported|wrong_referent|strength_changed|missing_qualification|wrong_attribution|wrong_number_or_date|wrong_polarity|null,
                 judge_config_sha256, call_id, sampled: bool },
 provenance: { run_id, window_id, call_id, prompt_name, prompt_sha256, model_requested,
               model_resolved, runner_commit, taxonomy_version }
