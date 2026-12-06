@@ -23,6 +23,10 @@ import {
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
 import { trustedHandle } from './trustedHandle.js';
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
+import type { DocumentEvidence } from '../../../../lib/claims/documentEvidenceTypes.js';
+import { createLocalEvidenceReader } from '../localEvidenceReader.js';
 
 /** Build a doc-title map entry from one source's parsed metadata.json, or null when it
  *  has no title. Extracted verbatim from loadDocTitles (t/1914 complexity split). */
@@ -40,6 +44,24 @@ function buildDocMeta(docId: string, meta: { title?: string; resolved_url?: stri
   return docMeta;
 }
 
+/** t/1426 (t/1423): a doc id is a file-name-safe token. Checked here BEFORE any filesystem access (the lib module
+ *  checks again, defence in depth). */
+const EVIDENCE_DOC_ID = /^[A-Za-z0-9._-]+$/;
+
+/** The `get-document-evidence` handler body: the lib read layer over the local data root. A real I/O error from the
+ *  reader propagates to the renderer as an error; only a missing file or unusable content falls back to legacy, inside lib. */
+export async function readDocumentEvidence(docId: unknown, opts?: { includeRejected?: boolean }): Promise<DocumentEvidence> {
+  if (typeof docId !== 'string' || !EVIDENCE_DOC_ID.test(docId) || docId === '.' || docId === '..') {
+    throw new ActionableError({
+      goal: 'Read document evidence',
+      problem: `Not a valid document id: ${JSON.stringify(String(docId).slice(0, 80))}`,
+      location: 'main/ipc/sourceHandlers.ts get-document-evidence',
+      nextSteps: ['Pass the document id as it appears in the sources folder (letters, digits, dot, underscore, hyphen)'],
+    });
+  }
+  return getDocumentEvidence(docId, createLocalEvidenceReader(getDataRootPath()), { includeRejected: opts?.includeRejected === true });
+}
+
 export function registerSourceHandlers(): void {
   // Summaries & Sources
   trustedHandle('discover-sources', () => discoverSources());
@@ -50,6 +72,7 @@ export function registerSourceHandlers(): void {
     const { id, citedAs } = resolveDuplicateOfHop(sourceId); // t/1119: "cited as X, now Y"
     return citedAs ? { content, citedAs, resolvedId: id } : { content };
   });
+  trustedHandle('get-document-evidence', (_event, docId: unknown, opts?: { includeRejected?: boolean }) => readDocumentEvidence(docId, opts));
   trustedHandle('source-documents:resolve', (_event, docId: string) =>
     resolveSourceDocument(docId),
   );
