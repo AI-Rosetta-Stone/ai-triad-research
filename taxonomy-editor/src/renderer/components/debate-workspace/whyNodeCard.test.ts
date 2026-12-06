@@ -66,3 +66,19 @@ describe('anchoredPosition (flip and clamp)', () => {
     expect(anchoredPosition(rect({ top: 10, bottom: 30 }), { width: 420, height: 790 }, view).top).toBeGreaterThanOrEqual(8);
   });
 });
+
+describe('whyNodeCardModel shows the plain description (reader-facing popup)', () => {
+  const withPlain = (extra: Record<string, unknown>) => ({ type: 'pov', pov: 'safetyist', node: { id: 'saf-beliefs-001', label: 'L', category: 'Beliefs', description: 'Formal text.', ...extra } }) as never;
+  it('uses plain_description when there is one', () => {
+    expect(whyNodeCardModel('saf-beliefs-001', withPlain({ plain_description: 'Plain text.' })).description).toBe('Plain text.');
+  });
+  it('falls back to the formal description when plain is missing, null or empty', () => {
+    for (const plain of [undefined, null, '']) {
+      expect(whyNodeCardModel('saf-beliefs-001', withPlain({ plain_description: plain })).description).toBe('Formal text.');
+    }
+  });
+  it('a situation node does the same', () => {
+    const m = whyNodeCardModel('sit-003', { type: 'situations', node: { id: 'sit-003', label: 'S', description: 'Formal.', plain_description: 'Plain.' } } as never);
+    expect(m.description).toBe('Plain.');
+  });
+});
