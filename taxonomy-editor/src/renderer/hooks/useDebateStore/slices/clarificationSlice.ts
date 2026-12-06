@@ -389,6 +389,13 @@ async function embedAndStoreClauses(
   if (clauseVectors.length === currentClauses.length && isStillValid()) get().updateTopic({ clause_embeddings: clauseVectors });
 }
 
+async function embedCurrentClauses(get: () => DebateStore, isStillValid: () => boolean, debateId: string | undefined): Promise<void> {
+  const currentClauses = get().activeDebate?.topic.clauses;
+  if (currentClauses?.length && isStillValid()) {
+    await embedAndStoreClauses(currentClauses, isStillValid, debateId, get);
+  }
+}
+
 async function embedTopicResolution(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -400,10 +407,7 @@ async function embedTopicResolution(
     if (!topicForEmbed?.trim()) return;
     const { vector } = await api.computeQueryEmbedding(topicForEmbed.slice(0, 1000));
     if (vector?.length && isStillValid()) get().updateTopic({ embedding: vector });
-    const currentClauses = get().activeDebate?.topic.clauses;
-    if (currentClauses?.length && isStillValid()) {
-      await embedAndStoreClauses(currentClauses, isStillValid, debateId, get);
-    }
+    await embedCurrentClauses(get, isStillValid, debateId);
   } catch (embedErr) {
     getGlobalRecorder()?.record({
       type: 'system.error', debate_id: debateId, component: 'debate-store', level: 'warn',
