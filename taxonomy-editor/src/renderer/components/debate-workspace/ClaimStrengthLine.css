@@ -1,0 +1,10 @@
+/* t/1372: the Advanced-only strength line on a claim card: secondary text under the claim, link icon inline. */
+.sh-claim-strength {
+  margin: var(--sp-1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+}
