@@ -90,7 +90,8 @@ export function WhyNodePopover({ nodeId, anchor, onClose }: { nodeId: string; an
   }, [anchor, onClose]);
 
   const openInTaxonomy = () => { if (model.taxonomyPath) { onClose(); goToPath(model.taxonomyPath); } };
-  const style = sheet ? undefined : { ...pos, maxWidth: CARD_MAX_WIDTH, visibility: pos ? undefined : 'hidden' } as CSSProperties;
+  // Not visibility:hidden before it is placed: a hidden element cannot take the focus the effect below gives the Close button.
+  const style = sheet ? undefined : { ...pos, maxWidth: CARD_MAX_WIDTH, opacity: pos ? undefined : 0 } as CSSProperties;
 
   return createPortal(
     // eslint-disable-next-line local/no-inline-style -- the anchored position is computed from the row's rectangle
