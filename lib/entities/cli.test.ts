@@ -4,7 +4,10 @@
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { handleLine } from '../claims/jsonLinesBridge';
-import { createEntityBridge, resolverVersion, runCli, type RegistryEntity } from './cli';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { createEntityBridge, resolverVersion, runCli, SOURCE_FILES, type RegistryEntity } from './cli';
 
 const REGISTRY: RegistryEntity[] = [
   { id: 'ent-openai', name: 'OpenAI', aliases: ['Open AI'], status: 'approved', entity_type: 'institution' },
@@ -68,6 +71,40 @@ describe('entities bridge', () => {
   it('resolverVersion is stable and shaped', () => {
     expect(resolverVersion()).toMatch(/^alias:[0-9a-f]{12}$/);
     expect(resolverVersion()).toBe(resolverVersion());
+  });
+});
+
+describe('entities resolver_version and config_hash (what a consumer keys reruns on)', () => {
+  const makeDir = (contents: string[], eol = '\n'): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ent-ver-'));
+    SOURCE_FILES.forEach((f, i) => fs.writeFileSync(path.join(dir, f), contents[i].replace(/\n/g, eol)));
+    return dir;
+  };
+  const four = ['a1\nb1\n', 'c2\nd2\n', 'e3\n', 'f4\n'];
+
+  it('is the same for LF and CRLF copies of the sources', () => {
+    const lf = makeDir(four);
+    const crlf = makeDir(four, '\r\n');
+    expect(resolverVersion(crlf)).toBe(resolverVersion(lf));
+    fs.rmSync(lf, { recursive: true, force: true });
+    fs.rmSync(crlf, { recursive: true, force: true });
+  });
+
+  it('changes when the same contents move between files (the file names are mixed in) or a file changes', () => {
+    const base = makeDir(four);
+    const swapped = makeDir([four[1], four[0], four[2], four[3]]);
+    const edited = makeDir([four[0], four[1], 'e3 changed\n', four[3]]);
+    expect(resolverVersion(swapped)).not.toBe(resolverVersion(base));
+    expect(resolverVersion(edited)).not.toBe(resolverVersion(base));
+    for (const d of [base, swapped, edited]) fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  it('config_hash covers the statuses even when the in-scope surfaces are identical', () => {
+    const allApproved: RegistryEntity[] = [{ id: 'ent-a', name: 'Alpha Corp', aliases: [], status: 'approved', entity_type: 'institution' }];
+    const one = createEntityBridge(allApproved, { statuses: ['approved'], version: 'v' });
+    const two = createEntityBridge(allApproved, { statuses: ['approved', 'proposed'], version: 'v' });
+    expect(two.matchers).toBe(one.matchers);
+    expect(two.configHash).not.toBe(one.configHash);
   });
 });
 

@@ -7,10 +7,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleLine } from '../../claims/jsonLinesBridge.js';
-import { createLoader } from '../../dictionary/loader.js';
-import { createTranslationBridge, dictionaryConfigHash, runCli } from '../cli.js';
-import { buildFallbackPrompt, fallbackPromptSha256, fallbackPromptTemplate, FALLBACK_PROMPT_PATH, renderFallbackPrompt } from '../llmFallback.js';
+import { handleLine } from './jsonLinesBridge.js';
+import { createLoader } from '../dictionary/loader.js';
+import { containsPhrase, stem } from '../translation/containment.js';
+import { createTranslationBridge, dictionaryConfigHash, runCli } from '../translation/cli.js';
+import { buildFallbackPrompt, fallbackPromptSha256, fallbackPromptTemplate, FALLBACK_PROMPT_PATH, renderFallbackPrompt } from '../translation/llmFallback.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -91,6 +92,63 @@ describe('translation bridge', () => {
     expect(p.prompt).toContain('"risk"');
     expect(p.prompt).toContain('risk_existential');
     expect(p.prompt).not.toContain('{{');
+  });
+});
+
+describe('translation bridge: pinned details (Quality p/40#108)', () => {
+  it("maps the local stages' 'unresolved' to stage 'leftover', and keeps phrase and ensemble as named", async () => {
+    const dir = fixtureDictionary();
+    expect((await ask(bridgeOver(dir, null), { id: 'u', term: 'risk', context: 'plain words' })).stage).toBe('leftover');
+    expect((await ask(bridgeOver(dir, async () => [1, 0]), { id: 'e', term: 'risk', context: 'plain words' })).stage).toBe('ensemble');
+    expect((await ask(bridgeOver(dir, null), { id: 'p', term: 'risk', context: 'existential catastrophe' })).stage).toBe('phrase');
+  });
+
+  it("a request with 'context' alone puts all of it BEFORE the term; 'context_after' alone goes after", async () => {
+    const dir = fixtureDictionary();
+    const before = await ask(bridgeOver(dir, async () => [1, 0]), { id: 'b', op: 'prompt', term: 'risk', context: 'BEFOREWORD' });
+    expect(before.prompt).toContain('BEFOREWORD risk');
+    expect(before.prompt).not.toContain('risk BEFOREWORD');
+    const after = await ask(bridgeOver(dir, async () => [1, 0]), { id: 'a', op: 'prompt', term: 'risk', context_after: 'AFTERWORD' });
+    expect(after.prompt).toContain('risk AFTERWORD');
+  });
+
+  it('the prompt reply carries prompt_sha256 and prompt_path, and an unknown term is refused as unknown_term', async () => {
+    const b = bridgeOver(fixtureDictionary(), async () => [1, 0]);
+    const ok = await ask(b, { id: 'p', op: 'prompt', term: 'risk', context: 'x' });
+    expect(ok.prompt_sha256).toBe(fallbackPromptSha256());
+    expect(ok.prompt_path).toBe(FALLBACK_PROMPT_PATH);
+    expect(await ask(b, { id: 'q', op: 'prompt', term: 'zzz', context: 'x' })).toMatchObject({ error: { code: 'unknown_term' } });
+    expect(await ask(b, { id: 'r', op: 'frobnicate' })).toMatchObject({ error: { code: 'unknown_op' } });
+  });
+
+  it('reads the prompt template with CRLF line endings and a trailing newline as the same text', () => {
+    const lf = fs.readFileSync(FALLBACK_PROMPT_PATH, 'utf8').replace(/\r\n/g, '\n');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-crlf-'));
+    dirs.push(dir);
+    const f = path.join(dir, 'p.md');
+    fs.writeFileSync(f, lf.replace(/\n/g, '\r\n'));
+    expect(fallbackPromptTemplate(f)).toBe(fallbackPromptTemplate());
+    expect(fallbackPromptTemplate(f)).not.toContain('\r');
+    expect(fallbackPromptTemplate(f).endsWith('\n')).toBe(false);
+  });
+});
+
+describe('containment pins (Quality p/40#103)', () => {
+  it("the 'ies' rule folds 'cries' and 'policies' but leaves 4-letter words to the plain-s rule", () => {
+    expect(stem('policies')).toBe('policy');
+    expect(stem('cries')).toBe('cry');
+    expect(stem('ties')).toBe('tie');
+    expect(stem('dies')).toBe('die');
+  });
+
+  it('normalises to NFC before splitting words: a decomposed accent matches the composed phrase', () => {
+    expect(containsPhrase('café culture', 'the cafe\u0301 culture')).toBe(true);
+  });
+
+  it('uses the Unicode word class, so a non-ASCII phrase matches whole words only', () => {
+    expect(containsPhrase('Zürich model', 'the zürich model')).toBe(true);
+    expect(containsPhrase('rich model', 'the zürich model')).toBe(false);
+    expect(containsPhrase('日本 モデル', '日本 モデル です')).toBe(true);
   });
 });
 

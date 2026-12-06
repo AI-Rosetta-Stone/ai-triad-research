@@ -27,8 +27,8 @@ export interface LlmAdapter {
 /** The model-stage prompt template: ONE source file that PowerShell also reads (t/1453#8). Placeholders: {{term}}, {{context}}, {{senses}}. */
 export const FALLBACK_PROMPT_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fallbackPrompt.md');
 
-export function fallbackPromptTemplate(): string {
-  return fs.readFileSync(FALLBACK_PROMPT_PATH, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
+export function fallbackPromptTemplate(file: string = FALLBACK_PROMPT_PATH): string {
+  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
 }
 
 /** sha256 of the template file (recorded as prompt_sha256 per call, B5). */
