@@ -54,7 +54,7 @@ import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-import { buildTopicScopeFromJson, checkClarificationGuards, guardWithLease, isDeliveredOpening, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt } from './clarificationSliceHelpers.js';
+import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt } from './clarificationSliceHelpers.js';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -547,10 +547,6 @@ async function embedDocumentNodes(docNodes: ArgumentNetworkNode[], activeDebate:
   }
 }
 
-function hasDocumentClaims(analysis: DocumentAnalysis | null): analysis is DocumentAnalysis {
-  return !!analysis && !!analysis.i_nodes && analysis.i_nodes.length > 0;
-}
-
 // ── _runOpeningStatementsLeased helpers ───────────────────────────────
 
 /** Live + snapshot check: true if this speaker already has a delivered opening. */
@@ -655,13 +651,6 @@ function buildOpeningDiagnosticRecord(
     topic_alignment: topicAlignDiag,
     quality_gate: pipelineResult.qualityGateResult,
   };
-}
-
-function assertOpeningStatementLongEnough(statement: string | undefined): void {
-  const trimmedLen = statement?.trim().length ?? 0;
-  if (!statement || trimmedLen < 50) {
-    throw new Error(`Opening statement was empty or too short (${trimmedLen} chars). The AI may have returned only structural metadata without prose content.`);
-  }
 }
 
 async function deliverOpeningResult(
@@ -931,10 +920,6 @@ async function processAdaptiveIteration(
   return assessAdaptiveRound(post, preLen, i, loopDebateId, consecutiveNoStatement);
 }
 
-function isTerminatedPhase(d: DebateSession): boolean {
-  return d.adaptive_staging?.phase_state?.current_phase === 'terminated';
-}
-
 function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): { result: AdaptiveIterResult; loopExitReason: string } {
   if (isDailyLimitError(loopErr)) {
     set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
@@ -1077,18 +1062,6 @@ function recordLineagePipelineStatus(activeDebate: DebateSession): void {
   });
 }
 
-function lineageTraditions(lineageFrame: Array<{ cluster_id: string; label?: string }> | undefined): string[] {
-  return lineageFrame?.map((f: { cluster_id: string; label?: string }) => f.label ?? f.cluster_id) ?? [];
-}
-
-function lineageStatusMessage(boostWillBeApplied: boolean, expectedNoFrame: boolean): string {
-  return boostWillBeApplied
-    ? 'Lineage pipeline ready'
-    : expectedNoFrame
-      ? 'Lineage pipeline: no topic-specific frame (expected for URL/document/situations debate)'
-      : 'Lineage pipeline incomplete';
-}
-
 function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (typeof AI_POVERS[number])[]) {
   const existingOpenings = new Set(
     activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
@@ -1101,40 +1074,8 @@ function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (ty
   return { existingOpenings, priorStatements };
 }
 
-function baselineCritiqueOf(activeDebate: DebateSession) {
-  return activeDebate.topic.critique ?? null;
-}
-
-function baselineScoreOf(baselineCritique: { composite_score?: number } | null | undefined): number {
-  return baselineCritique?.composite_score ?? 0;
-}
-
-function refinementOutcome(bestTopic: string | null, activeDebate: DebateSession, baselineCritique: unknown): { refinedTopic: string; keptOriginal: boolean } {
-  const refinedTopic = bestTopic ?? activeDebate.topic.final;
-  const keptOriginal = bestTopic === null && baselineCritique != null;
-  return { refinedTopic, keptOriginal };
-}
-
 function applyRefinedTopic(get: () => DebateStore, refinedTopic: string, bestCritique: unknown): void {
   get().updateTopic({ refined: refinedTopic, final: refinedTopic, ...(bestCritique ? { refined_critique: bestCritique as never } : {}) });
-}
-
-function clarificationsFromTranscript(transcript: TranscriptEntry[], answers: string): { speaker: string; questions: string[]; answers: string }[] {
-  const clarifications: { speaker: string; questions: string[]; answers: string }[] = [];
-  const clarEntries = transcript.filter((e) => e.type === 'clarification');
-  for (const entry of clarEntries) {
-    const rawQs = entry.metadata?.questions;
-    // Handle both old format (string[]) and new format ({question, options}[])
-    const qs: string[] = Array.isArray(rawQs)
-      ? rawQs.map((q: unknown) => typeof q === 'string' ? q : (q as { question: string }).question ?? String(q))
-      : [entry.content];
-    clarifications.push({
-      speaker: POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.label || entry.speaker,
-      questions: qs,
-      answers,
-    });
-  }
-  return clarifications;
 }
 
 function addRefinementNote(addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7], keptOriginal: boolean, refinedTopic: string, bestScore: number, baselineScore: number, MAX_REFINEMENT_ATTEMPTS: number): void {

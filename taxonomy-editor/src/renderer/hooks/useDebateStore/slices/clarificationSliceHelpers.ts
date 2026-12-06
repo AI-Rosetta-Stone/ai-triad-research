@@ -4,8 +4,8 @@
 // Pure helpers of clarificationSlice.ts (t/1035, ADR-007 item 2): no store access, no I/O. Moved out unchanged to free
 // lines in the slice file, which sits at its 1500-line cap; clarificationSlice.ts imports them.
 
-import type { DebateSession, TranscriptEntry, SpeakerId } from '../../../types/debate';
-import { AI_POVERS } from '../../../types/debate';
+import type { DebateSession, TranscriptEntry, SpeakerId, DocumentAnalysis } from '../../../types/debate';
+import { AI_POVERS, POVER_INFO } from '../../../types/debate';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { PhaseTransitionConfig } from '@lib/debate/types';
 import type { RunLease } from '../shared/debateRunLease';
@@ -132,4 +132,63 @@ export function roundIsDeadEnd(transcript: TranscriptEntry[], preLen: number): b
   const hasStatement = transcript.slice(preLen).some(e => e.type === 'statement');
   const onlySystemEntries = transcript.slice(preLen).every(e => e.type === 'system');
   return !hasStatement && !onlySystemEntries;
+}
+
+export function hasDocumentClaims(analysis: DocumentAnalysis | null): analysis is DocumentAnalysis {
+  return !!analysis && !!analysis.i_nodes && analysis.i_nodes.length > 0;
+}
+
+export function baselineScoreOf(baselineCritique: { composite_score?: number } | null | undefined): number {
+  return baselineCritique?.composite_score ?? 0;
+}
+
+export function baselineCritiqueOf(activeDebate: DebateSession) {
+  return activeDebate.topic.critique ?? null;
+}
+
+export function refinementOutcome(bestTopic: string | null, activeDebate: DebateSession, baselineCritique: unknown): { refinedTopic: string; keptOriginal: boolean } {
+  const refinedTopic = bestTopic ?? activeDebate.topic.final;
+  const keptOriginal = bestTopic === null && baselineCritique != null;
+  return { refinedTopic, keptOriginal };
+}
+
+export function isTerminatedPhase(d: DebateSession): boolean {
+  return d.adaptive_staging?.phase_state?.current_phase === 'terminated';
+}
+
+export function lineageStatusMessage(boostWillBeApplied: boolean, expectedNoFrame: boolean): string {
+  return boostWillBeApplied
+    ? 'Lineage pipeline ready'
+    : expectedNoFrame
+      ? 'Lineage pipeline: no topic-specific frame (expected for URL/document/situations debate)'
+      : 'Lineage pipeline incomplete';
+}
+
+export function lineageTraditions(lineageFrame: Array<{ cluster_id: string; label?: string }> | undefined): string[] {
+  return lineageFrame?.map((f: { cluster_id: string; label?: string }) => f.label ?? f.cluster_id) ?? [];
+}
+
+export function assertOpeningStatementLongEnough(statement: string | undefined): void {
+  const trimmedLen = statement?.trim().length ?? 0;
+  if (!statement || trimmedLen < 50) {
+    throw new Error(`Opening statement was empty or too short (${trimmedLen} chars). The AI may have returned only structural metadata without prose content.`);
+  }
+}
+
+export function clarificationsFromTranscript(transcript: TranscriptEntry[], answers: string): { speaker: string; questions: string[]; answers: string }[] {
+  const clarifications: { speaker: string; questions: string[]; answers: string }[] = [];
+  const clarEntries = transcript.filter((e) => e.type === 'clarification');
+  for (const entry of clarEntries) {
+    const rawQs = entry.metadata?.questions;
+    // Handle both old format (string[]) and new format ({question, options}[])
+    const qs: string[] = Array.isArray(rawQs)
+      ? rawQs.map((q: unknown) => typeof q === 'string' ? q : (q as { question: string }).question ?? String(q))
+      : [entry.content];
+    clarifications.push({
+      speaker: POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.label || entry.speaker,
+      questions: qs,
+      answers,
+    });
+  }
+  return clarifications;
 }
