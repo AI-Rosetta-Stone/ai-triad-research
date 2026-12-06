@@ -81,11 +81,12 @@ describe('SourcesPanel grouping (one row per real document)', () => {
     getNodeSources.mockResolvedValue({ ...TWO_REFS, cards: { 'doc-1': CARD } });
     render(<SourcesPanel nodeId="acc-B-001" />);
     // t/4919: the row defaults open — wait for the default-expand effect, not just the title text.
-    await waitFor(() => expect(screen.queryByLabelText('Source details')).toBeInTheDocument());
-    expect(screen.getByLabelText('Source details')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('link', { name: /example\.org\/report/ })).toBeInTheDocument());
+    expect(screen.getByText('governance')).toBeInTheDocument();
     expect(screen.getByText('Argues for open development.')).toBeInTheDocument();
     expect(screen.getByText('Supports open development')).toBeInTheDocument();
-    expect(screen.getByText('Strongly Aligned')).toBeInTheDocument();
+    expect(screen.getByText('Strongly supports this position (Accelerationist view)')).toBeInTheDocument();
+    expect(screen.getByText('Supports this position (Accelerationist view), Section 3.1')).toBeInTheDocument();
     fireEvent.click(screen.getAllByText('AI Governance Report')[0]);
     expect(screen.queryByText('Supports open development')).toBeNull();
   });
@@ -276,5 +277,115 @@ describe('SourcesPanel fault arms', () => {
     render(<SourcesPanel nodeId="acc-B-001" />);
     await screen.findByRole('alert');
     expect(errors()[0].error.name).toBe('ActionableError');
+  });
+});
+
+// ── t/1377 (Design t/1365#1 item 2): the document-row restructure ──────────────────────────────────────────────
+describe('SourcesPanel document rows (t/1377)', () => {
+  it('spells the reference count out and shows author and date in one byline, not a bare badge', async () => {
+    getNodeSources.mockResolvedValue({ ...TWO_REFS, cards: { 'doc-1': CARD } });
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByText('2 references')).toBeInTheDocument();
+    expect(screen.getByText('A. Author, 2025-06-01')).toBeInTheDocument();
+  });
+
+  it('says "1 reference" in the singular', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({})]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByText('1 reference')).toBeInTheDocument();
+  });
+
+  it('labels the AI parts and not the quote; the quote is its own labelled blockquote', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({})]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    await screen.findByText('What the document says (AI summary)');
+    expect(screen.getByText('Quoted from the document')).toBeInTheDocument();
+    const quote = document.querySelector('blockquote.sources-panel-ref-verbatim');
+    expect(quote?.textContent).toContain('AI development should be open');
+  });
+
+  it('reads each stance in words: opposes, qualifies, mentions, supports', async () => {
+    getNodeSources.mockResolvedValue(payload([
+      ref({ stance: 'disputes', pov: 'safetyist', excerptContext: 'Introduction', point: 'p1', verbatim: '' }),
+      ref({ stance: 'qualifies', pov: 'skeptic', excerptContext: '', point: 'p2', verbatim: '' }),
+      ref({ stance: 'neutral', pov: 'situations', excerptContext: '', point: 'p3', verbatim: '' }),
+    ]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByText('Opposes this position (Safetyist view), Introduction')).toBeInTheDocument();
+    expect(screen.getByText('Qualifies this position (Skeptic view)')).toBeInTheDocument();
+    expect(screen.getByText('Mentions this position (Situations)')).toBeInTheDocument();
+  });
+
+  it('shows the sort control only with more than 3 documents', async () => {
+    const docs = (n: number) => payload(Array.from({ length: n }, (_, i) => ref({ docId: `d${i}`, canonicalDocId: `d${i}`, title: `Doc ${i}`, point: `p${i}` })));
+    getNodeSources.mockResolvedValue(docs(3));
+    const { unmount } = render(<SourcesPanel nodeId="n-three" />);
+    await screen.findByText('Doc 0');
+    expect(screen.queryByRole('button', { name: 'Title (A–Z)' })).toBeNull();
+    unmount();
+    getNodeSources.mockResolvedValue(docs(4));
+    render(<SourcesPanel nodeId="n-four" />);
+    await screen.findByText('Doc 0');
+    expect(screen.getByRole('button', { name: 'Title (A–Z)' })).toBeInTheDocument();
+  });
+
+  it('hideSummary drops the "N references across N documents" line', async () => {
+    getNodeSources.mockResolvedValue(TWO_REFS);
+    render(<SourcesPanel nodeId="acc-B-001" hideSummary />);
+    await screen.findByText('2 references');
+    expect(screen.queryByText(/references across/)).toBeNull();
+  });
+
+  it('preloaded sources are shown and the panel makes no fetch of its own', async () => {
+    render(<SourcesPanel nodeId="acc-B-009" sources={TWO_REFS} />);
+    expect(await screen.findByText('2 references')).toBeInTheDocument();
+    expect(getNodeSources).not.toHaveBeenCalledWith('acc-B-009');
+  });
+});
+
+describe('SourcesPanel details (t/1377, Quality survivors)', () => {
+  const longUrl = `https://example.org/${'a'.repeat(70)}`;
+
+  it('shortUrl drops the scheme and adds an ellipsis only when it cut the text at 60 characters', async () => {
+    const { shortUrl } = await import('./SourcesPanel');
+    expect(shortUrl('https://example.org/x')).toBe('example.org/x');
+    expect(shortUrl(`http://${'b'.repeat(60)}`)).toBe('b'.repeat(60));            // exactly 60: not cut
+    expect(shortUrl(`http://${'b'.repeat(61)}`)).toBe(`${'b'.repeat(60)}...`);   // 61: cut
+    expect(shortUrl(longUrl)).toBe(`${longUrl.replace('https://', '').slice(0, 60)}...`);
+  });
+
+  it('without a card, the reference URL is the link; with a card, the card URL wins', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({ url: 'https://ref.example/page' })]));
+    const { unmount } = render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByRole('link', { name: 'ref.example/page' })).toHaveAttribute('href', 'https://ref.example/page');
+    unmount();
+    getNodeSources.mockResolvedValue({ ...payload([ref({ url: 'https://ref.example/page' })]), cards: { 'doc-1': CARD } });
+    render(<SourcesPanel nodeId="acc-B-002" />);
+    expect(await screen.findByRole('link', { name: 'example.org/report' })).toHaveAttribute('href', 'https://example.org/report');
+    expect(screen.queryByRole('link', { name: 'ref.example/page' })).toBeNull();
+  });
+
+  it('the header names its body (aria-controls) and shows the open caret when expanded, the closed caret when not', async () => {
+    getNodeSources.mockResolvedValue(payload([ref({})]));
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    const header = await screen.findByRole('button', { name: /AI Governance Report/ });
+    // The first row opens by default in an effect after the data lands: wait for it (a loaded run raced it).
+    await waitFor(() => expect(header).toHaveAttribute('aria-expanded', 'true'));
+    expect(document.getElementById(header.getAttribute('aria-controls')!)).not.toBeNull();
+    await waitFor(() => expect(header.querySelector('.sources-panel-doc-caret')?.textContent).toBe('▾'));
+    fireEvent.click(header);
+    await waitFor(() => expect(header).toHaveAttribute('aria-expanded', 'false'));
+    expect(header.querySelector('.sources-panel-doc-caret')?.textContent).toBe('▸');
+    expect(document.getElementById(header.getAttribute('aria-controls')!)).toBeNull();
+  });
+
+  it('blank authors and blank tags are left out of the byline and the tag list', async () => {
+    getNodeSources.mockResolvedValue({
+      ...payload([ref({ datePublished: '' })]),
+      cards: { 'doc-1': { ...CARD, authors: ['  ', 'A. Author'], datePublished: '', topicTags: ['', ' ', 'governance'] } },
+    });
+    render(<SourcesPanel nodeId="acc-B-001" />);
+    expect(await screen.findByText('A. Author')).toBeInTheDocument();       // no leading comma, no empty author
+    await waitFor(() => expect(document.querySelectorAll('.sources-panel-doc-tag')).toHaveLength(1)); // the body opens in the default-expand effect
   });
 });

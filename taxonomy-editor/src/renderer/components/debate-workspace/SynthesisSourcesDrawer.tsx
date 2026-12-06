@@ -12,13 +12,14 @@ import { api } from '@bridge';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TaxonomyRef } from '@lib/debate/types';
-import { SourcesPanel } from '../policy/SourcesPanel';
+import { SourcesPanel, type NodeSources } from '../policy/SourcesPanel';
 import type { StatementRefs } from './synthesisSourceRefs';
 import * as T from './synthesisSourcesText';
 import { useDrawerWidth } from './useDrawerWidth';
 import './SynthesisSourcesDrawer.css';
 
-type NodeState = { status: 'loading' } | { status: 'ok'; docs: number; refs: number } | { status: 'failed' };
+// t/1377: `data` is the getNodeSources response itself, handed to SourcesPanel so it makes no second fetch for the node.
+type NodeState = { status: 'loading' } | { status: 'ok'; docs: number; refs: number; data: NodeSources } | { status: 'failed' };
 
 const campClassOf = (id: string): string =>
   id === 'accelerationist' ? 'syn-camp-acc' : id === 'safetyist' ? 'syn-camp-saf' : id === 'skeptic' ? 'syn-camp-skp' : 'syn-camp-other';
@@ -44,7 +45,8 @@ function useNodeDocs(nodeIds: string[]) {
     api.getNodeSources(id).then(
       res => {
         const sources = res.sources ?? [];
-        if (mounted.current) setStates(s => ({ ...s, [id]: { status: 'ok', docs: documentCount(sources), refs: sources.length } }));
+        const data: NodeSources = { ...res, sources };
+        if (mounted.current) setStates(s => ({ ...s, [id]: { status: 'ok', docs: documentCount(sources), refs: sources.length, data } }));
       },
       (err: unknown) => {
         const e = err instanceof Error ? err : new Error(String(err));
@@ -110,7 +112,8 @@ function NodeRow({ r, state, onRetry }: { r: TaxonomyRef; state: NodeState; onRe
         <section className="syn-drew-sources" aria-labelledby={headingId}>
           <h5 id={headingId} className="syn-drew-sources-head">{T.DREW_ON_SOURCES_HEADING}</h5>
           <p className="syn-drew-counts">{T.sourceCounts(state.docs, state.refs)}</p>
-          <SourcesPanel nodeId={r.node_id} />
+          {/* The counts line above replaces SourcesPanel's own summary (hideSummary). */}
+          <SourcesPanel nodeId={r.node_id} sources={state.data} hideSummary />
         </section>
       )}
     </li>

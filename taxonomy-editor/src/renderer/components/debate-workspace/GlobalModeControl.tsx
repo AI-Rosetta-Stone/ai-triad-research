@@ -12,6 +12,7 @@ import type { useDebateStore } from '../../hooks/useDebateStore';
 import { TIER_LABELS, lengthTier, modeOfTier, shownTier, type DisplayMode } from './utils';
 import { useTurnCollapseControls } from './turnCollapse';
 import { VIEW_MODE_HINTS } from './viewModeHints';
+import { HintedSegment } from './HintedSegment';
 import './StatementBrief.css';
 import './DebateMoreMenu.css';
 
@@ -108,21 +109,19 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
       <span id={labelId} className="debate-view-label">View</span>
       <span role="radiogroup" aria-labelledby={labelId} className="debate-mode-group">
         {GLOBAL_MODE_IDS.map(({ id, label }, i) => (
-          <button
+          <HintedSegment
             key={id}
-            ref={el => { modeRefs.current[i] = el; }}
-            type="button"
+            hint={VIEW_MODE_HINTS[id]}
+            buttonRef={el => { modeRefs.current[i] = el; }}
             role="radio"
             aria-checked={activeMode === id}
             tabIndex={activeMode === id ? 0 : -1}
-            title={VIEW_MODE_HINTS[id]}
-            aria-description={VIEW_MODE_HINTS[id]}
             className={`debate-mode-seg${activeMode === id ? ' debate-mode-seg-active' : ''}`}
             onClick={() => handleModeSelect(id)}
             onKeyDown={(e) => handleModeKey(e, i)}
           >
             {label}
-          </button>
+          </HintedSegment>
         ))}
       </span>
       {activeMode === 'text' ? (

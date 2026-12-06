@@ -213,3 +213,19 @@ describe('TranscriptOutline on a narrow screen', () => {
     expect(screen.getByRole('button', { name: 'Opening Statements' })).toBeTruthy();
   });
 });
+
+describe('Fact Check tooltips', () => {
+  const fc = (id: string, fact_check: unknown): OutlineTranscriptEntry => ({ id, type: 'fact-check', speaker: 'system', metadata: { fact_check } });
+  it("each 'Fact Check N' item's tooltip is that check's one-sentence finding; the explanation's first sentence is the fallback; the label when there is neither", () => {
+    render(<TranscriptOutline transcript={[
+      fc('f1', { finding: 'Accurate. A 2017 study agrees.' }),
+      fc('f2', { explanation: 'The cited figure is off by a factor of ten. More detail follows here.' }),
+      fc('f3', undefined),
+    ]} />);
+    expect(screen.getByRole('button', { name: 'Fact Check 1' }).getAttribute('title')).toBe('Accurate. A 2017 study agrees.');
+    expect(screen.getByRole('button', { name: 'Fact Check 2' }).getAttribute('title')).toBe('The cited figure is off by a factor of ten.');
+    expect(screen.getByRole('button', { name: 'Fact Check 3' }).getAttribute('title')).toBe('Fact Check 3');
+    // the section heading keeps its label
+    expect(screen.getByRole('button', { name: 'Fact Check' }).getAttribute('title')).toBe('Fact Check');
+  });
+});

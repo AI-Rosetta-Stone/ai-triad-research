@@ -3,7 +3,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--text-2xs);
+  font-size: 0.875rem; /* t/1377: panel text is never below 14 px */
 }
 .sources-sort-label { color: var(--text-muted); }
 .sources-sort-option {
@@ -13,6 +13,8 @@
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  font: inherit;
+  min-height: 32px;
 }
 .sources-sort-option.active {
   background: var(--bg-secondary);

@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1369 (Design t/1369#1, human request; amends t/1308): in the debate Why tab the BDI / Situations / Policy actions
-// groups are disclosures, closed by default and not remembered. Chat keeps the t/1308 layout until t/1371 opts in.
+// t/1443 (PI, Design t/1443#2; amends t/1369): in the debate Why tab the BDI / Situations / Policy actions headings are plain,
+// always-open headings with their count, and each ROW is a disclosure: a caret button at its start toggles the explanation, closed
+// by default, hidden while closed, rows independent, not remembered. The id + label still open the node popup.
 // Mocks as in TaxonomyRefs.compactWhy.test.tsx.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -70,91 +71,117 @@ const REFS: TaxonomyRef[] = [
   { node_id: 'sit-003', relevance: 'situation reason', relevance_score: 0.6 },
 ];
 
-const groupToggle = (name: RegExp) => screen.getByRole('button', { name });
+const caret = (id: string) => screen.getByRole('button', { name: new RegExp(`^(Show|Hide) explanation: Label for ${id}$`) });
 const rowButton = (id: string) => screen.queryByRole('button', { name: new RegExp(`^${id}\\b`) });
 
-describe('Why groups collapsed by default (t/1369)', () => {
+describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  it('every group starts closed: a header with caret, name and count, a one-line title preview, and no rows shown', () => {
+  it('headings are plain text with the count: no button, no caret, no preview line', () => {
     const { container } = render(<BdiGroundingView refs={REFS} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
-    const bdi = groupToggle(/^BDI \(2\)/);
-    const sit = groupToggle(/^Situations \(1\)/);
-    const pol = groupToggle(/^Policy actions \(2\)/);
-    for (const t of [bdi, sit, pol]) {
-      expect(t.getAttribute('aria-expanded')).toBe('false');
-      expect(t.querySelector('.debate-why-group-caret')?.textContent).toBe('▸');
-      expect(document.getElementById(t.getAttribute('aria-controls')!)?.hidden).toBe(true);
-    }
-    expect(bdi.querySelector('.debate-why-group-preview')?.textContent).toBe('Label for acc-desires-042, Label for acc-beliefs-007'); // the rows' D-I-B order
-    expect(pol.querySelector('.debate-why-group-preview')?.textContent).toBe('Some policy action, Some policy action');
-    expect(rowButton('acc-beliefs-007')).toBeNull();
-    expect(container.querySelectorAll('.debate-why-group--open')).toHaveLength(0);
+    expect(screen.getByText('BDI (2)')).toBeInTheDocument();
+    expect(screen.getByText('Situations (1)')).toBeInTheDocument();
+    expect(screen.getByText('Policy actions (2)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(BDI|Situations|Policy actions) \(/ })).toBeNull();
+    expect(container.querySelector('.debate-why-group-toggle, .debate-why-group-preview, .debate-why-group-caret')).toBeNull();
   });
 
-  it('a ref with its own label previews that label, not the taxonomy lookup', () => {
-    render(<BdiGroundingView refs={[{ node_id: 'sit-009', label: 'Own label', relevance: 'r' }]} collapsibleGroups />);
-    expect(groupToggle(/^Situations \(1\)/).querySelector('.debate-why-group-preview')?.textContent).toBe('Own label');
-  });
-
-  it('opening a group shows its rows as t/1308 built them and drops the preview; the others stay closed', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
-    const bdi = groupToggle(/^BDI \(2\)/);
-    fireEvent.click(bdi);
-    expect(bdi.getAttribute('aria-expanded')).toBe('true');
-    expect(bdi.querySelector('.debate-why-group-preview')).toBeNull();
-    expect(document.getElementById(bdi.getAttribute('aria-controls')!)?.hidden).toBe(false);
+  it('every title line is shown at once; every explanation starts closed and hidden from the accessibility tree', () => {
+    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
     expect(rowButton('acc-beliefs-007')).not.toBeNull();
+    expect(rowButton('sit-003')).not.toBeNull();
+    for (const id of ['acc-beliefs-007', 'acc-desires-042', 'sit-003']) {
+      const c = caret(id);
+      expect(c.getAttribute('aria-expanded')).toBe('false');
+      expect(c.querySelector('.debate-why-row-caret-glyph')?.textContent).toBe('▸');
+      expect(document.getElementById(c.getAttribute('aria-controls')!)?.hidden).toBe(true);
+    }
+    expect(screen.getByText('belief reason')).not.toBeVisible(); // hidden: not in the accessibility tree
+  });
+
+  it('the caret opens and closes its own explanation only; the other rows stay as they were', () => {
+    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    fireEvent.click(caret('acc-beliefs-007'));
+    expect(caret('acc-beliefs-007').getAttribute('aria-expanded')).toBe('true');
+    expect(caret('acc-beliefs-007').getAttribute('aria-label')).toBe('Hide explanation: Label for acc-beliefs-007');
     expect(screen.getByText('belief reason')).toBeVisible();
-    expect(rowButton('sit-003')).toBeNull();
-    fireEvent.click(bdi);
-    expect(bdi.getAttribute('aria-expanded')).toBe('false');
-    expect(rowButton('acc-beliefs-007')).toBeNull();
+    expect(screen.getByText('desire reason')).not.toBeVisible();
+    fireEvent.click(caret('acc-desires-042')); // opening another does not close the first
+    expect(screen.getByText('belief reason')).toBeVisible();
+    expect(screen.getByText('desire reason')).toBeVisible();
+    fireEvent.click(caret('acc-beliefs-007'));
+    expect(screen.getByText('belief reason')).not.toBeVisible();
+    expect(screen.getByText('desire reason')).toBeVisible();
   });
 
-  it('the header is a real button, so Enter and Space work and it sits in the tab order', () => {
+  it('the caret is a real button before the id/label button in the tab order, and a different target', () => {
     render(<BdiGroundingView refs={REFS} collapsibleGroups />);
-    const sit = groupToggle(/^Situations \(1\)/);
-    expect(sit.tagName).toBe('BUTTON');
-    expect(sit.getAttribute('type')).toBe('button');
+    const c = caret('sit-003');
+    const r = rowButton('sit-003')!;
+    expect(c.tagName).toBe('BUTTON');
+    expect(c.getAttribute('type')).toBe('button');
+    expect(c).not.toBe(r);
+    expect(c.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('closing a group closes a node popup opened from one of its rows', () => {
+  it('the id and label still open the node popup, whether or not the explanation is open', () => {
     render(<BdiGroundingView refs={REFS} collapsibleGroups />);
-    const sit = groupToggle(/^Situations \(1\)/);
-    fireEvent.click(sit);
     fireEvent.click(rowButton('sit-003')!);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(sit);
+    expect(caret('sit-003').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closing a row\'s explanation closes a node popup opened from that row; closing another row leaves it', () => {
+    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    fireEvent.click(caret('sit-003'));
+    fireEvent.click(caret('acc-beliefs-007'));
+    fireEvent.click(rowButton('sit-003')!);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(caret('acc-beliefs-007')); // another row: popup stays
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(caret('sit-003'));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('closing a different group leaves the popup open', () => {
+  it("expanding a row's explanation leaves that row's node popup open (only closing it closes the popup)", () => {
     render(<BdiGroundingView refs={REFS} collapsibleGroups />);
-    const bdi = groupToggle(/^BDI \(2\)/);
-    const sit = groupToggle(/^Situations \(1\)/);
-    fireEvent.click(bdi);
-    fireEvent.click(sit);
     fireEvent.click(rowButton('sit-003')!);
-    fireEvent.click(bdi);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(caret('sit-003')); // closed -> open
+    expect(caret('sit-003').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('a policy action row is a disclosure too: closed by default, its caret opens its own explanation', () => {
+    render(<BdiGroundingView refs={[]} policyRefs={[{ policy_id: 'pol-001', relevance: 'policy reason' }, 'pol-002'] as never} collapsibleGroups />);
+    const carets = screen.getAllByRole('button', { name: /^Show explanation: Some policy action$/ });
+    expect(carets).toHaveLength(2);
+    expect(screen.getByText('policy reason')).not.toBeVisible();
+    fireEvent.click(carets[0]);
+    expect(carets[0].getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('policy reason')).toBeVisible();
+    expect(carets[1].getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('a row with no explanation text has no caret', () => {
+    render(<BdiGroundingView refs={[{ node_id: 'acc-beliefs-001', relevance: '' }]} collapsibleGroups />);
+    expect(rowButton('acc-beliefs-001')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /explanation/ })).toBeNull();
   });
 
   it('is not remembered: a fresh mount starts closed again', () => {
     const { unmount } = render(<BdiGroundingView refs={REFS} collapsibleGroups />);
-    fireEvent.click(groupToggle(/^BDI \(2\)/));
+    fireEvent.click(caret('acc-beliefs-007'));
     unmount();
     render(<BdiGroundingView refs={REFS} collapsibleGroups />);
-    expect(groupToggle(/^BDI \(2\)/).getAttribute('aria-expanded')).toBe('false');
+    expect(caret('acc-beliefs-007').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('without collapsibleGroups (Chat until t/1371) the t/1308 layout is unchanged: plain headings, rows shown', () => {
+  it('without collapsibleGroups (Chat\'s own replies) the t/1308 layout is unchanged: rows with the sentence always shown, no caret', () => {
     render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} />);
-    expect(screen.queryByRole('button', { name: /^(BDI|Situations|Policy actions)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /explanation/ })).toBeNull();
     expect(screen.getByText('BDI (2)')).toBeInTheDocument();
-    expect(screen.getByText('Situations (1)')).toBeInTheDocument();
-    expect(screen.getByText('Policy actions (1)')).toBeInTheDocument();
     expect(rowButton('acc-beliefs-007')).not.toBeNull();
-    expect(document.querySelector('.debate-why-group-toggle')).toBeNull();
+    expect(screen.getByText('belief reason')).toBeVisible();
   });
 });

@@ -27,6 +27,7 @@ const PAYLOAD = {
     ref('doc-z', 'p1', 'zebra report'), ref('doc-z', 'p2', 'zebra report'), ref('doc-z', 'p3', 'zebra report'),
     ref('doc-b', 'p4', 'doc-b'), ref('doc-b', 'p5', 'doc-b'),
     ref('doc-a', 'p6', 'Apple Paper'),
+    ref('doc-d', 'p7', 'Delta note'),
   ],
   cards: { 'doc-b': card('Mango study') } as Record<string, SourceCardMeta>,
   indexVersion: 1,
@@ -45,33 +46,33 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('SourcesPanel sort (t/4389)', () => {
   it('defaults to title A–Z, using the source card title when there is one', async () => {
     render(<SourcesPanel nodeId="n1" />);
-    await screen.findByText(/6 references across 3 documents/);
-    expect(rowTitles()).toEqual(['Apple Paper', 'Mango study', 'zebra report']);
+    await screen.findByText(/7 references across 4 documents/);
+    expect(rowTitles()).toEqual(['Apple Paper', 'Delta note', 'Mango study', 'zebra report']);
     expect(screen.getByRole('button', { name: 'Title (A–Z)' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('the toggle switches to most references first', async () => {
     render(<SourcesPanel nodeId="n1" />);
-    await screen.findByText(/6 references/);
+    await screen.findByText(/7 references/);
     fireEvent.click(screen.getByRole('button', { name: 'References (most first)' }));
-    expect(rowTitles()).toEqual(['zebra report', 'Mango study', 'Apple Paper']);
+    expect(rowTitles()).toEqual(['zebra report', 'Mango study', 'Apple Paper', 'Delta note']);
   });
 
   it('the choice is remembered across a remount', async () => {
     render(<SourcesPanel nodeId="n1" />);
-    await screen.findByText(/6 references/);
+    await screen.findByText(/7 references/);
     fireEvent.click(screen.getByRole('button', { name: 'References (most first)' }));
     expect(localStorage.getItem(SOURCES_SORT_STORAGE_KEY)).toBe('count');
     cleanup();
     render(<SourcesPanel nodeId="n1" />);
-    await screen.findByText(/6 references/);
+    await screen.findByText(/7 references/);
     expect(rowTitles()[0]).toBe('zebra report');
   });
 
   it('an unknown stored value falls back to title order', async () => {
     localStorage.setItem(SOURCES_SORT_STORAGE_KEY, 'bogus');
     render(<SourcesPanel nodeId="n1" />);
-    await screen.findByText(/6 references/);
+    await screen.findByText(/7 references/);
     expect(rowTitles()[0]).toBe('Apple Paper');
   });
 
@@ -79,7 +80,7 @@ describe('SourcesPanel sort (t/4389)', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('SecurityError'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
     render(<SourcesPanel nodeId="n1" />);
-    await screen.findByText(/6 references/);
+    await screen.findByText(/7 references/);
     expect(rowTitles()[0]).toBe('Apple Paper');
     fireEvent.click(screen.getByRole('button', { name: 'References (most first)' }));
     expect(rowTitles()[0]).toBe('zebra report'); // applies for this visit even though it can't be saved
