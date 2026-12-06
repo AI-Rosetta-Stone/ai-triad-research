@@ -64,7 +64,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
     const group = screen.getByRole('button', { name: /^BDI \(2\)/ });
     expect(group).toHaveAttribute('aria-expanded', 'false');
     expect(group.querySelector('.debate-why-group-preview')?.textContent).toBe('Node A, Node B');
-    expect(screen.queryByRole('button', { name: /^skp-beliefs-001/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^skp-beliefs-001\b/ })).toBeNull();
     fireEvent.click(group);
     expect(group).toHaveAttribute('aria-expanded', 'true');
     expect(row('skp-beliefs-001')).toBeInTheDocument();
