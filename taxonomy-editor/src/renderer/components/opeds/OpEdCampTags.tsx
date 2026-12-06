@@ -8,7 +8,9 @@
 
 import type { PovKey } from '../../../../../lib/oped/types';
 import { resolveCampKey } from './povResolve';
+import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PovShortLabel } from '../shared/PovShortLabel';
+import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
 import './OpEdCampTags.css';
 
 const CAMP_LABEL: Record<'acc' | 'saf' | 'skp', string> = {
@@ -18,19 +20,34 @@ const CAMP_LABEL: Record<'acc' | 'saf' | 'skp', string> = {
 };
 
 const CAMP_FULL: Record<'acc' | 'saf' | 'skp', string> = { acc: 'Accelerationist', saf: 'Safetyist', skp: 'Skeptic' };
+const CAMP_PROFILE: Record<'acc' | 'saf' | 'skp', PerspectiveCamp> = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' };
 
-export function OpEdCampTags({ camps }: { camps: PovKey[] }) {
+/**
+ * `about` (default false; t/1394, D-36 A): each tag is a PerspectiveChip, a button that opens the 'About this perspective' card for its
+ * camp (accessible name: the full camp name plus ' about this perspective'). The Op-Ed Studies table and the Debate list's Camps column
+ * pass it. It is opt-in because Chat wraps this component in its own chip (t/1399), and a chip in a chip is a button in a button.
+ * The library rows are clickable divs, so the chip stops its own click, and the tags stop Enter and Space from reaching the row's key
+ * handler (which would open the row and cancel the chip's click).
+ */
+export function OpEdCampTags({ camps, about = false }: { camps: PovKey[]; about?: boolean }) {
   return (
-    <span className="oped-camptags">
+    <span
+      className="oped-camptags"
+      onKeyDown={about ? e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); } : undefined}
+    >
       {camps.map(pov => {
         const camp = resolveCampKey(pov);
         if (!camp) return null;
-        return (
-          <span key={pov} className={`oped-camptag oped-camptag-${camp}`}>
+        const cls = `oped-camptag oped-camptag-${camp}`;
+        const label = (
+          <>
             <span className="oped-camptag-dot" aria-hidden="true" />
             <PovShortLabel short={CAMP_LABEL[camp]} full={CAMP_FULL[camp]} />
-          </span>
+          </>
         );
+        return about
+          ? <PerspectiveChip key={pov} camp={CAMP_PROFILE[camp]} className={cls}>{label}</PerspectiveChip>
+          : <span key={pov} className={cls}>{label}</span>;
       })}
     </span>
   );

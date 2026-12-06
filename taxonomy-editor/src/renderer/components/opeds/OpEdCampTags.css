@@ -30,3 +30,9 @@
 .oped-camptag-acc { color: oklch(0.55 0.13 45); background: oklch(0.94 0.035 45); }
 .oped-camptag-saf { color: oklch(0.5 0.12 250); background: oklch(0.94 0.03 250); }
 .oped-camptag-skp { color: oklch(0.5 0.12 310); background: oklch(0.94 0.03 310); }
+
+/* t/1394: the tag as a PerspectiveChip button keeps the tag's look (the chip adds only the dotted underline and the pointer). */
+.oped-camptag.perspective-chip { border: 0; font-size: 0.6875rem; font-weight: 600; line-height: inherit; }
+.oped-camptag-acc.perspective-chip { color: oklch(0.55 0.13 45); }
+.oped-camptag-saf.perspective-chip { color: oklch(0.5 0.12 250); }
+.oped-camptag-skp.perspective-chip { color: oklch(0.5 0.12 310); }

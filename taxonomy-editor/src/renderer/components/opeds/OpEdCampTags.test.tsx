@@ -1,9 +1,15 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const shared = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('../perspectiveProfile/openPerspectiveProfile', () => ({ openPerspectiveProfile: shared.open }));
+
 import { OpEdCampTags } from './OpEdCampTags';
+import { getPerspectiveProfile } from '@lib/electron-shared/perspectiveProfiles';
 
 describe('OpEdCampTags (t/3703)', () => {
   it('renders one tag per camp with the fixed-palette class', () => {
@@ -24,3 +30,58 @@ describe('OpEdCampTags (t/3703)', () => {
     expect(container.querySelectorAll('.oped-camptag').length).toBe(0);
   });
 });
+
+describe('OpEdCampTags about (t/1394, D-36 A): the tag opens the About this perspective card', () => {
+  const card = () => screen.queryByRole('dialog', { name: 'About this perspective' });
+
+  it('by default the tags stay plain spans: no button, so a caller that wraps them in its own chip (Chat) gets no nested button', () => {
+    const { container } = render(<OpEdCampTags camps={['acc', 'skp']} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(container.querySelectorAll('span.oped-camptag').length).toBe(2);
+  });
+
+  it('with about, each tag is a button named by the full camp name plus a hidden " about this perspective", keeping the tag classes', () => {
+    render(<OpEdCampTags camps={['acc', 'saf', 'skp']} about />);
+    expect(screen.getAllByRole('button')).toHaveLength(3);
+    for (const [camp, full] of [['acc', 'Accelerationist'], ['saf', 'Safetyist'], ['skp', 'Skeptic']] as const) {
+      const b = screen.getByRole('button', { name: `${full} about this perspective` });
+      expect(b.className).toContain(`oped-camptag oped-camptag-${camp}`);
+      expect(b.className).toContain('perspective-chip');
+    }
+  });
+
+  it('a click opens the card for that camp with its popover summary; the other camps stay closed', async () => {
+    render(<OpEdCampTags camps={['acc', 'skp']} about />);
+    await userEvent.click(screen.getByRole('button', { name: 'Skeptic about this perspective' }));
+    const c = card()!;
+    expect(c).toBeTruthy();
+    expect(within(c).getByText(getPerspectiveProfile('skeptic').popoverSummary)).toBeInTheDocument();
+    expect(within(c).queryByText(getPerspectiveProfile('accelerationist').popoverSummary)).toBeNull();
+  });
+
+  it('works for the long camp keys the Op-Ed list uses too', async () => {
+    render(<OpEdCampTags camps={['safetyist']} about />);
+    await userEvent.click(screen.getByRole('button', { name: 'Safetyist about this perspective' }));
+    expect(within(card()!).getByText(getPerspectiveProfile('safetyist').popoverSummary)).toBeInTheDocument();
+  });
+
+  it('a click does not reach the list row that holds the tag', () => {
+    const onRow = vi.fn();
+    render(<div role="row" onClick={onRow}><OpEdCampTags camps={['acc']} about /></div>);
+    fireEvent.click(screen.getByRole('button', { name: 'Accelerationist about this perspective' }));
+    expect(onRow).not.toHaveBeenCalled();
+    expect(card()).toBeTruthy();
+  });
+
+  it('Enter and Space on a tag do not reach the row key handler (which would open the row), but Tab does', () => {
+    const onRowKey = vi.fn();
+    render(<div role="row" onKeyDown={onRowKey}><OpEdCampTags camps={['acc']} about /></div>);
+    const b = screen.getByRole('button', { name: 'Accelerationist about this perspective' });
+    fireEvent.keyDown(b, { key: 'Enter' });
+    fireEvent.keyDown(b, { key: ' ' });
+    expect(onRowKey).not.toHaveBeenCalled();
+    fireEvent.keyDown(b, { key: 'Tab' });
+    expect(onRowKey).toHaveBeenCalledTimes(1);
+  });
+});
+
