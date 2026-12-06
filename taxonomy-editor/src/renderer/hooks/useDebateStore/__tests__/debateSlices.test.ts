@@ -1372,6 +1372,8 @@ describe('Synthesis slice: propose_new apply (t/1773, ruling B)', () => {
     expect(result).toMatchObject({ ok: true, createdNodeId: 'new-node-id' });
     expect(mockTaxonomyState.createPovNode).toHaveBeenCalledWith('accelerationist', 'Beliefs');
     expect(mockTaxonomyState.save).toHaveBeenCalled();
+    // t/1374: the post-save re-read is quiet on THIS path too (a loud one unmounts the open Reflections panel).
+    expect(mockTaxonomyState.loadAll).toHaveBeenCalledWith(true, { quiet: true });
     // Edges + node persist in the SAME store update (atomic): the edges setState carries
     // the new edge with the freshly-minted node id substituted for the new-node endpoint.
     const edgeCall = vi.mocked(useTaxonomyStore.setState).mock.calls

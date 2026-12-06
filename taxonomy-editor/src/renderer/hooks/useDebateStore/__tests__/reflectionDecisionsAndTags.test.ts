@@ -216,6 +216,18 @@ describe('tagging new nodes from reflection proposals (t/4214 R-4)', () => {
 
 // t/1374 (PI): something re-ran requestReflections after an Accept. Until it is named, every call records its
 // caller tag; a call with none is recorded as a WARN with a stack excerpt, so the next repro names it.
+describe('an Accept re-reads the taxonomy quietly (t/1374)', () => {
+  it('applyReflectionEdit calls loadAll(true, { quiet: true }): the loading screen must not unmount the open panel', async () => {
+    seedAccDebate();
+    respondWithEdits({ edit_type: 'revise', node_id: 'acc-beliefs-010', evidence_entries: ['AN-1'] });
+    await useDebateStore.getState().requestReflections({ caller: 'test' });
+    mockTaxonomyState.loadAll.mockClear();
+    const result = await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    expect(result.ok).toBe(true);
+    expect(mockTaxonomyState.loadAll).toHaveBeenCalledWith(true, { quiet: true });
+  });
+});
+
 describe('requestReflections names its caller (t/1374)', () => {
   beforeEach(() => { mockRecord.mockClear(); });
 
