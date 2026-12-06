@@ -35,6 +35,7 @@ export const MIN_VALID_MUTANTS = 5;
 export const KILL_BAR = 0.8;
 export const MAX_MUTANTS = 20;
 export const DEFAULT_CAP_MIN = 10;
+export const DEFAULT_PS_CAP_MIN = 15;   // t/1304 (TL p/9#1413): a Pester file runs a whole file per mutant; the one real run took 386 s of 600
 export const BANDS = 4;   // t/1144: the line bands a capped sample is stratified over
 export const OPERATORS = Object.freeze(['S1', 'S2', 'C1', 'C2', 'B1', 'T1', 'R1', 'E1', 'O1']);
 
@@ -225,9 +226,10 @@ export function firstFailingTest(out) {
  * { pass, unknown, line, detail[] }: pass false with unknown false is UNDEFENDED; unknown true means the run ran out of time (no percentage guessed).
  * Throws an actionable error when the check cannot run at all (the file differs from HEAD, the unmutated tests fail, the command cannot start).
  */
-export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs = DEFAULT_CAP_MIN * 60000, measureOpts = {}, assertFits = () => {}, now = Date.now }) {
+export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now }) {
   const here = `Run the mutation check for packet ${packet.id}`;
-  const ps = isPsFile(packet.file);   // t/1304: PowerShell packets get the same operators from the PowerShell parser (mutation-ps.mjs)
+  const ps = isPsFile(packet.file);
+  capMs ??= (ps ? DEFAULT_PS_CAP_MIN : DEFAULT_CAP_MIN) * 60000;   // an explicit --mutation-cap-min wins for both languages   // t/1304: PowerShell packets get the same operators from the PowerShell parser (mutation-ps.mjs)
   if (!ps && !isTsFile(packet.file)) {
     throw actionableError({ goal: here, problem: `${packet.file} is not a TS/JS or PowerShell file; the fault set is for TS/JS and PowerShell`, location: packet.file, nextSteps: ['Mutation checks apply to TypeScript/JavaScript and PowerShell packets only'] });
   }
@@ -289,6 +291,7 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs = DE
   }
   const detail = results.map((r) => `  #${r.id} ${r.op} line ${r.line} ${r.status}${r.first ? ` (${r.first})` : ''}`);
   if (unknownAfter !== null) {
+    if (ps) return { pass: false, unknown: true, line: `TIMEOUT after ${Math.round((now() - started) / 1000)} s: mutation=timeout (${unknownAfter} of ${mutants.length} mutants run inside the ${Math.round(capMs / 1000)} s cap; the Pester run is slow, this says nothing about the mutation score; no percentage is guessed)`, detail };
     return { pass: false, unknown: true, line: `UNKNOWN mutation=timeout (${unknownAfter} of ${mutants.length} mutants run inside the ${Math.round(capMs / 60000)} minute cap; no percentage is guessed)`, detail };
   }
   const s = scoreMutants(results);

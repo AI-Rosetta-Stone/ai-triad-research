@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { applyMutant, finishSites, runMutation, OPERATORS } from './mutation.mjs';
+import { applyMutant, finishSites, runMutation, OPERATORS, DEFAULT_CAP_MIN, DEFAULT_PS_CAP_MIN } from './mutation.mjs';
 import { checkSiteOffsets, psParseErrorCounts, psSites } from './mutation-ps.mjs';
 import { runShell } from './verify.mjs';
 
@@ -171,4 +171,22 @@ test('runMutation on a .ps1 packet whose test only checks it runs: UNDEFENDED, s
 
 test('a non-TS, non-PowerShell file is still refused', async () => {
   await assert.rejects(() => runMutation({ id: 'x', file: 'a.py', startLine: 1, endLine: 2 }, { repoRoot: os.tmpdir(), run: runShell, timeoutMs: 1000 }), /not a TS\/JS or PowerShell file/);
+});
+
+test('t/1304 (TL p/9#1413): a PowerShell run past its cap says TIMEOUT after N s (not UNKNOWN), the default PS cap is 15 minutes, and the file is restored', needPwsh, async () => {
+  assert.equal(DEFAULT_PS_CAP_MIN, 15);
+  assert.equal(DEFAULT_CAP_MIN, 10, 'the TS default is unchanged');
+  const f = fixture();
+  try {
+    const before = sha(f.abs);
+    let t = 0;
+    const res = await runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000, now: () => (t += 1_000_000) });   // no capMs: the PowerShell default applies
+    assert.equal(res.unknown, true); assert.equal(res.pass, false);
+    assert.match(res.line, /^TIMEOUT after \d+ s: mutation=timeout \(0 of \d+ mutants run inside the 900 s cap; the Pester run is slow, this says nothing about the mutation score/);
+    assert.doesNotMatch(res.line, /UNKNOWN/);
+    assert.equal(sha(f.abs), before);
+    t = 0;
+    const explicit = await runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000, capMs: 600000, now: () => (t += 1_000_000) });
+    assert.match(explicit.line, /inside the 600 s cap/, 'an explicit cap wins');
+  } finally { f.done(); }
 });
