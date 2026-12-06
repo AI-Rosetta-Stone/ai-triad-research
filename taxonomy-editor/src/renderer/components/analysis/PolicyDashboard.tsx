@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { PolicyRegistryEntry } from '../../hooks/useTaxonomyStore';
@@ -10,6 +10,7 @@ import { PolicySourcesPanel, getPolicySourceIndex } from '../policy/PolicySource
 import type { PolicySourceReference } from '../policy/PolicySourcesPanel';
 import { StakeholderSection } from '../organizations/StakeholderSection';
 import { useEdgeWording } from '../shared/edgeWording';
+import { PolicyAlignmentSection, buildSharedPolicies, POLICY_ALIGNMENT_SECTION_ID } from './PolicyAlignmentSection';
 import './PolicyDashboard.css';
 
 const POV_COLORS: Record<string, string> = {
@@ -84,9 +85,15 @@ function computeContradictHotspots(
     });
 }
 
-export function PolicyDashboard() {
+interface PolicyDashboardProps {
+  /** Scroll to this section on mount and move focus to its heading (t/1405). Today only POLICY_ALIGNMENT_SECTION_ID. */
+  section?: typeof POLICY_ALIGNMENT_SECTION_ID;
+}
+
+export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
   const edgeWords = useEdgeWording();
-  const { policyRegistry, edgesFile, setToolbarPanel } = useTaxonomyStore();
+  const { policyRegistry, edgesFile, setToolbarPanel, accelerationist, safetyist, skeptic, situations } = useTaxonomyStore();
+  const alignmentHeadingRef = useRef<HTMLHeadingElement>(null);
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
   const [policySourceIndex, setPolicySourceIndex] = useState<PolicySourceIndex | null>(null);
 
@@ -143,7 +150,26 @@ export function PolicyDashboard() {
       .sort((a, b) => a.firstDate.localeCompare(b.firstDate));
   }, [policyRegistry, policySourceIndex]);
 
-  if (!policyRegistry || policyRegistry.length === 0) {
+  // The one usage map for the Alignment section, built from the same store data this dashboard reads.
+  const sharedPolicies = useMemo(
+    () => buildSharedPolicies({ accelerationist, safetyist, skeptic, situations }, policyRegistry),
+    [accelerationist, safetyist, skeptic, situations, policyRegistry],
+  );
+
+  const hasRegistry = !!policyRegistry && policyRegistry.length > 0;
+  const jumpToAlignment = useCallback(() => {
+    const heading = alignmentHeadingRef.current;
+    if (!heading) return;
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    heading.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    heading.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (section === POLICY_ALIGNMENT_SECTION_ID && hasRegistry) jumpToAlignment();
+  }, [section, hasRegistry, jumpToAlignment]);
+
+  if (!hasRegistry) {
     return (
       <div className="policy-dashboard">
         <div className="policy-dashboard-header">
@@ -172,9 +198,12 @@ export function PolicyDashboard() {
           </div>
           <div className="policy-dashboard-stat">
             <div className="policy-dashboard-stat-value">{stats.crossPovCount}</div>
-            <div className="policy-dashboard-stat-label">Cross-Perspective</div>
+            <div className="policy-dashboard-stat-label">Cross-Perspective (registry)</div>
           </div>
         </div>
+        <button type="button" className="btn btn-ghost btn-sm policy-dashboard-jump" onClick={jumpToAlignment}>
+          Jump to policy alignment
+        </button>
 
         {/* Selected policy detail */}
         {selectedPolicyId && (
@@ -272,6 +301,9 @@ export function PolicyDashboard() {
             </div>
           )}
         </div>
+
+        {/* Policy Alignment (t/1405, D-44): replaces the separate Other Tools pane */}
+        <PolicyAlignmentSection policies={sharedPolicies} headingRef={alignmentHeadingRef} />
       </div>
     </div>
   );
