@@ -38,6 +38,7 @@ import { useCommentStore } from '../../hooks/useCommentStore';
 import type { DetailTier } from '@lib/debate/comments';
 import { TaxonomyRefsSection, BdiGroundingView } from './TaxonomyRefs';
 import { StatementHowLayout } from './StatementHowLayout';
+import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
@@ -524,6 +525,9 @@ function StatementDeleteConfirm({ entry, activeDebate, deleteConfirm, setDeleteC
   );
 }
 
+/** t/1318: the tiers drawn as How (Plan, Claims, and the old Lineage tier that has no tab). */
+const HOW_TABS = new Set<string>(['reasoning', 'claims', 'lineage']);
+
 /** Meta-view header. Why shows BDI | Vocabulary tabs when the statement has resolved terms;
  *  without them it's BDI alone, so a stale 'terms' override is labelled as BDI too. */
 function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier, claimCount }: {
@@ -554,7 +558,11 @@ function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier, 
   );
 }
 
-const HOW_TABS = new Set<string>(['reasoning', 'claims', 'lineage']);
+/** t/1318: how many argument-network claims a statement has (the Claims tab's count). */
+function claimCountOf(debate: ActiveDebateT, entryId: string): number {
+  const nodes = debate?.argument_network?.nodes ?? [];
+  return nodes.filter(n => n.source_entry_id === entryId).length;
+}
 
 /** t/1318: one How sub-view as the tab panel of its tab (the old Lineage tier has no tab, so it names itself). */
 function HowPanel({ entryId, tier, children }: { entryId: string; tier: string; children: ReactNode }) {
@@ -588,7 +596,7 @@ function StatementBody({
   setEntryDisplayTier: SetEntryDisplayTier;
 }) {
   const hasVocab = !!vocabResolutions && vocabResolutions.length > 0;
-  const claimCount = activeDebate?.argument_network?.nodes.filter(n => n.source_entry_id === entry.id).length ?? 0;
+  const claimCount = claimCountOf(activeDebate, entry.id);
   return (
     <div className={`debate-statement-body${isMetaView ? ' meta-view' : ''}`} ref={bodyRef} id={`debate-statement-body-${entry.id}`}>
       <div key={flipKey} ref={innerRef} className={`debate-flip-inner${flipping ? ' flipping' : ''}`} onAnimationEnd={handleFlipEnd}>
@@ -615,7 +623,10 @@ function StatementBody({
       ) : displayedTier === 'reasoning' ? (
         // t/469 Layout A: the statement's own claims, focus, moves, assumptions and responses.
         <HowPanel entryId={entry.id} tier="reasoning">
-          <StatementHowLayout entry={entry} debate={activeDebate} />
+          <StatementHowLayout entry={entry} debate={activeDebate}
+            onGoToClaim={(nodeId, targetEntryId) => goToClaim({
+              nodeId, entryId: targetEntryId, fromEntryId: entry.id, debateId: activeDebate?.id ?? null, setEntryDisplayTier,
+            })} />
         </HowPanel>
       ) : WHY_TIERS.has(displayedTier) ? (
         <div className="debate-statement-content">

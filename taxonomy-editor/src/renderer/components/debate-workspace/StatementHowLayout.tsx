@@ -4,7 +4,7 @@
 
 import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '../../types/debate';
 import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
-import { ClaimRow } from './StatementHowClaims';
+import { ClaimRow, type GoToClaim } from './StatementHowClaims';
 import { anLabel } from './anLabel';
 import { HowLineage } from './StatementHowSections';
 import { speakerLabel } from './utils';
@@ -66,9 +66,11 @@ function HowAnticipated({ items }: { items: string[] }) {
   );
 }
 
-export function StatementHowLayout({ entry, debate }: {
+export function StatementHowLayout({ entry, debate, onGoToClaim }: {
   entry: TranscriptEntry;
   debate: StatementHowDebate | null | undefined;
+  /** t/1315: jumps to another claim card; without it the attack/support ids are plain text. */
+  onGoToClaim?: GoToClaim;
 }) {
   const { nodes, edges } = readDebateHow(debate);
   if (!nodes || nodes.length === 0) return <div className="claims-empty">No argument network yet</div>;
@@ -87,7 +89,7 @@ export function StatementHowLayout({ entry, debate }: {
         <div className="claims-empty">No claims extracted for this statement</div>
       ) : (
         <ol className="claim-map-grid sh-claims" aria-label="Claims and their attacks and supports">
-          {model.claims.map(claim => <ClaimRow key={claim.node.id} claim={claim} />)}
+          {model.claims.map(claim => <ClaimRow key={claim.node.id} claim={claim} onGoToClaim={onGoToClaim} />)}
         </ol>
       )}
 
