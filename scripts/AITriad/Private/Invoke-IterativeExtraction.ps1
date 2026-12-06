@@ -4,6 +4,20 @@
 # FIRE — Confidence-gated iterative claim extraction.
 # Dot-sourced by AITriad.psm1 — do NOT export.
 
+function Write-FireCompletionLog {
+    # The closing verbose lines of a FIRE run: totals, termination reason, guardrails and the two warnings.
+    param($Ctx, $OriginalClaimsCount, $DriftCount, $Stopwatch, $MaxIterPerClaim, $MaxIterPerDoc, $WallClockSeconds, $MaxApiCalls)
+    Write-Verbose "FIRE complete: $OriginalClaimsCount claims | $($Ctx.ClaimsConfident) confident | $($Ctx.ClaimsIterated) iterated | $($Ctx.ClaimsDroppedVerification) dropped (failed verification) | $($Ctx.TotalIter) total iterations | $($Ctx.TotalApiCalls) API calls | $([Math]::Round($Stopwatch.Elapsed.TotalSeconds, 1))s"
+    Write-Verbose "  Termination: $($Ctx.TerminationReason)"
+    Write-Verbose "  Guardrails: max_iter_per_claim=$MaxIterPerClaim, max_iter_per_doc=$MaxIterPerDoc, wall_clock=${WallClockSeconds}s, max_api_calls=$MaxApiCalls"
+    if ($Ctx.ClaimsExhausted -gt 0) {
+        Write-Verbose "  WARNING: $($Ctx.ClaimsExhausted) claim(s) exhausted iteration budget without reaching threshold"
+    }
+    if ($DriftCount -gt 0) {
+        Write-Verbose "  WARNING: $DriftCount claim(s) flagged for semantic drift after refinement"
+    }
+}
+
 function Invoke-IterativeExtraction {
     <#
     .SYNOPSIS
@@ -211,15 +225,8 @@ function Invoke-IterativeExtraction {
     }
 
     # ── Final summary log ─────────────────────────────────────────────────────
-    Write-Verbose "FIRE complete: $OriginalClaimsCount claims | $($Ctx.ClaimsConfident) confident | $($Ctx.ClaimsIterated) iterated | $($Ctx.ClaimsDroppedVerification) dropped (failed verification) | $($Ctx.TotalIter) total iterations | $($Ctx.TotalApiCalls) API calls | $([Math]::Round($Stopwatch.Elapsed.TotalSeconds, 1))s"
-    Write-Verbose "  Termination: $($Ctx.TerminationReason)"
-    Write-Verbose "  Guardrails: max_iter_per_claim=$MaxIterPerClaim, max_iter_per_doc=$MaxIterPerDoc, wall_clock=${WallClockSeconds}s, max_api_calls=$MaxApiCalls"
-    if ($Ctx.ClaimsExhausted -gt 0) {
-        Write-Verbose "  WARNING: $($Ctx.ClaimsExhausted) claim(s) exhausted iteration budget without reaching threshold"
-    }
-    if ($DriftCount -gt 0) {
-        Write-Verbose "  WARNING: $DriftCount claim(s) flagged for semantic drift after refinement"
-    }
+    Write-FireCompletionLog -Ctx $Ctx -OriginalClaimsCount $OriginalClaimsCount -DriftCount $DriftCount -Stopwatch $Stopwatch `
+        -MaxIterPerClaim $MaxIterPerClaim -MaxIterPerDoc $MaxIterPerDoc -WallClockSeconds $WallClockSeconds -MaxApiCalls $MaxApiCalls
 
     # ── Return enriched summary ───────────────────────────────────────────────
     return @{
