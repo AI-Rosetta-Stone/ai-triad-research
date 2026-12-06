@@ -53,9 +53,7 @@ describe('loadDictionary — Fallback-Path Logging (t/3289)', () => {
     const result = await loadDictionary();
 
     expect(result.standardized).toEqual([]);
-    const stdWarn = recordedEvents.find(e =>
-      e.message?.includes('standardized') && e.message?.includes('dir-missing'),
-    );
+    const stdWarn = recordedEvents.find(e => e.data?.cause === 'dir-missing');
     expect(stdWarn).toBeDefined();
     expect(stdWarn?.level).toBe('warn');
     expect(stdWarn?.data?.cause).toBe('dir-missing');
@@ -67,9 +65,7 @@ describe('loadDictionary — Fallback-Path Logging (t/3289)', () => {
     const result = await loadDictionary();
 
     expect(result.standardized).toEqual([]);
-    const stdWarn = recordedEvents.find(e =>
-      e.message?.includes('standardized') && e.message?.includes('empty-listing'),
-    );
+    const stdWarn = recordedEvents.find(e => e.data?.cause === 'empty-listing');
     expect(stdWarn).toBeDefined();
     expect(stdWarn?.level).toBe('warn');
     expect(stdWarn?.data?.cause).toBe('empty-listing');

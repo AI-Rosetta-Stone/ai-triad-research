@@ -33,6 +33,7 @@ import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
 import { FailClosedUserContentBackend, isPositivelyLocalBackend, isHostedProfile } from './failClosedUserContentBackend.js';
+import { followDuplicateOf } from './sourceDuplicateOf.js';
 
 // ── Extracted sub-modules (ADR-007, t/1688) — cohesion splits behind a stable
 // barrel: importers keep importing these symbols from './fileIO.js'. Each module
@@ -1227,6 +1228,7 @@ export async function discoverSources(): Promise<DiscoveredSource[]> {
 // t/4391: AI-written summaries are pipeline-generated, not user-written.
 export async function loadSummary(docId: string): Promise<unknown | null> {
   assertSafeId(docId, 'document id');
+  docId = (await resolveDuplicateOf(docId)) ?? docId; // t/1118: a copy id returns the canonical summary
   const filePath = path.join(getSummariesDir(), `${docId}.json`);
   const raw = await backend.readFile(filePath, { ref: BASE_BRANCH_REF });
   if (raw === null) return null;
@@ -1253,6 +1255,7 @@ export async function loadSnapshot(sourceId: string): Promise<string | null> {
   assertSafeId(sourceId, 'source id');
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return null; // sources unavailable
+  sourceId = (await resolveDuplicateOf(sourceId)) ?? sourceId; // t/1118: a copy id returns the canonical snapshot
   const raw = await backend.readFile(path.join(sourcesDir, sourceId, 'snapshot.md'), { ref: BASE_BRANCH_REF });
   return raw === null ? null : repairSnapshotForModel(raw, sourceId);
 }
@@ -1268,6 +1271,9 @@ export interface SourceDocumentResolution {
   /** Path/URL to fetch the document (pdf type only). Same-origin API URL in
    *  server mode; the Electron IPC mirror returns a local file path instead. */
   path?: string;
+  /** t/1118: set when the requested id was a duplicate_of copy; the content is the canonical document's.
+   *  Lets a viewer say 'cited as <requestedId>, now <canonicalId>'. */
+  duplicateOf?: { requestedId: string; canonicalId: string };
 }
 
 /** Find the raw PDF inside a source's `raw/` directory. Returns absolute path or null.
@@ -1295,6 +1301,12 @@ export async function resolveSourceDocument(docId: string): Promise<SourceDocume
   assertSafeId(docId, 'document id');
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return { available: false, type: null }; // sources unavailable
+
+  const canonicalId = await resolveDuplicateOf(docId);
+  if (canonicalId !== null) {
+    const resolved = await resolveSourceDocument(canonicalId);
+    return { ...resolved, duplicateOf: { requestedId: docId, canonicalId } };
+  }
 
   const docDir = path.join(sourcesDir, docId);
 
@@ -1333,6 +1345,7 @@ export async function resolveSourceDocument(docId: string): Promise<SourceDocume
 /** Read the raw PDF bytes for a source document. Returns null if absent. */
 export async function readSourceDocumentPdf(docId: string): Promise<Buffer | null> {
   assertSafeId(docId, 'document id');
+  docId = (await resolveDuplicateOf(docId)) ?? docId; // t/1118: /file of a copy id serves the canonical PDF
   const pdfPath = await findRawPdfPath(docId);
   if (!pdfPath) return null;
   return backend.readBinaryFile(pdfPath);
@@ -1446,4 +1459,14 @@ export async function loadAIModels(): Promise<unknown> {
     });
     return { backends: [], models: [], defaults: {} };
   }
+}
+
+// ── Source duplicate_of resolution ──
+
+/** Wrapper for sourceDuplicateOf.followDuplicateOf, exported for tests. */
+export async function resolveDuplicateOf(docId: string): Promise<string | null> {
+  assertSafeId(docId, 'document id');
+  const sourcesDir = getSourcesDir();
+  if (!sourcesDir) return null;
+  return followDuplicateOf(docId, (id) => backend.readFile(path.join(sourcesDir, id, 'metadata.json'), { ref: BASE_BRANCH_REF }));
 }

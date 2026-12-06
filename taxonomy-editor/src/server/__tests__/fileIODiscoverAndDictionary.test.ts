@@ -122,11 +122,11 @@ describe('loadDictionary (t/1033)', () => {
     const out = await loadDictionary();
     expect(out.standardized).toEqual([]);
     expect(out.colloquial).toEqual([]);
-    const std = events.find(e => e.message?.includes('standardized dir present'))!;
-    expect(std).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: standardized dir present but zero .json files (empty-listing) — returning empty (t/3289)', data: { cause: 'empty-listing', fileCount: 1 } });
+    const std = events.find(e => e.data?.cause === 'empty-listing' && String(e.data?.dir).endsWith('standardized'))!;
+    expect(std).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: directory present but zero .json files (empty-listing) — returning empty (t/3289)', data: { cause: 'empty-listing', fileCount: 1 } });
     expect(String(std.data!.dir)).toMatch(/standardized$/);
-    const col = events.find(e => e.message?.includes('colloquial dir present'))!;
-    expect(col).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: colloquial dir present but zero .json files (empty-listing) — returning empty (t/3289)', data: { cause: 'empty-listing', fileCount: 0 } });
+    const col = events.find(e => e.data?.cause === 'empty-listing' && String(e.data?.dir).endsWith('colloquial'))!;
+    expect(col).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: directory present but zero .json files (empty-listing) — returning empty (t/3289)', data: { cause: 'empty-listing', fileCount: 0 } });
     expect(String(col.data!.dir)).toMatch(/colloquial$/);
   });
 
@@ -135,11 +135,11 @@ describe('loadDictionary (t/1033)', () => {
     stub({ listDirectory: async (d: string) => { throw d.includes('standardized') ? enoent : new Error('EACCES'); } });
     const out = await loadDictionary();
     expect(out).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
-    const std = events.find(e => e.message?.includes('standardized dir unreadable'))!;
-    expect(std).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: standardized dir unreadable — returning empty (dir-missing) (t/3289)', data: { cause: 'dir-missing', error: 'Error: gone' } });
+    const std = events.find(e => e.data?.cause === 'dir-missing' && String(e.data?.dir).endsWith('standardized'))!;
+    expect(std).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: directory unreadable — returning empty (dir-missing) (t/3289)', data: { cause: 'dir-missing', error: 'Error: gone' } });
     expect(String(std.data!.dir)).toMatch(/standardized$/);
-    const col = events.find(e => e.message?.includes('colloquial dir unreadable'))!;
-    expect(col).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: colloquial dir unreadable — returning empty (read-error) (t/3289)', data: { cause: 'read-error', error: 'Error: EACCES' } });
+    const col = events.find(e => e.data?.cause === 'read-error' && String(e.data?.dir).endsWith('colloquial'))!;
+    expect(col).toMatchObject({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: directory unreadable — returning empty (read-error) (t/3289)', data: { cause: 'read-error', error: 'Error: EACCES' } });
     expect(String(col.data!.dir)).toMatch(/colloquial$/);
   });
 
