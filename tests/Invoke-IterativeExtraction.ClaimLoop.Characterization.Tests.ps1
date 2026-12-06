@@ -26,7 +26,7 @@ BeforeAll {
         $dropped = [System.Collections.ArrayList]::new()
         $VerbosePreference = 'Continue'
         $out = @(Invoke-FireClaimProcessing -Claim $Claim -Index $Index -ConfidenceThreshold $Threshold -ConfColumn $Column -Indent '    ' -MaxIterPerClaim $MaxIter `
-                -Stopwatch $null -WallClockSeconds 100 -MaxIterPerDoc 50 -MaxApiCalls 60 -Model 'm' -ApiKey 'k' -SystemInstruction 'sys' -Temperature 0.1 `
+                -Stopwatch $null -WallClockSeconds 100 -MaxIterPerDoc 50 -MaxApiCalls 60 -Model 'gemini-3.5-flash-lite' -ApiKey 'k' -SystemInstruction 'sys' -Temperature 0.1 `
                 -Ctx $Ctx -DriftChecks $drift -DroppedIndices $dropped 3>&1 4>&1)
         @{
             Verbose  = @($out | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message })
@@ -42,7 +42,7 @@ BeforeAll {
         if ($null -eq $Ctx) { $Ctx = script:NewCtx }
         $VerbosePreference = 'Continue'
         $out = @(Invoke-FireClaimRefinementLoop -Claim $Claim -ClaimLabel 'L1' -ClaimText $Text -Confidence $Confidence -ConfidenceThreshold $Threshold -MaxIterPerClaim $MaxIter `
-                -Stopwatch $null -WallClockSeconds 100 -MaxIterPerDoc 50 -MaxApiCalls 60 -Model 'mdl' -ApiKey 'key' -SystemInstruction 'sys' -Temperature 0.2 `
+                -Stopwatch $null -WallClockSeconds 100 -MaxIterPerDoc 50 -MaxApiCalls 60 -Model 'gemini-3.5-flash-lite' -ApiKey 'key' -SystemInstruction 'sys' -Temperature 0.2 `
                 -Index 7 -Indent '  ' -Ctx $Ctx -DroppedIndices ([System.Collections.ArrayList]::new()) 4>&1)
         @{
             Result  = @($out | Where-Object { $_ -isnot [System.Management.Automation.VerboseRecord] })[0]
@@ -105,7 +105,7 @@ Describe 'Invoke-FireClaimProcessing' {
         $r.Verbose[1] | Should -Be '    "short claim"'
         Should -Invoke Invoke-FireClaimRefinementLoop -Times 1 -Exactly -ParameterFilter {
             $ClaimLabel -eq 'lab' -and $ClaimText -eq 'short claim' -and $Confidence -eq 0.5 -and $ConfidenceThreshold -eq 0.8 -and $MaxIterPerClaim -eq 4 -and
-            $Index -eq 9 -and $Indent -eq '    ' -and $Model -eq 'm' -and $ApiKey -eq 'k' -and $SystemInstruction -eq 'sys' -and $Temperature -eq 0.1 -and
+            $Index -eq 9 -and $Indent -eq '    ' -and $Model -eq 'gemini-3.5-flash-lite' -and $ApiKey -eq 'k' -and $SystemInstruction -eq 'sys' -and $Temperature -eq 0.1 -and
             $WallClockSeconds -eq 100 -and $MaxIterPerDoc -eq 50 -and $MaxApiCalls -eq 60
         }
         $r.Ctx.ClaimsIterated | Should -Be 1
@@ -211,7 +211,7 @@ Describe 'Invoke-FireClaimRefinementLoop' {
         $r.Ctx.TotalIter | Should -Be 1
         $r.Ctx.TotalApiCalls | Should -Be 1
         Should -Invoke Invoke-AIApi -Times 1 -Exactly -ParameterFilter {
-            $Prompt -eq 'PROMPT:0.4:L1' -and $SystemInstruction -eq 'sys' -and $Model -eq 'mdl' -and $ApiKey -eq 'key' -and $Temperature -eq 0.2 -and
+            $Prompt -eq 'PROMPT:0.4:L1' -and $SystemInstruction -eq 'sys' -and $Model -eq 'gemini-3.5-flash-lite' -and $ApiKey -eq 'key' -and $Temperature -eq 0.2 -and
             $MaxTokens -eq 2048 -and $ResponseSchema -eq 'SCHEMA' -and $TimeoutSec -eq 30
         }
         $r.Verbose | Should -Be @('  iter 1/3: 0.4 → 0.85 ✓  (a, b)')
