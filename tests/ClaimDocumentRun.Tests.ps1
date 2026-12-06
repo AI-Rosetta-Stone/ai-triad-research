@@ -77,6 +77,18 @@ Describe 'Invoke-ClaimDocumentRun' -Tag 'ingestion' {
         ($wins | Measure-Object -Property calls -Sum).Sum | Should -Be $calls.Count
         ([System.IO.File]::ReadAllText((Join-Path $run 'canonical.txt'))) | Should -BeExactly (script:M { param($p) (Get-ClaimSegmentStoreForDoc -DocId 'doc-a' -SourcesDir $p).canonical_text } @($script:Src))
     }
+    It 'an image data URI in the snapshot reaches neither canonical.txt nor claims.jsonl (the segment store strips it; the raw hash still covers the bytes)' {
+        $snap = Join-Path (Join-Path $script:Src 'doc-a') 'snapshot.md'
+        $raw = [System.IO.File]::ReadAllText($snap) + "`n`n![chart](data:image/png;base64,$('QUJD' * 400))`n`nParagraph 9 explains one distinct point about the policy and its effects on firms.`n"
+        [System.IO.File]::WriteAllText($snap, $raw)
+        $led = & $script:NewLedger 1000
+        $r = script:Run (& $script:MakeArgs $led @{})
+        $run = Join-Path $script:Store 'doc-a/runs/20261206T120000Z-aaaaaa'
+        [System.IO.File]::ReadAllText((Join-Path $run 'canonical.txt')) | Should -Not -Match 'data:image|base64'
+        [System.IO.File]::ReadAllText((Join-Path $run 'claims.jsonl')) | Should -Not -Match 'data:image|base64'
+        @($script:Seen | Where-Object { $_ -match 'data:image|base64' }).Count | Should -Be 0
+        $r.Manifest.snapshot_sha256 | Should -Not -BeNullOrEmpty
+    }
     It 'a cap halt mid-document writes a FAILED run, leaves current.json absent, and checkpoints the finished windows' {
         $led = & $script:NewLedger 3          # $1 per call: the third call reaches the cap
         $r = script:Run (& $script:MakeArgs $led @{})

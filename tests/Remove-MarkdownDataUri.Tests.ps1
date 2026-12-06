@@ -97,6 +97,7 @@ Describe 'Guard: no PowerShell reader feeds snapshot text to a model unstripped 
             'AITriad/Private/SourceDedupe.ps1'               = 'dedupe hashes: must read the file as written'
             'AITriad/Public/Export-SourcesIndex.ps1'         = 'writes sources-index.json (hashes), no model'
             'AITriad/Private/New-AITSourceFromMetadata.ps1'  = 'builds the source object (path only), no model'
+            'AITriad/Private/ClaimDocumentRun.ps1'           = 'reads the raw snapshot bytes for snapshot_sha256 and passes the text to Convert-SnapshotToSegmentStore, which strips data URIs itself (ClaimSegments.ps1 header)'
             'AITriad/Private/New-BatchDocEntry.ps1'          = 'existence/emptiness check; the summarizer reads via Read-SnapshotForModel'
             'AITriad/Private/Split-DocumentChunks.ps1'       = 'pure chunker over text it is given (callers strip)'
             'AITriad/Private/Measure-DensityDistribution.ps1' = 'word counts for a density report, no model'
