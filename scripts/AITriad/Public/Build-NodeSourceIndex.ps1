@@ -213,6 +213,15 @@ function Build-NodeSourceIndex {
     }
     if ($nUnion -gt 0) { Write-Verbose "Build-NodeSourceIndex: $nUnion entr(ies) added from marked copies and legacy chunks by the spec 7 evidence union." }
 
+    # CL (t/1112, p/70#379): a blank span in a stored array quote is an upstream defect and stays visible in the payload (not dropped); the build says how many it met.
+    $nBlankSpans = 0
+    foreach ($nid in @($byNode.Keys)) {
+        foreach ($e in $byNode[$nid]) {
+            if ($e.quote -is [System.Collections.IEnumerable] -and $e.quote -isnot [string]) { $nBlankSpans += @(@($e.quote) | Where-Object { $_ -is [string] -and [string]::IsNullOrWhiteSpace($_) }).Count }
+        }
+    }
+    if ($nBlankSpans -gt 0) { Write-Warning "Build-NodeSourceIndex: $nBlankSpans blank span(s) in array quotes were kept as stored (an upstream defect in the summaries: a key point's verbatim holds an empty string)." }
+
     $inputHash = Get-SummariesInputHash -SummariesDir $SummariesDir
     # Separate from inputHash so the citation gate can still check summaries when no sources
     # checkout exists (-SkipSourceResolution); it compares marksHash only when sources resolve.
