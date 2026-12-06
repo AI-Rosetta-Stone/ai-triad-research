@@ -178,6 +178,18 @@ describe('RosettaStoneTab (t/4543)', () => {
     expect(screen.queryByRole('link', { name: HOME_SPECIMEN_LINK })).toBeNull();
   });
 
+  it('t/1382: with no candidate the specimen row has no replay link at all, so no click can navigate or set the Home flag', async () => {
+    clearOpenedFromHome();
+    mockListDebates.mockResolvedValue([]);
+    render(<RosettaStoneTab />);
+    await screen.findByRole('button', { name: HOME_ASK_YOUR_OWN });
+    await vi.waitFor(() => expect(mockRecord).toHaveBeenCalled());
+    expect(document.querySelector('.rosetta-tab-specimen-links a')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: HOME_ASK_YOUR_OWN }));
+    expect(mockGoToPath).not.toHaveBeenCalled();
+    expect(openedFromHome('')).toBe(false);
+  });
+
   it('t/1382: the pick is kept for the session: a second render reuses it and does not fetch the list again', async () => {
     sessionStorage.setItem(HOME_REPLAY_SESSION_KEY, 'deb-kept');
     render(<RosettaStoneTab />);
