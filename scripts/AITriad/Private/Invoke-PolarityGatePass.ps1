@@ -113,6 +113,25 @@ function Build-PolarityDirectionalPairs {
     return [PSCustomObject]@{ Pairs = $pairs; PairMeta = $pairMeta }
 }
 
+# Record an opposing pair as its key_point's strongest opposition so far (mutates $KpOpposes in place).
+function Set-PolarityStrongestOpposition {
+    param($KpOpposes, $Meta, $Pair, $Verdict)
+    Set-StrictMode -Version Latest
+    $kpi  = [int]$Meta.KpIndex
+    $conf = if ($Verdict -and $Verdict.PSObject.Properties['Confidence']) { [double]$Verdict.Confidence } else { 0.0 }
+    if (-not $KpOpposes.ContainsKey($kpi) -or $conf -gt $KpOpposes[$kpi].Conf) {
+        # carry the flagged pair's texts so stage-2 judges the SAME rep deberta flagged.
+        $KpOpposes[$kpi] = @{
+            Conf     = $conf
+            Rep      = [string]$Meta.Rep
+            Claim    = [string]$Pair.ClaimProp
+            NodeProp = [string]$Pair.NodeProp
+            ClaimPov = [string]$Pair.ClaimPov
+            NodePov  = [string]$Pair.NodePov
+        }
+    }
+}
+
 # Tally per-rep verdicts into $Counts (mutated in place) and aggregate opposes-if-any
 # per key_point. Returns KpIndex -> @{ Conf; Rep; Claim; NodeProp; ClaimPov; NodePov }
 # for the strongest opposing rep.
@@ -130,19 +149,7 @@ function Resolve-PolarityVerdicts {
         if ($Counts.ContainsKey($dir)) { $Counts[$dir]++ } else { $Counts['unresolved']++ }
 
         if ($dir -eq 'opposes') {
-            $kpi  = [int]$PairMeta[$pairIdx].KpIndex
-            $conf = if ($v -and $v.PSObject.Properties['Confidence']) { [double]$v.Confidence } else { 0.0 }
-            if (-not $kpOpposes.ContainsKey($kpi) -or $conf -gt $kpOpposes[$kpi].Conf) {
-                # carry the flagged pair's texts so stage-2 judges the SAME rep deberta flagged.
-                $kpOpposes[$kpi] = @{
-                    Conf     = $conf
-                    Rep      = [string]$PairMeta[$pairIdx].Rep
-                    Claim    = [string]$Pairs[$pairIdx].ClaimProp
-                    NodeProp = [string]$Pairs[$pairIdx].NodeProp
-                    ClaimPov = [string]$Pairs[$pairIdx].ClaimPov
-                    NodePov  = [string]$Pairs[$pairIdx].NodePov
-                }
-            }
+            Set-PolarityStrongestOpposition -KpOpposes $kpOpposes -Meta $PairMeta[$pairIdx] -Pair $Pairs[$pairIdx] -Verdict $v
         }
         # agrees / unrelated / unresolved → no opposition from this rep.
     }
