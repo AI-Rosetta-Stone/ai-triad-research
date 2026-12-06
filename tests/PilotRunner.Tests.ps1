@@ -356,3 +356,36 @@ Describe 'Calibrated dry run (TL p/37#687)' -Tag 'ingestion' {
         ($run.limitations -join ' ') | Should -Match 'retry of unresolved claims is not run'
     }
 }
+
+Describe 'Per-arm caps and the cumulative stage total (TL p/37#689)' -Tag 'ingestion' {
+    BeforeAll {
+        function script:RunArms([string]$Out, [string[]]$Arms, [double]$MaxUsd, [int]$MaxCalls = 1000, [hashtable]$Extra = @{}) {
+            $a = @{ Documents = $script:Docs; OutDir = $Out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+                MaxCalls = $MaxCalls; MaxUsd = $MaxUsd; ModelCaller = $script:Mock; Arms = $Arms }
+            foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+            In { param($a) Invoke-R5PilotRun @a } @($a)
+        }
+    }
+    It 'records the cumulative stage total in every arm''s run.json, summed over arms and merges' {
+        $out = Join-Path $TestDrive 'cap2'
+        RunArms $out @('A') 50 | Out-Null
+        $r = RunArms $out @('C') 50
+        $a = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        $c = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/C/run.json') | ConvertFrom-Json
+        $c.stage_total_usd_after_this_run | Should -Be ([math]::Round([double]$a.totals.usd + [double]$c.totals.usd, 6))
+        $c.stage_total_by_arm_usd.A | Should -Be ([double]$a.totals.usd)
+        $r.StageTotalUsd | Should -Be $c.stage_total_usd_after_this_run
+        RunArms $out @('A') 50 -Extra @{ Merge = $true; Replace = @('doc-a'); DocumentIds = @('doc-a') } | Out-Null
+        $a2 = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        $a2.stage_total_usd_after_this_run | Should -Be ([math]::Round([double]$a2.totals.usd + [double]$c.totals.usd, 6))
+        $a2.stage_total_usd_after_this_run | Should -BeGreaterThan $c.stage_total_usd_after_this_run
+    }
+    It 'the soft stop is checked against the stage total already on disk' {
+        $out = Join-Path $TestDrive 'cap3'
+        RunArms $out @('A') 50 | Out-Null
+        $stage = (In { param($o) Get-R5StageTotalUsd -OutDir $o } @($out)).TotalUsd
+        $stage | Should -BeGreaterThan 0
+        $r = RunArms $out @('C') 50 -Extra @{ SoftStopUsd = $stage + 0.0005 }
+        $r.StoppedBecause | Should -Match 'soft stop'
+    }
+}

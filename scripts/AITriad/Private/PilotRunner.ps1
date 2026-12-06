@@ -288,6 +288,26 @@ function Invoke-R5PilotArm {
     [pscustomobject]@{ Claims = @($claims); PerDoc = $perDoc; Aborted = $aborted; Log = @($log); WindowKinds = $kinds }
 }
 
+function Get-R5StageTotalUsd {
+    # The stage's cumulative spend: the sum of totals.usd (extraction) and totals.judge_usd over every arms/<arm>/run.json under the pilot directory
+    # (merged runs are already summed inside each arm). Comp-Linguist computes the next arm's cap from it: min(1.5 x estimate, stage cap - this).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$OutDir)
+    $ext = 0.0; $judge = 0.0; $perArm = [ordered]@{}
+    $armsDir = Join-Path $OutDir 'arms'
+    if (Test-Path -LiteralPath $armsDir) {
+        foreach ($d in Get-ChildItem -LiteralPath $armsDir -Directory | Sort-Object Name) {
+            $rp = Join-Path $d.FullName 'run.json'
+            if (-not (Test-Path -LiteralPath $rp)) { continue }
+            $r = [System.IO.File]::ReadAllText($rp) | ConvertFrom-Json
+            $u = if ($r.totals.PSObject.Properties['usd'] -and $null -ne $r.totals.usd) { [double]$r.totals.usd } else { 0.0 }
+            $j = if ($r.totals.PSObject.Properties['judge_usd'] -and $null -ne $r.totals.judge_usd) { [double]$r.totals.judge_usd } else { 0.0 }
+            $perArm[$d.Name] = [math]::Round($u, 6); $ext += $u; $judge += $j
+        }
+    }
+    [pscustomobject]@{ ExtractionUsd = [math]::Round($ext, 6); JudgeUsd = [math]::Round($judge, 6); TotalUsd = [math]::Round($ext + $judge, 6); PerArm = $perArm }
+}
+
 function Write-R5PilotArmFiles {
     # arms/<arm>/run.json and claims.jsonl in the t/1289 contract. model_resolved: Invoke-AIApi does not return the response's modelVersion,
     # so it is the registry apiModelId (resolved_basis says so); a different resolved id in a later run is a new extract_version (A7).
@@ -352,7 +372,7 @@ function Invoke-R5PilotRun {
     <#
     .SYNOPSIS
         The live pilot run (t/1298). Writes docs.json, arms/<arm>/run.json and claims.jsonl under OutDir. Needs MaxCalls and MaxUsd (both
-        mandatory), refuses a model with no registry price, checks the budget before every call, stops at the soft stop (default 3.90 USD,
+        mandatory; each bounds ONE ARM's own spend), refuses a model with no registry price, checks the budget before every call, stops at the soft stop (default 3.90 USD,
         amendment A4) unless -ContinueAfterSoftStop, and aborts at the cap. Judging is a separate step (Invoke-R5PilotJudge).
         A model call needs the TL's go on t/1269; this function is only reached from the script behind -ConfirmSpend.
     #>
@@ -421,8 +441,11 @@ function Invoke-R5PilotRun {
         # $callerCore is module-bound; a GetNewClosure block alone is detached from the module and cannot see private functions (found by the first live start, CL p/70#381).
         $callerCore = { param($m, $pr, $sy, $sc) Invoke-ClaimModelCall -Prompt $pr -System $sy -Model $m -Schema $sc }
         $caller = if ($ModelCaller) { $ModelCaller } else { $mc = $model; { param($pr, $sy, $sc) & $callerCore $mc $pr $sy $sc }.GetNewClosure() }
-        $soft = if ($SoftStopUsd -gt 0) { [math]::Max(0.0001, $SoftStopUsd - $spent) } else { 0 }
-        $budget = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls ([math]::Max(0, $MaxCalls - $callsDone)) -CapUsd ([math]::Max(0.0001, $MaxUsd - $spent)) -Model $model -PriceTable $PriceTable `
+        # -MaxUsd and -MaxCalls bound THIS ARM's spend (each arm in one invocation gets its own full allowance; the TL sets them per arm, p/37#689).
+        # The soft stop (spec A4, default 3.90) is a stage-level figure: it is checked against the stage total already on disk plus what this arm spends.
+        $stageBefore = (Get-R5StageTotalUsd -OutDir $OutDir).TotalUsd
+        $soft = if ($SoftStopUsd -gt 0) { [math]::Max(0.0001, $SoftStopUsd - $stageBefore) } else { 0 }
+        $budget = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls $MaxCalls -CapUsd $MaxUsd -Model $model -PriceTable $PriceTable `
             -SoftStopUsd $soft -ContinueAfterSoftStop:$ContinueAfterSoftStop -MaxOutputTokensPerCall 4096
         $res = Invoke-R5PilotArm -ArmName $armName -Documents $Documents -Window $arm.Window -Budget $budget -SourcesDir $SourcesDir -StoreCache $stores
         $spent += $budget.Tally.Usd; $callsDone += $budget.Tally.Calls
@@ -431,10 +454,17 @@ function Invoke-R5PilotRun {
             docs = $res.PerDoc; totals = [ordered]@{ claims = @($res.Claims).Count; calls = $budget.Tally.Calls; input_tokens = $budget.Tally.InputTokens; output_tokens = $budget.Tally.OutputTokens; usd = [math]::Round($budget.Tally.Usd, 6) }
             aborted = $res.Aborted; window_kinds = $res.WindowKinds; limitations = @('spec step 4 retry of unresolved claims is not run: no wider context is passed to Invoke-ClaimWindowExtraction (t/1329); unresolved claims keep status unresolved and the log says unresolved_no_wider_context'); commit = $commit; config_hash = (Get-R5ConfigHash -Config @{ arm = $armName; model = $model; window = $arm.Window; prompt = (Get-Prompt -Name 'claim-extract-r5') }); log = $res.Log }
         Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims $res.Claims -Merge:$Merge -Replace $Replace
+        # the cumulative stage total after this arm, recorded in the arm's run.json so the next cap can be computed from it
+        $stage = Get-R5StageTotalUsd -OutDir $OutDir
+        $rpa = Join-Path (Join-Path (Join-Path $OutDir 'arms') $armName) 'run.json'
+        $ra = [System.IO.File]::ReadAllText($rpa) | ConvertFrom-Json
+        $ra | Add-Member -NotePropertyName stage_total_usd_after_this_run -NotePropertyValue $stage.TotalUsd -Force
+        $ra | Add-Member -NotePropertyName stage_total_by_arm_usd -NotePropertyValue $stage.PerArm -Force
+        Write-Utf8NoBom -Path $rpa -Value ($ra | ConvertTo-Json -Depth 8)
         $results[$armName] = [pscustomobject]@{ Claims = $res.Claims; Aborted = $res.Aborted; Usd = $budget.Tally.Usd; Calls = $budget.Tally.Calls }
         if ($res.Aborted) { $stopReason = "arm ${armName}: $($res.Aborted)" }
     }
-    [pscustomobject]@{ OutDir = $OutDir; Results = $results; Calls = $callsDone; Usd = [math]::Round($spent, 6); StoppedBecause = $stopReason }
+    [pscustomobject]@{ OutDir = $OutDir; Results = $results; Calls = $callsDone; Usd = [math]::Round($spent, 6); StageTotalUsd = (Get-R5StageTotalUsd -OutDir $OutDir).TotalUsd; StoppedBecause = $stopReason }
 }
 
 function New-R5JudgeItems {
