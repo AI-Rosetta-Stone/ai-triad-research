@@ -1,0 +1,1734 @@
+[
+ {
+  "n": 1,
+  "surface": "instrumental convergence",
+  "freq": 25,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 3
+  }
+ },
+ {
+  "n": 2,
+  "surface": "situational awareness",
+  "freq": 17,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "saf": 3,
+   "skp": 3
+  }
+ },
+ {
+  "n": 3,
+  "surface": "formal verification",
+  "freq": 14,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "saf": 1
+  }
+ },
+ {
+  "n": 4,
+  "surface": "regulatory frameworks",
+  "freq": 14,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 5,
+   "saf": 8,
+   "skp": 8
+  }
+ },
+ {
+  "n": 5,
+  "surface": "regulatory friction",
+  "freq": 11,
+  "verdict": "accept",
+  "merge_into": "",
+  "reason": "Accelerationist soul frames regulation as 'centralized friction'; safetyist soul frames the same rules as guardrails. A loaded term whose referent (cost vs safeguard) depends on the camp.",
+  "node_camps": {
+   "acc": 2
+  }
+ },
+ {
+  "n": 6,
+  "surface": "legal personhood",
+  "freq": 10,
+  "verdict": "accept",
+  "merge_into": "",
+  "reason": "Legal personhood for AI is used for different things: duties without rights (safetyist node), expansion of legal status that undermines human-centric law (skeptic node); the senses differ in what they grant.",
+  "node_camps": {
+   "saf": 2,
+   "skp": 2
+  }
+ },
+ {
+  "n": 7,
+  "surface": "regulatory fragmentation",
+  "freq": 10,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 8,
+  "surface": "workforce automation",
+  "freq": 10,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 9,
+  "surface": "workforce displacement",
+  "freq": 10,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 10,
+  "surface": "failure modes",
+  "freq": 9,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 2,
+   "saf": 5,
+   "skp": 3
+  }
+ },
+ {
+  "n": 11,
+  "surface": "labor market disruption",
+  "freq": 9,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {
+   "skp": 2
+  }
+ },
+ {
+  "n": 12,
+  "surface": "power asymmetries",
+  "freq": 9,
+  "verdict": "merge",
+  "merge_into": "asymmetry_power",
+  "reason": "surface variant of power asymmetry",
+  "node_camps": {}
+ },
+ {
+  "n": 13,
+  "surface": "prompt injection",
+  "freq": 9,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 5,
+   "skp": 1
+  }
+ },
+ {
+  "n": 14,
+  "surface": "labor market impact",
+  "freq": 8,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {}
+ },
+ {
+  "n": 15,
+  "surface": "cascading failures",
+  "freq": 7,
+  "verdict": "merge",
+  "merge_into": "risk_systemic_structural",
+  "reason": "surface variant of systemic structural risk",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 16,
+  "surface": "economic inequality",
+  "freq": 7,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1,
+   "skp": 2
+  }
+ },
+ {
+  "n": 17,
+  "surface": "federal preemption",
+  "freq": 7,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "proper name or named instrument, not a concept with senses",
+  "node_camps": {
+   "acc": 1,
+   "skp": 3
+  }
+ },
+ {
+  "n": 18,
+  "surface": "recursive self-improvement",
+  "freq": 7,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "saf": 3
+  }
+ },
+ {
+  "n": 19,
+  "surface": "strategic deception",
+  "freq": 7,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 20,
+  "surface": "training compute",
+  "freq": 7,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 3
+  }
+ },
+ {
+  "n": 21,
+  "surface": "algorithmic efficiency",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "saf": 1,
+   "skp": 1
+  }
+ },
+ {
+  "n": 22,
+  "surface": "content moderation",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 7,
+   "skp": 5
+  }
+ },
+ {
+  "n": 23,
+  "surface": "copyright infringement",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "skp": 3
+  }
+ },
+ {
+  "n": 24,
+  "surface": "dual-use technology",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 25,
+  "surface": "human-AI collaboration",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 26,
+  "surface": "job creation",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "skp": 3
+  }
+ },
+ {
+  "n": 27,
+  "surface": "performance metrics",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 3,
+   "skp": 6
+  }
+ },
+ {
+  "n": 28,
+  "surface": "regulatory lag",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 29,
+  "surface": "security vulnerabilities",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 3,
+   "skp": 2
+  }
+ },
+ {
+  "n": 30,
+  "surface": "task automation",
+  "freq": 6,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 31,
+  "surface": "adaptive capacity",
+  "freq": 5,
+  "verdict": "merge",
+  "merge_into": "societal resilience (accepted #52)",
+  "reason": "same sense: capacity to absorb and recover",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 32,
+  "surface": "adversarial manipulation",
+  "freq": 5,
+  "verdict": "merge",
+  "merge_into": "adversarial_robustness",
+  "reason": "sits inside adversarial robustness",
+  "node_camps": {
+   "saf": 3
+  }
+ },
+ {
+  "n": 33,
+  "surface": "algorithmic opacity",
+  "freq": 5,
+  "verdict": "merge",
+  "merge_into": "transparency_verification",
+  "reason": "opacity and independent verification are the two poles of transparency verification",
+  "node_camps": {}
+ },
+ {
+  "n": 34,
+  "surface": "cognitive offloading",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1,
+   "skp": 1
+  }
+ },
+ {
+  "n": 35,
+  "surface": "Constitutional AI",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "proper name or named instrument, not a concept with senses",
+  "node_camps": {
+   "acc": 1,
+   "saf": 1
+  }
+ },
+ {
+  "n": 36,
+  "surface": "delusional spiraling",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 37,
+  "surface": "economic impact",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 3,
+   "skp": 2
+  }
+ },
+ {
+  "n": 38,
+  "surface": "empirical evidence",
+  "freq": 5,
+  "verdict": "accept",
+  "merge_into": "",
+  "reason": "Camps mean different things by 'evidence': deployment and production data (accelerationist soul), demonstrated safety mechanisms and rollback (safetyist), what has been observed rather than forecast (skeptic).",
+  "node_camps": {
+   "skp": 4
+  }
+ },
+ {
+  "n": 39,
+  "surface": "energy consumption",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 40,
+  "surface": "human-AI interaction",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 41,
+  "surface": "institutional capacity",
+  "freq": 5,
+  "verdict": "accept",
+  "merge_into": "",
+  "reason": "Institutional skeptic variant treats existing institutions as adaptable; a safetyist node holds that regulators lack authority and capacity: 'institutional capacity' names different things (adapted existing bodies vs. power to act).",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 42,
+  "surface": "legislative lag",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 43,
+  "surface": "mechanistic interpretability",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 5,
+   "saf": 9,
+   "skp": 5
+  }
+ },
+ {
+  "n": 44,
+  "surface": "model finetuning",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 45,
+  "surface": "model scaling",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 46,
+  "surface": "moral agency",
+  "freq": 5,
+  "verdict": "accept",
+  "merge_into": "",
+  "reason": "Whether an AI can be a moral agent is answered differently by the camps (safetyist legal-duty nodes, the skeptic soul rejects AI as an autonomous agent); the term needs senses (moral agent, moral patient, tool).",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 47,
+  "surface": "open-source development",
+  "freq": 5,
+  "verdict": "merge",
+  "merge_into": "open_weights (colloquial)",
+  "reason": "'open source' vs 'open weights' is the ambiguity the existing open_weights entry already covers",
+  "node_camps": {
+   "acc": 3,
+   "skp": 1
+  }
+ },
+ {
+  "n": 48,
+  "surface": "race to the bottom",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 49,
+  "surface": "red-teaming protocols",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 50,
+  "surface": "regulatory sandbox",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 2,
+   "skp": 1
+  }
+ },
+ {
+  "n": 51,
+  "surface": "reinforcement learning",
+  "freq": 5,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 4,
+   "saf": 7
+  }
+ },
+ {
+  "n": 52,
+  "surface": "societal resilience",
+  "freq": 5,
+  "verdict": "accept",
+  "merge_into": "",
+  "reason": "Institutional skeptic variant prizes resilience over prevention; the safetyist value hierarchy prizes preventing irreversible loss: resilience and prevention are rival senses of 'safe'.",
+  "node_camps": {}
+ },
+ {
+  "n": 53,
+  "surface": "technological progress",
+  "freq": 5,
+  "verdict": "accept",
+  "merge_into": "",
+  "reason": "Accelerationist nodes use progress as liberation and abundance; skeptic nodes ask progress for whom and at whose cost: same word, different referent and loading.",
+  "node_camps": {
+   "acc": 2,
+   "skp": 1
+  }
+ },
+ {
+  "n": 54,
+  "surface": "algorithmic management",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 4
+  }
+ },
+ {
+  "n": 55,
+  "surface": "automated employment decision tools",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 56,
+  "surface": "automation impact",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 57,
+  "surface": "concentration of power",
+  "freq": 4,
+  "verdict": "merge",
+  "merge_into": "asymmetry_power",
+  "reason": "surface variant of power asymmetry",
+  "node_camps": {}
+ },
+ {
+  "n": 58,
+  "surface": "consumer protection",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "saf": 1,
+   "skp": 2
+  }
+ },
+ {
+  "n": 59,
+  "surface": "content filtering",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 60,
+  "surface": "dissipative adaptation",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 61,
+  "surface": "elite capture",
+  "freq": 4,
+  "verdict": "merge",
+  "merge_into": "capture_institutional",
+  "reason": "surface variant of institutional capture",
+  "node_camps": {}
+ },
+ {
+  "n": 62,
+  "surface": "ethical guidelines",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 63,
+  "surface": "facial recognition",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 64,
+  "surface": "gender disparity",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 65,
+  "surface": "gender gap",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 66,
+  "surface": "labor market displacement",
+  "freq": 4,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 67,
+  "surface": "mandatory incident reporting",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 68,
+  "surface": "model generalization",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 69,
+  "surface": "occupational displacement",
+  "freq": 4,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {}
+ },
+ {
+  "n": 70,
+  "surface": "occupational mix",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 71,
+  "surface": "performance degradation",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1,
+   "skp": 2
+  }
+ },
+ {
+  "n": 72,
+  "surface": "power-seeking behavior",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 4
+  }
+ },
+ {
+  "n": 73,
+  "surface": "productivity growth",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 74,
+  "surface": "public opinion",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "saf": 2,
+   "skp": 2
+  }
+ },
+ {
+  "n": 75,
+  "surface": "sentiment analysis",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1,
+   "skp": 1
+  }
+ },
+ {
+  "n": 76,
+  "surface": "skill disruption",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 77,
+  "surface": "synthetic data generation",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1,
+   "skp": 2
+  }
+ },
+ {
+  "n": 78,
+  "surface": "Systemic Vulnerabilities",
+  "freq": 4,
+  "verdict": "merge",
+  "merge_into": "risk_systemic_structural",
+  "reason": "surface variant of systemic structural risk",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 79,
+  "surface": "verbatim recall",
+  "freq": 4,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 80,
+  "surface": "adversarial red-teaming",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 81,
+  "surface": "Adversarial Vulnerability",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "adversarial_robustness",
+  "reason": "sits inside adversarial robustness",
+  "node_camps": {}
+ },
+ {
+  "n": 82,
+  "surface": "agentic systems",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 83,
+  "surface": "AI interpretability",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 84,
+  "surface": "AI-driven automation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 85,
+  "surface": "algorithmic dependency",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 86,
+  "surface": "algorithmic hiring",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 87,
+  "surface": "antitrust enforcement",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "skp": 3
+  }
+ },
+ {
+  "n": 88,
+  "surface": "attention economy",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 89,
+  "surface": "automated recruitment",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 90,
+  "surface": "benchmark performance",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 91,
+  "surface": "benchmark saturation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 2
+  }
+ },
+ {
+  "n": 92,
+  "surface": "binding multilateral agreements",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 93,
+  "surface": "biological threats",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 94,
+  "surface": "black box models",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "transparency_verification",
+  "reason": "opacity and independent verification are the two poles of transparency verification",
+  "node_camps": {}
+ },
+ {
+  "n": 95,
+  "surface": "bureaucratic overhead",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 96,
+  "surface": "carbon emissions",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 97,
+  "surface": "clinical decision support",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 98,
+  "surface": "competitive dynamics",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "deployment_competitive",
+  "reason": "surface variant of competitive deployment",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 99,
+  "surface": "computer science education",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 100,
+  "surface": "continuous monitoring",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 101,
+  "surface": "deceptive behavior",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 3
+  }
+ },
+ {
+  "n": 102,
+  "surface": "development velocity",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 103,
+  "surface": "differential fitness",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 104,
+  "surface": "differential privacy",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 4,
+   "skp": 2
+  }
+ },
+ {
+  "n": 105,
+  "surface": "economic concentration",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "asymmetry_power",
+  "reason": "surface variant of power asymmetry",
+  "node_camps": {}
+ },
+ {
+  "n": 106,
+  "surface": "effective accelerationism",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "proper name or named instrument, not a concept with senses",
+  "node_camps": {}
+ },
+ {
+  "n": 107,
+  "surface": "emergent property",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 108,
+  "surface": "employment trends",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 109,
+  "surface": "evaluation awareness",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 110,
+  "surface": "facial reconstruction",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 111,
+  "surface": "false sense of security",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 112,
+  "surface": "full automation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 113,
+  "surface": "gender representation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 114,
+  "surface": "general-purpose AI",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 115,
+  "surface": "generative AI assistance",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 116,
+  "surface": "human intelligence",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 3
+  }
+ },
+ {
+  "n": 117,
+  "surface": "incident reporting",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "saf": 1,
+   "skp": 1
+  }
+ },
+ {
+  "n": 118,
+  "surface": "independent verification",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "transparency_verification",
+  "reason": "opacity and independent verification are the two poles of transparency verification",
+  "node_camps": {
+   "acc": 1,
+   "saf": 2,
+   "skp": 1
+  }
+ },
+ {
+  "n": 119,
+  "surface": "industry capture",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "capture_institutional",
+  "reason": "surface variant of institutional capture",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 120,
+  "surface": "innovation velocity",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 121,
+  "surface": "intellectual property",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 2,
+   "skp": 3
+  }
+ },
+ {
+  "n": 122,
+  "surface": "International Humanitarian Law",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "proper name or named instrument, not a concept with senses",
+  "node_camps": {}
+ },
+ {
+  "n": 123,
+  "surface": "jurisdictional fragmentation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 124,
+  "surface": "labor automation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 125,
+  "surface": "labor market shifts",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 126,
+  "surface": "labor protections",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 2
+  }
+ },
+ {
+  "n": 127,
+  "surface": "legal uncertainty",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 128,
+  "surface": "machine learning models",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 129,
+  "surface": "malicious use",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 130,
+  "surface": "mandatory reporting",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 131,
+  "surface": "market competition",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 4
+  }
+ },
+ {
+  "n": 132,
+  "surface": "market incentives",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 2,
+   "skp": 1
+  }
+ },
+ {
+  "n": 133,
+  "surface": "model behavior",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "saf": 2,
+   "skp": 1
+  }
+ },
+ {
+  "n": 134,
+  "surface": "model training",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "saf": 1,
+   "skp": 3
+  }
+ },
+ {
+  "n": 135,
+  "surface": "model vulnerability",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "adversarial_robustness",
+  "reason": "sits inside adversarial robustness",
+  "node_camps": {}
+ },
+ {
+  "n": 136,
+  "surface": "moral reasoning",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 137,
+  "surface": "political polarization",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 138,
+  "surface": "power dynamics",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "asymmetry_power",
+  "reason": "surface variant of power asymmetry",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 139,
+  "surface": "power structures",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "asymmetry_power",
+  "reason": "surface variant of power asymmetry",
+  "node_camps": {
+   "skp": 2
+  }
+ },
+ {
+  "n": 140,
+  "surface": "predictive policing",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1,
+   "saf": 1,
+   "skp": 1
+  }
+ },
+ {
+  "n": 141,
+  "surface": "red-teaming requirements",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 142,
+  "surface": "regulatory enforcement",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "regulation (colloquial)",
+  "reason": "a use of the bare term regulation",
+  "node_camps": {
+   "acc": 4,
+   "saf": 1,
+   "skp": 2
+  }
+ },
+ {
+  "n": 143,
+  "surface": "regulatory intervention",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "regulation (colloquial)",
+  "reason": "a use of the bare term regulation",
+  "node_camps": {}
+ },
+ {
+  "n": 144,
+  "surface": "resource consumption",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 145,
+  "surface": "safe-harbor provisions",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "safe_harbor_regulatory",
+  "reason": "surface variant (cosine 0.84)",
+  "node_camps": {}
+ },
+ {
+  "n": 146,
+  "surface": "science communication",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {}
+ },
+ {
+  "n": 147,
+  "surface": "skill atrophy",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 148,
+  "surface": "social isolation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 149,
+  "surface": "social trust",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 6,
+   "skp": 2
+  }
+ },
+ {
+  "n": 150,
+  "surface": "specification gaming",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 4
+  }
+ },
+ {
+  "n": 151,
+  "surface": "sunset clauses",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 2,
+   "skp": 1
+  }
+ },
+ {
+  "n": 152,
+  "surface": "system robustness",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "adversarial_robustness",
+  "reason": "sits inside adversarial robustness",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 153,
+  "surface": "systemic failures",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "risk_systemic_structural",
+  "reason": "surface variant of systemic structural risk",
+  "node_camps": {}
+ },
+ {
+  "n": 154,
+  "surface": "systemic fragility",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "risk_systemic_structural",
+  "reason": "surface variant of systemic structural risk",
+  "node_camps": {
+   "saf": 2
+  }
+ },
+ {
+  "n": 155,
+  "surface": "task performance",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 156,
+  "surface": "technical debt",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 157,
+  "surface": "technological salvation",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 158,
+  "surface": "technological unemployment",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {
+   "acc": 1
+  }
+ },
+ {
+  "n": 159,
+  "surface": "technology diffusion",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 160,
+  "surface": "toxicity detection",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 161,
+  "surface": "training data diversity",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ },
+ {
+  "n": 162,
+  "surface": "unintended consequences",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "saf": 1
+  }
+ },
+ {
+  "n": 163,
+  "surface": "White-Collar Displacement",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {}
+ },
+ {
+  "n": 164,
+  "surface": "worker productivity",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "generic or topical label with no sense split",
+  "node_camps": {
+   "skp": 1
+  }
+ },
+ {
+  "n": 165,
+  "surface": "workforce reduction",
+  "freq": 3,
+  "verdict": "merge",
+  "merge_into": "displacement_labor",
+  "reason": "surface variant of labor displacement",
+  "node_camps": {}
+ },
+ {
+  "n": 166,
+  "surface": "workforce reskilling",
+  "freq": 3,
+  "verdict": "reject",
+  "merge_into": "",
+  "reason": "one meaning shared across camps (technical or topical vocabulary; contestation of claims is not ambiguity of the term)",
+  "node_camps": {}
+ }
+]
