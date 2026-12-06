@@ -863,7 +863,7 @@
    right when closed, down when open (the other disclosures' caret). */
 .debate-why-row-caret {
   flex: 0 0 auto;
-  align-self: center;
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -877,7 +877,7 @@
   cursor: pointer;
 }
 .debate-why-row-caret:focus-visible { outline: 3px solid var(--focus-ring, var(--accent-color)); outline-offset: 1px; }
-.debate-why-row-caret-glyph { font-size: var(--text-xs); transition: transform 0.12s ease-out; }
+.debate-why-row-caret-glyph { font-size: var(--text-sm); transition: transform 0.12s ease-out; }
 .debate-why-row--open .debate-why-row-caret-glyph { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .debate-why-row-caret-glyph { transition: none; } }
 @media (max-width: 767px) {
