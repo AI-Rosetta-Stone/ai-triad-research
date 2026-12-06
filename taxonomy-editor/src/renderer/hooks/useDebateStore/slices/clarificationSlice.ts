@@ -622,6 +622,21 @@ async function buildOpeningContextForSpeaker(
   return { input, taxonomyBlock, commitBlock, ctx, resolvedBriefModel, stageGenerate };
 }
 
+function topicAlignmentDiagnostic(
+  pipelineResult: Awaited<ReturnType<typeof runOpeningPipelineWithRepair>>,
+  get: () => DebateStore,
+) {
+  const result = pipelineResult.topicAlignmentResult;
+  return result
+    ? {
+        topic_aligned: result.topic_aligned,
+        repaired: result.repaired || undefined,
+        draft_attempt: result.draft_attempt,
+        scope_used: get().activeDebate?.topic?.scope ?? null,
+      }
+    : undefined;
+}
+
 function buildOpeningDiagnosticRecord(
   draftDiag: { prompt?: string; raw_response?: string } | undefined,
   pipelineResult: Awaited<ReturnType<typeof runOpeningPipelineWithRepair>>,
@@ -630,14 +645,7 @@ function buildOpeningDiagnosticRecord(
   commitBlock: string,
   get: () => DebateStore,
 ) {
-  const topicAlignDiag = pipelineResult.topicAlignmentResult
-    ? {
-        topic_aligned: pipelineResult.topicAlignmentResult.topic_aligned,
-        repaired: pipelineResult.topicAlignmentResult.repaired || undefined,
-        draft_attempt: pipelineResult.topicAlignmentResult.draft_attempt,
-        scope_used: get().activeDebate?.topic?.scope ?? null,
-      }
-    : undefined;
+  const topicAlignDiag = topicAlignmentDiagnostic(pipelineResult, get);
   return {
     prompt: draftDiag?.prompt ?? '',
     raw_response: draftDiag?.raw_response ?? '',
