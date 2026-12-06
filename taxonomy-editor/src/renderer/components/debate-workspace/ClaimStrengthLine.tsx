@@ -23,10 +23,18 @@ export function claimStrengthText(node: Pick<ArgumentNetworkNode, 'base_strength
 export function ClaimStrengthLine({ node }: { node: ArgumentNetworkNode }) {
   const advanced = usePreferencesStore(s => s.viewMode) === 'advanced';
   if (!advanced) return null;
+  const text = claimStrengthText(node);
+  const cut = text.lastIndexOf(' ') + 1;
+  const head = text.slice(0, cut);
+  const last = text.slice(cut);
   return (
     <p className="sh-claim-strength">
-      {claimStrengthText(node)}
-      <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" size={12} tooltip="How claim strength is scored" />
+      {head}
+      {/* Last word + icon in one nowrap span so the icon never wraps alone at 390 (Design t/1372). */}
+      <span className="sh-claim-strength-tail">
+        {last}
+        <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" size={12} label="How claim strength is scored" tooltip="How claim strength is scored" className="sh-claim-strength-link" />
+      </span>
     </p>
   );
 }
