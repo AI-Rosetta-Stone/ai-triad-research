@@ -7,6 +7,7 @@ import { DEBATE_AUDIENCES } from '../../types/debate';
 import { DebateSourceViewer } from '../debate/DebateSourceViewer';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { notClosedChip } from './DebateHeader';
+import { NextRoundsSection } from './NextRoundsSection';
 import { humanizeUrl } from './DebateHeader';
 import { useDialog } from '../shared/useDialog'; // t/4909
 import './DebateSetupDialog.css';
@@ -205,6 +206,8 @@ export function DebateSetupDialog({
         </section>
 
         <OverviewSection activeDebate={activeDebate} audienceLabel={audienceLabel} createdStr={createdStr} coverage={coverage} />
+
+        <NextRoundsSection />
 
         {/* SOURCE */}
         {showSource && (
