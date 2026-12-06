@@ -56,34 +56,32 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
 
   const row = (id: string) => screen.getByRole('button', { name: new RegExp(`^${id}\\b`) });
 
-  // t/1371: the groups (BDI, Situations, Policy actions) start closed; these refs are all BDI, so open every BDI group.
-  const openBdi = () => { for (const t of screen.getAllByRole('button', { name: /^BDI \(/ })) fireEvent.click(t); };
+  // t/1443 (amends t/1371): the headings are plain; each row's explanation is a disclosure, closed by default (caret button).
 
-  it('the BDI group starts closed, with its count and a title preview; opening it shows the rows (t/1371)', () => {
+  it('the BDI heading is plain with its count; every row shows its title line, with its explanation closed behind a caret (t/1443)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A, NODE_B]} />);
-    const group = screen.getByRole('button', { name: /^BDI \(2\)/ });
-    expect(group).toHaveAttribute('aria-expanded', 'false');
-    expect(group.querySelector('.debate-why-group-preview')?.textContent).toBe('Node A, Node B');
-    expect(screen.queryByRole('button', { name: /^skp-beliefs-001\b/ })).toBeNull();
-    fireEvent.click(group);
-    expect(group).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('BDI (2)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^BDI \(/ })).toBeNull();
     expect(row('skp-beliefs-001')).toBeInTheDocument();
+    const caret = screen.getByRole('button', { name: 'Show explanation: Node A' });
+    expect(caret).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('why A matters')).not.toBeVisible();
+    fireEvent.click(caret);
+    expect(caret).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('why A matters')).toBeVisible();
+    expect(screen.getByText('why B matters')).not.toBeVisible();
   });
 
-  it('shows the ref list without an expand step inside the open group, relevance always visible (AC1, t/1308)', () => {
+  it('shows the ref list without an expand step; the row is a popup button (AC1, t/1308)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A]} />);
-    openBdi();
     expect(screen.queryByRole('button', { name: /reference/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
     expect(row('skp-beliefs-001')).toHaveAccessibleName('skp-beliefs-001 Node A');
     expect(row('skp-beliefs-001')).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(screen.getByText('why A matters')).toBeInTheDocument();
   });
 
   it('clicking a ref opens its popup; no popup before clicking (AC2)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A]} />);
-    openBdi();
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(row('skp-beliefs-001'));
     expect(lookupPinnedData).toHaveBeenCalledWith('skp-beliefs-001');
@@ -93,7 +91,6 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
 
   it('clicking the same ref again closes the popup (AC2, AC4 toggle-close)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A]} />);
-    openBdi();
     const pill = row('skp-beliefs-001');
     fireEvent.click(pill);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -103,7 +100,6 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
 
   it('clicking a different ref in the same reply replaces the open popup (AC2, AC4 switch)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A, NODE_B]} />);
-    openBdi();
     fireEvent.click(row('skp-beliefs-001'));
     expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-001' })).toBeInTheDocument();
     fireEvent.click(row('skp-beliefs-002'));
@@ -119,7 +115,6 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
         <TaxonomyRefsSection refs={[NODE_B]} />
       </>,
     );
-    for (const t of screen.getAllByRole('button', { name: /^BDI \(/ })) await user.click(t);
     await user.click(row('skp-beliefs-001'));
     expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-001' })).toBeInTheDocument();
     await user.click(row('skp-beliefs-002'));
@@ -131,14 +126,12 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
     const unknownRef: TaxonomyRef = { node_id: 'unknown-node-999', relevance: 'r' };
     render(<TaxonomyRefsSection refs={[unknownRef]} />);
     // an id with no recognisable camp falls in the Situations group
-    fireEvent.click(screen.getByRole('button', { name: /^(BDI|Situations) \(/ }));
     fireEvent.click(row('unknown-node-999'));
     expect(within(screen.getByRole('dialog')).getByText(/No longer in the taxonomy/i)).toBeInTheDocument();
   });
 
   it('Esc, a press outside and Close each close the popup (t/1308)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A]} />);
-    openBdi();
     fireEvent.click(row('skp-beliefs-001'));
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -164,8 +157,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   describe('keyboard accessibility (t/4651)', () => {
     it('the ref pill is a real button with aria-expanded, not a span', () => {
       render(<TaxonomyRefsSection refs={[NODE_A]} />);
-      openBdi();
-      const pill = screen.getByRole('button', { name: /skp-beliefs-001/ });
+        const pill = screen.getByRole('button', { name: /skp-beliefs-001/ });
       expect(pill.tagName).toBe('BUTTON');
       expect(pill).toHaveAttribute('aria-expanded', 'false');
       fireEvent.click(pill);
@@ -175,9 +167,8 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
     it('Tab + Enter opens the popup (keyboard-only activation); focus moves into it (t/1308)', async () => {
       const user = userEvent.setup();
       render(<TaxonomyRefsSection refs={[NODE_A]} />);
-      await user.tab(); // t/1371: the first stop is the BDI group header; the row appears once it is open
-      expect(screen.getByRole('button', { name: /^BDI \(/ })).toHaveFocus();
-      await user.keyboard('{Enter}');
+      await user.tab(); // t/1443: the first stop is the row's caret, then the id/label button
+      expect(screen.getByRole('button', { name: 'Show explanation: Node A' })).toHaveFocus();
       await user.tab();
       expect(screen.getByRole('button', { name: /^skp-beliefs-001\b/ })).toHaveFocus();
       await user.keyboard('{Enter}');
@@ -208,8 +199,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
     it('closing by re-clicking the pill leaves focus on the pill (never <body>)', async () => {
       const user = userEvent.setup();
       render(<TaxonomyRefsSection refs={[NODE_A]} />);
-      openBdi();
-      const pill = screen.getByRole('button', { name: /skp-beliefs-001/ });
+        const pill = screen.getByRole('button', { name: /skp-beliefs-001/ });
       await user.click(pill);
       await user.click(pill);
       expect(document.body).not.toHaveFocus();
@@ -245,7 +235,6 @@ describe('TaxonomyRefsSection — Why for answers vs user messages, and missing 
 
   it('a backfilled ref label (t/282 normalizer) shows in the row, not the missing text', () => {
     render(<TaxonomyRefsSection refs={[{ node_id: 'skp-beliefs-999', label: 'Backfilled', relevance: 'r' }]} />);
-    fireEvent.click(screen.getByRole('button', { name: /^BDI \(/ }));
     expect(screen.getByText('Backfilled')).toHaveClass('debate-why-row-label');
     expect(screen.queryByText('No longer in the taxonomy')).toBeNull();
   });
