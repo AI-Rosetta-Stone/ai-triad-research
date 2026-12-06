@@ -23,6 +23,8 @@ const mockLoadAll = vi.fn();
 let mockStaleBranchHint: { sessionBranch: string; behindBy: number; untouchedNodeIds: string[] } | null = null;
 let mockSaveError: string | null = null;
 let mockDirty = new Set<string>();
+let mockValidationErrors: Record<string, string> = {};
+let mockIntegrityIssues: unknown[] = [];
 
 const mockReloadKeepingEdits = vi.fn();
 
@@ -32,8 +34,8 @@ vi.mock('../../hooks/useTaxonomyStore', () => {
     save: vi.fn(),
     saveError: mockSaveError,
     dismissSaveError: mockDismissSaveError,
-    validationErrors: {},
-    integrityIssues: [],
+    validationErrors: mockValidationErrors,
+    integrityIssues: mockIntegrityIssues,
     fixIntegrityErrors: vi.fn(),
     staleBranchHint: mockStaleBranchHint,
     loadAll: mockLoadAll,
@@ -92,9 +94,9 @@ describe('SaveBar in Simple view (t/1305)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseFlag.mockReturnValue(true);
-    mockStaleBranchHint = null; mockSaveError = null; mockDirty = new Set(); mockOnline = true; mockViewMode = 'simple';
+    mockStaleBranchHint = null; mockSaveError = null; mockDirty = new Set(); mockOnline = true; mockViewMode = 'simple'; mockValidationErrors = {}; mockIntegrityIssues = [];
   });
-  afterEach(() => { mockViewMode = 'advanced'; mockOnline = true; });
+  afterEach(() => { mockViewMode = 'advanced'; mockOnline = true; mockValidationErrors = {}; mockIntegrityIssues = []; });
 
   it('renders nothing while everything is saved', () => {
     const { container } = render(<SaveBar />);
@@ -107,11 +109,29 @@ describe('SaveBar in Simple view (t/1305)', () => {
     ['a failed save', () => { mockSaveError = 'Save failed: boom'; }, /Save failed: boom/],
     ['a stale branch', () => { mockSaveError = 'behind main'; mockStaleBranchHint = { sessionBranch: 'f/x', behindBy: 2, untouchedNodeIds: [] }; }, /behind main/],
     ['being offline', () => { mockOnline = false; }, /Offline/],
+    // t/1330 (Quality gaps on #6040): every other reason a problem must never be hidden in Simple view.
+    ['a validation error', () => { mockValidationErrors = { 'nodes.acc-goal-001.label': 'Label is required' }; }, /Save/],
+    ['an integrity issue', () => { mockIntegrityIssues = [{ id: 'acc-goal-001', message: 'dangling edge' }]; }, /\S/],
+    ['a stale branch with no save error', () => { mockStaleBranchHint = { sessionBranch: 'f/x', behindBy: 2, untouchedNodeIds: [] }; }, /Save/],
   ])('still shows for %s', (_name, arrange, text) => {
     arrange();
     const { container } = render(<SaveBar />);
     expect(container.querySelector('.save-bar')).not.toBeNull();
     expect(container.textContent).toMatch(text);
+  });
+
+  it('t/1330: a resync note keeps the bar visible after the stale hint clears', async () => {
+    mockResyncTracked.mockResolvedValue({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: false, message: 'Resynced' });
+    mockReloadKeepingEdits.mockResolvedValue({ ok: true, message: 'Resync note text', counts: { refreshed: 0, kept: 0, added: 0, dropped: 0, keptDeleted: 0 }, conflicts: [] });
+    mockSaveError = 'behind main';
+    mockStaleBranchHint = { sessionBranch: 'f/x', behindBy: 2, untouchedNodeIds: [] };
+    const { container, rerender } = render(<SaveBar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
+    await waitFor(() => expect(mockReloadKeepingEdits).toHaveBeenCalled());
+    await screen.findByText('Resync note text');
+    mockSaveError = null; mockStaleBranchHint = null; // the store clears both; the note is all that is left
+    rerender(<SaveBar />);
+    expect(container.querySelector('.save-bar')).not.toBeNull(); // the note alone keeps the bar up (nothingToReport)
   });
 
   it('Advanced view keeps the permanent All changes saved line', () => {

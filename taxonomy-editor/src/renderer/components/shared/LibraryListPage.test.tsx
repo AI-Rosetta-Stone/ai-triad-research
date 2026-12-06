@@ -1063,6 +1063,21 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
 
   // Debates' "Motion" column is the title column (titleHeader), not a LibraryColumn — it opts
   // in via `config.titleResizable`, the same mechanics under a different config field.
+  // t/1328 (Quality survivor on #6041): the header row and every body row take their columns from ONE
+  // grid (--lib-cols on .lib-grid), so a stored title width reaches both; the header cell never gets
+  // the raw stored px as its own width (the pre-t/1306 pin that left a blank band).
+  it('a stored title width reaches the one grid the header row and the body rows share', () => {
+    window.localStorage.setItem('lib-col-width:debate:title', '500');
+    const { container } = renderPage({ titleResizable: { min: 200, max: 900 } }, { restoreKey: 'debate' });
+    expect(gridTemplate(container)).toBe('minmax(min(500px, 60%), 1fr) 110px 150px');
+    const grid = container.querySelector('.lib-grid') as HTMLElement;
+    const rows = Array.from(grid.querySelectorAll('[role="row"]'));
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every(r => r.closest('.lib-grid') === grid)).toBe(true);
+    const headerCell = grid.querySelector('[role="columnheader"]') as HTMLElement;
+    expect(headerCell.style.width).not.toBe('500px');
+  });
+
   it('the title column opts in via titleResizable, independent of config.columns', () => {
     mockMeasuredWidth(400);
     const { container } = renderPage({ titleResizable: { min: 200, max: 900 } }, { restoreKey: 'debate' });

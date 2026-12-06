@@ -410,6 +410,14 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     expect(screen.getByRole('button', { name: 'Reload taxonomy data' })).toBeInTheDocument();
   });
 
+  // t/1330: the reload icon needs BOTH the admin flag and Advanced view; a non-admin never sees it in either view.
+  it.each(['simple', 'advanced'] as const)('a non-admin never gets the reload icon (%s view)', (mode) => {
+    mockFlags.value = {};
+    mockPrefsState.viewMode = mode;
+    render(<Toolbar />);
+    expect(screen.queryByRole('button', { name: 'Reload taxonomy data' })).toBeNull();
+  });
+
   it.each([[{}], [{ 'env-electron-opeds': true }], [{ 'permission-admin-features': true }]] as const)('Help stays present and enabled with flags %j', (flags) => {
     mockFlags.value = flags as Record<string, boolean>;
     render(<Toolbar />);
