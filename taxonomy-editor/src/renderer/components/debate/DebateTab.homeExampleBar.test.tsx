@@ -23,7 +23,7 @@ vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous:
 vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => 'desktop' }));
 
 const OWN_DEBATE = { id: 'own-1', title: 'My running debate', transcript: [] };
-const COMMUNITY_SESSION = { id: '953c4d1e-b601-443e-986b-ec6b4486465c', title: 'A community debate', transcript: [], phase: 'closed' };
+const COMMUNITY_SESSION = { id: 'deb-any-1382', title: 'A community debate', transcript: [], phase: 'closed' };
 
 vi.mock('../../hooks/useDebateStore', async () => {
   const { create } = await import('zustand');
@@ -53,7 +53,7 @@ const debateStore = useDebateStore as unknown as {
 };
 
 const COMMUNITY_DEBATE = {
-  id: '953c4d1e-b601-443e-986b-ec6b4486465c', title: 'A community debate', created_at: '2026-01-01', updated_at: '2026-01-01',
+  id: 'deb-any-1382', title: 'A community debate', created_at: '2026-01-01', updated_at: '2026-01-01',
   community_metadata: { submitted_by_display: 'Ada', submitted_at: '2026-10-28T15:25:00Z', approved_at: '2026-10-28T15:25:00Z', original_id: 'x' },
 };
 
@@ -125,7 +125,7 @@ describe('DebateTab — the Home example bar on the featured community debate (t
   });
 
   it('shows the bar in the desktop layout when the URL carries from=home', async () => {
-    window.history.replaceState(null, '', '/debate/953c4d1e-b601-443e-986b-ec6b4486465c?community=1&from=home');
+    window.history.replaceState(null, '', '/debate/deb-any-1382?community=1&from=home');
     await open();
     expect(await screen.findByRole('note')).toHaveTextContent('You are viewing an example');
   });
