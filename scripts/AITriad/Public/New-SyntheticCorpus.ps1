@@ -23,6 +23,12 @@ function New-SyntheticCorpus {
         Target candidates per node before pruning (default: 48).
     .PARAMETER Models
         AI models for generation, registry ids only (Test-AIModelId refuses others). Default gemini-3.5-flash-lite. Randomized per archetype group.
+    .PARAMETER MaxCostUsd
+        Hard spend cap (t/1431). Measured from the provider's usage at the registry price (cached-input discounts are not applied, so
+        the figure is an upper bound). Default 1.5 x the projection for the remaining prompts; an explicit cap below the projection
+        is refused unless -Force. The run halts before the call that would cross the cap, writes what is done and says how to resume.
+    .PARAMETER ReplaceExisting
+        Drop the existing entries of each generated node (t/1435: stale nodes). Not applied when the run halted on the cap.
     .PARAMETER Temperature
         Generation temperature (default: 1.0 for diversity).
     .PARAMETER Concurrency
@@ -76,7 +82,18 @@ function New-SyntheticCorpus {
         [ValidateRange(1, 16)]
         [int]$Concurrency = 1,
 
-        [switch]$ResetCheckpoint
+        [switch]$ResetCheckpoint,
+
+        # t/1431: a hard spend cap in USD. Default: 1.5 x the projected cost of the remaining prompts. Refuses to start when the
+        # projection passes an explicit cap (-Force overrides). The run stops BEFORE the call that would cross it.
+        [ValidateRange(0.01, 1000)]
+        [double]$MaxCostUsd,
+
+        [switch]$Force,
+
+        # t/1435: replace (drop) the existing corpus entries of every node this run generates, instead of keeping them beside the new
+        # ones. For stale nodes whose description changed. Nothing is replaced when the run halted on the cap.
+        [switch]$ReplaceExisting
     )
 
     Set-StrictMode -Version Latest
@@ -175,12 +192,15 @@ function New-SyntheticCorpus {
         Write-Host "  Checkpoint reset." -ForegroundColor Yellow
     }
 
+    # t/1435: with -ReplaceExisting the nodes being generated lose their old entries at the end, so their old prompt hashes are NOT
+    # 'done': a node with some current and some stale entries must get ALL its prompts again, or the replace would drop entries.
+    $PromptNodeIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($AllPrompts | ForEach-Object { [string]$_.node_id }), [System.StringComparer]::Ordinal)
     foreach ($cf in @(Get-ChildItem $SyntheticDir -Filter 'corpus_*.json' -ErrorAction SilentlyContinue)) {
         try {
             $data = Get-Content -Raw -Path $cf.FullName | ConvertFrom-Json
             $beforeCount = $CompletedHashes.Count
             foreach ($e in @($data.entries)) {
-                if ($e.prompt_hash) { [void]$CompletedHashes.Add($e.prompt_hash) }
+                if ($e.prompt_hash -and -not ($ReplaceExisting -and $PromptNodeIds.Contains([string]$e.node_id))) { [void]$CompletedHashes.Add($e.prompt_hash) }
             }
             Write-Verbose "  Corpus $($cf.Name): $($CompletedHashes.Count - $beforeCount) prompt hashes loaded"
         } catch { }
@@ -223,6 +243,26 @@ function New-SyntheticCorpus {
         Write-Host "  Resuming: $SkippableCount/$TotalPrompts prompts already done, $RemainingCount remaining" -ForegroundColor Green
     }
 
+    # ── Spend: price, projection, cap (t/1431) ──────────────────────────
+    $Prices = @{}
+    foreach ($m in $Models) { $pr = Get-ClaimModelPrice -Model $m; $Prices[$m] = @{ In = $pr.InputPer1M; Out = $pr.OutputPer1M } }
+    $WorstIn = ($Prices.Values | ForEach-Object { $_.In } | Measure-Object -Maximum).Maximum
+    $WorstOut = ($Prices.Values | ForEach-Object { $_.Out } | Measure-Object -Maximum).Maximum
+    $ProjectedUsd = 0.0
+    foreach ($p in $AllPrompts) {
+        if ($CompletedHashes.Contains($p.prompt_hash)) { continue }
+        $ProjectedUsd += (([string]$p.system).Length + ([string]$p.user).Length) / 4.0 * $WorstIn / 1e6 + [Math]::Max(200, [int]$p.count * 90) * $WorstOut / 1e6
+    }
+    if (-not $PSBoundParameters.ContainsKey('MaxCostUsd')) { $MaxCostUsd = [Math]::Max(0.01, [Math]::Ceiling($ProjectedUsd * 1.5 * 100) / 100) }
+    elseif ($ProjectedUsd -gt $MaxCostUsd -and -not $Force) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Generate synthetic corpus within a spend cap' `
+            -Problem "The projected cost of the $RemainingCount remaining prompt(s) is about $([Math]::Round($ProjectedUsd, 2)) USD, above -MaxCostUsd $MaxCostUsd." `
+            -Location 'New-SyntheticCorpus' -NextSteps @('Raise -MaxCostUsd to cover the projection, or -Force to run under the cap and stop when it is reached', 'Or generate fewer nodes'))
+    }
+    Write-Host "  Projected cost: ~$([Math]::Round($ProjectedUsd, 2)) USD  Cap: $MaxCostUsd USD (hard stop)" -ForegroundColor White
+    $Spend = [hashtable]::Synchronized(@{ Usd = 0.0; Pending = 0.0; InputTokens = 0L; OutputTokens = 0L; Calls = 0; Halted = '' })
+    $CapUsd = $MaxCostUsd
+
     # ── Generation ──────────────────────────────────────────────────────
     $CallCount = 0
     $FailCount = 0
@@ -249,6 +289,9 @@ function New-SyntheticCorpus {
             $Models = $using:Models
             $Temperature = $using:Temperature
             $CompletedHashes = $using:CompletedHashes
+            $Spend = $using:Spend
+            $Prices = $using:Prices
+            $CapUsd = $using:CapUsd
             $SyntheticDir = $using:SyntheticDir
             $VerbosePreference = $using:VerbosePreference
             $SafeGroupKey = ($GroupKey -replace '[^a-zA-Z0-9_-]', '_')
@@ -278,6 +321,20 @@ function New-SyntheticCorpus {
                     continue
                 }
 
+                # t/1431: reserve the projected cost; stop BEFORE the call that would cross the cap (in-flight calls are reserved too).
+                $ProjUsd = (([string]$Prompt.system).Length + ([string]$Prompt.user).Length) / 4.0 * $Prices[$GroupModel].In / 1e6 + [Math]::Max(200, [int]$Prompt.count * 90) * $Prices[$GroupModel].Out / 1e6
+                $SpendHalt = $false
+                [System.Threading.Monitor]::Enter($Spend.SyncRoot)
+                try {
+                    if ($Spend.Halted -or ($Spend.Usd + $Spend.Pending + $ProjUsd) -gt $CapUsd) {
+                        if (-not $Spend.Halted) { $Spend.Halted = "the next call would cross the cap of $CapUsd USD (measured so far $([Math]::Round($Spend.Usd, 4)) USD)" }
+                        $SpendHalt = $true
+                    }
+                    else { $Spend.Pending += $ProjUsd }
+                } finally { [System.Threading.Monitor]::Exit($Spend.SyncRoot) }
+                if ($SpendHalt) { break }
+                $Charged = $false
+
                 $gCalls++
                 $NodeId = $Prompt.node_id
 
@@ -289,6 +346,17 @@ function New-SyntheticCorpus {
                         -Temperature $Temperature `
                         -JsonMode `
                         -MaxTokens 4096
+
+                    # t/1431: charge the provider's reported usage at the registry price; with no usage reported, the projection stands.
+                    $ActualUsd = $ProjUsd; $InTok = 0L; $OutTok = 0L
+                    if ($AIResult -and $AIResult.PSObject.Properties['Usage'] -and $AIResult.Usage) {
+                        $InTok = [long]$AIResult.Usage.InputTokens
+                        $OutTok = [long]$AIResult.Usage.OutputTokens + $(if ($AIResult.Usage.PSObject.Properties['ThoughtsTokens'] -and $AIResult.Usage.ThoughtsTokens) { [long]$AIResult.Usage.ThoughtsTokens } else { 0L })
+                        $ActualUsd = ($InTok * $Prices[$GroupModel].In + $OutTok * $Prices[$GroupModel].Out) / 1e6
+                    }
+                    [System.Threading.Monitor]::Enter($Spend.SyncRoot)
+                    try { $Spend.Pending -= $ProjUsd; $Spend.Usd += $ActualUsd; $Spend.InputTokens += $InTok; $Spend.OutputTokens += $OutTok; $Spend.Calls++; $Charged = $true }
+                    finally { [System.Threading.Monitor]::Exit($Spend.SyncRoot) }
 
                     if (-not $AIResult -or -not $AIResult.Text) {
                         Write-Host "    ⚠ $NodeId — empty response" -ForegroundColor Yellow
@@ -352,6 +420,10 @@ function New-SyntheticCorpus {
                     Write-Host "    $NodeId — $Got statements" -ForegroundColor $Color
                 }
                 catch {
+                    if (-not $Charged) {   # a provider may charge before it fails: flat 0.001 USD, as New-ClaimBudgetedInvoke does
+                        [System.Threading.Monitor]::Enter($Spend.SyncRoot)
+                        try { $Spend.Pending -= $ProjUsd; $Spend.Usd += 0.001; $Spend.Calls++; $Charged = $true } finally { [System.Threading.Monitor]::Exit($Spend.SyncRoot) }
+                    }
                     Write-Host "    ⚠ $NodeId — API error: $($_.Exception.Message)" -ForegroundColor Red
                     $gFails++
                 }
@@ -406,6 +478,20 @@ function New-SyntheticCorpus {
                     continue
                 }
 
+                # t/1431: reserve the projected cost; stop BEFORE the call that would cross the cap (in-flight calls are reserved too).
+                $ProjUsd = (([string]$Prompt.system).Length + ([string]$Prompt.user).Length) / 4.0 * $Prices[$GroupModel].In / 1e6 + [Math]::Max(200, [int]$Prompt.count * 90) * $Prices[$GroupModel].Out / 1e6
+                $SpendHalt = $false
+                [System.Threading.Monitor]::Enter($Spend.SyncRoot)
+                try {
+                    if ($Spend.Halted -or ($Spend.Usd + $Spend.Pending + $ProjUsd) -gt $CapUsd) {
+                        if (-not $Spend.Halted) { $Spend.Halted = "the next call would cross the cap of $CapUsd USD (measured so far $([Math]::Round($Spend.Usd, 4)) USD)" }
+                        $SpendHalt = $true
+                    }
+                    else { $Spend.Pending += $ProjUsd }
+                } finally { [System.Threading.Monitor]::Exit($Spend.SyncRoot) }
+                if ($SpendHalt) { break }
+                $Charged = $false
+
                 $CallCount++
                 $NodeId = $Prompt.node_id
 
@@ -417,6 +503,17 @@ function New-SyntheticCorpus {
                         -Temperature $Temperature `
                         -JsonMode `
                         -MaxTokens 4096
+
+                    # t/1431: charge the provider's reported usage at the registry price; with no usage reported, the projection stands.
+                    $ActualUsd = $ProjUsd; $InTok = 0L; $OutTok = 0L
+                    if ($AIResult -and $AIResult.PSObject.Properties['Usage'] -and $AIResult.Usage) {
+                        $InTok = [long]$AIResult.Usage.InputTokens
+                        $OutTok = [long]$AIResult.Usage.OutputTokens + $(if ($AIResult.Usage.PSObject.Properties['ThoughtsTokens'] -and $AIResult.Usage.ThoughtsTokens) { [long]$AIResult.Usage.ThoughtsTokens } else { 0L })
+                        $ActualUsd = ($InTok * $Prices[$GroupModel].In + $OutTok * $Prices[$GroupModel].Out) / 1e6
+                    }
+                    [System.Threading.Monitor]::Enter($Spend.SyncRoot)
+                    try { $Spend.Pending -= $ProjUsd; $Spend.Usd += $ActualUsd; $Spend.InputTokens += $InTok; $Spend.OutputTokens += $OutTok; $Spend.Calls++; $Charged = $true }
+                    finally { [System.Threading.Monitor]::Exit($Spend.SyncRoot) }
 
                     if (-not $AIResult) {
                         Write-Host "    ⚠ $NodeId — null API response (missing key?)" -ForegroundColor Yellow
@@ -488,6 +585,10 @@ function New-SyntheticCorpus {
                     Write-Host "    $NodeId — $Got statements" -ForegroundColor $Color
                 }
                 catch {
+                    if (-not $Charged) {   # a provider may charge before it fails: flat 0.001 USD, as New-ClaimBudgetedInvoke does
+                        [System.Threading.Monitor]::Enter($Spend.SyncRoot)
+                        try { $Spend.Pending -= $ProjUsd; $Spend.Usd += 0.001; $Spend.Calls++; $Charged = $true } finally { [System.Threading.Monitor]::Exit($Spend.SyncRoot) }
+                    }
                     Write-Host "    ⚠ $NodeId — API error: $($_.Exception.Message)" -ForegroundColor Red
                     $FailCount++
                 }
@@ -499,6 +600,17 @@ function New-SyntheticCorpus {
                 }
             }
         }
+    }
+
+    $SpentUsd = [Math]::Round([double]$Spend.Usd, 4)
+    Write-Host "  Spend (measured from provider usage, upper bound): $SpentUsd USD of $CapUsd USD cap; $($Spend.InputTokens) input and $($Spend.OutputTokens) output tokens" -ForegroundColor White
+    if ($Spend.Halted) {
+        Write-Warning "New-SyntheticCorpus HALTED: $($Spend.Halted). Prompts done so far are checkpointed; run the same command again (with a higher -MaxCostUsd) to resume without paying for them twice."
+    }
+    if ($Spend.Halted -and $ReplaceExisting) {
+        Write-Warning 'New-SyntheticCorpus: -ReplaceExisting and the run halted: the corpus files were NOT written and no entry was replaced (checkpoints kept).'
+        return [PSCustomObject]@{ NodesGenerated = $AllEntries.Keys.Count; TotalStatements = $StatementCount; ApiCalls = $CallCount; FailedCalls = $FailCount; ElapsedSeconds = [Math]::Round(((Get-Date) - $StartTime).TotalSeconds, 1)
+            CorpusDir = $SyntheticDir; InputTokens = $Spend.InputTokens; OutputTokens = $Spend.OutputTokens; CostUsd = $SpentUsd; CapUsd = $CapUsd; Halted = [string]$Spend.Halted }
     }
 
     # ── Save per-POV corpus files ───────────────────────────────────────
@@ -536,7 +648,8 @@ function New-SyntheticCorpus {
         }
 
         $Preserved = @($ExistingEntries | Where-Object {
-            -not $_.prompt_hash -or -not $NewHashes.Contains($_.prompt_hash)
+            (-not $_.prompt_hash -or -not $NewHashes.Contains($_.prompt_hash)) -and
+            (-not $ReplaceExisting -or -not $AllEntries.ContainsKey([string]$_.node_id))
         })
         $MergedEntries = @($Preserved) + @($Entries)
         Write-Verbose "  $PovKey merge: $($Preserved.Count) preserved + $($Entries.Count) new = $($MergedEntries.Count) total"
@@ -579,6 +692,11 @@ function New-SyntheticCorpus {
         skipped_calls    = $SkipCount
         failed_calls     = $FailCount
         elapsed_seconds  = $Elapsed
+        input_tokens     = $Spend.InputTokens
+        output_tokens    = $Spend.OutputTokens
+        cost_usd         = $SpentUsd
+        cap_usd          = $CapUsd
+        halted           = [string]$Spend.Halted
     }
     $Metadata | ConvertTo-Json -Depth 5 | Set-Content -Path $MetadataPath -Encoding UTF8
 
@@ -592,5 +710,10 @@ function New-SyntheticCorpus {
         FailedCalls     = $FailCount
         ElapsedSeconds  = $Elapsed
         CorpusDir       = $SyntheticDir
+        InputTokens     = $Spend.InputTokens
+        OutputTokens    = $Spend.OutputTokens
+        CostUsd         = $SpentUsd
+        CapUsd          = $CapUsd
+        Halted          = [string]$Spend.Halted
     }
 }
