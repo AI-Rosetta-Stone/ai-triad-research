@@ -397,6 +397,19 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     expect((help as HTMLButtonElement).disabled).toBe(false);
   });
 
+  // t/1305 (the human, Design spec): the admin reload icon is a tool, so Simple view does not render it.
+  it('the reload icon is not rendered in Simple view and stays in Advanced (admin)', () => {
+    mockFlags.value = { 'permission-admin-features': true };
+    mockPrefsState.viewMode = 'simple';
+    const { unmount } = render(<Toolbar />);
+    expect(screen.queryByRole('button', { name: 'Reload taxonomy data' })).toBeNull();
+    for (const name of ['Feedback', 'Settings', 'Help', 'Switch to Advanced view']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    unmount();
+    mockPrefsState.viewMode = 'advanced';
+    render(<Toolbar />);
+    expect(screen.getByRole('button', { name: 'Reload taxonomy data' })).toBeInTheDocument();
+  });
+
   it.each([[{}], [{ 'env-electron-opeds': true }], [{ 'permission-admin-features': true }]] as const)('Help stays present and enabled with flags %j', (flags) => {
     mockFlags.value = flags as Record<string, boolean>;
     render(<Toolbar />);

@@ -8,6 +8,7 @@ import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { resyncTracked, type SyncStatus } from '../../utils/syncApi';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useFlag } from '../../hooks/useFeatureFlags';
+import { usePreferencesStore } from '../../store/preferencesStore';
 import { TheoryLink } from '../shared';
 import { UnsyncedChangesDrawer } from './UnsyncedChangesDrawer';
 import { SyncDiagnosticsDialog } from './SyncDiagnosticsDialog';
@@ -24,10 +25,17 @@ function formatFileKey(key: string): string {
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
+/** t/1305: true when the save bar has nothing to say (saved, online, no failure, no validation or branch problem, no note). */
+function nothingToReport(s: { isDirty: boolean; saveError: unknown; hasErrors: boolean; integrityIssues: unknown[]; staleBranchHint: unknown; resyncNote: unknown; isOnline: boolean }): boolean {
+  if (s.isDirty || !s.isOnline) return false;
+  return !s.saveError && !s.hasErrors && s.integrityIssues.length === 0 && !s.staleBranchHint && !s.resyncNote;
+}
+
 export function SaveBar() {
   const { dirty, save, saveError, dismissSaveError, validationErrors, integrityIssues, fixIntegrityErrors, staleBranchHint } = useTaxonomyStore();
   const adminFlag = useFlag('permission-admin-features');
   const isOnline = useOnlineStatus();
+  const simple = usePreferencesStore((st) => st.viewMode) === 'simple'; // t/1305
   const isDirty = dirty.size > 0;
   const [showErrors, setShowErrors] = useState(false);
   const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
@@ -118,6 +126,9 @@ export function SaveBar() {
   }, [validationErrors]);
 
   if (!adminFlag) return null;
+  // t/1305 (the human, Design spec): in Simple view the bar says nothing while everything is saved. It shows for unsaved changes,
+  // a failed save or validation problem, a stale branch, a resync note, or being offline: a problem is never hidden in Simple.
+  if (simple && nothingToReport({ isDirty, saveError, hasErrors, integrityIssues, staleBranchHint, resyncNote, isOnline })) return null;
 
   return (
     <div className="save-bar">
