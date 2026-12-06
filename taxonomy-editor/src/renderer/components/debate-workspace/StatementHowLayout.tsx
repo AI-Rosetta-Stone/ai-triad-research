@@ -24,7 +24,9 @@ export interface StatementHowDebate {
 function HowMoves({ moves, nodes }: { moves: StatementHowModel['moves']; nodes: ArgumentNetworkNode[] }) {
   // The same label the claim cards use: `SKP-AN-19` for a camp speaker's AN id; anything else as is.
   const speakerOf = (id: string) => nodes.find(n => n.id === id)?.speaker;
-  const linked = (target: string | undefined) => (target ? `→ ${anLabel(target, speakerOf(target))}` : undefined);
+  // A move with no target carries the literal string 'none' (or blank): show no arrow for it.
+  const hasTarget = (t: string | undefined): t is string => !!t && !['none', 'n/a', ''].includes(t.trim().toLowerCase());
+  const linked = (target: string | undefined) => (hasTarget(target) ? `→ ${anLabel(target, speakerOf(target))}` : undefined);
   return (
     <div className="sh-moves" aria-label="Planned moves">
       <span className="sh-moves-label">Planned moves</span>
