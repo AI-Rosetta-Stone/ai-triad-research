@@ -158,6 +158,13 @@ describe('StatementHowLayout', () => {
     expect(screen.getByText('→ D-3')).toBeTruthy();
   });
 
+  it('a move whose target is the string "none" shows no arrow', () => {
+    const e = { ...ENTRY, metadata: { move_types: [{ move: 'DISTINGUISH', target: 'none' }, { move: 'SPECIFY', target: ' None ' }] } };
+    renderHow({ entry: e });
+    expect(screen.getByLabelText('Planned moves')).toBeTruthy();
+    expect(screen.queryByText(/→/)).toBeNull();
+  });
+
   it('keeps the empty-state copy when there is no argument network', () => {
     renderHow({ nodes: undefined, edges: undefined });
     expect(screen.getByText('No argument network yet')).toBeTruthy();
