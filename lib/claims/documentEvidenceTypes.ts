@@ -33,8 +33,11 @@ export interface EvidenceSpan {
   end: number;
   /** canonical.txt.substring(start, end): the passage, so a screen needs no second read. */
   text: string;
-  /** From claims.jsonl evidence[].text_sha256. */
+  /** From claims.jsonl evidence[].text_sha256. For a truncated span this is the hash of the FULL passage, not of `text`. */
   textSha256: string;
+  /** Set only by the server, for an anonymous hosted caller: `text` was cut to a length cap (Security's review, t/1427), so a
+   *  screen can say the passage is shortened. Absent means the text is whole. The read layer itself never sets it. */
+  truncated?: boolean;
 }
 
 /** The old-format passage as stored today: a key point's verbatim (string or spans, t/1222) plus its context line. */
