@@ -206,7 +206,6 @@ vi.mock('./DebateActionBar', () => ({
     <div data-testid="unified-phase-indicator" data-has-adaptive={adaptive ? 'yes' : 'no'} />
   ),
   ProgressIndicator: () => <div data-testid="progress-indicator" />,
-  DebaterToggles: () => <div data-testid="debater-toggles" />,
   // Renders real toggle buttons (wired to the setters it's actually given) so tests
   // can drive showEvaluation/showParamHistory without reimplementing the Tools menu.
   DebateActions: ({ showEvaluation, setShowEvaluation, showParamHistory, setShowParamHistory }: any) => (
@@ -766,22 +765,14 @@ describe('phase routing', () => {
     expect(screen.getByTestId('debate-actions')).toBeInTheDocument();
   });
 
-  it('renders DebaterToggles in debate phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'debate' });
-    render(<DebateWorkspace />);
-    expect(screen.getByTestId('debater-toggles')).toBeInTheDocument();
-  });
-
-  it('renders DebaterToggles in opening phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'opening' });
-    render(<DebateWorkspace />);
-    expect(screen.getByTestId('debater-toggles')).toBeInTheDocument();
-  });
-
-  it('does not render DebaterToggles in clarification phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'clarification' });
-    render(<DebateWorkspace />);
-    expect(screen.queryByTestId('debater-toggles')).toBeNull();
+  it('has no Debaters toggle row in any phase (t/1378: the remove-a-camp-from-next-rounds control is gone)', () => {
+    for (const phase of ['opening', 'debate', 'clarification']) {
+      mockStore.activeDebate = makeDebate({ phase });
+      const { container, unmount } = render(<DebateWorkspace />);
+      expect(container.querySelector('.debate-debater-toggles')).toBeNull();
+      expect(screen.queryByText('Debaters:')).toBeNull();
+      unmount();
+    }
   });
 
   it('does not render ClarificationActions or OpeningActions in debate phase', () => {
