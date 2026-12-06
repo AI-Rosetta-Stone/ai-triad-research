@@ -65,6 +65,7 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/source-evidence-index': { class: 'shared', why: 'evidence index' },
   '/api/sources': { class: 'shared', why: 'source list' },
   '/api/summaries/:docId': { class: 'shared', why: 'summaries tab' },
+  '/api/documents/:docId/evidence': { class: 'shared', why: 'document evidence (claims or summary passages), same visibility as the summaries tab; includeRejected is ignored for anonymous callers (t/1427)' },
   '/api/ps-prompts/:name': { class: 'shared', why: 'prompt inspector (static prompt text, public repo)' },
   '/api/community/chats': { class: 'shared', why: 'published community content' },
   '/api/community/chats/:id': { class: 'shared', why: 'published community content' },
