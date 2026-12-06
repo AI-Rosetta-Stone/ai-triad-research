@@ -75,7 +75,7 @@ vi.mock('./ClaimsView', () => ({ ClaimsView: () => <div data-testid="claims-view
 vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsView: () => <div data-testid="vocab-terms-view" /> }));
 vi.mock('./TaxonomyRefs', () => ({
   TaxonomyRefsSection: () => <div data-testid="taxonomy-refs" />,
-  BdiGroundingView: () => <div data-testid="bdi-grounding-view" />,
+  BdiGroundingView: ({ collapsibleGroups }: { collapsibleGroups?: boolean }) => <div data-testid="bdi-grounding-view" data-collapsible={String(!!collapsibleGroups)} />,
 }));
 vi.mock('../../utils/lineageMatcher', () => ({ lineageMarkdownComponents: {}, extractLineageNames: () => [] }));
 vi.mock('../../utils/vocabularyAnnotations', () => ({ getDebateMarkdownComponents: () => ({}) }));
@@ -136,6 +136,8 @@ describe('StatementCard view-mode toggle — Text | Why | How (t/4625)', () => {
     render(<StatementCard entry={makeEntry({ display_tier: 'why' })} />);
     expect(screen.getByRole('radio', { name: 'Why' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('bdi-grounding-view')).toBeInTheDocument();
+    // t/1369: the debate Why tab's groups are collapsible (closed by default).
+    expect(screen.getByTestId('bdi-grounding-view').getAttribute('data-collapsible')).toBe('true');
   });
 
   it('an old saved entry with display_tier reasoning (pre-t/4625) still marks How active, not Why (AC4)', () => {
