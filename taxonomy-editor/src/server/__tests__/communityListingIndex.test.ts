@@ -209,6 +209,29 @@ describe('community listing index (t/726)', () => {
     expect(mem.itemReads('debate-')).toBe(0); // served from valid versioned index
   });
 
+  // ── Debate camps projection (t/1313) ──────────────────────────────────────
+
+  it('t/1313: the debate listing projects camps, and a stale debate-v3 index is rebuilt with them', async () => {
+    mem.put(path.join(debatesDir(), 'debate-c.json'), JSON.stringify({
+      id: 'c', title: 'Debate c', created_at: '2026-01-01', updated_at: '2026-06-01', phase: 'synthesis',
+      transcript: [{ type: 'opening', speaker: 'skeptic' }, { type: 'statement', speaker: 'accelerationist' }, { type: 'statement', speaker: 'moderator' }],
+    }));
+    mem.put(path.join(debatesDir(), 'debate-n.json'), JSON.stringify({
+      id: 'n', title: 'Debate n', created_at: '2026-01-01', updated_at: '2026-05-01', phase: 'synthesis',
+    }));
+    mem.put(indexPath(debatesDir()), JSON.stringify({
+      version: 'debate-v3',
+      entries: [{ id: 'c', title: 'Debate c', created_at: '', updated_at: '2026-06-01', phase: 'synthesis', community_metadata: null }],
+    }));
+
+    mem.resetReads();
+    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates()) as { id: string; camps?: string[] }[];
+
+    expect(mem.itemReads('debate-')).toBeGreaterThan(0); // v3 index was not served
+    expect(result.find(e => e.id === 'c')!.camps).toEqual(['acc', 'skp']);
+    expect('camps' in result.find(e => e.id === 'n')!).toBe(false); // no transcript: unknown, not []
+  });
+
   // ── Chat pover projection (t/4721) ────────────────────────────────────────
 
   function chatFileWithPover(id: string, pover: unknown) {
