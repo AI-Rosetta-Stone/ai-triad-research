@@ -162,8 +162,7 @@ async function loadRun(docId: string, reader: EvidenceReader): Promise<VerifiedR
 
   const claimsText = await readOrNull(reader, `${runDir}/claims.jsonl`, 'claims.jsonl');
   if (claimsText === null) throw new V2Unusable('unreadable_v2', `run ${runId} has no claims.jsonl`);
-  const claims = claimsText.split('
-').filter((l) => l.trim() !== '').map((l, i) => parseJson<ClaimRecord>(l, `claims.jsonl line ${i + 1}`));
+  const claims = claimsText.split('\n').filter((l) => l.trim() !== '').map((l, i) => parseJson<ClaimRecord>(l, `claims.jsonl line ${i + 1}`));
   return { runId, runDir, manifest, canonical, claims };
 }
 
