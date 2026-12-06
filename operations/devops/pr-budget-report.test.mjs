@@ -134,6 +134,17 @@ test('t/889 isolationReason: an `Isolation: <why>` line with a real reason; a ba
   }
 });
 
+test('t/1438: a devops train already in the merge queue is closed to additions, so the next devops train is not a second open one', () => {
+  const queued = open('train/devops-20261201', { queued: true });
+  const next = open('train/devops-20261202');
+  assert.deepEqual(openTrainAreas([queued, next], () => { throw new Error('no body should be read'); }).flagged, []);
+  // the failing arm: neither queued (or queued: false) is still two open trains
+  const both = openTrainAreas([open('train/devops-20261201', { queued: false }), next], bodies({ [n - 1]: '', [n]: '' }));
+  assert.deepEqual(both.flagged.map((a) => a.area), ['devops']);
+  // two queued trains and none open: nothing to flag
+  assert.deepEqual(openTrainAreas([queued, open('train/devops-20261203', { queued: true })], () => '').flagged, []);
+});
+
 test('t/889: two open devops trains are flagged; one devops plus one renderer is not', () => {
   const two = openTrainAreas([open('train/devops-20261201'), open('train/devops-20261202')], bodies({ [n - 1]: '', [n]: '' }));
   assert.deepEqual(two.flagged.map((a) => a.area), ['devops']);

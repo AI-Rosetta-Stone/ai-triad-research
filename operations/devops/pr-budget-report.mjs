@@ -12,7 +12,7 @@
 //     or automated PR; and a 7-day median under MEDIAN_FLOOR (6, the PI's target of t/1021, 2026-12-02; it was 3);
 //   - PRs opened and merged today, for context only (no threshold).
 // t/889 (TL ruling p/9#951): ONE open train per area at a time (train/<area>-YYYYMMDD, tickets added until it closes). The report also groups the OPEN
-// train PRs by area (a trailing letter suffix such as 20261130b is the same area) and names every area with 2 or more, as a **Train alert** in the same
+// train PRs (those NOT in the merge queue: autoMergeRequest set means closed to additions, t/1438) by area (a trailing letter suffix such as 20261130b is the same area) and names every area with 2 or more, as a **Train alert** in the same
 // message. A train whose PR body has an `Isolation: <why>` line is shown but not counted (a T2 change that must deploy in isolation says so there).
 // incident/* is exempt. REPORT ONLY: nothing is blocked (the PR count is monitored, not gated).
 // Not measured yet: time from ticket-done to landed (needs the tickets' Done timestamps; t/656 follow-up).
@@ -92,6 +92,7 @@ export function openTrainAreas(prs, bodyOf) {
   const byArea = new Map();
   for (const p of prs) {
     if (p.state !== 'OPEN' || isDependabotAuthor(p.author)) continue;
+    if (p.queued) continue; // t/1438 (TL ruling p/9#1447): a train in the merge queue is closed to additions, so the next train for the area may be open
     const area = trainAreaOf(p.headRefName);
     if (!area) continue;
     if (!byArea.has(area)) byArea.set(area, []);
