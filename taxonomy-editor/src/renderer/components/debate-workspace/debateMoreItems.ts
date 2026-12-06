@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1195 (Design t/1195#2/#3): what the debate header's More menu holds. Details/Setup and Comments for every reader;
-// Diagnostics in both views (PI decision 2026-12-05, t/1319; it was Advanced-only under t/1195). The comment count shows in Advanced only.
+// t/1195 (Design t/1195#2/#3), t/1316: what the debate header's More menu holds. Details/Setup and Comments for every reader;
+// Diagnostics in both views (PI decision 2026-12-05, t/1319; it was Advanced-only under t/1195); then, under a separator,
+// the Export formats (one group) and Share. The comment count shows in Advanced only.
 
 import type { MoreMenuItem } from './DebateMoreMenu';
 
@@ -15,6 +16,18 @@ export interface MoreItemInputs {
   toggleCommentSidebar: () => void;
   diagnosticsEnabled: boolean;
   toggleDiagnostics: () => void;
+  /** t/1316: the export formats and the handler; absent = no Export group. */
+  exportFormats?: { id: string; label: string }[];
+  onExport?: (format: string) => void;
+  /** t/1316: Share; absent = no Share item. */
+  share?: { label: string; title: string; disabled: boolean; onSelect: () => void };
+}
+
+function exportItems(formats: { id: string; label: string }[], onExport: (format: string) => void): MoreMenuItem[] {
+  return formats.map((f, n) => ({
+    key: `export-${f.id}`, label: f.label, ariaLabel: `Export as ${f.label}`, group: 'Export', title: 'Export debate',
+    separatorBefore: n === 0, onSelect: () => onExport(f.id),
+  }));
 }
 
 export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
@@ -28,5 +41,7 @@ export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
     key: 'diagnostics', label: i.diagnosticsEnabled ? 'Diagnostics ON' : 'Diagnostics', active: i.diagnosticsEnabled,
     title: i.diagnosticsEnabled ? 'Disable diagnostics mode' : 'Enable diagnostics mode — click entries to inspect', onSelect: i.toggleDiagnostics,
   });
+  if (i.onExport && i.exportFormats && i.exportFormats.length > 0) items.push(...exportItems(i.exportFormats, i.onExport));
+  if (i.share) items.push({ key: 'share', label: i.share.label, title: i.share.title, disabled: i.share.disabled, separatorBefore: !(i.onExport && i.exportFormats?.length), onSelect: i.share.onSelect });
   return items;
 }

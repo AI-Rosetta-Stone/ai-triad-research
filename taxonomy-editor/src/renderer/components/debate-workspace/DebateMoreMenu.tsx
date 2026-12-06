@@ -5,7 +5,7 @@
 // Home and End move; Escape closes and returns focus to the button; an outside click closes. Items are real
 // menuitems (32 px rows, 44 px on a phone). Renders nothing when it has no items.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import './DebateMoreMenu.css';
 
 export interface MoreMenuItem {
@@ -15,6 +15,13 @@ export interface MoreMenuItem {
   /** True when what the item controls is on (the comments sidebar, diagnostics mode). Read as aria-checked. */
   active?: boolean;
   onSelect: () => void;
+  /** t/1316: a separator line above this item. */
+  separatorBefore?: boolean;
+  /** t/1316: a group label above this item (and the items that follow it with the same group), e.g. 'Export'. */
+  group?: string;
+  /** Accessible name when the visible label alone is ambiguous (the Export formats read 'PDF', named 'Export as PDF'). */
+  ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export function DebateMoreMenu({ items }: { items: MoreMenuItem[] }) {
@@ -62,14 +69,18 @@ export function DebateMoreMenu({ items }: { items: MoreMenuItem[] }) {
       {open && (
         <div id={menuId} role="menu" aria-label="More" className="debate-more-menu" onKeyDown={onMenuKey}>
           {items.map((it, i) => (
-            <button
-              key={it.key} ref={el => { itemRefs.current[i] = el; }} type="button" role="menuitem" tabIndex={-1}
-              className={`debate-more-item${it.active ? ' debate-more-item-active' : ''}`}
-              title={it.title} aria-current={it.active || undefined}
-              onClick={() => { close(false); it.onSelect(); }}
-            >
-              {it.label}
-            </button>
+            <Fragment key={it.key}>
+              {it.separatorBefore && <div role="separator" className="debate-more-separator" />}
+              {it.group && it.group !== items[i - 1]?.group && <div className="debate-more-group-label" aria-hidden="true">{it.group}</div>}
+              <button
+                ref={el => { itemRefs.current[i] = el; }} type="button" role="menuitem" tabIndex={-1}
+                className={`debate-more-item${it.active ? ' debate-more-item-active' : ''}${it.group ? ' debate-more-item-grouped' : ''}`}
+                title={it.title} aria-current={it.active || undefined} aria-label={it.ariaLabel} disabled={it.disabled}
+                onClick={() => { close(false); it.onSelect(); }}
+              >
+                {it.label}
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

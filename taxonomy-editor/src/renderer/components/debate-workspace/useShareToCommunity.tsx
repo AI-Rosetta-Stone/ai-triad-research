@@ -1,0 +1,88 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1316: sharing a debate to the community, split out of the toolbar's Share button when Share moved under More. The menu closes on
+// select, so the progress, the success banner and the failure line live in <ShareStatus>, beside the More button.
+
+import { useState } from 'react';
+import { useCommunityStore } from '../../hooks/useCommunityStore';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useUserProfile } from '../../hooks/useAuthStatus';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { CommunityShareBanner } from '../shared/CommunityShareBanner';
+
+type ShareState = 'idle' | 'sharing' | 'success' | 'error';
+
+function isElectronLike(): boolean {
+  return typeof window !== 'undefined' && 'electronAPI' in window;
+}
+
+export interface ShareController {
+  state: ShareState;
+  error: string | null;
+  configured: boolean;
+  share: () => Promise<void>;
+  dismiss: () => void;
+}
+
+export function useShareToCommunity(debate: { id: string; topic: string; transcript: unknown[] }): ShareController {
+  const [state, setState] = useState<ShareState>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const submitItem = useCommunityStore(s => s.submitItem);
+  const communityUrl = useTaxonomyStore(s => s.communityServerUrl);
+  useUserProfile();
+
+  const share = async () => {
+    setState('sharing');
+    setError(null);
+    try {
+      const submissionId = await submitItem('debate', debate);
+      setState('success');
+      getGlobalRecorder()?.record({
+        type: 'lifecycle', component: 'debate-workspace', level: 'info', message: 'community.submit.ok',
+        data: { debateId: debate.id, submissionId },
+      });
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-workspace', level: 'error', message: 'Failed to submit debate to community',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      const raw = (err as Error).message;
+      const reason = raw.replace(/^(Error:\s*)+/i, '').replace(/^Error invoking remote method '[^']+': /i, '');
+      setError(reason || 'Unknown error');
+      setState('error');
+    }
+  };
+
+  return {
+    state, error, share,
+    configured: !isElectronLike() || !!communityUrl,
+    dismiss: () => { setState('idle'); setError(null); },
+  };
+}
+
+/** The Share menu item's label and title for the controller's state. */
+export function shareMenuItem(c: ShareController): { label: string; title: string; disabled: boolean; onSelect: () => void } {
+  return {
+    label: c.state === 'sharing' ? 'Sharing...' : 'Share',
+    title: !c.configured ? 'Set Community Server URL in Settings first' : 'Submit this debate for community review',
+    disabled: c.state !== 'idle' || !c.configured,
+    onSelect: () => { void c.share(); },
+  };
+}
+
+/** The success banner or the failure line, shown beside the More button. Renders nothing while idle. */
+export function ShareStatus({ controller }: { controller: ShareController }) {
+  if (controller.state !== 'success' && !(controller.state === 'error' && controller.error)) return null;
+  return (
+    <span className="debate-share-status" aria-live="polite">
+      {controller.state === 'success' && <CommunityShareBanner itemType="debate" onDismiss={controller.dismiss} />}
+      {controller.state === 'error' && controller.error && (
+        <span className="debate-toolbar-status debate-share-error" title={controller.error}>
+          {'Failed: ' + controller.error}
+          <button type="button" className="debate-share-error-dismiss" onClick={controller.dismiss} aria-label="Dismiss error">✕</button>
+        </span>
+      )}
+    </span>
+  );
+}

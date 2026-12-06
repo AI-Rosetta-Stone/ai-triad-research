@@ -107,55 +107,16 @@
   justify-content: flex-end;
 }
 
-/* Band 2 — status pills left, muted metadata right */
-.debate-hdr-band2 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  flex-wrap: wrap;
-}
-.debate-hdr-status,
-.debate-hdr-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px 12px;
-  flex-wrap: wrap;
-}
-.debate-hdr-meta {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-}
-/* Phase pill — neutral chip per spec (t/2293 review): text-secondary on bg-tertiary,
-   which meets AA in all 4 themes. NOT the shared .debate-phase-indicator (focus-ring
-   blue, fails AA in light/bkc). The ● dot uses currentColor so it stays neutral too. */
-.debate-hdr-phase {
-  display: inline-flex;
-  align-items: center;
+/* t/1316: a debate that is not closed shows this small chip right after the title (Debate list badge look, t/1309). */
+.debate-hdr-state-chip {
+  flex: 0 0 auto;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-tertiary);
   color: var(--text-secondary);
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   white-space: nowrap;
-}
-.debate-hdr-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  display: inline-block;
-  margin-right: 5px;
-  vertical-align: middle;
-}
-.debate-hdr-id {
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-  user-select: all;
-  cursor: text;
 }
 
 /* Band 3 — DEBATERS strip: summary cell + one cell per POV, divided by hairlines */
