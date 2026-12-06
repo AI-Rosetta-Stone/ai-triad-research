@@ -709,6 +709,70 @@ type OpeningResult =
   | { kind: 'retryable'; label: string; reason: string; backoffMs: number }
   | { kind: 'terminal_error'; label: string };
 
+function briefEventHandler(debateId: string, resolvedBriefModel: string): BriefEventFn {
+  return (phase, data) => {
+    if (phase === 'brief.timeout' || phase === 'brief.retrying') {
+      emitBriefTimeout({ debateId, speaker: data.agent, attempt: data.attempt, maxAttempts: data.maxRetries, currentModel: resolvedBriefModel });
+    } else if (phase === 'brief.retries_exhausted') {
+      emitBriefRetriesExhausted({ debateId, speaker: data.agent, totalAttempts: data.attempt, currentModel: resolvedBriefModel });
+    }
+  };
+}
+
+function settleOpeningFailure(
+  get: () => DebateStore, slotId: string, label: string, err: unknown, isRetryable: boolean,
+  retryReason: Parameters<typeof retryReasonLabel>[0], retryInMs: number | undefined, openingRetryPass: number,
+): OpeningResult {
+  get().updateTranscriptEntry(slotId, isRetryable
+    ? { status: 'retrying', errorMessage: `${label} ${retryReasonLabel(retryReason)} — retrying automatically…` }
+    : { status: 'error', errorMessage: mapErrorToUserMessage(err, { kind: 'ai' }) });
+  if (isRetryable) {
+    const backoffMs = retryReason === 'rate_limit' ? (retryInMs ?? 5000) : Math.min(5000 * 2 ** openingRetryPass, 30_000);
+    return { kind: 'retryable', label, reason: retryReasonLabel(retryReason), backoffMs };
+  }
+  return { kind: 'terminal_error', label };
+}
+
+function speakerOpeningPreflight(get: () => DebateStore, activeDebate: DebateSession, poverId: string, isStillValid: () => boolean, existingOpenings: Set<string>): OpeningResult | null {
+  if (!isStillValid()) {
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'runOpeningStatements stopped — run lease no longer valid', data: { next_speaker: poverId } });
+    return { kind: 'aborted' };
+  }
+  if (isSpeakerAlreadyDelivered(get, existingOpenings, poverId)) return { kind: 'skipped' };
+  return null;
+}
+
+function retryAdvisedMs(retryReason: Parameters<typeof retryReasonLabel>[0], err: unknown): number | undefined {
+  return retryReason === 'rate_limit' ? parseRetryAfterMs(err) : undefined;
+}
+
+function openingErrorField(err: unknown) {
+  return { name: (err as Error).name ?? 'Error', message: (err as Error).message ?? String(err), stack: (err as Error).stack?.slice(0, 500) };
+}
+
+function openingRetryData(retryReason: Parameters<typeof retryReasonLabel>[0], isRetryable: boolean, openingRetryPass: number, retryInMs: number | undefined) {
+  return { retry_reason: retryReason, retryable: isRetryable, retry_pass: openingRetryPass, ...(retryInMs !== undefined && { retry_in_ms: retryInMs }) };
+}
+
+async function settleOpeningError(
+  get: () => DebateStore,
+  set: (partial: any) => void,
+  addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7],
+  saveDebate: (ctx: string) => Promise<void>,
+  slotId: string, label: string, err: unknown, isRetryable: boolean,
+  retryReason: Parameters<typeof retryReasonLabel>[0], retryInMs: number | undefined, openingRetryPass: number,
+): Promise<OpeningResult> {
+  if (isDailyLimitError(err)) {
+    get().updateTranscriptEntry(slotId, { status: 'error', errorMessage: DAILY_LIMIT_MESSAGE });
+    addTranscriptEntry({ type: 'system', speaker: 'system', content: DAILY_LIMIT_MESSAGE, taxonomy_refs: [] });
+    releaseDebateDriver();
+    set({ debateGenerating: null, debateActivity: null, debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+    await saveDebate('runOpeningStatements:dailyLimit');
+    return { kind: 'daily_limit' };
+  }
+  return settleOpeningFailure(get, slotId, label, err, isRetryable, retryReason, retryInMs, openingRetryPass);
+}
+
 async function generateSingleSpeakerOpening(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -723,11 +787,8 @@ async function generateSingleSpeakerOpening(
   existingOpenings: Set<string>,
   openingRetryPass: number,
 ): Promise<OpeningResult> {
-  if (!isStillValid()) {
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'runOpeningStatements stopped — run lease no longer valid', data: { next_speaker: poverId } });
-    return { kind: 'aborted' };
-  }
-  if (isSpeakerAlreadyDelivered(get, existingOpenings, poverId)) return { kind: 'skipped' };
+  const preflight = speakerOpeningPreflight(get, activeDebate, poverId, isStillValid, existingOpenings);
+  if (preflight) return preflight;
 
   set({ debateGenerating: poverId as SpeakerId, debateStepStartedAt: Date.now() });
   const openingSouls = seatSouls(activeDebate, poverId as any);
@@ -735,28 +796,7 @@ async function generateSingleSpeakerOpening(
   const slotId = get().upsertTranscriptEntry({ type: 'opening', speaker: poverId as SpeakerId, status: 'generating', content: '', taxonomy_refs: [] });
 
   try {
-    const ctx = await buildOpeningContextForSpeaker(get, set, activeDebate, poverId, topic, model, priorStatements, openingSouls);
-    const onBriefEvent: BriefEventFn = (phase, data) => {
-      if (phase === 'brief.timeout' || phase === 'brief.retrying') {
-        emitBriefTimeout({ debateId: activeDebate.id, speaker: data.agent, attempt: data.attempt, maxAttempts: data.maxRetries, currentModel: ctx.resolvedBriefModel });
-      } else if (phase === 'brief.retries_exhausted') {
-        emitBriefRetriesExhausted({ debateId: activeDebate.id, speaker: data.agent, totalAttempts: data.attempt, currentModel: ctx.resolvedBriefModel });
-      }
-    };
-    const pipelineResult = await runOpeningPipelineWithRepair(
-      ctx.input, ctx.stageGenerate,
-      (_stage, label) => set({ debateActivity: label }),
-      onBriefEvent,
-      (m) => getModelMinTimeout(m, aiModelsRegistry as unknown as ModelRegistry),
-    );
-    if (!isStillValid()) {
-      console.warn(`[debate-store] Debate state changed after ${info.label} opening pipeline — remaining speakers will be skipped.`);
-      addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate?.id, message: 'runOpeningStatements aborted post-pipeline', data: { speaker: info.label } });
-      return { kind: 'aborted' };
-    }
-    const { statement } = await deliverOpeningResult(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, info, pipelineResult, model, ctx.taxonomyBlock, ctx.commitBlock, ctx.ctx, priorStatements);
-    return { kind: 'delivered', statement: { speaker: info.label, statement } };
+    return await runSpeakerOpening(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, topic, model, priorStatements, isStillValid, openingSouls);
   } catch (err) {
     if (isCancellationError(err)) {
       releaseDebateDriver();
@@ -765,26 +805,44 @@ async function generateSingleSpeakerOpening(
     }
     const httpStatus = (err as { httpStatus?: number }).httpStatus;
     const { retryable: isRetryable, reason: retryReason } = classifyAiRetry(err);
-    const retryInMs = retryReason === 'rate_limit' ? parseRetryAfterMs(err) : undefined;
+    const retryInMs = retryAdvisedMs(retryReason, err);
     console.error(`[debate] ${info.label} opening statement failed (status=${httpStatus ?? 'unknown'}, retry=${retryReason}):`, err);
-    getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-engine', level: 'error', message: `Opening statement failed: ${info.label} (status=${httpStatus ?? 'unknown'})`, data: { retry_reason: retryReason, retryable: isRetryable, retry_pass: openingRetryPass, ...(retryInMs !== undefined && { retry_in_ms: retryInMs }) }, error: { name: (err as Error).name ?? 'Error', message: (err as Error).message ?? String(err), stack: (err as Error).stack?.slice(0, 500) } });
-    if (isDailyLimitError(err)) {
-      get().updateTranscriptEntry(slotId, { status: 'error', errorMessage: DAILY_LIMIT_MESSAGE });
-      addTranscriptEntry({ type: 'system', speaker: 'system', content: DAILY_LIMIT_MESSAGE, taxonomy_refs: [] });
-      releaseDebateDriver();
-      set({ debateGenerating: null, debateActivity: null, debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
-      await saveDebate('runOpeningStatements:dailyLimit');
-      return { kind: 'daily_limit' };
-    }
-    get().updateTranscriptEntry(slotId, isRetryable
-      ? { status: 'retrying', errorMessage: `${info.label} ${retryReasonLabel(retryReason)} — retrying automatically…` }
-      : { status: 'error', errorMessage: mapErrorToUserMessage(err, { kind: 'ai' }) });
-    if (isRetryable) {
-      const backoffMs = retryReason === 'rate_limit' ? (retryInMs ?? 5000) : Math.min(5000 * 2 ** openingRetryPass, 30_000);
-      return { kind: 'retryable', label: info.label, reason: retryReasonLabel(retryReason), backoffMs };
-    }
-    return { kind: 'terminal_error', label: info.label };
+    getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-engine', level: 'error', message: `Opening statement failed: ${info.label} (status=${httpStatus ?? 'unknown'})`, data: openingRetryData(retryReason, isRetryable, openingRetryPass, retryInMs), error: openingErrorField(err) });
+    return await settleOpeningError(get, set, addTranscriptEntry, saveDebate, slotId, info.label, err, isRetryable, retryReason, retryInMs, openingRetryPass);
   }
+}
+
+async function runSpeakerOpening(
+  get: () => DebateStore,
+  set: (partial: any) => void,
+  addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7],
+  saveDebate: (ctx: string) => Promise<void>,
+  activeDebate: DebateSession,
+  slotId: string,
+  poverId: string,
+  topic: string,
+  model: string,
+  priorStatements: { speaker: string; statement: string }[],
+  isStillValid: () => boolean,
+  openingSouls: ReturnType<typeof seatSouls>,
+): Promise<OpeningResult> {
+  const info = openingSouls.soul;
+  const ctx = await buildOpeningContextForSpeaker(get, set, activeDebate, poverId, topic, model, priorStatements, openingSouls);
+  const onBriefEvent = briefEventHandler(activeDebate.id, ctx.resolvedBriefModel);
+  const pipelineResult = await runOpeningPipelineWithRepair(
+    ctx.input, ctx.stageGenerate,
+    (_stage, label) => set({ debateActivity: label }),
+    onBriefEvent,
+    (m) => getModelMinTimeout(m, aiModelsRegistry as unknown as ModelRegistry),
+  );
+  if (!isStillValid()) {
+    console.warn(`[debate-store] Debate state changed after ${info.label} opening pipeline — remaining speakers will be skipped.`);
+    addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate?.id, message: 'runOpeningStatements aborted post-pipeline', data: { speaker: info.label } });
+    return { kind: 'aborted' };
+  }
+  const { statement } = await deliverOpeningResult(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, info, pipelineResult, model, ctx.taxonomyBlock, ctx.commitBlock, ctx.ctx, priorStatements);
+  return { kind: 'delivered', statement: { speaker: info.label, statement } };
 }
 
 type PassOutcome = { allDone: boolean; retryable: boolean; lastReason: string; backoffMs: number; failedLabels: string[] };
