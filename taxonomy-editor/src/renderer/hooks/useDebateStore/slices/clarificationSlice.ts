@@ -54,15 +54,7 @@ import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-
-/** The AI's clarification response is spec'd as `questions: string[]`, but some models return
- *  structured items (`{ question, options }`) instead — normalize to a display string rather
- *  than let template interpolation produce "[object Object]" (t/3753). */
-function normalizeClarificationQuestion(q: unknown): string {
-  if (typeof q === 'string') return q;
-  if (q !== null && typeof q === 'object' && 'question' in q) return String((q as Record<string, unknown>).question);
-  return String(q);
-}
+import { buildTopicScopeFromJson, checkClarificationGuards, guardWithLease, isDeliveredOpening, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt } from './clarificationSliceHelpers.js';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -80,34 +72,6 @@ export interface ClarificationSlice {
   /** Internal — the unguarded openings+loop body. Call `runOpeningStatements`, never this. */
   _runOpeningStatementsLeased: (lease: RunLease) => Promise<void>;
   submitUserOpening: (statement: string) => Promise<void>;
-}
-
-// ── runOpeningStatements sub-steps (t/1848 batch 4) ──────────────────
-// Behavior-preserving extraction of the escape-free blocks (topic-scope,
-// opening-embedding cache, auto-run cross-respond). Bodies moved verbatim.
-// The per-speaker retry engine (method-exiting returns/breaks) is left for
-// a follow-up — it needs a return-protocol refactor, higher risk.
-/** Constructs a TopicScope from a raw AI JSON response object. Pure — no side effects. */
-function buildTopicScopeFromJson(scopeParsed: Record<string, unknown>, topic: string): TopicScope {
-  const validRiskLevels: TopicScopeRiskLevel[] = ['low', 'medium', 'high', 'catastrophic', 'unspecified'];
-  const toArr = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
-  return {
-    core_proposition: typeof scopeParsed.core_proposition === 'string' ? scopeParsed.core_proposition : topic,
-    relevant_disciplines: toArr(scopeParsed.relevant_disciplines),
-    on_scope_evidence: toArr(scopeParsed.on_scope_evidence),
-    key_tensions: toArr(scopeParsed.key_tensions),
-    off_scope_topics: toArr(scopeParsed.off_scope_topics),
-    drift_signatures: toArr(scopeParsed.drift_signatures),
-    example_ceiling: typeof scopeParsed.example_ceiling === 'string' ? scopeParsed.example_ceiling : '',
-    risk_level: validRiskLevels.includes(scopeParsed.risk_level as TopicScopeRiskLevel) ? scopeParsed.risk_level as TopicScopeRiskLevel : 'unspecified',
-    domain: typeof scopeParsed.domain === 'string' ? scopeParsed.domain : '',
-    product_type: typeof scopeParsed.product_type === 'string' ? scopeParsed.product_type : null,
-    time_horizon: typeof scopeParsed.time_horizon === 'string' ? scopeParsed.time_horizon : null,
-    excluded_scenarios: toArr(scopeParsed.excluded_scenarios),
-    explicit_qualifiers: toArr(scopeParsed.explicit_qualifiers),
-    constraint_confidence: scopeParsed.constraint_confidence === 'explicit' ? 'explicit' : 'inferred',
-  };
 }
 
 async function extractTopicScope(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, topic: string): Promise<void> {
@@ -186,38 +150,6 @@ async function cacheOpeningEmbeddings(get: () => DebateStore, set: (partial: any
  *  elsewhere as a phase-labeling divisor and must stay small for that purpose. */
 const WATCH_ONLY_MAX_CROSS_RESPOND_ROUNDS = 12;
 
-/** The user-configurable opening order (randomized at proceedToOpening).
- *  Priority: Zustand state > persisted on the debate object > default order. */
-function resolveOpeningOrder(openingOrder: readonly string[], debate: DebateSession): readonly string[] {
-  if (openingOrder.length > 0) return openingOrder;
-  if (debate.opening_order && debate.opening_order.length > 0) return debate.opening_order;
-  return AI_POVERS;
-}
-
-/** t/3937: the adaptive loop's caps, in turns. `effectiveCap` is the engine's round cap
- *  (Σ phase bounds × speakers when a phaseBoundsOverride is set, else the preset).
- *  `turnCeiling` adds the scaled minimum concluding rounds, so a debate force-transitioned
- *  into concluding at the cap can still finish it. It's the engine's real terminate point
- *  and the loop's iteration limit. Normal endings come from phase_terminated. */
-function resolveLoopCaps(
-  presetMax: number,
-  phaseBoundsOverride: PhaseTransitionConfig['phaseBoundsOverride'],
-  debate: DebateSession | null | undefined,
-): { presetMax: number; effectiveCap: number; turnCeiling: number; speakers: number } {
-  const speakers = (debate?.active_povers ?? []).filter(p => (AI_POVERS as readonly string[]).includes(p)).length;
-  const config = { maxTotalRounds: presetMax, phaseBoundsOverride } as PhaseTransitionConfig; // the only fields the cap functions read
-  return { presetMax, effectiveCap: effectiveRoundCap(config, speakers), turnCeiling: maxTurnCeiling(config, speakers), speakers };
-}
-
-/** t/3917: an openings run is valid only while BOTH its abort guard and its run lease hold.
- *  A superseded lease then stops the run at every existing isStillValid() check: after
- *  voicing, after a retry backoff, and after each speaker's pipeline, before delivery. Without
- *  it, a superseded run re-delivers an opening and re-completes the openings phase alongside
- *  its replacement, the dump's duplicate-opening shape. */
-function guardWithLease(debateGuard: () => boolean, lease: RunLease): () => boolean {
-  return () => debateGuard() && lease.isValid();
-}
-
 /** t/3917: during an automatic run, the lease holder compresses between rounds. The UI effect
  *  stands down while a run lease exists, and the owner window may not even mount the workspace
  *  (a popped-out debate is driven by the main window under Option A), so without this a
@@ -265,40 +197,6 @@ function coerceLegacyAdaptiveStaging(set: (partial: any) => void, freshDebate: D
 async function runChosenCrossRespondLoop(get: () => DebateStore, set: (partial: any) => void, lease: RunLease, adaptive: Parameters<typeof runAdaptiveLoop>[3] | undefined, resolvedDebate: DebateSession | null | undefined, initialCrossRespondRounds: number): Promise<void> {
   if (adaptive?.enabled) await runAdaptiveLoop(get, set, lease, adaptive, resolvedDebate);
   else if (initialCrossRespondRounds > 0) await runWatchOnlyLoop(get, set, lease, initialCrossRespondRounds);
-}
-
-/** Selects the clarification prompt function appropriate for this debate's source type. */
-function selectClarificationPrompt(activeDebate: DebateSession, lineageCtx: string): string {
-  const { topic, source_type, source_content, audience } = activeDebate;
-  const t = topic.final;
-  if (source_type === 'situations') return situationClarificationPrompt(t, source_content, audience, lineageCtx);
-  if (source_type === 'document' || source_type === 'url') return documentClarificationPrompt(t, source_content, audience, lineageCtx);
-  return buildClarificationPrompt(t, source_content || undefined, audience, lineageCtx);
-}
-
-/** Parses clarifying questions out of raw AI text, normalising both array and object shapes. */
-function parseClarificationResponse(text: string): string[] {
-  const clarParsed = parseAIJson<{ questions?: unknown[] } | unknown[]>(text);
-  if (clarParsed && typeof clarParsed === 'object' && 'questions' in clarParsed && Array.isArray(clarParsed.questions)) {
-    return clarParsed.questions.slice(0, 3).map(normalizeClarificationQuestion);
-  }
-  if (Array.isArray(clarParsed)) {
-    return clarParsed.slice(0, 3).map(normalizeClarificationQuestion);
-  }
-  return [text.trim()];
-}
-
-/**
- * Checks whether clarification generation should be skipped.
- * Returns the skip reason string (for recording) or null if generation should proceed.
- */
-function checkClarificationGuards(
-  debateGenerating: SpeakerId | null,
-  transcript: TranscriptEntry[],
-): 'already_generating' | 'clarification_exists' | null {
-  if (debateGenerating) return 'already_generating';
-  if (transcript.some(e => e.type === 'clarification')) return 'clarification_exists';
-  return null;
 }
 
 function recordSituationEvent(isSituation: boolean, event: any): void {
@@ -564,11 +462,6 @@ async function extractAndStoreUserSeedClaims(
 
 // ── beginDebate helpers ───────────────────────────────────────────────
 
-function needsDocumentAnalysis(debate: DebateSession | null | undefined): debate is DebateSession {
-  return !!debate && !debate.document_analysis &&
-    (debate.source_type === 'document' || debate.source_type === 'url');
-}
-
 async function runDocumentAnalysis(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -633,11 +526,6 @@ async function runDocumentAnalysis(
 }
 
 // ── _runOpeningStatementsLeased helpers ───────────────────────────────
-
-/** Returns true when an opening entry has been fully delivered (has prose content). */
-function isDeliveredOpening(e: TranscriptEntry): boolean {
-  return e.type === 'opening' && e.speaker !== 'system' && !!e.content && e.content.trim().length > 0;
-}
 
 /** Live + snapshot check: true if this speaker already has a delivered opening. */
 function isSpeakerAlreadyDelivered(get: () => DebateStore, existingOpenings: Set<string>, poverId: string): boolean {
@@ -998,26 +886,39 @@ async function processAdaptiveIteration(
   const d = get().activeDebate;
   if (!d) return { result: { kind: 'break', reason: 'debate_null' }, loopExitReason: 'debate_null' };
   if (!lease.isValid()) return { result: { kind: 'break', reason: 'lease_lost' }, loopExitReason: 'lease_lost' };
-  if (d.adaptive_staging?.phase_state?.current_phase === 'terminated') return { result: { kind: 'break', reason: 'phase_terminated' }, loopExitReason: 'phase_terminated' };
+  if (isTerminatedPhase(d)) return { result: { kind: 'break', reason: 'phase_terminated' }, loopExitReason: 'phase_terminated' };
   const preLen = d.transcript.length;
   try {
     await get().crossRespond({ lease, caller: 'adaptive-loop' });
   } catch (loopErr) {
     console.error(`[debate] Adaptive loop iteration ${i} failed:`, loopErr);
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'error', debate_id: d.id, message: `Adaptive loop failed at iteration ${i}`, data: { iteration: i, error: String(loopErr), stack: (loopErr as Error).stack?.slice(0, 500) } });
-    if (isDailyLimitError(loopErr)) {
-      set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
-      return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
-    }
-    set({ debateError: `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}` });
-    return { result: { kind: 'break', reason: 'crossRespond_error' }, loopExitReason: 'crossRespond_error' };
+    return adaptiveFailureOutcome(set, loopErr);
   }
   if (get().dailyLimitPaused) return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
   const post = get().activeDebate;
   if (!post) return { result: { kind: 'break', reason: 'post_debate_null' }, loopExitReason: 'post_debate_null' };
+  return assessAdaptiveRound(post, preLen, i, loopDebateId, consecutiveNoStatement);
+}
+
+function isTerminatedPhase(d: DebateSession): boolean {
+  return d.adaptive_staging?.phase_state?.current_phase === 'terminated';
+}
+
+function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): { result: AdaptiveIterResult; loopExitReason: string } {
+  if (isDailyLimitError(loopErr)) {
+    set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+    return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
+  }
+  set({ debateError: `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}` });
+  return { result: { kind: 'break', reason: 'crossRespond_error' }, loopExitReason: 'crossRespond_error' };
+}
+
+function assessAdaptiveRound(post: DebateSession, preLen: number, i: number, loopDebateId: string | undefined, consecutiveNoStatement: number): { result: AdaptiveIterResult; loopExitReason: string } {
+  const phase = post.adaptive_staging?.phase_state?.current_phase;
   if (post.transcript.length === preLen) {
     const reason = `no_transcript_growth(preLen=${preLen},postLen=${post.transcript.length})`;
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: no transcript growth', data: { iteration: i, preLen, postLen: post.transcript.length, phase: post.adaptive_staging?.phase_state?.current_phase } });
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: no transcript growth', data: { iteration: i, preLen, postLen: post.transcript.length, phase } });
     return { result: { kind: 'break', reason }, loopExitReason: reason };
   }
   if (!post.transcript.slice(preLen).some(e => e.type === 'statement')) {
@@ -1025,10 +926,10 @@ async function processAdaptiveIteration(
     const newEntryTypes = post.transcript.slice(preLen).map(e => e.type);
     if (newCount >= 3) {
       const reason = `consecutive_no_statement(count=${newCount},types=${newEntryTypes.join(',')})`;
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: 3 consecutive rounds without debater statement', data: { iteration: i, consecutiveNoStatement: newCount, preLen, postLen: post.transcript.length, newEntryTypes, phase: post.adaptive_staging?.phase_state?.current_phase } });
+      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: 3 consecutive rounds without debater statement', data: { iteration: i, consecutiveNoStatement: newCount, preLen, postLen: post.transcript.length, newEntryTypes, phase } });
       return { result: { kind: 'break', reason }, loopExitReason: reason };
     }
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'debug', debate_id: loopDebateId, message: 'No statement in new entries — continuing', data: { iteration: i, consecutiveNoStatement: newCount, newEntryTypes, phase: post.adaptive_staging?.phase_state?.current_phase } });
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'debug', debate_id: loopDebateId, message: 'No statement in new entries — continuing', data: { iteration: i, consecutiveNoStatement: newCount, newEntryTypes, phase } });
     return { result: { kind: 'continue', consecutiveNoStatement: newCount }, loopExitReason: '' };
   }
   return { result: { kind: 'continue', consecutiveNoStatement: 0 }, loopExitReason: '' };
@@ -1041,10 +942,7 @@ async function runAdaptiveLoop(
   adaptive: NonNullable<DebateSession['adaptive_staging']>,
   resolvedDebate: DebateSession | null | undefined,
 ): Promise<void> {
-  const weights = loadProvisionalWeights();
-  const pacingPresetName = adaptive.pacing ?? 'moderate';
-  const pacingPreset = weights.pacing_presets[pacingPresetName] ?? weights.pacing_presets.moderate;
-  const caps = resolveLoopCaps(pacingPreset?.maxTotalRounds ?? 12, adaptive.phase_bounds_override, resolvedDebate);
+  const { pacingPresetName, pacingPreset, caps } = adaptiveLoopPlan(adaptive, resolvedDebate);
   const maxRounds = caps.turnCeiling;
   const loopDebateId = resolvedDebate?.id;
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'info', debate_id: loopDebateId, message: 'Adaptive loop started', data: { pacing: pacingPresetName, maxTotalRounds: caps.presetMax, effectiveCap: caps.effectiveCap, turnCeiling: caps.turnCeiling, speakers: caps.speakers, argumentationExit: pacingPreset?.argumentationExit, concludingExit: pacingPreset?.concludingExit } });
@@ -1061,10 +959,30 @@ async function runAdaptiveLoop(
     await compressIfDue(get, lease);
   }
 
+  await finishAdaptiveLoop(get, loopDebateId, loopExitReason, loopIterations, maxRounds);
+}
+
+function adaptiveLoopPlan(adaptive: Parameters<typeof runAdaptiveLoop>[3], resolvedDebate: DebateSession | null | undefined) {
+  const weights = loadProvisionalWeights();
+  const pacingPresetName = adaptive.pacing ?? 'moderate';
+  const pacingPreset = weights.pacing_presets[pacingPresetName] ?? weights.pacing_presets.moderate;
+  const caps = resolveLoopCaps(pacingPreset?.maxTotalRounds ?? 12, adaptive.phase_bounds_override, resolvedDebate);
+  return { pacingPresetName, pacingPreset, caps };
+}
+
+async function finishAdaptiveLoop(get: () => DebateStore, loopDebateId: string | undefined, loopExitReason: string, loopIterations: number, maxRounds: number): Promise<void> {
   const finalDebate = get().activeDebate;
   const finalPhase = finalDebate?.adaptive_staging?.phase_state?.current_phase;
+  recordAdaptiveLoopEnd(loopDebateId, loopExitReason, loopIterations, maxRounds, finalDebate, finalPhase);
+  await forceSynthesisIfNeeded(get, loopDebateId, loopExitReason, loopIterations, maxRounds, finalDebate, finalPhase);
+}
+
+function recordAdaptiveLoopEnd(loopDebateId: string | undefined, loopExitReason: string, loopIterations: number, maxRounds: number, finalDebate: DebateSession | null | undefined, finalPhase: string | undefined): void {
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'info', debate_id: loopDebateId, message: `Adaptive loop ended: ${loopExitReason}`, data: { exit_reason: loopExitReason, iterations: loopIterations, maxRounds, final_phase: finalPhase, transcript_length: finalDebate?.transcript?.length, an_nodes: finalDebate?.argument_network?.nodes?.length } });
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: loopDebateId, message: 'debate.ended', data: { reason: 'adaptive_loop_complete', exit_reason: loopExitReason, iterations: loopIterations } });
+}
+
+async function forceSynthesisIfNeeded(get: () => DebateStore, loopDebateId: string | undefined, loopExitReason: string, loopIterations: number, maxRounds: number, finalDebate: DebateSession | null | undefined, finalPhase: string | undefined): Promise<void> {
   const statementsInTranscript = finalDebate?.transcript.filter(e => e.type === 'statement').length ?? 0;
   if (finalDebate && statementsInTranscript >= 3 && loopExitReason !== 'daily_token_limit') {
     if (finalPhase !== 'terminated') {
@@ -1093,11 +1011,64 @@ async function runWatchOnlyLoop(
   }
 }
 
-/** A round whose new entries hold no debater statement and are not all system notes ends the watch-only loop. */
-function roundIsDeadEnd(transcript: TranscriptEntry[], preLen: number): boolean {
-  const hasStatement = transcript.slice(preLen).some(e => e.type === 'statement');
-  const onlySystemEntries = transcript.slice(preLen).every(e => e.type === 'system');
-  return !hasStatement && !onlySystemEntries;
+async function finalizeUnlessSuperseded(isStillValid: () => boolean, ...args: Parameters<typeof finalizeOpeningStatements>): Promise<void> {
+  const [get] = args;
+  if (isStillValid() && !get().dailyLimitPaused) {
+    await finalizeOpeningStatements(...args);
+  }
+}
+
+function recordLineagePipelineStatus(activeDebate: DebateSession): void {
+  const lineageFrame = activeDebate.topic?.critique?.lineage_frame;
+  const lineageDataLoaded = isLineageDataLoaded();
+  const frameComputed = !!lineageFrame && lineageFrame.length > 0;
+  const boostWillBeApplied = frameComputed && lineageDataLoaded;
+  // A topic-specific lineage frame is only computed during topic critique. URL/document/
+  // situations debates run no critique, so having no frame is expected — not a
+  // misconfiguration. Reserve the warn for topic debates that should have a frame but
+  // don't (data unloaded or empty distribution); everything else is info (t/2271).
+  const frameExpected = activeDebate.source_type === 'topic';
+  const expectedNoFrame = !frameExpected && !frameComputed;
+  getGlobalRecorder()?.record({
+    type: 'lineage.pipeline-status',
+    component: 'debate-store',
+    level: boostWillBeApplied || expectedNoFrame ? 'info' : 'warn',
+    debate_id: activeDebate.id,
+    message: lineageStatusMessage(boostWillBeApplied, expectedNoFrame),
+    data: {
+      lineage_data_loaded: lineageDataLoaded,
+      lineage_frame_computed: frameComputed,
+      lineage_frame_expected: frameExpected,
+      lineage_frame_traditions: lineageTraditions(lineageFrame),
+      boost_configured: boostWillBeApplied,
+      source_type: activeDebate.source_type,
+      code_path: 'useDebateStore',
+    },
+  });
+}
+
+function lineageTraditions(lineageFrame: Array<{ cluster_id: string; label?: string }> | undefined): string[] {
+  return lineageFrame?.map((f: { cluster_id: string; label?: string }) => f.label ?? f.cluster_id) ?? [];
+}
+
+function lineageStatusMessage(boostWillBeApplied: boolean, expectedNoFrame: boolean): string {
+  return boostWillBeApplied
+    ? 'Lineage pipeline ready'
+    : expectedNoFrame
+      ? 'Lineage pipeline: no topic-specific frame (expected for URL/document/situations debate)'
+      : 'Lineage pipeline incomplete';
+}
+
+function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (typeof AI_POVERS[number])[]) {
+  const existingOpenings = new Set(
+    activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
+  ) as Set<string>;
+  const priorStatements: { speaker: string; statement: string }[] = [];
+  for (const poverId of aiPovers) {
+    const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
+    if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
+  }
+  return { existingOpenings, priorStatements };
 }
 
 async function runClarificationCore(
@@ -1260,38 +1231,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     const { activeDebate, updatePhase, saveDebate, addTranscriptEntry } = get();
 
     // Lineage pipeline status check — surfaces misconfiguration instantly
-    if (activeDebate) {
-      const lineageFrame = activeDebate.topic?.critique?.lineage_frame;
-      const lineageDataLoaded = isLineageDataLoaded();
-      const frameComputed = !!lineageFrame && lineageFrame.length > 0;
-      const boostWillBeApplied = frameComputed && lineageDataLoaded;
-      // A topic-specific lineage frame is only computed during topic critique. URL/document/
-      // situations debates run no critique, so having no frame is expected — not a
-      // misconfiguration. Reserve the warn for topic debates that should have a frame but
-      // don't (data unloaded or empty distribution); everything else is info (t/2271).
-      const frameExpected = activeDebate.source_type === 'topic';
-      const expectedNoFrame = !frameExpected && !frameComputed;
-      getGlobalRecorder()?.record({
-        type: 'lineage.pipeline-status',
-        component: 'debate-store',
-        level: boostWillBeApplied || expectedNoFrame ? 'info' : 'warn',
-        debate_id: activeDebate.id,
-        message: boostWillBeApplied
-          ? 'Lineage pipeline ready'
-          : expectedNoFrame
-            ? 'Lineage pipeline: no topic-specific frame (expected for URL/document/situations debate)'
-            : 'Lineage pipeline incomplete',
-        data: {
-          lineage_data_loaded: lineageDataLoaded,
-          lineage_frame_computed: frameComputed,
-          lineage_frame_expected: frameExpected,
-          lineage_frame_traditions: lineageFrame?.map((f: { cluster_id: string; label?: string }) => f.label ?? f.cluster_id) ?? [],
-          boost_configured: boostWillBeApplied,
-          source_type: activeDebate.source_type,
-          code_path: 'useDebateStore',
-        },
-      });
-    }
+    if (activeDebate) recordLineagePipelineStatus(activeDebate);
 
     if (needsDocumentAnalysis(activeDebate)) {
       const model = getConfiguredModel();
@@ -1452,14 +1392,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
       (p) => activeDebate.active_povers.includes(p),
     );
 
-    const existingOpenings = new Set(
-      activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
-    ) as Set<string>;
-    const priorStatements: { speaker: string; statement: string }[] = [];
-    for (const poverId of aiPovers) {
-      const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
-      if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
-    }
+    const { existingOpenings, priorStatements } = deliveredOpeningsOf(activeDebate, aiPovers);
 
     const openingStartedAt = Date.now();
     const lastRetryReason = await runOpeningRetryLoop(get, set, addTranscriptEntry, saveDebate, activeDebate, aiPovers, priorStatements, existingOpenings, isStillValid, openingStartedAt);
@@ -1471,9 +1404,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     // the superseding run handles its own finalization, and the daily limit handler already
     // set debateError/dailyLimitPaused. Original code relied on inline `return` statements
     // for these paths; extracting to runOpeningRetryLoop removed that implicit guard.
-    if (isStillValid() && !get().dailyLimitPaused) {
-      await finalizeOpeningStatements(get, set, addTranscriptEntry, saveDebate, activeDebate, aiPovers, openingStartedAt, lastRetryReason, lease);
-    }
+    await finalizeUnlessSuperseded(isStillValid, get, set, addTranscriptEntry, saveDebate, activeDebate, aiPovers, openingStartedAt, lastRetryReason, lease);
   },
 
   submitUserOpening: async (statement: string) => {
