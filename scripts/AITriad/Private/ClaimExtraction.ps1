@@ -81,6 +81,29 @@ function Get-ClaimEvidenceText {
     $parts -join ' '
 }
 
+function Resolve-ClaimExtractPrompt {
+    <#
+    .SYNOPSIS
+        The extractor's system prompt: the production claim-extract-r5 by default, or -PromptFile, a .prompt file loaded exactly the way Get-Prompt
+        loads one (an experiment variant that lives outside scripts/AITriad/Prompts; t/1270). Returns { Text; File; Name; Sha256 } where Sha256 is the
+        file's bytes. A missing file or a name that is not *.prompt is refused. The repair prompt is never replaced.
+    #>
+    [CmdletBinding()]
+    param([string]$PromptFile)
+    if (-not $PromptFile) {
+        $def = Join-Path (Join-Path $script:ModuleRoot 'Prompts') 'claim-extract-r5.prompt'
+        $sha = if (Test-Path -LiteralPath $def -PathType Leaf) { (Get-FileHash -LiteralPath $def -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
+        return [pscustomobject]@{ Text = (Get-Prompt -Name 'claim-extract-r5'); File = $null; Name = 'claim-extract-r5'; Sha256 = $sha }
+    }
+    $full = [System.IO.Path]::GetFullPath($PromptFile)
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf) -or [System.IO.Path]::GetExtension($full) -ne '.prompt') {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Load the extraction prompt variant' -Problem "-PromptFile '$PromptFile' is not an existing *.prompt file." -Location 'ClaimExtraction.ps1 Resolve-ClaimExtractPrompt' `
+            -NextSteps @('Pass the path of a .prompt file (for example research/comp-linguist/analyses/r5-pilot/variants/v1-owned-only.prompt)', 'Or leave -PromptFile out to use the production claim-extract-r5'))
+    }
+    $dir = Split-Path -Parent $full; $name = [System.IO.Path]::GetFileNameWithoutExtension($full)
+    [pscustomobject]@{ Text = (Get-Prompt -Name $name -PromptsDir $dir); File = $full; Name = $name; Sha256 = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+
 function Invoke-ClaimWindowExtraction {
     <#
     .SYNOPSIS
@@ -102,7 +125,9 @@ function Invoke-ClaimWindowExtraction {
         $Metadata,
         [object[]]$Definitions = @(),
         [Parameter(Mandatory)][scriptblock]$Invoke,
-        [scriptblock]$WiderContext
+        [scriptblock]$WiderContext,
+        # an experiment variant of the extraction prompt (t/1270); the default is the production claim-extract-r5
+        [string]$PromptFile
     )
     $log = [System.Collections.Generic.List[string]]::new()
     $byId = @{}; foreach ($s in $Segments) { $byId[[string](Get-CwField $s 'id')] = $s }
@@ -114,7 +139,7 @@ function Invoke-ClaimWindowExtraction {
     if ($Window.heading_path) { $head.Add("Section: $($Window.heading_path)") }
     foreach ($d in @($defSel.Definitions)) { $head.Add("Definition [$($d.segment)]: $($d.text)") }
     $prompt = ($head -join "`n") + "`n`n" + (Format-ClaimWindowSegments -Window $Window -Segments $Segments)
-    $system = Get-Prompt -Name 'claim-extract-r5'
+    $system = (Resolve-ClaimExtractPrompt -PromptFile $PromptFile).Text
 
     $resp = & $Invoke $prompt $system $script:ClaimExtractionSchema
     $parsed = if ($resp.FinishedByLength) { $null } else { ConvertFrom-ClaimModelJson $resp.Text }
@@ -245,7 +270,7 @@ function New-ClaimBudgetedInvoke {
         [int]$MaxOutputTokensPerCall = 0
     )
     $price = Get-ClaimModelPrice -Model $Model -PriceTable $PriceTable
-    $tally = [pscustomobject]@{ Calls = 0; InputTokens = 0L; OutputTokens = 0L; CachedTokens = 0L; Usd = 0.0; Aborted = ''; Model = $Model; InputPer1M = $price.InputPer1M; OutputPer1M = $price.OutputPer1M; CachedInputPer1M = $price.CachedInputPer1M }
+    $tally = [pscustomobject]@{ Calls = 0; InputTokens = 0L; OutputTokens = 0L; CachedTokens = 0L; ThoughtsTokens = 0L; VisibleOutputTokens = 0L; Usd = 0.0; Aborted = ''; Model = $Model; InputPer1M = $price.InputPer1M; OutputPer1M = $price.OutputPer1M; CachedInputPer1M = $price.CachedInputPer1M }
     # $core is a module-bound scriptblock (keeps module command resolution); the closure below only forwards to it.
     $core = {
         param($tally, $Caller, $MaxCalls, $CapUsd, $price, $Soft, $Continue, $MaxOut, $Prompt, $System, $Schema)
@@ -261,9 +286,10 @@ function New-ClaimBudgetedInvoke {
         catch { $tally.Usd += 0.001; throw }   # a provider may charge before it fails: count a flat 0.001 USD for the failed call
         $u = if ($r -and $r.PSObject.Properties['Usage']) { $r.Usage } else { $null }
         if ($u) {
-            $in = [long]$u.InputTokens; $out = [long]$u.OutputTokens + $(if ($u.PSObject.Properties['ThoughtsTokens']) { [long]$u.ThoughtsTokens } else { 0 })
+            $th = if ($u.PSObject.Properties['ThoughtsTokens']) { [long]$u.ThoughtsTokens } else { 0L }
+            $in = [long]$u.InputTokens; $out = [long]$u.OutputTokens + $th   # OutputTokens (billed) = visible + thinking; the two are also tallied apart (t/1270)
             $cached = if ($u.PSObject.Properties['CachedTokens']) { [math]::Min([long]$u.CachedTokens, $in) } else { 0L }
-            $tally.InputTokens += $in; $tally.OutputTokens += $out; $tally.CachedTokens += $cached
+            $tally.InputTokens += $in; $tally.OutputTokens += $out; $tally.CachedTokens += $cached; $tally.ThoughtsTokens += $th; $tally.VisibleOutputTokens += [long]$u.OutputTokens
             $tally.Usd += (($in - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $out * $price.OutputPer1M) / 1e6
         }
         else { $tally.Usd += 0.001   # no usage reported: count a flat 0.001 USD so a silent provider cannot dodge the cap

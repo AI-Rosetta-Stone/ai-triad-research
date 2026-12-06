@@ -627,3 +627,114 @@ Describe 'Wider-context retry of unresolved claims (t/1329, spec step 4)' -Tag '
         }
     }
 }
+
+Describe 'Lever-validation runner changes (t/1270): thinking and cached tokens, -PromptFile' -Tag 'ingestion' {
+    BeforeAll {
+        # a mock model with provider usage metadata: thinking and cached tokens reported apart from visible output and uncached input
+        $script:UsageMock = {
+            param($p, $s, $sc)
+            $m = [regex]::Match($p, '(?m)^\[(s\d+)\] (?!\(context\))'); $id = if ($m.Success) { $m.Groups[1].Value } else { 's1' }
+            [pscustomobject]@{ Text = ('{"claims":[{"p":"A claim.","e":["' + $id + '"],"t":"emp"}]}'); FinishedByLength = $false
+                Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 30; CachedTokens = 200 } }
+        }
+        function script:RunL([string]$Out, [hashtable]$Extra = @{}) {
+            $a = @{ Documents = $script:Docs; OutDir = $Out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+                MaxCalls = 1000; MaxUsd = 50; ModelCaller = $script:UsageMock; Arms = @('A') }
+            foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+            In { param($a) Invoke-R5PilotRun @a } @($a)
+        }
+        function script:RunJ([string]$Out) { Get-Content -Raw -LiteralPath (Join-Path $Out 'arms/A/run.json') | ConvertFrom-Json }
+        $script:ProdPrompt = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Prompts' 'claim-extract-r5.prompt'
+        $script:Variants = Join-Path $TestDrive 'variants'; New-Item -ItemType Directory -Force -Path $script:Variants | Out-Null
+        Copy-Item -LiteralPath $script:ProdPrompt -Destination (Join-Path $script:Variants 'v0-control.prompt')
+        [System.IO.File]::WriteAllText((Join-Path $script:Variants 'v1-variant.prompt'), "You extract claims. VARIANT PROMPT FOR THE TEST.`n")
+    }
+    It 'records thinking, visible output, cached and uncached input apart, per document and in the totals (billed output stays visible + thinking)' {
+        $out = Join-Path $TestDrive 'lv-tokens'
+        RunL $out | Out-Null
+        $run = RunJ $out
+        $calls = [int]$run.totals.calls
+        $calls | Should -BeGreaterThan 1
+        $run.totals.visible_output_tokens | Should -Be (100 * $calls)
+        $run.totals.thoughts_tokens | Should -Be (30 * $calls)
+        $run.totals.output_tokens | Should -Be (130 * $calls)               # billed output: unchanged meaning
+        $run.totals.cached_input_tokens | Should -Be (200 * $calls)
+        $run.totals.uncached_input_tokens | Should -Be (800 * $calls)
+        $run.totals.input_tokens | Should -Be (1000 * $calls)
+        $sumTh = 0; $sumVis = 0; $sumCa = 0; $sumUn = 0
+        foreach ($d in $run.docs.PSObject.Properties) { $sumTh += $d.Value.thoughts_tokens; $sumVis += $d.Value.visible_output_tokens; $sumCa += $d.Value.cached_input_tokens; $sumUn += $d.Value.uncached_input_tokens }
+        $sumTh | Should -Be $run.totals.thoughts_tokens; $sumVis | Should -Be $run.totals.visible_output_tokens
+        $sumCa | Should -Be $run.totals.cached_input_tokens; $sumUn | Should -Be $run.totals.uncached_input_tokens
+        # cost: cached input at the cached rate (here the table has none, so the registry-style fallback applies), thinking at the output rate
+        $expected = ((800 * $script:Prices[$script:Small].inputPer1M) + (200 * $(if ($script:Prices[$script:Small].ContainsKey('cachedInputPer1M')) { $script:Prices[$script:Small].cachedInputPer1M } else { $script:Prices[$script:Small].inputPer1M })) + (130 * $script:Prices[$script:Small].outputPer1M)) / 1e6 * $calls
+        [double]$run.totals.usd | Should -Be ([math]::Round($expected, 6))
+    }
+    It 'sums the thinking and cached tokens on a merge' {
+        $out = Join-Path $TestDrive 'lv-merge'
+        RunL $out @{ DocumentIds = @('doc-a') } | Out-Null
+        $before = RunJ $out
+        RunL $out @{ DocumentIds = @('doc-b'); Merge = $true } | Out-Null
+        $after = RunJ $out
+        $after.totals.thoughts_tokens | Should -Be (30 * [int]$after.totals.calls)
+        $after.totals.thoughts_tokens | Should -BeGreaterThan $before.totals.thoughts_tokens
+        $after.totals.cached_input_tokens | Should -Be (200 * [int]$after.totals.calls)
+    }
+    It 'the default path sends exactly the prompt and system text it sent before this change (pinned sha256 of both)' {
+        $segs = @(
+            [pscustomobject]@{ id = 's1'; kind = 'sentence'; text = 'Reminders cut missed visits by 31 percent in a trial of 212 clinics.'; heading_path = 'Findings'; eligible = $true },
+            [pscustomobject]@{ id = 's2'; kind = 'sentence'; text = 'The trial did not measure overtime.'; heading_path = 'Findings'; eligible = $true })
+        $win = [pscustomobject]@{ index = 0; heading_path = 'Findings'; owned = @('s1', 's2'); context_before = @(); context_after = @(); table_header = $null; table_caption = $null }
+        $seen = In { param($w, $sg) $s = [System.Collections.Generic.List[string]]::new()
+            $inv = { param($p, $sy, $sc) $s.Add($p); $s.Add('SYS:' + $sy); [pscustomobject]@{ Text = '{"claims":[{"p":"A claim.","e":["s1"],"t":"emp"}]}'; FinishedByLength = $false } }.GetNewClosure()
+            $null = Invoke-ClaimWindowExtraction -Window $w -Segments $sg -Metadata ([pscustomobject]@{ title = 'T' }) -Invoke $inv
+            , @($s) } @($win, $segs)
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $hashes = @($seen | ForEach-Object { ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($_)) | ForEach-Object { $_.ToString('x2') }) -join '' })
+        $hashes[0] | Should -Be 'bd219f0995860d308a963e8e3a71cc6329148fbf999d14571b38ece16b5a8d11'   # measured on main before the change
+        $hashes[1] | Should -Be 'b6505b9c16dd84bc53bbe09e032e87e58a89fd99a859b6d2daa57f584b0f4072'
+    }
+    It '-PromptFile with the control copy sends the same system text as the default; a variant sends its own text' {
+        $segs = @([pscustomobject]@{ id = 's1'; kind = 'sentence'; text = 'One sentence.'; heading_path = 'H'; eligible = $true })
+        $win = [pscustomobject]@{ index = 0; heading_path = 'H'; owned = @('s1'); context_before = @(); context_after = @(); table_header = $null; table_caption = $null }
+        $sysOf = { param($file) In { param($w, $sg, $f) $box = @{ s = $null }
+                $inv = { param($p, $sy, $sc) $box.s = $sy; [pscustomobject]@{ Text = '{"claims":[]}'; FinishedByLength = $false } }.GetNewClosure()
+                $null = Invoke-ClaimWindowExtraction -Window $w -Segments $sg -Invoke $inv -PromptFile $f
+                $box.s } @($win, $segs, $file) }
+        $default = & $sysOf $null
+        (& $sysOf (Join-Path $script:Variants 'v0-control.prompt')) | Should -Be $default
+        (& $sysOf (Join-Path $script:Variants 'v1-variant.prompt')) | Should -Match 'VARIANT PROMPT FOR THE TEST'
+    }
+    It 'refuses a missing or non-.prompt -PromptFile before any call or file is written' {
+        $cnt = @{ n = 0 }; $mock = $script:UsageMock
+        $counting = { param($p, $s, $sc) $cnt.n++; & $mock $p $s $sc }.GetNewClosure()
+        $out = Join-Path $TestDrive 'lv-missing'
+        { RunL $out @{ ModelCaller = $counting; PromptFile = (Join-Path $script:Variants 'nope.prompt') } } | Should -Throw '*not an existing *.prompt file*'
+        { RunL $out @{ ModelCaller = $counting; PromptFile = $script:Variants } } | Should -Throw '*not an existing *.prompt file*'
+        $cnt.n | Should -Be 0
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+    It 'run.json records the prompt sha256 (and the file for a variant); the variant changes the config hash, the default one stays the old formula' {
+        $d = Join-Path $TestDrive 'lv-def'; $v = Join-Path $TestDrive 'lv-var'
+        RunL $d | Out-Null
+        RunL $v @{ PromptFile = (Join-Path $script:Variants 'v1-variant.prompt') } | Out-Null
+        $rd = RunJ $d; $rv = RunJ $v
+        $rd.prompt_sha256 | Should -Be ((Get-FileHash -LiteralPath $script:ProdPrompt -Algorithm SHA256).Hash.ToLowerInvariant())
+        $rd.prompt_name | Should -Be 'claim-extract-r5'
+        $rd.PSObject.Properties['prompt_file'] | Should -BeNullOrEmpty
+        $rv.prompt_sha256 | Should -Be ((Get-FileHash -LiteralPath (Join-Path $script:Variants 'v1-variant.prompt') -Algorithm SHA256).Hash.ToLowerInvariant())
+        $rv.prompt_file | Should -BeLike '*v1-variant.prompt'
+        $rv.config_hash | Should -Not -Be $rd.config_hash
+        $old = In { param($m) Get-R5ConfigHash -Config @{ arm = 'A'; model = $m; window = 1500; prompt = (Get-Prompt -Name 'claim-extract-r5') } } @($script:Small)
+        $rd.config_hash | Should -Be $old                                  # the default path hashes exactly as before
+    }
+    It 'refuses to merge a variant into a production-prompt arm and the reverse' {
+        $out = Join-Path $TestDrive 'lv-mix'
+        RunL $out @{ DocumentIds = @('doc-a') } | Out-Null
+        { RunL $out @{ DocumentIds = @('doc-b'); Merge = $true; PromptFile = (Join-Path $script:Variants 'v1-variant.prompt') } } | Should -Throw '*one arm is one prompt*'
+        $out2 = Join-Path $TestDrive 'lv-mix2'
+        RunL $out2 @{ DocumentIds = @('doc-a'); PromptFile = (Join-Path $script:Variants 'v1-variant.prompt') } | Out-Null
+        { RunL $out2 @{ DocumentIds = @('doc-b'); Merge = $true } } | Should -Throw '*one arm is one prompt*'
+        RunL $out2 @{ DocumentIds = @('doc-b'); Merge = $true; PromptFile = (Join-Path $script:Variants 'v1-variant.prompt') } | Out-Null
+        @((RunJ $out2).docs.PSObject.Properties.Name) | Should -Be @('doc-a', 'doc-b')
+    }
+}
