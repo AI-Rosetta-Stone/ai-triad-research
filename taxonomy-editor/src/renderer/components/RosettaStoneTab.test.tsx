@@ -69,9 +69,11 @@ describe('RosettaStoneTab (t/4543)', () => {
     render(<RosettaStoneTab />);
     expect(screen.getByText('AI Rosetta Stone')).toBeInTheDocument();
     expect(screen.getByText(/Should frontier AI development slow down\?/)).toBeInTheDocument();
-    expect(screen.getByText('Accelerationist')).toBeInTheDocument();
-    expect(screen.getByText('Safetyist')).toBeInTheDocument();
-    expect(screen.getByText('Skeptic')).toBeInTheDocument();
+    // t/1385: the perspectives strip also names the three, so the specimen's voices are read inside the specimen card.
+    const specimen = within(document.querySelector('.rosetta-tab-specimen') as HTMLElement);
+    expect(specimen.getByText('Accelerationist')).toBeInTheDocument();
+    expect(specimen.getByText('Safetyist')).toBeInTheDocument();
+    expect(specimen.getByText('Skeptic')).toBeInTheDocument();
   });
 
   // t/4632: PI asked to remove the eyebrow, move the tagline beside the title, and add a
@@ -107,7 +109,7 @@ describe('RosettaStoneTab (t/4543)', () => {
 
   it('t/4632: the coda renders after the Skeptic row, inside the specimen card', () => {
     render(<RosettaStoneTab />);
-    const skeptic = screen.getByText('Skeptic').closest('li');
+    const skeptic = within(document.querySelector('.rosetta-tab-specimen') as HTMLElement).getByText('Skeptic').closest('li');
     const specimen = skeptic!.closest('.rosetta-tab-specimen');
     const coda = getByFullText('The issue isn’t what was said, but why.', CODA);
     expect(specimen).toContainElement(coda);
@@ -125,7 +127,7 @@ describe('RosettaStoneTab (t/4543)', () => {
       expect(el, sel).not.toBeNull();
       return Array.from(container.querySelectorAll('*')).indexOf(el as Element);
     };
-    const order = ['.rosetta-tab-title', '.rosetta-tab-intro', '.rosetta-tab-how', '.rosetta-tab-specimen', '.rosetta-tab-cards', '.rosetta-tab-whofor', '#rosetta-tab-more-body'].map(pos);
+    const order = ['.rosetta-tab-title', '.rosetta-tab-intro', '.rosetta-tab-how', '.perspective-strip', '.rosetta-tab-specimen', '.rosetta-tab-cards', '.rosetta-tab-whofor', '#rosetta-tab-more-body'].map(pos);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(screen.getByText(HOME_INTRO)).toBeInTheDocument();
   });

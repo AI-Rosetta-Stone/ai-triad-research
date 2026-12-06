@@ -28,6 +28,7 @@ import { PovTab } from './components/taxonomy/PovTab';
 import { FirstRunDialog } from './components/settings/FirstRunDialog';
 import { WhatsNewToast } from './components/settings/WhatsNewToast';
 import { HelpDialog } from './components/settings/HelpDialog';
+import { PerspectiveProfileHost } from './components/perspectiveProfile/PerspectiveProfileHost';
 import { RosettaStoneTab } from './components/RosettaStoneTab';
 import { DeploymentErrorScreen } from './components/shared/DeploymentErrorScreen';
 
@@ -826,6 +827,7 @@ function MainApp() {
       {UpdatePrompt && !loading && <Suspense fallback={null}><UpdatePrompt /></Suspense>}
       <PrecacheToast progress={precacheProgress} onCancel={cancelPrecache} onDismiss={dismissPrecache} />
       <RunToastHost />
+      <PerspectiveProfileHost />
       <WhatsNewToast onOpenChangelog={() => setShowChangelogHelp(true)} />
       {showChangelogHelp && <HelpDialog onClose={() => setShowChangelogHelp(false)} initialTab="changelog" />}
       {isMobile && <DiagnosticsDrawer />}

@@ -1,0 +1,90 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1386 (Design spec t/1386#1, D-36 A): a perspective chip opens an 'About this perspective' card. One shared component;
+// each surface adopts it in its own PR (debate Debaters strip and camp chips, Why camp tags, Chat, New Debate, Op-Ed,
+// Home, the Taxonomy camp header).
+//
+// PerspectiveChip is the trigger: a button (aria-haspopup='dialog', aria-expanded) that looks openable (dotted underline,
+// pointer cursor: it opens something). Its accessible name is its visible text plus a visually hidden ' about this
+// perspective' (Design p/409#40: no aria-label, so a name like 'Accelerationist (6)' still contains what is shown).
+// It opens on click, tap, Enter or Space; a chip inside a list row or disclosure does not toggle that row.
+//
+// PerspectiveCard is the card, on PopoverCard (t/1308): one open at a time, Esc and an outside press close it, focus
+// returns to the chip; a bottom sheet on narrow windows (PopoverCard's own breakpoint, 700 px). It holds the camp's dot
+// and name, the full popover summary (no clamp) and 'Read the full profile', which opens the profile dialog (t/1384, openPerspectiveProfile by default).
+
+import { useState, type ReactNode } from 'react';
+import { getPerspectiveProfile, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
+import { openPerspectiveProfile } from '../perspectiveProfile/openPerspectiveProfile';
+import { PopoverCard } from './PopoverCard';
+import './PerspectiveCard.css';
+
+export const PERSPECTIVE_CARD_TITLE = 'About this perspective';
+export const READ_FULL_PROFILE = 'Read the full profile';
+/** Read after the chip's visible text (after a space); visually hidden. */
+export const CHIP_NAME_SUFFIX = 'about this perspective';
+
+const CAMP_NAME: Record<PerspectiveCamp, string> = {
+  accelerationist: 'Accelerationist',
+  safetyist: 'Safetyist',
+  skeptic: 'Skeptic',
+};
+
+/** Opens the full perspective profile (t/1384's openPerspectiveProfile). */
+export type OpenProfile = (opts: { camp: PerspectiveCamp }) => void;
+
+export function PerspectiveCard({ camp, anchor, onClose, openProfile }: {
+  camp: PerspectiveCamp; anchor: HTMLElement; onClose: () => void; openProfile: OpenProfile;
+}) {
+  const profile = getPerspectiveProfile(camp);
+  return (
+    <PopoverCard anchor={anchor} onClose={onClose} title={PERSPECTIVE_CARD_TITLE}>
+      <p className="perspective-card-camp">
+        <span className={`perspective-card-dot perspective-card-dot--${camp}`} aria-hidden="true" />
+        {CAMP_NAME[camp]}
+      </p>
+      <p className="perspective-card-summary">{profile.popoverSummary}</p>
+      <button
+        type="button"
+        className="perspective-card-profile"
+        // Close first, so focus is back on the chip when the profile dialog opens; the dialog returns focus there.
+        onClick={() => { onClose(); openProfile({ camp }); }}
+      >
+        {READ_FULL_PROFILE}
+      </button>
+    </PopoverCard>
+  );
+}
+
+export function PerspectiveChip({ camp, openProfile = openPerspectiveProfile, className, children }: {
+  camp: PerspectiveCamp;
+  /** Defaults to the one shared opener (t/1384); a test may pass its own. */
+  openProfile?: OpenProfile;
+  /** The surface's own chip classes; the chip adds only the openable cue. */
+  className?: string;
+  /** The visible text, e.g. 'Accelerationist' or 'Accelerationist (6)'. */
+  children: ReactNode;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className={`perspective-chip${className ? ` ${className}` : ''}`}
+        aria-haspopup="dialog"
+        aria-expanded={anchor !== null}
+        onClick={e => {
+          e.stopPropagation(); // inside a row or a disclosure, the chip opens its card and does not toggle the row
+          const el = e.currentTarget;
+          setAnchor(a => (a ? null : el));
+        }}
+      >
+        {children}
+        {/* The space is its own text node: a name computation trims a hidden span's leading space ('(6)about'). */}
+        {' '}<span className="perspective-chip-sr">{CHIP_NAME_SUFFIX}</span>
+      </button>
+      {anchor && <PerspectiveCard camp={camp} anchor={anchor} onClose={() => setAnchor(null)} openProfile={openProfile} />}
+    </>
+  );
+}

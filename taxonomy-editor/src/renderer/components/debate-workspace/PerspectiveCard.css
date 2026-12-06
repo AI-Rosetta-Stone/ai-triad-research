@@ -1,0 +1,71 @@
+/* t/1386 (Design spec t/1386#1): the perspective chip and its 'About this perspective' card. Tokens only. */
+
+/* The openable cue on a surface's own chip: a dotted underline and a pointer cursor (it opens something). */
+.perspective-chip {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+/* For a bare camp name with no chip styling of its own. */
+.perspective-chip--plain {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.perspective-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.perspective-chip-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.perspective-card-camp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+  margin: 0 0 var(--sp-2, 8px);
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+.perspective-card-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.perspective-card-dot--accelerationist { background: var(--color-acc); }
+.perspective-card-dot--safetyist { background: var(--color-saf); }
+.perspective-card-dot--skeptic { background: var(--color-skp); }
+.perspective-card-summary {
+  margin: 0 0 var(--sp-3, 12px);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+.perspective-card-profile {
+  min-height: 32px;
+  padding: 0 var(--sp-3, 12px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.perspective-card-profile:hover { border-color: var(--text-primary); }
+.perspective-card-profile:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .perspective-card-profile { min-height: 44px; }
+}

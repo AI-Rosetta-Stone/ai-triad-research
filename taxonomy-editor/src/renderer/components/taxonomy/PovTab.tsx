@@ -46,7 +46,9 @@ import { CruxDetail } from '../debate/CruxesTab';
 import { ToolbarPaneRenderer, isFullWidthPanel, PhoneToolClose } from '../shared/ToolbarPaneRenderer';
 import { LineageDetailView } from '../shared/LineageDetailView';
 import { ExternalEmbed } from '../shared/ExternalEmbed';
-import { SoulDocDialog } from './SoulDocDialog';
+import { openPerspectiveProfile } from '../perspectiveProfile/openPerspectiveProfile';
+import { POV_TO_SPEAKER } from './SoulDocDialog';
+import { SKEPTIC_VARIANTS, type SkepticVariant } from '@lib/electron-shared/perspectiveProfiles';
 import { api } from '@bridge';
 import { useNodeConflicts } from '../conflict/edit-conflicts';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
@@ -425,8 +427,6 @@ export function PovTab({ pov }: PovTabProps) {
     }
   }, [syncStatus.main_updated_available, nodeConflicts.enabled, nodeConflicts.refresh]);
 
-  // t/4200: null = closed; otherwise the selected node's pov_tags, so the dialog opens on its tag's soul.
-  const [soulDoc, setSoulDoc] = useState<{ nodeTags?: readonly string[] } | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('label');
   const [dtTierFilter, setDtTierFilter] = useState<DebateTestedTier | 'all'>('all');
   const [dtStaleOnly, setDtStaleOnly] = useState(false);
@@ -782,7 +782,6 @@ export function PovTab({ pov }: PovTabProps) {
             <button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse">&lsaquo;</button>
           </div>
         </div>
-        {soulDoc && <SoulDocDialog pov={pov} nodeTags={soulDoc.nodeTags} onClose={() => setSoulDoc(null)} />}
         {isDtSort && (
           <div className="dt-filter-bar">
             <select className="sort-select" value={dtTierFilter} onChange={(e) => setDtTierFilter(e.target.value as DebateTestedTier | 'all')} title="Filter by tier">
@@ -837,7 +836,13 @@ export function PovTab({ pov }: PovTabProps) {
         )}
         {selectedNode ? (
           <><SupersededBanner node={selectedNode} />
-          <NodeDetail pov={pov} node={selectedNode} readOnly={isSupersededNode(selectedNode)} onPin={handlePin} onSimilarSearch={handleSimilarSearch} onRelated={handleRelated} onOpenSoulDoc={(nodeTags) => setSoulDoc({ nodeTags })} conflict={nodeConflicts.conflicts.get(selectedNode.id)} resolveUrl={syncStatus.pr_url} /></>
+          <NodeDetail pov={pov} node={selectedNode} readOnly={isSupersededNode(selectedNode)} onPin={handlePin} onSimilarSearch={handleSimilarSearch} onRelated={handleRelated} onOpenSoulDoc={(nodeTags) => {
+            // t/1384: the Advanced scroll icon opens the shared Perspective profile, on the node's Skeptic variant if it has one.
+            const camp = POV_TO_SPEAKER[pov.toLowerCase()];
+            if (!camp) return;
+            const variant = nodeTags?.find((t): t is SkepticVariant => (SKEPTIC_VARIANTS as readonly string[]).includes(t));
+            openPerspectiveProfile({ camp, variant });
+          }} conflict={nodeConflicts.conflicts.get(selectedNode.id)} resolveUrl={syncStatus.pr_url} /></>
         ) : (
           <div className="detail-panel-empty">Select a node to edit</div>
         )}
