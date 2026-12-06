@@ -151,7 +151,7 @@
         "gitCloneTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "description": "Git clone timeout (ms, max 1h). Default 300000 (5 min)." },
         "gitFetchTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "description": "Git fetch timeout (ms, max 1h). Default 600000 (10 min)." },
         "gitDefaultTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "description": "Default git op timeout (ms, max 1h). Default 120000 (2 min)." },
-        "gitBufferLimitBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max git subprocess stdout buffer (bytes). Default 20971520 (20 MiB: two anonymous debate saves of the 8 MiB ceiling plus headroom, t/1331)." },
+        "gitBufferLimitBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max git subprocess stdout buffer (bytes). Default 10485760 (10 MB)." },
         "apiKeyMaskLength": { "type": "integer", "minimum": 0, "maximum": 64, "description": "Visible characters when masking an API key in logs/UI. Default 4." }
       }
     },
