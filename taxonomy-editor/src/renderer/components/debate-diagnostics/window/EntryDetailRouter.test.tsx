@@ -47,9 +47,6 @@ vi.mock('@lib/debate/prompts', () => ({
 vi.mock('../../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: vi.fn().mockReturnValue({ nodes: [], edges: [] }),
 }));
-// t/1323: the auth answer the header reads (null = not answered, as on desktop or before the check returns).
-const authMock = vi.hoisted(() => ({ value: null as { anonymous: boolean } | null }));
-vi.mock('../../../hooks/useAuthStatus', () => ({ useAuthStatus: () => authMock.value }));
 vi.mock('../../../utils/humanizeSpeakers', () => ({
   humanizeSpeakerIds: vi.fn((s: string) => s),
 }));
@@ -123,7 +120,6 @@ function makeProps(overrides: Partial<EntryDetailRouterProps> = {}): EntryDetail
 describe('EntryDetailRouter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authMock.value = null;
   });
 
   // t/1323: the pane says why there are no diagnostics; it never claims the turn predates always-on capture.
@@ -138,26 +134,16 @@ describe('EntryDetailRouter', () => {
       expect(note(container)?.getAttribute('data-reason')).toBe('community');
     });
 
-    it('anonymous reader, debate has no diagnostics object: not kept without signing in', () => {
-      authMock.value = { anonymous: true };
-      const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({}) })} />);
-      expect(note(container)?.textContent).toBe("Diagnostics aren't kept after a debate is saved without signing in. Sign in to keep them.");
-    });
-
-    it('diagnostics exist but this entry is missing: says so, not "before always-on"', () => {
-      const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({ diagnostics: { entries: {} } }) })} />);
-      expect(note(container)?.textContent).toBe('No diagnostics were recorded for this turn.');
-      expect(container.textContent).not.toMatch(/always-on/);
-    });
-
-    it('hosted app, no diagnostics object, auth not answered yet: says nothing rather than a sentence that may be wrong', () => {
-      vi.stubEnv('VITE_TARGET', 'web');
-      try {
-        const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({}) })} />);
-        expect(note(container)).toBeNull();
-      } finally {
-        vi.unstubAllEnvs();
-      }
+    // D-26 / t/1332: anonymous saves keep diagnostics now; an old anonymous debate that lacks them (no diagnostics
+    // object at all) gets the same generic sentence as a single missing entry, with no sign-in advice.
+    it.each([
+      ['diagnostics exist but this entry is missing', { diagnostics: { entries: {} } }],
+      ['an old anonymous debate with no diagnostics object', {}],
+    ])('%s: the generic "saved" sentence, not "before always-on" and no sign-in advice', (_label, extra) => {
+      const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf(extra) })} />);
+      expect(note(container)?.textContent).toBe('No diagnostics were saved for this turn.');
+      expect(note(container)?.getAttribute('data-reason')).toBe('missing-entry');
+      expect(container.textContent).not.toMatch(/always-on|sign in/i);
     });
 
     it('a captured turn shows its tabs and no note', () => {

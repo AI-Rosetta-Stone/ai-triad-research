@@ -3,23 +3,17 @@
 
 /** t/1323: the reason shown when diagnostics are missing, or null when nothing is to be said.
  *  `scope` 'entry' = the entry pane header (any reason); 'overview' = one line on the overview, only when the whole
- *  debate has none. Reads the auth answer once, and records a fallback WARN once per debate and reason (not per turn). */
+ *  debate has none. Records a fallback WARN once per debate and reason (not per turn). */
 
 import { useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { useAuthStatus } from '../../../hooks/useAuthStatus';
 import { noDiagnosticsReason, noDiagnosticsOverviewReason, type NoDiagnosticsReason } from './noDiagnosticsReason';
 
 type DebateLike = { id?: string; diagnostics?: { entries?: Record<string, unknown> } };
 
 export function useNoDiagnosticsReason(debate: DebateLike, show: boolean, scope: 'entry' | 'overview' = 'entry'): NoDiagnosticsReason | null {
-  const auth = useAuthStatus();
-  const anonymous = auth?.anonymous === true;
   let reason: NoDiagnosticsReason | null = null;
-  if (show) reason = scope === 'overview' ? noDiagnosticsOverviewReason(debate, anonymous) : noDiagnosticsReason(debate, anonymous);
-  // Hosted app, no diagnostics object, auth not answered yet: the reason could still turn out to be 'anonymous', so say
-  // nothing rather than flash a sentence that may be wrong. (Desktop never asks, so it never waits.)
-  if (reason?.kind === 'missing-entry' && !debate.diagnostics && auth === null && import.meta.env.VITE_TARGET === 'web') reason = null;
+  if (show) reason = scope === 'overview' ? noDiagnosticsOverviewReason(debate) : noDiagnosticsReason(debate);
   const kind = reason?.kind;
   useEffect(() => {
     if (!kind) return;
