@@ -3,11 +3,10 @@
 // only where its field exists; no plan-stage section is used.
 
 import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '../../types/debate';
-import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
 import { ClaimRow } from './StatementHowClaims';
 import { anLabel } from './anLabel';
-import { HowVocabulary } from './StatementHowSections';
+import { HowLineage } from './StatementHowSections';
 import { speakerLabel } from './utils';
 import './TaxonomyRefs.css';
 import './StatementHowLayout.css';
@@ -67,16 +66,13 @@ function HowAnticipated({ items }: { items: string[] }) {
   );
 }
 
-export function StatementHowLayout({ entry, debate, vocabResolutions, meta }: {
+export function StatementHowLayout({ entry, debate }: {
   entry: TranscriptEntry;
   debate: StatementHowDebate | null | undefined;
-  vocabResolutions: VocabResolution[] | undefined;
-  meta: Record<string, unknown> | undefined;
 }) {
   const { nodes, edges } = readDebateHow(debate);
   if (!nodes || nodes.length === 0) return <div className="claims-empty">No argument network yet</div>;
   const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
-  const ambiguities = meta?.vocabulary_ambiguities as { colloquial: string; offset?: number }[] | undefined;
   const counts = statementCounts(model);
   return (
     <div className="sh-layout">
@@ -97,7 +93,8 @@ export function StatementHowLayout({ entry, debate, vocabResolutions, meta }: {
 
       {model.assumptions.length > 0 && <HowAssumptions assumptions={model.assumptions} />}
       {model.anticipated.length > 0 && <HowAnticipated items={model.anticipated} />}
-      <HowVocabulary entry={entry} vocabResolutions={vocabResolutions} ambiguities={ambiguities} />
+      {/* t/1318: no vocabulary terms here; they are in the Why view's Vocabulary tab. */}
+      <HowLineage entry={entry} />
     </div>
   );
 }
