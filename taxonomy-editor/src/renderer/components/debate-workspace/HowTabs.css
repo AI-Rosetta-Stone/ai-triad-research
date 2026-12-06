@@ -1,0 +1,37 @@
+/* t/1318: How panel tabs, Plan | Claims. The synthesis tabs' look (SynthesisPanel.css .syn-tab):
+   underline, the selected tab bold as well as underlined so colour is not the only cue. */
+
+.debate-how-tabs {
+  display: flex;
+  gap: var(--sp-1);
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: var(--sp-3);
+}
+
+.debate-how-tab {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.debate-how-tab[aria-selected="true"] {
+  font-weight: 700;
+  border-bottom-color: var(--focus-ring);
+}
+
+.debate-how-tab:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -4px;
+}
+
+@media (max-width: 480px) {
+  .debate-how-tab { padding: 0 var(--sp-2); }
+}
