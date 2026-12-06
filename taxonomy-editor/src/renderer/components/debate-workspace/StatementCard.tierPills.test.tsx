@@ -282,7 +282,8 @@ describe('How panel: Plan | Claims tabs (t/1318)', () => {
     unmount();
     render(<StatementCard entry={makeEntry({ display_tier: 'claims' })} />);
     expect(screen.getByRole('tab', { name: 'Claims' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel')).toContainElement(screen.getByTestId('claims-view'));
+    // the Claims tab holds the claim cards (StatementHowLayout part=claims); with no argument network yet it says so
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('No argument network yet');
   });
 
   it('clicking Claims sets the claims tier; arrows, Home and End move between the tabs', async () => {
