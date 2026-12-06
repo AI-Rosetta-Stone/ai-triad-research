@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1195 (Design t/1195#2/#3): what the debate header's More menu holds. Details/Setup and Comments for every reader;
-// Diagnostics only in the Advanced view, and not rendered at all in Simple. The comment count shows in Advanced only.
+// Diagnostics in both views (PI decision 2026-12-05, t/1319; it was Advanced-only under t/1195). The comment count shows in Advanced only.
 
 import type { MoreMenuItem } from './DebateMoreMenu';
 
@@ -24,11 +24,9 @@ export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
     key: 'comments', label: i.advanced ? `Comments (${i.comments})` : 'Comments', active: i.commentSidebarOpen,
     title: i.commentSidebarOpen ? 'Hide comments sidebar' : 'Show comments sidebar', onSelect: i.toggleCommentSidebar,
   });
-  if (i.advanced) {
-    items.push({
-      key: 'diagnostics', label: i.diagnosticsEnabled ? 'Diagnostics ON' : 'Diagnostics', active: i.diagnosticsEnabled,
-      title: i.diagnosticsEnabled ? 'Disable diagnostics mode' : 'Enable diagnostics mode — click entries to inspect', onSelect: i.toggleDiagnostics,
-    });
-  }
+  items.push({
+    key: 'diagnostics', label: i.diagnosticsEnabled ? 'Diagnostics ON' : 'Diagnostics', active: i.diagnosticsEnabled,
+    title: i.diagnosticsEnabled ? 'Disable diagnostics mode' : 'Enable diagnostics mode — click entries to inspect', onSelect: i.toggleDiagnostics,
+  });
   return items;
 }
