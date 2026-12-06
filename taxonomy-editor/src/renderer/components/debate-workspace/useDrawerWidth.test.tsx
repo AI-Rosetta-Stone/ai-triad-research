@@ -115,3 +115,15 @@ describe('the handle (t/1365)', () => {
     expect(screen.getByRole('separator')).toBeTruthy();
   });
 });
+
+describe('persisted across a remount (t/1365, TL p/407#25)', () => {
+  it('a width set by keyboard is the width the next mount opens at', () => {
+    const first = render(<Harness />);
+    key('ArrowLeft', true); key('ArrowLeft', true); // 420 + 128
+    expect(width()).toBe(548);
+    first.unmount();
+    render(<Harness />);
+    expect(width()).toBe(548);
+    expect(handle().getAttribute('aria-valuenow')).toBe('548');
+  });
+});

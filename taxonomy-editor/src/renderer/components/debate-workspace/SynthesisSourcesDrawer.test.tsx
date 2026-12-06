@@ -353,3 +353,21 @@ describe('t/1365: resize handle and the AI relevance clamp', () => {
     expect(T.sourceCounts(2, 5)).toBe('2 documents, 5 references');
   });
 });
+
+describe('t/1365: the real drawer at min, default and max width (TL p/407#25, component evidence)', () => {
+  it('opens at the default 420, Home gives 360, End gives the max for a 1280 window (800); aria-valuenow follows the width', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    getNodeSources.mockResolvedValue(docs(1));
+    mount(refsOf(1));
+    fireEvent.click(openLink());
+    const dlg = await screen.findByRole('dialog');
+    const h = within(dlg).getByRole('separator', { name: 'Resize sources panel' });
+    const now = () => [h.getAttribute('aria-valuenow'), dlg.style.getPropertyValue('--syn-drew-width')];
+    expect(now()).toEqual(['420', '420px']);
+    expect([h.getAttribute('aria-valuemin'), h.getAttribute('aria-valuemax')]).toEqual(['360', '800']);
+    fireEvent.keyDown(h, { key: 'Home' });
+    expect(now()).toEqual(['360', '360px']);
+    fireEvent.keyDown(h, { key: 'End' });
+    expect(now()).toEqual(['800', '800px']);
+  });
+});
