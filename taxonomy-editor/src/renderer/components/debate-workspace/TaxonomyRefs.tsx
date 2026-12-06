@@ -810,7 +810,7 @@ function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId, coll
         <WhyGroup
           name="BDI" className="taxrefs-bdi-group" ariaLabel="BDI nodes"
           titles={bdiRefs.map(refTitle)} ids={bdiRefs.map(r => r.node_id)} open={open} closeNode={closeNode}
-          collapsible={collapsible} plainLabel="BDI"
+          collapsible={collapsible} plainLabel={`BDI (${bdiRefs.length})`}
         >
           {bdiRefs.map(row)}
         </WhyGroup>

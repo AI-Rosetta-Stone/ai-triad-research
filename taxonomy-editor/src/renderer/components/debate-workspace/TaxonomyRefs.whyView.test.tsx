@@ -81,7 +81,7 @@ describe('BdiGroundingView (t/4625 Why tab)', () => {
     render(<BdiGroundingView refs={REFS} />);
     expect(screen.queryByText('No BDI grounding for this statement.')).not.toBeInTheDocument();
     // No <summary>BDI</summary> toggle — the Why tab selection IS the disclosure. The `BDI` eyebrow (t/778) is a plain heading.
-    expect(screen.getByText('BDI').closest('summary')).toBeNull();
+    expect(screen.getByText(/^BDI \(\d+\)$/).closest('summary')).toBeNull();
     expect(screen.getAllByText(NODE).length).toBeGreaterThan(0);
     // t/1308: the explanation is always visible under the row.
     expect(screen.getByText('why it matters')).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
 
   it('has no Desires, Intentions or Beliefs headings', () => {
     const { container } = render(<BdiGroundingView refs={MIXED} />);
-    expect([...container.querySelectorAll('.taxrefs-bdi-group-label')].map(el => el.textContent)).toEqual(['BDI']);
+    expect([...container.querySelectorAll('.taxrefs-bdi-group-label')].map(el => el.textContent)).toEqual(['BDI (4)']);
     expect(screen.queryByText(/^(Desires|Intentions|Beliefs)/)).not.toBeInTheDocument();
   });
 
@@ -183,7 +183,7 @@ describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
   it('puts situation nodes under their own heading after the BDI list instead of dropping them', () => {
     const { container } = render(<BdiGroundingView refs={[...MIXED, { node_id: 'sit-176', relevance: 'context', relevance_score: 0.7 }]} />);
     const labels = [...container.querySelectorAll('.taxrefs-bdi-group-label')].map(el => el.textContent);
-    expect(labels).toEqual(['BDI', 'Situations (1)']);
+    expect(labels).toEqual(['BDI (4)', 'Situations (1)']);
     expect(idsOf(container)[4]).toBe('sit-176');
     expect(within(screen.getByRole('group', { name: 'Situations, 1 node' })).getByText('context')).toBeInTheDocument();
   });

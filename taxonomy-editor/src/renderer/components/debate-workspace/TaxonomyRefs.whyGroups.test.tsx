@@ -151,7 +151,7 @@ describe('Why groups collapsed by default (t/1369)', () => {
   it('without collapsibleGroups (Chat until t/1371) the t/1308 layout is unchanged: plain headings, rows shown', () => {
     render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} />);
     expect(screen.queryByRole('button', { name: /^(BDI|Situations|Policy actions)/ })).toBeNull();
-    expect(screen.getByText('BDI')).toBeInTheDocument();
+    expect(screen.getByText('BDI (2)')).toBeInTheDocument();
     expect(screen.getByText('Situations (1)')).toBeInTheDocument();
     expect(screen.getByText('Policy actions (1)')).toBeInTheDocument();
     expect(rowButton('acc-beliefs-007')).not.toBeNull();
