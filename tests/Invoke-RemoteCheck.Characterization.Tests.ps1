@@ -91,6 +91,13 @@ Describe 'New-RemoteCheckErrorResult' {
         $r.RawBody | Should -BeExactly ('b' * 400)
     }
 
+    It 'cuts a raw body of 401 characters to its first 400 (the boundary is above 400, not above 401)' {
+        $text = ('c' * 400) + 'Z'
+        $r = script:ErrResult -Details $text
+        $r.RawBody.Length | Should -Be 400
+        $r.RawBody | Should -BeExactly ('c' * 400)
+    }
+
     It 'returns the X-Auth-Reason header, the first value when there are several' {
         (script:ErrResult -AuthReason @('anon_route_blocked')).AuthReason | Should -BeExactly 'anon_route_blocked'
         (script:ErrResult -AuthReason @('first', 'second')).AuthReason | Should -BeExactly 'first'
