@@ -5,6 +5,32 @@
 }
 /* The planned-move chips use the same button: keep the chip's own look. */
 .explained-chip { font-family: inherit; cursor: help; }
+
+/* t/1376 (Design p/409#29): every explainer chip (Unverified, the verdicts, the attack-type tags, the planned-move chips)
+   shows that it explains itself. Cursor stays `help` (explanation, not navigation). A dotted underline that is always
+   visible, so the cue works on touch. Hover takes border and text to the primary text colour (tokens only). The focus
+   ring is unchanged. At least 24x24 CSS px (WCAG 2.5.8); the rows that hold them keep 8 px between chips.
+   Text contrast (WCAG ratio, chip text on its background, rest / hover):
+     attack pills on --warning-bg: light 7.21 / 13.92, dark 7.92 / 14.40, bkc 5.58 / 11.46, harvard 7.90 / 14.22;
+     move chips (--text-primary on --bg-tertiary): light 12.90, dark 11.25, bkc 10.00, harvard 12.97. */
+.explained-chip {
+  box-sizing: border-box;
+  min-width: 24px;
+  min-height: 24px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+/* The attack pills hold plain text only, so they can centre it in the 24 px box. (Not the move chips: flex would trim the
+   leading space inside their nested target span, 'MOVE → X'.) */
+.explained-chip.claim-map-attack-status-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.explained-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--text-primary);
+}
 .attack-status-sr {
   position: absolute;
   width: 1px;
