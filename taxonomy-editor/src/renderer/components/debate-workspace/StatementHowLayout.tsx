@@ -86,15 +86,21 @@ export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }:
   onGoToClaim?: GoToClaim;
   part?: HowPart;
 }) {
-  const { nodes, edges } = readDebateHow(debate);
-  if (!nodes || nodes.length === 0) return <div className="claims-empty">No argument network yet</div>;
-  const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
-  const counts = statementCounts(model);
+  const { nodes: networkNodes, edges } = readDebateHow(debate);
   const showPlan = part !== 'claims';
   const showClaims = part !== 'plan';
+  // The claims need the argument network; the plan (focus, moves, assumptions, responses) is the statement's own metadata and does
+  // not, so the Plan tab is not hidden behind "No argument network yet" (t/1465).
+  if (showClaims && (!networkNodes || networkNodes.length === 0)) return <div className="claims-empty">No argument network yet</div>;
+  const nodes = networkNodes ?? [];
+  const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
+  const counts = statementCounts(model);
+  // t/1465: a statement with nothing recorded for the plan says so; the Plan tab is never a bare 'SAFETYIST · STATEMENT' header.
+  const hasPlan = !!counts || !!model.focus || model.moves.length > 0 || model.assumptions.length > 0 || model.anticipated.length > 0;
+  if (part === 'plan' && !hasPlan) return <div className="claims-empty">No plan was recorded for this statement</div>;
   return (
     <div className="sh-layout">
-      {showPlan && <header className="sh-header">
+      {showPlan && (!!counts || !!model.focus || model.moves.length > 0) && <header className="sh-header">
         <div className="claim-map-eyebrow">{speakerLabel(entry.speaker).toUpperCase()} · STATEMENT</div>
         {counts && <div className="claim-map-counts">{counts}</div>}
         {model.focus && <div className="sh-focus"><strong>Focus:</strong> {model.focus}</div>}

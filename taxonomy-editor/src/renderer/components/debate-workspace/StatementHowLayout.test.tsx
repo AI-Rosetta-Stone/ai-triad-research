@@ -305,3 +305,35 @@ describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
     expect(plain.querySelector('[aria-hidden="true"]')?.textContent).toBe('SUPPORTED BY AN-42');
   });
 });
+
+describe('the Plan tab is never a bare header (t/1465)', () => {
+  const nodes = [node('AN-1', 'e2', 'Claim one')];
+  const debate = (n = nodes) => ({ transcript: [ENTRY], argument_network: { nodes: n, edges: [] } }) as never;
+
+  it("a statement with no claims and no plan fields says 'No plan was recorded for this statement', not just the eyebrow", () => {
+    const e = { ...(ENTRY as object), id: 'e9', metadata: {} };
+    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />); // the network has no claim for e9
+    expect(screen.getByText('No plan was recorded for this statement')).toBeTruthy();
+    expect(screen.queryByText(/STATEMENT$/)).toBeNull();
+  });
+
+  it('the plan does not depend on the argument network: with no network the focus and moves still show', () => {
+    const e = { ...(ENTRY as object), metadata: { focus_point: 'Answer the audit point', move_types: [{ move: 'DISTINGUISH', target: 'none' }] } };
+    render(<StatementHowLayout part="plan" entry={e as never} debate={{ transcript: [e] } as never} />);
+    expect(screen.queryByText('No argument network yet')).toBeNull();
+    expect(screen.getByText('Answer the audit point')).toBeTruthy();
+    expect(screen.getByLabelText('Planned moves')).toBeTruthy();
+  });
+
+  it('the Claims tab still says there is no network when there is none', () => {
+    render(<StatementHowLayout part="claims" entry={ENTRY} debate={{ transcript: [ENTRY] } as never} />);
+    expect(screen.getByText('No argument network yet')).toBeTruthy();
+  });
+
+  it('assumptions alone still show (no eyebrow-only header, no empty state)', () => {
+    const e = { ...(ENTRY as object), id: 'e9', metadata: { key_assumptions: [{ assumption: 'Audits can be staffed' }] } };
+    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    expect(screen.getByText('Audits can be staffed')).toBeTruthy();
+    expect(screen.queryByText('No plan was recorded for this statement')).toBeNull();
+  });
+});
