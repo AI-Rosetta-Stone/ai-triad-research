@@ -16,16 +16,21 @@
 // Usage (from taxonomy-editor/):
 //   node scripts/electron-capture/capture.mjs --scenario <file.mjs> --out <dir> --data-root <scratch dir> [--exe <path> | --dev]
 //     --exe        the app to launch; default: release/win-unpacked/<product>.exe (run `npm run pack` first)
-//     --dev        launch the dev build instead (`electron .`; needs `npm run dev:vite` on :5173)
+//     --dev        launch the dev build instead (`electron .`; needs `npm run build:main` and `npm run dev:vite` of THIS tree
+//                  on :5173; the app hardcodes that port, so the harness checks the server on it serves this tree's files)
+//     --timeout-ms  stop the run, and close the app, after this long (default 300000)
 //     --data-root  AI_TRIAD_DATA_ROOT for the app: a scratch copy of the data, required
-//   Exit 0 when the scenario finishes; 1 with harness.log and error.png in --out otherwise; 2 on bad arguments.
-import { execFileSync } from 'node:child_process';
+//   Exit 0 when the scenario finishes; 1 with harness.log and error.png in --out otherwise; 2 on bad arguments or
+//   when the tree can't be launched (unbuilt, or --dev with another tree's server on :5173). t/1373: Electron is never
+//   started in those cases, and the app this harness launched is closed on every way out (done, error, SIGINT/SIGTERM, timeout).
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { request } from 'node:http';
 
 const teDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const repoRoot = resolve(teDir, '..');
@@ -110,7 +115,7 @@ function main() {
   const { values: args } = parseArgs({
     options: {
       scenario: { type: 'string' }, out: { type: 'string' }, exe: { type: 'string' },
-      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' },
+      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' },
     },
   });
   const usage = (why) => {
@@ -124,7 +129,94 @@ function main() {
   if (repo) usage(`--out ${out} is inside the git checkout ${repo}; write shots outside any repo`);
   const dataProblem = dataRootProblem(args['data-root'], protectedDataRoots());
   if (dataProblem) usage(dataProblem);
-  return { args, out, dataRoot: real(args['data-root']) };
+  const timeoutMs = args['timeout-ms'] === undefined ? 300_000 : Number(args['timeout-ms']);
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) usage('--timeout-ms must be a positive number');
+  return { args, out, dataRoot: real(args['data-root']), timeoutMs };
+}
+
+/** t/1373: the file package.json's "main" names must exist before Electron starts, or Electron shows its own
+ *  "Error launching app" dialog on the user's screen. Returns a Goal/Problem/Location/Next Steps text, or null when built. */
+export function unbuiltProblem(dir = teDir) {
+  const pkg = join(dir, 'package.json');
+  let main;
+  try { main = JSON.parse(readFileSync(pkg, 'utf8')).main; } catch (err) {
+    return `Goal: launch the app from ${dir}\nProblem: package.json can't be read (${err && err.message})\nLocation: ${pkg}\nNext Steps: run from taxonomy-editor/ of a checkout`;
+  }
+  if (!main) return `Goal: launch the app from ${dir}\nProblem: package.json has no "main"\nLocation: ${pkg}\nNext Steps: run from taxonomy-editor/ of a checkout`;
+  const file = resolve(dir, main);
+  if (existsSync(file)) return null;
+  return `Goal: launch the dev build of ${dir}\nProblem: ${file} (package.json "main") does not exist, so Electron would show an error dialog; this tree is not built\nLocation: ${dir}\nNext Steps: run \`npm run build:main\` in ${dir} (and \`npm run dev:vite\` for --dev), then retry`;
+}
+
+/** Renderer files compared against the dev server. Vite's root is src/renderer, so `/App.tsx?raw` is that file. */
+const DEV_FINGERPRINT_FILES = ['App.tsx', 'bridge/web-bridge.ts', 'hooks/useAuthStatus.ts'];
+
+function httpGet(port, path, timeoutMs = 5000) {
+  return new Promise((res, rej) => {
+    const req = request({ host: 'localhost', port, path, timeout: timeoutMs }, (r) => {
+      let body = '';
+      r.setEncoding('utf8');
+      r.on('data', (c) => { body += c; });
+      r.on('end', () => res({ status: r.statusCode, body }));
+    });
+    req.on('timeout', () => req.destroy(new Error(`timed out after ${timeoutMs} ms`)));
+    req.on('error', rej);
+    req.end();
+  });
+}
+
+/** t/1373: --dev loads http://localhost:<port> (hardcoded in the app). Whoever owns that port may serve ANOTHER tree
+ *  (the PI's own Vite), so shots would silently show someone else's renderer. Refuse unless the server returns this
+ *  tree's own renderer files byte for byte. Returns a problem text, or null when the port serves `dir`. */
+export async function devServerProblem(dir = teDir, port = 5173, get = httpGet) {
+  const rendererDir = join(dir, 'src', 'renderer');
+  const files = DEV_FINGERPRINT_FILES.filter((f) => existsSync(join(rendererDir, f)));
+  const where = `http://localhost:${port}`;
+  const fix = `Next Steps: stop whatever owns port ${port}, run \`npm run dev:vite\` in ${dir}, then retry`;
+  if (files.length === 0) return `Goal: check that ${where} serves ${dir}\nProblem: ${rendererDir} has none of ${DEV_FINGERPRINT_FILES.join(', ')} to compare\nLocation: ${rendererDir}\n${fix}`;
+  for (const f of files) {
+    let res;
+    try { res = await get(port, `/${f}?raw`); } catch (err) {
+      return `Goal: check that ${where} serves ${dir}\nProblem: nothing answered on ${where} (${err && err.message})\nLocation: ${where}\n${fix}`;
+    }
+    const m = /^export default (".*");?\s*$/s.exec(res.body ?? '');
+    let served = null;
+    if (res.status === 200 && m) { try { served = JSON.parse(m[1]); } catch { served = null; } }
+    if (served === null || served !== readFileSync(join(rendererDir, f), 'utf8')) {
+      return `Goal: check that ${where} serves ${dir}\nProblem: ${where}/${f} (HTTP ${res.status}) is not this tree's src/renderer/${f}; another tree's dev server, or something else, owns port ${port}\nLocation: ${where}\n${fix}`;
+    }
+  }
+  return null;
+}
+
+/** Close the Electron this harness launched, whatever state it is in: app.close(), then (if that fails or hasn't
+ *  finished within `graceMs`) kill its process tree by pid. Safe to call twice. Returns 'closed' or 'killed'. */
+export async function closeLaunchedApp(app, { graceMs = 5000, kill = killTree } = {}) {
+  let pid;
+  try { pid = app.process?.()?.pid; } catch { pid = undefined; }
+  const closed = Promise.resolve().then(() => app.close()).then(() => true, () => false);
+  let timer;
+  const grace = new Promise((res) => { timer = setTimeout(() => res(false), graceMs); });
+  const ok = await Promise.race([closed, grace]);
+  clearTimeout(timer);
+  if (ok) return 'closed';
+  if (pid) kill(pid);
+  return 'killed';
+}
+
+function killTree(pid) {
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else process.kill(pid, 'SIGKILL');
+  } catch (err) {
+    console.warn(`WARN capture: couldn't kill the launched app (pid ${pid}): ${err && err.message}`);
+  }
+}
+
+function unbuiltPackProblem() {
+  try { defaultExe(); return null; } catch (err) {
+    return `Goal: launch the packed app\nProblem: ${err.message}\nLocation: ${join(teDir, 'release', 'win-unpacked')}\nNext Steps: run \`npm run pack\`, or pass --exe or --dev`;
+  }
 }
 
 function defaultExe() {
@@ -134,7 +226,10 @@ function defaultExe() {
   return join(dir, exe);
 }
 
-async function run({ args, out, dataRoot }) {
+async function run({ args, out, dataRoot, timeoutMs }) {
+  // t/1373: refuse before anything is launched, so no Electron window can appear for an unlaunchable request.
+  const preflight = args.dev ? (unbuiltProblem(teDir) ?? await devServerProblem(teDir)) : (args.exe ? null : unbuiltPackProblem());
+  if (preflight) { console.error(`capture: ${preflight}`); process.exit(2); }
   mkdirSync(out, { recursive: true });
   const { _electron: electron } = createRequire(join(teDir, 'package.json'))('@playwright/test');
   const scenario = (await import(pathToFileURL(resolve(args.scenario)).href)).default;
@@ -151,6 +246,11 @@ async function run({ args, out, dataRoot }) {
 
   const app = await electron.launch({ ...launch, timeout: 120_000 });
   let win;
+  // Every way out closes the app this harness launched: SIGINT/SIGTERM, the overall timeout, and the finally below.
+  const bail = (why) => async () => { note(`${why}: closing the launched app`); await closeLaunchedApp(app); process.exit(1); };
+  process.once('SIGINT', bail('SIGINT'));
+  process.once('SIGTERM', bail('SIGTERM'));
+  const timeout = setTimeout(bail(`timeout after ${timeoutMs} ms`), timeoutMs);
   try {
     const profile = await app.evaluate(({ app: a }) => a.getPath('userData'));
     if (real(profile) !== real(userDataDir)) throw new Error(`the app is using profile ${profile}, not the throwaway ${userDataDir}; stopping before the scenario`);
@@ -187,7 +287,8 @@ async function run({ args, out, dataRoot }) {
     process.exitCode = 1;
   } finally {
     writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
-    await app.close().catch(() => {});
+    clearTimeout(timeout);
+    await closeLaunchedApp(app);
     try {
       rmSync(userDataDir, { recursive: true, force: true });
     } catch (err) {
@@ -196,4 +297,4 @@ async function run({ args, out, dataRoot }) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run(main());
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { await run(main()); process.exit(process.exitCode ?? 0); }

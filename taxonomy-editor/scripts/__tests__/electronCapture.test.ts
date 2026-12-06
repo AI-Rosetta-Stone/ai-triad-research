@@ -4,12 +4,13 @@
 // t/644 (Security p/306#2): the capture harness's guards. Each refusal is tested with a path that must be
 // refused and one that must pass, so a guard can't pass vacuously.
 
-import { describe, it, expect, afterAll } from 'vitest';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, afterAll, vi } from 'vitest';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error -- plain .mjs script without types
-import { allowlistedEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf } from '../electron-capture/capture.mjs';
+import { allowlistedEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp } from '../electron-capture/capture.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'capture-guard-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -131,5 +132,78 @@ describe('mainCheckoutOf (t/743 follow-up)', () => {
     const warns: string[] = [];
     protectedDataRoots(notGit, {}, (m: string) => warns.push(m));
     expect(warns.some(w => /git rev-parse --git-common-dir failed/.test(w))).toBe(true);
+  });
+});
+
+// t/1373: the harness must not put windows on the user's screen it can't close or didn't mean to open.
+describe('electron-capture launch preflight (t/1373)', () => {
+  const mkTree = (name: string, built: boolean) => {
+    const dir = join(scratch, name);
+    mkdirSync(join(dir, 'src', 'renderer', 'bridge'), { recursive: true });
+    mkdirSync(join(dir, 'src', 'renderer', 'hooks'), { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ main: 'dist/main/main.js' }));
+    if (built) { mkdirSync(join(dir, 'dist', 'main'), { recursive: true }); writeFileSync(join(dir, 'dist', 'main', 'main.js'), '//'); }
+    return dir;
+  };
+
+  it('refuses a tree whose package.json main file is missing, and passes a built one', () => {
+    const problem = unbuiltProblem(mkTree('unbuilt', false));
+    expect(problem).toMatch(/does not exist/);
+    expect(problem).toMatch(/Next Steps: run `npm run build:main`/);
+    expect(unbuiltProblem(mkTree('built', true))).toBeNull();
+  });
+
+  it('exits 2 and spawns no Electron for an unbuilt tree (end to end, on a copy of the script)', () => {
+    const tree = mkTree('e2e-unbuilt', false);
+    mkdirSync(join(tree, 'scripts', 'electron-capture'), { recursive: true });
+    const script = join(tree, 'scripts', 'electron-capture', 'capture.mjs');
+    copyFileSync(join(__dirname, '..', 'electron-capture', 'capture.mjs'), script);
+    const data = join(scratch, 'e2e-data'); mkdirSync(data, { recursive: true });
+    const res = spawnSync(process.execPath, [script, '--scenario', script, '--out', join(scratch, 'e2e-out'), '--data-root', data, '--dev'], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/not built/);
+    expect(res.stdout).not.toMatch(/launching/);
+  });
+
+  const served = (dir: string, over: Record<string, string> = {}) => async (_port: number, path: string) => {
+    const f = path.slice(1).replace('?raw', '');
+    const { readFileSync } = await import('node:fs');
+    const body = over[f] ?? readFileSync(join(dir, 'src', 'renderer', f), 'utf8');
+    return { status: 200, body: `export default ${JSON.stringify(body)};` };
+  };
+
+  it("--dev accepts a server that returns this tree's files, and refuses another one's", async () => {
+    const dir = mkTree('dev-a', true);
+    writeFileSync(join(dir, 'src', 'renderer', 'App.tsx'), 'export const a = 1;');
+    expect(await devServerProblem(dir, 5173, served(dir))).toBeNull();
+    const other = await devServerProblem(dir, 5173, served(dir, { 'App.tsx': 'export const a = 2; // someone else' }));
+    expect(other).toMatch(/not this tree's src\/renderer\/App\.tsx/);
+    expect(other).toMatch(/another tree's dev server/);
+  });
+
+  it('--dev refuses when nothing answers, and when the server answers with something that is not a module', async () => {
+    const dir = mkTree('dev-b', true);
+    writeFileSync(join(dir, 'src', 'renderer', 'App.tsx'), 'x');
+    expect(await devServerProblem(dir, 5173, async () => { throw new Error('ECONNREFUSED'); })).toMatch(/nothing answered/);
+    expect(await devServerProblem(dir, 5173, async () => ({ status: 200, body: '<!DOCTYPE html>' }))).toMatch(/is not this tree/);
+    expect(await devServerProblem(dir, 5173, async () => ({ status: 404, body: '' }))).toMatch(/HTTP 404/);
+  });
+
+  it('closes the launched app and does not kill it when it exits', async () => {
+    const kill = vi.fn();
+    const app = { process: () => ({ pid: 4242 }), close: vi.fn().mockResolvedValue(undefined) };
+    expect(await closeLaunchedApp(app, { graceMs: 50, kill })).toBe('closed');
+    expect(kill).not.toHaveBeenCalled();
+  });
+
+  it('kills the app by pid when close hangs (the timeout-kill case) or throws', async () => {
+    const kill = vi.fn();
+    const hung = { process: () => ({ pid: 51500 }), close: () => new Promise(() => {}) };
+    expect(await closeLaunchedApp(hung, { graceMs: 30, kill })).toBe('killed');
+    expect(kill).toHaveBeenCalledWith(51500);
+    kill.mockClear();
+    const broken = { process: () => ({ pid: 7 }), close: () => Promise.reject(new Error('gone')) };
+    expect(await closeLaunchedApp(broken, { graceMs: 30, kill })).toBe('killed');
+    expect(kill).toHaveBeenCalledWith(7);
   });
 });
