@@ -1,0 +1,75 @@
+# t/557 (TL p/9#556, same pattern as the PI-approved t/564 report): hourly shared-checkout drift check.
+# Run by the Windows scheduled task "AITriad shared-checkout drift hourly".
+# Read-only on GitHub and on the shared checkout (git fetch, rev-list, status). On a NEW drift state it
+# pings the DevOps Lead once over the local Interweave daemon, then records the state so the same state
+# isn't pinged again. Never syncs, resets or stashes: syncing stays the manual procedure.
+# Remove: schtasks /Delete /TN "AITriad shared-checkout drift hourly" /F ; then delete this file.
+# t/1383: versioned here. The Windows task runs a copy in %LOCALAPPDATA%\aitriad (Install-ScheduledTaskScripts.ps1 puts it there). The parameters
+# exist so the Pester test can point the script at a temp repo; the defaults are what the task uses.
+param(
+    [string]$Repo = 'C:\Users\jsnov\repos\ai-triad-research',
+    [string]$WorktreeName = 'budget-report',
+    [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'aitriad\shared-checkout-drift.log')
+)
+$ErrorActionPreference = 'Stop'
+$repo = $Repo
+$wt = Join-Path $repo (Join-Path '.worktrees' $WorktreeName)
+$log = $LogPath
+$lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead: the recipient
+$sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker (t/557's owner): chat refuses a send to yourself
+function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+try {
+    # t/557 (TL p/9#691): the 00:00Z run on 2026-11-26 was killed at the task's 15-minute limit (result
+    # 267014) with nothing in this log to explain it: it had started its work 5 minutes late under load.
+    # Log every start with how far past the hour it is, and WARN when that is over 2 minutes.
+    $now = (Get-Date).ToUniversalTime()
+    $late = [int]($now - $now.Date.AddHours($now.Hour)).TotalSeconds
+    Log ("start: {0} s past the hour{1}" -f $late, $(if ($late -gt 120) { ' (WARN: late start; the task limit is 30 min from the scheduled time)' } else { '' }))
+    # t/557 (2026-12-06): a plain dir without .git made `git -C $wt checkout` resolve to the SHARED checkout and detach it hourly. Require the worktree's own .git file.
+    if ((Test-Path $wt) -and -not (Test-Path (Join-Path $wt '.git'))) { throw "WARN-fatal: $wt exists but is not a worktree (no .git of its own); refusing to run git there (it would act on the repo above it)" }
+    if (-not (Test-Path $wt)) {
+        & git -C $repo fetch -q origin 2>&1 | Out-Null
+        & git -C $repo worktree add -q --detach $wt origin/main 2>&1 | ForEach-Object { Log "worktree: $_" }
+    }
+    & git -C $wt fetch -q origin 2>&1 | ForEach-Object { Log "fetch: $_" }
+    & git -C $wt checkout -q --detach origin/main 2>&1 | ForEach-Object { Log "checkout: $_" }
+    $script = Join-Path $wt 'operations\devops\check-shared-checkout-drift.mjs'
+    $json = (& node $script --repo $repo 2>$null | Out-String).Trim()
+    $code = $LASTEXITCODE
+    if (-not $json) { Log "ERROR: no output from the drift check (exit $code)"; exit 1 }
+    $r = $json | ConvertFrom-Json
+    Log ("verdict={0} new={1} behind={2} ahead={3} reasons={4}" -f $r.verdict, $r.isNewState, $r.behind, $r.ahead, (@($r.reasons) -join ','))
+    # t/604 (TL standing rule p/9#583): a behind-only alert goes to shared-checkout-ff.mjs, which checks the
+    # five safe-case conditions, notices recent writers, waits 5 min for a hold, re-checks and fast-forwards
+    # with git hooks off. Exit 0 = fast-forwarded, 3 = stopped or held (it already pinged the Lead): both
+    # record the state. Exit 2 = not the safe case, 1 = error: fall through to the plain alert ping below.
+    $behindOnly = $r.isNewState -and (@($r.reasons) | Where-Object { $_ -notin @('behind-too-many-commits', 'behind-too-long') }).Count -eq 0
+    if ($behindOnly) {
+        $ff = Join-Path $wt 'operations\devops\shared-checkout-ff.mjs'
+        $ffOut = (& node $ff --repo $repo --sender $sender --lead $lead 2>&1 | Out-String).Trim()
+        $ffCode = $LASTEXITCODE
+        Log "shared-checkout-ff exit=${ffCode}: $($ffOut -replace '\s+', ' ')"
+        if ($ffCode -eq 0 -or $ffCode -eq 3) {
+            & node $script --repo $repo --record 2>$null | Out-Null
+            Log "recorded after shared-checkout-ff (exit $ffCode)"
+            exit 0
+        }
+    }
+    if ($r.isNewState) {
+        $body = "Shared-checkout drift ALERT (automated, t/557; ``check-shared-checkout-drift.mjs``): $(@($r.reasons) -join ', '). Sync per docs/shared-tree-divergence.md.`n`n``````json`n$json`n``````"
+        $args = @{ sender = $sender; to = $lead; body = $body } | ConvertTo-Json -Compress
+        $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($args) } } } | ConvertTo-Json -Depth 6 -Compress
+        $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
+        $out = $resp.result.structuredContent.result.stdout
+        if ($out -and $out -match '"ping"') {
+            & node $script --repo $repo --record 2>$null | Out-Null
+            Log "pinged and recorded: $out"
+        } else {
+            Log "WARN: ping not confirmed; state NOT recorded, so the next run retries: $out"
+        }
+    }
+    exit 0
+} catch {
+    Log "ERROR: $($_.Exception.Message)"
+    exit 1
+}
