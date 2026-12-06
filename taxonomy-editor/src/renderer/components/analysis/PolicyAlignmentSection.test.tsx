@@ -37,6 +37,52 @@ describe('buildSharedPolicies (t/1405)', () => {
     expect(buildSharedPolicies(povFiles, [{ id: 'pol-002', action: 'Fund AI research' }]).map((p) => p.id)).toEqual(['pol-002']);
     expect(buildSharedPolicies(povFiles, null)).toEqual([]);
   });
+
+  // Rules carried over from the deleted PolicyAlignmentPanel test (Quality, #6124).
+  const node = (id: string, ...policyIds: (string | undefined)[]) => ({
+    id,
+    graph_attributes: { policy_actions: policyIds.map((policy_id) => ({ policy_id, framing: `${id} on ${policy_id ?? 'none'}` })) },
+  });
+  const reg = (...ids: string[]) => ids.map((id) => ({ id, action: `Action ${id}` }));
+
+  it('needs two or more node references: one reference is excluded, two are kept', () => {
+    const files = { accelerationist: { nodes: [node('acc-1', 'pol-once'), node('acc-2', 'pol-twice'), node('acc-3', 'pol-twice')] } };
+    expect(buildSharedPolicies(files, reg('pol-once', 'pol-twice')).map((p) => p.id)).toEqual(['pol-twice']);
+  });
+
+  it('counts two references from one node in one list as two uses', () => {
+    const files = { accelerationist: { nodes: [node('acc-1', 'pol-a', 'pol-a')] } };
+    const list = buildSharedPolicies(files, reg('pol-a'));
+    expect(list).toHaveLength(1);
+    expect(list[0].usages).toHaveLength(2);
+  });
+
+  it('skips a policy action with no policy_id: it is neither a policy nor a use', () => {
+    const none = { accelerationist: { nodes: [node('acc-1', undefined), node('acc-2', undefined)] } };
+    expect(buildSharedPolicies(none, reg('pol-a'))).toEqual([]);
+    // An empty-string id is "no id" too, even when the registry has an entry with that empty id.
+    const blank = { accelerationist: { nodes: [node('acc-1', ''), node('acc-2', '')] } };
+    expect(buildSharedPolicies(blank, [{ id: '', action: 'Blank' }])).toEqual([]);
+    // One real reference plus one missing id is one use, so it does not reach two.
+    const mixed = { accelerationist: { nodes: [node('acc-1', 'pol-a'), node('acc-2', undefined)] } };
+    expect(buildSharedPolicies(mixed, reg('pol-a'))).toEqual([]);
+    // Missing ids do not add uses to a policy that is shared.
+    const shared = { accelerationist: { nodes: [node('acc-1', 'pol-a', undefined), node('acc-2', 'pol-a')] } };
+    expect(buildSharedPolicies(shared, reg('pol-a'))[0].usages.map((u) => u.nodeId)).toEqual(['acc-1', 'acc-2']);
+  });
+
+  it('sorts by number of perspectives first, then by number of uses', () => {
+    const files = {
+      accelerationist: { nodes: [node('acc-1', 'pol-3pov', 'pol-2pov-few', 'pol-2pov-many', 'pol-1pov'), node('acc-2', 'pol-2pov-many', 'pol-1pov'), node('acc-3', 'pol-2pov-many', 'pol-1pov', 'pol-1pov')] },
+      safetyist: { nodes: [node('saf-1', 'pol-3pov', 'pol-2pov-few', 'pol-2pov-many')] },
+      skeptic: { nodes: [node('skp-1', 'pol-3pov')] },
+    };
+    const list = buildSharedPolicies(files, reg('pol-3pov', 'pol-2pov-few', 'pol-2pov-many', 'pol-1pov'));
+    // pol-1pov has the most uses (4) but one perspective, so it is last; pol-3pov leads with fewer uses than pol-2pov-many.
+    expect(list.map((p) => p.id)).toEqual(['pol-3pov', 'pol-2pov-many', 'pol-2pov-few', 'pol-1pov']);
+    expect(list.map((p) => p.povs.length)).toEqual([3, 2, 2, 1]);
+    expect(list[1].usages.length).toBeGreaterThan(list[2].usages.length);
+  });
 });
 
 describe('PolicyAlignmentSection (t/1405)', () => {
