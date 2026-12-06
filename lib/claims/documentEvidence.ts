@@ -137,7 +137,8 @@ async function readStance(reader: EvidenceReader, runDir: string, m: Manifest, d
   const out = new Map<string, StanceRow[]>();
   if (!file) return out;
   try {
-    const text = await reader.readText(`${runDir}/enrich/${file}`);
+    // canonical: 'enrich/<name>' (what the pass code writes, TL t/1423#17); a bare '<name>' is also read (the fixture's form)
+    const text = await reader.readText(`${runDir}/${file.startsWith('enrich/') ? file : `enrich/${file}`}`);
     if (text === null) throw new Error('file missing');
     for (const line of text.split('\n')) {
       if (line.trim() === '') continue;

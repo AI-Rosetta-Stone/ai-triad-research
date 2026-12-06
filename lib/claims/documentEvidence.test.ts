@@ -100,6 +100,18 @@ describe('getDocumentEvidence: a v2 document (t/1424)', () => {
     expect(r.items[0].nodeLink?.stance).toBeUndefined();
   });
 
+  it("reads the stance file named 'enrich/<name>' (what the pass writes) as well as the bare '<name>'", async () => {
+    for (const named of ['enrich/stance.abc123def456.jsonl', 'stance.abc123def456.jsonl']) {
+      const files = v2Files('doc-a');
+      const mKey = 'claims/v2/doc-a/runs/run-1/manifest.json';
+      files[mKey] = JSON.stringify({ ...JSON.parse(files[mKey]), enrich_current: { stance: named } });
+      const warn = vi.fn();
+      const r = await getDocumentEvidence('doc-a', memReader(files), { warn });
+      expect(r.items[0].nodeLink).toMatchObject({ nodeId: 'acc-beliefs-001' });
+      expect(warn).not.toHaveBeenCalled();
+    }
+  });
+
   it('an unreadable stance file returns the claims without links and warns', async () => {
     const files = v2Files('doc-a');
     delete files['claims/v2/doc-a/runs/run-1/enrich/stance.abc123def456.jsonl'];
