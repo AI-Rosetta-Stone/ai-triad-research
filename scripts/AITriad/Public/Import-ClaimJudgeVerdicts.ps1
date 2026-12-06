@@ -16,8 +16,10 @@ function Import-ClaimJudgeVerdicts {
         that takes the ledger past its cap is recorded anyway (the money is spent) and reported in CapExceeded.
     .PARAMETER JudgeModel
         The pinned model the CLI ran (it defaults to gemini-3.1-pro-preview). JudgePromptSha256: the hash of the judge prompt it used; both go into judge_config_sha256.
+    .PARAMETER CostFile
+        The CLI's cost.json from its --out-dir ({ usd, unpriced_calls, ... }); preferred. A file with unpriced_calls above 0 is refused: its usd understates the spend.
     .PARAMETER CostUsd
-        The cost the CLI printed ("cost $x"); there is no machine-readable run file.
+        The cost by hand ("cost $x" on the CLI's stdout) when there is no cost.json. Exactly one of -CostFile and -CostUsd is required.
     .OUTPUTS
         { Documents (doc_id, judged, accepted, rejected, audit); NeedsFullJudge (doc ids); SpendUsd; CapExceeded }
     #>
@@ -29,7 +31,8 @@ function Import-ClaimJudgeVerdicts {
         [Parameter(Mandatory)][string]$DetailFile,
         [Parameter(Mandatory)][string]$JudgeModel,
         [Parameter(Mandatory)][string]$JudgePromptSha256,
-        [Parameter(Mandatory)][double]$CostUsd,
+        [double]$CostUsd = -1,
+        [string]$CostFile,
         [Parameter(Mandatory)][string]$LedgerPath,
         [Parameter(Mandatory)][string]$RunId,
         [Parameter(Mandatory)][double]$CapUsd,
@@ -37,7 +40,13 @@ function Import-ClaimJudgeVerdicts {
         [string]$SourcesDir
     )
     Set-StrictMode -Version Latest
-    if ($CostUsd -lt 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Import judge verdicts' -Problem "CostUsd $CostUsd is negative." -Location 'Import-ClaimJudgeVerdicts.ps1' -NextSteps @('Pass the cost the CLI printed')) }
+    if ([bool]$CostFile -eq ($CostUsd -ge 0)) { throw (New-ActionableError -AsErrorRecord -Goal 'Import judge verdicts' -Problem 'Give exactly one of -CostFile (the CLI cost.json) and -CostUsd (a non-negative number).' -Location 'Import-ClaimJudgeVerdicts.ps1' -NextSteps @('Pass -CostFile <out-dir>/cost.json')) }
+    if ($CostFile) {
+        $cj = [System.IO.File]::ReadAllText($CostFile) | ConvertFrom-Json
+        if (-not $cj.PSObject.Properties['usd'] -or [double]$cj.usd -lt 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Import judge verdicts' -Problem "$CostFile has no usable usd." -Location 'Import-ClaimJudgeVerdicts.ps1' -NextSteps @('Use the cost.json the CLI wrote')) }
+        if ($cj.PSObject.Properties['unpriced_calls'] -and [int]$cj.unpriced_calls -gt 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Import judge verdicts' -Problem "$CostFile reports $($cj.unpriced_calls) unpriced call(s): its usd understates the spend." -Location 'Import-ClaimJudgeVerdicts.ps1' -NextSteps @('Price the model in ai-models.json and rerun, or pass -CostUsd with the true figure')) }
+        $CostUsd = [double]$cj.usd
+    }
     $verdicts = [System.IO.File]::ReadAllText($VerdictsFile) | ConvertFrom-Json -AsHashtable
     $detail = [System.IO.File]::ReadAllText($DetailFile) | ConvertFrom-Json -AsHashtable
     $mod = $ExecutionContext.SessionState.Module

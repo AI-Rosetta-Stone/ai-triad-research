@@ -121,6 +121,19 @@ Describe 'Claim judge bridge' -Tag 'ingestion' {
         (script:Import (Join-Path $script:Root 'v') 9 5).CapExceeded | Should -BeTrue
     }
 
+    It 'takes the cost from the CLI cost.json, and refuses one with unpriced calls or both/neither cost inputs' {
+        $e = script:Export (Join-Path $script:Root 'out/items.json'); script:WriteVerdicts (Join-Path $script:Root 'v') @((Get-Content -Raw $e.File | ConvertFrom-Json).paraphrases.id)
+        $v = Join-Path $script:Root 'v'
+        $imp = { param($extra) script:M { param($Root, $Dir, $Led, $Extra) Import-ClaimJudgeVerdicts -Documents @([pscustomobject]@{ doc_id = 'doc-a'; run_id = 'run-1' }) -StoreRoot $Root -VerdictsFile (Join-Path $Dir 'verdicts.json') -DetailFile (Join-Path $Dir 'verdicts-detail.json') `
+                -JudgeModel 'gemini-3.1-pro-preview' -JudgePromptSha256 ('a' * 64) -LedgerPath $Led -RunId 'run-1' -CapUsd 5 -CapCalls 100 @Extra -WarningAction SilentlyContinue 3>$null } @($script:Root, $v, (Join-Path $script:Root 'ledger/ledger.jsonl'), $extra) }
+        [System.IO.File]::WriteAllText((Join-Path $v 'cost.json'), '{"usd":0.75,"unpriced_calls":0,"priced_calls":2}')
+        (& $imp @{ CostFile = (Join-Path $v 'cost.json') }).SpendUsd | Should -Be 0.75
+        [System.IO.File]::WriteAllText((Join-Path $v 'cost.json'), '{"usd":0.75,"unpriced_calls":1}')
+        { & $imp @{ CostFile = (Join-Path $v 'cost.json') } } | Should -Throw '*unpriced*'
+        { & $imp @{} } | Should -Throw '*exactly one*'
+        { & $imp @{ CostFile = (Join-Path $v 'cost.json'); CostUsd = 1 } } | Should -Throw '*exactly one*'
+    }
+
     It 'judge_rate 1.0 exports every claim with offsets and leaves audit null' {
         $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $script:RunDir = script:NewRun $script:Root 1.0
         $e = script:Export (Join-Path $script:Root 'out/items.json'); $e.Items | Should -Be 29
