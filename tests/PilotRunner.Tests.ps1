@@ -737,4 +737,50 @@ Describe 'Lever-validation runner changes (t/1270): thinking and cached tokens, 
         RunL $out2 @{ DocumentIds = @('doc-b'); Merge = $true; PromptFile = (Join-Path $script:Variants 'v1-variant.prompt') } | Out-Null
         @((RunJ $out2).docs.PSObject.Properties.Name) | Should -Be @('doc-a', 'doc-b')
     }
+    It 'a live run with a variant sends the VARIANT text as the system prompt on every extraction call (not the production prompt) ' {
+        $systems = [System.Collections.Generic.List[string]]::new(); $mock = $script:UsageMock
+        $recording = { param($p, $s, $sc) $systems.Add([string]$s); & $mock $p $s $sc }.GetNewClosure()
+        $out = Join-Path $TestDrive 'lv-sys'
+        RunL $out @{ ModelCaller = $recording; PromptFile = (Join-Path $script:Variants 'v1-variant.prompt'); RetryUnresolved = $true } | Out-Null
+        $variantText = In { param($f) (Resolve-ClaimExtractPrompt -PromptFile $f).Text } @((Join-Path $script:Variants 'v1-variant.prompt'))
+        $prodText = In { Get-Prompt -Name 'claim-extract-r5' }
+        $variantText | Should -Not -Be $prodText
+        $extraction = @($systems | Where-Object { $_ })       # repair calls send no system text
+        $extraction.Count | Should -BeGreaterThan 1
+        @($extraction | Where-Object { $_ -ne $variantText }).Count | Should -Be 0
+        # the default run sends the production text
+        $systems.Clear()
+        RunL (Join-Path $TestDrive 'lv-sys-def') @{ ModelCaller = $recording } | Out-Null
+        @($systems | Where-Object { $_ -and $_ -ne $prodText }).Count | Should -Be 0
+        $systems.Count | Should -BeGreaterThan 1
+    }
+    It 'refuses an existing file that is not a .prompt file' {
+        $txt = Join-Path $script:Variants 'notes.txt'; [System.IO.File]::WriteAllText($txt, 'hello')
+        { In { param($f) Resolve-ClaimExtractPrompt -PromptFile $f } @($txt) } | Should -Throw '*not an existing *.prompt file*'
+    }
+    It 'the dry-run plan and the calibration measure the VARIANT prompt, not the production one' {
+        $variant = Join-Path $script:Variants 'v1-variant.prompt'
+        $planDef = In { param($d, $s, $sm, $st, $pt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -ArmNames @('A') } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices)
+        $planVar = In { param($d, $s, $sm, $st, $pt, $f) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -ArmNames @('A') -PromptFile $f } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices, $variant)
+        $planCtl = In { param($d, $s, $sm, $st, $pt, $f) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -ArmNames @('A') -PromptFile $f } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices, (Join-Path $script:Variants 'v0-control.prompt'))
+        $planVar.Arms[0].InputTokens | Should -BeLessThan $planDef.Arms[0].InputTokens      # the variant is a one-line prompt
+        $planCtl.Arms[0].InputTokens | Should -Be $planDef.Arms[0].InputTokens             # the control copy plans exactly like the default
+        $out = Join-Path $TestDrive 'lv-cal'; RunL $out | Out-Null
+        $rDef = In { param($o, $s) Get-R5MeasuredRatios -PilotDir $o -Arm 'A' -SourcesDir $s } @($out, $script:Src)
+        $rVar = In { param($o, $s, $f) Get-R5MeasuredRatios -PilotDir $o -Arm 'A' -SourcesDir $s -PromptFile $f } @($out, $script:Src, $variant)
+        $rVar.PlannedInput | Should -BeLessThan $rDef.PlannedInput
+    }
+    It 'Invoke-R5Pilot.ps1 passes -PromptFile to its plan (dry run, no spend): a variant plans fewer input tokens, the control copy plans like the default' {
+        $id = 'copyright-labeling-ethical-ai-reporting-act-clear-act-2026'
+        $src = Join-Path $TestDrive 'script-src'; $d = Join-Path $src $id; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $d ('snap' + 'shot.md')), "# Findings`n`nReminders cut missed visits by 31 percent in a trial of 212 clinics. The trial did not measure overtime.`n")
+        [System.IO.File]::WriteAllText((Join-Path $d 'metadata.json'), '{"title":"T","source_type":"pdf"}')
+        $script = Join-Path $PSScriptRoot '..' 'scripts' 'Invoke-R5Pilot.ps1'
+        $run = { param($pf) $a = @{ SourcesDir = $src; SummariesDir = $script:Sum; Docs = @($id); Arms = @('A'); StrongModel = $script:Strong }; if ($pf) { $a['PromptFile'] = $pf }; (& $script @a *>&1 | Out-String) }
+        $tbl = { param($txt) ([regex]::Match($txt, '(?m)^\s*A\s+\S+\s+\d+\s+\d+\s+\d+\s+(?<in>\d+)\s+(?<out>\d+)')).Groups['in'].Value }
+        $def = & $tbl (& $run $null); $var = & $tbl (& $run (Join-Path $script:Variants 'v1-variant.prompt')); $ctl = & $tbl (& $run (Join-Path $script:Variants 'v0-control.prompt'))
+        $def | Should -Not -BeNullOrEmpty
+        [int]$var | Should -BeLessThan ([int]$def)
+        $ctl | Should -Be $def
+    }
 }
