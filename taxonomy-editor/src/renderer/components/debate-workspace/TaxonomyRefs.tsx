@@ -695,13 +695,61 @@ function CompactRow(p: CompactRowProps) {
   );
 }
 
-/** A group heading line (t/778). The Expand all / Collapse all control is gone (t/1308): nothing expands in place. */
+/** A group heading line (t/778, t/1308), used where the groups are not collapsible. */
 function WhyHeading({ label }: { label: string }) {
   return (
     <div className="debate-why-head">
       <span className="taxrefs-bdi-group-label">{label}</span>
     </div>
   );
+}
+
+/** t/1369 (Design t/1369#1, human request; amends t/1308): a Why group (BDI, Situations, Policy actions) is a disclosure,
+ *  closed by default and not remembered. Its header is one button: caret, name, count, and while closed one muted line of
+ *  the item titles. Inside, the rows are as t/1308 built them. Closing a group closes a node popup opened from it. */
+function WhyGroup({ name, ariaLabel, className, titles, ids, open, closeNode, collapsible, plainLabel, children }: {
+  name: string;
+  ariaLabel: string;
+  className: string;
+  titles: string[];
+  ids: string[];
+  open: OpenNode | null;
+  closeNode: () => void;
+  /** False: the t/1308 layout, a plain heading and the rows always shown (Chat until t/1371 opts in). */
+  collapsible: boolean;
+  /** The plain heading's text when not collapsible (unchanged from t/1308). */
+  plainLabel: string;
+  children: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const bodyId = useId();
+  if (!collapsible) {
+    return (
+      <div className={className} role="group" aria-label={ariaLabel}>
+        <WhyHeading label={plainLabel} />
+        {children}
+      </div>
+    );
+  }
+  const toggle = () => {
+    if (expanded && open && ids.includes(open.id)) closeNode();
+    setExpanded(e => !e);
+  };
+  return (
+    <div className={`${className} debate-why-group${expanded ? ' debate-why-group--open' : ''}`} role="group" aria-label={ariaLabel}>
+      <button type="button" className="debate-why-group-toggle" aria-expanded={expanded} aria-controls={bodyId} onClick={toggle}>
+        <span className="debate-why-group-caret" aria-hidden="true">▸</span>
+        <span className="taxrefs-bdi-group-label">{name} ({titles.length})</span>
+        {!expanded && <span className="debate-why-group-preview">{titles.join(', ')}</span>}
+      </button>
+      <div id={bodyId} className="debate-why-group-body" hidden={!expanded}>{children}</div>
+    </div>
+  );
+}
+
+/** A taxonomy ref's title for a closed group's preview line: its own label, else the taxonomy's, else its id. */
+function refTitle(taxRef: TaxonomyRef): string {
+  return taxRef.label || getNodeLabel(taxRef.node_id);
 }
 
 /** The open popup: which node, and the row button it is anchored to (focus returns there on close). */
@@ -724,26 +772,29 @@ function CompactBdiRef({ taxRef, open, openNode }: CompactListProps & { taxRef: 
   );
 }
 
-function CompactPolicyRefs({ polRefs, open, openNode }: CompactListProps & { polRefs: PolicyRefEntry[] }) {
+function CompactPolicyRefs({ polRefs, open, openNode, closeNode, collapsible }: CompactListProps & { polRefs: PolicyRefEntry[]; closeNode: () => void; collapsible: boolean }) {
+  const resolved = polRefs.map(resolvePolRef);
   return (
-    <div className="taxrefs-policy-refs" role="group" aria-label={`Policy actions, ${polRefs.length} ${polRefs.length === 1 ? 'action' : 'actions'}`}>
-      <WhyHeading label={`Policy actions (${polRefs.length})`} />
-      {polRefs.map((polRef, i) => {
-        const { id, relevance } = resolvePolRef(polRef);
-        return (
-          <CompactRow
-            key={`${id}-${i}`} id={id} label={getPolicyAction(id)} relevance={relevance ?? "Policy action referenced by this debater's argument"} sit
-            detailOpen={open?.id === id} onOpenDetail={anchor => openNode(id, anchor)}
-          />
-        );
-      })}
-    </div>
+    <WhyGroup
+      name="Policy actions" className="taxrefs-policy-refs"
+      ariaLabel={`Policy actions, ${polRefs.length} ${polRefs.length === 1 ? 'action' : 'actions'}`}
+      titles={resolved.map(r => getPolicyAction(r.id))} ids={resolved.map(r => r.id)} open={open} closeNode={closeNode}
+      collapsible={collapsible} plainLabel={`Policy actions (${polRefs.length})`}
+    >
+      {resolved.map(({ id, relevance }, i) => (
+        <CompactRow
+          key={`${id}-${i}`} id={id} label={getPolicyAction(id)} relevance={relevance ?? "Policy action referenced by this debater's argument"} sit
+          detailOpen={open?.id === id} onOpenDetail={anchor => openNode(id, anchor)}
+        />
+      ))}
+    </WhyGroup>
   );
 }
 
 /** t/778 §1: Desires, Intentions and Beliefs run as one list with no group headings (the id
  *  carries the category). Situations and policy actions keep theirs, as they are not BDI. */
-function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId }: CompactListProps & {
+function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId, collapsible }: CompactListProps & {
+  collapsible: boolean;
   refs: TaxonomyRef[];
   polRefs: PolicyRefEntry[];
   closeNode: () => void;
@@ -756,18 +807,24 @@ function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId }: Co
   return (
     <div className="debate-reasoning-section-body" id={listId}>
       {bdiRefs.length > 0 && (
-        <div className="taxrefs-bdi-group" role="group" aria-label="BDI nodes">
-          <WhyHeading label="BDI" />
+        <WhyGroup
+          name="BDI" className="taxrefs-bdi-group" ariaLabel="BDI nodes"
+          titles={bdiRefs.map(refTitle)} ids={bdiRefs.map(r => r.node_id)} open={open} closeNode={closeNode}
+          collapsible={collapsible} plainLabel="BDI"
+        >
           {bdiRefs.map(row)}
-        </div>
+        </WhyGroup>
       )}
       {sitRefs.length > 0 && (
-        <div className="taxrefs-bdi-group" role="group" aria-label={`Situations, ${sitRefs.length} node${sitRefs.length === 1 ? '' : 's'}`}>
-          <WhyHeading label={`Situations (${sitRefs.length})`} />
+        <WhyGroup
+          name="Situations" className="taxrefs-bdi-group" ariaLabel={`Situations, ${sitRefs.length} node${sitRefs.length === 1 ? '' : 's'}`}
+          titles={sitRefs.map(refTitle)} ids={sitRefs.map(r => r.node_id)} open={open} closeNode={closeNode}
+          collapsible={collapsible} plainLabel={`Situations (${sitRefs.length})`}
+        >
           {sitRefs.map(row)}
-        </div>
+        </WhyGroup>
       )}
-      {polRefs.length > 0 && <CompactPolicyRefs polRefs={polRefs} open={open} openNode={openNode} />}
+      {polRefs.length > 0 && <CompactPolicyRefs polRefs={polRefs} open={open} openNode={openNode} closeNode={closeNode} collapsible={collapsible} />}
       {open && <WhyNodePopover key={open.id} nodeId={open.id} anchor={open.anchor} onClose={closeNode} />}
     </div>
   );
@@ -779,8 +836,11 @@ function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId }: Co
  * empty-state line, not an empty pane. (How→Plan used to also show this in a collapsible BDI
  * section; removed as redundant with this always-visible view, t/4625#10.)
  */
-export function BdiGroundingView({ refs, policyRefs, metaPolicyRefs, emptyText = 'No BDI grounding for this statement.' }: {
+export function BdiGroundingView({ refs, policyRefs, metaPolicyRefs, emptyText = 'No BDI grounding for this statement.', collapsibleGroups = false }: {
   refs: TaxonomyRef[];
+  /** t/1369: the BDI / Situations / Policy actions groups are disclosures, closed by default. The debate Why tab passes
+   *  true; Chat keeps the t/1308 layout until ChatComponent opts in (t/1371). */
+  collapsibleGroups?: boolean;
   policyRefs?: PolicyRefEntry[];
   metaPolicyRefs?: PolicyRefEntry[];
   /** t/187: empty-state line; Chat passes its own wording (t/167#3). */
@@ -795,7 +855,7 @@ export function BdiGroundingView({ refs, policyRefs, metaPolicyRefs, emptyText =
   if (refs.length === 0 && polRefs.length === 0) {
     return <p className="taxrefs-why-empty">{emptyText}</p>;
   }
-  return <CompactBdiBody refs={refs} polRefs={polRefs} open={open} openNode={openNode} closeNode={closeNode} listId={listId} />;
+  return <CompactBdiBody refs={refs} polRefs={polRefs} open={open} openNode={openNode} closeNode={closeNode} listId={listId} collapsible={collapsibleGroups} />;
 }
 
 function ReasoningList({ briefStage, planStage, entry }: {

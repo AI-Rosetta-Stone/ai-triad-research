@@ -638,6 +638,7 @@ function StatementBody({
             refs={entry.taxonomy_refs}
             policyRefs={entry.policy_refs}
             metaPolicyRefs={metaPolicyRefsOf(entry)}
+            collapsibleGroups
           />
         </div>
       ) : (
