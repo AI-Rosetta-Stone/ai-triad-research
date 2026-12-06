@@ -7,7 +7,7 @@ Ticket t/1408 (phase 0 of the reprocessing, t/1407; design: `engineering/tech-le
 Fields below are the contract between this spec, the PowerShell runner (t/1412) and every reader. Field names are final once the TL has reviewed them (t/1408#2).
 
 ## B1. Storage layout (replaces the flat `arms/<arm>/claims.jsonl`)
-One directory per document in the parallel store, `claims/v2/<doc_id>/`: `canonical.txt`, `claims.jsonl`, `dropped.jsonl`, `calls.jsonl`, `windows.jsonl`, `manifest.json`, `match.json` (when a prior run exists), `enrich/` (enrichment spec), `doc_analysis.json`. All UTF-8, LF, one JSON object per line for `.jsonl`. Old summaries and the old `claims.jsonl` stay where they are until each reader has switched. A run is immutable: a rerun writes a new run directory `claims/v2/<doc_id>/runs/<run_id>/` and a pointer file `current.json`; nothing is overwritten.
+One directory per document in the parallel store, `claims/v2/<doc_id>/`. **The document root holds only `current.json`**, a pointer naming the current `run_id`; readers always resolve through it. **Every per-run file lives in `claims/v2/<doc_id>/runs/<run_id>/`**: `canonical.txt`, `claims.jsonl`, `dropped.jsonl`, `calls.jsonl`, `windows.jsonl`, `manifest.json`, `match.json` (when a prior run exists), `enrich/` (enrichment spec) and `doc_analysis.json`. All UTF-8, LF, one JSON object per line for `.jsonl`. Old summaries and the old `claims.jsonl` stay where they are until each reader has switched. A run is immutable: a rerun writes a new run directory and moves `current.json`; nothing in a finished run is edited. The one allowed addition to a finished run is a new enrichment file with its own config hash (enrichment spec E0), recorded in `manifest.enrich_current`.
 
 ## B2. Evidence spans (replaces "evidence: segment ids")
 Each evidence entry is `{ segment_id, start, end, text_sha256 }`.
@@ -51,7 +51,7 @@ provenance: { run_id, window_id, call_id, prompt_name, prompt_sha256, model_requ
 - Retention: calls and raw replies are kept for the life of the run directory; a run directory is deleted only by a person.
 
 ## B6. Run manifest (`manifest.json`)
-`{ run_id, doc_id, snapshot_sha256, canonical_sha256, content_sha256, sample_hash, config_sha256, spec_version: "r5.2", caps: { usd, calls }, spend: { usd, calls }, ledger_ticket, started_at, finished_at, aborted }`. `config_sha256` covers the prompt text, model ids, schema, window size, taxonomy version and spec version. `sample_hash` is the frozen sample file hash for pilot runs, else null. The spend is tallied from provider usage at the registry price, and the run halts on its own cap (observed three clean halts in the pilot).
+`{ run_id, doc_id, snapshot_sha256, canonical_sha256, content_sha256, sample_hash, config_sha256, spec_version: "r5.2", caps: { usd, calls }, spend: { usd, calls }, ledger_ticket, started_at, finished_at, aborted, enrich_current }`. `enrich_current` maps each enrichment pass to its current file name, `{ "stance": "stance.3fa9c01b22de.jsonl" }` (enrichment spec E0). `config_sha256` covers the prompt text, model ids, schema, window size, taxonomy version and spec version. `sample_hash` is the frozen sample file hash for pilot runs, else null. The spend is tallied from provider usage at the registry price, and the run halts on its own cap (observed three clean halts in the pilot).
 
 ## B7. Rerun match table (`match.json`)
 Written when a prior run exists for the document. For each old and new claim, the **span set** is the set of character positions covered by its evidence spans.
@@ -68,7 +68,7 @@ The judge rate is a run parameter `judge_rate` in `{ 0.10, 1.0 }`, recorded in t
 2. **Draw**: within each stratum, a simple random sample of `ceil(0.10 × n)` claims with a seeded generator; the seed is `sha256(run_id)` read as a 64-bit integer, recorded in the manifest, so the draw is reproducible.
 3. Judged claims carry `judge.sampled = true`; unsampled claims stay `status = unjudged`.
 4. **Per-document audit**: acceptance among the sampled claims, with a Wilson 95% interval, is stored in the manifest. If the lower bound is below **0.80** (stipulated), the whole document is judged in full, once, and the audit is recomputed.
-5. **Serving**: with `judge_rate = 0.10`, a debater may be served an `unjudged` claim that passed the code checks, flagged as unjudged in the record; the product decision to do so is the TL's, not this spec's. With `judge_rate = 1.0` the r5 rule holds: only `accepted` claims are served.
+5. **Serving** (TL ruling, t/1408): with `judge_rate = 0.10`, a claim that passed the code checks and is `unjudged` **may be served** to debate, chat and the derived view, **but only from a document whose audit passed** (step 4; after the full-judge fallback that means every document). The record keeps `status = unjudged`. There is **no user-facing "unjudged" label** for now; that would be a Design and PI question if anyone raises it. The per-document audit Wilson bounds go into the full-run report. With `judge_rate = 1.0` the r5 rule holds: only `accepted` claims are served.
 6. Judge results are cached under (claim text and evidence text hash, judge model, prompt hash), as in r5 section 3.3.
 
 ## B9. What the pilot must show about this amendment
