@@ -6,10 +6,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
-const record = vi.fn();
+const { record, dashboard } = vi.hoisted(() => ({ record: vi.fn(), dashboard: vi.fn((_props: { section?: string }) => null as unknown) }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
-const dashboard = vi.fn((_props: { section?: string }) => <div data-testid="policy-dashboard" />);
-vi.mock('../analysis/PolicyDashboard', () => ({ PolicyDashboard: (p: { section?: string }) => dashboard(p) }));
+vi.mock('../analysis/PolicyDashboard', () => ({ PolicyDashboard: (p: { section?: string }) => { dashboard(p); return <div data-testid="policy-dashboard" />; } }));
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => false }));
 
 import { ToolbarPaneRenderer } from './ToolbarPaneRenderer';
