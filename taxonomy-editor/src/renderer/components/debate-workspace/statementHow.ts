@@ -9,6 +9,9 @@ export interface StatementHowItem {
   text: string;
   kind: 'attacks' | 'supports';
   speaker?: 'accelerationist' | 'safetyist' | 'skeptic'; // the attacker's POV speaker; absent for other speakers
+  /** t/1315: the transcript entry (statement) that holds this node, only when it is in the loaded transcript
+   *  (the rule the synthesis transcript links use); absent means the id renders as plain text. */
+  entryId?: string;
 }
 
 const POV_SPEAKERS = new Set(['accelerationist', 'safetyist', 'skeptic']);
@@ -60,9 +63,14 @@ function asString(v: unknown): string | undefined {
 export function buildStatementHow(entry: TranscriptEntry, nodes: ArgumentNetworkNode[], edges: ArgumentNetworkEdge[], transcript: TranscriptEntry[] = []): StatementHowModel {
   const entryNodes = nodes.filter(n => n.source_entry_id === entry.id);
   const textOf = new Map(nodes.map(n => [n.id, n.text ?? '']));
+  const loaded = new Set(transcript.map(e => e.id));
+  const entryOf = (id: string) => {
+    const src = nodes.find(n => n.id === id)?.source_entry_id;
+    return src && loaded.has(src) ? src : undefined;
+  };
   const claims: StatementHowClaim[] = entryNodes.map((node, i) => {
     const incoming = edges.filter(e => e.target === node.id);
-    const item = (e: ArgumentNetworkEdge): StatementHowItem => ({ id: e.source, text: textOf.get(e.source) ?? '', kind: e.type as 'attacks' | 'supports', speaker: povSpeakerOf(e.source, nodes, transcript) });
+    const item = (e: ArgumentNetworkEdge): StatementHowItem => ({ id: e.source, text: textOf.get(e.source) ?? '', kind: e.type as 'attacks' | 'supports', speaker: povSpeakerOf(e.source, nodes, transcript), entryId: entryOf(e.source) });
     return {
       index: i + 1,
       node,
