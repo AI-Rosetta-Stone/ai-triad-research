@@ -22,6 +22,8 @@ import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
 import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
 import { buildMoreItems } from './debateMoreItems';
+import { DebateFindBar } from './DebateFindBar';
+import { useDebateFind } from './useDebateFind';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import type { AdaptivePhase } from './utils';
 import { TOAST_DURATION_FEEDBACK } from '../../constants';
@@ -117,40 +119,6 @@ function DebateSimilarPovPanel({ query, onClose }: { query: string; onClose: () 
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-// ── Find bar ─────────────────────────────────────────────
-
-function FindBar({ query, onQueryChange, current, total, onPrev, onNext, onClose }: {
-  query: string; onQueryChange: (q: string) => void;
-  current: number; total: number;
-  onPrev: () => void; onNext: () => void; onClose: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { inputRef.current?.focus(); }, []);
-
-  return (
-    <div className="debate-find-bar">
-      <input
-        ref={inputRef}
-        className="debate-find-input"
-        type="text"
-        placeholder="Find in debate…"
-        value={query}
-        onChange={(e) => onQueryChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose();
-          else if (e.key === 'Enter') { e.preventDefault(); e.shiftKey ? onPrev() : onNext(); }
-        }}
-      />
-      <span className="debate-find-count">
-        {total === 0 ? (query ? 'No results' : '') : `${current + 1} / ${total}`}
-      </span>
-      <button className="debate-find-nav" onClick={onPrev} disabled={total === 0} title="Previous (Shift+Enter)">▲</button>
-      <button className="debate-find-nav" onClick={onNext} disabled={total === 0} title="Next (Enter)">▼</button>
-      <button className="debate-find-close" onClick={onClose} title="Close (Esc)">×</button>
     </div>
   );
 }
@@ -280,7 +248,7 @@ function DebateToolbar({
   activeDebate, isExploration, onShowSetup, setupLabel = 'Setup',
   commentSidebarOpen, toggleCommentSidebar, commentsFile,
   exportStatus, onExport, diagnosticsEnabled, toggleDiagnostics,
-  defaultTier, setDefaultTier, headerVariant = false,
+  defaultTier, setDefaultTier, headerVariant = false, onOpenFind,
 }: {
   activeDebate: ActiveDebateSession;
   isExploration: boolean;
@@ -295,6 +263,8 @@ function DebateToolbar({
   toggleDiagnostics: () => void;
   defaultTier: DWStore['defaultDisplayTier'];
   setDefaultTier: DWStore['setDefaultDisplayTier'];
+  /** t/1322: More > Find in debate. */
+  onOpenFind?: () => void;
   // When true, renders as the action cluster inside the redesigned header's Band 1
   // (t/2293): the standalone title span is dropped (the header h2 carries the topic)
   // and the frozen `.debate-toolbar` bar chrome is neutralized via `.debate-hdr-actions`.
@@ -307,7 +277,7 @@ function DebateToolbar({
   const moreItems = buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
-    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController),
+    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController), onOpenFind,
   });
   return (
     <div className={`debate-toolbar${headerVariant ? ' debate-hdr-actions' : ''}`}>
@@ -880,62 +850,6 @@ function useDebateWorkspaceEffects({
   }, [activeDebate?.id]);
 }
 
-function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null) {
-  const [findVisible, setFindVisible] = useState(false);
-  const [findQuery, setFindQuery] = useState('');
-  const [findCurrentIndex, setFindCurrentIndex] = useState(0);
-
-  const { findTotal, findOffsets } = useMemo(() => {
-    if (!findQuery || !activeDebate) return { findTotal: 0, findOffsets: new Map<string, number>() };
-    const offsets = new Map<string, number>();
-    // t/809 §12: the synthesis panel sits above the transcript, so its matches come first, and its
-    // transcript entry (a one-line pointer) carries none of its own.
-    let total = panelFindOffsets(synthTop, findQuery).total;
-    for (const entry of activeDebate.transcript) {
-      if (synthTop && entry.id === synthTop.entry.id) continue;
-      const count = countOccurrences(entry.content, findQuery);
-      if (count > 0) { offsets.set(entry.id, total); total += count; }
-    }
-    return { findTotal: total, findOffsets: offsets };
-  }, [findQuery, activeDebate?.transcript, synthTop]);
-
-  useEffect(() => { setFindCurrentIndex(0); }, [findQuery, findTotal]);
-
-  useEffect(() => {
-    if (!findVisible || findTotal === 0) return;
-    document.querySelector(`[data-find-index="${findCurrentIndex}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [findCurrentIndex, findVisible, findQuery, findTotal]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-        e.preventDefault();
-        setFindVisible(true);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  const findNext = useCallback(() => {
-    if (findTotal === 0) return;
-    setFindCurrentIndex(i => (i + 1) % findTotal);
-  }, [findTotal]);
-
-  const findPrev = useCallback(() => {
-    if (findTotal === 0) return;
-    setFindCurrentIndex(i => (i - 1 + findTotal) % findTotal);
-  }, [findTotal]);
-
-  const closeFind = useCallback(() => {
-    setFindVisible(false);
-    setFindQuery('');
-  }, []);
-
-  return { findVisible, findQuery, setFindQuery, findCurrentIndex, findTotal, findOffsets, findNext, findPrev, closeFind };
-}
-
 function useDebateCoverage(activeDebate: DWStore['activeDebate']) {
   const coverageMap = useMemo<CoverageMap | null>(() => {
     if (!activeDebate?.document_analysis?.i_nodes?.length) return null;
@@ -1150,7 +1064,11 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   }, []);
 
   const synthTop = useSynthesisTop(activeDebate);
-  const { findVisible, findQuery, setFindQuery, findCurrentIndex, findTotal, findOffsets, findNext, findPrev, closeFind } = useDebateFind(activeDebate, synthTop);
+  const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
+  const {
+    findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,
+    findNext, findPrev, openFind, closeFind, searchingTextView,
+  } = useDebateFind(activeDebate, synthTop, { defaultTier, setEntryDisplayTier });
   const { coverageMap, strengthWeighted } = useDebateCoverage(activeDebate);
   const {
     contextMenu, setContextMenu, commentPopover, setCommentPopover, handleContextMenu, handleTouchEnd,
@@ -1189,14 +1107,16 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
 
       {/* Find bar */}
       {findVisible && (
-        <FindBar
+        <DebateFindBar
+          input={findInput}
           query={findQuery}
-          onQueryChange={setFindQuery}
+          onInputChange={setFindInput}
           current={findCurrentIndex}
           total={findTotal}
           onPrev={findPrev}
           onNext={findNext}
           onClose={closeFind}
+          searchingTextView={searchingTextView}
         />
       )}
 
@@ -1226,6 +1146,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
               toggleDiagnostics={toggleDiagnostics}
               defaultTier={defaultTier}
               setDefaultTier={setDefaultTier}
+              onOpenFind={openFind}
             />
           }
         />
