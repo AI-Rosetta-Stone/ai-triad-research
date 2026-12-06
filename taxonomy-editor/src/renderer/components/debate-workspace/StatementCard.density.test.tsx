@@ -206,23 +206,22 @@ describe('§3 every Brief says that more exists', () => {
 describe('§4 tabs say what is behind them', () => {
   const ref = (id: string) => ({ node_id: id, relevance: 'r' }) as unknown as TranscriptEntry['taxonomy_refs'][number];
 
-  it('Statement / Why · N sources / How, counting taxonomy and policy refs', () => {
+  it('Statement / Why (N) / How, counting taxonomy and policy refs; one form at every width (t/1368)', () => {
     render(<StatementCard entry={makeEntry({ taxonomy_refs: [ref('acc-beliefs-001'), ref('acc-desires-002')], policy_refs: ['pol-001'] })} />);
-    // The visible label has a wide form (' · 3 sources') and a narrow-card form (' (3)', t/1354; CSS picks one); the accessible name is the same either way.
-    expect(screen.getAllByRole('radio').map(r => r.textContent)).toEqual(['Statement', 'Why · 3 sources (3) sources', 'How']);
-    expect(screen.getAllByRole('radio')[1].hasAttribute('aria-label')).toBe(false); // label-in-name (WCAG 2.5.3): the name is the visible text
-    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-wide')?.textContent).toBe(' · 3 sources');
-    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-narrow')?.textContent).toBe(' (3) sources'); // ' sources' is visually hidden: the narrow name reads 'Why (3) sources'
+    expect(screen.getAllByRole('radio').map(r => r.textContent)).toEqual(['Statement', 'Why (3)', 'How']);
+    // The accessible name adds the word and still contains the visible text (WCAG 2.5.3).
+    expect(screen.getAllByRole('radio')[1].getAttribute('aria-label')).toBe('Why (3) sources');
+    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-wide, .debate-mode-seg-count-narrow')).toBeNull();
   });
 
-  it('one source is singular; none is a bare Why', () => {
+  it('one source is singular in the name; none is a bare Why', () => {
     const first = render(<StatementCard entry={makeEntry({ taxonomy_refs: [ref('acc-beliefs-001')] })} />);
-    expect(screen.getAllByRole('radio')[1].hasAttribute('aria-label')).toBe(false);
-    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-wide')?.textContent).toBe(' · 1 source');
-    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-narrow')?.textContent).toBe(' (1) source'); // narrow singular (Quality, #6087)
+    expect(screen.getAllByRole('radio')[1].textContent).toBe('Why (1)');
+    expect(screen.getAllByRole('radio')[1].getAttribute('aria-label')).toBe('Why (1) source');
     first.unmount();
     render(<StatementCard entry={makeEntry()} />);
     expect(screen.getAllByRole('radio')[1].textContent).toBe('Why');
+    expect(screen.getAllByRole('radio')[1].hasAttribute('aria-label')).toBe(false);
   });
 });
 
