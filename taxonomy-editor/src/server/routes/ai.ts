@@ -24,7 +24,7 @@ import * as allowlistStore from '../storage/allowlistStore.js';
 import { EMBEDDING_COMPUTE_CHUNK, EMBEDDINGS_REQUEST_TIMEOUT_MS, type GenerateTextProgress } from '../ai/aiBackends.js';
 import { log, getRequestContext, getRequestId } from '../logger.js';
 import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
-import { hasApiKey, getPaidGeminiFallbackKey, getStoredUserKeysBeforeFreePool, type AIBackend } from '../config.js';
+import { hasApiKey, getPaidGeminiFallbackKey, getStoredUserKeysBeforeFreePool, STORAGE_MODE, type AIBackend } from '../config.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
 import { noteKeySource, currentKeySource } from '../ai/keySourceTrace.js';
 import { getConfig } from '../runtimeConfig.js';
@@ -1013,6 +1013,15 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
 
   post('/api/embeddings/update-nodes', async (_req, res, body) => {
     const { nodes } = body as { nodes: { id: string; text: string; pov: string; exclusionText?: string }[] };
+    // t/1456: embeddings.json (63 MB) is written straight to the data root, which is a read-only mount on hosted
+    // (STORAGE_MODE=github-api; the Contents API cannot take a file that size either), so the write can only fail
+    // with EROFS. Skip before encoding, answer 200 { skipped }, and say so; the client ignores the body.
+    if (STORAGE_MODE === 'github-api') {
+      log.api.warn({ component: 'api', route: 'embeddings-update-nodes', nodeCount: Array.isArray(nodes) ? nodes.length : 0 }, 'POST /api/embeddings/update-nodes: skipped on hosted (embeddings.json is not writable in github-api mode); node embeddings not updated (t/1456)');
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'warn', message: 'Node embeddings update skipped on hosted: embeddings.json is not writable in github-api mode (t/1456)', error: { name: 'HostedReadOnly', message: 'skipped', stack: '' } });
+      json(res, { ok: true, skipped: true, reason: 'hosted-read-only' });
+      return;
+    }
     try {
       await ai.updateNodeEmbeddings(nodes);
       json(res, { ok: true });
