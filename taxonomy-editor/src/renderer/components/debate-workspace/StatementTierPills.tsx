@@ -83,6 +83,7 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, why
             type="button"
             role="radio"
             aria-checked={activeMode === id}
+            aria-label={id === 'why' && whySourceCount > 0 ? `Why, ${whySourceCount} ${whySourceCount === 1 ? 'source' : 'sources'}` : undefined}
             tabIndex={activeMode === id ? 0 : -1}
             className={`debate-mode-seg${activeMode === id ? ' debate-mode-seg-active' : ''}`}
             onClick={(e) => { e.stopPropagation(); handleModeSelect(id); }}
@@ -90,7 +91,10 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, why
           >
             {label}
             {id === 'why' && whySourceCount > 0 && (
-              <span className="debate-mode-seg-count"> · {whySourceCount} {whySourceCount === 1 ? 'source' : 'sources'}</span>
+              <>
+                <span className="debate-mode-seg-count debate-mode-seg-count-wide"> · {whySourceCount} {whySourceCount === 1 ? 'source' : 'sources'}</span>
+                <span className="debate-mode-seg-count debate-mode-seg-count-narrow" aria-hidden="true"> ({whySourceCount})</span>
+              </>
             )}
           </button>
         ))}

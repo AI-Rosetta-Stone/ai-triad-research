@@ -26,6 +26,7 @@ import { ClaimsView } from './ClaimsView';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
+import './StatementHeaderNarrow.css';
 
 const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
   <a {...props} target="_blank" rel="noopener noreferrer" />

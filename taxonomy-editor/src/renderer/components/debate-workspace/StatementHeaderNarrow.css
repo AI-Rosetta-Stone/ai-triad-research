@@ -1,0 +1,18 @@
+/* t/1354 (Design spec): when a statement card is narrower than 360px (a phone, or a narrow pane beside the nav), the
+   Statement | Why (N) | How switch takes its own full-width row under the speaker line, and the Diagnose / delete
+   buttons take their own row below it. Container-based so it follows the card, not the viewport. Wider cards are unchanged. */
+.debate-statement { container-type: inline-size; container-name: stmt; }
+.debate-mode-seg-count-narrow { display: none; }
+
+@container stmt (max-width: 360px) {
+  .debate-statement-header { flex-wrap: wrap; row-gap: var(--sp-1); }
+  .debate-statement-header .debate-tier-pills { order: 10; flex: 1 0 100%; margin-left: 0; max-width: 100%; }
+  .debate-statement-header .debate-mode-group { display: flex; width: 100%; max-width: 100%; }
+  .debate-statement-header .debate-mode-seg { flex: 1 1 0; justify-content: center; min-height: 44px; min-width: 0; white-space: nowrap; }
+  .debate-mode-seg-count-wide { display: none; }
+  .debate-mode-seg-count-narrow { display: inline; }
+  .debate-statement-header > .debate-diagnose-btn { order: 11; min-height: 44px; min-width: 44px; margin-left: auto; }
+  .debate-statement-header > .debate-entry-delete-actions { order: 11; margin-left: auto; opacity: 1; }
+  .debate-statement-header > .debate-diagnose-btn + .debate-entry-delete-actions { margin-left: 0; }
+  .debate-statement-header > .debate-entry-delete-actions .debate-entry-delete-btn { min-height: 44px; min-width: 44px; }
+}
