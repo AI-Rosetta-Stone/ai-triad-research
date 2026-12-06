@@ -10,9 +10,9 @@ const MOVE_EXPLANATIONS: Record<string, string> = {
   'CONCEDE-AND-PIVOT': 'Grants a fair point, then shows why it does not change the conclusion.',
   'REFRAME': 'Changes the way the issue is framed, because the current framing hides what matters.',
   'EMPIRICAL CHALLENGE': 'Disputes the facts behind a claim: the data is wrong, out of date, or not enough.',
-  'EXTEND': 'Builds on an earlier point with more evidence or reasoning.',
+  'EXTEND': 'Builds on a point already made on your own side, adding more evidence or reasoning.',
   'UNDERCUT': 'Attacks the link between the other side’s evidence and their conclusion, not the evidence itself.',
-  'SPECIFY': 'Asks the other side to say exactly what would prove their claim wrong, to pin down where the disagreement lies.',
+  'SPECIFY': 'Asks the other side what would prove their claim wrong, to name the crux and narrow the disagreement.',
   'INTEGRATE': 'Combines points from different perspectives into one position, often with conditions.',
   'BURDEN-SHIFT': 'Argues that the other side must prove their claim, rather than that you must disprove it.',
 };
