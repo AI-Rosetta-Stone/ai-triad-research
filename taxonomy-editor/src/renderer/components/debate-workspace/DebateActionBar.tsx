@@ -694,7 +694,7 @@ function ToolsMenu({
   setShowNewsReport: (v: boolean) => void;
   requestSynthesis: () => void | Promise<void>;
   requestProbingQuestions: () => void | Promise<void>;
-  requestReflections: () => void | Promise<void>;
+  requestReflections: (options?: { caller?: string }) => void | Promise<void>;
   canRerunInsights: boolean;
   onRerunInsights: () => void | Promise<void>;
 }) {
@@ -705,7 +705,7 @@ function ToolsMenu({
   if (showAdminControls) {
     items.push({ kind: 'item', key: 'harvest', label: 'Harvest', title: 'Harvest debate findings into the taxonomy', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowHarvest(true) });
   }
-  items.push({ kind: 'item', key: 'reflections', label: 'Reflections', title: 'Each debater reflects on the debate and proposes taxonomy edits', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections(); } });
+  items.push({ kind: 'item', key: 'reflections', label: 'Reflections', title: 'Each debater reflects on the debate and proposes taxonomy edits', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu' }); } });
   items.push({ kind: 'item', key: 'news', label: 'News report', title: hasSynthesis ? 'Generate a news-style article from this debate' : 'Synthesis required before generating news report', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowNewsReport(true) });
   items.push({ kind: 'item', key: 'evaluation', label: 'Evaluation', title: 'Show/hide independent evaluation of claims and cruxes', disabled: !hasEvaluations, checked: showEvaluation, onSelect: () => setShowEvaluation(!showEvaluation) });
   if (showAdminControls) {
@@ -921,7 +921,7 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
     setError(null);
     if (action === 'synthesis') void requestSynthesis();
     else if (action === 'probing') void requestProbingQuestions();
-    else if (action === 'reflections') void requestReflections();
+    else if (action === 'reflections') void requestReflections({ caller: 'retry' });
     else void handleCrossRespond();
   };
 
