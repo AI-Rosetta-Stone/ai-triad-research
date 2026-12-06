@@ -20,7 +20,11 @@ describe('ClaimStrengthLine', () => {
   it('shows in the Advanced view with its explanation link, and not in Simple', () => {
     usePreferencesStore.setState({ viewMode: 'advanced' });
     const { unmount } = render(<ClaimStrengthLine node={node} />);
-    expect(screen.getByText(/Strength: Strong 0\.96 \(\+0\.02\)/)).toBeTruthy();
+    const line = document.querySelector('.sh-claim-strength')!;
+    expect(line.textContent).toBe('Strength: Strong 0.96 (+0.02)');
+    // Design t/1372: the link has a name, and sits in one nowrap span with the last word so it never wraps alone.
+    const link = screen.getByRole('button', { name: 'How claim strength is scored' });
+    expect(link.closest('.sh-claim-strength-tail')?.textContent).toBe('(+0.02)');
     unmount();
     usePreferencesStore.setState({ viewMode: 'simple' });
     render(<ClaimStrengthLine node={node} />);

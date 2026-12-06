@@ -3,8 +3,8 @@
   margin: var(--sp-1) 0 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  flex-wrap: wrap;
 }
+
+/* Last word and the icon never separate; the icon's hit target is 24px (Design t/1372). */
+.sh-claim-strength-tail { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); }
+.sh-claim-strength-link { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
