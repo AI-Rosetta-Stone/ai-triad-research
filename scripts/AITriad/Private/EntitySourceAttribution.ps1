@@ -198,9 +198,15 @@ function Add-AttributionKeyPointParts {
         if ($null -eq $pov.Value -or -not $pov.Value.PSObject.Properties['key_points']) { continue }
         foreach ($kp in @($pov.Value.key_points)) {
             if (-not $kp) { continue }
-            foreach ($f in 'point', 'verbatim') { if ($kp.PSObject.Properties[$f] -and $kp.$f) { $Parts.Add([string]$kp.$f) } }
+            Add-AttributionKeyPointFieldParts -KeyPoint $kp -Parts $Parts
         }
     }
+}
+
+function Add-AttributionKeyPointFieldParts {
+    # One key point's point + verbatim text, when present and non-empty. Appends to $Parts in place.
+    param($KeyPoint, $Parts)
+    foreach ($f in 'point', 'verbatim') { if ($KeyPoint.PSObject.Properties[$f] -and $KeyPoint.$f) { $Parts.Add([string]$KeyPoint.$f) } }
 }
 
 function Add-AttributionClaimParts {
