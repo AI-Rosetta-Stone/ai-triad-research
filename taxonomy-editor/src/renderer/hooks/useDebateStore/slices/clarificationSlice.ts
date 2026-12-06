@@ -54,7 +54,7 @@ import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides, deliveredOpeningsOf } from './clarificationSliceHelpers.js';
+import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides, deliveredOpeningsOf, assessAdaptiveRound, type AdaptiveIterResult } from './clarificationSliceHelpers.js';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -964,11 +964,6 @@ async function finalizeOpeningStatements(
 
 // ── runInitialCrossRespondRounds helpers ─────────────────────────────
 
-type AdaptiveIterResult =
-  | { kind: 'continue'; consecutiveNoStatement: number }
-  | { kind: 'break'; reason: string }
-  | { kind: 'daily_limit' };
-
 async function processAdaptiveIteration(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -1002,27 +997,6 @@ function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): 
   }
   set({ debateError: `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}` });
   return { result: { kind: 'break', reason: 'crossRespond_error' }, loopExitReason: 'crossRespond_error' };
-}
-
-function assessAdaptiveRound(post: DebateSession, preLen: number, i: number, loopDebateId: string | undefined, consecutiveNoStatement: number): { result: AdaptiveIterResult; loopExitReason: string } {
-  const phase = post.adaptive_staging?.phase_state?.current_phase;
-  if (post.transcript.length === preLen) {
-    const reason = `no_transcript_growth(preLen=${preLen},postLen=${post.transcript.length})`;
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: no transcript growth', data: { iteration: i, preLen, postLen: post.transcript.length, phase } });
-    return { result: { kind: 'break', reason }, loopExitReason: reason };
-  }
-  if (!post.transcript.slice(preLen).some(e => e.type === 'statement')) {
-    const newCount = consecutiveNoStatement + 1;
-    const newEntryTypes = post.transcript.slice(preLen).map(e => e.type);
-    if (newCount >= 3) {
-      const reason = `consecutive_no_statement(count=${newCount},types=${newEntryTypes.join(',')})`;
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: 3 consecutive rounds without debater statement', data: { iteration: i, consecutiveNoStatement: newCount, preLen, postLen: post.transcript.length, newEntryTypes, phase } });
-      return { result: { kind: 'break', reason }, loopExitReason: reason };
-    }
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'debug', debate_id: loopDebateId, message: 'No statement in new entries — continuing', data: { iteration: i, consecutiveNoStatement: newCount, newEntryTypes, phase } });
-    return { result: { kind: 'continue', consecutiveNoStatement: newCount }, loopExitReason: '' };
-  }
-  return { result: { kind: 'continue', consecutiveNoStatement: 0 }, loopExitReason: '' };
 }
 
 async function runAdaptiveLoop(

@@ -9,6 +9,7 @@ import { AI_POVERS, POVER_INFO } from '../../../types/debate';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { PhaseTransitionConfig } from '@lib/debate/types';
 import type { RunLease } from '../shared/debateRunLease';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { buildClarificationPrompt } from '../shared/prompts';
 import { situationClarificationPrompt, documentClarificationPrompt } from '../../../prompts/debate';
 import { parseAIJson } from '@lib/debate/helpers';
@@ -238,4 +239,30 @@ export function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: reado
     if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
   }
   return { existingOpenings, priorStatements };
+}
+
+export type AdaptiveIterResult =
+  | { kind: 'continue'; consecutiveNoStatement: number }
+  | { kind: 'break'; reason: string }
+  | { kind: 'daily_limit' };
+
+export function assessAdaptiveRound(post: DebateSession, preLen: number, i: number, loopDebateId: string | undefined, consecutiveNoStatement: number): { result: AdaptiveIterResult; loopExitReason: string } {
+  const phase = post.adaptive_staging?.phase_state?.current_phase;
+  if (post.transcript.length === preLen) {
+    const reason = `no_transcript_growth(preLen=${preLen},postLen=${post.transcript.length})`;
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: no transcript growth', data: { iteration: i, preLen, postLen: post.transcript.length, phase } });
+    return { result: { kind: 'break', reason }, loopExitReason: reason };
+  }
+  if (!post.transcript.slice(preLen).some(e => e.type === 'statement')) {
+    const newCount = consecutiveNoStatement + 1;
+    const newEntryTypes = post.transcript.slice(preLen).map(e => e.type);
+    if (newCount >= 3) {
+      const reason = `consecutive_no_statement(count=${newCount},types=${newEntryTypes.join(',')})`;
+      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: 'Loop break: 3 consecutive rounds without debater statement', data: { iteration: i, consecutiveNoStatement: newCount, preLen, postLen: post.transcript.length, newEntryTypes, phase } });
+      return { result: { kind: 'break', reason }, loopExitReason: reason };
+    }
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'debug', debate_id: loopDebateId, message: 'No statement in new entries — continuing', data: { iteration: i, consecutiveNoStatement: newCount, newEntryTypes, phase } });
+    return { result: { kind: 'continue', consecutiveNoStatement: newCount }, loopExitReason: '' };
+  }
+  return { result: { kind: 'continue', consecutiveNoStatement: 0 }, loopExitReason: '' };
 }
