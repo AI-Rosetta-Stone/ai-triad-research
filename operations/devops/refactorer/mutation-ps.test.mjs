@@ -190,3 +190,39 @@ test('t/1304 (TL p/9#1413): a PowerShell run past its cap says TIMEOUT after N s
     assert.match(explicit.line, /inside the 600 s cap/, 'an explicit cap wins');
   } finally { f.done(); }
 });
+
+test('offsets (Quality, t/1304 #6055): BOM + CRLF + a section sign and an emoji before AND inside the function give the same sites as the plain LF file, and every slice equals its text', needPwsh, () => {
+  const body = (mark) => [
+    `# ${mark} header comment`,
+    'function Get-Mark {',
+    '    param([string]$Mode)',
+    `    $a = '${mark}label one'`,
+    `    if ($Mode -eq '${mark}wide' -and $a) { return '${mark}big value' }`,
+    `    Write-Verbose "${mark} note"`,
+    '    return $a',
+    '}',
+  ];
+  const plain = body('S').join('\n') + '\n';
+  const exotic = '﻿' + body('§😀').join('\r\n') + '\r\n';
+  const range = { startLine: 2, endLine: 8 };
+  const a = psSites(plain, range);
+  const b = psSites(exotic, range);   // psSites throws if any site's slice differs from the text the parser reported
+  assert.ok(a.length >= 8, `sites in the plain version: ${a.length}`);
+  assert.equal(b.length, a.length, 'same site count as the LF, BOM-less version');
+  assert.deepEqual(b.map((s) => [s.op, s.line]), a.map((s) => [s.op, s.line]));
+  const parsed = withParserText(exotic, b);
+  for (const s of b) assert.equal(exotic.slice(s.start, s.end), parsed.get(`${s.start}:${s.end}`), `${s.op} line ${s.line}`);
+  assert.ok(b.some((s) => exotic.slice(s.start, s.end).includes('§')), 'a site whose own text holds the section sign');
+});
+
+function withParserText(source, sites) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1304-'));
+  try {
+    const file = path.join(dir, 's.ps1');
+    fs.writeFileSync(file, Buffer.from(source, 'utf8'));
+    const lines = source.split('\n').length;
+    const r = spawnSync(process.env.AITRIAD_PWSH || 'pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(import.meta.dirname, 'ps-mutants.ps1'), '-Mode', 'sites', '-Path', file, '-StartLine', '1', '-EndLine', String(lines)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    assert.equal(r.status, 0, r.stderr);
+    return new Map(JSON.parse(r.stdout.trim().split(/\r?\n/).pop()).map((s) => [`${s.start}:${s.end}`, s.text]));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
