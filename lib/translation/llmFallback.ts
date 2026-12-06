@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { StandardizedTerm } from '../dictionary/types';
 import type { OccurrenceLocation, LlmFallbackConfig, SenseSignal } from './types';
 
@@ -20,6 +24,22 @@ export interface LlmAdapter {
   generateText(prompt: string, model: string, options?: { temperature?: number; maxTokens?: number; timeoutMs?: number }): Promise<string>;
 }
 
+/** The model-stage prompt template: ONE source file that PowerShell also reads (t/1453#8). Placeholders: {{term}}, {{context}}, {{senses}}. */
+export const FALLBACK_PROMPT_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fallbackPrompt.md');
+
+export function fallbackPromptTemplate(file: string = FALLBACK_PROMPT_PATH): string {
+  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
+}
+
+/** sha256 of the template file (recorded as prompt_sha256 per call, B5). */
+export const fallbackPromptSha256 = (): string => createHash('sha256').update(fallbackPromptTemplate(), 'utf8').digest('hex');
+
+export function renderFallbackPrompt(v: { term: string; context: string; senses: string }): string {
+  // one pass, so a value that contains "{{...}}" is never re-expanded
+  const values: Record<string, string> = { term: v.term, context: v.context, senses: v.senses };
+  return fallbackPromptTemplate().replace(/\{\{(term|context|senses)\}\}/g, (_m, k: string) => values[k]);
+}
+
 export function buildFallbackPrompt(input: LlmFallbackInput): string {
   const { occurrence, signals, candidateSenses, config } = input;
 
@@ -39,28 +59,7 @@ export function buildFallbackPrompt(input: LlmFallbackInput): string {
     ].join('\n');
   }).join('\n\n');
 
-  return `You are a terminology disambiguation expert for an AI policy research taxonomy.
-
-The following text contains the term "${occurrence.colloquial_term}" which is ambiguous across research camps. Determine which standardized sense the author intends.
-
-## Context
-${input.largerContext}
-
-## Candidate Senses
-${senseDescriptions}
-
-## Instructions
-Analyze the context and determine which sense best matches the author's intent. Respond in JSON:
-
-\`\`\`json
-{
-  "resolved_to": "<canonical_form or null if truly ambiguous>",
-  "confidence": "<medium or ambiguous>",
-  "rationale": "<1-2 sentences explaining your reasoning>"
-}
-\`\`\`
-
-If the author appears to slide between senses deliberately, set resolved_to to null and explain in the rationale.`;
+  return renderFallbackPrompt({ term: occurrence.colloquial_term, context: input.largerContext, senses: senseDescriptions });
 }
 
 export async function resolveFallback(

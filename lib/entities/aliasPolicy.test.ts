@@ -85,3 +85,43 @@ describe('scanAliases: mechanics', () => {
     expect(scanAliases('GPT-4', m)).toHaveLength(1);
   });
 });
+
+describe('scanAliases: pins for the leading boundary, regex escaping, adjacency and the default status (Quality p/40#103)', () => {
+  const only = (name: string, text: string) => scanAliases(text, buildAliasMatchers([{ id: 'e', name, aliases: [], status: 'approved' }])).map((h) => h.quote);
+
+  it('needs a word boundary BEFORE the surface, not only after, and not ASCII-only', () => {
+    expect(only('Anthropic', 'a Nonanthropic idea')).toEqual([]);
+    expect(only('Anthropic', 'the _Anthropic lab')).toEqual([]);
+    expect(only('Anthropic', 'the Anthropic lab')).toEqual(['Anthropic']);
+    expect(only('Anthropic', 'über-Anthropic')).toEqual(['Anthropic']); // a hyphen is a boundary
+    expect(only('Anthropic', 'éAnthropic')).toEqual([]); // a non-ASCII letter before is a word character
+    expect(only('Pentagon', 'the Superpentagon plan')).toEqual([]);
+  });
+
+  it('a short surface inside a longer word is not a hit (AI in MAIN)', () => {
+    expect(only('AI', 'The MAIN road, and PAIN.')).toEqual([]);
+    expect(only('AI', 'The AI road')).toEqual(['AI']);
+  });
+
+  it('matches a surface with regex metacharacters literally', () => {
+    expect(only('A.I', 'we met aXi and A.I today')).toEqual(['A.I']);
+    expect(only('C++', 'we use C++ daily')).toEqual(['C++']);
+    expect(only('Foo (Labs)', 'the Foo (Labs) team and Foo Labs')).toEqual(['Foo (Labs)']);
+  });
+
+  it('keeps two hits that touch (end === next start): only a real overlap drops one', () => {
+    const hits = [
+      { ref: 'a', offset: 0, length: 3, quote: 'C++', surface: 'C++' },
+      { ref: 'b', offset: 3, length: 4, quote: '.NET', surface: '.NET' },
+    ];
+    expect(resolveOverlaps(hits).map((h) => h.ref)).toEqual(['a', 'b']);
+    expect(resolveOverlaps([hits[0], { ...hits[1], offset: 2 }])).toHaveLength(1);
+  });
+
+  it("the default status is 'approved' only: proposed, absent and unknown statuses get no matcher", () => {
+    expect(buildAliasMatchers([{ id: 'e', name: 'Zed', status: 'proposed' }])).toHaveLength(0);
+    expect(buildAliasMatchers([{ id: 'e', name: 'Zed' }])).toHaveLength(0);
+    expect(buildAliasMatchers([{ id: 'e', name: 'Zed', status: 'approved' }])).toHaveLength(1);
+    expect(buildAliasMatchers([{ id: 'e', name: 'Zed', status: 'proposed' }], { statuses: ['proposed'] })).toHaveLength(1);
+  });
+});

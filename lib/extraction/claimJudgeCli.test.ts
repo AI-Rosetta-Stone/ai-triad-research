@@ -104,6 +104,7 @@ describe('runCli (t/1282)', () => {
     expect(code).toBe(0);
     expect(generateText).toHaveBeenCalledWith(expect.any(String), 'gemini-3.1-pro-preview', expect.objectContaining({ maxCostUsd: 3.9 }));
     expect(JSON.parse(fs.readFileSync(path.join(out, 'verdicts.json'), 'utf8'))).toEqual({ m1: 'fail', p1: 'accept' });
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'cost.json'), 'utf8'))).toEqual({ usd: 0.01, unpriced_calls: 0, priced_calls: 1, model: 'gemini-3.1-pro-preview', max_usd: 3.9, judged: 2, errors: 0, stopped: 0, items: 2 });
   });
 
   it('the cache file is keyed with the real call parameters (temperature 0, jsonMode, maxTokens 8192)', async () => {
@@ -140,6 +141,7 @@ describe('runCli (t/1282)', () => {
     expect(code).toBe(3);
     expect(generateText).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fs.readFileSync(path.join(out, 'verdicts.json'), 'utf8'))).toEqual({ a: 'accept' });
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'cost.json'), 'utf8'))).toMatchObject({ usd: 1, max_usd: 0.5, judged: 1, stopped: 1, items: 2 });
     expect(e.error).toHaveBeenCalledWith(expect.stringContaining('STOPPED'));
   });
 

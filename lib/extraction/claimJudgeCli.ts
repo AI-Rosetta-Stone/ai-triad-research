@@ -130,6 +130,8 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   fs.writeFileSync(path.join(outDir, 'verdicts.json'), JSON.stringify(result.verdicts, null, 1));
   fs.writeFileSync(path.join(outDir, 'verdicts-detail.json'), JSON.stringify(result.detail, null, 1));
   const cost = client.getCostSummary();
+  // The machine-readable record of the spend (t/1460): the stdout line is not the only place the cost is written.
+  fs.writeFileSync(path.join(outDir, 'cost.json'), JSON.stringify({ usd: cost.accumulatedCostUsd, unpriced_calls: cost.unpricedCalls, priced_calls: cost.pricedCalls, model, max_usd: maxUsd, judged: Object.keys(result.verdicts).length, errors: result.errors, stopped, items: items.length }, null, 1));
   log(`claimJudgeCli: ${Object.keys(result.verdicts).length} judged, ${result.errors} errors, cost $${cost.accumulatedCostUsd.toFixed(4)} (${cost.unpricedCalls} unpriced calls) -> ${outDir}`);
   if (stopped === 0) return 0;
   (deps.error ?? ((l: string) => console.error(l)))(`claimJudgeCli: STOPPED at the --max-usd cap ($${maxUsd}); ${stopped} items not judged. Results so far are written and cached.`);

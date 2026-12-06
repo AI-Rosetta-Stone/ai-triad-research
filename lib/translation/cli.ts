@@ -1,0 +1,174 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * Term-sense bridge for PowerShell (t/1459, t/1453#8, enrichment pass E5). One long-lived process per pass run:
+ *
+ *   npx tsx lib/translation/cli.ts [--dictionary <dir>]        (default <data root>/dictionary)
+ *
+ * JSON lines on stdin and stdout (protocol: lib/claims/jsonLinesBridge.ts; every reply echoes the request id). $0: the
+ * local stages only (phrase containment, then the embedding ensemble). The MODEL stage is PowerShell's, through its
+ * ledger: it gets the leftover (`stage: "leftover"`) and the prompt from this lib (op `prompt`).
+ *
+ *   resolve  { "id", "term", "context_before", "context_after" }      (or "context" alone: all of it before the term)
+ *     reply  { "id", "resolver_version", "config_hash", "stage": "phrase"|"ensemble"|"leftover", "sense_id": <string|null>,
+ *              "top_sense", "score", "margin" }       sense_id is null for a leftover
+ *   prompt   { "id", "op": "prompt", "term", "context_before", "context_after" }   the model-stage prompt, rendered
+ *     reply  { "id", "resolver_version", "config_hash", "prompt", "prompt_sha256", "prompt_path" }
+ *   info     { "id", "op": "info" }  -> versions, prompt_path, prompt_sha256 (the template file, one source: lib/translation/fallbackPrompt.md)
+ *
+ * `resolver_version` = the stage source hash + config + the embedding model id from sense_embeddings.json + the ONNX model
+ * file's sha256 (AI_TRIAD_ONNX_MODEL_DIR or ~/.cache/onnx-models/all-MiniLM-L6-v2), so an embedder change shows up.
+ * `config_hash` is the dictionary version (version.json updated_at) plus a hash of sense_embeddings.json.
+ * The first request is slow (the ONNX model loads once). Exit codes: 0 stdin closed, 2 refused at startup, 1 unexpected.
+ */
+
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import * as readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { argOf, BridgeRequestError, serveLines, type BridgeHandler } from '../claims/jsonLinesBridge.js';
+import { ActionableError } from '../debate/errors.js';
+import { createLoader, type DictionaryLoader } from '../dictionary/loader.js';
+import type { SenseEmbeddingEntry } from '../dictionary/types.js';
+import { resolveWithEnsemble } from './ensemble.js';
+import { buildFallbackPrompt, FALLBACK_PROMPT_PATH, fallbackPromptSha256 } from './llmFallback.js';
+import { DEFAULT_ENSEMBLE, DEFAULT_ROUTING, resolveOccurrence, resolverVersion, type Occurrence } from './validationScore.js';
+
+export interface TranslationBridgeDeps {
+  loader: DictionaryLoader;
+  senseEmbeddings: Map<string, SenseEmbeddingEntry>;
+  /** The local embedder; null disables the ensemble stage. */
+  embedContext: ((text: string) => Promise<number[]>) | null;
+  embeddingModelId: string;
+  /** Extra identity of the embedder file (the ONNX model sha); folded into resolver_version. */
+  onnxId?: string;
+  configHash: string;
+  /** Overrides the hashed-source directory (tests). */
+  sourceDir?: string;
+  warn?: (line: string) => void;
+}
+
+/** Candidate senses shown to the model, as the pipeline's config default. */
+const PROMPT_MAX_SENSES = 3;
+
+const str = (v: unknown, name: string): string => {
+  if (typeof v !== 'string') throw new BridgeRequestError('invalid_request', `the request needs a string "${name}"`);
+  return v;
+};
+const optStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+export function createTranslationBridge(deps: TranslationBridgeDeps): { handler: BridgeHandler; resolverVersion: string; configHash: string } {
+  const version = `${resolverVersion({ embeddingModelId: deps.embeddingModelId, sourceDir: deps.sourceDir })}${deps.onnxId ? `|onnx:${deps.onnxId}` : ''}`;
+  const rdeps = { loader: deps.loader, senseEmbeddings: deps.senseEmbeddings, embedContext: deps.embedContext, warn: deps.warn };
+  const base = { resolver_version: version, config_hash: deps.configHash };
+
+  const occurrenceOf = (req: Record<string, unknown> & { id: string }): Occurrence => {
+    const term = str(req.term, 'term');
+    const hasSplit = req.context_before !== undefined || req.context_after !== undefined;
+    if (!hasSplit && typeof req.context !== 'string') throw new BridgeRequestError('invalid_request', 'the request needs "context_before"/"context_after" (or "context")');
+    return { id: req.id, document: '', term, contextBefore: hasSplit ? optStr(req.context_before) : optStr(req.context), contextAfter: hasSplit ? optStr(req.context_after) : '' };
+  };
+
+  const handler: BridgeHandler = async (req) => {
+    if (req.op === 'info') return { ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256() };
+    if (req.op === 'prompt') {
+      const o = occurrenceOf(req);
+      const col = deps.loader.getColloquial(o.term);
+      const senses = (col?.resolves_to ?? []).map((r) => deps.loader.getStandardized(r.standardized_term)).filter((s): s is NonNullable<typeof s> => s !== null);
+      if (senses.length === 0) throw new BridgeRequestError('unknown_term', `"${o.term}" has no candidate senses in the dictionary`);
+      let emb: number[] | null = null;
+      if (deps.embedContext) {
+        try {
+          emb = await deps.embedContext(`${o.contextBefore} ${o.term} ${o.contextAfter}`);
+        } catch (e) {
+          deps.warn?.(`WARN translation: embedding failed for ${o.id}, the prompt shows phrase scores only: ${(e as Error).message}`);
+        }
+      }
+      const loc = { colloquial_term: o.term, offset: 0, length: o.term.length, context_before: o.contextBefore, context_after: o.contextAfter };
+      const ens = resolveWithEnsemble({ occurrence: loc, candidateSenses: senses, senseEmbeddings: deps.senseEmbeddings, contextEmbedding: emb, config: DEFAULT_ENSEMBLE, routing: DEFAULT_ROUTING });
+      const prompt = buildFallbackPrompt({
+        occurrence: loc,
+        signals: ens.signals,
+        candidateSenses: senses,
+        config: { model: '', max_retries: 0, timeout_seconds: 0, max_candidate_senses: PROMPT_MAX_SENSES } as never,
+        largerContext: `${o.contextBefore} ${o.term} ${o.contextAfter}`.trim(),
+      });
+      return { ...base, prompt, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
+    }
+    if (req.op !== undefined && req.op !== 'resolve') throw new BridgeRequestError('unknown_op', `unknown op "${String(req.op)}" (resolve, prompt or info)`);
+    const r = await resolveOccurrence(occurrenceOf(req), rdeps);
+    return { ...base, stage: r.method === 'unresolved' ? 'leftover' : r.method, sense_id: r.sense, top_sense: r.topSense, score: r.topScore, margin: r.margin };
+  };
+  return { handler, resolverVersion: version, configHash: deps.configHash };
+}
+
+/** sha256 of the ONNX model file the embedder will load, or null when it cannot be found (then no onnx id is recorded). */
+export function onnxModelId(env: NodeJS.ProcessEnv = process.env): string | null {
+  const dir = env.AI_TRIAD_ONNX_MODEL_DIR ?? path.join(os.homedir(), '.cache', 'onnx-models', 'all-MiniLM-L6-v2');
+  const file = path.join(dir, 'model.onnx');
+  if (!fs.existsSync(file)) return null;
+  const h = createHash('sha256');
+  h.update(fs.readFileSync(file));
+  return h.digest('hex').slice(0, 12);
+}
+
+function dictionaryDir(argv: readonly string[]): string {
+  const given = argOf(argv, 'dictionary');
+  if (given) return path.resolve(given);
+  const root = process.env.AI_TRIAD_DATA_ROOT ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../ai-triad-data');
+  return path.join(root, 'dictionary');
+}
+
+export function dictionaryConfigHash(dir: string, embText: string): string {
+  const versionPath = path.join(dir, 'schema', 'version.json');
+  const updated = fs.existsSync(versionPath) ? (JSON.parse(fs.readFileSync(versionPath, 'utf8')) as { updated_at?: string }).updated_at ?? 'unknown' : 'unknown';
+  return `dict:${updated}|emb:${createHash('sha256').update(embText).digest('hex').slice(0, 12)}`;
+}
+
+export async function runCli(
+  argv: readonly string[],
+  io: { input?: NodeJS.ReadableStream; write?: (line: string) => void; embedContext?: TranslationBridgeDeps['embedContext'] } = {},
+): Promise<number> {
+  try {
+    const dir = dictionaryDir(argv);
+    const embPath = path.join(dir, 'sense_embeddings.json');
+    for (const p of [dir, embPath]) {
+      if (!fs.existsSync(p)) {
+        throw new ActionableError({ goal: 'Start the translation bridge', problem: `${p} does not exist`, location: 'translation/cli', nextSteps: ['Pass --dictionary <dir>', 'Or set AI_TRIAD_DATA_ROOT to the data repo'] });
+      }
+    }
+    const embText = fs.readFileSync(embPath, 'utf8');
+    const embFile = JSON.parse(embText) as { model?: string; entries: Record<string, SenseEmbeddingEntry> };
+    const warn = (l: string) => console.error(l);
+    const embedContext = io.embedContext !== undefined ? io.embedContext : (await import('../embeddings/onnxEmbedding.js')).computeEmbedding;
+    const bridge = createTranslationBridge({
+      loader: createLoader(dir),
+      senseEmbeddings: new Map(Object.entries(embFile.entries)),
+      embedContext,
+      embeddingModelId: embFile.model ?? 'unknown',
+      onnxId: io.embedContext !== undefined ? undefined : onnxModelId() ?? undefined,
+      configHash: dictionaryConfigHash(dir, embText),
+      warn,
+    });
+    console.error(`translation/cli: ready, resolver_version ${bridge.resolverVersion}, config_hash ${bridge.configHash}`);
+    const rl = readline.createInterface({ input: io.input ?? process.stdin, crlfDelay: Infinity });
+    await serveLines(rl, io.write ?? ((l) => process.stdout.write(`${l}\n`)), bridge.handler);
+    return 0;
+  } catch (e) {
+    if (e instanceof ActionableError) {
+      console.error(`translation/cli: ${e.problem}. Next: ${e.nextSteps.join('; ')}`);
+      return 2;
+    }
+    console.error(`translation/cli: ${(e as Error).stack ?? String(e)}`);
+    return 1;
+  }
+}
+
+if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+  void runCli(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}
