@@ -17,7 +17,7 @@ import './StatementBrief.css';
 export type SetEntryDisplayTier = ReturnType<typeof useDebateStore.getState>['setEntryDisplayTier'];
 
 type TextTier = 'brief' | 'detailed';
-type AnalysisTier = 'reasoning' | 'lineage' | 'claims';
+type AnalysisTier = 'reasoning' | 'claims';
 // t/4625: Text | Why | How; `analysis` id unchanged (label-only rename).
 const MODE_IDS = [{ id: 'text', label: 'Statement' }, { id: 'why', label: 'Why' }, { id: 'analysis', label: 'How' }] as const;
 

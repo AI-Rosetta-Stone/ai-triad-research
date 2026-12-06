@@ -3,9 +3,7 @@
 
 // t/1318: per-statement How tabs, Plan | Claims (N), inside the How pane. They replace the How dropdown
 // in the card header. Underline tabs in the synthesis tabs' style, so they read as a sub-view of How and
-// not a fourth view mode. Lineage is not a tab (Design p/14#308): it shows at the foot of Plan until
-// t/1321 moves it to Why. A card left on the old 'lineage' tier shows both tabs unselected, and the
-// reader leaves it by picking one.
+// not a fourth view mode. Lineage is not here (Design p/14#308): it is the Why view's Intellectual Lineage tab (t/1321).
 
 import { useRef } from 'react';
 import './HowTabs.css';
@@ -29,7 +27,7 @@ export function howTabLabel(tab: HowTabId, claimCount: number): string {
 
 export function HowTabs({ entryId, activeTier, onSelect, claimCount }: {
   entryId: string;
-  /** The card's How tier; one with no tab (a stored 'lineage') selects neither tab. */
+  /** The card's How tier. */
   activeTier: string;
   onSelect: (tier: HowTabId) => void;
   claimCount: number;

@@ -30,7 +30,9 @@ import './StatementCard.css';
 const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
   <a {...props} target="_blank" rel="noopener noreferrer" />
 );
-import { LineageTermsView, VocabTermsView } from './VocabularyPanel';
+import { VocabTermsView } from './VocabularyPanel';
+import { LineageWhyView } from './LineageWhyView';
+import { lineageItemsOf } from './lineageItems';
 import { WhyTabs } from './WhyTabs';
 import { HowTabs, howPanelId, howTabId, isHowTab } from './HowTabs';
 import { CommentOverlay, useEntryCommentCount } from '../chat/CommentHighlights';
@@ -525,17 +527,18 @@ function StatementDeleteConfirm({ entry, activeDebate, deleteConfirm, setDeleteC
   );
 }
 
-/** t/1318: the tiers drawn as How (Plan, Claims, and the old Lineage tier that has no tab). */
-const HOW_TABS = new Set<string>(['reasoning', 'claims', 'lineage']);
+/** t/1318: the tiers drawn as How (Plan and Claims). */
+const HOW_TABS = new Set<string>(['reasoning', 'claims']);
 
 /** Meta-view header. Why shows BDI | Vocabulary tabs when the statement has resolved terms;
  *  without them it's BDI alone, so a stale 'terms' override is labelled as BDI too. */
-function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier, claimCount }: {
+function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier, claimCount, lineageCount }: {
   entryId: string;
   displayedTier: string;
   hasVocab: boolean;
   setEntryDisplayTier: SetEntryDisplayTier;
   claimCount: number;
+  lineageCount: number;
 }) {
   // t/1318: How's Plan | Claims choice is a tab row in the pane, not a dropdown in the card header.
   if (HOW_TABS.has(displayedTier)) {
@@ -544,13 +547,15 @@ function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier, 
         onSelect={(t) => setEntryDisplayTier(entryId, t)} />
     );
   }
-  const showWhyTabs = WHY_TIERS.has(displayedTier) && hasVocab;
+  // t/1321: the Why tabs always show (Intellectual Lineage is always offered); a stale 'terms' override without terms reads as BDI.
+  const showWhyTabs = WHY_TIERS.has(displayedTier);
+  const activeWhyTab = displayedTier === 'lineage' ? 'lineage' : displayedTier === 'terms' && hasVocab ? 'terms' : 'why';
   return (
     <div className="debate-meta-mode-label">
       {showWhyTabs
-        ? <WhyTabs activeTier={displayedTier === 'terms' ? 'terms' : 'why'} onSelect={(t) => setEntryDisplayTier(entryId, t)} controlsId={`debate-statement-body-${entryId}`} />
-        : TIER_LABELS[displayedTier === 'terms' ? 'why' : displayedTier]?.toUpperCase()}
-      {displayedTier === 'terms' && showWhyTabs && (
+        ? <WhyTabs activeTier={activeWhyTab} hasVocab={hasVocab} lineageCount={lineageCount} onSelect={(t) => setEntryDisplayTier(entryId, t)} controlsId={`debate-statement-body-${entryId}`} />
+        : TIER_LABELS[displayedTier]?.toUpperCase()}
+      {displayedTier === 'terms' && showWhyTabs && hasVocab && (
         <a href="#" className="debate-meta-mode-spec-link" title="Open the Taxonomy Vocabulary System spec"
           onClick={(e) => { e.preventDefault(); void api.openExternal(VOCAB_SPEC_URL); }}>🔖 spec</a>
       )}
@@ -564,11 +569,10 @@ function claimCountOf(debate: ActiveDebateT, entryId: string): number {
   return nodes.filter(n => n.source_entry_id === entryId).length;
 }
 
-/** t/1318: one How sub-view as the tab panel of its tab (the old Lineage tier has no tab, so it names itself). */
+/** t/1318: one How sub-view as the tab panel of its tab. */
 function HowPanel({ entryId, tier, children }: { entryId: string; tier: string; children: ReactNode }) {
-  const label = isHowTab(tier) ? { 'aria-labelledby': howTabId(entryId, tier) } : { 'aria-label': 'Lineage' };
   return (
-    <div role="tabpanel" id={howPanelId(entryId)} {...label}>
+    <div role="tabpanel" id={howPanelId(entryId)} aria-labelledby={howTabId(entryId, tier)}>
       {children}
     </div>
   );
@@ -597,23 +601,22 @@ function StatementBody({
 }) {
   const hasVocab = !!vocabResolutions && vocabResolutions.length > 0;
   const claimCount = claimCountOf(activeDebate, entry.id);
+  const lineageCount = useMemo(() => lineageItemsOf(entry.content).length, [entry.content]);
   return (
     <div className={`debate-statement-body${isMetaView ? ' meta-view' : ''}`} ref={bodyRef} id={`debate-statement-body-${entry.id}`}>
       <div key={flipKey} ref={innerRef} className={`debate-flip-inner${flipping ? ' flipping' : ''}`} onAnimationEnd={handleFlipEnd}>
       {isMetaView && (
         <MetaModeLabel entryId={entry.id} displayedTier={displayedTier} hasVocab={hasVocab} setEntryDisplayTier={setEntryDisplayTier}
-          claimCount={claimCount} />
+          claimCount={claimCount} lineageCount={lineageCount} />
       )}
       {displayedTier === 'terms' && hasVocab ? (
         <div className="debate-statement-content">
           <VocabTermsView resolutions={vocabResolutions} ambiguities={meta?.vocabulary_ambiguities as { colloquial: string; offset?: number }[] | undefined} statementText={entry.content} speakerPov={povToCamp(entry.speaker) ? entry.speaker : undefined} />
         </div>
       ) : displayedTier === 'lineage' ? (
-        <HowPanel entryId={entry.id} tier="lineage">
-          <div className="debate-statement-content">
-            <LineageTermsView content={entry.content} />
-          </div>
-        </HowPanel>
+        <div className="debate-statement-content">
+          <LineageWhyView content={entry.content} />
+        </div>
       ) : displayedTier === 'claims' ? (
         <HowPanel entryId={entry.id} tier="claims">
           <div className="debate-statement-content">
