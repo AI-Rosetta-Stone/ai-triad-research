@@ -682,6 +682,36 @@ function Get-FireCosineSimilarity {
     return $Sim
 }
 
+function Get-FireDriftClaimEmbeddings {
+    # The refined claims' embeddings (id -> vector) when node embeddings exist and the embedding call returns some; else $null.
+    param($NodeEmbeddings, $DriftChecks)
+    if ($NodeEmbeddings -and $NodeEmbeddings.Count -gt 0) {
+        $Texts = @($DriftChecks | ForEach-Object { $_.RefinedText })
+        $EmbIds = @(0..($DriftChecks.Count - 1) | ForEach-Object { $_.ToString() })
+        $ClaimEmbeddings = Get-TextEmbedding -Texts $Texts -Ids $EmbIds
+        if ($ClaimEmbeddings -and $ClaimEmbeddings.Count -gt 0) {
+            Write-Verbose "FIRE drift check: using embedding similarity for $($DriftChecks.Count) refined claim(s)"
+            return $ClaimEmbeddings
+        }
+    }
+    return $null
+}
+
+function Get-FireDriftSimilarity {
+    # One refined claim's similarity to its node: embedding cosine when both vectors exist, else Jaccard word overlap, else -1.0.
+    param($Check, [int]$Index, $ClaimEmbeddings, $NodeEmbeddings, $NodeDescriptions)
+    $Sim = -1.0
+    if ($null -ne $ClaimEmbeddings -and $ClaimEmbeddings.ContainsKey($Index.ToString()) -and $NodeEmbeddings.ContainsKey($Check.TaxonomyNodeId)) {
+        $Sim = Get-FireCosineSimilarity -ClaimVec $ClaimEmbeddings[$Index.ToString()] -NodeVec $NodeEmbeddings[$Check.TaxonomyNodeId]
+    }
+    elseif ($NodeDescriptions.ContainsKey($Check.TaxonomyNodeId)) {
+        $ClaimTokens = Get-WordTokens $Check.RefinedText
+        $NodeTokens = Get-WordTokens $NodeDescriptions[$Check.TaxonomyNodeId]
+        $Sim = Get-JaccardSimilarity $ClaimTokens $NodeTokens
+    }
+    return $Sim
+}
+
 function Invoke-FireDriftDetection {
     <#
     .SYNOPSIS
@@ -698,18 +728,8 @@ function Invoke-FireDriftDetection {
     $NodeDescriptions = Get-FireNodeDescriptions
 
     $NodeEmbeddings = $script:CachedEmbeddings
-    $UseEmbeddings = $false
-    $ClaimEmbeddings = $null
-
-    if ($NodeEmbeddings -and $NodeEmbeddings.Count -gt 0) {
-        $Texts = @($DriftChecks | ForEach-Object { $_.RefinedText })
-        $EmbIds = @(0..($DriftChecks.Count - 1) | ForEach-Object { $_.ToString() })
-        $ClaimEmbeddings = Get-TextEmbedding -Texts $Texts -Ids $EmbIds
-        if ($ClaimEmbeddings -and $ClaimEmbeddings.Count -gt 0) {
-            $UseEmbeddings = $true
-            Write-Verbose "FIRE drift check: using embedding similarity for $($DriftChecks.Count) refined claim(s)"
-        }
-    }
+    $ClaimEmbeddings = Get-FireDriftClaimEmbeddings -NodeEmbeddings $NodeEmbeddings -DriftChecks $DriftChecks
+    $UseEmbeddings = $null -ne $ClaimEmbeddings
 
     if (-not $UseEmbeddings) {
         Write-Verbose "FIRE drift check: embeddings unavailable, using Jaccard word-overlap fallback"
@@ -717,16 +737,7 @@ function Invoke-FireDriftDetection {
 
     for ($di = 0; $di -lt $DriftChecks.Count; $di++) {
         $DC = $DriftChecks[$di]
-        $Sim = -1.0
-
-        if ($UseEmbeddings -and $ClaimEmbeddings.ContainsKey($di.ToString()) -and $NodeEmbeddings.ContainsKey($DC.TaxonomyNodeId)) {
-            $Sim = Get-FireCosineSimilarity -ClaimVec $ClaimEmbeddings[$di.ToString()] -NodeVec $NodeEmbeddings[$DC.TaxonomyNodeId]
-        }
-        elseif ($NodeDescriptions.ContainsKey($DC.TaxonomyNodeId)) {
-            $ClaimTokens = Get-WordTokens $DC.RefinedText
-            $NodeTokens = Get-WordTokens $NodeDescriptions[$DC.TaxonomyNodeId]
-            $Sim = Get-JaccardSimilarity $ClaimTokens $NodeTokens
-        }
+        $Sim = Get-FireDriftSimilarity -Check $DC -Index $di -ClaimEmbeddings $ClaimEmbeddings -NodeEmbeddings $NodeEmbeddings -NodeDescriptions $NodeDescriptions
 
         if ($Sim -ge 0 -and $Sim -lt 0.5) {
             $DriftCount++
