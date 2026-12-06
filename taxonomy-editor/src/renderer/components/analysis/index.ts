@@ -17,7 +17,6 @@ export * from './GroundingPanel';
 export * from './LineagePanel';
 export * from './NeutralEvaluationPanel';
 export * from './ParameterHistoryPanel';
-export * from './PolicyAlignmentPanel';
 export * from './PolicyAlignmentSection';
 export * from './PolicyDashboard';
 export * from './SummariesTab';
