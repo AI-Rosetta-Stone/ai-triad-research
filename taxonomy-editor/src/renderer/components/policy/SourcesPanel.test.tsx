@@ -369,12 +369,14 @@ describe('SourcesPanel details (t/1377, Quality survivors)', () => {
     getNodeSources.mockResolvedValue(payload([ref({})]));
     render(<SourcesPanel nodeId="acc-B-001" />);
     const header = await screen.findByRole('button', { name: /AI Governance Report/ });
-    expect(header).toHaveAttribute('aria-expanded', 'true');
+    // The first row opens by default in an effect after the data lands: wait for it (a loaded run raced it).
+    await waitFor(() => expect(header).toHaveAttribute('aria-expanded', 'true'));
     expect(document.getElementById(header.getAttribute('aria-controls')!)).not.toBeNull();
-    expect(header.querySelector('.sources-panel-doc-caret')?.textContent).toBe('▾');
+    await waitFor(() => expect(header.querySelector('.sources-panel-doc-caret')?.textContent).toBe('▾'));
     fireEvent.click(header);
+    await waitFor(() => expect(header).toHaveAttribute('aria-expanded', 'false'));
     expect(header.querySelector('.sources-panel-doc-caret')?.textContent).toBe('▸');
-    expect(header.getAttribute('aria-controls') && document.getElementById(header.getAttribute('aria-controls')!)).toBeNull();
+    expect(document.getElementById(header.getAttribute('aria-controls')!)).toBeNull();
   });
 
   it('blank authors and blank tags are left out of the byline and the tag list', async () => {
@@ -384,6 +386,6 @@ describe('SourcesPanel details (t/1377, Quality survivors)', () => {
     });
     render(<SourcesPanel nodeId="acc-B-001" />);
     expect(await screen.findByText('A. Author')).toBeInTheDocument();       // no leading comma, no empty author
-    expect(document.querySelectorAll('.sources-panel-doc-tag')).toHaveLength(1);
+    await waitFor(() => expect(document.querySelectorAll('.sources-panel-doc-tag')).toHaveLength(1)); // the body opens in the default-expand effect
   });
 });
