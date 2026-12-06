@@ -91,6 +91,77 @@ function Test-EvidenceNearEqual {
     20 * ($m - (Get-EvidenceLevenshtein -A $A -B $B)) -ge 17 * $m
 }
 
+function Get-EvidenceProp {
+    # A property of an object, or $null when the object or the property is absent.
+    param($Object, [string]$Name)
+    Set-StrictMode -Version Latest
+    if ($null -ne $Object -and $Object.PSObject.Properties[$Name]) { $Object.$Name } else { $null }
+}
+
+function Get-EvidenceFirstText {
+    # The first usable text among the named properties: a non-blank string, else a multi-span value's non-blank spans joined; '' when none.
+    param($Object, [string[]]$Names)
+    Set-StrictMode -Version Latest
+    foreach ($n in $Names) {
+        $v = Get-EvidenceProp $Object $n
+        if ($v -is [string] -and -not [string]::IsNullOrWhiteSpace($v)) { return $v }
+        # t/1112: a multi-span verbatim compares as its spans joined with one space (never displayed).
+        if ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) {
+            $parts = @($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) })
+            if ($parts.Count -gt 0) { return ($parts -join ' ') }
+        }
+    }
+    ''
+}
+
+function Test-EvidenceNodeId {
+    # True for a non-empty string.
+    param($Value)
+    $Value -is [string] -and $Value.Length -gt 0
+}
+
+function Get-EvidenceKeyPointLink {
+    # The key-point links of a summary, in file order (spec 7.1).
+    param($Summary)
+    Set-StrictMode -Version Latest
+    $povs = Get-EvidenceProp $Summary 'pov_summaries'
+    if ($null -ne $povs) {
+        foreach ($p in $povs.PSObject.Properties) {
+            foreach ($kp in @(Get-EvidenceProp $p.Value 'key_points')) {
+                if ($null -eq $kp) { continue }
+                $n = Get-EvidenceProp $kp 'taxonomy_node_id'
+                if (Test-EvidenceNodeId $n) { [pscustomobject]@{ node = $n; field = 'key_point'; quote = (Get-EvidenceFirstText $kp @('verbatim', 'point')) } }
+            }
+        }
+    }
+}
+
+function Get-EvidenceClaimLink {
+    # The factual-claim links of a summary, in file order (spec 7.1).
+    param($Summary)
+    Set-StrictMode -Version Latest
+    foreach ($fc in @(Get-EvidenceProp $Summary 'factual_claims')) {
+        if ($null -eq $fc) { continue }
+        $q = Get-EvidenceFirstText $fc @('claim')
+        foreach ($f in 'linked_taxonomy_nodes', 'potential_taxonomy_nodes') {
+            foreach ($n in @(Get-EvidenceProp $fc $f)) { if (Test-EvidenceNodeId $n) { [pscustomobject]@{ node = $n; field = 'factual_claim'; quote = $q } } }
+        }
+    }
+}
+
+function Get-EvidenceUnmappedConceptLink {
+    # The resolved unmapped-concept links of a summary, in file order (spec 7.1).
+    param($Summary)
+    Set-StrictMode -Version Latest
+    foreach ($uc in @(Get-EvidenceProp $Summary 'unmapped_concepts')) {
+        if ($null -eq $uc) { continue }
+        $n = Get-EvidenceProp $uc 'resolved_node_id'
+        if (Test-EvidenceNodeId $n) {
+            [pscustomobject]@{ node = $n; field = 'unmapped_concept'; quote = (Get-EvidenceFirstText $uc @('verbatim', 'suggested_description', 'description', 'concept', 'suggested_label')) }
+        }
+    }
+}
+
 function Get-SummaryEvidenceLink {
     <#
     .SYNOPSIS
@@ -102,46 +173,9 @@ function Get-SummaryEvidenceLink {
     param([Parameter(Mandatory)][AllowNull()]$Summary)
     Set-StrictMode -Version Latest
     if ($null -eq $Summary) { return }
-    $prop = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
-    $firstText = {
-        param($o, [string[]]$names)
-        foreach ($n in $names) {
-            $v = & $prop $o $n
-            if ($v -is [string] -and -not [string]::IsNullOrWhiteSpace($v)) { return $v }
-            # t/1112: a multi-span verbatim compares as its spans joined with one space (never displayed).
-            if ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) {
-                $parts = @($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) })
-                if ($parts.Count -gt 0) { return ($parts -join ' ') }
-            }
-        }
-        ''
-    }
-    $isNode = { param($v) $v -is [string] -and $v.Length -gt 0 }
-
-    $povs = & $prop $Summary 'pov_summaries'
-    if ($null -ne $povs) {
-        foreach ($p in $povs.PSObject.Properties) {
-            foreach ($kp in @(& $prop $p.Value 'key_points')) {
-                if ($null -eq $kp) { continue }
-                $n = & $prop $kp 'taxonomy_node_id'
-                if (& $isNode $n) { [pscustomobject]@{ node = $n; field = 'key_point'; quote = (& $firstText $kp @('verbatim', 'point')) } }
-            }
-        }
-    }
-    foreach ($fc in @(& $prop $Summary 'factual_claims')) {
-        if ($null -eq $fc) { continue }
-        $q = & $firstText $fc @('claim')
-        foreach ($f in 'linked_taxonomy_nodes', 'potential_taxonomy_nodes') {
-            foreach ($n in @(& $prop $fc $f)) { if (& $isNode $n) { [pscustomobject]@{ node = $n; field = 'factual_claim'; quote = $q } } }
-        }
-    }
-    foreach ($uc in @(& $prop $Summary 'unmapped_concepts')) {
-        if ($null -eq $uc) { continue }
-        $n = & $prop $uc 'resolved_node_id'
-        if (& $isNode $n) {
-            [pscustomobject]@{ node = $n; field = 'unmapped_concept'; quote = (& $firstText $uc @('verbatim', 'suggested_description', 'description', 'concept', 'suggested_label')) }
-        }
-    }
+    Get-EvidenceKeyPointLink -Summary $Summary
+    Get-EvidenceClaimLink -Summary $Summary
+    Get-EvidenceUnmappedConceptLink -Summary $Summary
 }
 
 $script:EvidenceLegacyChunkManifestPath = Join-Path $PSScriptRoot '..' '..' '..' 'docs' 'specs' 'source-identity-legacy-chunks.json'
