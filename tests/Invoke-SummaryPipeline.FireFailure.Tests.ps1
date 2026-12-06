@@ -45,6 +45,18 @@ Describe 'Invoke-SummaryPipeline FIRE failure cause' -Tag 'ingestion' {
         $r.ReplyHead.Length | Should -Be 200; $r.ReplyHead | Should -BeLike 'I am sorry*'
         (Get-Content -Raw -LiteralPath (Join-Path $d 'prose-doc-fire.debug-raw.txt')) | Should -Match 'document is about music'
     }
+    It 'defaults the reason to parse_failed when the FIRE stats carry no termination_reason' {
+        $d = Join-Path $TestDrive 'd'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        $r = InModuleScope AITriad -Parameters @{ Dir = $d } {
+            Mock Test-FireRequired { @{ ShouldFire = $false; Reason = 'test' } }
+            Mock Invoke-IterativeExtraction { @{ Summary = $null; RawText = 'oops'; Backend = 'gemini-test'; FireStats = @{ some_other_key = 1 } } }
+            Mock Get-SummariesDir { $Dir }
+            Invoke-SummaryPipeline -SnapshotText 'A short document body.' -DocId 'nostat-doc' -Metadata ([pscustomobject]@{ title = 'T' }) -ApiKey 'k' -TaxonomyVersion 'test' `
+                -SystemPromptTemplate 'System prompt.' -OutputSchema '{}' -TaxonomyJsonOverride 'x' -IterativeExtraction -WarningAction SilentlyContinue -Model 'gemini-test'  # model-lint:allow-nonselect mocked pipeline, no call
+        }
+        $r.TerminationReason | Should -Be 'parse_failed'
+        $r.Error | Should -Match 'FIRE initial extraction parse_failed'
+    }
     It 'tells a whitespace-only reply from an empty one' {
         $d = Join-Path $TestDrive 'c'; New-Item -ItemType Directory -Force -Path $d | Out-Null
         (RunFire "  `n " $d 'ws-doc').Error | Should -Match 'whitespace-only reply, 4 character\(s\)'
