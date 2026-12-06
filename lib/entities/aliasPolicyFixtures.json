@@ -1,0 +1,56 @@
+{
+  "_doc": "Cross-runtime parity fixtures for the alias matching policy (t/1411). The TypeScript scanner (aliasScan.ts) and the PowerShell indexer (Add-EmiAliasEntries, Get-EmiContainerScan) must return exactly these quotes for these entities and texts. entities use the registry shape: id, name, aliases, status.",
+  "cases": [
+    {
+      "name": "common-word surface is exact-case: Capital matches, capital does not (a sentence-initial Capital still matches: the known limit of a case rule)",
+      "entities": [{ "id": "ent-1", "name": "Capital", "aliases": ["Marx's Capital", "Das Kapital"], "status": "approved" }],
+      "text": "Marx wrote Capital in 1867. Capital markets raise capital. Das Kapital followed.",
+      "quotes": [{ "ref": "ent-1", "quote": "Capital" }, { "ref": "ent-1", "quote": "Capital" }, { "ref": "ent-1", "quote": "Das Kapital" }]
+    },
+    {
+      "name": "an acronym alias that is a plain word in lowercase: AIMS matches, aims does not",
+      "entities": [{ "id": "ent-2", "name": "African Institute for Mathematical Sciences", "aliases": ["AIMS"], "status": "approved" }],
+      "text": "AIMS trains graduates. The paper aims to show that AIMS works; it also aims high.",
+      "quotes": [{ "ref": "ent-2", "quote": "AIMS" }, { "ref": "ent-2", "quote": "AIMS" }]
+    },
+    {
+      "name": "an ordinary surface still matches case-insensitively (the D1 rule)",
+      "entities": [{ "id": "ent-3", "name": "Pentagon", "aliases": ["DoD"], "status": "approved" }],
+      "text": "The pentagon announced it; the DOD agreed, as the Pentagon said.",
+      "quotes": [{ "ref": "ent-3", "quote": "pentagon" }, { "ref": "ent-3", "quote": "DOD" }, { "ref": "ent-3", "quote": "Pentagon" }]
+    },
+    {
+      "name": "a model name listed exactCase does not match a lowercase different model id",
+      "entities": [{ "id": "ent-4", "name": "GPT", "aliases": [], "status": "approved" }],
+      "text": "GPT improved. The gpt-oss-20b model differs, but a GPT was used.",
+      "quotes": [{ "ref": "ent-4", "quote": "GPT" }, { "ref": "ent-4", "quote": "GPT" }]
+    },
+    {
+      "name": "whitespace runs between tokens are tolerated, in both modes",
+      "entities": [{ "id": "ent-5", "name": "Scale AI", "aliases": ["EU AI Act"], "status": "approved" }],
+      "text": "Scale\u00a0 AI signed. A large-scale AI system. The eu ai\tact applies.",
+      "quotes": [{ "ref": "ent-5", "quote": "Scale\u00a0 AI" }, { "ref": "ent-5", "quote": "eu ai\tact" }]
+    },
+    {
+      "name": "the longer overlapping alias wins",
+      "entities": [
+        { "id": "ent-6", "name": "GPT-4", "aliases": [], "status": "approved" },
+        { "id": "ent-7", "name": "GPT", "aliases": [], "status": "approved" }
+      ],
+      "text": "We tested GPT-4 against GPT.",
+      "quotes": [{ "ref": "ent-6", "quote": "GPT-4" }, { "ref": "ent-7", "quote": "GPT" }]
+    },
+    {
+      "name": "only approved entities are indexed",
+      "entities": [{ "id": "ent-8", "name": "Nature", "aliases": [], "status": "deprecated" }],
+      "text": "Nature published it.",
+      "quotes": []
+    },
+    {
+      "name": "Nature the journal matches, nature the noun does not",
+      "entities": [{ "id": "ent-9", "name": "Nature", "aliases": ["Nature journal"], "status": "approved" }],
+      "text": "The nature of risk. Nature published the study; the transnational nature of AI; see Nature journal.",
+      "quotes": [{ "ref": "ent-9", "quote": "Nature" }, { "ref": "ent-9", "quote": "Nature journal" }]
+    }
+  ]
+}
