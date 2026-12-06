@@ -8,6 +8,7 @@ import { anLabel } from './anLabel';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
 import { NodePopupButton } from './NodePopupButton';
+import { AttackStatusPill } from './AttackStatusPill';
 
 const COLLAPSE_AT = 3;
 
@@ -112,7 +113,7 @@ function HowItemCard({ item }: { item: StatementHowItem }) {
         <div className="claim-map-attack-eyebrow"><PairLabel item={item} /></div>
         <p className="claim-map-attack-text">{item.text}</p>
         <div className="claim-map-attack-footer">
-          <span className="claim-map-attack-status">Unverified</span>
+          <AttackStatusPill status="Unverified" />
         </div>
       </div>
     );

@@ -13,6 +13,7 @@ import {
 } from './utils';
 import type { PolicyRefEntry } from './utils';
 import { NodePopupButton } from './NodePopupButton';
+import { AttackStatusPill } from './AttackStatusPill';
 import { TheoryLink } from '../shared/TheoryLink';
 import { SectionErrorBoundary } from './SectionErrorBoundary';
 import { normalizeAnticipatedItem, parseLenses, parseWorkProduct, stripLeadingVerb, type ParsedAssumption, type ParsedAttack, type ParsedClaim, type ParsedLens, type SteelmanContext, type WarnFn } from './claimMap';
@@ -302,7 +303,7 @@ function attackStatus(attack: ParsedAttack): string {
 function AttackFooter({ attack }: { attack: ParsedAttack }) {
   return (
     <div className="claim-map-attack-footer">
-      <span className="claim-map-attack-status">{attackStatus(attack)}</span>
+      <AttackStatusPill status={attackStatus(attack)} />
       {attack.steelman && attack.steelmanId && <span className="claim-map-attack-id">{attack.steelmanId}</span>}
     </div>
   );

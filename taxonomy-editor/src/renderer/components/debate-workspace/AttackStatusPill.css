@@ -1,0 +1,28 @@
+/* t/1327: the 'Unverified' pill is a button that keeps the pill's look; its explanation card matches the rail hint cards. */
+.claim-map-attack-status-btn {
+  font: inherit;
+  cursor: help;
+}
+.attack-status-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.attack-status-card {
+  position: fixed;
+  z-index: 1100;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 10px;
+  box-sizing: border-box;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  pointer-events: none;
+}
