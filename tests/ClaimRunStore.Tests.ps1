@@ -28,7 +28,7 @@ BeforeAll {
     function script:Run([string]$Store, [string]$Id, [int]$N = 20, [int]$Bad = 0, [hashtable]$Extra = @{}) {
         $recs = 1..$N | ForEach-Object { $e = script:Ev 0 12; if ($_ -le $Bad) { $e.text_sha256 = 'bad' }; script:Rec "p$_ distinct" @($e) }
         $recs = @($recs | ForEach-Object -Begin { $i = 0 } -Process { $_.evidence[0].segment_id = "s$i"; $i++; $_ })
-        $p = @{ StoreRoot = $Store; DocId = 'doc-a'; RunId = $Id; CanonicalText = $script:Canon; CanonicalSha256 = $script:CanonSha; Claims = $recs }
+        $p = @{ StoreRoot = $Store; DocId = 'doc-a'; RunId = $Id; CanonicalText = $script:Canon; CanonicalSha256 = $script:CanonSha; Claims = $recs; JudgeRate = 1.0; ArchiveRoot = $script:Arch }
         foreach ($k in $Extra.Keys) { $p[$k] = $Extra[$k] }
         script:M { param($p) Write-ClaimRun @p -WarningAction SilentlyContinue } @($p)
     }
@@ -121,7 +121,7 @@ Describe 'Test-ClaimTraceable' -Tag 'ingestion' {
 }
 
 Describe 'Write-ClaimRun' -Tag 'ingestion' {
-    BeforeEach { $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $script:Root | Out-Null; $script:Docs = Join-Path $script:Root 'claims-v2' }
+    BeforeEach { $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $script:Root | Out-Null; $script:Docs = Join-Path $script:Root 'claims-v2'; $script:Arch = Join-Path $script:Root 'archive-outside' }
     It 'writes the run files under runs/<run_id>, with current.json only at the document root' {
         $m = script:Run $script:Docs '20261206T000000Z-aaaaaa'
         $d = Join-Path $script:Docs 'doc-a'
@@ -171,7 +171,7 @@ Describe 'Write-ClaimRun' -Tag 'ingestion' {
         script:Run $script:Docs '20261206T000003Z-run003' | Out-Null
         $runs = (Get-ChildItem (Join-Path $script:Docs 'doc-a/runs') -Directory).Name | Sort-Object
         $runs | Should -Be @('20261206T000002Z-run002', '20261206T000003Z-run003')
-        Test-Path (Join-Path $script:Root 'claims-v2-archive/doc-a/20261206T000001Z-run001/manifest.json') | Should -BeTrue
+        Test-Path (Join-Path $script:Arch 'doc-a/20261206T000001Z-run001/manifest.json') | Should -BeTrue
         ([System.IO.File]::ReadAllText((Join-Path $script:Docs 'doc-a/current.json')) | ConvertFrom-Json).run_id | Should -Be '20261206T000003Z-run003'
     }
     It 'never archives the current run when a later run failed' {
@@ -181,6 +181,66 @@ Describe 'Write-ClaimRun' -Tag 'ingestion' {
         $runs = (Get-ChildItem (Join-Path $script:Docs 'doc-a/runs') -Directory).Name | Sort-Object
         $runs | Should -Contain '20261206T000001Z-good01'
         $runs.Count | Should -Be 2
+    }
+}
+
+Describe 'archive root rules and the pinned manifest names (t/1433#2, t/1423#8)' -Tag 'ingestion' {
+    BeforeEach { $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $script:Root | Out-Null; $script:Docs = Join-Path $script:Root 'claims-v2'; $script:Arch = Join-Path $script:Root 'archive-outside' }
+    It 'a third run with no ArchiveRoot stops before writing anything' {
+        script:Run $script:Docs '20261206T000001Z-run001' | Out-Null
+        script:Run $script:Docs '20261206T000002Z-run002' | Out-Null
+        { script:Run $script:Docs '20261206T000003Z-run003' 20 0 @{ ArchiveRoot = '' } } | Should -Throw -ExpectedMessage '*no -ArchiveRoot*'
+        Test-Path (Join-Path $script:Docs 'doc-a/runs/20261206T000003Z-run003') | Should -BeFalse
+        @(Get-ChildItem (Join-Path $script:Docs 'doc-a/runs') -Directory).Count | Should -Be 2
+        ([System.IO.File]::ReadAllText((Join-Path $script:Docs 'doc-a/current.json')) | ConvertFrom-Json).run_id | Should -Be '20261206T000002Z-run002'
+    }
+    It 'refuses an ArchiveRoot inside the served git repo, and inside the store' {
+        $repo = Join-Path $script:Root 'repo'; New-Item -ItemType Directory -Path $repo | Out-Null
+        & git -C $repo init -q 2>&1 | Out-Null
+        $store = Join-Path $repo 'claims/v2'
+        script:Run $store '20261206T000001Z-run001' | Out-Null
+        script:Run $store '20261206T000002Z-run002' | Out-Null
+        { script:Run $store '20261206T000003Z-run003' 20 0 @{ ArchiveRoot = (Join-Path $repo 'claims-v2-archive') } } | Should -Throw -ExpectedMessage '*inside the served data repo*'
+        { script:Run $store '20261206T000003Z-run003' 20 0 @{ ArchiveRoot = (Join-Path $store 'old') } } | Should -Throw -ExpectedMessage '*inside the served data repo*'
+        @(Get-ChildItem (Join-Path $store 'doc-a/runs') -Directory).Count | Should -Be 2
+    }
+    It 'accepts an ArchiveRoot outside the repo' {
+        $repo = Join-Path $script:Root 'repo'; New-Item -ItemType Directory -Path $repo | Out-Null
+        & git -C $repo init -q 2>&1 | Out-Null
+        $store = Join-Path $repo 'claims/v2'
+        1..3 | ForEach-Object { script:Run $store ("20261206T00000{0}Z-run00{0}" -f $_) | Out-Null }
+        Test-Path (Join-Path $script:Arch 'doc-a/20261206T000001Z-run001/manifest.json') | Should -BeTrue
+    }
+    It 'writes judge_rate, audit {n, accepted, wilson_lower, passed} and stance_shipped by those exact names' {
+        $m = script:Run $script:Docs 'r-a' 20 0 @{ JudgeRate = 0.10; Audit = @{ n = 40; accepted = 38; wilson_lower = 0.83; passed = $true }; StanceShipped = $true }
+        $j = [System.IO.File]::ReadAllText((Join-Path $script:Docs 'doc-a/runs/r-a/manifest.json')) | ConvertFrom-Json
+        $j.judge_rate | Should -Be 0.1
+        $j.audit.n | Should -Be 40; $j.audit.accepted | Should -Be 38; $j.audit.wilson_lower | Should -Be 0.83; $j.audit.passed | Should -BeTrue
+        $j.stance_shipped | Should -BeTrue
+        'aborted', 'finished_at', 'canonical_sha256', 'checks', 'enrich_current' | ForEach-Object { $j.PSObject.Properties[$_] | Should -Not -BeNullOrEmpty }
+        $j.checks.passed | Should -BeTrue
+    }
+    It 'audit is null at judge_rate 1.0 even if one is passed; stance_shipped defaults false' {
+        $m = script:Run $script:Docs 'r-b' 20 0 @{ Audit = @{ n = 1; accepted = 1; wilson_lower = 0.2; passed = $false } }
+        $j = [System.IO.File]::ReadAllText((Join-Path $script:Docs 'doc-a/runs/r-b/manifest.json')) | ConvertFrom-Json
+        $j.judge_rate | Should -Be 1
+        $j.audit | Should -BeNullOrEmpty
+        $j.stance_shipped | Should -BeFalse
+    }
+    It 'refuses a judge_rate other than 0.10 or 1.0' {
+        { script:Run $script:Docs 'r-c' 20 0 @{ JudgeRate = 0.5 } } | Should -Throw -ExpectedMessage '*D-40*'
+    }
+}
+
+Describe 'the manifest fixture shared with the read layer (t/1423#8)' -Tag 'ingestion' {
+    It 'has exactly the keys Write-ClaimRun writes, so a rename fails this suite and the reader suite that copies the fixture' {
+        $root = Join-Path $TestDrive 'fx'; $arch = Join-Path $TestDrive 'fx-arch'
+        $m = script:Run (Join-Path $root 'claims-v2') 'r-fx' 20 0 @{ ArchiveRoot = $arch; JudgeRate = 0.10; Audit = @{ n = 1; accepted = 1; wilson_lower = 0.9; passed = $true } }
+        $made = ([System.IO.File]::ReadAllText((Join-Path $root 'claims-v2/doc-a/runs/r-fx/manifest.json')) | ConvertFrom-Json).PSObject.Properties.Name | Sort-Object
+        $fix = ([System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/claims-v2/manifest.sample.json')) | ConvertFrom-Json)
+        ($fix.PSObject.Properties.Name | Sort-Object) | Should -Be $made
+        $fix.checks.PSObject.Properties.Name | Sort-Object | Should -Be @('passed', 'traceable_rate')
+        $fix.audit.PSObject.Properties.Name | Sort-Object | Should -Be @('accepted', 'n', 'passed', 'wilson_lower')
     }
 }
 

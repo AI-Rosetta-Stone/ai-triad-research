@@ -194,6 +194,30 @@ function Move-ClaimRunRetention {
     @($moved)
 }
 
+function Assert-ClaimArchiveRoot {
+    <#
+    .SYNOPSIS
+        The archive for old runs must exist outside the served data repo (TL ruling t/1433#2): a path inside the repo's working tree
+        would count toward the 100,000-entry tree cap the retention rule exists to avoid. No default; refuses an empty path and any
+        path inside the repo that holds the store (git rev-parse --show-toplevel) or inside the store itself.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$ArchiveRoot, [Parameter(Mandatory)][string]$StoreRoot)
+    if ([string]::IsNullOrWhiteSpace($ArchiveRoot)) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Archive an old claim run' -Problem 'A third run needs an archive for the oldest one, and no -ArchiveRoot was given (it has no default).' -Location 'ClaimRunStore.ps1: Assert-ClaimArchiveRoot' `
+            -NextSteps @('Pass -ArchiveRoot, a directory outside the served data repo (decided before the first rerun)', 'Nothing was written; no run is kept as a third and none is deleted'))
+    }
+    $arch = [System.IO.Path]::GetFullPath($ArchiveRoot).TrimEnd('\', '/')
+    $store = [System.IO.Path]::GetFullPath($StoreRoot).TrimEnd('\', '/')
+    $inside = { param($child, $parent) $c = $child.Replace('\', '/').TrimEnd('/') + '/'; $p = $parent.Replace('\', '/').TrimEnd('/') + '/'; $c.StartsWith($p, [System.StringComparison]::OrdinalIgnoreCase) }
+    $top = $null
+    if (Test-Path -LiteralPath $store -PathType Container) { $top = (& git -C $store rev-parse --show-toplevel 2>$null); if ($LASTEXITCODE -ne 0) { $top = $null } }
+    if ((& $inside $arch $store) -or ($top -and (& $inside $arch ([string]$top)))) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Archive an old claim run' -Problem "ArchiveRoot '$ArchiveRoot' is inside the served data repo or the store ('$top'); it would count toward the tree cap." -Location 'ClaimRunStore.ps1: Assert-ClaimArchiveRoot' `
+            -NextSteps @('Use a directory outside the repository working tree'))
+    }
+}
+
 function Write-ClaimRun {
     <#
     .SYNOPSIS
@@ -218,10 +242,17 @@ function Write-ClaimRun {
         [hashtable]$Manifest = @{},
         [string]$Aborted,
         [switch]$CapHalted,
-        [string]$ArchiveRoot
+        [string]$ArchiveRoot,
+        # D-40: 0.10 or 1.0, recorded top level. Audit { n, accepted, wilson_lower, passed } (B8.4); forced to $null when judge_rate is 1.0.
+        [Parameter(Mandatory)][double]$JudgeRate,
+        [hashtable]$Audit,
+        [bool]$StanceShipped = $false
     )
     Set-StrictMode -Version Latest
     Assert-ClaimDocIdV2 -DocId $DocId
+    if ($JudgeRate -ne 1.0 -and $JudgeRate -ne 0.10) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Write a claim run' -Problem "judge_rate $JudgeRate is not 0.10 or 1.0 (D-40)." -Location 'ClaimRunStore.ps1: Write-ClaimRun' -NextSteps @('Use 0.10 or 1.0'))
+    }
     if ($RunId -cnotmatch '^[A-Za-z0-9._-]+$') {
         throw (New-ActionableError -AsErrorRecord -Goal 'Write a claim run' -Problem "Run id '$RunId' is not a plain file name." -Location 'ClaimRunStore.ps1: Write-ClaimRun' -NextSteps @('Use New-ClaimRunId'))
     }
@@ -231,7 +262,10 @@ function Write-ClaimRun {
     if (Test-Path -LiteralPath $runDir) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Write a claim run' -Problem "Run directory already exists: $runDir (a run is immutable)." -Location 'ClaimRunStore.ps1: Write-ClaimRun' -NextSteps @('Use a new run id'))
     }
-    if (-not $ArchiveRoot) { $ArchiveRoot = Join-Path (Split-Path $StoreRoot -Parent) 'claims-v2-archive' }
+    # Retention keeps two runs; writing a third needs a valid archive for the oldest. Checked BEFORE anything is written.
+    $existingRuns = @(Get-ChildItem -LiteralPath (Join-Path $docDir 'runs') -Directory -ErrorAction SilentlyContinue).Count
+    if ($existingRuns -ge $script:ClaimRunKeep) { Assert-ClaimArchiveRoot -ArchiveRoot $ArchiveRoot -StoreRoot $StoreRoot }
+    elseif ($ArchiveRoot) { Assert-ClaimArchiveRoot -ArchiveRoot $ArchiveRoot -StoreRoot $StoreRoot }
 
     # Hard faults and the traceable rate (B6).
     $hashOk = (Get-ClaimSha256Hex -Text $CanonicalText) -ceq $CanonicalSha256
@@ -252,11 +286,13 @@ function Write-ClaimRun {
 
     $m = [ordered]@{ run_id = $RunId; doc_id = $DocId; snapshot_sha256 = $null; canonical_sha256 = $CanonicalSha256; content_sha256 = $null; sample_hash = $null; config_sha256 = $null
         spec_version = 'r5.2'; caps = [ordered]@{ usd = $null; calls = $null }; spend = [ordered]@{ usd = 0; calls = 0 }; ledger_ticket = $null
-        started_at = $null; finished_at = $null; aborted = $null; enrich_current = [ordered]@{}; checks = $null }
+        started_at = $null; finished_at = $null; aborted = $null; enrich_current = [ordered]@{}; judge_rate = $JudgeRate; audit = $null; stance_shipped = $StanceShipped; checks = $null }
     foreach ($k in @($Manifest.Keys)) { $m[$k] = $Manifest[$k] }
     $m['run_id'] = $RunId; $m['doc_id'] = $DocId; $m['canonical_sha256'] = $CanonicalSha256
     $m['aborted'] = if ($Aborted) { $Aborted } else { $null }
     if (-not $m['finished_at']) { $m['finished_at'] = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    $m['judge_rate'] = $JudgeRate; $m['stance_shipped'] = $StanceShipped
+    $m['audit'] = if ($JudgeRate -eq 1.0 -or $null -eq $Audit) { $null } else { [ordered]@{ n = $Audit['n']; accepted = $Audit['accepted']; wilson_lower = $Audit['wilson_lower']; passed = $Audit['passed'] } }
     $m['checks'] = [ordered]@{ traceable_rate = $rate; passed = $passed }
     $m['claims'] = @($Claims).Count; $m['traceable_claims'] = $nTrace
     if ($faults.Count -gt 0) { $m['faults'] = @($faults) }
