@@ -80,4 +80,30 @@ Describe 'dropped.jsonl: every dropped claim with its raw evidence ids and the r
         @(Dropped $out | Where-Object doc -eq 'doc-a').Count | Should -Be $a1          # replaced, not doubled
         @(Dropped $out | Where-Object doc -eq 'doc-b').Count | Should -BeGreaterThan 0
     }
+    It 'records the window each drop came from (a document with several windows): one claim_invalid and one no_owned_evidence drop per window, each with its own window index' {
+        $d = Join-Path $script:Src 'doc-long'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        $paras = 1..40 | ForEach-Object { "Paragraph $_ opens here. " + ('It says that this matters for reason number {0}. ' -f $_) * 12 }
+        [System.IO.File]::WriteAllText((Join-Path $d ('snap' + 'shot.md')), ("# Long`n`n" + ($paras -join "`n`n") + "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $d 'metadata.json'), '{"title":"T-doc-long","source_type":"pdf"}')
+        [System.IO.File]::WriteAllText((Join-Path $script:Sum 'doc-long.json'), (@{ doc_id = 'doc-long'; pov_summaries = @{ saf = @{ key_points = @() } }; factual_claims = @() } | ConvertTo-Json -Depth 6))
+        $stub = {
+            param($p, $s, $sc)
+            $m = [regex]::Match($p, '(?m)^\[(s\d+)\] (?!\(context\))'); $id = if ($m.Success) { $m.Groups[1].Value } else { 's1' }
+            $claims = @(@{ p = 'keep'; e = @($id); t = 'emp' }, @{ p = 'bad ids'; e = @('zz-unknown'); t = 'emp' }, @{ p = 'off schema'; e = @($id) })
+            [pscustomobject]@{ Text = (@{ claims = $claims } | ConvertTo-Json -Depth 5 -Compress); FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 100; OutputTokens = 50 } }
+        }
+        $out = Join-Path $TestDrive 'dd-long'
+        $a = @{ Documents = @([pscustomobject]@{ doc = 'doc-long'; stratum = 'report' }); OutDir = $out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+            MaxCalls = 5000; MaxUsd = 500; ModelCaller = $stub; Arms = @('A') }
+        In { param($a) Invoke-R5PilotRun @a } @($a) | Out-Null
+        $drops = Dropped $out
+        $windows = @($drops | ForEach-Object { [int]$_.window } | Sort-Object -Unique)
+        $summary = (($drops | ForEach-Object { "w$($_.window) $($_.reason) '$($_.proposition)' [$(@($_.evidence_raw) -join ',')]" }) -join '; ')
+        $windows.Count | Should -BeGreaterThan 2
+        $windows[0] | Should -Be 0; $windows[-1] | Should -Be ($windows.Count - 1)          # consecutive window indexes, not all 0
+        foreach ($w in $windows) {
+            @($drops | Where-Object { [int]$_.window -eq $w -and $_.reason -eq 'claim_invalid' }).Count | Should -Be 1 -Because "window $w ($summary)"
+            @($drops | Where-Object { [int]$_.window -eq $w -and $_.reason -eq 'no_owned_evidence' }).Count | Should -Be 1 -Because "window $w ($summary)"
+        }
+    }
 }
