@@ -17,7 +17,7 @@ vi.mock('../../navigation', () => ({
   onNavAnchor: (h: (a: string | null) => void) => { nav.handler = h; return () => { if (nav.handler === h) nav.handler = null; }; },
 }));
 
-import { goToClaim, claimAnchor, parseClaimAnchor, resetClaimJumpForTests, CLAIM_FOCUSED_CLASS } from './claimJump';
+import { goToClaim, claimAnchor, parseClaimAnchor, handleNavAnchor, resetClaimJumpForTests, CLAIM_FOCUSED_CLASS } from './claimJump';
 import { setTurnCollapsed } from './turnCollapse';
 
 let rafQueue: FrameRequestCallback[] = [];
@@ -145,5 +145,81 @@ describe('claim jump Back (t/1315, t/1338)', () => {
     frame();
     expect(nav.pushes).toEqual([]);
     expect(document.activeElement?.id).toBe('sh-claim-AN-31');
+  });
+
+  // t/1352: Quality's #6076 survivors (p/413#13).
+  it('only an anchor that starts with claim: is a claim, wherever else the prefix appears', () => {
+    expect(parseClaimAnchor('other:AN-1@e1')).toBeNull();
+    expect(parseClaimAnchor('xclaim:AN-1@e1')).toBeNull();
+    expect(parseClaimAnchor('AN-1@e1')).toBeNull();
+    expect(parseClaimAnchor('claim:AN-1@')).toBeNull();
+  });
+
+  it('splits at the last @: the entry id is what follows it, and the node id keeps any earlier @', () => {
+    expect(parseClaimAnchor('claim:AN@1@e9')).toEqual({ nodeId: 'AN@1', entryId: 'e9' });
+  });
+
+  it('an anchor event before any jump does nothing (no context to reopen a statement with)', () => {
+    expect(() => handleNavAnchor('claim:AN-77@e12')).not.toThrow();
+    expect(() => handleNavAnchor(null)).not.toThrow();
+    expect(setTurnCollapsed).not.toHaveBeenCalled();
+  });
+
+  it('Back to a claim whose card is on screen only scrolls and focuses it: the statement is not reopened', () => {
+    const setTier = vi.fn();
+    const link1 = row('AN-1', true)!;
+    const link2 = row('AN-31', true)!;
+    row('AN-40');
+    link1.focus();
+    goToClaim({ nodeId: 'AN-31', entryId: 'e10', fromEntryId: 'e9', debateId: 'd1', setEntryDisplayTier: setTier as never });
+    frame();
+    link2.focus();
+    goToClaim({ nodeId: 'AN-40', entryId: 'e11', fromEntryId: 'e10', debateId: 'd1', setEntryDisplayTier: setTier as never });
+    frame();
+    setTier.mockClear();
+    vi.mocked(setTurnCollapsed).mockClear();
+    nav.handler!('claim:AN-31@e10');
+    frame();
+    expect(document.activeElement?.id).toBe('sh-claim-AN-31');
+    expect(setTier).not.toHaveBeenCalled();
+    expect(setTurnCollapsed).not.toHaveBeenCalled();
+  });
+
+  // t/1352: the Back state belongs to the place (debate) it was recorded in (Quality's watch item, p/413#13).
+  it('Back in another debate does not use the first debate\'s origin, and the state is dropped', () => {
+    const setTier = vi.fn();
+    const link = row('AN-1', true)!;
+    row('AN-31');
+    link.focus();
+    goToClaim({ nodeId: 'AN-31', entryId: 'e10', fromEntryId: 'e9', debateId: 'd1', setEntryDisplayTier: setTier as never });
+    frame();
+    setTier.mockClear();
+    vi.mocked(setTurnCollapsed).mockClear();
+    nav.current = { placeKey: 'debate:d2' };
+    nav.handler!(null);
+    nav.handler!('claim:AN-77@e12');
+    frame();
+    expect(document.activeElement?.id).toBe('sh-claim-AN-31');
+    expect(setTier).not.toHaveBeenCalled();
+    expect(setTurnCollapsed).not.toHaveBeenCalled();
+    nav.current = { placeKey: 'debate:d1', anchor: 'claim:AN-31@e10' };
+    nav.handler!(null); // back in d1, but the state was dropped when it was seen in d2
+    frame();
+    expect(document.activeElement?.id).toBe('sh-claim-AN-31');
+  });
+
+  it('a jump in another debate forgets the old origin even when it starts from an anchored step', () => {
+    const link = row('AN-1', true)!;
+    row('AN-31');
+    row('AN-40');
+    link.focus();
+    goToClaim({ nodeId: 'AN-31', entryId: 'e10', fromEntryId: 'e9', debateId: 'd1', setEntryDisplayTier: vi.fn() as never });
+    frame();
+    nav.current = { placeKey: 'debate:d2', anchor: 'other:x' }; // anchored, so no new origin is recorded
+    goToClaim({ nodeId: 'AN-40', entryId: 'e20', fromEntryId: 'e20', debateId: 'd2', setEntryDisplayTier: vi.fn() as never });
+    frame();
+    nav.handler!(null);
+    frame();
+    expect(document.activeElement?.id).toBe('sh-claim-AN-40'); // not d1's AN-1
   });
 });
