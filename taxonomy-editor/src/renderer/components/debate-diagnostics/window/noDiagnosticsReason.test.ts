@@ -4,7 +4,7 @@
 // t/1323: the entry pane names the real reason an entry has no diagnostics, and never claims 'before always-on'.
 
 import { describe, it, expect } from 'vitest';
-import { noDiagnosticsReason, NO_DIAGNOSTICS_TEXT } from './noDiagnosticsReason';
+import { noDiagnosticsReason, noDiagnosticsOverviewReason, NO_DIAGNOSTICS_TEXT } from './noDiagnosticsReason';
 
 describe('noDiagnosticsReason (t/1323)', () => {
   it('community copy: diagnostics are not published', () => {
@@ -40,6 +40,23 @@ describe('noDiagnosticsReason (t/1323)', () => {
 
   it('signed-in reader with no diagnostics object at all is not called anonymous', () => {
     expect(noDiagnosticsReason({}, false).kind).toBe('missing-entry');
+  });
+
+  // Overview line (Design p/86#14): only when the WHOLE debate has none; the single-missing-entry case stays in the pane.
+  describe('noDiagnosticsOverviewReason', () => {
+    it('community copy with no diagnostics: the community line', () => {
+      expect(noDiagnosticsOverviewReason({ community_metadata: {} } as never, false)?.kind).toBe('community');
+    });
+    it('anonymous with no diagnostics object: the anonymous line', () => {
+      expect(noDiagnosticsOverviewReason({}, true)?.kind).toBe('anonymous');
+    });
+    it('a debate that has captured entries gets no line, even a community copy', () => {
+      expect(noDiagnosticsOverviewReason({ community_metadata: {}, diagnostics: { entries: { e1: {} } } } as never, false)).toBeNull();
+    });
+    it('the single-missing-entry case never gets an overview line', () => {
+      expect(noDiagnosticsOverviewReason({ diagnostics: { entries: {} } }, false)).toBeNull();
+      expect(noDiagnosticsOverviewReason({}, false)).toBeNull();
+    });
   });
 
   it('no reason claims the turn predates always-on capture', () => {
