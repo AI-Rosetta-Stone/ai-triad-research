@@ -5,6 +5,8 @@
 // superseded by the shared LibraryListPage adoption but this row-shape type is still the
 // production contract for a My-tab debate row, consumed by DebateTab.tsx / debateLibraryConfig.tsx.
 
+import type { DebateCamp } from '@lib/debate/debateCamps';
+
 /** Shape of a My-debate row — matches DebateSessionSummary from main/debateIO.ts. */
 export interface SessionRowData {
   id: string;
@@ -22,4 +24,6 @@ export interface SessionRowData {
    *  to flag inquiry debates for the "Question" badge, not distinguish cli/gui. */
   origin_mode?: 'inquiry';
   inquiry_id?: string;
+  /** t/1306: the camps that spoke, in the fixed order acc, saf, skp (DebateSessionSummary.camps). Absent = unknown (stale index entry): no tags. */
+  camps?: DebateCamp[];
 }

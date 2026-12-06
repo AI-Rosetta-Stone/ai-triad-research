@@ -3,6 +3,7 @@
 
 // t/1183 (usability proposal F1 d3): which of a Library list's declared columns are shown. A column is dropped when
 //   - it is `advancedOnly` and the reader is in Simple view, or
+//   - it declares `visibleWhen` and that returns false for the visible rows (t/1306), or
 //   - it declares `hideIfConstant` and every visible row gives the same value (or none), so it tells the reader nothing.
 // Pure, so the page and its tests share one rule.
 
@@ -24,6 +25,7 @@ export function visibleLibraryColumns<TMy, TCommunity>(
 ): LibraryColumn<TMy, TCommunity>[] {
   return columns.filter((col) => {
     if (col.advancedOnly && viewMode === 'simple') return false;
+    if (col.visibleWhen && !col.visibleWhen(rows, variant)) return false;
     if (col.hideIfConstant && rows.length > 0) {
       const distinct = new Set(rows.map((r) => normalise(col.hideIfConstant!(r, variant))));
       if (distinct.size <= 1) return false;
