@@ -29,7 +29,8 @@
 #   4. permissions: contents read, id-token write (the OIDC login), attestations write (the attestation). Nothing else.
 #
 # ONE-TIME SETUP (PI decides first; none of it is done): see the header of deploy/azure/verdict-identity.bicep.
-#   Repository secret VERDICT_AZURE_CLIENT_ID (the clientId output; an id, not a credential).
+#   Secret VERDICT_AZURE_CLIENT_ID (the clientId output; an id, not a credential). Prefer an ENVIRONMENT secret on
+#   verdict-prod (Security, #6174 review): then no other job can read it. A repository secret also works.
 #   GitHub environment verdict-prod: required reviewers not including the people who dispatch; prevent
 #   self-review ON; deployment branches = main only.
 #
@@ -86,9 +87,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Refuse any ref but main
+        env:
+          GH_REF: ${{ github.ref }}
         run: |
-          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "::error::whatif-verdict runs from main only (got ${{ github.ref }}). Dispatch it on main."
+          if [ "$GH_REF" != "refs/heads/main" ]; then
+            echo "::error::whatif-verdict runs from main only (got $GH_REF). Dispatch it on main."
             exit 1
           fi
 
@@ -260,6 +263,7 @@ jobs:
           if ($v.mode -cne 'live') { Fail "the verdict mode is not 'live'." }
           if ($v.verdict -cnotin 'PASS', 'STOP') { Fail 'the verdict is neither PASS nor STOP.' }
           if ($v.controlSha -cnotmatch '^[0-9a-f]{40}$') { Fail 'controlSha is not a full 40-hex sha.' }
+          if ("$($v.generatedAt)" -cnotmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$') { Fail 'the verdict time is not an ISO UTC timestamp (yyyy-MM-ddTHH:mm:ssZ).' }
           $c = $v.counts.candidate
           $counts = [ordered]@{ modify = [int]$c.modify; noChange = [int]$c.noChange; ignore = [int]$c.ignore; create = [int]$c.create; delete = [int]$c.delete }
           $hash = "$($v.inputs.candidateWhatIfSha256)"
