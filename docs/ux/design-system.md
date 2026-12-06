@@ -204,7 +204,7 @@ Three levels, applied the same way on every page.
 
 1. **The answer is always visible.** What a reader came for is on screen without a click. That means a debate's Bottom line, a page's main action with its one-line promise, and a node's description. Never put it in a tab, a menu or a collapsed section.
 2. **Detail is one click away and closed by default.** Supporting detail sits in a tab, an expandable row or a disclosure button. Examples are each perspective's position, the transcript, "Who it's for", evidence and extra columns. Use a real button with `aria-expanded`. The closed state shows what is inside, with a label plus a count or a one-line summary. Test for level 2: would a first-time reader miss it if it were closed? If so, it is level 1.
-3. **Tools and diagnostics live in Advanced.** Anything for researchers or developers (Diagnostics, Setup, Other Tools, the Model column) shows only in the Advanced view. It is not rendered in Simple view (not merely disabled) and stays reachable by link. A column that is the same on every row is hidden in both views.
+3. **Tools and diagnostics live in Advanced.** Anything for researchers or developers (Setup, Other Tools, the Model column) shows only in the Advanced view. It is not rendered in Simple view (not merely disabled) and stays reachable by link. Exception (PI, t/1319): Diagnostics is also in the debate More menu in Simple view; it stays out of the main row. A column that is the same on every row is hidden in both views.
 
 **Not hidden by this rule:** Help (always on the left rail, and a visible icon in the phone header), the page's single main action, and anything the reader needs to avoid being misled, such as the "no web sources" notice (t/1170) and data-use notices.
 
