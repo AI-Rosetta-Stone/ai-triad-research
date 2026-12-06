@@ -7,6 +7,8 @@
 // Mocks as in TaxonomyRefs.compactWhy.test.tsx.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 const { mockGoToPath } = vi.hoisted(() => ({ mockGoToPath: vi.fn() }));
 vi.mock('../../navigation/restore', () => ({ goToPath: mockGoToPath }));
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -183,5 +185,19 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
     expect(screen.getByText('BDI (2)')).toBeInTheDocument();
     expect(rowButton('acc-beliefs-007')).not.toBeNull();
     expect(screen.getByText('belief reason')).toBeVisible();
+  });
+});
+
+describe('caret focus ring stays off the row text (CSS pin, Design t/1443#7)', () => {
+  const css = readFileSync(join(import.meta.dirname, 'TaxonomyRefs.css'), 'utf8');
+  it('the ring is a 24px ::after box centred in the 44px target, not an outline on the whole button', () => {
+    expect(css).toMatch(/\.debate-why-row-caret:focus-visible\s*\{\s*outline:\s*none;\s*\}/);
+    const rule = /\.debate-why-row-caret:focus-visible::after\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/width:\s*24px/);
+    expect(rule).toMatch(/height:\s*24px/);
+    expect(rule).toMatch(/outline:\s*3px solid var\(--focus-ring\)/);
+  });
+  it('a heading leaves room above the first row on a phone', () => {
+    expect(css).toMatch(/@media \(max-width: 767px\)\s*\{[^@]*\.debate-why-head\s*\{\s*margin-bottom:\s*8px/);
   });
 });
