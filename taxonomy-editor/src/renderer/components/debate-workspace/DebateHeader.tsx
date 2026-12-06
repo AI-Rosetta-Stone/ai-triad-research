@@ -118,6 +118,9 @@ export function DebateHeader({
   // POVs actually present, in canonical acc → saf → skp order; falls back to all three
   // if the session doesn't declare active_povers (spec §edge cases).
   const presentPovers = AI_POVERS.filter(p => (activeDebate.active_povers ?? AI_POVERS).includes(p));
+  // t/1378 (Design): a camp that is out of the rounds but already spoke stays in the band, marked 'sitting out', so a reader can tell
+  // why it stops speaking (the control that took a camp out is gone from the UI; a saved debate can still have one out).
+  const bandPovers = AI_POVERS.filter(p => presentPovers.includes(p) || poverTurnCount(activeDebate, p) > 0);
   const { displayTitle, sourceDisplay } = deriveHeaderTitle(activeDebate.topic.final, activeDebate.source_ref);
   const runningChip = notClosedChip(activeDebate.phase);
 
@@ -164,14 +167,15 @@ export function DebateHeader({
           <span className="debate-hdr-debaters-label">DEBATERS</span>
           <span className="debate-hdr-debaters-count">{presentPovers.length} position{presentPovers.length === 1 ? '' : 's'}</span>
         </div>
-        {presentPovers.map(pover => {
+        {bandPovers.map(pover => {
           const info = POVER_INFO[pover];
           const turns = poverTurnCount(activeDebate, pover);
+          const sittingOut = !presentPovers.includes(pover);
           return (
-            <div className="debate-hdr-pov-cell" key={pover}>
+            <div className={`debate-hdr-pov-cell${sittingOut ? ' debate-hdr-pov-cell-out' : ''}`} key={pover}>
               <span className="debate-hdr-pov-accent" aria-hidden="true" style={{ background: info.color }} />
               <span className="debate-hdr-pov-name">{info.label}</span>
-              <span className="debate-hdr-pov-turns">{turns} turn{turns === 1 ? '' : 's'}</span>
+              <span className="debate-hdr-pov-turns">{turns} turn{turns === 1 ? '' : 's'}{sittingOut && <span className="debate-hdr-pov-out">, sitting out</span>}</span>
             </div>
           );
         })}
