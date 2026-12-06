@@ -93,7 +93,7 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, why
               <>
                 {/* WCAG 2.5.3 label-in-name: no aria-label; the name is built from whichever span is displayed (display:none is left out of it). */}
                 <span className="debate-mode-seg-count debate-mode-seg-count-wide"> · {whySourceCount} {whySourceCount === 1 ? 'source' : 'sources'}</span>
-                <span className="debate-mode-seg-count debate-mode-seg-count-narrow"> ({whySourceCount})</span>
+                <span className="debate-mode-seg-count debate-mode-seg-count-narrow"> ({whySourceCount})<span className="sr-only"> {whySourceCount === 1 ? 'source' : 'sources'}</span></span>
               </>
             )}
           </button>
