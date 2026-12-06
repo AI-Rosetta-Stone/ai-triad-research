@@ -217,6 +217,17 @@ describe('SynthesisPanelView', () => {
     expect(collapsedSummary(viewOf())).toMatch(/^Bottom line, .*\d/);
   });
 
+  it('the collapsed one-line summary is not shown while expanded, nor while a find forces it open (t/1325, Quality)', () => {
+    const { unmount } = render(<SynthesisPanelView debateId="d1" view={viewOf()} collapsed={false} onToggleCollapsed={vi.fn()} />);
+    expect(document.querySelector('.syn-collapsed-summary')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Debate synthesis' }).getAttribute('aria-expanded')).toBe('true');
+    unmount();
+    const view = viewOf();
+    const find: PanelFind = { query: 'fair', current: 0, offsets: synthesisFindOffsets(view, 'fair').offsets };
+    render(<SynthesisPanelView debateId="d1" view={view} collapsed onToggleCollapsed={vi.fn()} find={find} />);
+    expect(document.querySelector('.syn-collapsed-summary')).toBeNull();
+  });
+
   it('a find in progress shows the panel fully expanded even when collapsed', () => {
     const view = viewOf();
     const find: PanelFind = { query: 'fair', current: 0, offsets: synthesisFindOffsets(view, 'fair').offsets };
