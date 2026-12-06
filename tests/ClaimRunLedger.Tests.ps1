@@ -81,6 +81,17 @@ Describe 'the ledger and its hard cap' -Tag 'ingestion' {
         } @($script:Led, $script:Price)
         $r | Should -BeGreaterThan 0
     }
+    It 'returns $true for a new call id and $false for a repeat' {
+        $r = script:M { param($p) $l = New-ClaimLedger -Path $p -RunId 'r' -CapUsd 5 -CapCalls 5; "$(Add-ClaimLedgerCall -Ledger $l -CallId 'x' -Usd 1) $(Add-ClaimLedgerCall -Ledger $l -CallId 'x' -Usd 1)" } @($script:Led)
+        $r | Should -Be 'True False'
+    }
+    It 'marks a ledger opened from an existing file as Resumed, and a new one as not' {
+        $fresh = script:M { param($p) (New-ClaimLedger -Path $p -RunId 'r' -CapUsd 5 -CapCalls 5).Resumed } @($script:Led)
+        $fresh | Should -BeFalse
+        script:RunWindows $script:Led 1 5.0 | Out-Null
+        $again = script:M { param($p) (New-ClaimLedger -Path $p -RunId 'r' -CapUsd 5 -CapCalls 5).Resumed } @($script:Led)
+        $again | Should -BeTrue
+    }
     It 'does not double count a call id' {
         $n = script:M { param($p) $l = New-ClaimLedger -Path $p -RunId 'r' -CapUsd 5 -CapCalls 5; [void](Add-ClaimLedgerCall -Ledger $l -CallId 'x' -Usd 1); $again = Add-ClaimLedgerCall -Ledger $l -CallId 'x' -Usd 1; "$again $($l.Spent)" } @($script:Led)
         $n | Should -Be 'False 1'
@@ -103,6 +114,11 @@ Describe 'the ledger and its hard cap' -Tag 'ingestion' {
 Describe 'Assert-ClaimModelPinned' -Tag 'ingestion' {
     It 'refuses <Id>' -ForEach @(@{ Id = 'gemini-flash-lite-latest' }, @{ Id = 'Gemini-Pro-LATEST' }, @{ Id = '' }, @{ Id = 'no-such-model-xyz' }) {
         { script:M { param($m) Assert-ClaimModelPinned -Model $m } @($Id) } | Should -Throw
+    }
+    It 'refuses an alias even when the registry knows the id (the check must not depend on the registry)' {
+        Mock Test-AIModelId { $true } -ModuleName AITriad
+        { script:M { Assert-ClaimModelPinned -Model 'some-model-latest' } } | Should -Throw -ExpectedMessage '*alias*'
+        { script:M { Assert-ClaimModelPinned -Model '' } } | Should -Throw
     }
     It 'accepts a registered concrete id' {
         { script:M { Assert-ClaimModelPinned -Model 'gemini-3.5-flash-lite' } } | Should -Not -Throw

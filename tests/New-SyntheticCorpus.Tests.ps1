@@ -80,6 +80,28 @@ Describe 'New-SyntheticCorpus spend: measured usage, hard cap, -ReplaceExisting 
         $r.FailedCalls | Should -Be $r.ApiCalls
         [Math]::Round($r.CostUsd, 3) | Should -Be ([Math]::Round(0.001 * $r.ApiCalls, 3))
     }
+    It 'derives the default cap as 1.5 x the projection (rounded up to a cent) when -MaxCostUsd is not given' {
+        $pr = & (Get-Module AITriad) { Get-ClaimModelPrice -Model 'gemini-3.5-flash-lite' }
+        $proj = 40 * ((4000 / 4.0) * $pr.InputPer1M / 1e6 + 4500 * $pr.OutputPer1M / 1e6)   # 40 fixture prompts of 4,000 chars, count 50 -> 4,500 output tokens
+        $r = New-SyntheticCorpus -PilotNodes 'acc-beliefs-001' 6>$null 3>$null
+        $r.CapUsd | Should -Be ([Math]::Ceiling($proj * 1.5 * 100) / 100)
+    }
+    It 'projects only the prompts not already done: a second plain run makes no call and gets the minimum cap' {
+        New-SyntheticCorpus -PilotNodes 'acc-beliefs-001' -MaxCostUsd 50 -Force 6>$null 3>$null | Out-Null
+        $script:Calls = 0
+        $r = New-SyntheticCorpus -PilotNodes 'acc-beliefs-001' 6>$null 3>$null
+        $script:Calls | Should -Be 0
+        $r.CapUsd | Should -Be 0.01
+    }
+    It 'charges the output and thinking tokens, not only the input' {
+        Mock Invoke-AIApi { $script:Calls++; [pscustomobject]@{ Text = $script:Out; Usage = [pscustomobject]@{ InputTokens = 0; OutputTokens = 1000000; ThoughtsTokens = 500000 } } } -ModuleName AITriad
+        $pr = & (Get-Module AITriad) { Get-ClaimModelPrice -Model 'gemini-3.5-flash-lite' }
+        $per = 1500000 * $pr.OutputPer1M / 1e6
+        $r = New-SyntheticCorpus -PilotNodes 'acc-beliefs-001' -MaxCostUsd ($per * 2.5) -Force 6>$null 3>$null
+        $r.ApiCalls | Should -Be 3                     # two calls fit under the cap by reservation, the third crosses it
+        [Math]::Round($r.CostUsd, 4) | Should -Be ([Math]::Round($per * 3, 4))
+        $r.OutputTokens | Should -Be (1500000 * 3)
+    }
     It '-ReplaceExisting drops the old entries of the generated node and keeps other nodes; without it both are kept' {
         $old = @(@{ node_id = 'acc-beliefs-001'; statement = 'OLD one'; prompt_hash = 'old1'; pruned = $false }, @{ node_id = 'acc-beliefs-002'; statement = 'OTHER node'; prompt_hash = 'old2'; pruned = $false })
         $corpus = Join-Path $script:Fix 'synthetic' 'corpus_acc.json'
