@@ -496,6 +496,8 @@ Describe 'Spend-control pins (Quality p/43#380: mutants that passed 27/27)' -Tag
         { RunP $out @('A') 50 @{ ModelCaller = $counting; DocumentIds = @('doc-a'); Replace = @('doc-a') } } | Should -Throw '*-Merge was not given*'
         { RunP $out @('A') 50 @{ ModelCaller = $counting; DocumentIds = @('doc-a'); Merge = $true } } | Should -Throw '*not overwritten without -Replace*'
         $cnt.n | Should -Be 0
+    }
+}
 
 Describe 'Wider-context retry of unresolved claims (t/1329, spec step 4)' -Tag 'ingestion' {
     BeforeAll {
@@ -576,5 +578,52 @@ Describe 'Wider-context retry of unresolved claims (t/1329, spec step 4)' -Tag '
         $capped = In { param($c, $p, $s) Get-R5WiderContext -Window $c -PreviousWindow $p -Segments $s -PrecedingCapTokens 1 } @($cur, $prev, $segs)
         $capped | Should -Match '\[s4\]'
         $capped | Should -Not -Match '\[s3\]'
+    }
+    It 'Get-R5WiderContext: the preceding part never holds what the window owns and keeps document order; the section part is capped and excludes owned segments' {
+        $mk = { param($i, $hp, $blk, $t) [pscustomobject]@{ id = "s$i"; kind = 'sentence'; text = $t; heading_path = $hp; block = $blk; eligible = $true } }
+        $segs = @((& $mk 1 'Intro' 1 'First of the opening paragraph.'), (& $mk 2 'Intro' 1 'Second of the opening paragraph.'), (& $mk 3 'Intro' 2 'Earlier A.'), (& $mk 4 'Intro' 2 'Earlier B.'), (& $mk 5 'Intro' 3 'Owned now.'))
+        $prev = [pscustomobject]@{ index = 0; owned = @('s3', 's4', 's5') }       # the previous window overlaps what this window owns
+        $cur = [pscustomobject]@{ index = 1; heading_path = 'Intro'; owned = @('s5') }
+        $t = In { param($c, $p, $s) Get-R5WiderContext -Window $c -PreviousWindow $p -Segments $s } @($cur, $prev, $segs)
+        $t | Should -Not -Match '\[s5\]'
+        $t.IndexOf('[s3]') | Should -BeGreaterThan -1
+        $t.IndexOf('[s3]') | Should -BeLessThan $t.IndexOf('[s4]')                  # document order, not reversed
+        $c1 = In { param($c, $s) Get-R5WiderContext -Window $c -PreviousWindow $null -Segments $s -SectionCapTokens 1 } @($cur, $segs)
+        $c1 | Should -Match '\[s1\]'
+        $c1 | Should -Not -Match '\[s2\]'                                          # the cap stops the section part after its first segment
+    }
+    It 'the retry prompt carries the PREVIOUS window (not the next, not none) when a document has several windows' {
+        $d = Join-Path $script:Src 'doc-long'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        $paras = 1..40 | ForEach-Object { "Paragraph $_ opens here. " + ('It says that this matters for reason number {0}. ' -f $_) * 12 }
+        [System.IO.File]::WriteAllText((Join-Path $d ('snap' + 'shot.md')), ("# Long`n`n" + ($paras -join "`n`n") + "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $d 'metadata.json'), '{"title":"T-doc-long","source_type":"pdf"}')
+        $seen = [System.Collections.Generic.List[string]]::new()
+        $caller = {
+            param($p, $s, $sc)
+            $seen.Add($p)
+            $m = [regex]::Match($p, '(?m)^\[(s\d+)\] (?!\(context\))'); $id = if ($m.Success) { $m.Groups[1].Value } else { 's1' }
+            $retry = $p -match 'Preceding window:'
+            $u = if ($retry) { '' } else { ',"u":["it"]' }
+            [pscustomobject]@{ Text = ('{"claims":[{"p":"A claim.","e":["' + $id + '"],"t":"emp"' + $u + '}]}'); FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 100; OutputTokens = 10; ThoughtsTokens = 0 } }
+        }.GetNewClosure()
+        $out = Join-Path $TestDrive 'w-long'
+        $a = @{ Documents = @([pscustomobject]@{ doc = 'doc-long'; stratum = 'report' }); OutDir = $out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+            MaxCalls = 5000; MaxUsd = 500; ModelCaller = $caller; Arms = @('A'); RetryUnresolved = $true }
+        In { param($a) Invoke-R5PilotRun @a } @($a) | Out-Null
+        $firsts = @($seen | Where-Object { $_ -notmatch 'Preceding window:' })
+        $retries = @($seen | Where-Object { $_ -match 'Preceding window:' })
+        $firsts.Count | Should -BeGreaterThan 2
+        $retries.Count | Should -BeGreaterThan 1
+        # window 0 has no preceding window: its retry carries none (so it is not in $retries); every retry names a context segment owned by an EARLIER window
+        $ownedOf = { param($prompt) @([regex]::Matches($prompt, '(?m)^\[(s\d+)\] (?!\(context\))') | ForEach-Object { [int]$_.Groups[1].Value.Substring(1) }) }
+        $ctxOf = { param($prompt) @([regex]::Matches($prompt, '(?m)^\[(s\d+)\] \(context\)') | ForEach-Object { [int]$_.Groups[1].Value.Substring(1) }) }
+        foreach ($r in $retries) {
+            $own = & $ownedOf $r; $ctx = & $ctxOf $r
+            $own.Count | Should -BeGreaterThan 0
+            $prevPart = $r.Substring($r.IndexOf('Preceding window:'))
+            $pc = & $ctxOf $prevPart
+            $pc.Count | Should -BeGreaterThan 0
+            ($pc | Measure-Object -Maximum).Maximum | Should -BeLessThan ($own | Measure-Object -Minimum).Minimum
+        }
     }
 }

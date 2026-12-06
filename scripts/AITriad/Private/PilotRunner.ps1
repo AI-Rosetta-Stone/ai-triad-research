@@ -126,8 +126,8 @@ function Get-R5PilotPlan {
     }
     if ($armRows.Count -eq 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Plan the r5 pilot' -Problem "No arm matches $($ArmNames -join ', ')." -Location 'PilotRunner.ps1 Get-R5PilotPlan' -NextSteps @('Use baseline, A, B or C')) }
     $known = @($armRows | Where-Object { $null -ne $_.Calls })
-    $basis = if ($Ratios) { "calibrated on arm $($Ratios.Arm)'s measured tokens over $(@($Ratios.Docs).Count) completed document(s): output = $($Ratios.OutputPerOwnedToken) x owned tokens, input = $($Ratios.InputRatio) x planned input, no token reserve; calls +5% for repair/retry; judge not included" }
-             else { 'stipulated: input = system prompt + window + context + 120 overhead, +5%; output = 0.15 x owned tokens, +5%; calls +5% for repair/retry; judge not included' }
+    $basis = if ($Ratios) { "calibrated on arm $($Ratios.Arm)'s measured tokens over $(@($Ratios.Docs).Count) completed document(s): output = $($Ratios.OutputPerOwnedToken) x owned tokens, input = $($Ratios.InputRatio) x planned input, no token reserve; calls +5% for repair/retry; the retry of unresolved claims (-RetryUnresolved) adds calls this plan does not count; judge not included" }
+             else { 'stipulated: input = system prompt + window + context + 120 overhead, +5%; output = 0.15 x owned tokens, +5%; calls +5% for repair/retry; the retry of unresolved claims (-RetryUnresolved) adds calls this plan does not count; judge not included' }
     [pscustomobject]@{ Arms = @($armRows); TotalCalls = ($known | Measure-Object Calls -Sum).Sum; TotalUsd = [math]::Round((($known | Measure-Object Usd -Sum).Sum), 4); Basis = $basis }
 }
 
