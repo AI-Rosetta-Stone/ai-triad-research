@@ -2519,9 +2519,10 @@ jobs:
       always() && !cancelled() &&
       github.event_name != 'merge_group' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.changes.outputs.debate == 'true')
     runs-on: ubuntu-latest
-    # t/1356: the JOB limit must exceed the golden STEP's own 10 minutes, or the job timeout cancels the whole job before the step times out and the
-    # step that says why (t/1085) never gets to run. Was 10 (longest green run under 5m, 25 runs to 2026-11-06; p/331#2639).
-    timeout-minutes: 15
+    # t/1356: the JOB limit must cover everything before the golden step AND the golden step's own limit, or the job timeout cancels the whole job before
+    # the step times out and the step that says why (t/1085) never runs. Worst case: Tier 2 install cap 8 + golden 10 + about 3 of setup = 21; 22 here.
+    # debate-eval-golden.test.mjs asserts this from the steps' own timeouts. Was 10 (longest green run under 5m, 25 runs to 2026-11-06; p/331#2639).
+    timeout-minutes: 22
     env:
       GEMINI_API_KEY: ${{ secrets.CI_GEMINI_KEY }}
     steps:

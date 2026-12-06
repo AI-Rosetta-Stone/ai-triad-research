@@ -120,9 +120,18 @@ test('an outcome that is neither failure nor cancelled (skipped, success) stays 
   }
 });
 
-test("the job timeout is longer than the golden step's own, so the step times out first and the warning step can still run (t/1356)", () => {
+// Setup that has no timeout of its own (checkout, pnpm, node, Tier 1, the data checkout): allowance in minutes (TL p/9#1428).
+const SETUP_ALLOWANCE_MIN = 3;
+
+test("the job timeout covers every earlier step's own timeout plus the golden step's plus a setup allowance, so the golden step times out first and the warning step can still run (t/1356)", () => {
   const jobMin = Number(/\n    timeout-minutes: (\d+)/.exec(jobText())?.[1]);
-  const stepMin = Number(/timeout-minutes: (\d+)/.exec(stepNamed(/Run golden debate evals \(Tier 2\)/))?.[1]);
-  assert.ok(Number.isFinite(jobMin) && Number.isFinite(stepMin), 'both timeouts are set');
-  assert.ok(jobMin > stepMin, `job timeout ${jobMin} must exceed the golden step's ${stepMin}`);
+  const all = steps();
+  const goldenAt = all.findIndex((s) => /Run golden debate evals \(Tier 2\)/.test(s));
+  const stepMin = (s) => Number(/\n        timeout-minutes: (\d+)/.exec(`\n${s}`)?.[1] ?? 0);
+  const goldenMin = stepMin(all[goldenAt]);
+  const before = all.slice(0, goldenAt).reduce((n, s) => n + stepMin(s), 0);
+  assert.ok(goldenMin > 0, 'the golden step has its own timeout-minutes');
+  assert.ok(before >= 8, `the Tier 2 install step's own cap (8) is counted among the earlier steps, got ${before}`);
+  assert.ok(Number.isFinite(jobMin), 'the job has timeout-minutes');
+  assert.ok(jobMin >= before + goldenMin + SETUP_ALLOWANCE_MIN, `job timeout ${jobMin} must be at least ${before} (earlier steps) + ${goldenMin} (golden) + ${SETUP_ALLOWANCE_MIN} (setup) = ${before + goldenMin + SETUP_ALLOWANCE_MIN}`);
 });
