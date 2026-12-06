@@ -104,6 +104,17 @@ function Resolve-ClaimExtractPrompt {
     [pscustomobject]@{ Text = (Get-Prompt -Name $name -PromptsDir $dir); File = $full; Name = $name; Sha256 = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 
+function Get-ClaimWireRawEvidence {
+    # The evidence ids of a wire claim EXACTLY as the model wrote them (a copy, taken before any normalization). Plain assignments: no one-item unrolling.
+    [CmdletBinding()]
+    param($Wire)
+    $raw = $null
+    if ($Wire -is [System.Collections.IDictionary]) { if ($Wire.Contains('e')) { $raw = $Wire['e'] } }
+    elseif ($null -ne $Wire -and $Wire.PSObject.Properties['e']) { $raw = $Wire.PSObject.Properties['e'].Value }
+    if ($null -eq $raw) { return , @() }
+    return , @(@($raw) | ForEach-Object { $_ })
+}
+
 function ConvertTo-ClaimWindowEvidenceIds {
     <#
     .SYNOPSIS
@@ -178,15 +189,30 @@ function Invoke-ClaimWindowExtraction {
     $parsed = if ($resp.FinishedByLength) { $null } else { ConvertFrom-ClaimModelJson $resp.Text }
     if ($null -eq $parsed -or -not $parsed.PSObject.Properties['claims']) {
         $log.Add("window_failed: output was truncated or not valid claims JSON (window $($Window.index)); the window should be halved and re-run")
-        return [pscustomobject]@{ Claims = @(); Log = @($log); NeedsHalving = $true }
+        return [pscustomobject]@{ Claims = @(); Log = @($log); NeedsHalving = $true; Dropped = @() }
     }
     $claims = [System.Collections.Generic.List[object]]::new()
-    $nNorm = 0; foreach ($wire in @($parsed.claims)) { $nNorm += ConvertTo-ClaimWindowEvidenceIds -Wire $wire -WindowIds $windowIds }
+    # t/1358: every dropped claim is recorded with its evidence ids exactly as the model wrote them (before normalization) and the reason (the run's dropped.jsonl)
+    $dropped = [System.Collections.Generic.List[object]]::new()
+    $wires = @($parsed.claims)
+    $rawIds = @(foreach ($wire in $wires) { , (Get-ClaimWireRawEvidence $wire) })
+    $nNorm = 0; foreach ($wire in $wires) { $nNorm += ConvertTo-ClaimWindowEvidenceIds -Wire $wire -WindowIds $windowIds }
     & $warnNormalized $nNorm 'extraction reply'
-    foreach ($wire in @($parsed.claims)) {
-        try { $c = Expand-ClaimWire $wire } catch { $log.Add("claim_invalid: $($_.Exception.Message -replace '\s+', ' ')"); continue }
+    for ($wi = 0; $wi -lt $wires.Count; $wi++) {
+        $wire = $wires[$wi]
+        try { $c = Expand-ClaimWire $wire } catch {
+            $msg = $_.Exception.Message -replace '\s+', ' '
+            $log.Add("claim_invalid: $msg")
+            $pw = if ($wire -is [System.Collections.IDictionary]) { if ($wire.Contains('p')) { [string]$wire['p'] } else { '' } } elseif ($wire.PSObject.Properties['p']) { [string]$wire.p } else { '' }
+            $dropped.Add([pscustomobject]@{ reason = 'claim_invalid'; proposition = $pw; evidence_raw = $rawIds[$wi]; window_index = $Window.index; detail = $msg })
+            continue
+        }
         $own = Select-ClaimOwnedEvidence -Claims @($c) -OwnedIds @($Window.owned)
-        if (@($own.Kept).Count -eq 0) { $log.Add("claim_dropped_no_owned_evidence: '$($c.proposition)'"); continue }
+        if (@($own.Kept).Count -eq 0) {
+            $log.Add("claim_dropped_no_owned_evidence: '$($c.proposition)'")
+            $dropped.Add([pscustomobject]@{ reason = 'no_owned_evidence'; proposition = [string]$c.proposition; evidence_raw = $rawIds[$wi]; window_index = $Window.index; detail = '' })
+            continue
+        }
         $c | Add-Member -NotePropertyName window_index -NotePropertyValue $Window.index -Force
         $c | Add-Member -NotePropertyName repaired -NotePropertyValue $false -Force
         $c | Add-Member -NotePropertyName status -NotePropertyValue 'unjudged' -Force
@@ -260,7 +286,7 @@ function Invoke-ClaimWindowExtraction {
         }
         $claims.Add($c)
     }
-    [pscustomobject]@{ Claims = @($claims); Log = @($log); NeedsHalving = $false }
+    [pscustomobject]@{ Claims = @($claims); Log = @($log); NeedsHalving = $false; Dropped = @($dropped) }
 }
 
 function Get-ClaimModelPrice {
