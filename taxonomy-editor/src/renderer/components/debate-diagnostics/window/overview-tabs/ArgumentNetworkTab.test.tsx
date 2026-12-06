@@ -250,3 +250,45 @@ describe('collectConfidenceImpacts — includes superseded nodes', () => {
     expect(impacts.map(i => i.nodeId).sort()).toEqual(['acc-beliefs-001', 'acc-beliefs-002']);
   });
 });
+
+// t/1347: 26 taxonomy nodes hold a single history ENTRY object, not an array. `for (const h of history)` threw
+// 'e is not iterable' and Diagnostics fell to its ErrorBoundary on hosted.
+describe('collectConfidenceImpacts and the tab: a history that is a single object (t/1347)', () => {
+  const entry = { date: '2026-06-11', value: 0.7, delta: 0.1, reason: 'debate-x turn' };
+  const stateWith = (node: Record<string, unknown>) => ({
+    accelerationist: { nodes: [{ id: 'acc-desires-037', label: 'A desire', ...node }] },
+    safetyist: { nodes: [] }, skeptic: { nodes: [] },
+    supersededNodes: { accelerationist: [], safetyist: [], skeptic: [] },
+  }) as any;
+
+  afterEach(() => {
+    vi.mocked(useTaxonomyStore.getState).mockReturnValue({} as any);
+  });
+
+  it('the tab renders (does not throw) and shows the impact from a single-object history', () => {
+    vi.mocked(useTaxonomyStore.getState).mockReturnValue(stateWith({ confidence_history: entry }));
+    const debate = { ...makeDebate(), id: 'debate-x' };
+    expect(() => render(<ArgumentNetworkTab {...makeProps({ debate })} />)).not.toThrow();
+    expect(screen.getByText(/Confidence Impact \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText('acc-desires-037')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['confidence_history'], ['priority_history'], ['operationality_history'],
+  ])('a single-object %s becomes one impact', (field) => {
+    vi.mocked(useTaxonomyStore.getState).mockReturnValue(stateWith({ [field]: entry }));
+    expect(collectConfidenceImpacts('debate-x').map(i => i.nodeId)).toEqual(['acc-desires-037']);
+  });
+
+  it.each([
+    ['null', null], ['a string', 'oops'], ['a number', 7], ['an object with no date or value', { reason: 'debate-x' }],
+  ])('%s yields no impact and no throw', (_label, bad) => {
+    vi.mocked(useTaxonomyStore.getState).mockReturnValue(stateWith({ confidence_history: bad, priority_history: bad }));
+    expect(collectConfidenceImpacts('debate-x')).toEqual([]);
+  });
+
+  it('an array still passes, and a null element inside it is skipped', () => {
+    vi.mocked(useTaxonomyStore.getState).mockReturnValue(stateWith({ confidence_history: [null, entry, 'x'] }));
+    expect(collectConfidenceImpacts('debate-x')).toHaveLength(1);
+  });
+});

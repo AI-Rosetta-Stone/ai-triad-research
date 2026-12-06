@@ -10,6 +10,7 @@ import type { QbafNode, QbafEdge } from '@lib/debate/qbaf';
 import { useTaxonomyStore } from '../../../../hooks/useTaxonomyStore';
 import { allPovNodes } from '../../../../hooks/useTaxonomyStore/superseded';
 import { INodeRow } from '../shared';
+import { normalizeWeightHistory, needsHistoryNormalizing, warnNormalizedHistory } from './normalizeHistory';
 import { TheoryLink } from '../../../shared/TheoryLink';
 import { Highlight, speakerLabel } from '../helpers';
 import type { OverviewTab } from '../types';
@@ -368,16 +369,16 @@ function ArgNetMinimap({ nodes, edges }: { nodes: ArgumentNetworkNode[]; edges: 
 
 interface ConfidenceImpact { nodeId: string; label: string; pov: string; entry: WeightHistoryEntry }
 
-/** Collect matching history entries from one history array into the shared impacts list. */
+/** Collect matching history entries from one history field into the shared impacts list. The field is read through
+ *  normalizeWeightHistory: 26 nodes hold a single entry object, not an array (t/1347). */
 function collectHistoryImpacts(
-  history: WeightHistoryEntry[] | undefined,
+  history: unknown,
   n: { id: string; label: string },
   pov: string,
   debateId: string,
   impacts: ConfidenceImpact[],
 ) {
-  if (!history) return;
-  for (const h of history) {
+  for (const h of normalizeWeightHistory(history)) {
     if (h.reason?.includes(debateId)) {
       impacts.push({ nodeId: n.id, label: n.label, pov, entry: h });
     }
@@ -388,15 +389,18 @@ function collectHistoryImpacts(
 export function collectConfidenceImpacts(debateId: string): ConfidenceImpact[] {
   const taxState = useTaxonomyStore.getState();
   const impacts: ConfidenceImpact[] = [];
+  let normalized = 0;
   for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
     // t/4361: the full set (selectable + superseded) — a node superseded since this debate ran must
     // still surface the confidence-history impacts it recorded then (t/4355 holds it out of .nodes).
     for (const n of allPovNodes(taxState, pov)) {
+      if ([n.confidence_history, n.priority_history, n.operationality_history].some(needsHistoryNormalizing)) normalized++;
       collectHistoryImpacts(n.confidence_history, n, pov, debateId, impacts);
       collectHistoryImpacts(n.priority_history, n, pov, debateId, impacts);
       collectHistoryImpacts(n.operationality_history, n, pov, debateId, impacts);
     }
   }
+  warnNormalizedHistory(normalized);
   return impacts;
 }
 
