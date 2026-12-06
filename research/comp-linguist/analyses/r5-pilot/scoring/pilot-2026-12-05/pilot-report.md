@@ -201,6 +201,8 @@ Extraction USD per source token = the arm's run.json document rows over the 4 do
 | B | 0.1277 | 0.1427 | 140 | 34 | 38 | 71 | 1.93 |
 | C | 1.6710 | 0.4332 | 628 | 442 | 115 | 556 | 3.35 |
 
+**Density basis for A.** The judge figures per source token use the 4-document claim density (A 8.7 claims per 1,000 tokens). On A's 12-document density (11.2, 1680 claims over 149,477 ESTIMATED tokens) the A judge extrapolates to about 86 USD instead of 66, and extraction from the 12-document rows to about 46 instead of 40. **A total 106 to 131 USD depending on the density basis.** B and C have no 12-document run, so they have one basis only. The cost spent on B's 20 judge errors is kept in B's judge figure: it was spent.
+
 ## Claims dropped for citing no owned segment (extraction only, unjudged; observed)
 
 Per document, from the run log of the latest run that wrote the document (a redone document keeps only its newer block). Windows per document are not recorded, so "windows in log" counts windows that logged anything: a lower bound.

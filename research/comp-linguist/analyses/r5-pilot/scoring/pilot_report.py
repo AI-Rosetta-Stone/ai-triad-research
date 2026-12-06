@@ -132,7 +132,25 @@ def cost_extrapolation(judged, res):
         acc = res['arms'][a]['by_type']['all types']['final_accepted_share']['k']
         cx, cj = ex / tok * CORPUS_TOKENS, ju / tok * CORPUS_TOKENS
         L.append(f'| {a} | {ex:.4f} | {ju:.4f} | {acc} | {cx:.0f} | {cj:.0f} | {cx + cj:.0f} | {(ex + ju) / acc * 1000:.2f} |')
-    return L
+        if a == 'A': a4 = dict(ex=cx, ju=cj, claims=res['arms']['A']['by_type']['all types']['claims'])
+    # Density basis for A (Comp-Linguist p/399#28): the judge figure scales with claims per token, and A's 4-document density
+    # differs from its 12-document density. Recomputed here from the full pilot copy.
+    return L, a4, tok
+
+def density_line(pilot, a4, tok4):
+    full = rj(os.path.join(pilot, 'arms', 'A', 'run.json'))
+    cl = jl(os.path.join(pilot, 'arms', 'A', 'claims.jsonl'))
+    est = {s['doc']: s['est_tokens'] for s in rj(SAMPLE)['sample']}
+    docs = sorted({c['doc'] for c in cl}); tok12 = sum(est[d] for d in docs)
+    d4, d12 = a4['claims'] / tok4 * 1000, len(cl) / tok12 * 1000
+    ju12 = a4['ju'] * d12 / d4
+    ex12 = sum(full['docs'][d].get('extract_cost_usd') or 0 for d in docs) / tok12 * CORPUS_TOKENS
+    lo, hi = a4['ex'] + a4['ju'], ex12 + ju12
+    return ['', f"**Density basis for A.** The judge figures per source token use the 4-document claim density (A {d4:.1f} claims per 1,000 tokens). "
+                f"On A's 12-document density ({d12:.1f}, {len(cl)} claims over {tok12:,} ESTIMATED tokens) the A judge extrapolates to about {ju12:.0f} USD "
+                f"instead of {a4['ju']:.0f}, and extraction from the 12-document rows to about {ex12:.0f} instead of {a4['ex']:.0f}. "
+                f"**A total {lo:.0f} to {hi:.0f} USD depending on the density basis.** B and C have no 12-document run, so they have one basis only. "
+                'The cost spent on B\'s 20 judge errors is kept in B\'s judge figure: it was spent.']
 
 def sections(pilot, judged, res):
     L = []
@@ -182,7 +200,8 @@ def sections(pilot, judged, res):
                  f"{m['final_accepted_share']['k']} | {report.fmt(m['cost_per_accepted_claim'], money=True)} |")
     L += ['The claim-level exact intervals ignore clustering by document and are narrower than the honest interval; the clustered '
           'intervals (effective n = 4) are in the subset section above. B lost 20 judge items to errors in one ai-regulation batch (counted apart, not as fails).']
-    L += cost_extrapolation(judged, res)
+    cx_lines, a4, tok4 = cost_extrapolation(judged, res)
+    L += cx_lines + density_line(pilot, a4, tok4)
     # --- drops per document from the log, and window_kinds as stored ---
     L += ['', '## Claims dropped for citing no owned segment (extraction only, unjudged; observed)', '',
           'Per document, from the run log of the latest run that wrote the document (a redone document keeps only its newer block). '
