@@ -23,6 +23,8 @@ export const FIND_MIN_CHARS = 2;
 export const FIND_DEBOUNCE_MS = 200;
 /** Frames to wait for a switched card to render the current match before giving up on the scroll. */
 const MAX_SCROLL_FRAMES = 20;
+/** How long a card switched to its full statement takes to lay out (its flip animation) before the scroll. */
+const SWITCH_SETTLE_MS = 450;
 
 /** One transcript entry's slice of the global match numbering. */
 interface EntryRange { entryId: string; start: number; count: number }
@@ -93,9 +95,10 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
     if (!findVisible || findTotal === 0) return;
     const range = ranges.find(r => findCurrentIndex >= r.start && findCurrentIndex < r.start + r.count);
     const entry = range && activeDebate?.transcript.find(e => e.id === range.entryId);
+    let switched = false;
     if (entry && entry.type !== 'fact-check') {
       const tier = lengthTier(shownTier(entry.display_tier ?? defaultTier ?? 'brief'));
-      if (tier !== 'detailed') setEntryDisplayTier(entry.id, 'detailed');
+      if (tier !== 'detailed') { setEntryDisplayTier(entry.id, 'detailed'); switched = true; }
     }
     let frames = 0;
     let raf = 0;
@@ -104,10 +107,10 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
       if (el) { el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' }); return; }
       if (++frames < MAX_SCROLL_FRAMES) raf = window.requestAnimationFrame(tryScroll);
     };
-    raf = window.requestAnimationFrame(tryScroll);
-    return () => window.cancelAnimationFrame(raf);
+    // A switched card grows (and flips) as it changes view; scrolling before it settles lands short of the match.
+    const timer = window.setTimeout(() => { raf = window.requestAnimationFrame(tryScroll); }, switched ? SWITCH_SETTLE_MS : 0);
+    return () => { window.clearTimeout(timer); window.cancelAnimationFrame(raf); };
     // ranges/activeDebate change only with the query or the transcript, which reset the index.
-
   }, [findCurrentIndex, findVisible, findQuery, findTotal]);
 
   // Ctrl/Cmd+F: desktop app only (t/1322: the browser's own find keeps the shortcut on the web).
