@@ -258,6 +258,17 @@ type RefinementAttemptOutcome =
   | { kind: 'next' }
   | { kind: 'break' };
 
+async function scoreAgainstBaseline(
+  model: string, candidate: string, baselineCritique: NonNullable<ReturnType<typeof parseTopicCritique>>, baselineScore: number,
+  isStillValid: () => boolean, set: (partial: any) => void, debateId: string | undefined,
+): Promise<RefinementAttemptOutcome> {
+  const outcome = await scoreRefinedTopicCandidate(model, candidate, baselineCritique, baselineScore, isStillValid, set, debateId);
+  if (outcome.kind === 'aborted') return { kind: 'aborted' };
+  if (outcome.kind === 'accepted') return { kind: 'accepted', candidate, score: outcome.score, critique: outcome.critique };
+  if (outcome.kind === 'failed') return { kind: 'use_candidate', candidate };
+  return { kind: 'next' };
+}
+
 async function scoreTopicRefinementAttempt(
   attempt: number,
   prompt: string,
@@ -278,11 +289,7 @@ async function scoreTopicRefinementAttempt(
     const parsed = parseAIJson<{ refined_topic?: string }>(text);
     const candidate = parsed?.refined_topic || text.trim();
     if (baselineCritique) {
-      const outcome = await scoreRefinedTopicCandidate(model, candidate, baselineCritique, baselineScore, isStillValid, set, debateId);
-      if (outcome.kind === 'aborted') return { kind: 'aborted' };
-      if (outcome.kind === 'accepted') return { kind: 'accepted', candidate, score: outcome.score, critique: outcome.critique };
-      if (outcome.kind === 'failed') return { kind: 'use_candidate', candidate };
-      return { kind: 'next' };
+      return await scoreAgainstBaseline(model, candidate, baselineCritique, baselineScore, isStillValid, set, debateId);
     }
     return { kind: 'use_candidate', candidate };
   } catch (genErr) {
