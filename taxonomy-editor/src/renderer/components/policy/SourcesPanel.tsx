@@ -11,7 +11,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceIndex/types';
 import { comparisonText, formatVerbatimDisplay } from '../../../../../lib/sourceIndex/verbatim'; // t/1226: the one shared Verbatim helper
 import { groupByDocument, sortDocumentGroups, type DocumentGroup } from './sourceGrouping';
-import { SourceCard, safeExternalUrl } from './SourceCard';
+import { safeExternalUrl } from './SourceCard';
 import { referenceLine } from './sourceRefText';
 import { SourcesSortControl, useSourcesSortMode } from './SourcesSortControl';
 import './SourcesPanel.css';
@@ -108,6 +108,12 @@ function useNodeSources(nodeId: string, preloaded?: NodeSources): { data: NodeSo
   return { data, error, loadedFor, retry: () => setAttempt((n) => n + 1) };
 }
 
+/** The URL without its scheme, cut at 60 characters with an ellipsis only when it was cut. */
+function shortUrl(href: string): string {
+  const bare = href.replace(/^https?:\/\//, '');
+  return bare.length > 60 ? `${bare.slice(0, 60)}...` : bare;
+}
+
 function ReferenceItem({ reference: ref }: { reference: SourceReference }) {
   const quote = formatVerbatimDisplay(ref.verbatim);
   return (
@@ -127,8 +133,8 @@ function ReferenceItem({ reference: ref }: { reference: SourceReference }) {
 
 function DocumentBody({ id, g, card }: { id: string; g: DocumentGroup<SourceReference>; card: SourceCardMeta | undefined }) {
   const { first, refs } = g;
-  // The card carries the link; without one, fall back to the reference's own URL (http/https only).
-  const href = card ? null : safeExternalUrl(first.url);
+  // The card's link, or without a card the reference's own URL (http/https only).
+  const href = safeExternalUrl(card ? card.url : first.url);
   const tags = (card?.topicTags ?? []).filter(t => t.trim());
   return (
     <div className="sources-panel-doc-body" id={id}>
@@ -136,7 +142,6 @@ function DocumentBody({ id, g, card }: { id: string; g: DocumentGroup<SourceRefe
       {tags.length > 0 && (
         <div className="sources-panel-doc-tags">{tags.map(t => <span key={t} className="sources-panel-doc-tag">{t}</span>)}</div>
       )}
-      {card && safeExternalUrl(card.url) && <SourceCard card={{ ...card, title: '', authors: [], datePublished: '', topicTags: [], oneLiner: '' }} />}
       {href && (
         <a
           className="sources-panel-doc-url"
@@ -144,7 +149,7 @@ function DocumentBody({ id, g, card }: { id: string; g: DocumentGroup<SourceRefe
           onClick={(e) => { e.preventDefault(); void api.openExternal(href); }}
           title={href}
         >
-          {href.replace(/^https?:\/\//, '').slice(0, 60)}...
+          {shortUrl(href)}
         </a>
       )}
       {refs.map((ref, i) => <ReferenceItem key={i} reference={ref} />)}

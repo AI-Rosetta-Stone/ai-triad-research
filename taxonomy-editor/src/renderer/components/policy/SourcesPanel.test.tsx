@@ -81,8 +81,8 @@ describe('SourcesPanel grouping (one row per real document)', () => {
     getNodeSources.mockResolvedValue({ ...TWO_REFS, cards: { 'doc-1': CARD } });
     render(<SourcesPanel nodeId="acc-B-001" />);
     // t/4919: the row defaults open — wait for the default-expand effect, not just the title text.
-    await waitFor(() => expect(screen.queryByLabelText('Source details')).toBeInTheDocument());
-    expect(screen.getByLabelText('Source details')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('link', { name: /example\.org\/report/ })).toBeInTheDocument());
+    expect(screen.getByText('governance')).toBeInTheDocument();
     expect(screen.getByText('Argues for open development.')).toBeInTheDocument();
     expect(screen.getByText('Supports open development')).toBeInTheDocument();
     expect(screen.getByText('Strongly supports this position (Accelerationist view)')).toBeInTheDocument();
