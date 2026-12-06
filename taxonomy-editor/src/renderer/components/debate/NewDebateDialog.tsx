@@ -12,6 +12,7 @@ import type { SpeakerId, DebateSourceType, DebateAudience, SeatTag } from '../..
 import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
 import { AI_POVERS } from '@lib/debate/types';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { ProfileLink, howTheyArgueLine } from '../perspectiveProfile/ProfileLink';
 import { ModelPicker } from '../shared/ModelPicker';
 import './NewDebateDialog.css';
 import { generateDebateTitlePrompt } from '../../prompts/newDebateDialog';
@@ -489,8 +490,10 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
                   <span className="ndd-debater-chip-icon" aria-hidden="true"><CampGlyph camp={camp!} size={12} /></span>
                   {info.label}{tagLabel && ` · ${tagLabel}`}
                 </span>
-                <span className="ndd-step-help" style={{ margin: 0 }}>{info.personality}</span>
+                <span className="ndd-step-help" style={{ margin: 0 }}>{howTheyArgueLine(id) ?? info.personality}</span>
               </label>
+              {/* t/1393: outside the <label>, so opening the profile never toggles the choice. */}
+              <ProfileLink pov={id} seatTag={localSeatTags[id]?.pov_tag} />
               {sel && (
                 <SeatTagPicker pov={id} povNodes={useTaxonomyStore.getState()[id]?.nodes ?? []} registry={povTagRegistry}
                   seatTag={localSeatTags[id]}
