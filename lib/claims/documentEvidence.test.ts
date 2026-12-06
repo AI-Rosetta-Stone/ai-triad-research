@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { clearEvidenceCache, getDocumentEvidence } from './documentEvidence.js';
+import { clearEvidenceCache, evidenceFallbackCounts, getDocumentEvidence } from './documentEvidence.js';
 import type { EvidenceReader } from './documentEvidenceTypes.js';
 
 const sha = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
@@ -205,6 +205,24 @@ describe('getDocumentEvidence: falling back to legacy with a WARN naming the doc
     expect(none.warn).toHaveBeenCalledWith(expect.stringMatching(/doc-d.*no evidence in either format/));
     const bad = await run({ 'summaries/doc-d.json': '{oops' });
     expect(bad.r).toMatchObject({ items: [], fallback: { reason: 'no_evidence' } });
+  });
+});
+
+describe('WARN volume (TL p/35#280)', () => {
+  it('no_v2_run warns once per document per process and is counted every time; real faults warn every time', async () => {
+    clearEvidenceCache();
+    const warn = vi.fn();
+    const legacy = { 'summaries/doc-x.json': JSON.stringify(legacySummary) };
+    for (let i = 0; i < 3; i++) await getDocumentEvidence('doc-x', memReader(legacy), { warn });
+    await getDocumentEvidence('doc-y', memReader({ 'summaries/doc-y.json': JSON.stringify(legacySummary) }), { warn });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('no_v2_run')).map((c) => String(c[0]).split(':')[1].trim())).toEqual(['doc-x', 'doc-y']);
+    expect(evidenceFallbackCounts().no_v2_run).toBe(4);
+
+    const bad = { ...v2Files('doc-z'), 'claims/v2/doc-z/current.json': '{not json', 'summaries/doc-z.json': JSON.stringify(legacySummary) };
+    const warn2 = vi.fn();
+    for (let i = 0; i < 2; i++) await getDocumentEvidence('doc-z', memReader(bad), { warn: warn2 });
+    expect(warn2).toHaveBeenCalledTimes(2);
+    expect(evidenceFallbackCounts().unreadable_v2).toBe(2);
   });
 });
 

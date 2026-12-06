@@ -49,9 +49,23 @@ const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').dig
 // Runs are immutable, so the canonical.txt hash check is cached per (reader, docId, runId); current.json is re-read on every call.
 const verifiedCanonical = new WeakMap<EvidenceReader, Map<string, string>>();
 
-/** Test hook: forget every cached canonical check. */
+// A document with no v2 run is the normal case on a mixed corpus: one WARN per document per process, plus a counter. Every
+// other fallback is a real fault and warns on every occurrence (TL p/35#280).
+const warnedNoV2 = new Set<string>();
+const fallbackCounts = new Map<FallbackReason, number>();
+
+/** How many reads fell back, by reason, since the process started (or the last reset). For the retirement criterion. */
+export function evidenceFallbackCounts(): Record<string, number> {
+  return Object.fromEntries(fallbackCounts);
+}
+
+/** Test hook: forget cached canonical checks (one reader, or all counters and once-per-document memory when none is given). */
 export function clearEvidenceCache(reader?: EvidenceReader): void {
   if (reader) verifiedCanonical.delete(reader);
+  else {
+    warnedNoV2.clear();
+    fallbackCounts.clear();
+  }
 }
 
 function parseJson<T>(text: string, what: string): T {
@@ -285,7 +299,11 @@ export async function getDocumentEvidence(docId: string, reader: EvidenceReader,
   } catch (e) {
     if (!(e instanceof V2Unusable)) throw e;
     fallback = { reason: e.reason, detail: e.detail };
-    warn(`WARN documentEvidence: ${docId}: v2 not used (${e.reason}): ${e.detail}; serving the old format`);
+    fallbackCounts.set(e.reason, (fallbackCounts.get(e.reason) ?? 0) + 1);
+    if (e.reason !== 'no_v2_run' || !warnedNoV2.has(docId)) {
+      warnedNoV2.add(docId);
+      warn(`WARN documentEvidence: ${docId}: v2 not used (${e.reason}): ${e.detail}; serving the old format`);
+    }
   }
   return readLegacy(docId, reader, fallback, warn);
 }
