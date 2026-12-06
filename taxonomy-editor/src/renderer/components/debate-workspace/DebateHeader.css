@@ -177,6 +177,8 @@
   font-size: 0.75rem;
   color: var(--text-muted);
 }
+/* A camp that already spoke but is out of the next rounds: its turn count stays, with 'sitting out' in the same muted text (not dimmed: contrast). */
+.debate-hdr-pov-out { font-style: italic; }
 
 /* Phone: POV cells stack full-width, accent bar stays on the left edge */
 @media (max-width: 640px) {
