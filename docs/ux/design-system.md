@@ -1,7 +1,7 @@
 # Design System — Taxonomy Editor
 
 **Author:** Design (Orca)
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 **Status:** Living document — update as patterns evolve
 
 ## Themes
@@ -299,6 +299,7 @@ Prefix: `taxonomy-editor-`. Common keys:
 
 - Touch targets: 44x44px minimum on `(pointer: coarse)` devices
 - Focus indicators: `box-shadow: 0 0 0 2px var(--focus-ring)`
+- Focus indicators, outline variant (accepted, t/1351): `outline: 2px solid var(--focus-ring); outline-offset: 2px`. Use it where the focus ring must follow rounded corners or survive forced-colours mode, where a `box-shadow` is dropped. The debate workspace claim cards use it (`StatementHowLayout.css`).
 - Modals: focus trap, Escape to close
 - Collapsible sections: `aria-expanded` on trigger button
 - Decorative icons: `aria-hidden="true"`
