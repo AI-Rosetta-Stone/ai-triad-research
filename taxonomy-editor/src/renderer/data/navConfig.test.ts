@@ -56,9 +56,9 @@ describe('navConfig — Op-Eds OR-of-flags per-build reveal (t/2633)', () => {
 });
 
 describe('navConfig — primary tier order (t/1186, Design t/1186#3, PI-approved F4 sketch plus Ask a Question)', () => {
-  it('is rosetta-stone, debate, inquiry, chat, opeds, taxonomy, search (t/1283 PI directive)', () => {
+  it('is rosetta-stone, debate, chat, opeds, taxonomy, inquiry, search (t/1283, then t/1414: Ask a Question sits below Taxonomy)', () => {
     expect(getItemsByTier(NAV_ITEMS, 'primary').map(i => i.id)).toEqual([
-      'rosetta-stone', 'debate', 'inquiry', 'chat', 'opeds', 'taxonomy', 'search',
+      'rosetta-stone', 'debate', 'chat', 'opeds', 'taxonomy', 'inquiry', 'search',
     ]);
   });
 
@@ -68,8 +68,11 @@ describe('navConfig — primary tier order (t/1186, Design t/1186#3, PI-approved
     expect(ids('simple')).not.toContain('inquiry');
     expect(ids(undefined)).not.toContain('inquiry');
     expect(ids('advanced')).toContain('inquiry');
-    expect(ids('advanced').indexOf('inquiry')).toBe(ids('advanced').indexOf('debate') + 1); // right after Debate
+    expect(ids('advanced').indexOf('inquiry')).toBe(ids('advanced').indexOf('taxonomy') + 1); // t/1414: right after Taxonomy
     expect(ids('simple').slice(0, 3)).toEqual(['rosetta-stone', 'debate', 'chat']);
+    // t/1414: the full left-rail order in both views (Op-Eds is flag-gated and absent here).
+    expect(ids('simple').filter(i => ['rosetta-stone', 'debate', 'chat', 'taxonomy', 'search', 'inquiry'].includes(i))).toEqual(['rosetta-stone', 'debate', 'chat', 'taxonomy', 'search']);
+    expect(ids('advanced').filter(i => ['rosetta-stone', 'debate', 'chat', 'taxonomy', 'search', 'inquiry'].includes(i))).toEqual(['rosetta-stone', 'debate', 'chat', 'taxonomy', 'inquiry', 'search']);
   });
 
   it('gives every primary entry a one-line purpose hint', () => {
