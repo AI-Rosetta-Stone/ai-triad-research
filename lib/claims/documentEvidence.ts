@@ -62,12 +62,11 @@ function parseJson<T>(text: string, what: string): T {
   }
 }
 
-async function readOrNull(reader: EvidenceReader, rel: string, what: string): Promise<string | null> {
-  try {
-    return await reader.readText(rel);
-  } catch (e) {
-    throw new V2Unusable('unreadable_v2', `${what} could not be read: ${(e as Error).message}`);
-  }
+/** `reader.readText` returns null for a file that does not exist; a THROWN error is an I/O failure (a degraded hosted read)
+ *  and propagates: the old format is never served silently for a read that merely failed (dual-build rule, ServerStorage
+ *  t/1428). Only null, or content that is present but unusable, falls back. */
+async function readOrNull(reader: EvidenceReader, rel: string, _what: string): Promise<string | null> {
+  return reader.readText(rel);
 }
 
 interface Manifest {
@@ -255,12 +254,7 @@ async function readLegacy(docId: string, reader: EvidenceReader, fallback: Docum
     warn(`WARN documentEvidence: ${docId}: no evidence in either format (${detail})`);
     return { docId, format: 'legacy', stanceShipped: false, items: [], fallback: { reason: 'no_evidence', detail: fallback ? `${detail}; v2 was not used (${fallback.reason}: ${fallback.detail ?? ''})` : detail } };
   };
-  let text: string | null;
-  try {
-    text = await reader.readText(`summaries/${docId}.json`);
-  } catch (e) {
-    return none(`summary unreadable: ${(e as Error).message}`);
-  }
+  const text = await reader.readText(`summaries/${docId}.json`); // an I/O failure propagates, as for v2
   if (text === null) return none('no summary');
   let s: LegacySummary;
   try {

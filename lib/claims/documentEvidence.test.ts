@@ -192,10 +192,11 @@ describe('getDocumentEvidence: falling back to legacy with a WARN naming the doc
     expect((await run(withLegacy('doc-d', f))).r.fallback?.reason).toBe('canonical_mismatch');
   });
 
-  it('an I/O error reading a v2 file falls back instead of throwing', async () => {
-    const f: Record<string, string | Error> = { ...v2Files('doc-d'), 'claims/v2/doc-d/runs/run-1/claims.jsonl': new Error('EIO') };
-    const { r } = await run({ ...f, 'summaries/doc-d.json': JSON.stringify(legacySummary) });
-    expect(r).toMatchObject({ format: 'legacy', fallback: { reason: 'unreadable_v2', detail: expect.stringContaining('EIO') } });
+  it('an I/O error reading a v2 or legacy file propagates; it never falls back to the old format silently', async () => {
+    const f: Record<string, string | Error> = { ...v2Files('doc-d'), 'claims/v2/doc-d/runs/run-1/claims.jsonl': new Error('EIO'), 'summaries/doc-d.json': JSON.stringify(legacySummary) };
+    await expect(getDocumentEvidence('doc-d', memReader(f), { warn: vi.fn() })).rejects.toThrow('EIO');
+    await expect(getDocumentEvidence('doc-e', memReader({ 'summaries/doc-e.json': new Error('EBUSY') }), { warn: vi.fn() })).rejects.toThrow('EBUSY');
+    await expect(getDocumentEvidence('doc-f', memReader({ 'claims/v2/doc-f/current.json': new Error('timeout') }), { warn: vi.fn() })).rejects.toThrow('timeout');
   });
 
   it('neither format: an empty legacy result with reason no_evidence, and a corrupt summary the same', async () => {
