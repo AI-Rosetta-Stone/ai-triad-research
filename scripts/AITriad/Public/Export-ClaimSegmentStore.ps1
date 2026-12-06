@@ -38,8 +38,10 @@ function Export-ClaimSegmentStore {
     $path = Join-Path $dir ($store.parse_version + '.json')
     if ($PSCmdlet.ShouldProcess($path, 'Write the claim segment store')) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        $json = $store | ConvertTo-Json -Depth 8
+        # canonical.txt is the text every segment's start and end index (t/1412); the store JSON carries only its sha256.
+        $json = $store | Select-Object -ExcludeProperty canonical_text | ConvertTo-Json -Depth 8
         Write-Utf8NoBom -Path $path -Value $json   # the guarded funnel: LF, UTF-8 no BOM, trailing newline
+        [System.IO.File]::WriteAllText((Join-Path $dir 'canonical.txt'), [string]$store.canonical_text, [System.Text.UTF8Encoding]::new($false))   # exact bytes: the hash covers them
         Write-Verbose "Export-ClaimSegmentStore: $($store.segments.Count) segment(s), $(@($store.segments | Where-Object eligible).Count) eligible, parse_version $($store.parse_version.Substring(0, 12)) -> $path"
     }
     if ($PassThru) { $store }
