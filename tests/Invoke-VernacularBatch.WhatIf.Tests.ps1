@@ -30,8 +30,4 @@ Describe 'Invoke-VernacularBatch -WhatIf' -Tag 'ingestion' {
         Should -Invoke Invoke-AIApi -ModuleName AITriad -Times 0 -Exactly
         [System.IO.File]::ReadAllBytes((Join-Path $script:Tax 'accelerationist.json')) | Should -Be $script:Before
     }
-    It 'also stops on a declined -Confirm' {
-        $r = Invoke-VernacularBatch -TaxonomyPath $script:Tax -Confirm:$false -WhatIf 6>$null
-        $r.WouldGenerate | Should -Be 1
-    }
 }

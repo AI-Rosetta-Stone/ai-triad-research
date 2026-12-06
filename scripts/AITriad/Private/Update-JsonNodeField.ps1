@@ -84,9 +84,13 @@ function Update-JsonNodeField {
         $newObjText = $objText.Substring(0, $fm.Index) + $fm.Groups[1].Value + $encoded +
                       $objText.Substring($fm.Index + $fm.Length)
     } else {
-        # Absent-key insert at a parse-located point: right after the opening '{'.
+        # Absent-key insert at a parse-located point: right after the opening '{'. In a pretty-printed object (a newline and an indent
+        # follow the brace) the new key gets its own line at the object's key indent, so the file stays in the canonical one-key-per-line
+        # layout (t/1421; an inline `{ "k": v,` made canonical(parse(file)) != file and failed main's byte round-trip, the t/4836 shape).
         $insertAt = 1   # just past '{'
-        $newObjText = $objText.Substring(0, $insertAt) + " `"$Field`": $encoded," + $objText.Substring($insertAt)
+        $lay = [regex]::Match($objText.Substring(1), '^(\r?\n)([ \t]+)"')
+        $keyText = if ($lay.Success) { $lay.Groups[1].Value + $lay.Groups[2].Value + "`"$Field`": $encoded," } else { " `"$Field`": $encoded," }
+        $newObjText = $objText.Substring(0, $insertAt) + $keyText + $objText.Substring($insertAt)
     }
     $patched = $RawText.Substring(0, $span.Start) + $newObjText + $RawText.Substring($span.End + 1)
 
