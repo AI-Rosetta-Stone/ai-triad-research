@@ -2,7 +2,6 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect, useRef, useSyncExternalStore, Fragment, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutGrid, MessageSquare, MessageCircle,
@@ -21,6 +20,7 @@ import { useNavVisibilityContext } from '../../hooks/useNavVisibilityContext';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useTierInfo } from '../../hooks/useTierInfo';
 import { FeedbackPopover } from './FeedbackPopover';
+import { useRailHint } from './useRailHint';
 import { NAV_ITEMS, RosetteIcon, getVisibleNavItems, getSecondaryByGroup, type NavItem, type NavAction } from '../../data/navConfig';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { subscribeRunning, elsewhereCountByTool } from '../../navigation/runningSignal';
@@ -216,45 +216,6 @@ interface PrimaryNavButtonProps {
 
 /** t/1186: the one-line purpose of a primary rail entry, from navConfig (tooltip on hover and keyboard focus, and aria-description). */
 const hintOf = (id: string): string | undefined => NAV_ITEMS.find((i) => i.id === id)?.hint;
-
-/**
- * t/1186: the hint card for a rail entry. The rail's top group scrolls (overflow hidden on x), so a CSS ::after card would be
- * clipped to the 64 px rail; this one is drawn through a portal at the button's screen position instead. It shows on hover and
- * on keyboard focus (not on a mouse-click focus), hides on leave, blur and Escape. The card is a visual aid only: the same
- * text is the button's aria-description, so it is aria-hidden.
- */
-function useRailHint(hint: string | undefined) {
-  const [rect, setRect] = useState<DOMRect | null>(null);
-  const show = (e: { currentTarget: HTMLElement }) => { if (hint) setRect(e.currentTarget.getBoundingClientRect()); };
-  const hide = () => setRect(null);
-  // The card is placed once, from the rect at show time: hide it when anything scrolls (the rail or the page) rather than leave it adrift.
-  useEffect(() => {
-    if (!rect) return;
-    window.addEventListener('scroll', hide, true);
-    return () => window.removeEventListener('scroll', hide, true);
-  }, [rect]);
-  const handlers = {
-    onMouseEnter: show,
-    onMouseLeave: hide,
-    onFocus: (e: React.FocusEvent<HTMLElement>) => {
-      let keyboard = true;
-      try { keyboard = e.currentTarget.matches(':focus-visible'); } catch (err) {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'toolbar', level: 'warn', message: 'matches(:focus-visible) unsupported; showing the rail hint on any focus (WARN: fallback)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      }
-      if (keyboard) show(e);
-    },
-    onBlur: hide,
-    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape') hide(); },
-  };
-  const card = rect && hint
-    ? createPortal(
-      // eslint-disable-next-line local/no-inline-style -- the position is the button's measured screen rect
-      <span className="toolbar-hint" aria-hidden="true" style={{ left: rect.right + 8, top: rect.top + rect.height / 2 }}>{hint}</span>,
-      document.body,
-    )
-    : null;
-  return { handlers, card };
-}
 
 function PrimaryNavButton({ id, ariaLabel, label, icon: Icon, activeTab, toolbarPanel, onClick, running }: PrimaryNavButtonProps) {
   const active = activeTab === id && toolbarPanel === null;
