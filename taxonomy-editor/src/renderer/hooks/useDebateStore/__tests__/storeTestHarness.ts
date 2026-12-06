@@ -14,7 +14,7 @@ import { vi, beforeEach, afterEach } from 'vitest';
 
 // ── Hoisted mocks (available before vi.mock factories execute) ──
 
-const { mockApi, mockTaxonomyState, mockPromptConfigState } = vi.hoisted(() => {
+const { mockApi, mockTaxonomyState, mockPromptConfigState, mockBriefEmitters } = vi.hoisted(() => {
   const mockApi = {
     generateText: vi.fn().mockResolvedValue({ text: '{}' }),
     hasApiKey: vi.fn().mockResolvedValue(true),
@@ -65,7 +65,10 @@ const { mockApi, mockTaxonomyState, mockPromptConfigState } = vi.hoisted(() => {
     exportSessionConfig: vi.fn().mockReturnValue({}),
   };
 
-  return { mockApi, mockTaxonomyState, mockPromptConfigState };
+  // t/1035: the brief-timeout bus emitters clarificationSlice imports from '@bridge'.
+  const mockBriefEmitters = { emitBriefTimeout: vi.fn(), emitBriefRetriesExhausted: vi.fn() };
+
+  return { mockApi, mockTaxonomyState, mockPromptConfigState, mockBriefEmitters };
 });
 
 // ── Mock dependencies BEFORE importing the store ────────────
@@ -73,7 +76,7 @@ const { mockApi, mockTaxonomyState, mockPromptConfigState } = vi.hoisted(() => {
 // Pin Electron mode: these pre-delta tests assert the always-full-save path
 // (api.saveDebateSession), which is the Electron branch of the t/1637 delta
 // rework. The web/delta path is covered by saveDebateDelta.test.ts.
-vi.mock('@bridge', () => ({ api: mockApi, setActiveDebateId: vi.fn(), isElectronMode: () => true }));
+vi.mock('@bridge', () => ({ api: mockApi, setActiveDebateId: vi.fn(), isElectronMode: () => true, ...mockBriefEmitters }));
 
 vi.mock('../../useTaxonomyStore', () => ({
   useTaxonomyStore: {
@@ -512,6 +515,7 @@ afterEach(() => {
 // from their own module in the split file, not re-exported here.
 
 export {
+  mockBriefEmitters,
   resetStore,
   makeSession,
   mockApi,
