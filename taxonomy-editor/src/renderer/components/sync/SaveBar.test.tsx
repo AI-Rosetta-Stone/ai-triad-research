@@ -108,6 +108,8 @@ describe('SaveBar in Simple view (t/1305)', () => {
   // t/1466 (PI): admins keep the dashboards in Simple view.
   it('the slim bar holds Usage and Engagement Analytics, and they open the dashboards', () => {
     render(<SaveBar />);
+    expect(screen.getByRole('button', { name: 'Usage Analytics (admin)' })).toBeInTheDocument(); // aria-label, not only a title
+    expect(screen.getByRole('button', { name: 'Engagement Analytics (admin)' })).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('Usage Analytics (admin)'));
     expect(window.location.hash).toBe('#analytics');
     fireEvent.click(screen.getByTitle('Engagement Analytics (admin)'));
