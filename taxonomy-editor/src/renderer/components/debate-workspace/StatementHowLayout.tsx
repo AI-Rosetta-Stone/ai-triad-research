@@ -6,6 +6,8 @@ import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '
 import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
 import { ClaimRow, type GoToClaim } from './StatementHowClaims';
 import { anLabel } from './anLabel';
+import { ExplainedChip } from './AttackStatusPill';
+import { moveExplanation } from './moveGlossary';
 import { speakerLabel } from './utils';
 import './TaxonomyRefs.css';
 import './StatementHowLayout.css';
@@ -28,9 +30,15 @@ function HowMoves({ moves, nodes }: { moves: StatementHowModel['moves']; nodes: 
       <span className="sh-moves-label">Planned moves</span>
       {moves.map((m, i) => (
         <div key={i} className="sh-move-row">
-          <span className="sh-move-chip">
-            {m.move}{linked(m.target) && <span className="sh-move-target"> {linked(m.target)}</span>}
-          </span>
+          {moveExplanation(m.move) ? (
+            <ExplainedChip explanation={moveExplanation(m.move)!} className="sh-move-chip">
+              {m.move}{linked(m.target) && <span className="sh-move-target"> {linked(m.target)}</span>}
+            </ExplainedChip>
+          ) : (
+            <span className="sh-move-chip">
+              {m.move}{linked(m.target) && <span className="sh-move-target"> {linked(m.target)}</span>}
+            </span>
+          )}
           {m.detail && <p className="sh-move-detail">{m.detail}</p>}
         </div>
       ))}
