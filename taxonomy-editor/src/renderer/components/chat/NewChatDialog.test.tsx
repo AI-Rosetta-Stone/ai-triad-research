@@ -313,7 +313,7 @@ describe('NewChatDialog About triggers (t/1399)', () => {
     render(<NewChatDialog onClose={vi.fn()} />);
     for (const camp of ['Accelerationist', 'Safetyist', 'Skeptic']) {
       const b = about(camp);
-      expect(b).toHaveAccessibleName(`About ${camp} about this perspective`);
+      expect(b).toHaveAccessibleName(`About ${camp} perspective`);
       expect(b.closest('label')).toBeNull();
       expect(b).toHaveAttribute('aria-haspopup', 'dialog');
     }

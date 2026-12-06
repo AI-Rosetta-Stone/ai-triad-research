@@ -166,8 +166,8 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic }:
               {/* t/1399 (Design p/53#82): the trigger sits beside the option, never inside the radio's label, so the
                   option keeps its name and the chip is its own tab stop that does not select the radio. */}
               {camp && (
-                <PerspectiveChip camp={id} className="perspective-chip--plain new-chat-pover-about">
-                  About{' '}<span className="perspective-chip-sr">{info.label}</span>
+                <PerspectiveChip camp={id} className="perspective-chip--plain new-chat-pover-about" nameSuffix={`${info.label} perspective`}>
+                  About
                 </PerspectiveChip>
               )}
               </div>
