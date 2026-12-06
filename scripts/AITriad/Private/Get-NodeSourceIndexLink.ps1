@@ -13,6 +13,28 @@ function Resolve-NodeSourceIndexId {
     if ($Id -and $ResolveMap -and $ResolveMap.ContainsKey($Id)) { $ResolveMap[$Id] } else { $Id }
 }
 
+function Test-NodeSourceIndexSpan {
+    # True when a key point's verbatim is a multi-span value: enumerable and not a string.
+    param($Verbatim)
+    $null -ne $Verbatim -and $Verbatim -is [System.Collections.IEnumerable] -and $Verbatim -isnot [string]
+}
+
+function Get-NodeSourceIndexQuote {
+    # The payload quote: the verbatim as written. A string stays a string; two or more string spans stay an array.
+    param($Verbatim, [bool]$IsSpans, $StrSpans)
+    # One string span is that string (the guard stores a single span as a string, and a one-element array read
+    # through a function would unroll to one anyway); two or more stay an array.
+    $q = if ($null -eq $Verbatim) { '' } elseif ($IsSpans -and $StrSpans.Count -ge 2) { , [string[]]$StrSpans } elseif ($IsSpans) { if ($StrSpans.Count -eq 1) { $StrSpans[0] } else { '' } } else { [string]$Verbatim }
+    return , $q
+}
+
+function Get-NodeSourceIndexComparison {
+    # The comparison text (never shown or stored): the string spans joined with one space, else the point when it is a string, else ''.
+    param($Verbatim, [bool]$IsSpans, $Quote, $Point)
+    $joined = if ($IsSpans) { (@($Verbatim | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) }) -join ' ') } else { [string]$Quote }
+    if (-not [string]::IsNullOrWhiteSpace($joined)) { $joined } elseif ($Point -is [string]) { $Point } else { '' }
+}
+
 function Get-NodeSourceIndexKeyPointLink {
     # Key-point (taxonomy_node_id) links on live nodes, as spec 7.1.
     param(
@@ -32,13 +54,10 @@ function Get-NodeSourceIndexKeyPointLink {
             # t/1112 (CL contract, steps a and c): the comparison text is the spans joined with one space and is never
             # shown or stored; the payload quote is the verbatim as written: a string stays a string, a multi-span
             # array (two or more spans) stays an array of its string spans (never joined into one quote that reads as contiguous).
-            $isSpans = $null -ne $v -and $v -is [System.Collections.IEnumerable] -and $v -isnot [string]
+            $isSpans = Test-NodeSourceIndexSpan $v
             $strSpans = @(if ($isSpans) { $v | Where-Object { $_ -is [string] } })
-            # One string span is that string (the guard stores a single span as a string, and a one-element array read
-            # through a function would unroll to one anyway); two or more stay an array.
-            $q = if ($null -eq $v) { '' } elseif ($isSpans -and $strSpans.Count -ge 2) { , [string[]]$strSpans } elseif ($isSpans) { if ($strSpans.Count -eq 1) { $strSpans[0] } else { '' } } else { [string]$v }
-            $joined = if ($isSpans) { (@($v | Where-Object { $_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_) }) -join ' ') } else { [string]$q }
-            $cmp = if (-not [string]::IsNullOrWhiteSpace($joined)) { $joined } elseif ($pt -is [string]) { $pt } else { '' }
+            $q = Get-NodeSourceIndexQuote -Verbatim $v -IsSpans $isSpans -StrSpans $strSpans
+            $cmp = Get-NodeSourceIndexComparison -Verbatim $v -IsSpans $isSpans -Quote $q -Point $pt
             [pscustomobject]@{
                 node = $nid; field = 'key_point'; quote = $cmp
                 payload = [pscustomobject]@{
