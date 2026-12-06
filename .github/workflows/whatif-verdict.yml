@@ -1,0 +1,310 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# t/1464 (t/1238 option B, part B; TL pick t/1238#4, Security spec t/1238#5). DRAFT, T2, NOT ENABLED: it cannot
+# run until the PI decides on the read-only identity (deploy/azure/verdict-identity.bicep) and the verdict-prod
+# environment exists. It changes nothing in Azure.
+#
+# What it does: produces the what-if verdict that Deploy-TaxEditorRelease trusts, in a place a local process
+# cannot forge. It runs deploy/azure/Invoke-WhatIfVerdict.ps1 (the same rules as the local verdict: candidate vs
+# control what-if against live prod, no deletes, no Key Vault change, every change intended) with a READ-ONLY
+# identity, then GitHub-attests a file that holds ONLY seven fields:
+#     sha, controlSha, mode, verdict, counts, whatIfSha256, time
+# The cmdlet verifies it with `gh attestation verify <file> --repo AI-Rosetta-Stone/ai-triad-research
+# --signer-workflow AI-Rosetta-Stone/ai-triad-research/.github/workflows/whatif-verdict.yml --source-ref
+# refs/heads/main`. A copy of this workflow on a PR branch has another ref and cannot produce an accepted file.
+#
+# This repo is PUBLIC: the what-if names resource ids, principals and setting names. So the what-if text, the full
+# verdict file and the parameters never reach a log, a step output, a summary or an artifact. Every step that
+# could print one runs with its output captured or withheld; the only things written out are the seven fields
+# and a one-line count summary. The artifact holds the payload file alone (3-day retention).
+#
+# Locks, in order:
+#   1. workflow_dispatch only; `if: github.ref == 'refs/heads/main'` on the job, and a first step that refuses
+#      any other ref (the environment's own branch rule, main only, is the third lock);
+#   2. environment verdict-prod: required reviewer who is NOT the dispatcher ("prevent self-review" on), and
+#      the Azure federated credential's subject is bound to this environment, so no other job gets a token;
+#   3. the inputs are validated here (a 40-hex sha that is an ancestor of origin/main, a ticket reference, a
+#      bounded `intended` list) and reach the shell only through env, never through a ${{ }} in a script;
+#   4. permissions: contents read, id-token write (the OIDC login), attestations write (the attestation). Nothing else.
+#
+# ONE-TIME SETUP (PI decides first; none of it is done): see the header of deploy/azure/verdict-identity.bicep.
+#   Repository secret VERDICT_AZURE_CLIENT_ID (the clientId output; an id, not a credential).
+#   GitHub environment verdict-prod: required reviewers not including the people who dispatch; prevent
+#   self-review ON; deployment branches = main only.
+#
+# KNOWN LIMITS (read before relying on it):
+#   * The what-if parameters are built here from the repo's secrets and variables, as deploy-azure.yml's preview
+#     step does, with PLACEHOLDERS for the secure parameters (so the job never holds a client secret or API key).
+#     The local recipe (t/838#28) pins a few more values; the first dispatch must be compared with a local verdict
+#     for the same sha (same counts) before the cmdlet trusts this one.
+#   * containerImage is prod's CURRENT live image for both sides, as in the local recipe: the verdict is about
+#     infrastructure and settings, not the image.
+#   * The attestation proves WHO made the file (this workflow, on main, in a reviewed run). It does not prove
+#     the what-if was right; the reviewer's approval of the run and Security's review of this file carry that.
+
+name: What-if verdict (attested)
+run-name: What-if verdict ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Full 40-hex commit being checked (must be on main).'
+        required: true
+        type: string
+      ticket:
+        description: 'The deploy ticket, as t/N.'
+        required: true
+        type: string
+      intended:
+        description: 'JSON array of expected changes, each {"Resource": "<wildcard around a literal part>", "Ticket": "t/N", "Change": "Create|Modify|Delete" (optional)}. [] when none are expected.'
+        required: false
+        default: '[]'
+        type: string
+
+permissions:
+  contents: read
+  id-token: write      # Azure OIDC login (the read-only identity)
+  attestations: write  # the artifact attestation
+
+concurrency:
+  group: whatif-verdict
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RESOURCE_GROUP: ai-triad
+  PROD_APP: taxonomy-editor
+  STAGING_APP: taxonomy-editor-staging
+
+jobs:
+  verdict:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: verdict-prod
+    timeout-minutes: 30
+    steps:
+      - name: Refuse any ref but main
+        run: |
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "::error::whatif-verdict runs from main only (got ${{ github.ref }}). Dispatch it on main."
+            exit 1
+          fi
+
+      - name: Validate the inputs
+        shell: pwsh
+        env:
+          IN_SHA: ${{ inputs.sha }}
+          IN_TICKET: ${{ inputs.ticket }}
+          IN_INTENDED: ${{ inputs.intended }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail([string]$p) { Write-Host "::error::Goal: validate the dispatch inputs. Problem: $p Location: whatif-verdict.yml, step 'Validate the inputs'. Next steps: dispatch again with corrected inputs."; exit 1 }
+          if ($env:IN_SHA -cnotmatch '^[0-9a-f]{40}$') { Fail 'sha is not a full 40-hex lowercase commit id.' }
+          if ($env:IN_TICKET -cnotmatch '^t/[0-9]{1,6}$') { Fail 'ticket is not of the form t/N.' }
+          if ($env:IN_INTENDED.Length -gt 4000) { Fail 'intended is longer than 4000 characters.' }
+          try { $arr = @(ConvertFrom-Json -InputObject $env:IN_INTENDED -NoEnumerate) } catch { Fail 'intended is not valid JSON.' }
+          if ($arr.Count -eq 1 -and $arr[0] -is [array]) { $arr = @($arr[0]) }
+          if ($arr.Count -gt 20) { Fail 'intended has more than 20 entries.' }
+          foreach ($e in $arr) {
+              $names = @($e.PSObject.Properties.Name)
+              if ($names | Where-Object { $_ -notin 'Resource', 'Ticket', 'Change' }) { Fail 'an intended entry has a key other than Resource, Ticket, Change.' }
+              if ("$($e.Resource)" -notmatch '^[A-Za-z0-9_./*?\[\]-]{3,200}$' -or ("$($e.Resource)" -replace '[\*\?\[\]]', '').Trim().Length -lt 3) { Fail 'an intended Resource is empty, too short outside wildcards, or has a disallowed character.' }
+              if ("$($e.Ticket)" -cnotmatch '^t/[0-9]{1,6}$') { Fail 'an intended Ticket is not of the form t/N.' }
+              if ($e.PSObject.Properties['Change'] -and "$($e.Change)" -cnotin 'Create', 'Modify', 'Delete') { Fail 'an intended Change is not Create, Modify or Delete.' }
+          }
+          Write-Host "inputs ok: sha $($env:IN_SHA.Substring(0,12)), ticket $($env:IN_TICKET), $($arr.Count) intended entr$(if ($arr.Count -eq 1) { 'y' } else { 'ies' })."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+
+      - name: The sha must be a commit on main
+        env:
+          IN_SHA: ${{ inputs.sha }}
+        run: |
+          # A verdict for a sha that is not on main is a verdict for code nobody merged.
+          if ! git cat-file -e "$IN_SHA^{commit}" 2>/dev/null; then
+            echo "::error::sha $IN_SHA is not a commit in this repository."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$IN_SHA" origin/main; then
+            echo "::error::sha $IN_SHA is not an ancestor of origin/main. Merge it first (fail-closed)."
+            exit 1
+          fi
+          echo "sha is on main."
+
+      - name: Refuse an unset client id
+        env:
+          CLIENT_ID: ${{ secrets.VERDICT_AZURE_CLIENT_ID }}
+        run: |
+          if [ "${#CLIENT_ID}" -lt 30 ]; then
+            echo "::error::secrets.VERDICT_AZURE_CLIENT_ID is not set. The read-only identity has not been created (the PI's decision, t/1464)."
+            exit 1
+          fi
+
+      - name: Log in to Azure (read-only identity)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        with:
+          client-id: ${{ secrets.VERDICT_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build the what-if parameters from live
+        id: params
+        shell: pwsh
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GH_OAUTH_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
+          AAD_CLIENT_ID: ${{ secrets.AAD_CLIENT_ID }}
+          ADMIN_USERS: ${{ secrets.ADMIN_USERS }}
+          IDENTITY_MAP: ${{ secrets.IDENTITY_MAP }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          SYNC_GITHUB_REPO: ${{ vars.SYNC_GITHUB_REPO }}
+          SYNC_GITHUB_APP_ID: ${{ vars.SYNC_GITHUB_APP_ID }}
+          SYNC_GITHUB_APP_INSTALLATION_ID: ${{ vars.SYNC_GITHUB_APP_INSTALLATION_ID }}
+          SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME: ${{ vars.SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME }}
+          SYNC_GITHUB_APP_ID_STAGING: ${{ vars.SYNC_GITHUB_APP_ID_STAGING }}
+          SYNC_GITHUB_APP_INSTALLATION_ID_STAGING: ${{ vars.SYNC_GITHUB_APP_INSTALLATION_ID_STAGING }}
+          SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME_STAGING: ${{ vars.SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME_STAGING }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail([string]$p) { Write-Host "::error::Goal: build the what-if parameters. Problem: $p Location: whatif-verdict.yml, step 'Build the what-if parameters'. Next steps: check the Azure login and the repository variables."; exit 1 }
+          function Read-Az([string[]]$AzArgs) {
+              # Output is captured, never printed: a failure says only that it failed.
+              $out = & az @AzArgs 2>$null
+              if ($LASTEXITCODE -ne 0) { Fail "az $($AzArgs[0..1] -join ' ') failed (exit $LASTEXITCODE)." }
+              return (@($out) -join "`n").Trim()
+          }
+          $rg = $env:RESOURCE_GROUP
+          $pin = '[?weight==`100`].revisionName | [0]'
+          $prodRev = Read-Az @('containerapp', 'ingress', 'traffic', 'show', '-n', $env:PROD_APP, '-g', $rg, '--query', $pin, '-o', 'tsv')
+          $stagRev = Read-Az @('containerapp', 'ingress', 'traffic', 'show', '-n', $env:STAGING_APP, '-g', $rg, '--query', $pin, '-o', 'tsv')
+          $image = Read-Az @('containerapp', 'show', '-n', $env:PROD_APP, '-g', $rg, '--query', 'properties.template.containers[0].image', '-o', 'tsv')
+          if (-not $prodRev -or -not $stagRev -or -not $image) { Fail 'a live traffic pin or the live image came back empty (refusing to guess; fail-closed).' }
+          if ($image -notmatch '@sha256:[0-9a-f]{64}$') { Write-Host '::warning::WARN the live prod image is not pinned by digest; the what-if still runs with it.' }
+          $secure = 'aadClientSecret', 'freeTierGeminiKey', 'freeTierGeminiKeyStaging', 'geminiPaidKey', 'githubClientSecret', 'githubRunnerPat', 'githubRunnerWebhookSecret', 'githubToken', 'githubWebhookSecret', 'googleClientSecret'
+          $p = [ordered]@{
+              containerImage                       = $image
+              trafficPinRevisionName               = $prodRev
+              trafficPinRevisionNameStaging        = $stagRev
+              googleClientId                       = $env:GOOGLE_CLIENT_ID
+              githubClientId                       = $env:GH_OAUTH_CLIENT_ID
+              aadClientId                          = $env:AAD_CLIENT_ID
+              aadIssuer                            = 'common'
+              authDisabled                         = ''
+              authOptional                         = '1'
+              adminUsers                           = $env:ADMIN_USERS
+              identityMap                          = $env:IDENTITY_MAP
+              gitSyncEnabled                       = '1'
+              githubRepo                           = $env:SYNC_GITHUB_REPO
+              githubAppId                          = $env:SYNC_GITHUB_APP_ID
+              githubAppInstallationId              = $env:SYNC_GITHUB_APP_INSTALLATION_ID
+              githubAppPrivateKeySecretName        = $env:SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME
+              githubAppIdStaging                   = $env:SYNC_GITHUB_APP_ID_STAGING
+              githubAppInstallationIdStaging       = $env:SYNC_GITHUB_APP_INSTALLATION_ID_STAGING
+              githubAppPrivateKeySecretNameStaging = $env:SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME_STAGING
+              budgetAlertEmail                     = $env:ALERT_EMAIL
+              stagingLoadTestSize                  = $false
+          }
+          foreach ($s in $secure) { $p[$s] = 'placeholder-never-used' }   # the job never holds a credential
+          $doc = [ordered]@{
+              '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
+              contentVersion = '1.0.0.0'
+              parameters     = [ordered]@{}
+          }
+          foreach ($k in $p.Keys) { $doc.parameters[$k] = @{ value = $p[$k] } }
+          $file = Join-Path $env:RUNNER_TEMP 'whatif-params.json'
+          $doc | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $file -Encoding utf8
+          "file=$file" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          Write-Host "parameters built ($($p.Count) values; none printed)."
+
+      - name: Run the what-if verdict (output withheld)
+        id: verdict
+        shell: pwsh
+        env:
+          IN_SHA: ${{ inputs.sha }}
+          IN_TICKET: ${{ inputs.ticket }}
+          IN_INTENDED: ${{ inputs.intended }}
+          PARAMS_FILE: ${{ steps.params.outputs.file }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $arr = @(ConvertFrom-Json -InputObject $env:IN_INTENDED -NoEnumerate)
+          if ($arr.Count -eq 1 -and $arr[0] -is [array]) { $arr = @($arr[0]) }
+          $intended = @($arr | ForEach-Object { $h = @{}; $_.PSObject.Properties | ForEach-Object { $h[$_.Name] = [string]$_.Value }; $h })
+          $full = Join-Path $env:RUNNER_TEMP 'verdict-full.json'   # outside the git tree; never uploaded
+          try {
+              # Every stream is discarded: az's stderr and the script's errors can name resources. The result file is the output.
+              $null = & ./deploy/azure/Invoke-WhatIfVerdict.ps1 -Sha $env:IN_SHA -Author $env:ACTOR -Ticket $env:IN_TICKET `
+                  -ParamsFile $env:PARAMS_FILE -Intended $intended -OutPath $full -RepoRoot $env:GITHUB_WORKSPACE *> $null
+          } catch {
+              Write-Host "::error::Goal: produce the what-if verdict. Problem: Invoke-WhatIfVerdict.ps1 failed ($($_.Exception.GetType().Name)); its message is withheld because it can name resources and this log is public. Location: whatif-verdict.yml, step 'Run the what-if verdict'. Next steps: run the same script locally with the same inputs and read the error there."
+              exit 1
+          }
+          if (-not (Test-Path -LiteralPath $full)) { Write-Host '::error::the verdict script finished but wrote no file (fail-closed).'; exit 1 }
+          "full=$full" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+      - name: Write the seven-field payload
+        id: payload
+        shell: pwsh
+        env:
+          FULL: ${{ steps.verdict.outputs.full }}
+          IN_SHA: ${{ inputs.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail([string]$p) { Write-Host "::error::Goal: write the attested payload. Problem: $p Location: whatif-verdict.yml, step 'Write the seven-field payload'. Next steps: read the verdict script's output locally."; exit 1 }
+          $v = Get-Content -LiteralPath $env:FULL -Raw | ConvertFrom-Json -Depth 50
+          if ($v.sha -cne $env:IN_SHA) { Fail 'the verdict names another sha.' }
+          if ($v.mode -cne 'live') { Fail "the verdict mode is not 'live'." }
+          if ($v.verdict -cnotin 'PASS', 'STOP') { Fail 'the verdict is neither PASS nor STOP.' }
+          if ($v.controlSha -cnotmatch '^[0-9a-f]{40}$') { Fail 'controlSha is not a full 40-hex sha.' }
+          $c = $v.counts.candidate
+          $counts = [ordered]@{ modify = [int]$c.modify; noChange = [int]$c.noChange; ignore = [int]$c.ignore; create = [int]$c.create; delete = [int]$c.delete }
+          $hash = "$($v.inputs.candidateWhatIfSha256)"
+          if ($hash -cnotmatch '^[0-9a-f]{64}$') { Fail 'the what-if hash is not a sha256.' }
+          $payload = [ordered]@{
+              sha          = $v.sha
+              controlSha   = $v.controlSha
+              mode         = $v.mode
+              verdict      = $v.verdict
+              counts       = $counts
+              whatIfSha256 = $hash
+              time         = $v.generatedAt
+          }
+          # Exactly the seven fields; a stray property fails here, before anything is signed.
+          if ((@($payload.Keys) -join ',') -cne 'sha,controlSha,mode,verdict,counts,whatIfSha256,time') { Fail 'the payload does not hold exactly the seven fields.' }
+          $dir = Join-Path $env:RUNNER_TEMP 'payload'
+          $null = New-Item -ItemType Directory -Force -Path $dir
+          $file = Join-Path $dir "whatif-verdict-$($v.sha).json"
+          ($payload | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $file -Encoding utf8
+          "file=$file" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "verdict=$($v.verdict)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          # Counts and the verdict only: no resource name, no path.
+          $line = "verdict $($v.verdict) for $($v.sha.Substring(0, 12)) (control $($v.controlSha.Substring(0, 12))): " + (($counts.GetEnumerator() | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', ')
+          Write-Host $line
+          "### What-if verdict`n`n$line`n`nThe file attested below holds only: sha, controlSha, mode, verdict, counts, whatIfSha256, time." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Attest the payload
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: ${{ steps.payload.outputs.file }}
+
+      - name: Upload the payload (the file alone, short retention)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: whatif-verdict-${{ inputs.sha }}
+          path: ${{ steps.payload.outputs.file }}
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Fail the run on a STOP verdict (the file is attested either way; the cmdlet refuses STOP)
+        env:
+          VERDICT: ${{ steps.payload.outputs.verdict }}
+        run: |
+          if [ "$VERDICT" != "PASS" ]; then
+            echo "::error::verdict is $VERDICT. The attested file says so and the release cmdlet will refuse it. Read the verdict locally (Invoke-WhatIfVerdict.ps1) to see why."
+            exit 1
+          fi
+          echo "verdict: PASS"
