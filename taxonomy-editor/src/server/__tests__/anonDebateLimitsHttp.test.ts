@@ -26,6 +26,7 @@ import { computeIsPublicPath } from '../publicPaths.js';
 import { anonRequestIdentity } from '../anonRequestIdentity.js';
 import { runWithUser, getStorageUserId } from '../security/userContext.js';
 import { setAnonSessionSecret, signAnonSessionId } from '../security/anonSessionSigning.js';
+import { redactAnonDiagnosticKeys } from '../routes/anonDiagnosticsRedact.js';
 import {
   anonDebateLimitsApply, stripAnonEmbeddings, refuseAnonDebateSave, refuseAnonDebatePatch, refuseAnonDebateCall, invalidateAnonDebateShape,
   _resetAnonDebateShapeCacheForTest,
@@ -54,6 +55,7 @@ async function dispatch(req: http.IncomingMessage, res: http.ServerResponse, url
   const body = await readJson(req);
   const reached = (): void => { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('reached'); };
   if (req.method === 'PUT' && urlPath === '/api/debates') {
+    redactAnonDiagnosticKeys(body, 'PUT /api/debates');
     stripAnonEmbeddings(body, 'PUT /api/debates');
     if (refuseAnonDebateSave(res, body)) return;
     const mine = store.get(getStorageUserId()) ?? new Map<string, Record<string, unknown>>();
@@ -63,6 +65,7 @@ async function dispatch(req: http.IncomingMessage, res: http.ServerResponse, url
     return reached();
   }
   if (req.method === 'PATCH' && urlPath.startsWith('/api/debates/')) {
+    redactAnonDiagnosticKeys(body, 'PATCH /api/debates/:id');
     stripAnonEmbeddings(body, 'PATCH /api/debates/:id');
     lastPatch = body;
     if (anonDebateLimitsApply() && await refuseAnonDebatePatch(res, body as unknown as DebateDelta, loadOwn)) return;
@@ -234,6 +237,17 @@ describe('D-26 (t/1331) over real HTTP: diagnostics are kept for an anonymous vi
     expect((await send('PATCH', '/api/debates/q1', signed(A), delta('q1', { meta, changedFields }))).text).toBe('reached');
     expect(lastPatch?.meta).toEqual(meta);
     expect(lastPatch?.changedFields).toEqual(changedFields);
+  });
+  it('a key-shaped string in raw_prompt is stored as [redacted] (PUT and PATCH); the rest of the text is kept', async () => {
+    const key = 'AIza' + 'A'.repeat(35);
+    const d = { entries: { e1: { raw_prompt: `before ${key} after`, other: 'kept' } } };
+    expect((await send('PUT', '/api/debates', signed(A), session('q4', { diagnostics: d }))).text).toBe('reached');
+    const stored = JSON.stringify(store.get(`anon-${A}`)?.get('q4'));
+    expect(stored).not.toContain(key);
+    expect(stored).toContain('before [redacted] after');
+    expect(stored).toContain('kept');
+    await send('PATCH', '/api/debates/q4', signed(A), delta('q4', { changedFields: { diagnostics: d } }));
+    expect(JSON.stringify(lastPatch)).not.toContain(key);
   });
   it('the default ceiling admits a Quick Take with diagnostics at the measured maximum (about 6.9 MB), and 1.5 MB (the old ceiling) no longer refuses it', async () => {
     expect(getConfig().sessions.anonDebateSaveMaxBytes).toBe(8_388_608);
