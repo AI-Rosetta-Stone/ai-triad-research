@@ -162,4 +162,13 @@
     flex: 1 1 100%;
     padding-left: 0;
   }
+  /* t/1447 (Design p/14#373): on a phone the column is narrow, so a collapsed brief is cut at 8 lines with an ellipsis; the row's
+     own caret (Show/Hide) is the way out, and the expanded row has no claim line. Desktop stays unclamped. */
+  .debate-statement-collapsed-claim {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    line-clamp: 8;
+    overflow: hidden;
+  }
 }
