@@ -386,6 +386,26 @@ function Convert-SnapshotToSegmentStore {
     }
     foreach ($ob in $outBlocks) { foreach ($sid in $ob.segments) { $segById[$sid] | Add-Member -NotePropertyName flags -NotePropertyValue @($ob.flags) -Force } }
 
+    # 5b. Canonical text and segment offsets (t/1412, TL ruling t/1408#3a). The canonical text is the segmenter's post-repair
+    # document text: every segment's text in order, a single space between the sentences of a paragraph, a newline between
+    # other segments, a blank line between blocks. A segment's start and end are UTF-16 character offsets into it, so
+    # canonical.Substring(start, end - start) equals segment.text. Segments of every kind get offsets (ineligible ones too).
+    $canon = [System.Text.StringBuilder]::new()
+    foreach ($ob in $outBlocks) {
+        if (@($ob.segments).Count -eq 0) { continue }
+        if ($canon.Length -gt 0) { [void]$canon.Append("`n`n") }
+        $first = $true
+        foreach ($sid in $ob.segments) {
+            $sg = $segById[$sid]
+            if (-not $first) { [void]$canon.Append($(if ($ob.kind -eq 'paragraph') { ' ' } else { "`n" })) }
+            $first = $false
+            $sg | Add-Member -NotePropertyName start -NotePropertyValue $canon.Length -Force
+            [void]$canon.Append([string]$sg.text)
+            $sg | Add-Member -NotePropertyName end -NotePropertyValue $canon.Length -Force
+        }
+    }
+    $canonicalText = $canon.ToString()
+
     # 6. Document metadata and the parse version.
     $docType = Get-ClaimSegDocumentStratum -Title $title -SourceType $(if ($Metadata.ContainsKey('source_type')) { [string]$Metadata['source_type'] } else { '' }) -Text $clean
     $verText = ($segs | ForEach-Object { "$($_.id)`t$($_.kind)`t$($_.text)" }) -join "`n"
@@ -395,6 +415,8 @@ function Convert-SnapshotToSegmentStore {
         doc_id            = $DocId
         parse_version     = $parseVersion
         raw_document_hash = $rawHash
+        canonical_sha256  = (& $hex $canonicalText)
+        canonical_text    = $canonicalText
         converter         = 'baseline'
         document          = [pscustomobject]@{ title = $title; author = $author; date = $date; type = $docType; page_mode = $fur.PageMode }
         blocks            = @($outBlocks | ForEach-Object { [pscustomobject]$_ })
