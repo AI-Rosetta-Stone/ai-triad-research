@@ -301,6 +301,21 @@ export function firstSentence(text: string): string {
   return m ? m[0] : flat;
 }
 
+/** t/1447 (PI): the lead of a text for a collapsed turn: whole sentences until there are at least `min` of them AND about
+ *  `minWords` words, never more than `max`. A one-sentence text gives that sentence; 'Yes.' followed by more gives more than 'Yes.'. */
+export function leadSentences(text: string, opts: { min: number; max: number; minWords: number }): string {
+  const flat = stripLeadingHeadings(text).replace(/\s+/g, ' ').trim();
+  const sentences = flat.match(/[^.!?]*[.!?]+(?=\s|$)|[^.!?]+$/g)?.map(x => x.trim()).filter(Boolean) ?? [];
+  const out: string[] = [];
+  let words = 0;
+  for (const sentence of sentences) {
+    out.push(sentence);
+    words += sentence.split(' ').length;
+    if (out.length >= opts.max || (out.length >= opts.min && words >= opts.minWords)) break;
+  }
+  return out.join(' ');
+}
+
 // ── Find-in-debate helpers ────────────────────────────────
 
 export function countOccurrences(text: string, query: string): number {
