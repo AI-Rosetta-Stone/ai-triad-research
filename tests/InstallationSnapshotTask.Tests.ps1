@@ -23,7 +23,7 @@ BeforeAll {
         Invoke-Git $repo @('remote', 'add', 'origin', $origin); Invoke-Git $repo @('push', '-q', 'origin', 'main'); Invoke-Git $repo @('fetch', '-q', 'origin')
         [pscustomobject]@{ Base = $base; Repo = $repo; Snaps = $snaps; State = (Join-Path $base 'state.json'); Log = (Join-Path $base 'snap.log') }
     }
-    function script:Start-ChatStub([bool]$Confirm = $true) {
+    function script:Start-ChatStub($Reply = $true) {   # $true = a confirmed ping; $false = 'refused'; or any string = that exact stdout (a non-ping reply)
         $bag = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
         for ($try = 0; $try -lt 20; $try++) {
             $port = Get-Random -Minimum 20000 -Maximum 40000
@@ -32,17 +32,17 @@ BeforeAll {
         }
         if (-not $l) { throw 'could not open a local listener' }
         $job = Start-ThreadJob -ScriptBlock {
-            param($l, $bag, $confirm)
+            param($l, $bag, $reply)
             while ($l.IsListening) {
                 try { $ctx = $l.GetContext() } catch { break }
                 $body = (New-Object IO.StreamReader($ctx.Request.InputStream)).ReadToEnd()
                 $bag.Add($body)
-                $stdout = if ($confirm) { '{"ping":"p/1#1","conversation":"p/1","created":true}' } else { 'refused' }
+                $stdout = if ($reply -is [bool]) { if ($reply) { '{"ping":"p/1#1","conversation":"p/1","created":true}' } else { 'refused' } } else { [string]$reply }
                 $resp = @{ result = @{ structuredContent = @{ result = @{ stdout = $stdout } } } } | ConvertTo-Json -Depth 6 -Compress
                 $bytes = [Text.Encoding]::UTF8.GetBytes($resp)
                 $ctx.Response.ContentType = 'application/json'; $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length); $ctx.Response.Close()
             }
-        } -ArgumentList $l, $bag, $Confirm
+        } -ArgumentList $l, $bag, $Reply
         [pscustomobject]@{ Listener = $l; Job = $job; Bag = $bag; Uri = "http://127.0.0.1:$port/api/mcp/" }
     }
     function script:Stop-ChatStub($S) { try { $S.Listener.Stop(); $S.Listener.Close() } catch { }; Wait-Job $S.Job -Timeout 5 | Out-Null; Remove-Job $S.Job -Force -ErrorAction SilentlyContinue }
@@ -144,6 +144,27 @@ Describe 'installation-snapshot.ps1 (t/1441)' {
         $script:S = Start-ChatStub $true
         (Invoke-Snap $script:F $script:S 2 'ALERT: x').Exit | Should -Be 0
         (Get-Pings $script:S).Count | Should -Be 2 -Because 'neither was recorded as pinged, so both are tried again'
+    }
+
+    It 'an ERROR reply from the chat (a non-empty body with no "ping" in it) is not a confirmed ping: exit 1, nobody recorded as pinged, and the next run retries both' {
+        $errorBody = '{"error":{"code":"InvalidInput","message":"the argument is not valid JSON"}}'
+        foreach ($reply in $errorBody, '{"pong":"p/9#9"}') {
+            Stop-ChatStub $script:S
+            $script:S = Start-ChatStub $reply
+            Remove-Item -LiteralPath $script:F.State -ErrorAction SilentlyContinue
+            Set-SnapshotAge $script:F 1
+            $r = Invoke-Snap $script:F $script:S 2 'ALERT: x'
+            $r.Exit | Should -Be 1 -Because "a reply of $reply must not count as a confirmed ping"
+            (Get-Pings $script:S).Count | Should -Be 2 -Because 'both were tried'
+            $st = Get-Content -Raw -LiteralPath $script:F.State | ConvertFrom-Json
+            @($st.pinged).Count | Should -Be 0 -Because 'no recipient is recorded without a confirmed ping'
+            $r.Log | Should -Match 'not confirmed'
+            Stop-ChatStub $script:S
+            $script:S = Start-ChatStub $true
+            (Invoke-Snap $script:F $script:S 2 'ALERT: x').Exit | Should -Be 0
+            (Get-Pings $script:S).Count | Should -Be 2 -Because 'the retry pinged both'
+            @((Get-Content -Raw -LiteralPath $script:F.State | ConvertFrom-Json).pinged).Count | Should -Be 2
+        }
     }
 
     It 'the worktree guard refuses a plain dir under .worktrees/ (exit 1, not a worktree), the shared repo is untouched, and the failure itself reaches both people' {
