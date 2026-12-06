@@ -271,6 +271,16 @@ Describe 'Invoke-ClaimFixtureSmoke.ps1 spend gate' -Tag 'ingestion' {
         $params.Keys | Should -Not -Contain 'InputUsdPerMillion'   # prices come from ai-models.json, never from a parameter
         $params.Keys | Should -Not -Contain 'OutputUsdPerMillion'
     }
+    It 'refuses an unpriced model before it lists a fixture or spends (fails closed), also with -ConfirmSpend' {
+        $out = Join-Path $TestDrive 'unpriced.json'
+        foreach ($extra in @(@(), @('-ConfirmSpend'))) {
+            $text = (& pwsh -NoProfile -File $script:Smoke -OutFile $out -Model 'no-such-model' @extra *>&1 | Out-String)   # model-lint:allow-nonselect deliberately unpriced id: the refusal is the test
+            $text | Should -Match 'no inputPer1M/outputPer1M price'
+            $text | Should -Not -Match 'DRY RUN'
+            $text | Should -Not -Match 'act-assumption'
+        }
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
     It 'is a dry run without -ConfirmSpend: lists the fixtures, makes no call, writes no report' {
         $out = Join-Path $TestDrive 'report.json'
         $text = (& pwsh -NoProfile -File $script:Smoke -OutFile $out *>&1 | Out-String)

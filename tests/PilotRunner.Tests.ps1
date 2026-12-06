@@ -855,4 +855,17 @@ Describe 'Pilot runner gaps (t/1353)' -Tag 'ingestion' {
         @($out | Where-Object { $_.proposition -eq 'Furniture splits it.' })[0].traceable | Should -BeTrue
         @($out | Where-Object { $_.proposition -eq 'Not in the text.' })[0].traceable | Should -BeFalse
     }
+    It 'Update-R5ArmAfterJudge spreads the judge cost in proportion to the judged items per document (3 against 1), not equally' {
+        $arm = Join-Path $TestDrive 'judge-arm-uneven'; New-Item -ItemType Directory -Force -Path $arm | Out-Null
+        $claims = @(1..3 | ForEach-Object { @{ id = "A:d1:c$_"; doc = 'd1'; status = 'unjudged' } }) + @(@{ id = 'A:d2:c1'; doc = 'd2'; status = 'unjudged' })
+        [System.IO.File]::WriteAllText((Join-Path $arm 'claims.jsonl'), (($claims | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n"))
+        $run = [ordered]@{ model = 'm'; docs = [ordered]@{ d1 = [ordered]@{ judge_cost_usd = 0.0 }; d2 = [ordered]@{ judge_cost_usd = 0.0 } }; totals = [ordered]@{ claims = 4; usd = 1.0 } }
+        [System.IO.File]::WriteAllText((Join-Path $arm 'run.json'), ($run | ConvertTo-Json -Depth 6))
+        $detail = @{}; foreach ($c in $claims) { $detail[$c.id] = @{ verdict = 'accept' } }
+        [System.IO.File]::WriteAllText((Join-Path $arm 'verdicts-detail.json'), ($detail | ConvertTo-Json -Depth 4))
+        In { param($d) Update-R5ArmAfterJudge -ArmDir $d -ArmCostUsd 0.4 } @($arm)
+        $r = Get-Content -Raw -LiteralPath (Join-Path $arm 'run.json') | ConvertFrom-Json
+        [double]$r.docs.d1.judge_cost_usd | Should -Be 0.3
+        [double]$r.docs.d2.judge_cost_usd | Should -Be 0.1
+    }
 }
