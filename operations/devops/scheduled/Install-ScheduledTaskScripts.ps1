@@ -5,7 +5,7 @@
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$Destination = (Join-Path $env:LOCALAPPDATA 'aitriad'))
 $ErrorActionPreference = 'Stop'
-$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report'
+$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot'
 if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination $Destination does not exist" }
 foreach ($n in $names) {
     $src = Join-Path $PSScriptRoot "$n.ps1"
