@@ -19,8 +19,18 @@ function Get-BatchDocumentMetric {
 
     $DocSource = Join-Path $SourcesDir "$($Result.DocId)/metadata.json"
     $WordCount = 0
+    $WordCountSource = 'metadata'
     if (Test-Path $DocSource) {
         try { $WordCount = (Get-Content $DocSource -Raw | ConvertFrom-Json).word_count ?? 0 } catch {}
+    }
+    if ($WordCount -le 0) {
+        # No metadata.json in the corpus carries word_count (0 of 910, 2026-12-05), so the density was null for every document and the batch line said
+        # N/A. Fall back to the snapshot's words, counted the way the summary pipeline counts them (Invoke-SummaryPipeline: $Text -split '\s+'), on the
+        # text the model is given (Read-SnapshotForModel).
+        $SnapPath = Join-Path $SourcesDir "$($Result.DocId)/snapshot.md"
+        if (Test-Path -LiteralPath $SnapPath -PathType Leaf) {
+            try { $WordCount = ((Read-SnapshotForModel -Path $SnapPath -CallerName 'Get-BatchDocumentMetric' 3>$null) -split '\s+').Count; $WordCountSource = 'snapshot' } catch { }
+        }
     }
     return @{
         doc_id         = $Result.DocId
@@ -28,6 +38,7 @@ function Get-BatchDocumentMetric {
         factual_claims = $Result.FactualCount
         unmapped       = $Result.UnmappedCount
         word_count     = $WordCount
+        word_count_source = $WordCountSource
         claims_per_1k  = if ($WordCount -gt 0) { [Math]::Round(($Result.TotalPoints + $Result.FactualCount) / $WordCount * 1000, 2) } else { $null }
         elapsed_secs   = $Result.ElapsedSecs
         chunks         = $Result.ChunkCount
