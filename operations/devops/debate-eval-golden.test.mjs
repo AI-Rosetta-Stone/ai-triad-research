@@ -59,7 +59,7 @@ test('the golden step keeps continue-on-error, has an id, and tees its output to
 test('the warning step reads steps.golden.outcome (the failure case), and carries the reason as an annotation and a summary line', () => {
   const w = stepNamed(/Say why the golden step failed/);
   assert.ok(w, 'a step after the golden step reports its failure');
-  assert.match(w, /if: always\(\) && steps\.golden\.outcome == 'failure'/);
+  assert.match(w, /if: always\(\) && \(steps\.golden\.outcome == 'failure' \|\| steps\.golden\.outcome == 'cancelled'\)/, 't/1356: a timeout (cancelled) is reported as well as a failure');
   assert.match(w, /GOLDEN_OUTCOME: \$\{\{ steps\.golden\.outcome \}\}/);
   assert.ok(steps().indexOf(w) > steps().findIndex((s) => /id: golden/.test(s)), 'it comes after the golden step');
 });
@@ -100,4 +100,38 @@ test('SUCCESS case: outcome success prints nothing and writes no summary', () =>
   assert.equal(r.code, 0);
   assert.equal(r.out, '');
   assert.equal(r.summary, '');
+});
+
+// t/1356: the golden step timed out (10 min, cancelled) on main and the warning step stayed silent, because it ran only on 'failure'.
+test('CANCELLED case (t/1356): a timeout prints a ::warning:: and a summary line that say CANCELLED, with the reason line from the output', () => {
+  const r = runWarning({ outcome: 'cancelled', log: '[debate-cli] Running fixture: 002\nError: API error 429\n' });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /::warning::debate-eval Tier 2 \(golden\) CANCELLED \(a timeout or a cancelled run, not a pass\): Error: API error 429; the job stays green by decision/);
+  assert.match(r.summary, /CANCELLED \(a timeout or a cancelled run, not a pass\)/);
+  const none = runWarning({ outcome: 'cancelled', log: null });
+  assert.match(none.out, /::warning::.*CANCELLED.*no FATAL or Error: line/, 'a missing log is not a crash');
+});
+
+test('an outcome that is neither failure nor cancelled (skipped, success) stays silent', () => {
+  for (const outcome of ['skipped', 'success']) {
+    const r = runWarning({ outcome, log: 'Error: stale\n' });
+    assert.equal(r.out, '', outcome);
+    assert.equal(r.summary, '', outcome);
+  }
+});
+
+// Setup that has no timeout of its own (checkout, pnpm, node, Tier 1, the data checkout): allowance in minutes (TL p/9#1428).
+const SETUP_ALLOWANCE_MIN = 3;
+
+test("the job timeout covers every earlier step's own timeout plus the golden step's plus a setup allowance, so the golden step times out first and the warning step can still run (t/1356)", () => {
+  const jobMin = Number(/\n    timeout-minutes: (\d+)/.exec(jobText())?.[1]);
+  const all = steps();
+  const goldenAt = all.findIndex((s) => /Run golden debate evals \(Tier 2\)/.test(s));
+  const stepMin = (s) => Number(/\n        timeout-minutes: (\d+)/.exec(`\n${s}`)?.[1] ?? 0);
+  const goldenMin = stepMin(all[goldenAt]);
+  const before = all.slice(0, goldenAt).reduce((n, s) => n + stepMin(s), 0);
+  assert.ok(goldenMin > 0, 'the golden step has its own timeout-minutes');
+  assert.ok(before >= 8, `the Tier 2 install step's own cap (8) is counted among the earlier steps, got ${before}`);
+  assert.ok(Number.isFinite(jobMin), 'the job has timeout-minutes');
+  assert.ok(jobMin >= before + goldenMin + SETUP_ALLOWANCE_MIN, `job timeout ${jobMin} must be at least ${before} (earlier steps) + ${goldenMin} (golden) + ${SETUP_ALLOWANCE_MIN} (setup) = ${before + goldenMin + SETUP_ALLOWANCE_MIN}`);
 });
