@@ -117,7 +117,7 @@ Describe 'Assert-ClaimModelPinned' -Tag 'ingestion' {
     }
     It 'refuses an alias even when the registry knows the id (the check must not depend on the registry)' {
         Mock Test-AIModelId { $true } -ModuleName AITriad
-        { script:M { Assert-ClaimModelPinned -Model 'some-model-latest' } } | Should -Throw -ExpectedMessage '*alias*'
+        { script:M { Assert-ClaimModelPinned -Model 'some-model-latest' } } | Should -Throw -ExpectedMessage '*alias*'  # model-lint:allow-nonselect an alias is the invalid input under test
         { script:M { Assert-ClaimModelPinned -Model '' } } | Should -Throw
     }
     It 'accepts a registered concrete id' {
