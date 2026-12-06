@@ -81,7 +81,7 @@ Documents: ai-regulation-competition-arbitrage-regulatory-capture-2026, algorith
 | B | 0.836 (148/177) | [0.608, 0.933] (8 resamples skipped) | 0.232 (116/501) | [0.122, 0.371] | 0.789 | [0.497, 0.929] (8 resamples skipped) | 0.230 | [0.115, 0.365] |
 | C | 0.934 (651/697) | [0.867, 0.962] | 0.916 (459/501) | [0.905, 0.941] | 0.886 | [0.782, 0.956] | 0.914 | [0.901, 0.935] |
 
-**Rule 1** (a new arm beats the baseline by >= 0.10 on first-pass acceptance or pooled recall), over the 4 documents: MET. A: Δacc 0.858, Δrecall 0.525; B: Δacc 0.789, Δrecall 0.230; C: Δacc 0.886, Δrecall 0.914.
+**Rule 1** (a new arm beats the baseline by >= 0.10 on first-pass acceptance or pooled recall), over the 4 documents: MET. **The baseline row is not like for like; the decision rests on A, B, C (t/1269#17).** A: Δacc 0.858, Δrecall 0.525; B: Δacc 0.789, Δrecall 0.230; C: Δacc 0.886, Δrecall 0.914.
 
 Leave one document out: without ai-regulation-competition-arbitrage-regulatory-capture-2026: MET; without algorithmic-accountability-act-2022-2026: MET; without dreyfus-revisited-third-wave-artificial-intelligence-2026: MET; without epistemic-boundaries-macroeconomic-realities-technical-2026-1: MET.
 The decision does not change when any single document is left out.
@@ -114,7 +114,7 @@ Pooled over baseline, A and B: Gemini 134/176, Claude 133/176, gap 0.006: same-f
 - A: 0.887 (71/80) [Wilson 0.800, 0.940]; Δ vs baseline 0.792
 - B: 0.800 (60/75) [Wilson 0.696, 0.875]; Δ vs baseline 0.705
 - C: 0.934 (651/697) [Wilson 0.913, 0.950]; Δ vs baseline 0.839
-- Rule 1 on acceptance under cross-family verdicts: MET. Pooled recall is not re-evaluated here: it cannot be re-pooled from 80-claim samples, so the A12 recall above (Gemini pool) is the only recall figure.
+- Rule 1 on acceptance under cross-family verdicts: MET. **The baseline row is not like for like; the decision rests on A, B, C (t/1269#17).** Pooled recall is not re-evaluated here: it cannot be re-pooled from 80-claim samples, so the A12 recall above (Gemini pool) is the only recall figure.
 
 **Limitations to state with these figures** (t/1269#11 to #13): the effective n is the number of documents above, so intervals are document-clustered, not claim-level; the step 4 unresolved retry was not exercised; the dry run under-estimated output tokens; part of the baseline untraceable share cannot be separated from a changed snapshot.
 
@@ -142,6 +142,21 @@ claims = key points for the baseline, all kept claims for a new arm. accepted fo
 | epistemic-boundaries-macroeconomic-realities-technical-2026-1 | B | 0 **ARM-LEVEL FAILURE: 0 claims kept on this document** | 0 | 0 | 0 | – | 0 |
 | epistemic-boundaries-macroeconomic-realities-technical-2026-1 | C | 124 | 124 | 124 | 0 | 0.944 (117/124) | 117 |
 
+## What the baseline row measured: NOT LIKE FOR LIKE (TL t/1269#17; Comp-Linguist t/1269#20)
+
+The baseline claim judged is the stored key point's whole `point` text, which pairs a statement of what the document says with an appended camp-alignment sentence ("This aligns with the accelerationist view that ..."). The r5 extractor prompt forbids naming a camp unless the document does. **So the baseline's 1/21 measured the appended camp-alignment sentence of the stored points, not the summaries' fidelity to their documents.** It must not be read as "the stored summaries are unfaithful".
+
+Recounted for this report (judged items only; camp word = accelerationis*, safetyis*, skeptic*, sceptic*, case-insensitive; observed):
+
+| arm | judged claims | claims naming a camp | median claim length (characters) |
+|---|---|---|---|
+| baseline | 21 | 1.000 (21/21) | 518 |
+| A | 404 | 0.017 (7/404) | 170 |
+| B | 177 | 0.000 (0/177) | 154 |
+| C | 697 | 0.042 (29/697) | 185 |
+
+Gemini fail reasons for the baseline that name a camp: 15 of 20.
+
 ## Baseline, n = 21 judged key points: LOW-POWERED (TL reading rule, t/1269#17)
 
 First-pass acceptance under Gemini 0.048 (1/21), exact (Clopper-Pearson) 95% [0.001, 0.238]; under Claude 0.095 (2/21), exact [0.012, 0.304].
@@ -156,14 +171,35 @@ Every comparison against the baseline rests on these 21 items, so it is reported
 | strength_changed | 0 | 1 |
 | total fails | 20 of 21 | 19 of 21 |
 
+## Baseline first-sentence sensitivity (NOT an input to any rule)
+
+The 21 baseline points re-judged on their FIRST SENTENCE only (the statement of what the document says; first_sentence of analyses/t1129/s1_sample.py; helper baseline_s1.py, commit ad6541b2a on docs/weekly-2026-49-cl-a14-judge), same judge configuration. Judge errors are counted apart and excluded from the rate.
+
+| judge | accept | fail (labels) | errors | acceptance, errors excluded | exact 95% |
+|---|---|---|---|---|---|
+| claude-sonnet-5-5 | 3 | 10 (unsupported 7, strength_changed 3) | 8 | 0.231 (3/13) | [0.050, 0.538] |
+| gemini-3.1-pro-preview | 9 | 12 (unsupported 12) | 0 | 0.429 (9/21) | [0.218, 0.660] |
+
+Against the whole-point figures above (Gemini 1/21, Claude 2/21), acceptance on the first sentence alone is higher under both judges. The n is small and the Claude pass lost 8 items to errors (one epistemic-boundaries batch), so this is a sensitivity reading only.
+
 ## A versus B versus C on the 4 documents (the comparison with weight)
 
-| arm | model | window | claims | judged | first-pass acceptance | exact 95% (claim-level, for reference) | accepted | cost per accepted |
-|---|---|---|---|---|---|---|---|---|
-| A | gemini-3.5-flash-lite | 1500 | 407 | 404 | 0.906 (366/404) | [0.873, 0.933] | 358 | $0.0011 ($0.40/358) |
-| B | gemini-3.5-flash-lite | 4000 | 198 | 177 | 0.836 (148/177) | [0.773, 0.887] | 140 | $0.0019 ($0.27/140) |
-| C | claude-sonnet-5-5 | 1500 | 702 | 697 | 0.934 (651/697) | [0.913, 0.951] | 628 | $0.0034 ($2.10/628) |
+| arm | model | window | claims | judged | judge errors | first-pass acceptance, errors excluded | errors counted as not accepted | exact 95% (claim-level, for reference) | accepted | cost per accepted |
+|---|---|---|---|---|---|---|---|---|---|---|
+| A | gemini-3.5-flash-lite | 1500 | 407 | 404 | 0 | 0.906 (366/404) | 0.906 (366/404) | [0.873, 0.933] | 358 | $0.0011 ($0.40/358) |
+| B | gemini-3.5-flash-lite | 4000 | 198 | 177 | 20 | 0.836 (148/177) | 0.751 (148/197) | [0.773, 0.887] | 140 | $0.0019 ($0.27/140) |
+| C | claude-sonnet-5-5 | 1500 | 702 | 697 | 0 | 0.934 (651/697) | 0.934 (651/697) | [0.913, 0.951] | 628 | $0.0034 ($2.10/628) |
 The claim-level exact intervals ignore clustering by document and are narrower than the honest interval; the clustered intervals (effective n = 4) are in the subset section above. B lost 20 judge items to errors in one ai-regulation batch (counted apart, not as fails).
+
+## Corpus cost extrapolation: CONSTRUCTED from 4 documents (not observed)
+
+Extraction USD per source token = the arm's run.json document rows over the 4 documents; judge USD per token = the arm's totals.judge_usd (every judged item is in the 4) over the same tokens (46,900 tokens, docs.json source_tokens). Corpus = 12.4M tokens, the word-based estimate (9.34M words x 1.33); a character-based count (chars/4, as docs.json may use) may differ. Claim density, judge share and prices are taken as constant over the corpus, which 4 documents cannot support (C's cost per document varies about 4x with density, t/1269#15).
+
+| arm | extraction USD on the 4 | judge USD on the 4 | accepted on the 4 | corpus extraction USD | corpus judge USD | corpus total USD | USD per 1,000 accepted claims |
+|---|---|---|---|---|---|---|---|
+| A | 0.1517 | 0.2499 | 358 | 40 | 66 | 106 | 1.12 |
+| B | 0.1277 | 0.1427 | 140 | 34 | 38 | 71 | 1.93 |
+| C | 1.6710 | 0.4332 | 628 | 442 | 115 | 556 | 3.35 |
 
 ## Claims dropped for citing no owned segment (extraction only, unjudged; observed)
 

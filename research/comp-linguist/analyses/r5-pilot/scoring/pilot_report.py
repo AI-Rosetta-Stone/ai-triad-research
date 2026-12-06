@@ -63,6 +63,77 @@ def latest_block_log(log):
         last[doc] = w; by[doc].append((w, msg))
     return by
 
+CAMP = re.compile(r'\b(accelerationis\w*|safetyis\w*|skeptic\w*|sceptic\w*)\b', re.I)
+CORPUS_TOKENS = 12_400_000   # word-based estimate: 9.34M words x 1.33 tokens per word (spec section 6)
+
+def items(path):
+    j = rj(path); return {it['id']: it for it in j['mutations'] + j['paraphrases']}
+
+def median(xs):
+    xs = sorted(xs); n = len(xs)
+    return None if not n else (xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2)
+
+def construct_note(judged):
+    """t/1269#17, #20: what the baseline's 1/21 measured. Recounted here from judge-items.json and the verdict files."""
+    rows, why = [], {}
+    for a in ARMS:
+        it = items(os.path.join(judged, 'arms', a, 'judge-items.json'))
+        v = rj(os.path.join(judged, 'arms', a, 'verdicts-detail.json'))
+        jud = [i for i in it if (v.get(i) or {}).get('verdict') in ('accept', 'fail')]
+        rows.append((a, len(jud), sum(bool(CAMP.search(it[i]['claim'])) for i in jud), median([len(it[i]['claim']) for i in jud])))
+        if a == 'baseline':
+            fails = [v[i] for i in jud if v[i]['verdict'] == 'fail']
+            why = dict(n=len(fails), camp=sum(bool(CAMP.search(f.get('reason') or '')) for f in fails))
+    L = ['', '## What the baseline row measured: NOT LIKE FOR LIKE (TL t/1269#17; Comp-Linguist t/1269#20)', '',
+         'The baseline claim judged is the stored key point\'s whole `point` text, which pairs a statement of what the document says with an '
+         'appended camp-alignment sentence ("This aligns with the accelerationist view that ..."). The r5 extractor prompt forbids naming a camp '
+         'unless the document does. **So the baseline\'s 1/21 measured the appended camp-alignment sentence of the stored points, not the '
+         'summaries\' fidelity to their documents.** It must not be read as "the stored summaries are unfaithful".', '',
+         'Recounted for this report (judged items only; camp word = accelerationis*, safetyis*, skeptic*, sceptic*, case-insensitive; observed):', '',
+         '| arm | judged claims | claims naming a camp | median claim length (characters) |', '|---|---|---|---|']
+    L += [f'| {a} | {n} | {pct(k, n)} | {m:.0f} |' for a, n, k, m in rows]
+    L += ['', f"Gemini fail reasons for the baseline that name a camp: {why['camp']} of {why['n']}."]
+    return L
+
+def s1_sensitivity(pilot):
+    """Baseline first-sentence re-judge (helper baseline_s1.py, commit ad6541b2a): sensitivity only, no rule uses it."""
+    base = os.path.join(pilot, 'arms', 'baseline', 's1')
+    if not os.path.exists(os.path.join(base, 'items.json')): return ['', 'Baseline first-sentence sensitivity: no arms/baseline/s1 in the pilot copy; not reported.']
+    n_items = len(items(os.path.join(base, 'items.json')))
+    L = ['', '## Baseline first-sentence sensitivity (NOT an input to any rule)', '',
+         f'The {n_items} baseline points re-judged on their FIRST SENTENCE only (the statement of what the document says; first_sentence of '
+         'analyses/t1129/s1_sample.py; helper baseline_s1.py, commit ad6541b2a on docs/weekly-2026-49-cl-a14-judge), same judge configuration. '
+         'Judge errors are counted apart and excluded from the rate.', '',
+         '| judge | accept | fail (labels) | errors | acceptance, errors excluded | exact 95% |', '|---|---|---|---|---|---|']
+    for m in sorted(os.listdir(base)):
+        vp = os.path.join(base, m, 'verdicts-detail.json')
+        if not os.path.exists(vp): continue
+        v = list(rj(vp).values())
+        acc = sum(x['verdict'] == 'accept' for x in v); fails = [x for x in v if x['verdict'] == 'fail']; err = sum(x['verdict'] == 'error' for x in v)
+        labs = ', '.join(f'{k} {c}' for k, c in collections.Counter(x.get('label') for x in fails).most_common())
+        L.append(f'| {m} | {acc} | {len(fails)} ({labs}) | {err} | {pct(acc, acc + len(fails))} | {cp(acc, acc + len(fails))} |')
+    L += ['', 'Against the whole-point figures above (Gemini 1/21, Claude 2/21), acceptance on the first sentence alone is higher under both judges. '
+          'The n is small and the Claude pass lost 8 items to errors (one epistemic-boundaries batch), so this is a sensitivity reading only.']
+    return L
+
+def cost_extrapolation(judged, res):
+    docs = rj(os.path.join(judged, 'docs.json')); tok = sum(v['source_tokens'] for v in docs.values())
+    L = ['', '## Corpus cost extrapolation: CONSTRUCTED from 4 documents (not observed)', '',
+         f'Extraction USD per source token = the arm\'s run.json document rows over the 4 documents; judge USD per token = the arm\'s totals.judge_usd '
+         f'(every judged item is in the 4) over the same tokens ({tok:,} tokens, docs.json source_tokens). Corpus = {CORPUS_TOKENS / 1e6:.1f}M tokens, the '
+         'word-based estimate (9.34M words x 1.33); a character-based count (chars/4, as docs.json may use) may differ. Claim density, judge share and '
+         'prices are taken as constant over the corpus, which 4 documents cannot support (C\'s cost per document varies about 4x with density, t/1269#15).', '',
+         '| arm | extraction USD on the 4 | judge USD on the 4 | accepted on the 4 | corpus extraction USD | corpus judge USD | corpus total USD | USD per 1,000 accepted claims |',
+         '|---|---|---|---|---|---|---|---|']
+    for a in ('A', 'B', 'C'):
+        r = rj(os.path.join(judged, 'arms', a, 'run.json'))
+        ex = sum(x.get('extract_cost_usd') or 0 for d, x in r['docs'].items() if d in docs)
+        ju = (r.get('totals') or {}).get('judge_usd') or 0
+        acc = res['arms'][a]['by_type']['all types']['final_accepted_share']['k']
+        cx, cj = ex / tok * CORPUS_TOKENS, ju / tok * CORPUS_TOKENS
+        L.append(f'| {a} | {ex:.4f} | {ju:.4f} | {acc} | {cx:.0f} | {cj:.0f} | {cx + cj:.0f} | {(ex + ju) / acc * 1000:.2f} |')
+    return L
+
 def sections(pilot, judged, res):
     L = []
     arms = {a: dict(claims=jl(os.path.join(judged, 'arms', a, 'claims.jsonl')),
@@ -89,6 +160,7 @@ def sections(pilot, judged, res):
     cross = rj(os.path.join(judged, 'arms', 'baseline', 'cross', 'verdicts-detail.json'))
     cl_ = [x for x in cross.values() if x.get('verdict') in ('accept', 'fail')]
     gk, ck = sum(x['verdict'] == 'accept' for x in g), sum(x['verdict'] == 'accept' for x in cl_)
+    L += construct_note(judged)
     L += ['', '## Baseline, n = 21 judged key points: LOW-POWERED (TL reading rule, t/1269#17)', '',
           f'First-pass acceptance under Gemini {pct(gk, len(g))}, exact (Clopper-Pearson) 95% {cp(gk, len(g))}; under Claude {pct(ck, len(cl_))}, exact {cp(ck, len(cl_))}.',
           'Every comparison against the baseline rests on these 21 items, so it is reported with this exact interval and flagged as low-powered. '
@@ -99,15 +171,18 @@ def sections(pilot, judged, res):
     for lab in sorted(set(gl) | set(cl2), key=lambda k: (-(gl[k] + cl2[k]), str(k))):
         L.append(f'| {lab} | {gl[lab]} | {cl2[lab]} |')
     L.append(f"| total fails | {sum(gl.values())} of {len(g)} | {sum(cl2.values())} of {len(cl_)} |")
+    L += s1_sensitivity(pilot)
     # --- A vs B vs C ---
     L += ['', '## A versus B versus C on the 4 documents (the comparison with weight)', '',
-          '| arm | model | window | claims | judged | first-pass acceptance | exact 95% (claim-level, for reference) | accepted | cost per accepted |', '|---|---|---|---|---|---|---|---|---|']
+          '| arm | model | window | claims | judged | judge errors | first-pass acceptance, errors excluded | errors counted as not accepted | exact 95% (claim-level, for reference) | accepted | cost per accepted |',
+          '|---|---|---|---|---|---|---|---|---|---|---|']
     for a in ('A', 'B', 'C'):
-        m = res['arms'][a]['by_type']['all types']; fp = m['judge_first_pass_acceptance']
-        L.append(f"| {a} | {res['arms'][a]['model']} | {res['arms'][a]['window']} | {m['claims']} | {fp['n']} | {pct(fp['k'], fp['n'])} | {cp(fp['k'], fp['n'])} | "
+        m = res['arms'][a]['by_type']['all types']; fp = m['judge_first_pass_acceptance']; e = m['judge_errors']
+        L.append(f"| {a} | {res['arms'][a]['model']} | {res['arms'][a]['window']} | {m['claims']} | {fp['n']} | {e} | {pct(fp['k'], fp['n'])} | {pct(fp['k'], fp['n'] + e)} | {cp(fp['k'], fp['n'])} | "
                  f"{m['final_accepted_share']['k']} | {report.fmt(m['cost_per_accepted_claim'], money=True)} |")
     L += ['The claim-level exact intervals ignore clustering by document and are narrower than the honest interval; the clustered '
           'intervals (effective n = 4) are in the subset section above. B lost 20 judge items to errors in one ai-regulation batch (counted apart, not as fails).']
+    L += cost_extrapolation(judged, res)
     # --- drops per document from the log, and window_kinds as stored ---
     L += ['', '## Claims dropped for citing no owned segment (extraction only, unjudged; observed)', '',
           'Per document, from the run log of the latest run that wrote the document (a redone document keeps only its newer block). '
@@ -173,6 +248,10 @@ def main(argv):
     restrict(pilot, judged, set(JUDGED4))
     res = report.build(judged, JUDGED4)
     md = '\n'.join(preamble()) + report.markdown(res) + '\n'.join(sections(pilot, judged, res)) + '\n'
+    caveat = ' **The baseline row is not like for like; the decision rests on A, B, C (t/1269#17).**'
+    for old in ('pooled recall), over the 4 documents: MET.', 'under cross-family verdicts: MET.'):
+        if md.count(old) == 1: md = md.replace(old, old + caveat)
+        else: print(f'WARN: rule 1 line not found once ({old!r}); caveat not attached there', file=sys.stderr)
     with open(os.path.join(out, 'pilot-report.md'), 'w', encoding='utf-8', newline='\n') as f: f.write(md)
     wj(res, os.path.join(out, 'pilot-report.json'))
     shutil.rmtree(judged)   # pilot data stays out of the repo
