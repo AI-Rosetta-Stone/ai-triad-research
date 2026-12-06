@@ -1,0 +1,10 @@
+import { writeFileSync, readFileSync } from 'node:fs';
+import { JUDGE_PROMPT, JUDGE_PROMPT_HASH, buildJudgeUserMessage, batchByWindow } from 'file:///C:/Users/jsnov/repos/ai-triad-research/lib/extraction/claimJudge.ts';
+const [,, itemsPath, outPath] = process.argv;
+const raw = JSON.parse(readFileSync(itemsPath, 'utf-8'));
+const items = [...(raw.mutations ?? []), ...(raw.paraphrases ?? [])];
+const claims = items.map((it: any) => ({ proposition: it.claim, windowId: it.window, evidence: it.evidence, flags: [] }));
+const batches = batchByWindow(claims);
+const out = { prompt: JUDGE_PROMPT, prompt_hash: JUDGE_PROMPT_HASH, ids: items.map((i: any) => i.id), batches: batches.map(b => ({ idx: b, user: buildJudgeUserMessage(b.map(i => claims[i])) })) };
+writeFileSync(outPath, JSON.stringify(out));
+console.log('items', items.length, 'batches', batches.length, 'prompt hash', JUDGE_PROMPT_HASH.slice(0, 12));

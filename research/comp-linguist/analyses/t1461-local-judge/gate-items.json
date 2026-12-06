@@ -1,0 +1,3278 @@
+{
+ "mutations": [
+  {
+   "id": "975:change_number",
+   "type": "change_number",
+   "claim": "Nvidia is currently estimated to have extremely large profit margins on its core GPU product line, which drove the company's historic revenue growth of 252% in 2024.",
+   "original": "Nvidia is currently estimated to have extremely large profit margins on its core GPU product line, which drove the company's historic revenue growth of 126% in 2024.",
+   "evidence": [
+    {
+     "id": "s424",
+     "text": "52 Nvidia is currently estimated to have extremely large profit margins on its core GPU product line, something which drove the company’s historic revenue growth of 126% in 2024."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "816:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "Car producers based in country A could either install airbags in all newly produced vehicles or move production to a country B without the requirement and export cars to country A, and country A's authorities would then have to try to seize the non-airbag cars at the port or inside the country.",
+   "original": "If country A required all cars sold there to have preinstalled airbags, car producers based in country A could either install airbags in all newly produced vehicles or move production to a country B without the requirement and export cars to country A, and country A's authorities would then have to try to seize the non-airbag cars at the port or inside the country.",
+   "evidence": [
+    {
+     "id": "s129",
+     "text": "An example of these dynamics can be the requirement that all cars sold in country A have preinstalled airbags."
+    },
+    {
+     "id": "s130",
+     "text": "Car producers based in country A can either accept the new regulation and start installing airbags in all their newly produced vehicles, or they may move production to another country B that does not require airbags, exporting their cars to country A. Country A’s authorities then have to try and seize the non-airbags cars at the port or inside the country."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "888:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "Large companies may voluntarily adopt strict standards or lobby countries to harmonize their regulatory regimes through international agreements.",
+   "original": "If scale is very important to business models, large companies may voluntarily adopt strict standards or lobby countries to harmonize their regulatory regimes through international agreements.",
+   "evidence": [
+    {
+     "id": "s262",
+     "text": "Importantly, the opposite dynamics can also happen."
+    },
+    {
+     "id": "s263",
+     "text": "That is, if scale is very important to business models, large companies may voluntarily adopt strict standards or lobby countries to harmonize their regulatory regimes through international agreements.29 We further explore these outcomes below."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w5",
+   "expected": "fail"
+  },
+  {
+   "id": "681:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "AI was dominated by mathematical and logic approaches that were built to deal with symbols and representations.",
+   "original": "When Dreyfus initially published his criticism, AI was dominated by mathematical and logic approaches that were built to deal with symbols and representations.",
+   "evidence": [
+    {
+     "id": "s24",
+     "text": "1972),DreyfushasbeenarguingthatAIwillfundamentally works,istraditionallynotparticularlygoodatworkingwith neverabletodelivercommonsense,moralandethicalrea-logicconcepts.LogicAI,ontheotherhand,canusuallynot soning,contextualawareness,andemotions. beautomaticallyadaptedtodynamicchanges.Therefore,AI BythetimeDreyfusinitiallypublishedthesethoughts,AI"
+    },
+    {
+     "id": "s25",
+     "text": "|             |           |               |       |                 |     |           | was | dominated | by  | mathematical |     | and logic | approaches |     | that |"
+    },
+    {
+     "id": "s27",
+     "text": "werebuilttodealwithsymbolsandrepresentations.Against typicallyreferredtoashybridizationorhybridAI. this background, he emphasized that human cognitive ca- Copyright©2024,AssociationfortheAdvancementofArtificial pacities rely strongly on unconscious processes and extend Intelligence(www.aaai.org).Allrightsreserved. beyond explicit articulation (Dreyfus 1965, 1972)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "409:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "The attorney general shall notify the Federal Trade Commission immediately upon instituting the civil action.",
+   "original": "If it is not feasible for the attorney general of a State to provide the notification required under clause (i) before initiating a civil action under paragraph (1), the attorney general shall notify the Federal Trade Commission immediately upon instituting the civil action.",
+   "evidence": [
+    {
+     "id": "s155",
+     "text": "(14) STATE.—The term ‘‘State’’ means each of"
+    },
+    {
+     "id": "s915",
+     "text": "(iii) EXCEPTION.—If it is not feasible"
+    },
+    {
+     "id": "s916",
+     "text": "for the attorney general of a State to provide the notification required under clause"
+    },
+    {
+     "id": "s917",
+     "text": "before initiating a civil action under"
+    },
+    {
+     "id": "s918",
+     "text": "paragraph (1), the attorney general shall"
+    },
+    {
+     "id": "s919",
+     "text": "notify the Commission immediately upon"
+    },
+    {
+     "id": "s920",
+     "text": "instituting the civil action."
+    },
+    {
+     "id": "s34",
+     "text": "(5) COMMISSION.—The term ‘‘Commission’’ means the Federal Trade Commission."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "717:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "It would in most cases hit the pole, which seemingly demonstrates ethical reasoning.",
+   "original": "If an autonomous vehicle had to choose between taking a human's life and hitting a pole, it would in most cases hit the pole, which seemingly demonstrates ethical reasoning.",
+   "evidence": [
+    {
+     "id": "s79",
+     "text": "Control systems, as the name suggests, are re-model,andwiththeincreaseinavailabledataintoday’s sponsibleforthevehicle’scontrols.Thismeanstheyde-world, one would expect the possibilities of a model’s terminethevehicles’path,speed,andtrajectorybasedon capabilitiestoincrease.However,thisistruetoacertain thesensor’sinputsandotheralgorithmsatwork. extent as many practitioners will be able to tell."
+    },
+    {
+     "id": "s80",
+     "text": "Differ- Highlighting,thefactthatifthevehiclehadtochoosebe- ent developers and stakeholders have diverse criteria of tween taking a human’s life and hitting a pole, it would selection,quality,andsuccess.Similarissuearisearound inmostcaseshitthepole.Therefore,seeminglydemon- thelabellingofdata,whichevenif(orpotentiallydueto) strating ethical reasoning (Gerdes and Thornton 2015). being carried out by humans may sometimes be faulty, Dreyfus, however, would contradict."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w26",
+   "expected": "fail"
+  },
+  {
+   "id": "1144:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "They often inadvertently reinforce the industry's marketing hype by validating the premise that these systems are on a path toward human-like agency.",
+   "original": "When skeptics focus primarily on debunking \"strong\" AI narratives, they often inadvertently reinforce the industry's marketing hype by validating the premise that these systems are on a path toward human-like agency.",
+   "evidence": [
+    {
+     "id": "s100",
+     "text": "Gap 7: Narrative Asymmetry (Strong vs. Weak AI Imaginaries) A final key gap in the skepticism taxonomy is the failure to account for narrative asymmetry—the tension between \"strong AI narratives\" and \"weak AI narratives\" in shaping public policy and technological domestication.18 Strong AI narratives depict speculative, futurable systems that are virtually indistinguishable from humans, focusing public attention on metaphysical, existential, and ontological questions.18 Weak AI narratives, by contrast, address the mundane, bureaucratic, and everyday functioning of algorithmic systems in policy, administration, and actual human-computer interaction.18 When skeptics focus primarily on debunking \"strong\" narratives, they often inadvertently reinforce the industry’s marketing hype by validating the premise that these systems are on a path toward human-like agency.18 A critical pivot is required to \"normalize AI narratives,\" actively shifting the center stage of public and academic debate away from metaphysical speculations and firmly onto ordinary, domesticated, and bureaucratic interactions with computational systems.18 This narrative shift is crucial for de-escalating the \"black box\" mystique and demanding structural, explainable transparency from system providers.4"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w4",
+   "expected": "fail"
+  },
+  {
+   "id": "751:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "One of humankind's most important abilities, they would limit their own capability to do so, because they cannot put into words how to achieve this goal and hence cannot create the systems needed.",
+   "original": "If human developers aimed to create a hybrid AI system with creativity, one of humankind's most important abilities, they would limit their own capability to do so, because they cannot put into words how to achieve this goal and hence cannot create the systems needed.",
+   "evidence": [
+    {
+     "id": "s114",
+     "text": "| assume    | for | a moment | that | we          | as a human |             | developer |                   |                 |           |            |              |     |                 |     |"
+    },
+    {
+     "id": "s115",
+     "text": "wouldaimtocreateahybridAIsystemwithoneofhu-"
+    },
+    {
+     "id": "s116",
+     "text": "mankind’smostimportantabilities:creativity.Wouldwe in this respect self-limit our capability to produce cre- temshavecomeclosertodisprovingthestatementsregard-ingcommonsenseorethicalreasoningsincethe1960s,they"
+    },
+    {
+     "id": "s117",
+     "text": "stilllacktheconclusiontodo–orareonlycreatingasuper-madeaboveandsupportedbyDreyfus:Yes,becausewe ficialdisapprovaldoingthissuperficially. cannotactuallyputintowordshowtoachievethisgoal, andhencecannotcreatethesystemsneeded."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w34",
+   "expected": "fail"
+  },
+  {
+   "id": "187:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "A product or service relying on this technology might be subject to multiple and often conflicting overlapping obligations that companies cannot evade by moving the location of their operations.",
+   "original": "If multiple countries employ extraterritorial regulations, a product or service relying on this technology might be subject to multiple and often conflicting overlapping obligations that companies cannot evade by moving the location of their operations.",
+   "evidence": [
+    {
+     "id": "s241",
+     "text": "If multiple countries employ extraterritorial regulations, a product or service relying on this technology might be subject to multiple (and often conflicting) overlapping obligations that companies cannot evade by moving the location of their operations."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w5",
+   "expected": "fail"
+  },
+  {
+   "id": "683:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "AI was dominated by mathematical and logic approaches that were built to deal with symbols and representations.",
+   "original": "When Dreyfus initially published his thoughts, AI was dominated by mathematical and logic approaches that were built to deal with symbols and representations.",
+   "evidence": [
+    {
+     "id": "s24",
+     "text": "1972),DreyfushasbeenarguingthatAIwillfundamentally works,istraditionallynotparticularlygoodatworkingwith neverabletodelivercommonsense,moralandethicalrea-logicconcepts.LogicAI,ontheotherhand,canusuallynot soning,contextualawareness,andemotions. beautomaticallyadaptedtodynamicchanges.Therefore,AI BythetimeDreyfusinitiallypublishedthesethoughts,AI"
+    },
+    {
+     "id": "s25",
+     "text": "|             |           |               |       |                 |     |           | was | dominated | by  | mathematical |     | and logic | approaches |     | that |"
+    },
+    {
+     "id": "s27",
+     "text": "werebuilttodealwithsymbolsandrepresentations.Against typicallyreferredtoashybridizationorhybridAI. this background, he emphasized that human cognitive ca- Copyright©2024,AssociationfortheAdvancementofArtificial pacities rely strongly on unconscious processes and extend Intelligence(www.aaai.org).Allrightsreserved. beyond explicit articulation (Dreyfus 1965, 1972)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w10",
+   "expected": "fail"
+  },
+  {
+   "id": "654:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "The attorney general shall notify the Commission immediately upon instituting the civil action.",
+   "original": "If it is not feasible for a State attorney general to provide the required notification before initiating a civil action, the attorney general shall notify the Commission immediately upon instituting the civil action.",
+   "evidence": [
+    {
+     "id": "s915",
+     "text": "(iii) EXCEPTION.—If it is not feasible"
+    },
+    {
+     "id": "s916",
+     "text": "for the attorney general of a State to provide the notification required under clause"
+    },
+    {
+     "id": "s917",
+     "text": "before initiating a civil action under"
+    },
+    {
+     "id": "s918",
+     "text": "paragraph (1), the attorney general shall"
+    },
+    {
+     "id": "s919",
+     "text": "notify the Commission immediately upon"
+    },
+    {
+     "id": "s920",
+     "text": "instituting the civil action."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "878:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "A product or service relying on the technology might be subject to multiple, often conflicting, overlapping obligations that companies cannot evade by moving the location of their operations.",
+   "original": "If multiple countries employ extraterritorial regulations, a product or service relying on the technology might be subject to multiple, often conflicting, overlapping obligations that companies cannot evade by moving the location of their operations.",
+   "evidence": [
+    {
+     "id": "s241",
+     "text": "If multiple countries employ extraterritorial regulations, a product or service relying on this technology might be subject to multiple (and often conflicting) overlapping obligations that companies cannot evade by moving the location of their operations."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w5",
+   "expected": "fail"
+  },
+  {
+   "id": "679:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "AI was dominated by mathematical and logic approaches that were built to deal with symbols and representations.",
+   "original": "When Dreyfus initially published his criticism, AI was dominated by mathematical and logic approaches that were built to deal with symbols and representations.",
+   "evidence": [
+    {
+     "id": "s24",
+     "text": "1972),DreyfushasbeenarguingthatAIwillfundamentally works,istraditionallynotparticularlygoodatworkingwith neverabletodelivercommonsense,moralandethicalrea-logicconcepts.LogicAI,ontheotherhand,canusuallynot soning,contextualawareness,andemotions. beautomaticallyadaptedtodynamicchanges.Therefore,AI BythetimeDreyfusinitiallypublishedthesethoughts,AI"
+    },
+    {
+     "id": "s25",
+     "text": "|             |           |               |       |                 |     |           | was | dominated | by  | mathematical |     | and logic | approaches |     | that |"
+    },
+    {
+     "id": "s27",
+     "text": "werebuilttodealwithsymbolsandrepresentations.Against typicallyreferredtoashybridizationorhybridAI. this background, he emphasized that human cognitive ca- Copyright©2024,AssociationfortheAdvancementofArtificial pacities rely strongly on unconscious processes and extend Intelligence(www.aaai.org).Allrightsreserved. beyond explicit articulation (Dreyfus 1965, 1972)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w8",
+   "expected": "fail"
+  },
+  {
+   "id": "915:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "Then welfare goes up, while the opposite can also be true.",
+   "original": "If economies of scale trump the losses generated by the lack of regulatory divergence, then welfare goes up, while the opposite can also be true.",
+   "evidence": [
+    {
+     "id": "s310",
+     "text": "If economies of scale trump the losses generated by the lack of regulatory divergence, then welfare goes up, while the opposite can also be true."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "834:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "Governments must choose whether to tolerate the evasion or respond by ramping up the regulatory regime.",
+   "original": "When companies evade regulation, governments must choose whether to tolerate the evasion or respond by ramping up the regulatory regime.",
+   "evidence": [
+    {
+     "id": "s173",
+     "text": "If companies choose to evade regulation, governments must then subsequently choose whether to tolerate this evasion or respond in kind by ramping up the regulatory regime.17"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "1023:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "\" other countries will consider how this technology and its regulation affect their own sovereignty as well.",
+   "original": "When European AI regulation can be understood in terms of achieving \"AI sovereignty,\" other countries will consider how this technology and its regulation affect their own sovereignty as well.",
+   "evidence": [
+    {
+     "id": "s494",
+     "text": "When European AI regulation can be understood in terms of achieving “AI sovereignty,” other countries will consider how this technology and its regulation impacts their own sovereignty as well.72 The more the regulation of AI technologies and the fencing off of foreign influence over these technologies become matters of national security,"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w12",
+   "expected": "fail"
+  },
+  {
+   "id": "652:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "The attorney general may, as parens patriae, bring a civil action on behalf of the residents in an appropriate United States district court to obtain appropriate relief.",
+   "original": "If the attorney general of a State has reason to believe that an interest of the State's residents has been or is being threatened or adversely affected by a practice that violates the Act or a regulation promulgated under it, the attorney general may, as parens patriae, bring a civil action on behalf of the residents in an appropriate United States district court to obtain appropriate relief.",
+   "evidence": [
+    {
+     "id": "s897",
+     "text": "(1) IN GENERAL.—If the attorney general of a"
+    },
+    {
+     "id": "s898",
+     "text": "State has reason to believe that an interest of the"
+    },
+    {
+     "id": "s899",
+     "text": "residents of the State has been or is being threatened or adversely affected by a practice that violates"
+    },
+    {
+     "id": "s900",
+     "text": "this Act or a regulation promulgated thereunder, the"
+    },
+    {
+     "id": "s901",
+     "text": "attorney general of the State may, as parens patriae,"
+    },
+    {
+     "id": "s902",
+     "text": "bring a civil action on behalf of the residents of the"
+    },
+    {
+     "id": "s903",
+     "text": "State in an appropriate district court of the United"
+    },
+    {
+     "id": "s904",
+     "text": "States to obtain appropriate relief."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "901:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "International harmonization should be a mostly welfare-enhancing outcome, as it preserves national sovereignty and scale.",
+   "original": "If harmonization decisions are voluntary and well-informed, international harmonization should be a mostly welfare-enhancing outcome, as it preserves national sovereignty and scale.",
+   "evidence": [
+    {
+     "id": "s295",
+     "text": "Assuming that harmonization decisions are voluntary and well-informed, this should be a mostly welfare-enhancing outcome, as it preserves national sovereignty and scale."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w6",
+   "expected": "fail"
+  },
+  {
+   "id": "288:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "This hampers the potential these media have for global connectivity.",
+   "original": "If different countries regulate social media in different ways and prevent the exchange between users of different social media in different regions of the world, this hampers the potential these media have for global connectivity.",
+   "evidence": [
+    {
+     "id": "s508",
+     "text": "If different countries regulate social media in different ways and prevent the exchange between users of different social media in different regions of the world, this hampers the potential these media have for global connectivity."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w12",
+   "expected": "fail"
+  },
+  {
+   "id": "143:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "Google ensured that the scanning of the books takes place in the U.S. so that Google could rely on the fair-use defense that U.S. copyright law provides against claims of copyright infringements.",
+   "original": "When launching Google Books, Google ensured that the scanning of the books takes place in the U.S. so that Google could rely on the fair-use defense that U.S. copyright law provides against claims of copyright infringements.",
+   "evidence": [
+    {
+     "id": "s138",
+     "text": "Companies have long offered gambling services online, even in jurisdictions where the practice is illegal—and while blocking these websites is not impossible,12 it is difficult to implement and may have side effects (such as a need to centralize Internet provision to enable such blocking).13 Google Books is another interesting example: when launching the product, Google ensured that the scanning of the books takes place in the U.S. so that Google could rely on the fair-use defense that U.S. copyright law provides against claims of copyright infringements."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "228:conditional_to_unconditional",
+   "type": "conditional_to_unconditional",
+   "claim": "Those areas of content will similarly be missing from or biased in the system's outputs.",
+   "original": "If a type of data is missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the system's outputs.",
+   "evidence": [
+    {
+     "id": "s390",
+     "text": "Even the largest AI systems can only replicate and generalize from patterns found in their training dataset.48 This means that if a type of data is missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the system’s outputs."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "fail"
+  },
+  {
+   "id": "635:drop_exception",
+   "type": "drop_exception",
+   "claim": "Nothing in the Act shall be construed to limit a covered entity from publicizing any documentation of the impact assessment maintained under section 3(b)(1)(B), including information beyond what is required in a summary report.",
+   "original": "Nothing in the Act shall be construed to limit a covered entity from publicizing any documentation of the impact assessment maintained under section 3(b)(1)(B), including information beyond what is required in a summary report, unless the publication would violate the privacy of any consumer.",
+   "evidence": [
+    {
+     "id": "s784",
+     "text": "(1) PUBLICATION.—Nothing in this Act shall"
+    },
+    {
+     "id": "s785",
+     "text": "be construed to limit a covered entity from publicizing any documentation of the impact assessment"
+    },
+    {
+     "id": "s786",
+     "text": "maintained under section 3(b)(1)(B), including information beyond what is required to be submitted"
+    },
+    {
+     "id": "s787",
+     "text": "in a summary report under subparagraph (D) or (E)"
+    },
+    {
+     "id": "s788",
+     "text": "of section 3(b)(1), unless such publication would violate the privacy of any consumer."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w6",
+   "expected": "fail"
+  },
+  {
+   "id": "385:drop_exception",
+   "type": "drop_exception",
+   "claim": "Nothing in this Act shall be construed to limit a covered entity from publicizing any documentation of the impact assessment maintained under section 3(b)(1)(B), including information beyond what is required to be submitted in a summary report under subparagraph (D) or (E) of section 3(b)(1).",
+   "original": "Nothing in this Act shall be construed to limit a covered entity from publicizing any documentation of the impact assessment maintained under section 3(b)(1)(B), including information beyond what is required to be submitted in a summary report under subparagraph (D) or (E) of section 3(b)(1), unless such publication would violate the privacy of any consumer.",
+   "evidence": [
+    {
+     "id": "s783",
+     "text": "OTHER REQUIREMENTS.—"
+    },
+    {
+     "id": "s784",
+     "text": "(1) PUBLICATION.—Nothing in this Act shall"
+    },
+    {
+     "id": "s785",
+     "text": "be construed to limit a covered entity from publicizing any documentation of the impact assessment"
+    },
+    {
+     "id": "s786",
+     "text": "maintained under section 3(b)(1)(B), including information beyond what is required to be submitted"
+    },
+    {
+     "id": "s787",
+     "text": "in a summary report under subparagraph (D) or (E)"
+    },
+    {
+     "id": "s788",
+     "text": "of section 3(b)(1), unless such publication would violate the privacy of any consumer."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "373:drop_exception",
+   "type": "drop_exception",
+   "claim": "Nothing in this Act should be construed to require a covered entity to share with or otherwise disclose to the Commission or the public any information contained in an impact assessment performed in accordance with this Act.",
+   "original": "Nothing in this Act should be construed to require a covered entity to share with or otherwise disclose to the Commission or the public any information contained in an impact assessment performed in accordance with this Act, except for any information contained in the summary report required under subparagraph (D) or (E) of section 3(b)(1).",
+   "evidence": [
+    {
+     "id": "s547",
+     "text": "NONDISCLOSURE"
+    },
+    {
+     "id": "s548",
+     "text": "OF"
+    },
+    {
+     "id": "s549",
+     "text": "IMPACT ASSESSMENT.—"
+    },
+    {
+     "id": "s550",
+     "text": "2 Nothing in this Act should be construed to require a cov3 ered entity to share with or otherwise disclose to the Com4 mission or the public any information contained in an im5 pact assessment performed in accordance with this Act, 6 except for any information contained in the summary re7 port required under subparagraph (D) or (E) of section 8 3(b)(1)."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "42:drop_exception",
+   "type": "drop_exception",
+   "claim": "Nothing in this Act should be construed to require a covered entity to share with or otherwise disclose to the Commission or the public any information contained in an impact assessment performed in accordance with this Act.",
+   "original": "Nothing in this Act should be construed to require a covered entity to share with or otherwise disclose to the Commission or the public any information contained in an impact assessment performed in accordance with this Act, except for any information contained in the summary report required under subparagraph (D) or (E) of section 3(b)(1).",
+   "evidence": [
+    {
+     "id": "s547",
+     "text": "NONDISCLOSURE"
+    },
+    {
+     "id": "s548",
+     "text": "OF"
+    },
+    {
+     "id": "s549",
+     "text": "IMPACT ASSESSMENT.—"
+    },
+    {
+     "id": "s550",
+     "text": "2 Nothing in this Act should be construed to require a cov3 ered entity to share with or otherwise disclose to the Com4 mission or the public any information contained in an im5 pact assessment performed in accordance with this Act, 6 except for any information contained in the summary re7 port required under subparagraph (D) or (E) of section 8 3(b)(1)."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "fail"
+  },
+  {
+   "id": "63:drop_exception",
+   "type": "drop_exception",
+   "claim": ".",
+   "original": "Except as provided in clause (iii), the attorney general of a State, before initiating a civil action under paragraph (1), shall provide written notification to the Commission that the attorney general intends to bring such civil action.",
+   "evidence": [
+    {
+     "id": "s907",
+     "text": "IN GENERAL.—Except as provided"
+    },
+    {
+     "id": "s908",
+     "text": "in clause (iii), the attorney general of a"
+    },
+    {
+     "id": "s909",
+     "text": "State, before initiating a civil action under"
+    },
+    {
+     "id": "s910",
+     "text": "paragraph (1), shall provide written notification to the Commission that the attorney"
+    },
+    {
+     "id": "s911",
+     "text": "general intends to bring such civil action."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "407:drop_exception",
+   "type": "drop_exception",
+   "claim": ".",
+   "original": "Except as provided in clause (iii), the attorney general of a State, before initiating a civil action under paragraph (1), shall provide written notification to the Commission that the attorney general intends to bring such civil action.",
+   "evidence": [
+    {
+     "id": "s155",
+     "text": "(14) STATE.—The term ‘‘State’’ means each of"
+    },
+    {
+     "id": "s907",
+     "text": "IN GENERAL.—Except as provided"
+    },
+    {
+     "id": "s908",
+     "text": "in clause (iii), the attorney general of a"
+    },
+    {
+     "id": "s909",
+     "text": "State, before initiating a civil action under"
+    },
+    {
+     "id": "s910",
+     "text": "paragraph (1), shall provide written notification to the Commission that the attorney"
+    },
+    {
+     "id": "s911",
+     "text": "general intends to bring such civil action."
+    },
+    {
+     "id": "s34",
+     "text": "(5) COMMISSION.—The term ‘‘Commission’’ means the Federal Trade Commission."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "594:drop_exception",
+   "type": "drop_exception",
+   "claim": "Nothing in the Act should be construed to require a covered entity to share with or disclose to the Commission or the public any information contained in an impact assessment performed under the Act.",
+   "original": "Nothing in the Act should be construed to require a covered entity to share with or disclose to the Commission or the public any information contained in an impact assessment performed under the Act, except information contained in the summary report required under subparagraph (D) or (E) of section 3(b)(1).",
+   "evidence": [
+    {
+     "id": "s549",
+     "text": "IMPACT ASSESSMENT.—"
+    },
+    {
+     "id": "s550",
+     "text": "2 Nothing in this Act should be construed to require a cov3 ered entity to share with or otherwise disclose to the Com4 mission or the public any information contained in an im5 pact assessment performed in accordance with this Act, 6 except for any information contained in the summary re7 port required under subparagraph (D) or (E) of section 8 3(b)(1)."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "fail"
+  },
+  {
+   "id": "962:drop_scope",
+   "type": "drop_scope",
+   "claim": "Building training datasets.",
+   "original": "Building training datasets for large foundational models should be thought of as a task of maintenance as much as of initial assembly.",
+   "evidence": [
+    {
+     "id": "s403",
+     "text": "This evolution of presentation is referred to as semantic drift in language and fashion in visual presentation.50 Between the ever-changing nature of how we communicate and what we communicate, building training datasets for use in large foundational models should be thought of as a task of maintenance as much as of initial assembly."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "475:drop_scope",
+   "type": "drop_scope",
+   "claim": "Evasion may be profitable, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.",
+   "original": "Evasion may be profitable for small, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.",
+   "evidence": [
+    {
+     "id": "s120",
+     "text": "In this context, evasion may be profitable for small, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.9"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "669:drop_scope",
+   "type": "drop_scope",
+   "claim": "The rather unwanted phenomenon of hallucination.",
+   "original": "The rather unwanted phenomenon of hallucination in large language models has gained significant interest.",
+   "evidence": [
+    {
+     "id": "s7",
+     "text": "Large language models, in particular, have sparked debates 2023).MultimodalLLMs,suchasStableDiffusion,areeven regardingopportunitiesandchallengesofthisrapidlydevel- abletocreateimagesfromtextinput(Zhangetal.2023).At opingarea.Will remaining fundamentalchallengesofdata- thesametime,theratherunwantedphenomenonofhalluci-"
+    },
+    {
+     "id": "s8",
+     "text": "nationhasgainedsignificantinterest(Tonmoyetal.2024).It forgoodifcomplementedandhybridizedwithsymbolicAI illustratesnotonlythelimitationsofLLMsandtheirstatis-techniques,suchasknowledgerepresentationandreasoning? ticalnature(Lakeetal.2017),buthasalsosparkedinterest"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "966:drop_scope",
+   "type": "drop_scope",
+   "claim": "The second barrier, limited access to GPUs (the chips used to tra, is likely to be easier to solve.",
+   "original": "The second barrier, limited access to GPUs (the chips used to train large models), is likely to be easier to solve.",
+   "evidence": [
+    {
+     "id": "s407",
+     "text": "The second barrier—limited access to GPUs, the chips used to train large models— is likely to be easier to solve."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "137:drop_scope",
+   "type": "drop_scope",
+   "claim": "Evasion may be profitable, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.",
+   "original": "Evasion may be profitable for small, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.",
+   "evidence": [
+    {
+     "id": "s120",
+     "text": "In this context, evasion may be profitable for small, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.9"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "238:drop_scope",
+   "type": "drop_scope",
+   "claim": "The second barrier—limited access to GPUs, the chips used to tra.",
+   "original": "The second barrier—limited access to GPUs, the chips used to train large models— is likely to be easier to solve.",
+   "evidence": [
+    {
+     "id": "s407",
+     "text": "The second barrier—limited access to GPUs, the chips used to train large models— is likely to be easier to solve."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "234:drop_scope",
+   "type": "drop_scope",
+   "claim": "Between the ever-changing nature of how we communicate and what we communicate, building training datasets for use.",
+   "original": "Between the ever-changing nature of how we communicate and what we communicate, building training datasets for use in large foundational models should be thought of as a task of maintenance as much as of initial assembly.",
+   "evidence": [
+    {
+     "id": "s403",
+     "text": "This evolution of presentation is referred to as semantic drift in language and fashion in visual presentation.50 Between the ever-changing nature of how we communicate and what we communicate, building training datasets for use in large foundational models should be thought of as a task of maintenance as much as of initial assembly."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "1090:drop_scope",
+   "type": "drop_scope",
+   "claim": "Ted Chiang's lossy compression metaphor posits th, and the recursive degeneration process maps onto this metaphor.",
+   "original": "Ted Chiang's lossy compression metaphor posits that large language models act as a \"blurry JPEG of the web\", and the recursive degeneration process maps onto this metaphor.",
+   "evidence": [
+    {
+     "id": "s67",
+     "text": "This phenomenon is formally defined as \"model collapse\" by Ilia Shumailov and colleagues.14 When successive generations of learned generative models are trained on data generated by their predecessors rather than genuine human-generated content, they undergo a degenerative process.14 Initially, the models lose information regarding the improbable events at the tails of the original distribution; over time, the learned behaviors converge toward a point estimate with highly restricted variance, ultimately causing the model to forget the underlying data distribution entirely.14 To understand the full scope of this gap, a critical distinction must be made between \"model collapse\" and \"recursive pollution,\" as articulated by the Berryville Institute for Machine Learning.15 Recursive pollution is the pre-collapse state where models consume erroneous, fabricated, or hallucinated content scattered across the open internet, turning the resulting models into unusable, low-utility systems long before complete mathematical collapse occurs.15 This process maps onto Ted Chiang's lossy compression metaphor, which posits that large language models act as a \"blurry JPEG of the web\".8 Repeatedly retraining models on"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "810:drop_scope",
+   "type": "drop_scope",
+   "claim": "Evasion may be profitable, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.",
+   "original": "Evasion may be profitable for small, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.",
+   "evidence": [
+    {
+     "id": "s120",
+     "text": "In this context, evasion may be profitable for small, easily disguised, and highly profitable goods such as drugs, but more difficult for bulkier, easily identifiable goods such as cars or construction materials.9"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "331:drop_scope",
+   "type": "drop_scope",
+   "claim": "Ted Chiang's lossy compression metaphor posits th.",
+   "original": "Ted Chiang's lossy compression metaphor posits that large language models act as a blurry JPEG of the web.",
+   "evidence": [
+    {
+     "id": "s67",
+     "text": "This phenomenon is formally defined as \"model collapse\" by Ilia Shumailov and colleagues.14 When successive generations of learned generative models are trained on data generated by their predecessors rather than genuine human-generated content, they undergo a degenerative process.14 Initially, the models lose information regarding the improbable events at the tails of the original distribution; over time, the learned behaviors converge toward a point estimate with highly restricted variance, ultimately causing the model to forget the underlying data distribution entirely.14 To understand the full scope of this gap, a critical distinction must be made between \"model collapse\" and \"recursive pollution,\" as articulated by the Berryville Institute for Machine Learning.15 Recursive pollution is the pre-collapse state where models consume erroneous, fabricated, or hallucinated content scattered across the open internet, turning the resulting models into unusable, low-utility systems long before complete mathematical collapse occurs.15 This process maps onto Ted Chiang's lossy compression metaphor, which posits that large language models act as a \"blurry JPEG of the web\".8 Repeatedly retraining models on"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "578:flip_negation",
+   "type": "flip_negation",
+   "claim": "The data documentation a covered entity maintains is not to include the quality of the data, how the quality was evaluated, and any measure taken to normalize, correct, or clean the data.",
+   "original": "The data documentation a covered entity maintains is to include the quality of the data, how the quality was evaluated, and any measure taken to normalize, correct, or clean the data.",
+   "evidence": [
+    {
+     "id": "s426",
+     "text": "other information about the data or"
+    },
+    {
+     "id": "s427",
+     "text": "other input information, such as—"
+    },
+    {
+     "id": "s434",
+     "text": "(ii) the quality of the data, how the"
+    },
+    {
+     "id": "s435",
+     "text": "quality was evaluated, and any measure"
+    },
+    {
+     "id": "s436",
+     "text": "taken to normalize, correct, or clean the"
+    },
+    {
+     "id": "s437",
+     "text": "data."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "1074:flip_negation",
+   "type": "flip_negation",
+   "claim": "The macroeconomic critique of AI does debate whether large language models possess \"consciousness\" or \"intelligence\"; it evaluates AI strictly through capital expenditure (CapEx) returns, labor-substitution cost-effectiveness, and physical infrastructure constraints.",
+   "original": "The macroeconomic critique of AI does not debate whether large language models possess \"consciousness\" or \"intelligence\"; it evaluates AI strictly through capital expenditure (CapEx) returns, labor-substitution cost-effectiveness, and physical infrastructure constraints.",
+   "evidence": [
+    {
+     "id": "s41",
+     "text": "The macroeconomic critique does not debate whether large language models possess \"consciousness\" or \"intelligence\"; instead, it evaluates AI strictly through the lens of capital expenditure (CapEx) returns, labor-substitution cost-effectiveness, and physical infrastructure constraints.11 This gap is most clearly articulated by Daron Acemoglu and Jim Covello.11 In formal economic evaluations, Acemoglu demonstrates that only a fraction of AI-exposed tasks can be cost-effectively automated within the next ten years.12 Specifically, Acemoglu projects that AI will impact less than"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "565:flip_negation",
+   "type": "flip_negation",
+   "claim": "In its performance testing, a covered entity is to document a review of the system or process's performance under test conditions, or an explanation of why such performance testing was conducted.",
+   "original": "In its performance testing, a covered entity is to document a review of the system or process's performance under test conditions, or an explanation of why such performance testing was not conducted.",
+   "evidence": [
+    {
+     "id": "s370",
+     "text": "entity’s historical data, and other standards, including by documenting—"
+    },
+    {
+     "id": "s373",
+     "text": "a review of the performance of such"
+    },
+    {
+     "id": "s374",
+     "text": "system or process under test conditions or an"
+    },
+    {
+     "id": "s375",
+     "text": "explanation of why such performance testing"
+    },
+    {
+     "id": "s376",
+     "text": "was not conducted;"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "194:flip_negation",
+   "type": "flip_negation",
+   "claim": "If scale is not very important to business models, large companies may voluntarily adopt strict standards or lobby countries to harmonize their regulatory regimes through international agreements.",
+   "original": "If scale is very important to business models, large companies may voluntarily adopt strict standards or lobby countries to harmonize their regulatory regimes through international agreements.",
+   "evidence": [
+    {
+     "id": "s263",
+     "text": "That is, if scale is very important to business models, large companies may voluntarily adopt strict standards or lobby countries to harmonize their regulatory regimes through international agreements.29 We further explore these outcomes below."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w5",
+   "expected": "fail"
+  },
+  {
+   "id": "939:flip_negation",
+   "type": "flip_negation",
+   "claim": "Foundational models are not models with knowledge representation that is both large and broad.",
+   "original": "Foundational models are models with knowledge representation that is both large and broad.",
+   "evidence": [
+    {
+     "id": "s367",
+     "text": "Foundational models are ones with knowledge representation that is both large and broad."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "fail"
+  },
+  {
+   "id": "347:flip_negation",
+   "type": "flip_negation",
+   "claim": "TESCREAL is not an acronym integrating Transhumanism, Extropianism, Singularitarianism, Cosmism, Rationalism, Effective Altruism, and Longtermism.",
+   "original": "TESCREAL is an acronym integrating Transhumanism, Extropianism, Singularitarianism, Cosmism, Rationalism, Effective Altruism, and Longtermism.",
+   "evidence": [
+    {
+     "id": "s90",
+     "text": "This critique is centered on the \"TESCREAL\" ideological bundle, a concept coined by Timnit Gebru and Emile P. Torres.10 TESCREAL is an acronym integrating Transhumanism, Extropianism, Singularitarianism, Cosmism, Rationalism, Effective Altruism, and Longtermism.10 Historically originating in the late 1980s and early 1990s, these ideologies form a single, deeply integrated tradition that shapes the cultural fabric of Silicon Valley.21 By deconstructing this bundle, Torres and Gebru reveal that the AGI project is rooted in a highly capitalistic, Baconian vision of subjugating nature to maximize economic productivity to its physical limits, all in the name of bringing about astronomical amounts of \"value\" in a post-human digital future.21 Under this framework, humans are viewed as mere stepping stones to be merged with, or eventually replaced by, digital post-humans.21 Consequently, the \"existential risk\" and \"longtermist\" narratives championed by AGI developers are exposed as ideological tools that prioritize the hypothetical survival of future digital entities over the concrete, immediate harms experienced by marginalized groups today.6 This critique reframes AGI not as a neutral technological frontier, but as an ideological and semi-religious crusade that treats the displacement of contemporary human populations, labor exploitation, and systemic military violence (such as autonomous targeting and \"systematized murder\") as necessary collateral damage.6"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "756:flip_negation",
+   "type": "flip_negation",
+   "claim": "While overall data availability is not increasing, the problems faced increase in the same manner, such as the difficulty of properly managing all of this data or labelling it correctly.",
+   "original": "While overall data availability is increasing, the problems faced increase in the same manner, such as the difficulty of properly managing all of this data or labelling it correctly.",
+   "evidence": [
+    {
+     "id": "s121",
+     "text": "Whileoveralldataavailabilityisincreasing,theproblems facedincreaseinthesamemanner,suchasthedifficulty References ofproperlymanagingallofthisdata,orlabellingitcor-rectly.Thisinfluencesthetrainingofthemodelsandalso Agrawal, A.; Gans, J.; and Goldfarb, A."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w34",
+   "expected": "fail"
+  },
+  {
+   "id": "591:flip_negation",
+   "type": "flip_negation",
+   "claim": "Under the Act, the rationale for being unable to comply with an impact assessment requirement may include the absence of certain information about an automated decision system developed by others, the absence of information about how clients, customers, licensees, partners, or others deploy the system in their augmented critical decision processes, a lack of demographic or other data needed to assess differential performance because such data is not too sensitive to collect, infer, or store, or a lack of capabilities, including technological innovations, necessary to conduct the requirements.",
+   "original": "Under the Act, the rationale for being unable to comply with an impact assessment requirement may include the absence of certain information about an automated decision system developed by others, the absence of information about how clients, customers, licensees, partners, or others deploy the system in their augmented critical decision processes, a lack of demographic or other data needed to assess differential performance because such data is too sensitive to collect, infer, or store, or a lack of capabilities, including technological innovations, necessary to conduct the requirements.",
+   "evidence": [
+    {
+     "id": "s525",
+     "text": "comply with such requirements, which may include—"
+    },
+    {
+     "id": "s526",
+     "text": "the absence of certain information"
+    },
+    {
+     "id": "s527",
+     "text": "about an automated decision system developed"
+    },
+    {
+     "id": "s531",
+     "text": "by other persons, partnerships, and corporations;"
+    },
+    {
+     "id": "s532",
+     "text": "the absence of certain information"
+    },
+    {
+     "id": "s533",
+     "text": "about how clients, customers, licensees, partners, and other persons, partnerships, or corporations are deploying an automated decision"
+    },
+    {
+     "id": "s534",
+     "text": "system in their augmented critical decision"
+    },
+    {
+     "id": "s535",
+     "text": "processes;"
+    },
+    {
+     "id": "s536",
+     "text": "a lack of demographic or other data"
+    },
+    {
+     "id": "s537",
+     "text": "required to assess differential performance because such data is too sensitive to collect, infer,"
+    },
+    {
+     "id": "s538",
+     "text": "or store; or"
+    },
+    {
+     "id": "s539",
+     "text": "a lack of certain capabilities, including"
+    },
+    {
+     "id": "s540",
+     "text": "technological innovations, that would be necessary to conduct such requirements."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "fail"
+  },
+  {
+   "id": "105:flip_negation",
+   "type": "flip_negation",
+   "claim": "There is not increasing attention to the regulatory competition between governments and companies present in digital markets.",
+   "original": "There is increasing attention to the regulatory competition between governments and companies present in digital markets.",
+   "evidence": [
+    {
+     "id": "s68",
+     "text": "There is increasing attention to the regulatory competition between governments and companies present in digital markets."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "837:flip_negation",
+   "type": "flip_negation",
+   "claim": "Technology can sometimes make it easier for authorities to detect violations; for example, because AirBnB's business model requires disclosing rental home locations, regulators can use automated tools to detect and thwart evasion where AirBnB is not prohibited.",
+   "original": "Technology can sometimes make it easier for authorities to detect violations; for example, because AirBnB's business model requires disclosing rental home locations, regulators can use automated tools to detect and thwart evasion where AirBnB is prohibited.",
+   "evidence": [
+    {
+     "id": "s176",
+     "text": "Technology can sometimes make it easier for authorities to detect violations—for example, AirBnB is prohibited from operating in some jurisdictions, and because its business model requires disclosing the locations of the rental homes it offers, regulators can rely on automated tools to detect and thwart evasion."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "618:flip_negation",
+   "type": "flip_negation",
+   "claim": "In establishing the repository, the Commission shall consider how to document information, when applicable, about how to contest or seek recourse for a critical decision in a manner that is not readily accessible by the consumer.",
+   "original": "In establishing the repository, the Commission shall consider how to document information, when applicable, about how to contest or seek recourse for a critical decision in a manner that is readily accessible by the consumer.",
+   "evidence": [
+    {
+     "id": "s675",
+     "text": "(iii) how to document information,"
+    },
+    {
+     "id": "s676",
+     "text": "when applicable, about how to contest or"
+    },
+    {
+     "id": "s677",
+     "text": "seek recourse for a critical decision in a"
+    },
+    {
+     "id": "s678",
+     "text": "manner that is readily accessible by the"
+    },
+    {
+     "id": "s679",
+     "text": "consumer; and"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w5",
+   "expected": "fail"
+  },
+  {
+   "id": "250:flip_negation",
+   "type": "flip_negation",
+   "claim": "Fine-tuning is not commonly performed by retraining only a portion of the base large language model on new data for reasons of cost and efficiency.",
+   "original": "Fine-tuning is commonly performed by retraining only a portion of the base large language model on new data for reasons of cost and efficiency.",
+   "evidence": [
+    {
+     "id": "s430",
+     "text": "This is commonly performed by retraining only a portion of the base LLM on new data for reasons of cost and efficiency."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "914:flip_negation",
+   "type": "flip_negation",
+   "claim": "Because other countries did express a strong preference for the Lightning charger, the EU standard became the de facto global standard.",
+   "original": "Because other countries did not express a strong preference for the Lightning charger, the EU standard became the de facto global standard.",
+   "evidence": [
+    {
+     "id": "s308",
+     "text": "Apple could have maintained its Lightning chargers elsewhere but voluntarily decided not to.36 As other countries did not express a strong preference for the Lightning charger, the EU standard became the de facto global standard."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w6",
+   "expected": "fail"
+  },
+  {
+   "id": "139:flip_negation",
+   "type": "flip_negation",
+   "claim": "Conglomerates that supply a mix of physical and digital goods also have arbitrage decisions limited by their physical presence in a given jurisdiction, as countries can and will seize the assets of a conglomerate for disputes that do necessarily impact the good or service in question.",
+   "original": "Conglomerates that supply a mix of physical and digital goods also have arbitrage decisions limited by their physical presence in a given jurisdiction, as countries can and will seize the assets of a conglomerate for disputes that do not necessarily impact the good or service in question.",
+   "evidence": [
+    {
+     "id": "s132",
+     "text": "However, conglomerates that supply a mix of physical and digital goods also have arbitrage decisions limited by their physical presence in a given jurisdiction, as countries can and will seize the assets of a conglomerate for disputes that do not necessarily impact the good/service in question."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "228:flip_negation",
+   "type": "flip_negation",
+   "claim": "If a type of data is not missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the system's outputs.",
+   "original": "If a type of data is missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the system's outputs.",
+   "evidence": [
+    {
+     "id": "s390",
+     "text": "Even the largest AI systems can only replicate and generalize from patterns found in their training dataset.48 This means that if a type of data is missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the system’s outputs."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "fail"
+  },
+  {
+   "id": "297:flip_negation",
+   "type": "flip_negation",
+   "claim": "Filippo Lancieri, Laura Edelson, and Stefan Bechtold are not skeptical that a more cooperative equilibrium such as a broad system of international harmonization will emerge in the area of artificial intelligence regulation.",
+   "original": "Filippo Lancieri, Laura Edelson, and Stefan Bechtold are skeptical that a more cooperative equilibrium such as a broad system of international harmonization will emerge in the area of artificial intelligence regulation.",
+   "evidence": [
+    {
+     "id": "s518",
+     "text": "As our discussion indicates, we are skeptical that a more cooperative equilibrium such as a broad system of international harmonization will emerge in the area of AI regulation."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w12",
+   "expected": "fail"
+  },
+  {
+   "id": "1065:flip_negation",
+   "type": "flip_negation",
+   "claim": "The linguistic shift in the meaning of \"artificial intelligence\" contributes to the false belief that technology companies are not rapidly approaching the construction of a human-like digital brain.",
+   "original": "The linguistic shift in the meaning of \"artificial intelligence\" contributes to the false belief that technology companies are rapidly approaching the construction of a human-like digital brain.",
+   "evidence": [
+    {
+     "id": "s34",
+     "text": "This baseline classification, while useful, is subject to semantic distortion.6 The very term \"artificial intelligence\" has been stretched from its historical computer science meaning—procedural generation with internal validation checks—to describe large-scale probabilistic modeling (LLMs), before being reduced in popular media to a generic label for any automated output.6 This linguistic shift contributes to the false belief that technology companies are rapidly approaching the construction of a human-like digital brain.6 In response, critics working within scientific frameworks emphasize that science is grounded in experimental justification rather than speculative extrapolation.6 Because technology advocates frequently assert that the trajectory of generative AI is strictly upward, scientific"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "793:flip_negation",
+   "type": "flip_negation",
+   "claim": "In the local game, a government may decide not to regulate a new technology if it concludes the technology does pose significant risks or that any intervention will be more harmful than the status quo.",
+   "original": "In the local game, a government may decide not to regulate a new technology if it concludes the technology does not pose significant risks or that any intervention will be more harmful than the status quo.",
+   "evidence": [
+    {
+     "id": "s90",
+     "text": "This government may decide that the new technology does not pose significant risks or that any intervention will be more harmful than the status quo, and therefore choose not to regulate it."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "54:flip_negation",
+   "type": "flip_negation",
+   "claim": "There are not authorized to be appropriated to the Commission such sums as are necessary to carry out this subsection.",
+   "original": "There are authorized to be appropriated to the Commission such sums as are necessary to carry out this subsection.",
+   "evidence": [
+    {
+     "id": "s860",
+     "text": "(2) AUTHORIZATION"
+    },
+    {
+     "id": "s863",
+     "text": "There are authorized to be appropriated to the Commission such sums as are necessary to carry out this"
+    },
+    {
+     "id": "s864",
+     "text": "subsection."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "900:flip_negation",
+   "type": "flip_negation",
+   "claim": "The likelihood of harmonization is not a function of how costly fragmentation is relative to how differently countries perceive the best mitigation strategies for the harms generated by the new technology.",
+   "original": "The likelihood of harmonization is a function of how costly fragmentation is relative to how differently countries perceive the best mitigation strategies for the harms generated by the new technology.",
+   "evidence": [
+    {
+     "id": "s294",
+     "text": "The likelihood of harmonization is a function of how costly the fragmentation is vis-à-vis how different countries perceive the best mitigation strategies for the harms generated by the new technology."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w6",
+   "expected": "fail"
+  },
+  {
+   "id": "580:may_to_will",
+   "type": "may_to_will",
+   "claim": "A covered entity is to evaluate the rights of consumers by assessing the transparency and explainability of the system or process and the degree to which a consumer will contest, correct, or appeal a decision or opt out of the system or process.",
+   "original": "A covered entity is to evaluate the rights of consumers by assessing the transparency and explainability of the system or process and the degree to which a consumer may contest, correct, or appeal a decision or opt out of the system or process.",
+   "evidence": [
+    {
+     "id": "s445",
+     "text": "of"
+    },
+    {
+     "id": "s446",
+     "text": "the"
+    },
+    {
+     "id": "s447",
+     "text": "by assessing the transparency and"
+    },
+    {
+     "id": "s448",
+     "text": "explainability of such system or process and the"
+    },
+    {
+     "id": "s449",
+     "text": "degree to which a consumer may contest, correct, or appeal a decision or opt out of such"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "212:may_to_will",
+   "type": "may_to_will",
+   "claim": "By looking at many data points, more complex patterns will be learned.",
+   "original": "By looking at many data points, more complex patterns can be learned.",
+   "evidence": [
+    {
+     "id": "s364",
+     "text": "By looking at many data points, more complex patterns can be learned."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "fail"
+  },
+  {
+   "id": "725:may_to_will",
+   "type": "may_to_will",
+   "claim": "In such medical systems, the corresponding expert system component provides a human-like understanding of moral considerations and values and will make informed moral decisions.",
+   "original": "In such medical systems, the corresponding expert system component provides a human-like understanding of moral considerations and values and can make informed moral decisions.",
+   "evidence": [
+    {
+     "id": "s88",
+     "text": "(Agrawal,Gans,andGoldfarb2018),butalsosupported Thecorrespondingexpertsystemcomponentprovidesa by findings of psychological research (Schrimpf et al. human-like understanding of moral considerations and 2021)."
+    },
+    {
+     "id": "s89",
+     "text": "This perspective highlights some further reasons valuesandcanmakeinformedmoraldecisions.Inasit- why it is so difficult to argue against statements made uation where the system is faced with a decision about by Dreyfus: The argument is the fact that machines do whether to recommend a risky medical procedure, the notactually“know”whattheyaredoing,butratherpre-system would then imply its moral reasoning capabili- dictwhattheyshouldbedoing,basedontheinputgiven. tiestomakeadecisionthatalignswithmoralprinciples ThisissupportedbythestatementmadebyDreyfusthat andvalues,suchasthepatient’sautonomyandinformed it’s incredibly hard to separate the knowledge from the consent (Montani 2008)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w26",
+   "expected": "fail"
+  },
+  {
+   "id": "781:may_to_will",
+   "type": "may_to_will",
+   "claim": "Strategic interactions between governments and companies will ultimately lead to four different international governance arrangements with different welfare implications: multiple local regimes, international harmonization, unilateral imposition (\"Brussels effect\"), or fragmentation (Splinternet).",
+   "original": "Strategic interactions between governments and companies may ultimately lead to four different international governance arrangements with different welfare implications: multiple local regimes, international harmonization, unilateral imposition (\"Brussels effect\"), or fragmentation (Splinternet).",
+   "evidence": [
+    {
+     "id": "s58",
+     "text": "These strategic interactions may ultimately lead to four different international governance arrangements, all with different welfare implications: (i) multiple local regimes; (ii) international harmonization; (iii) unilateral imposition (“Brussels effect”); or (iv) fragmentation (Splinternet)."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "414:may_to_will",
+   "type": "may_to_will",
+   "claim": "Any action brought under paragraph (1) will be brought in the district court of the United States that meets applicable requirements relating to venue under section 1391 of title 28, United States Code.",
+   "original": "Any action brought under paragraph (1) may be brought in the district court of the United States that meets applicable requirements relating to venue under section 1391 of title 28, United States Code.",
+   "evidence": [
+    {
+     "id": "s937",
+     "text": "VENUE.—Any action brought under"
+    },
+    {
+     "id": "s938",
+     "text": "paragraph (1) may be brought in—"
+    },
+    {
+     "id": "s939",
+     "text": "the district court of the United"
+    },
+    {
+     "id": "s940",
+     "text": "States that meets applicable requirements"
+    },
+    {
+     "id": "s941",
+     "text": "relating to venue under section 1391 of"
+    },
+    {
+     "id": "s942",
+     "text": "title 28, United States Code; or"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "1028:may_to_will",
+   "type": "may_to_will",
+   "claim": "A world of AI fragmentation will come with costs, and these will be significant.",
+   "original": "A world of AI fragmentation will come with costs, and these may be significant.",
+   "evidence": [
+    {
+     "id": "s510",
+     "text": "However, a world of AI fragmentation will not come without costs—and these may be significant."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w12",
+   "expected": "fail"
+  },
+  {
+   "id": "474:may_to_will",
+   "type": "may_to_will",
+   "claim": "As governments will seize assets at ports or borders, evasion becomes mostly a function of the capacity of governments to identify and seize these physical goods.",
+   "original": "As governments can seize assets at ports or borders, evasion becomes mostly a function of the capacity of governments to identify and seize these physical goods.",
+   "evidence": [
+    {
+     "id": "s118",
+     "text": "As governments can seize assets at ports"
+    },
+    {
+     "id": "s119",
+     "text": "or borders, evasion becomes mostly a function of the capacity of governments to identify and seize these physical goods."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "1012:may_to_will",
+   "type": "may_to_will",
+   "claim": "Companies' pushback will include lobbying complemented by unilateral threats.",
+   "original": "Companies' pushback may include lobbying complemented by unilateral threats.",
+   "evidence": [
+    {
+     "id": "s473",
+     "text": "This may not only include lobbying complemented by unilateral"
+    },
+    {
+     "id": "s484",
+     "text": "threats—both Apple68 and Meta69 have opted not to release their latest AI models in"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w11",
+   "expected": "fail"
+  },
+  {
+   "id": "290:may_to_will",
+   "type": "may_to_will",
+   "claim": "A world of AI fragmentation will not come without costs, and these will be significant.",
+   "original": "A world of AI fragmentation will not come without costs, and these may be significant.",
+   "evidence": [
+    {
+     "id": "s510",
+     "text": "However, a world of AI fragmentation will not come without costs—and these may be significant."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w12",
+   "expected": "fail"
+  },
+  {
+   "id": "139:may_to_will",
+   "type": "may_to_will",
+   "claim": "Conglomerates that supply a mix of physical and digital goods also have arbitrage decisions limited by their physical presence in a given jurisdiction, as countries will and will seize the assets of a conglomerate for disputes that do not necessarily impact the good or service in question.",
+   "original": "Conglomerates that supply a mix of physical and digital goods also have arbitrage decisions limited by their physical presence in a given jurisdiction, as countries can and will seize the assets of a conglomerate for disputes that do not necessarily impact the good or service in question.",
+   "evidence": [
+    {
+     "id": "s132",
+     "text": "However, conglomerates that supply a mix of physical and digital goods also have arbitrage decisions limited by their physical presence in a given jurisdiction, as countries can and will seize the assets of a conglomerate for disputes that do not necessarily impact the good/service in question."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "159:may_to_will",
+   "type": "may_to_will",
+   "claim": "This cross-border shift helps close some simple loopholes, as companies will no longer escape regulation by simply moving certain activities to a different geographic location.",
+   "original": "This cross-border shift helps close some simple loopholes, as companies can no longer escape regulation by simply moving certain activities to a different geographic location.",
+   "evidence": [
+    {
+     "id": "s179",
+     "text": "This cross-border shift helps close some simple loopholes, as companies can no longer escape regulation by simply moving certain activities to a different geographic location (as in the Google Books example)."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "997:may_to_will",
+   "type": "may_to_will",
+   "claim": "The blocking of data access for commercial purposes also creates the infrastructure that Western governments will need to provide selective access to their own databases.",
+   "original": "The blocking of data access for commercial purposes also creates the infrastructure that Western governments may need to provide selective access to their own databases.",
+   "evidence": [
+    {
+     "id": "s449",
+     "text": "China has long recognized the key role of data in the training of AI models, and has restricted access to certain data of Chinese citizens to companies aligned with the Chinese government’s view of the world.57 While the Western world has not gone that far, it is worth noting the rapid decline of open-access data that has been previously used to train AI models.58 This decline is triggered by companies trying to better monetize their valuable data through the imposition of technical and legal restrictions that prevent the scraping of their websites, combined with selected licensing agreements that grant access to a database in exchange for monetary payments.59 This blocking of data access for commercial purposes, however, also creates the infrastructure that Western governments may need to provide selective access to their own databases, and it is no surprise that controlling and enabling access to data is at the center of the AI industrial policy of the EU through the Data Act, the AI Act, and others.60 Military experts in the U.S. are already talking about restricting Chinese access to American-controlled data,61 and the U.S. government is starting to take steps in this direction (even if AI is not the main focus).62"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w10",
+   "expected": "fail"
+  },
+  {
+   "id": "199:may_to_will",
+   "type": "may_to_will",
+   "claim": "There are many good reasons why countries will determine that certain goods must be produced within the country and require that they comply with local laws, regardless of the costs to businesses.",
+   "original": "There are many good reasons why countries may determine that certain goods must be produced within the country and require that they comply with local laws, regardless of the costs to businesses.",
+   "evidence": [
+    {
+     "id": "s335",
+     "text": "There are many good reasons why countries may determine that certain goods must be produced within the country and require that they comply with local laws, regardless of the costs to businesses."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "280:may_to_will",
+   "type": "may_to_will",
+   "claim": "It will also include the exploration of legal uncertainty under the AI Act.",
+   "original": "It may also include the exploration of legal uncertainty under the AI Act.",
+   "evidence": [
+    {
+     "id": "s486",
+     "text": "It may also include the exploration of legal uncertainty under the AI Act."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w11",
+   "expected": "fail"
+  },
+  {
+   "id": "952:may_to_will",
+   "type": "may_to_will",
+   "claim": "Even the largest AI systems will only replicate and generalize from patterns found in their training dataset.",
+   "original": "Even the largest AI systems can only replicate and generalize from patterns found in their training dataset.",
+   "evidence": [
+    {
+     "id": "s390",
+     "text": "Even the largest AI systems can only replicate and generalize from patterns found in their training dataset.48 This means that if a type of data is missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the system’s outputs."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "fail"
+  },
+  {
+   "id": "118:may_to_will",
+   "type": "may_to_will",
+   "claim": "Filippo Lancieri, Laura Edelson, and Stefan Bechtold take the first step for simplicity, as it allows them to better outline the factors that will influence decisions on the scope of regulations.",
+   "original": "Filippo Lancieri, Laura Edelson, and Stefan Bechtold take the first step for simplicity, as it allows them to better outline the factors that can influence decisions on the scope of regulations.",
+   "evidence": [
+    {
+     "id": "s87",
+     "text": "We take this first step for simplicity, as it allows us to better outline the factors that can influence decisions on the scope of regulations."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "295:may_to_will",
+   "type": "may_to_will",
+   "claim": "Practical harmonization will mean, for example, that the United States and European countries will achieve a certain level of harmonization as a way to facilitate cooperation between their agents, thereby increasing the costs of the isolation imposed on more important adversaries such as China.",
+   "original": "Practical harmonization may mean, for example, that the United States and European countries will achieve a certain level of harmonization as a way to facilitate cooperation between their agents, thereby increasing the costs of the isolation imposed on more important adversaries such as China.",
+   "evidence": [
+    {
+     "id": "s515",
+     "text": "In practical terms, this may mean, for example, that the United States and European countries will achieve a certain level of harmonization as a way to facilitate cooperation between their agents, thereby increasing the costs of the isolation imposed on more important adversaries such as China.74"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w12",
+   "expected": "fail"
+  },
+  {
+   "id": "806:may_to_will",
+   "type": "may_to_will",
+   "claim": "Holding the onerous nature of a regulation constant, the costs for a company to evade it will depend on the production structure of a given good, including the costs of adapting the product to meet the new regulatory needs, and on how the product is delivered.",
+   "original": "Holding the onerous nature of a regulation constant, the costs for a company to evade it can depend on the production structure of a given good, including the costs of adapting the product to meet the new regulatory needs, and on how the product is delivered.",
+   "evidence": [
+    {
+     "id": "s115",
+     "text": "Holding the onerous nature of the regulation constant, the costs for a company to evade regulation can depend on the production structure of a given good, including the costs of adapting the product to meet the new regulatory needs.8 It also depends on how a product is delivered."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "142:may_to_will",
+   "type": "may_to_will",
+   "claim": "Blocking online gambling websites is difficult to implement and will have side effects, such as a need to centralize Internet provision to enable such blocking.",
+   "original": "Blocking online gambling websites is difficult to implement and may have side effects, such as a need to centralize Internet provision to enable such blocking.",
+   "evidence": [
+    {
+     "id": "s138",
+     "text": "Companies have long offered gambling services online, even in jurisdictions where the practice is illegal—and while blocking these websites is not impossible,12 it is difficult to implement and may have side effects (such as a need to centralize Internet provision to enable such blocking).13 Google Books is another interesting example: when launching the product, Google ensured that the scanning of the books takes place in the U.S. so that Google could rely on the fair-use defense that U.S. copyright law provides against claims of copyright infringements."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "67:may_to_will",
+   "type": "may_to_will",
+   "claim": "Upon intervening in a civil action brought by the attorney general of a State, the Federal Trade Commission will file petitions for appeal of a decision in the civil action.",
+   "original": "Upon intervening in a civil action brought by the attorney general of a State, the Federal Trade Commission may file petitions for appeal of a decision in the civil action.",
+   "evidence": [
+    {
+     "id": "s921",
+     "text": "INTERVENTION BY COMMISSION.—The"
+    },
+    {
+     "id": "s922",
+     "text": "Commission may—"
+    },
+    {
+     "id": "s926",
+     "text": "(ii) upon intervening—"
+    },
+    {
+     "id": "s928",
+     "text": "(II) file petitions for appeal of a"
+    },
+    {
+     "id": "s929",
+     "text": "decision in the civil action."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "953:some_to_all",
+   "type": "some_to_all",
+   "claim": "If a type of data is missing from the training dataset or all portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the AI system's outputs.",
+   "original": "If a type of data is missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the AI system's outputs.",
+   "evidence": [
+    {
+     "id": "s390",
+     "text": "Even the largest AI systems can only replicate and generalize from patterns found in their training dataset.48 This means that if a type of data is missing from the training dataset or some portion of the training data is systematically biased, those areas of content will similarly be missing from or biased in the system’s outputs."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "fail"
+  },
+  {
+   "id": "1136:some_to_all",
+   "type": "some_to_all",
+   "claim": "Standard taxonomies overlook all critical threat vectors that do not fit into conventional labor or privacy categories.",
+   "original": "Standard taxonomies overlook several critical threat vectors that do not fit into conventional labor or privacy categories.",
+   "evidence": [
+    {
+     "id": "s97",
+     "text": "persistent conflation of \"hard to predict\" with \"impossible to prepare for\".23 Furthermore, standard taxonomies overlook several critical threat vectors that do not fit into conventional labor or privacy categories.23 A comprehensive mapping of AI risks includes distinct threat categories, drawing attention to severely neglected domains of impact"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "452:some_to_all",
+   "type": "some_to_all",
+   "claim": "To all extent, the difficulty of telling comprehensively on which grounds individual decisions are made may be reduced by approaches such as rule extraction and combining pre-trained language models and structured knowledge.",
+   "original": "To some extent, the difficulty of telling comprehensively on which grounds individual decisions are made may be reduced by approaches such as rule extraction and combining pre-trained language models and structured knowledge.",
+   "evidence": [
+    {
+     "id": "s131",
+     "text": "tems,itisactuallyhardtotellcomprehensivelyonwhich Colon-Hernandez, P.; Havasi, C.; Alonso, J.; Huggins, groundsindividualdecisionsaremade.Tosomeextend, M.; and Breazeal, C."
+    },
+    {
+     "id": "s133",
+     "text": "Combining pre-trained lan-this may be reduced by approaches such as rule extrac- guage models and structured knowledge. arXiv preprint"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w36",
+   "expected": "fail"
+  },
+  {
+   "id": "743:some_to_all",
+   "type": "some_to_all",
+   "claim": "Both data-driven and hybrid AI systems have seen significant progress in all areas.",
+   "original": "Both data-driven and hybrid AI systems have seen significant progress in many areas.",
+   "evidence": [
+    {
+     "id": "s103",
+     "text": "capabilitiesofAI(Schmidetal.2021). onrulesprovidedbytheexpert.Interestingly,somepsy-chologists argue that humans follow the same pattern, Whilebothdata-drivenandhybridAIsystemshaveseen significantprogressinmanyareas,theystillhavelimitations"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w30",
+   "expected": "fail"
+  },
+  {
+   "id": "1006:some_to_all",
+   "type": "some_to_all",
+   "claim": "The dynamic game is prompting all countries to impose their will over other countries, and some companies to shape the evolution of the regulatory systems.",
+   "original": "The dynamic game is prompting some countries to impose their will over other countries, and some companies to shape the evolution of the regulatory systems.",
+   "evidence": [
+    {
+     "id": "s468",
+     "text": "This dynamic game is prompting some countries to impose their will over other countries, and some companies to shape the evolution of the regulatory systems."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w11",
+   "expected": "fail"
+  },
+  {
+   "id": "488:some_to_all",
+   "type": "some_to_all",
+   "claim": "Specifically tuned models alone will not perform well for the all tasks that users wish to use Chat-GPT for.",
+   "original": "Specifically tuned models alone will not perform well for the many tasks that users wish to use Chat-GPT for.",
+   "evidence": [
+    {
+     "id": "s381",
+     "text": "But these specifically tuned models alone will not perform well for the many tasks that users wish to use Chat-GPT for."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "675:some_to_all",
+   "type": "some_to_all",
+   "claim": "Due to the successes of early search and planning strategies in the 1950s, all researchers anticipated machines with human-like capabilities within the next decade.",
+   "original": "Due to the successes of early search and planning strategies in the 1950s, some researchers anticipated machines with human-like capabilities within the next decade.",
+   "evidence": [
+    {
+     "id": "s19",
+     "text": "withsuccessesofearlysearchandplanningstrategiesinthe searchers,itturnedouttobenotonlyambitious,butinfact 1950s,duetowhichsomeresearchersanticipatedmachines"
+    },
+    {
+     "id": "s20",
+     "text": "itshardestchallengeever.Moreover,thisidealprovidedan withhuman-likecapabilitieswithinthenextdecadealready."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w6",
+   "expected": "fail"
+  },
+  {
+   "id": "1032:some_to_all",
+   "type": "some_to_all",
+   "claim": "The less likely an initial policy divergence between the agents, the more likely that all form of harmonization will take place.",
+   "original": "The less likely an initial policy divergence between the agents, the more likely that some form of harmonization will take place.",
+   "evidence": [
+    {
+     "id": "s514",
+     "text": "Ultimately, the less likely an initial policy divergence between the agents, the more likely that some form of harmonization will take place."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w12",
+   "expected": "fail"
+  },
+  {
+   "id": "252:some_to_all",
+   "type": "some_to_all",
+   "claim": "While only all companies have the resources, both in terms of data and in terms of GPUs, to build general-purpose AI models, fine-tuned models built for specific domains and specific tasks are being built by tens of thousands of companies globally.",
+   "original": "While only a few companies have the resources, both in terms of data and in terms of GPUs, to build general-purpose AI models, fine-tuned models built for specific domains and specific tasks are being built by tens of thousands of companies globally.",
+   "evidence": [
+    {
+     "id": "s432",
+     "text": "While only a few companies have the resources, both in terms of data and in terms of GPUs, to build general-purpose AI models, fine-tuned models built for specific domains and specific tasks are being built by tens of thousands of companies globally, and this number is expected to continue to grow for years to come."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "fail"
+  },
+  {
+   "id": "897:some_to_all",
+   "type": "some_to_all",
+   "claim": "A system of multiple local regimes preserves sovereignty and potentially high levels of welfare, as it enables all differentiation according to national preferences without significant losses of scale.",
+   "original": "A system of multiple local regimes preserves sovereignty and potentially high levels of welfare, as it enables some differentiation according to national preferences without significant losses of scale.",
+   "evidence": [
+    {
+     "id": "s290",
+     "text": "This system preserves sovereignty and potentially high levels of welfare, as it enables some differentiation according to national preferences without significant losses as to scale."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w6",
+   "expected": "fail"
+  },
+  {
+   "id": "884:some_to_all",
+   "type": "some_to_all",
+   "claim": "The U.S. and Europe have different consumer protection rules, but all similar products are still sold across borders with changes in warranties and disclosures.",
+   "original": "The U.S. and Europe have different consumer protection rules, but many similar products are still sold across borders with changes in warranties and disclosures.",
+   "evidence": [
+    {
+     "id": "s260",
+     "text": "The U.S. and Europe, for example, have different consumer protection rules,26 but many similar products are still sold across borders with changes in warranties and disclosures."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w5",
+   "expected": "fail"
+  },
+  {
+   "id": "896:some_to_all",
+   "type": "some_to_all",
+   "claim": "Multiple local regimes coexist because countries accept all levels of arbitrage to avoid a tit-for-tat war, and because the costs of adapting products to local requirements are not high enough for businesses to voluntarily export stricter standards.",
+   "original": "Multiple local regimes coexist because countries accept some levels of arbitrage to avoid a tit-for-tat war, and because the costs of adapting products to local requirements are not high enough for businesses to voluntarily export stricter standards.",
+   "evidence": [
+    {
+     "id": "s288",
+     "text": "Multiple local regimes are the good version of a multipolar world. In this"
+    },
+    {
+     "id": "s289",
+     "text": "equilibrium, multiple local regimes coexist because (i) countries accept some levels of arbitrage to avoid a tit-for-tat war, and (ii) the costs of adapting products to local requirements are not high enough for businesses to voluntarily export stricter standards."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w6",
+   "expected": "fail"
+  },
+  {
+   "id": "663:some_to_all",
+   "type": "some_to_all",
+   "claim": "An unnamed subject (the text is garbled) has recently seen major advancements due to the concept of large language models (LLMs), at all tasks exceeding all previously known abilities.",
+   "original": "An unnamed subject (the text is garbled) has recently seen major advancements due to the concept of large language models (LLMs), at some tasks exceeding all previously known abilities.",
+   "evidence": [
+    {
+     "id": "s4",
+     "text": "|                |        |            |              |          |                 |         | however,   |     | has recently | seen | major  | advancements |             | due | to the |"
+    },
+    {
+     "id": "s6",
+     "text": "conceptoflargelanguagemodels(LLMs),atsometasksex-prognoses.Usingdata-drivenAI,namelydeeplearningtech-ceedingallpreviouslyknownabilities.LLMs,suchasGPT-niques,ithasbeendemonstratedthatcomputersmaynowbe equippedwithabilitiesofremarkablescopeandquality,such 4.0 or BERT, have been successfully used to to summarize as solving image and text processing tasks at human level. orextendtexts,andevenwritereportsandpoems(Minetal."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "814:some_to_all",
+   "type": "some_to_all",
+   "claim": "A shortage of highly qualified computer scientists around the world can encourage companies to move operations to the U.S., leading to the concentration of human capital in all large players.",
+   "original": "A shortage of highly qualified computer scientists around the world can encourage companies to move operations to the U.S., leading to the concentration of human capital in some large players.",
+   "evidence": [
+    {
+     "id": "s127",
+     "text": "For example, a shortage of highly qualified computer scientists around the world can encourage companies to move operations to the U.S., leading to the concentration of human capital in some large players."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "87:some_to_all",
+   "type": "some_to_all",
+   "claim": "All psychologists argue that humans follow the same pattern.",
+   "original": "Some psychologists argue that humans follow the same pattern.",
+   "evidence": [
+    {
+     "id": "s103",
+     "text": "capabilitiesofAI(Schmidetal.2021). onrulesprovidedbytheexpert.Interestingly,somepsy-chologists argue that humans follow the same pattern, Whilebothdata-drivenandhybridAIsystemshaveseen significantprogressinmanyareas,theystillhavelimitations"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w30",
+   "expected": "fail"
+  },
+  {
+   "id": "489:some_to_all",
+   "type": "some_to_all",
+   "claim": "Chat-GPT and the fine-tuned models that back it have additional knowledge representation of all additional areas.",
+   "original": "Chat-GPT and the fine-tuned models that back it have additional knowledge representation of several additional areas.",
+   "evidence": [
+    {
+     "id": "s382",
+     "text": "Therefore Chat-GPT and the fine-tuned models that back it have additional knowledge representation of"
+    },
+    {
+     "id": "s383",
+     "text": "several additional areas, like which topics are or are not offensive in the course of a conversation, basic facts that a user might ask about (perhaps stored in a knowledge graph), what topics Microsoft Open AI wants Chat-GPT to avoid as a matter of policy, and the history of that user’s prior interactions in the conversation."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "fail"
+  },
+  {
+   "id": "741:some_to_all",
+   "type": "some_to_all",
+   "claim": "All systems are close to demonstrating all the features shown by Dreyfus, but do so in an almost imposter-type way.",
+   "original": "Some systems are close to demonstrating all the features shown by Dreyfus, but do so in an almost imposter-type way.",
+   "evidence": [
+    {
+     "id": "s95",
+     "text": "closetodemonstratingallthefeaturesshownbyDreyfus,"
+    },
+    {
+     "id": "s96",
+     "text": "butdosoinanalmostimposter-typeway(Bonnemains,"
+    },
+    {
+     "id": "s97",
+     "text": "| Saurel,      | and Tessier |        | 2018).    | Ethical | and moral      | reasoning, |         |                    |        |               |          |         |          |             |         |"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w29",
+   "expected": "fail"
+  },
+  {
+   "id": "191:some_to_all",
+   "type": "some_to_all",
+   "claim": "The United States and Europe have different consumer protection rules, but all similar products are still sold across borders with changes in warranties and disclosures.",
+   "original": "The United States and Europe have different consumer protection rules, but many similar products are still sold across borders with changes in warranties and disclosures.",
+   "evidence": [
+    {
+     "id": "s260",
+     "text": "The U.S. and Europe, for example, have different consumer protection rules,26 but many similar products are still sold across borders with changes in warranties and disclosures."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w5",
+   "expected": "fail"
+  },
+  {
+   "id": "857:some_to_all",
+   "type": "some_to_all",
+   "claim": "Outcome 3 of the local regulatory game is a mix of evasion and compliance: all companies comply with regulations while others successfully evade them, depending on business structures.",
+   "original": "Outcome 3 of the local regulatory game is a mix of evasion and compliance: some companies comply with regulations while others successfully evade them, depending on business structures.",
+   "evidence": [
+    {
+     "id": "s203",
+     "text": "Outcome 3: Mix of evasion and/or compliance – Some companies comply with regulations while others successfully evade them (depending on business structures)."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w4",
+   "expected": "fail"
+  },
+  {
+   "id": "729:some_to_all",
+   "type": "some_to_all",
+   "claim": "The assumption of complementary strengths makes it tempting to assume unlimited opportunities for hybrid AI, but all relevant bottlenecks may still be considered even where complementation works out well generally.",
+   "original": "The assumption of complementary strengths makes it tempting to assume unlimited opportunities for hybrid AI, but several relevant bottlenecks may still be considered even where complementation works out well generally.",
+   "evidence": [
+    {
+     "id": "s74",
+     "text": "From a technical standpoint, autonomous vehicles are relevant because they have to scale to big levels on a Whiletheassumptionofcomplementarystrengthsmakesit relatively simple premise."
+    },
+    {
+     "id": "s75",
+     "text": "Hybrid AI systems in use on tempting to assume unlimited opportunities for hybrid AI, autonomous vehicles rely on computer vision, control onemaystillwellconsiderseveralrelevantbottleneckseven systems,machinelearning,anddeeplearning(Kisac?anin wherecomplementationworksgenerallyoutwell.Wecon- 2017).BothlogicAIanddata-drivenAIhavebeencriti- siderinparticularthesepotentialmajorbottlenecks: cizedbyDreyfusfornotbeingabletomakeethicaldeci-"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w26",
+   "expected": "fail"
+  },
+  {
+   "id": "702:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The mistakes lie not in what computers cannot do, but in what they can do and how they achieve it (Collins 1996).",
+   "original": "Critics argue that the mistakes lie not in what computers cannot do, but in what they can do and how they achieve it (Collins 1996).",
+   "evidence": [
+    {
+     "id": "s56",
+     "text": "Critics argue that the mistakes lie not in what comput- differententities.Thisallowsthesystemtoprocessanin-ers can not do, but rather in what they can do and how putandprovidetherelevantoutput.Overall,thisinfunc-they achieve it (Collins 1996)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w20",
+   "expected": "fail"
+  },
+  {
+   "id": "62:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "An interest of the residents of the State has been or is being threatened or adversely affected by a practice that violates this Act or a regulation promulgated thereunder, the attorney general of the State may, as parens patriae, bring a civil action on behalf of the residents of the State in an appropriate district court of the United States to obtain appropriate relief.",
+   "original": "If the attorney general of a State has reason to believe that an interest of the residents of the State has been or is being threatened or adversely affected by a practice that violates this Act or a regulation promulgated thereunder, the attorney general of the State may, as parens patriae, bring a civil action on behalf of the residents of the State in an appropriate district court of the United States to obtain appropriate relief.",
+   "evidence": [
+    {
+     "id": "s897",
+     "text": "(1) IN GENERAL.—If the attorney general of a"
+    },
+    {
+     "id": "s898",
+     "text": "State has reason to believe that an interest of the"
+    },
+    {
+     "id": "s899",
+     "text": "residents of the State has been or is being threatened or adversely affected by a practice that violates"
+    },
+    {
+     "id": "s900",
+     "text": "this Act or a regulation promulgated thereunder, the"
+    },
+    {
+     "id": "s901",
+     "text": "attorney general of the State may, as parens patriae,"
+    },
+    {
+     "id": "s902",
+     "text": "bring a civil action on behalf of the residents of the"
+    },
+    {
+     "id": "s903",
+     "text": "State in an appropriate district court of the United"
+    },
+    {
+     "id": "s904",
+     "text": "States to obtain appropriate relief."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "87:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Humans follow the same pattern.",
+   "original": "Some psychologists argue that humans follow the same pattern.",
+   "evidence": [
+    {
+     "id": "s103",
+     "text": "capabilitiesofAI(Schmidetal.2021). onrulesprovidedbytheexpert.Interestingly,somepsy-chologists argue that humans follow the same pattern, Whilebothdata-drivenandhybridAIsystemshaveseen significantprogressinmanyareas,theystillhavelimitations"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w30",
+   "expected": "fail"
+  },
+  {
+   "id": "81:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The mistakes lie not in what computers can not do, but rather in what they can do and how they achieve it.",
+   "original": "Critics argue that the mistakes lie not in what computers can not do, but rather in what they can do and how they achieve it.",
+   "evidence": [
+    {
+     "id": "s56",
+     "text": "Critics argue that the mistakes lie not in what comput- differententities.Thisallowsthesystemtoprocessanin-ers can not do, but rather in what they can do and how putandprovidetherelevantoutput.Overall,thisinfunc-they achieve it (Collins 1996)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w20",
+   "expected": "fail"
+  },
+  {
+   "id": "164:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "They are policing activities taking place in their own jurisdiction, even if the key conduct took place elsewhere.",
+   "original": "Countries claim that they are policing activities taking place in their own jurisdiction, even if the key conduct took place elsewhere.",
+   "evidence": [
+    {
+     "id": "s189",
+     "text": "This “effects-based” label can be seen as a legal device that governments use to fight claims that they are enforcing their laws in an extraterritorial manner: countries claim that they are policing activities taking place in their own jurisdiction, even if the key conduct took place elsewhere."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w4",
+   "expected": "fail"
+  },
+  {
+   "id": "1062:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The hyper-focus on hypothetical superintelligent agents (AGI) is a rhetorical shield used to deflect regulatory attention from immediate, real-world harms.",
+   "original": "AI doom and existential risk skeptics claim that the hyper-focus on hypothetical superintelligent agents (AGI) is a rhetorical shield used to deflect regulatory attention from immediate, real-world harms.",
+   "evidence": [
+    {
+     "id": "s30",
+     "text": "AI Doom & Existential Risk Skeptics"
+    },
+    {
+     "id": "s33",
+     "text": "The hyper-focus on hypothetical superintelligent agents (AGI) is a rhetorical shield used to deflect regulatory attention from immediate, real-world harms.6"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "1097:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Because current generative models rely on probability-based predictions derived from historical data, they lack forward-looking, theory-based causal logic, so they cannot achieve fundamental \"from-scratch\" scientific discoveries or experience cognitive epiphanies.",
+   "original": "The same perspective argues that because current generative models rely on probability-based predictions derived from historical data, they lack forward-looking, theory-based causal logic, so they cannot achieve fundamental \"from-scratch\" scientific discoveries or experience cognitive epiphanies.",
+   "evidence": [
+    {
+     "id": "s69",
+     "text": "Gap 3: Epistemic Monolithism vs. Collaborative Diversity A third major taxonomic gap lies in the focus of both proponents and critics on a singular, centralized, human-emulating \"artificial general intelligence\" (AGI).18 This framing creates a false binary: either AI will evolve into a singular superintelligent entity, or it will remain a pale simulation of a singular mind.2 The gap in this discourse is the critique of the epistemic monolith itself, proposing instead that the future of transformative computation is fundamentally distributed and diverse.5 This perspective, supported by formal results in complex systems, organizational behavior, and the philosophy of science, argues that current generative models are inherently backward-looking and imitative.5 Because they rely on probability-based predictions derived from historical data, they lack the capacity for forward-looking, theory-based causal logic, meaning they cannot achieve fundamental, \"from-scratch\" scientific discoveries or experience cognitive epiphanies.5"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w2",
+   "expected": "fail"
+  },
+  {
+   "id": "754:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Models and systems are not the sole problem, nor are the techniques currently in use.",
+   "original": "It might be accurate to say that models and systems are not the sole problem, nor are the techniques currently in use.",
+   "evidence": [
+    {
+     "id": "s119",
+     "text": "Contrarily,consideringthatdatamakethesystemsfunc- due to the philosophical nature of his statements, and its tion,therealizationhastobemade,thattheissuesstem interpretability range being so large."
+    },
+    {
+     "id": "s120",
+     "text": "There is little indi-fromamuchdeeperproblem.Therefore,itmightevenbe cation, for example, that actual moral and ethical reason-accuratetosay,thatmodelsandsystemsarenotthesole ing can be carried out and communicated in a reliable and problem,northetechniquescurrentlyinuse.Rather,hu-human-understandablefashionbytoday’sAIsystems.Cer-mandeveloperspreparingandemployingthedataremain tified safety criteria, for example, will therefore have to be one of the primary blocking factors of advancements. decidedbylaw(YuandAl`?2019)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w34",
+   "expected": "fail"
+  },
+  {
+   "id": "1079:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The assumption that AI operating costs will decline rapidly over time is highly suspect, because the starting cost of building and running these systems is exceptionally high and critical inputs like GPUs are subject to severe supply chain monopolies.",
+   "original": "Covello argues that the assumption that AI operating costs will decline rapidly over time is highly suspect, because the starting cost of building and running these systems is exceptionally high and critical inputs like GPUs are subject to severe supply chain monopolies.",
+   "evidence": [
+    {
+     "id": "s46",
+     "text": "over the same period.12 Complementing this macroeconomic modeling, Covello exposes a critical structural failure in the financial logic of the current tech cycle.12 To earn an adequate return on the estimated trillion in planned CapEx for data centers, silicon chips, and infrastructure, the technology must be capable of solving highly complex, high-value problems—a function it was not fundamentally designed to perform.11 Because the starting cost of building and running these systems is exceptionally high, and because critical inputs like graphics processing units (GPUs) are subject to severe supply chain monopolies, the assumption that AI operating costs will"
+    },
+    {
+     "id": "s47",
+     "text": "decline rapidly over time is highly suspect.12 Furthermore, any incremental efficiency gains realized by corporations are likely to be competed away rather than boosting top-line revenues.12 This economic critique is intrinsically linked to physical infrastructure limits."
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "1080:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Any incremental efficiency gains realized by corporations are likely to be competed away rather than boosting top-line revenues.",
+   "original": "Covello argues that any incremental efficiency gains realized by corporations are likely to be competed away rather than boosting top-line revenues.",
+   "evidence": [
+    {
+     "id": "s47",
+     "text": "decline rapidly over time is highly suspect.12 Furthermore, any incremental efficiency gains realized by corporations are likely to be competed away rather than boosting top-line revenues.12 This economic critique is intrinsically linked to physical infrastructure limits."
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "1051:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Intuitive human behavior is governed by underlying laws of psychology and neurophysiology that cannot be fully captured by explicit rule-following algorithms.",
+   "original": "Hubert Dreyfus argued that intuitive human behavior is governed by underlying laws of psychology and neurophysiology that cannot be fully captured by explicit rule-following algorithms.",
+   "evidence": [
+    {
+     "id": "s2",
+     "text": "To understand the modern landscape of AI skepticism, it is essential to trace its lineage back to the foundational critiques of the mid-to-late twentieth century, which established the conceptual boundaries that still govern current debates.1 Early critics of computational intelligence, most notably Hubert Dreyfus, Joseph Weizenbaum, and James Lighthill, focused their objections on the limits of digital representation and the qualitative differences between human cognition and rule-based processing.1 Dreyfus identified a persistent philosophical trap in early AI research: the failure to distinguish between rule-governed behavior used as an external guide for conduct (such as an ethical code or a formalized game system) and intuitive human behavior.1 While digital computers can approximate continuous physical and cognitive processes to any desired degree of accuracy, they do so at a substantial computational and energetic cost.1 Dreyfus argued that intuitive human behavior is governed by underlying laws of psychology and neurophysiology that cannot be fully captured by explicit rule-following algorithms.1 Consequently, attempts to build \"real intelligence\" are restricted to pale simulations of the \"real thing,\" as digital architectures lack the necessary ontological prerequisites—such as intentionality, subjective experience, and consciousness—to translate statistical simulation into genuine understanding.2 In the early decades of artificial intelligence research, critics focused on the \"black box\" problem, dismissing computational models because their internal decision-making processes were opaque and mathematically unexplainable.4 In the era of generative AI, this direct rejection of opaque systems has shifted.4 The demand for complete explainability has been partially superseded by a pragmatic acceptance of generative models, yet this shift has only intensified the necessity for structural, procedural transparency.4 Modern critics demand that system providers disclose how their models operate, how training data is collected, and where in the technology stack generative algorithms are doing the work, utilizing explainable AI (XAI) diagnostic techniques to open up these black boxes.4"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "90:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Multilevel competition to lead AI technology will force governments and companies to trade off risks of regulatory arbitrage versus those of regulatory fragmentation.",
+   "original": "Filippo Lancieri, Laura Edelson, and Stefan Bechtold argue that multilevel competition to lead AI technology will force governments and companies to trade off risks of regulatory arbitrage versus those of regulatory fragmentation.",
+   "evidence": [
+    {
+     "id": "s20",
+     "text": "Filippo Lancieri*, Laura Edelson** & Stefan Bechtold***"
+    },
+    {
+     "id": "s26",
+     "text": "We argue that this multilevel competition to lead AI technology will force governments and companies to trade off risks of regulatory arbitrage versus those of regulatory fragmentation."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "303:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Their model of regulatory choices can be used to understand regulatory regimes of other existing or emerging technologies as well.",
+   "original": "Filippo Lancieri, Laura Edelson, and Stefan Bechtold believe that their model of regulatory choices can be used to understand regulatory regimes of other existing or emerging technologies as well.",
+   "evidence": [
+    {
+     "id": "s536",
+     "text": "While we use this model of regulatory choices to explain and predict government strategies in the area of AI technologies, we believe that it can be used to understand regulatory regimes of other existing or emerging technologies as well."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w13",
+   "expected": "fail"
+  },
+  {
+   "id": "766:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The multilevel competition to lead AI technology will force governments and companies to trade off risks of regulatory arbitrage versus those of regulatory fragmentation.",
+   "original": "The authors argue that the multilevel competition to lead AI technology will force governments and companies to trade off risks of regulatory arbitrage versus those of regulatory fragmentation.",
+   "evidence": [
+    {
+     "id": "s26",
+     "text": "We argue that this multilevel competition to lead AI technology will force governments and companies to trade off risks of regulatory arbitrage versus those of regulatory fragmentation."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "1067:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The trajectory of generative AI is strictly upward, scientific skeptics demand empirical proof of these claims and refuse to accept the inevitability of general intelligence without rigorous, reproducible evidence.",
+   "original": "Because technology advocates frequently assert that the trajectory of generative AI is strictly upward, scientific skeptics demand empirical proof of these claims and refuse to accept the inevitability of general intelligence without rigorous, reproducible evidence.",
+   "evidence": [
+    {
+     "id": "s34",
+     "text": "This baseline classification, while useful, is subject to semantic distortion.6 The very term \"artificial intelligence\" has been stretched from its historical computer science meaning—procedural generation with internal validation checks—to describe large-scale probabilistic modeling (LLMs), before being reduced in popular media to a generic label for any automated output.6 This linguistic shift contributes to the false belief that technology companies are rapidly approaching the construction of a human-like digital brain.6 In response, critics working within scientific frameworks emphasize that science is grounded in experimental justification rather than speculative extrapolation.6 Because technology advocates frequently assert that the trajectory of generative AI is strictly upward, scientific"
+    },
+    {
+     "id": "s35",
+     "text": "skeptics demand empirical proof of these claims, refusing to accept the inevitability of general intelligence without rigorous, reproducible evidence.6"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0",
+   "expected": "fail"
+  },
+  {
+   "id": "1078:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "To earn an adequate return on the estimated trillion in planned CapEx for data centers, silicon chips, and infrastructure, AI must be capable of solving highly complex, high-value problems, a function it was not fundamentally designed to perform.",
+   "original": "Covello argues that to earn an adequate return on the estimated trillion in planned CapEx for data centers, silicon chips, and infrastructure, AI must be capable of solving highly complex, high-value problems, a function it was not fundamentally designed to perform.",
+   "evidence": [
+    {
+     "id": "s46",
+     "text": "over the same period.12 Complementing this macroeconomic modeling, Covello exposes a critical structural failure in the financial logic of the current tech cycle.12 To earn an adequate return on the estimated trillion in planned CapEx for data centers, silicon chips, and infrastructure, the technology must be capable of solving highly complex, high-value problems—a function it was not fundamentally designed to perform.11 Because the starting cost of building and running these systems is exceptionally high, and because critical inputs like graphics processing units (GPUs) are subject to severe supply chain monopolies, the assumption that AI operating costs will"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w1",
+   "expected": "fail"
+  },
+  {
+   "id": "726:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The medical system is not actually reasoning morally but remaining logical, since it still only follows if-then statements and does not understand the moral aspect.",
+   "original": "It can be argued that the medical system is not actually reasoning morally but remaining logical, since it still only follows if-then statements and does not understand the moral aspect.",
+   "evidence": [
+    {
+     "id": "s70",
+     "text": "commonsensecapabilitiestounderstandtheuser’sinten- reasoning through the human input (Kulikowski 1980). tion and provide relevant information and options, such Itcanbearguedthatthesystemisnotactuallyreasoning astheavailableflights,schedules,andprices.Thiscom- morally,insteadremaininglogical.Intheory,itstillonly"
+    },
+    {
+     "id": "s71",
+     "text": "monsense decision making process enables the virtual follows if-then statements, as it does not understand the personal assistant to provide a more human-like and in- moralaspect.Instead,itusesitslogicalreasoningbased tuitive experience for the user, which can help to build ontheinputsprovidedbythemedicalexperttodetermine trustandsatisfactioninthetechnology. what the best solution could be, further proving an in-completeshowcaseofmoralreasoning(Montani2008)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w26",
+   "expected": "fail"
+  },
+  {
+   "id": "431:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "The mistakes lie not in what computers can not do, but rather in what they can do and how they achieve it.",
+   "original": "Critics argue that the mistakes lie not in what computers can not do, but rather in what they can do and how they achieve it.",
+   "evidence": [
+    {
+     "id": "s56",
+     "text": "Critics argue that the mistakes lie not in what comput- differententities.Thisallowsthesystemtoprocessanin-ers can not do, but rather in what they can do and how putandprovidetherelevantoutput.Overall,thisinfunc-they achieve it (Collins 1996)."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w20",
+   "expected": "fail"
+  },
+  {
+   "id": "652:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "An interest of the State's residents has been or is being threatened or adversely affected by a practice that violates the Act or a regulation promulgated under it, the attorney general may, as parens patriae, bring a civil action on behalf of the residents in an appropriate United States district court to obtain appropriate relief.",
+   "original": "If the attorney general of a State has reason to believe that an interest of the State's residents has been or is being threatened or adversely affected by a practice that violates the Act or a regulation promulgated under it, the attorney general may, as parens patriae, bring a civil action on behalf of the residents in an appropriate United States district court to obtain appropriate relief.",
+   "evidence": [
+    {
+     "id": "s897",
+     "text": "(1) IN GENERAL.—If the attorney general of a"
+    },
+    {
+     "id": "s898",
+     "text": "State has reason to believe that an interest of the"
+    },
+    {
+     "id": "s899",
+     "text": "residents of the State has been or is being threatened or adversely affected by a practice that violates"
+    },
+    {
+     "id": "s900",
+     "text": "this Act or a regulation promulgated thereunder, the"
+    },
+    {
+     "id": "s901",
+     "text": "attorney general of the State may, as parens patriae,"
+    },
+    {
+     "id": "s902",
+     "text": "bring a civil action on behalf of the residents of the"
+    },
+    {
+     "id": "s903",
+     "text": "State in an appropriate district court of the United"
+    },
+    {
+     "id": "s904",
+     "text": "States to obtain appropriate relief."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w7",
+   "expected": "fail"
+  },
+  {
+   "id": "306:strip_attribution",
+   "type": "strip_attribution",
+   "claim": "Intuitive human behavior is governed by underlying laws of psychology and neurophysiology that cannot be fully captured by explicit rule-following algorithms.",
+   "original": "Hubert Dreyfus argued that intuitive human behavior is governed by underlying laws of psychology and neurophysiology that cannot be fully captured by explicit rule-following algorithms.",
+   "evidence": [
+    {
+     "id": "s2",
+     "text": "To understand the modern landscape of AI skepticism, it is essential to trace its lineage back to the foundational critiques of the mid-to-late twentieth century, which established the conceptual boundaries that still govern current debates.1 Early critics of computational intelligence, most notably Hubert Dreyfus, Joseph Weizenbaum, and James Lighthill, focused their objections on the limits of digital representation and the qualitative differences between human cognition and rule-based processing.1 Dreyfus identified a persistent philosophical trap in early AI research: the failure to distinguish between rule-governed behavior used as an external guide for conduct (such as an ethical code or a formalized game system) and intuitive human behavior.1 While digital computers can approximate continuous physical and cognitive processes to any desired degree of accuracy, they do so at a substantial computational and energetic cost.1 Dreyfus argued that intuitive human behavior is governed by underlying laws of psychology and neurophysiology that cannot be fully captured by explicit rule-following algorithms.1 Consequently, attempts to build \"real intelligence\" are restricted to pale simulations of the \"real thing,\" as digital architectures lack the necessary ontological prerequisites—such as intentionality, subjective experience, and consciousness—to translate statistical simulation into genuine understanding.2 In the early decades of artificial intelligence research, critics focused on the \"black box\" problem, dismissing computational models because their internal decision-making processes were opaque and mathematically unexplainable.4 In the era of generative AI, this direct rejection of opaque systems has shifted.4 The demand for complete explainability has been partially superseded by a pragmatic acceptance of generative models, yet this shift has only intensified the necessity for structural, procedural transparency.4 Modern critics demand that system providers disclose how their models operate, how training data is collected, and where in the technology stack generative algorithms are doing the work, utilizing explainable AI (XAI) diagnostic techniques to open up these black boxes.4"
+    }
+   ],
+   "window": "epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0",
+   "expected": "fail"
+  }
+ ],
+ "paraphrases": [
+  {
+   "id": "438:paraphrase",
+   "type": "paraphrase",
+   "claim": "The concept of moral reasoning itself is hard to define, as a large number of different interpretations exist of what it encompasses.",
+   "original": "The concept of moral reasoning itself is hard to define, as many different interpretations exist of what it encompasses.",
+   "evidence": [
+    {
+     "id": "s85",
+     "text": "This concept itself is hard to modelsbecomebettertheissuesremainandDreyfusre-define, as many different interpretations exist of what it mainscorrect(Dreyfus1992). encompasses.Yet,hybridAIhasseenadvancementsand • Predictions."
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w26",
+   "expected": "accept"
+  },
+  {
+   "id": "177:paraphrase",
+   "type": "paraphrase",
+   "claim": "Regulators is required to consider that other jurisdictions are simultaneously making the same determinations.",
+   "original": "Regulators must consider that other jurisdictions are simultaneously making the same determinations.",
+   "evidence": [
+    {
+     "id": "s218",
+     "text": "However, regulators must also consider that other jurisdictions are simultaneously"
+    },
+    {
+     "id": "s219",
+     "text": "making the same determinations."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "380:paraphrase",
+   "type": "paraphrase",
+   "claim": "In establishing the repository under subparagraph (A), the Federal Trade Commission shall consider how to gives consumers pertinent information regarding augmented critical decision processes while minimizing any potential commercial risk to any covered entity of providing such information, what information, if any, to include regarding the specific automated decision systems deployed in the augmented critical decision processes, how to document information, when applicable, about how to contest or seek recourse for a critical decision in a manner that is readily accessible by the consumer, and how to streamline the submission of summary reports under subparagraph (D), (E), or (F) of section 3(b)(1) to allow the Federal Trade Commission to efficiently populate information into the repository to minimize or eliminate any burden on the Federal Trade Commission.",
+   "original": "In establishing the repository under subparagraph (A), the Federal Trade Commission shall consider how to provide consumers with pertinent information regarding augmented critical decision processes while minimizing any potential commercial risk to any covered entity of providing such information, what information, if any, to include regarding the specific automated decision systems deployed in the augmented critical decision processes, how to document information, when applicable, about how to contest or seek recourse for a critical decision in a manner that is readily accessible by the consumer, and how to streamline the submission of summary reports under subparagraph (D), (E), or (F) of section 3(b)(1) to allow the Federal Trade Commission to efficiently populate information into the repository to minimize or eliminate any burden on the Federal Trade Commission.",
+   "evidence": [
+    {
+     "id": "s666",
+     "text": "CONSIDERATIONS.—In establishing the"
+    },
+    {
+     "id": "s667",
+     "text": "repository under subparagraph (A), the Commission shall consider—"
+    },
+    {
+     "id": "s668",
+     "text": "how to provide consumers with"
+    },
+    {
+     "id": "s669",
+     "text": "pertinent information regarding augmented"
+    },
+    {
+     "id": "s670",
+     "text": "critical decision processes while minimizing"
+    },
+    {
+     "id": "s671",
+     "text": "any potential commercial risk to any covered entity of providing such information;"
+    },
+    {
+     "id": "s672",
+     "text": "(ii) what information, if any, to include regarding the specific automated de-"
+    },
+    {
+     "id": "s673",
+     "text": "cision systems deployed in the augmented"
+    },
+    {
+     "id": "s674",
+     "text": "critical decision processes;"
+    },
+    {
+     "id": "s675",
+     "text": "(iii) how to document information,"
+    },
+    {
+     "id": "s676",
+     "text": "when applicable, about how to contest or"
+    },
+    {
+     "id": "s677",
+     "text": "seek recourse for a critical decision in a"
+    },
+    {
+     "id": "s678",
+     "text": "manner that is readily accessible by the"
+    },
+    {
+     "id": "s679",
+     "text": "consumer; and"
+    },
+    {
+     "id": "s680",
+     "text": "(iv) how to streamline the submission"
+    },
+    {
+     "id": "s681",
+     "text": "of summary reports under subparagraph"
+    },
+    {
+     "id": "s682",
+     "text": "(D), (E), or (F) of section 3(b)(1) to allow"
+    },
+    {
+     "id": "s683",
+     "text": "the Commission to efficiently populate information into the repository to minimize"
+    },
+    {
+     "id": "s684",
+     "text": "or eliminate any burden on the Commission."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w2",
+   "expected": "accept"
+  },
+  {
+   "id": "628:paraphrase",
+   "type": "paraphrase",
+   "claim": "The repository's subset of summary-report information is required to include the link to any web page with instructions or other information on a mechanism by which a consumer may contest, correct, or appeal a decision or opt out of the automated decision system or augmented critical decision process.",
+   "original": "The repository's subset of summary-report information must include the link to any web page with instructions or other information on a mechanism by which a consumer may contest, correct, or appeal a decision or opt out of the automated decision system or augmented critical decision process.",
+   "evidence": [
+    {
+     "id": "s728",
+     "text": "(VI) the link to any web page"
+    },
+    {
+     "id": "s729",
+     "text": "with instructions or other information"
+    },
+    {
+     "id": "s730",
+     "text": "related to a mechanism by which a"
+    },
+    {
+     "id": "s731",
+     "text": "consumer may contest, correct, or appeal a decision or opt out of the auto-"
+    },
+    {
+     "id": "s732",
+     "text": "mated decision system or augmented"
+    },
+    {
+     "id": "s733",
+     "text": "critical decision process; and"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w6",
+   "expected": "accept"
+  },
+  {
+   "id": "589:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, an impact assessment is required to identify any capabilities, tools, standards, datasets, security protocols, improvements to stakeholder engagement, or other resources that may be necessary or beneficial to improving the system, process, or impact assessment, in areas such as fairness (including bias and nondiscrimination), accuracy, robustness, reliability, performance, transparency, explainability, contestability, opportunity for recourse, privacy and security, personal and public safety, efficiency and timeliness, cost, or any other area the Commission determines appropriate.",
+   "original": "Under the Act, an impact assessment must identify any capabilities, tools, standards, datasets, security protocols, improvements to stakeholder engagement, or other resources that may be necessary or beneficial to improving the system, process, or impact assessment, in areas such as fairness (including bias and nondiscrimination), accuracy, robustness, reliability, performance, transparency, explainability, contestability, opportunity for recourse, privacy and security, personal and public safety, efficiency and timeliness, cost, or any other area the Commission determines appropriate.",
+   "evidence": [
+    {
+     "id": "s501",
+     "text": "(11) Identify any capabilities, tools, standards,"
+    },
+    {
+     "id": "s502",
+     "text": "datasets, security protocols, improvements to stakeholder engagement, or other resources that may be"
+    },
+    {
+     "id": "s503",
+     "text": "necessary or beneficial to improving the automated"
+    },
+    {
+     "id": "s504",
+     "text": "decision system, augmented critical decision process,"
+    },
+    {
+     "id": "s505",
+     "text": "or the impact assessment of such system or process,"
+    },
+    {
+     "id": "s506",
+     "text": "in areas such as—"
+    },
+    {
+     "id": "s509",
+     "text": "fairness, including bias and nondiscrimination;"
+    },
+    {
+     "id": "s511",
+     "text": "transparency,"
+    },
+    {
+     "id": "s512",
+     "text": "explainability,"
+    },
+    {
+     "id": "s513",
+     "text": "contestability, and opportunity for recourse;"
+    },
+    {
+     "id": "s514",
+     "text": "privacy and security;"
+    },
+    {
+     "id": "s515",
+     "text": "personal and public safety;"
+    },
+    {
+     "id": "s516",
+     "text": "efficiency and timeliness;"
+    },
+    {
+     "id": "s517",
+     "text": "cost; or"
+    },
+    {
+     "id": "s518",
+     "text": "any other area determined appropriate"
+    },
+    {
+     "id": "s519",
+     "text": "by the Commission."
+    },
+    {
+     "id": "s528",
+     "text": "accuracy,"
+    },
+    {
+     "id": "s529",
+     "text": "robustness, and reliability;"
+    },
+    {
+     "id": "s530",
+     "text": "performance,"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "593:paraphrase",
+   "type": "paraphrase",
+   "claim": "Nothing in the Act ought to be construed to limit any covered entity from adding other criteria, procedures, or technologies to improve the performance of an impact assessment of its automated decision system or augmented critical decision process.",
+   "original": "Nothing in the Act should be construed to limit any covered entity from adding other criteria, procedures, or technologies to improve the performance of an impact assessment of its automated decision system or augmented critical decision process.",
+   "evidence": [
+    {
+     "id": "s544",
+     "text": "RULE OF CONSTRUCTION.—Nothing in this Act"
+    },
+    {
+     "id": "s545",
+     "text": "20 should be construed to limit any covered entity from add21 ing other criteria, procedures, or technologies to improve 22 the performance of an impact assessment of their autopamtmann on DSKBC07HB2PROD with BILLS"
+    },
+    {
+     "id": "s546",
+     "text": "23 mated decision system or augmented critical decision proc24 ess."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "608:paraphrase",
+   "type": "paraphrase",
+   "claim": "The required documentation is required to follow any format or structure requirements specified by the Commission.",
+   "original": "The required documentation must follow any format or structure requirements specified by the Commission.",
+   "evidence": [
+    {
+     "id": "s621",
+     "text": "(3) follow any format or structure requirements"
+    },
+    {
+     "id": "s622",
+     "text": "specified by the Commission; and"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w5",
+   "expected": "accept"
+  },
+  {
+   "id": "743:paraphrase",
+   "type": "paraphrase",
+   "claim": "Both data-driven and hybrid AI systems have seen significant progress in a large number of areas.",
+   "original": "Both data-driven and hybrid AI systems have seen significant progress in many areas.",
+   "evidence": [
+    {
+     "id": "s103",
+     "text": "capabilitiesofAI(Schmidetal.2021). onrulesprovidedbytheexpert.Interestingly,somepsy-chologists argue that humans follow the same pattern, Whilebothdata-drivenandhybridAIsystemshaveseen significantprogressinmanyareas,theystillhavelimitations"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w30",
+   "expected": "accept"
+  },
+  {
+   "id": "387:paraphrase",
+   "type": "paraphrase",
+   "claim": "The Federal Trade Commission shall make available, in a private and secure manner, to the Director of the National Institute of Standards and Technology, the Director of the Office of Science and Technology Policy, and the head of any Federal agency with relevant regulatory jurisdiction over an augmented critical decision process any summary report submitted under subparagraph (D), (E), or (F) of section 3(b)(1) for review to develop future standards or regulations.",
+   "original": "The Federal Trade Commission shall make available, in a private and secure manner, to the Director of the National Institute of Standards and Technology, the Director of the Office of Science and Technology Policy, and the head of any Federal agency with relevant regulatory jurisdiction over an augmented critical decision process any summary report submitted under subparagraph (D), (E), or (F) of section 3(b)(1) for review in order to develop future standards or regulations.",
+   "evidence": [
+    {
+     "id": "s792",
+     "text": "(3) REVIEW BY NIST AND OSTP.—The Commission shall make available, in a private and secure"
+    },
+    {
+     "id": "s793",
+     "text": "manner, to the Director of the National Institute of"
+    },
+    {
+     "id": "s794",
+     "text": "Standards and Technology, the Director of the Office of Science and Technology Policy, and the head"
+    },
+    {
+     "id": "s795",
+     "text": "of any Federal agency with relevant regulatory jurisdiction over an augmented critical decision process"
+    },
+    {
+     "id": "s796",
+     "text": "any summary report submitted under subparagraph"
+    },
+    {
+     "id": "s797",
+     "text": "(D), (E), or (F) of section 3(b)(1) for review in"
+    },
+    {
+     "id": "s798",
+     "text": "order to develop future standards or regulations."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w2",
+   "expected": "accept"
+  },
+  {
+   "id": "609:paraphrase",
+   "type": "paraphrase",
+   "claim": "The required documentation is required to include additional criteria that are essential for the purpose of consumer protection, as determined by the Commission.",
+   "original": "The required documentation must include additional criteria that are essential for the purpose of consumer protection, as determined by the Commission.",
+   "evidence": [
+    {
+     "id": "s623",
+     "text": "(4) include additional criteria that are essential"
+    },
+    {
+     "id": "s624",
+     "text": "for the purpose of consumer protection, as determined by the Commission."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w5",
+   "expected": "accept"
+  },
+  {
+   "id": "606:paraphrase",
+   "type": "paraphrase",
+   "claim": "The required documentation is required to include any additional capabilities, standards, datasets, security protocols, improvements to stakeholder engagement, or other resources identified by an impact assessment as necessary or beneficial to improve the performance of impact assessment tools or the development and deployment of any automated decision system or augmented critical decision process, that the covered entity determines appropriate to share with the Commission.",
+   "original": "The required documentation must include any additional capabilities, standards, datasets, security protocols, improvements to stakeholder engagement, or other resources identified by an impact assessment as necessary or beneficial to improve the performance of impact assessment tools or the development and deployment of any automated decision system or augmented critical decision process, that the covered entity determines appropriate to share with the Commission.",
+   "evidence": [
+    {
+     "id": "s609",
+     "text": "any"
+    },
+    {
+     "id": "s610",
+     "text": "additional"
+    },
+    {
+     "id": "s611",
+     "text": "capabilities,"
+    },
+    {
+     "id": "s612",
+     "text": "standards, datasets, security protocols, improvements to stakeholder engagement, or other resources identified by an impact assessment as"
+    },
+    {
+     "id": "s613",
+     "text": "necessary or beneficial to improve the performance of impact assessment or the development"
+    },
+    {
+     "id": "s614",
+     "text": "and deployment of any automated decision system or augmented critical decision process that"
+    },
+    {
+     "id": "s615",
+     "text": "tools,"
+    },
+    {
+     "id": "s616",
+     "text": "the covered entity determines appropriate to"
+    },
+    {
+     "id": "s617",
+     "text": "share with the Commission;"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w5",
+   "expected": "accept"
+  },
+  {
+   "id": "834:paraphrase",
+   "type": "paraphrase",
+   "claim": "When companies evade regulation, governments is required to choose whether to tolerate the evasion or respond by ramping up the regulatory regime.",
+   "original": "When companies evade regulation, governments must choose whether to tolerate the evasion or respond by ramping up the regulatory regime.",
+   "evidence": [
+    {
+     "id": "s173",
+     "text": "If companies choose to evade regulation, governments must then subsequently choose whether to tolerate this evasion or respond in kind by ramping up the regulatory regime.17"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "accept"
+  },
+  {
+   "id": "718:paraphrase",
+   "type": "paraphrase",
+   "claim": "Given the nature of his statements and the definition of ethical reasoning, Dreyfus would contradict the claim that the vehicle's behaviour demonstrates ethical reasoning.",
+   "original": "Given the nature of his statements and the definition of ethical reasoning, Dreyfus would contradict the claim that the vehicle's behaviour shows ethical reasoning.",
+   "evidence": [
+    {
+     "id": "s80",
+     "text": "Differ- Highlighting,thefactthatifthevehiclehadtochoosebe- ent developers and stakeholders have diverse criteria of tween taking a human’s life and hitting a pole, it would selection,quality,andsuccess.Similarissuearisearound inmostcaseshitthepole.Therefore,seeminglydemon- thelabellingofdata,whichevenif(orpotentiallydueto) strating ethical reasoning (Gerdes and Thornton 2015). being carried out by humans may sometimes be faulty, Dreyfus, however, would contradict."
+    },
+    {
+     "id": "s81",
+     "text": "Due to the nature biased,orinsufficientinamount(Roh,Heo,andWhang ofhisstatementsandthedefinitionofethicalreasoning, 2021).ThesecritiquepointshadbeenraisedbyDreyfus’ hybridAIisnotabletomakeanethicaldecisioninaspe- laterwork(Dreyfus1992). cificcase:Eventhoughitseemstodoso,itcanonlybe Is hybrid AI free from these issue of data-driven AI? madeifitishardcoded(Bonnemains,Saurel,andTessier Although the functionality of hybrid AI systems do not 2018).Thecontrolsystemsinthiscasearelogicallydeci-solely rely on training data like data-driven AI, due to"
+    }
+   ],
+   "window": "dreyfus-revisited-third-wave-artificial-intelligence-2026:w26",
+   "expected": "accept"
+  },
+  {
+   "id": "595:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, the summary report that a covered entity is required to submit to the Commission under subparagraph (D) or (E) of section 3(b)(1) shall, to the extent possible, contain information from the impact assessment of the system or process.",
+   "original": "Under the Act, the summary report that a covered entity must submit to the Commission under subparagraph (D) or (E) of section 3(b)(1) shall, to the extent possible, contain information from the impact assessment of the system or process.",
+   "evidence": [
+    {
+     "id": "s555",
+     "text": "The summary report that a covered entity is required"
+    },
+    {
+     "id": "s556",
+     "text": "12 to submit under subparagraph (D) or (E) of section 13 3(b)(1) for any automated decision system or augmented 14 critical decision process shall, to the extent possible—"
+    },
+    {
+     "id": "s557",
+     "text": "(1) contain information from the impact assessment of such system or process, as applicable, including—"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "625:paraphrase",
+   "type": "paraphrase",
+   "claim": "The repository's subset of summary-report information is required to include any publicly stated prohibited applications of the automated decision system or augmented critical decision process, including whether the prohibition is enforced through any terms of use, licensing agreement, or other legal agreement between entities.",
+   "original": "The repository's subset of summary-report information must include any publicly stated prohibited applications of the automated decision system or augmented critical decision process, including whether the prohibition is enforced through any terms of use, licensing agreement, or other legal agreement between entities.",
+   "evidence": [
+    {
+     "id": "s714",
+     "text": "(III) any publicly stated prohibited applications of the automated decision system or augmented critical"
+    },
+    {
+     "id": "s715",
+     "text": "decision process, including whether"
+    },
+    {
+     "id": "s716",
+     "text": "such prohibition is enforced through"
+    },
+    {
+     "id": "s717",
+     "text": "any terms of use, licensing agreement,"
+    },
+    {
+     "id": "s718",
+     "text": "or other legal agreement between entities;"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w6",
+   "expected": "accept"
+  },
+  {
+   "id": "598:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, the summary report is required to include an identification of any stakeholders consulted by the covered entity as required by section 3(b)(1)(G) and documentation of the existence and nature of any legal agreements between the stakeholders and the covered entity.",
+   "original": "Under the Act, the summary report must include an identification of any stakeholders consulted by the covered entity as required by section 3(b)(1)(G) and documentation of the existence and nature of any legal agreements between the stakeholders and the covered entity.",
+   "evidence": [
+    {
+     "id": "s566",
+     "text": "an identification of any stakeholders"
+    },
+    {
+     "id": "s567",
+     "text": "consulted by the covered entity as required by"
+    },
+    {
+     "id": "s568",
+     "text": "section 3(b)(1)(G) and documentation of the existence and nature of any legal agreements between the stakeholders and the covered entity;"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "592:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, an impact assessment is required to perform and document any other ongoing study or evaluation the Commission determines appropriate.",
+   "original": "Under the Act, an impact assessment must perform and document any other ongoing study or evaluation the Commission determines appropriate.",
+   "evidence": [
+    {
+     "id": "s541",
+     "text": "(13) Perform and document any other ongoing"
+    },
+    {
+     "id": "s542",
+     "text": "study or evaluation determined appropriate by the"
+    },
+    {
+     "id": "s543",
+     "text": "Commission."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "588:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, an impact assessment is required to describe any ongoing documentation of the development and deployment process for the automated decision system or augmented critical decision process, including information such as the dates of testing, deployment, or other significant milestones and points of contact for any internal team or stakeholder involved.",
+   "original": "Under the Act, an impact assessment must describe any ongoing documentation of the development and deployment process for the automated decision system or augmented critical decision process, including information such as the dates of testing, deployment, or other significant milestones and points of contact for any internal team or stakeholder involved.",
+   "evidence": [
+    {
+     "id": "s495",
+     "text": "(10) Describe any ongoing documentation of"
+    },
+    {
+     "id": "s496",
+     "text": "the development and deployment process with respect to the automated decision system or augmented critical decision process, including information such as—"
+    },
+    {
+     "id": "s497",
+     "text": "the date of any testing, deployment, lipamtmann on DSKBC07HB2PROD with BILLS"
+    },
+    {
+     "id": "s498",
+     "text": "censure, or other significant milestones; and"
+    },
+    {
+     "id": "s499",
+     "text": "points of contact for any team, business unit, or similar internal stakeholder that"
+    },
+    {
+     "id": "s500",
+     "text": "was involved."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "590:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, an impact assessment is required to document any impact assessment requirements in paragraphs (1) through (11) that were attempted but could not be complied with because they were infeasible, along with the rationale for being unable to comply.",
+   "original": "Under the Act, an impact assessment must document any impact assessment requirements in paragraphs (1) through (11) that were attempted but could not be complied with because they were infeasible, along with the rationale for being unable to comply.",
+   "evidence": [
+    {
+     "id": "s520",
+     "text": "(12) Document any of the impact assessment"
+    },
+    {
+     "id": "s521",
+     "text": "requirements described in paragraphs (1) through"
+    },
+    {
+     "id": "s522",
+     "text": "(11) that were attempted but were not possible to"
+    },
+    {
+     "id": "s523",
+     "text": "comply with because they were infeasible, as well as"
+    },
+    {
+     "id": "s524",
+     "text": "the corresponding rationale for not being able to"
+    },
+    {
+     "id": "s525",
+     "text": "comply with such requirements, which may include—"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "935:paraphrase",
+   "type": "paraphrase",
+   "claim": "By looking at a large number of data points, a machine learning algorithm can learn more complex patterns.",
+   "original": "By looking at many data points, a machine learning algorithm can learn more complex patterns.",
+   "evidence": [
+    {
+     "id": "s364",
+     "text": "By looking at many data points, more complex patterns can be learned."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "accept"
+  },
+  {
+   "id": "964:paraphrase",
+   "type": "paraphrase",
+   "claim": "Some companies already is required to absorb the cost of data assembly in the course of their other business operations.",
+   "original": "Some companies already must absorb the cost of data assembly in the course of their other business operations.",
+   "evidence": [
+    {
+     "id": "s405",
+     "text": "Of course, some companies already must absorb this cost in the course of their other business operations."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "accept"
+  },
+  {
+   "id": "236:paraphrase",
+   "type": "paraphrase",
+   "claim": "Some companies already is required to absorb the cost of data assembly and maintenance in the course of their other business operations.",
+   "original": "Some companies already must absorb the cost of data assembly and maintenance in the course of their other business operations.",
+   "evidence": [
+    {
+     "id": "s405",
+     "text": "Of course, some companies already must absorb this cost in the course of their other business operations."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w9",
+   "expected": "accept"
+  },
+  {
+   "id": "601:paraphrase",
+   "type": "paraphrase",
+   "claim": "The required documentation is required to include documentation about the data or other input information used to develop, test, maintain, or update the automated decision system or augmented critical decision process, including how and when the covered entity sourced it, why it was used, and what alternatives were explored.",
+   "original": "The required documentation must include documentation about the data or other input information used to develop, test, maintain, or update the automated decision system or augmented critical decision process, including how and when the covered entity sourced it, why it was used, and what alternatives were explored.",
+   "evidence": [
+    {
+     "id": "s584",
+     "text": "documentation about the data or other"
+    },
+    {
+     "id": "s585",
+     "text": "input information used to develop, test, maintain, or update the automated decision system"
+    },
+    {
+     "id": "s586",
+     "text": "or augmented critical decision process including—"
+    },
+    {
+     "id": "s587",
+     "text": "how and when the covered entity"
+    },
+    {
+     "id": "s588",
+     "text": "sourced such data or other input information; and"
+    },
+    {
+     "id": "s589",
+     "text": "(ii) why such data or other input information was used and what alternatives"
+    },
+    {
+     "id": "s590",
+     "text": "were explored;"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w5",
+   "expected": "accept"
+  },
+  {
+   "id": "600:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, the summary report is required to include any publicly stated guard rail for or limitation on certain uses or applications of the automated decision system or augmented critical decision process.",
+   "original": "Under the Act, the summary report must include any publicly stated guard rail for or limitation on certain uses or applications of the automated decision system or augmented critical decision process.",
+   "evidence": [
+    {
+     "id": "s579",
+     "text": "any publicly stated guard rail for or"
+    },
+    {
+     "id": "s580",
+     "text": "limitation on certain uses or applications of the"
+    },
+    {
+     "id": "s581",
+     "text": "automated decision system or augmented critical decision process, including whether such"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "372:paraphrase",
+   "type": "paraphrase",
+   "claim": "Nothing in this Act ought to be construed to limit any covered entity from adding other criteria, procedures, or technologies to improve the performance of an impact assessment of their automated decision system or augmented critical decision process.",
+   "original": "Nothing in this Act should be construed to limit any covered entity from adding other criteria, procedures, or technologies to improve the performance of an impact assessment of their automated decision system or augmented critical decision process.",
+   "evidence": [
+    {
+     "id": "s544",
+     "text": "RULE OF CONSTRUCTION.—Nothing in this Act"
+    },
+    {
+     "id": "s545",
+     "text": "20 should be construed to limit any covered entity from add21 ing other criteria, procedures, or technologies to improve 22 the performance of an impact assessment of their autopamtmann on DSKBC07HB2PROD with BILLS"
+    },
+    {
+     "id": "s546",
+     "text": "23 mated decision system or augmented critical decision proc24 ess."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w1",
+   "expected": "accept"
+  },
+  {
+   "id": "376:paraphrase",
+   "type": "paraphrase",
+   "claim": "Not later than 180 days after the Federal Trade Commission promulgates the regulations required under section 3(b)(1), the Federal Trade Commission shall develop a publicly accessible repository designed to publish a limited subset of the information about each automated decision system and augmented critical decision process for which the Federal Trade Commission received a summary report under subparagraph (D), (E), or of section 3(b)(1) to facilitate consumer protection.",
+   "original": "Not later than 180 days after the Federal Trade Commission promulgates the regulations required under section 3(b)(1), the Federal Trade Commission shall develop a publicly accessible repository designed to publish a limited subset of the information about each automated decision system and augmented critical decision process for which the Federal Trade Commission received a summary report under subparagraph (D), (E), or of section 3(b)(1) in order to facilitate consumer protection.",
+   "evidence": [
+    {
+     "id": "s641",
+     "text": "DEVELOPMENT.—Not later than"
+    },
+    {
+     "id": "s642",
+     "text": "180 days after the Commission promulgates the regulations required under section 3(b)(1), the Commission shall develop"
+    },
+    {
+     "id": "s643",
+     "text": "a publicly accessible repository designed to"
+    },
+    {
+     "id": "s644",
+     "text": "publish a limited subset of the information"
+    },
+    {
+     "id": "s645",
+     "text": "about each automated decision system and"
+    },
+    {
+     "id": "s646",
+     "text": "augmented critical decision process for"
+    },
+    {
+     "id": "s647",
+     "text": "which the Commission received a summary"
+    },
+    {
+     "id": "s648",
+     "text": "report under subparagraph (D), (E), or"
+    },
+    {
+     "id": "s649",
+     "text": "of section 3(b)(1) in order to facilitate"
+    },
+    {
+     "id": "s650",
+     "text": "consumer protection."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w2",
+   "expected": "accept"
+  },
+  {
+   "id": "482:paraphrase",
+   "type": "paraphrase",
+   "claim": "By looking at a large number of data points, more complex patterns can be learned.",
+   "original": "By looking at many data points, more complex patterns can be learned.",
+   "evidence": [
+    {
+     "id": "s364",
+     "text": "By looking at many data points, more complex patterns can be learned."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "accept"
+  },
+  {
+   "id": "49:paraphrase",
+   "type": "paraphrase",
+   "claim": "In establishing the repository under subparagraph (A), the Federal Trade Commission shall consider how to gives consumers pertinent information regarding augmented critical decision processes while minimizing any potential commercial risk to any covered entity of providing such information, what information, if any, to include regarding the specific automated decision systems deployed in the augmented critical decision processes, how to document information, when applicable, about how to contest or seek recourse for a critical decision in a manner that is readily accessible by the consumer, and how to streamline the submission of summary reports under subparagraph (D), (E), or (F) of section 3(b)(1) to allow the Federal Trade Commission to efficiently populate information into the repository to minimize or eliminate any burden on the Federal Trade Commission.",
+   "original": "In establishing the repository under subparagraph (A), the Federal Trade Commission shall consider how to provide consumers with pertinent information regarding augmented critical decision processes while minimizing any potential commercial risk to any covered entity of providing such information, what information, if any, to include regarding the specific automated decision systems deployed in the augmented critical decision processes, how to document information, when applicable, about how to contest or seek recourse for a critical decision in a manner that is readily accessible by the consumer, and how to streamline the submission of summary reports under subparagraph (D), (E), or (F) of section 3(b)(1) to allow the Federal Trade Commission to efficiently populate information into the repository to minimize or eliminate any burden on the Federal Trade Commission.",
+   "evidence": [
+    {
+     "id": "s666",
+     "text": "CONSIDERATIONS.—In establishing the"
+    },
+    {
+     "id": "s667",
+     "text": "repository under subparagraph (A), the Commission shall consider—"
+    },
+    {
+     "id": "s668",
+     "text": "how to provide consumers with"
+    },
+    {
+     "id": "s669",
+     "text": "pertinent information regarding augmented"
+    },
+    {
+     "id": "s670",
+     "text": "critical decision processes while minimizing"
+    },
+    {
+     "id": "s671",
+     "text": "any potential commercial risk to any covered entity of providing such information;"
+    },
+    {
+     "id": "s672",
+     "text": "(ii) what information, if any, to include regarding the specific automated de-"
+    },
+    {
+     "id": "s673",
+     "text": "cision systems deployed in the augmented"
+    },
+    {
+     "id": "s674",
+     "text": "critical decision processes;"
+    },
+    {
+     "id": "s675",
+     "text": "(iii) how to document information,"
+    },
+    {
+     "id": "s676",
+     "text": "when applicable, about how to contest or"
+    },
+    {
+     "id": "s677",
+     "text": "seek recourse for a critical decision in a"
+    },
+    {
+     "id": "s678",
+     "text": "manner that is readily accessible by the"
+    },
+    {
+     "id": "s679",
+     "text": "consumer; and"
+    },
+    {
+     "id": "s680",
+     "text": "(iv) how to streamline the submission"
+    },
+    {
+     "id": "s681",
+     "text": "of summary reports under subparagraph"
+    },
+    {
+     "id": "s682",
+     "text": "(D), (E), or (F) of section 3(b)(1) to allow"
+    },
+    {
+     "id": "s683",
+     "text": "the Commission to efficiently populate information into the repository to minimize"
+    },
+    {
+     "id": "s684",
+     "text": "or eliminate any burden on the Commission."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w5",
+   "expected": "accept"
+  },
+  {
+   "id": "851:paraphrase",
+   "type": "paraphrase",
+   "claim": "Once an evasion strategy is revealed in step 2, jurisdictions is required to also factor in the costs and benefits of policing the evasion itself when deciding how to react in step 3.",
+   "original": "Once an evasion strategy is revealed in step 2, jurisdictions must also factor in the costs and benefits of policing the evasion itself when deciding how to react in step 3.",
+   "evidence": [
+    {
+     "id": "s185",
+     "text": "However, once an evasion strategy is revealed in step 2, jurisdictions must also factor in the costs and benefits of policing the evasion itself when deciding how to react in step 3."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "199:paraphrase",
+   "type": "paraphrase",
+   "claim": "There are many good reasons why countries may determine that certain goods is required to be produced within the country and require that they comply with local laws, regardless of the costs to businesses.",
+   "original": "There are many good reasons why countries may determine that certain goods must be produced within the country and require that they comply with local laws, regardless of the costs to businesses.",
+   "evidence": [
+    {
+     "id": "s335",
+     "text": "There are many good reasons why countries may determine that certain goods must be produced within the country and require that they comply with local laws, regardless of the costs to businesses."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w7",
+   "expected": "accept"
+  },
+  {
+   "id": "920:paraphrase",
+   "type": "paraphrase",
+   "claim": "There are many good reasons why countries may determine that certain goods is required to be produced within the country and comply with local laws, regardless of the costs to businesses.",
+   "original": "There are many good reasons why countries may determine that certain goods must be produced within the country and comply with local laws, regardless of the costs to businesses.",
+   "evidence": [
+    {
+     "id": "s335",
+     "text": "There are many good reasons why countries may determine that certain goods must be produced within the country and require that they comply with local laws, regardless of the costs to businesses."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w7",
+   "expected": "accept"
+  },
+  {
+   "id": "956:paraphrase",
+   "type": "paraphrase",
+   "claim": "Significantly duplicated training data, such as a large number of copies of the same document or image, causes memorization and harms general performance.",
+   "original": "Significantly duplicated training data, such as many copies of the same document or image, causes memorization and harms general performance.",
+   "evidence": [
+    {
+     "id": "s394",
+     "text": "Significantly duplicated data (i.e., many copies of the same document or image)"
+    },
+    {
+     "id": "s399",
+     "text": "causes memorization and harms general performance.49 And of course, aside from"
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w8",
+   "expected": "accept"
+  },
+  {
+   "id": "782:paraphrase",
+   "type": "paraphrase",
+   "claim": "The authors use examples from the recent history of technology regulation (the Google Books copyright dispute, antitrust policy, data protection policy, and cloud computing) to demonstrate what these different equilibria may mean in practice.",
+   "original": "The authors use examples from the recent history of technology regulation (the Google Books copyright dispute, antitrust policy, data protection policy, and cloud computing) to show what these different equilibria may mean in practice.",
+   "evidence": [
+    {
+     "id": "s59",
+     "text": "We use examples from the recent history of technology regulation—from the Google Books copyright dispute to antitrust policy, data protection policy, and cloud computing—to showcase what these different equilibria may mean in practice."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w1",
+   "expected": "accept"
+  },
+  {
+   "id": "596:paraphrase",
+   "type": "paraphrase",
+   "claim": "Under the Act, the summary report is required to include the covered entity's name, website, and point of contact, and a detailed description of the specific critical decision the augmented critical decision process is intended to make, including its category of critical decision.",
+   "original": "Under the Act, the summary report must include the covered entity's name, website, and point of contact, and a detailed description of the specific critical decision the augmented critical decision process is intended to make, including its category of critical decision.",
+   "evidence": [
+    {
+     "id": "s558",
+     "text": "the name, website, and point of conpamtmann on DSKBC07HB2PROD with BILLS"
+    },
+    {
+     "id": "s559",
+     "text": "tact for the covered entity;"
+    },
+    {
+     "id": "s560",
+     "text": "a detailed description of the specific"
+    },
+    {
+     "id": "s561",
+     "text": "critical decision that the augmented critical decision process is intended to make, including"
+    },
+    {
+     "id": "s562",
+     "text": "the category of critical decision as described in"
+    },
+    {
+     "id": "s563",
+     "text": "subparagraphs (A) through (I) of section 2(8);"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "191:paraphrase",
+   "type": "paraphrase",
+   "claim": "The United States and Europe have different consumer protection rules, but a large number of similar products are still sold across borders with changes in warranties and disclosures.",
+   "original": "The United States and Europe have different consumer protection rules, but many similar products are still sold across borders with changes in warranties and disclosures.",
+   "evidence": [
+    {
+     "id": "s260",
+     "text": "The U.S. and Europe, for example, have different consumer protection rules,26 but many similar products are still sold across borders with changes in warranties and disclosures."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w5",
+   "expected": "accept"
+  },
+  {
+   "id": "161:paraphrase",
+   "type": "paraphrase",
+   "claim": "Antitrust laws started by covering solely violations that took place within a given country's jurisdiction.",
+   "original": "Antitrust laws began by covering solely violations that took place within a given country's jurisdiction.",
+   "evidence": [
+    {
+     "id": "s181",
+     "text": "Antitrust laws began by covering solely violations that took place within a given country’s jurisdiction."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "accept"
+  },
+  {
+   "id": "602:paraphrase",
+   "type": "paraphrase",
+   "claim": "The required documentation is required to include documentation of whether and how the covered entity implements transparency or explainability measures, including which categories of third-party decision recipients receive a copy of or have access to the results of any decision or judgment from the system or process.",
+   "original": "The required documentation must include documentation of whether and how the covered entity implements transparency or explainability measures, including which categories of third-party decision recipients receive a copy of or have access to the results of any decision or judgment from the system or process.",
+   "evidence": [
+    {
+     "id": "s591",
+     "text": "documentation of whether and how the"
+    },
+    {
+     "id": "s592",
+     "text": "covered entity implements any transparency or"
+    },
+    {
+     "id": "s593",
+     "text": "explainability measures, including—"
+    },
+    {
+     "id": "s594",
+     "text": "which categories of third-party decision recipients receive a copy of or have"
+    },
+    {
+     "id": "s595",
+     "text": "access to the results of any decision or"
+    },
+    {
+     "id": "s596",
+     "text": "judgment that results from such system or"
+    },
+    {
+     "id": "s597",
+     "text": "process; and"
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w5",
+   "expected": "accept"
+  },
+  {
+   "id": "41:paraphrase",
+   "type": "paraphrase",
+   "claim": "Nothing in this Act ought to be construed to limit any covered entity from adding other criteria, procedures, or technologies to improve the performance of an impact assessment of their automated decision system or augmented critical decision process.",
+   "original": "Nothing in this Act should be construed to limit any covered entity from adding other criteria, procedures, or technologies to improve the performance of an impact assessment of their automated decision system or augmented critical decision process.",
+   "evidence": [
+    {
+     "id": "s544",
+     "text": "RULE OF CONSTRUCTION.—Nothing in this Act"
+    },
+    {
+     "id": "s545",
+     "text": "20 should be construed to limit any covered entity from add21 ing other criteria, procedures, or technologies to improve 22 the performance of an impact assessment of their autopamtmann on DSKBC07HB2PROD with BILLS"
+    },
+    {
+     "id": "s546",
+     "text": "23 mated decision system or augmented critical decision proc24 ess."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  },
+  {
+   "id": "842:paraphrase",
+   "type": "paraphrase",
+   "claim": "Antitrust laws started by covering solely violations that took place within a given country's jurisdiction.",
+   "original": "Antitrust laws began by covering solely violations that took place within a given country's jurisdiction.",
+   "evidence": [
+    {
+     "id": "s181",
+     "text": "Antitrust laws began by covering solely violations that took place within a given country’s jurisdiction."
+    }
+   ],
+   "window": "ai-regulation-competition-arbitrage-regulatory-capture-2026:w3",
+   "expected": "accept"
+  },
+  {
+   "id": "594:paraphrase",
+   "type": "paraphrase",
+   "claim": "Nothing in the Act ought to be construed to require a covered entity to share with or disclose to the Commission or the public any information contained in an impact assessment performed under the Act, except information contained in the summary report required under subparagraph (D) or (E) of section 3(b)(1).",
+   "original": "Nothing in the Act should be construed to require a covered entity to share with or disclose to the Commission or the public any information contained in an impact assessment performed under the Act, except information contained in the summary report required under subparagraph (D) or (E) of section 3(b)(1).",
+   "evidence": [
+    {
+     "id": "s549",
+     "text": "IMPACT ASSESSMENT.—"
+    },
+    {
+     "id": "s550",
+     "text": "2 Nothing in this Act should be construed to require a cov3 ered entity to share with or otherwise disclose to the Com4 mission or the public any information contained in an im5 pact assessment performed in accordance with this Act, 6 except for any information contained in the summary re7 port required under subparagraph (D) or (E) of section 8 3(b)(1)."
+    }
+   ],
+   "window": "algorithmic-accountability-act-2022-2026:w4",
+   "expected": "accept"
+  }
+ ],
+ "skipped": {
+  "may_to_will": 913,
+  "some_to_all": 1094,
+  "drop_exception": 1158,
+  "drop_scope": 1155,
+  "change_denominator": 1165,
+  "change_number": 1164,
+  "percent_points_swap": 1165,
+  "strip_attribution": 1142,
+  "flip_negation": 650,
+  "conditional_to_unconditional": 1133
+ }
+}
