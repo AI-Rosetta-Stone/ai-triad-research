@@ -54,7 +54,7 @@
 }
 
 .edr-no-diag-note {
-  color: var(--warning, #f59e0b);
+  color: var(--text-muted); /* t/1323: an explanation, not a warning */
   font-size: var(--text-2xs);
 }
 

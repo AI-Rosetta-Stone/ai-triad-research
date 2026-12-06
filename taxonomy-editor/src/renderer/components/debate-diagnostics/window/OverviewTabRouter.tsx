@@ -10,6 +10,7 @@ import type { WeightHistoryEntry } from '../../../types/taxonomy';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { speakerLabel, Highlight } from './helpers';
+import { NoDiagnosticsNote } from './NoDiagnosticsNote';
 import type { OverviewTab, UtilitySnapshot } from './types';
 import { UTILITY_WEIGHTS } from './types';
 
@@ -1030,6 +1031,8 @@ export function OverviewTabRouter({
 }: OverviewTabRouterProps) {
   return (
     <>
+      {/* t/1323: one line when the whole debate has no diagnostics (community copy / anonymous save) */}
+      <NoDiagnosticsNote debate={debate} />
       {/* Overview content — always visible (master-detail layout on desktop) */}
       {<>
 

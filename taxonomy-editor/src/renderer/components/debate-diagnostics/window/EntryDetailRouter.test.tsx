@@ -150,6 +150,16 @@ describe('EntryDetailRouter', () => {
       expect(container.textContent).not.toMatch(/always-on/);
     });
 
+    it('hosted app, no diagnostics object, auth not answered yet: says nothing rather than a sentence that may be wrong', () => {
+      vi.stubEnv('VITE_TARGET', 'web');
+      try {
+        const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({}) })} />);
+        expect(note(container)).toBeNull();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('a captured turn shows its tabs and no note', () => {
       const { container } = render(
         <EntryDetailRouter

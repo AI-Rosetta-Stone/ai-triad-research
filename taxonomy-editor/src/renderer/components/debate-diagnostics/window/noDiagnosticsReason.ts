@@ -26,6 +26,17 @@ export const NO_DIAGNOSTICS_TEXT: Record<NoDiagnosticsReasonKind, string> = {
   'missing-entry': 'No diagnostics were recorded for this turn.',
 };
 
+/** The overview line (Design, t/1323): only when the WHOLE debate has no diagnostics, so an empty-looking overview
+ *  explains itself. The 'single missing entry' reason stays in the entry pane. */
+export function noDiagnosticsOverviewReason(
+  debate: { diagnostics?: { entries?: Record<string, unknown> } },
+  anonymous: boolean,
+): NoDiagnosticsReason | null {
+  if (Object.keys(debate.diagnostics?.entries ?? {}).length > 0) return null;
+  const reason = noDiagnosticsReason(debate, anonymous);
+  return reason.kind === 'missing-entry' ? null : reason;
+}
+
 /** `anonymous` is true only when the auth check has answered and said so (a pending or failed check is not anonymous). */
 export function noDiagnosticsReason(
   debate: { diagnostics?: unknown },
