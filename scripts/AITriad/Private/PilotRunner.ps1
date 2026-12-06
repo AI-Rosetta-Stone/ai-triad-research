@@ -98,7 +98,7 @@ function Resolve-R5QuoteSegments {
     # found inside the document's concatenated segment text; the ids returned are the segments the spans cover. Returns $null when
     # any span cannot be tied (the claim is then untraceable).
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object[]]$Segments, $Quote)
+    param([Parameter(Mandatory)][object[]]$Segments, $Quote, $GuardSource)
     $norm = { param($t) ([regex]::Replace(([string]$t).ToLowerInvariant(), '[^\p{L}\p{N}]', '')) }
     $sb = [System.Text.StringBuilder]::new(); $starts = [System.Collections.Generic.List[int]]::new(); $ids = [System.Collections.Generic.List[string]]::new()
     foreach ($s in $Segments) { $starts.Add($sb.Length); $ids.Add([string]$s.id); [void]$sb.Append((& $norm $s.text)) }
@@ -108,12 +108,23 @@ function Resolve-R5QuoteSegments {
     foreach ($span in $spans) {
         $q = & $norm $span
         if ($q.Length -eq 0) { continue }   # a blank span carries nothing to tie (t/1112)
-        $i = $all.IndexOf($q, [System.StringComparison]::Ordinal)
-        if ($i -lt 0) { return $null }
-        $j = $i + $q.Length - 1
-        for ($k = 0; $k -lt $starts.Count; $k++) {
-            $segEnd = if ($k + 1 -lt $starts.Count) { $starts[$k + 1] - 1 } else { $all.Length - 1 }
-            if ($segEnd -ge $i -and $starts[$k] -le $j -and -not $found.Contains($ids[$k])) { $found.Add($ids[$k]) }
+        $pieces = @($q)
+        if ($all.IndexOf($q, [System.StringComparison]::Ordinal) -lt 0) {
+            # Not contiguous in the segments (page furniture or a footnote between its words, an elision): ask the quote guard where the pieces are
+            # (exact, snapped or interleaved, as the summarizer's own check does) and tie each piece. A dropped quote stays untraceable.
+            if ($null -eq $GuardSource) { return $null }
+            $r = Resolve-VerbatimQuote -Source $GuardSource -Quote ([string]$span) 3>$null
+            if ([string]$r.Decision -notin @('exact', 'snapped', 'interleaved') -or @($r.Texts).Count -eq 0) { return $null }
+            $pieces = @($r.Texts | ForEach-Object { & $norm $_ } | Where-Object { $_.Length -gt 0 })
+        }
+        foreach ($piece in $pieces) {
+            $i = $all.IndexOf($piece, [System.StringComparison]::Ordinal)
+            if ($i -lt 0) { return $null }
+            $j = $i + $piece.Length - 1
+            for ($k = 0; $k -lt $starts.Count; $k++) {
+                $segEnd = if ($k + 1 -lt $starts.Count) { $starts[$k + 1] - 1 } else { $all.Length - 1 }
+                if ($segEnd -ge $i -and $starts[$k] -le $j -and -not $found.Contains($ids[$k])) { $found.Add($ids[$k]) }
+            }
         }
     }
     if ($found.Count -eq 0) { return $null }
@@ -131,12 +142,13 @@ function Get-R5BaselineClaims {
     $path = Join-Path $SummariesDir "$DocId.json"
     $sum = [System.IO.File]::ReadAllText($path) | ConvertFrom-Json
     $segs = @($Store.segments | Where-Object { $_.eligible })
+    $guard = Get-VerbatimSource -Text (($segs | ForEach-Object { [string]$_.text }) -join "`n")   # the segments' own text, so a quote broken by furniture the store kept resolves as interleaved
     $out = [System.Collections.Generic.List[object]]::new(); $n = 0
     foreach ($camp in $sum.pov_summaries.PSObject.Properties) {
         foreach ($kp in @($camp.Value.key_points)) {
             if ($null -eq $kp) { continue }
             $n++
-            $tied = if ($kp.PSObject.Properties['verbatim'] -and $kp.verbatim) { Resolve-R5QuoteSegments -Segments $segs -Quote $kp.verbatim } else { $null }
+            $tied = if ($kp.PSObject.Properties['verbatim'] -and $kp.verbatim) { Resolve-R5QuoteSegments -Segments $segs -Quote $kp.verbatim -GuardSource $guard } else { $null }
             $out.Add([pscustomobject]@{ id = "baseline:${DocId}:kp$n"; doc = $DocId; status = 'unjudged'; traceable = [bool]$tied; evidence = @($tied); hard_check_failures = @(); flags = @()
                     proposition = [string]$kp.point; kind = 'key_point'; camp = $camp.Name })
         }
@@ -167,6 +179,16 @@ function Split-R5Window {
         [pscustomobject]@{ index = $Window.index; heading_path = $Window.heading_path; owned = @($o[0..($h - 1)]); context_before = $Window.context_before; context_after = @($o[$h]); table_header = $Window.table_header; table_caption = $Window.table_caption; tokens = $Window.tokens }
         [pscustomobject]@{ index = $Window.index; heading_path = $Window.heading_path; owned = @($o[$h..($o.Count - 1)]); context_before = @($o[$h - 1]); context_after = $Window.context_after; table_header = $Window.table_header; table_caption = $Window.table_caption; tokens = $Window.tokens }
     )
+}
+
+function Get-R5TemperatureSent {
+    # Whether temperature 0 actually went out: some models (Claude Sonnet 5 and later) reject it, Invoke-AIApi retries without it and omits it for the rest
+    # of the process ($script:ClaudeSamplingRejected). Read after the arm ran. 0 = sent; 'omitted' = the model rejected it, so the arm is NOT temperature 0.
+    param([Parameter(Mandatory)][string]$Model)
+    # The memo lives in the nested AIEnrich module's scope (visible with -All) and is keyed by ApiModelId; for the Claude models the registry id and the ApiModelId are the same string.
+    $ai = Get-Module -Name AIEnrich -All | Select-Object -First 1
+    if (-not $ai) { return 'unknown (AIEnrich module not found)' }
+    if (& $ai { param($id) $script:ClaudeSamplingRejected.Contains($id) } $Model) { 'omitted' } else { 0 }
 }
 
 function Invoke-R5PilotArm {
@@ -281,13 +303,15 @@ function Invoke-R5PilotRun {
         if ($stopReason) { break }
         $model = if ($arm.Tier -eq 'strong') { $StrongModel } else { $SmallModel }
         $p = $prices[$model]
-        $caller = if ($ModelCaller) { $ModelCaller } else { $mc = $model; { param($pr, $sy, $sc) Invoke-ClaimModelCall -Prompt $pr -System $sy -Model $mc -Schema $sc }.GetNewClosure() }
+        # $callerCore is module-bound; a GetNewClosure block alone is detached from the module and cannot see private functions (found by the first live start, CL p/70#381).
+        $callerCore = { param($m, $pr, $sy, $sc) Invoke-ClaimModelCall -Prompt $pr -System $sy -Model $m -Schema $sc }
+        $caller = if ($ModelCaller) { $ModelCaller } else { $mc = $model; { param($pr, $sy, $sc) & $callerCore $mc $pr $sy $sc }.GetNewClosure() }
         $soft = if ($SoftStopUsd -gt 0) { [math]::Max(0.0001, $SoftStopUsd - $spent) } else { 0 }
         $budget = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls ([math]::Max(0, $MaxCalls - $callsDone)) -CapUsd ([math]::Max(0.0001, $MaxUsd - $spent)) -Model $model -PriceTable $PriceTable `
             -SoftStopUsd $soft -ContinueAfterSoftStop:$ContinueAfterSoftStop -MaxOutputTokensPerCall 4096
         $res = Invoke-R5PilotArm -ArmName $armName -Documents $Documents -Window $arm.Window -Budget $budget -SourcesDir $SourcesDir -StoreCache $stores
         $spent += $budget.Tally.Usd; $callsDone += $budget.Tally.Calls
-        $run = [ordered]@{ model = $model; model_requested = $model; model_resolved = $model; resolved_basis = 'registry apiModelId (Invoke-AIApi does not expose the response modelVersion)'; window = $arm.Window
+        $run = [ordered]@{ model = $model; model_requested = $model; model_resolved = $model; temperature_requested = 0; temperature_sent = (Get-R5TemperatureSent -Model $model); resolved_basis = 'registry apiModelId (Invoke-AIApi does not expose the response modelVersion)'; window = $arm.Window
             prices_used = [ordered]@{ input_per_million = $p.InputPer1M; output_per_million = $p.OutputPer1M; cached_input_per_million = $p.CachedInputPer1M; source = 'ai-models.json pricing' }
             docs = $res.PerDoc; totals = [ordered]@{ claims = @($res.Claims).Count; calls = $budget.Tally.Calls; input_tokens = $budget.Tally.InputTokens; output_tokens = $budget.Tally.OutputTokens; usd = [math]::Round($budget.Tally.Usd, 6) }
             aborted = $res.Aborted; commit = $commit; config_hash = (Get-R5ConfigHash -Config @{ arm = $armName; model = $model; window = $arm.Window; prompt = (Get-Prompt -Name 'claim-extract-r5') }); log = $res.Log }
