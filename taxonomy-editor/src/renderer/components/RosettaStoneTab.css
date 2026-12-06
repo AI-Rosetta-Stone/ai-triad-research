@@ -395,3 +395,8 @@
     grid-auto-columns: minmax(0, 1fr);
   }
 }
+
+/* t/1295 (Design): below 500 px the card preview images are dropped, so a card is not 370-400 px tall and More is not four screens down. */
+@media (max-width: 499px) {
+  .rosetta-tab-card-image { display: none; }
+}
