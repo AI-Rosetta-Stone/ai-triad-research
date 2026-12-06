@@ -261,6 +261,7 @@ export default defineConfig({
       '../../../lib/entities/**/*.test.ts',
       '../../../lib/sanitize/**/*.test.ts',
       '../../../lib/translation/__tests__/validationScore.test.ts', // t/1401 — fixture dictionary in a temp dir, no ai-triad-data
+      '../../../lib/translation/__tests__/containment.test.ts', // t/1401 — pure fixtures, no ai-triad-data
       '../../../lib/flight-recorder/**/*.test.ts', // t/418 — dump redaction (shared, moved from renderer)
       '../../../lib/extraction/**/*.test.ts', // t/273 — document extraction (TL-authorized one-line include)
       // t/720 consolidation: the shared SSRF-guarded fetcher backs POST /api/fetch-url,
