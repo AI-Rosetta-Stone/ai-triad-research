@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { NextRoundsSection } from './NextRoundsSection';
+import { usePreferencesStore } from '../../store/preferencesStore';
 
 const togglePover = vi.fn(async () => {});
 function setup(active: string[], extra: Record<string, unknown> = {}) {
@@ -15,7 +16,7 @@ function setup(active: string[], extra: Record<string, unknown> = {}) {
 }
 
 describe('NextRoundsSection (t/1378)', () => {
-  beforeEach(() => togglePover.mockClear());
+  beforeEach(() => { togglePover.mockClear(); usePreferencesStore.setState({ viewMode: 'advanced' }); });
 
   it('one checkbox per camp, checked when taking part; a camp sitting out is marked', () => {
     setup(['accelerationist', 'safetyist']);
@@ -37,6 +38,7 @@ describe('NextRoundsSection (t/1378)', () => {
     setup(['safetyist']);
     render(<NextRoundsSection />);
     expect((screen.getByRole('checkbox', { name: /Safetyist/ }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/required: at least one camp must take part/)).toBeTruthy();
     expect((screen.getByRole('checkbox', { name: /Skeptic/ }) as HTMLInputElement).disabled).toBe(false);
   });
 
@@ -48,5 +50,14 @@ describe('NextRoundsSection (t/1378)', () => {
     setup(['accelerationist', 'safetyist'], { communityReadOnly: true });
     render(<NextRoundsSection />);
     expect(screen.queryByRole('group')).toBeNull();
+  });
+
+  it('Simple view: a read-out with the sitting-out marker and no checkbox', () => {
+    usePreferencesStore.setState({ viewMode: 'simple' });
+    setup(['accelerationist', 'safetyist']);
+    render(<NextRoundsSection />);
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.getByText('Skeptic')).toBeTruthy();
+    expect(screen.getByText('sitting out')).toBeTruthy();
   });
 });
