@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, renderHook } from '@testing-library/react';
-import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { SynthesisPanelView, collapsedSummary, type PanelFind } from './SynthesisPanel';
 import { SynthesisTop, SynthesisPointerRow, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
@@ -85,12 +85,13 @@ describe('SynthesisPanelView', () => {
     }
   });
 
-  it('Export brief shows in the header and the footer when there is a handler, and calls it', () => {
+  it('Export brief is no longer in the header row (t/1325); the foot of the synthesis keeps it and calls the handler', () => {
     const onExportBrief = vi.fn();
     mount(synthesis(), { onExportBrief });
     const buttons = screen.getAllByRole('button', { name: 'Export brief' });
-    expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[1]);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('header')).toBeNull();
+    fireEvent.click(buttons[0]);
     expect(onExportBrief).toHaveBeenCalledOnce();
   });
 
@@ -185,15 +186,35 @@ describe('SynthesisPanelView', () => {
     expect(screen.getByRole('button', { name: 'Read less' }).getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('collapsed shows the header, title and bottom-line paragraph only', () => {
-    mount(synthesis(), { collapsed: true, onToggleCollapsed: vi.fn() });
+  it('collapsed shows the title and one summary line of what it hides, and no body (t/1325)', () => {
+    mount(synthesis(), { collapsed: true, onToggleCollapsed: vi.fn(), onSkip: vi.fn() });
     expect(screen.getByRole('heading', { level: 2, name: 'Debate synthesis' })).toBeTruthy();
     expect(screen.queryByText('Should we pause?')).toBeNull(); // the page header above already shows the motion and the debaters
-    expect(screen.getByText('It landed here.')).toBeTruthy();
+    expect(screen.queryByText('It landed here.')).toBeNull();
+    const summary = document.querySelector('.syn-collapsed-summary')?.textContent ?? '';
+    expect(summary).toMatch(/^Bottom line, /);
+    expect(summary).toMatch(/Disputes \d+/);
     for (const h of ['Disputes', 'Cruxes', 'Common ground', 'Open questions', 'Next moves']) {
       expect(screen.queryByRole('heading', { name: h })).toBeNull();
     }
-    expect(screen.getByRole('button', { name: 'Expand synthesis ▾' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Debate synthesis' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('link', { name: 'Skip to transcript' })).toBeTruthy();
+  });
+
+  it('the title is the control: one button inside the h2, expanded by default, aria-controls the body, no Collapse button (t/1325)', () => {
+    const onToggle = vi.fn();
+    mount(synthesis(), { onToggleCollapsed: onToggle });
+    const btn = screen.getByRole('button', { name: 'Debate synthesis' });
+    expect(btn.closest('h2')).not.toBeNull();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(btn.getAttribute('aria-controls') ?? '')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /Collapse synthesis|Expand synthesis/ })).toBeNull();
+    fireEvent.click(btn);
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it('collapsedSummary lists the bottom line and the jump links\u2019 counts', () => {
+    expect(collapsedSummary(viewOf())).toMatch(/^Bottom line, .*\d/);
   });
 
   it('a find in progress shows the panel fully expanded even when collapsed', () => {
@@ -293,12 +314,12 @@ describe('SynthesisTop placement (spec §12)', () => {
     const top = { entry: entry('concluding') as never, view: viewOf() };
     const { unmount } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
     expect(screen.getByRole('heading', { name: /What is still contested/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse synthesis ▴' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Debate synthesis' }));
     expect(screen.queryByRole('heading', { name: /What is still contested/ })).toBeNull();
     unmount();
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
     expect(screen.queryByRole('heading', { name: /What is still contested/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand synthesis ▾' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Debate synthesis' }));
     expect(screen.getByRole('heading', { name: /What is still contested/ })).toBeTruthy();
   });
 
