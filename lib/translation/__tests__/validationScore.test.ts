@@ -15,6 +15,10 @@ import {
   parseValidationSet,
   resolveOccurrence,
   resolverVersion,
+  CI_LEVEL,
+  DEFAULT_SEED,
+  SOURCE_FILES,
+  contextText,
   scoreValidation,
   type Gold,
   type ResolverDeps,
@@ -161,13 +165,79 @@ describe('computeMetric', () => {
   });
 });
 
+
+describe('computeMetric pins: level, seed, method', () => {
+  it('uses a 95% level and the default seed 1381', () => {
+    expect(CI_LEVEL).toBe(0.95);
+    expect(DEFAULT_SEED).toBe(1381);
+    // 8 documents of 4: correct counts 0..4 spread so the bootstrap interval is a fixed number for this seed.
+    const per = [0, 1, 2, 3, 4, 2, 3, 1];
+    const preds = per.flatMap((c, i) => Array.from({ length: 4 }, (_, k) => ({ doc: `d${i}`, predicted: 'x', correct: k < c })));
+    const m = computeMetric(preds);
+    expect(m.recall).toBeCloseTo(16 / 32);
+    expect(m.recallCI![0]).toBeCloseTo(0.28125, 5);
+    expect(m.recallCI![1]).toBeCloseTo(0.71875, 5);
+    expect(computeMetric(preds, { seed: DEFAULT_SEED })).toEqual(m); // the default seed is DEFAULT_SEED
+  });
+});
+
+describe('documentCamps: the most frequent gold camp', () => {
+  it('counts occurrences, not distinct camps', () => {
+    const g = [occ('a', 'd', '', '', 'x', 'skeptic'), occ('b', 'd', '', '', 'x', 'safetyist'), occ('c', 'd', '', '', 'x', 'safetyist'), occ('d', 'd', '', '', 'x', 'accelerationist')];
+    expect(documentCamps(g).get('d')).toBe('safetyist');
+  });
+});
+
 describe('resolverVersion', () => {
-  it('carries the embedding model and changes with the config, not on a repeat', () => {
+  const copyDir = (): string => {
+    const src = path.resolve(import.meta.dirname, '..');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rv-'));
+    dirs.push(dir);
+    for (const f of SOURCE_FILES) fs.copyFileSync(path.join(src, f), path.join(dir, f));
+    return dir;
+  };
+
+  it('carries the embedding model and changes with the config and the matcher, not on a repeat', () => {
     const a = resolverVersion({ embeddingModelId: 'm1' });
     expect(a).toMatch(/^code:[0-9a-f]{12}\|embed:m1$/);
     expect(resolverVersion({ embeddingModelId: 'm1' })).toBe(a);
     expect(resolverVersion({ embeddingModelId: 'm2' })).not.toBe(a);
     expect(resolverVersion({ embeddingModelId: 'm1', ensemble: { ...DEFAULT_ENSEMBLE, w_e: 0.5, w_p: 0.5 } })).not.toBe(a);
+    expect(resolverVersion({ embeddingModelId: 'm1', phraseMatcher: 'v1_token_sort' })).not.toBe(a);
+  });
+
+  it('changes when any hashed source file changes, and refuses a missing one', () => {
+    const dir = copyDir();
+    const base = resolverVersion({ embeddingModelId: 'm', sourceDir: dir });
+    for (const f of SOURCE_FILES) {
+      const p = path.join(dir, f);
+      const orig = fs.readFileSync(p, 'utf8');
+      fs.writeFileSync(p, `${orig}\n// changed`);
+      expect(resolverVersion({ embeddingModelId: 'm', sourceDir: dir }), f).not.toBe(base);
+      fs.writeFileSync(p, orig);
+    }
+    expect(resolverVersion({ embeddingModelId: 'm', sourceDir: dir })).toBe(base);
+    fs.rmSync(path.join(dir, 'phraseMatch.ts'));
+    expect(() => resolverVersion({ embeddingModelId: 'm', sourceDir: dir })).toThrow(/phraseMatch\.ts not found/);
+  });
+});
+
+describe('resolveOccurrence: matcher selection (v1 stays selectable)', () => {
+  it('v1 token-sort and v2 containment settle differently on the same context', async () => {
+    const d = fixtureDictionary();
+    const o = { id: 'o', document: 'd', term: 'risk', contextBefore: 'extinction', contextAfter: 'catastrophic' };
+    expect((await resolveOccurrence(o, { ...deps(d, null), phraseMatcher: 'v2_containment' })).method).toBe('phrase');
+    // a long sentence around the phrase: v1 scores a short phrase against the whole text low; v2 contains it.
+    const long = { ...o, contextBefore: 'many careful people have argued over the years that the extinction', contextAfter: 'catastrophic outcome deserves more attention than it gets today' };
+    expect((await resolveOccurrence(long, { ...deps(d, null), phraseMatcher: 'v2_containment' })).sense).toBe('risk_existential');
+    expect((await resolveOccurrence(long, { ...deps(d, null), phraseMatcher: 'v1_token_sort' })).method).toBe('unresolved');
+  });
+
+  it('reports the top sense and score even for a leftover', async () => {
+    const r = await resolveOccurrence({ id: 'o', document: 'd', term: 'risk', contextBefore: 'plain', contextAfter: 'words' }, deps(fixtureDictionary(), async () => [1, 1]));
+    expect(r.method).toBe('unresolved');
+    expect(r.topSense).not.toBeNull();
+    expect(r.topScore).toBeGreaterThan(0);
   });
 });
 
@@ -177,38 +247,86 @@ describe('scoreValidation and the CLI', () => {
     occ('v2', 'd1', 'plain words', 'nothing else', 'risk_empirical', 'accelerationist'),
     occ('v3', 'd2', 'plain words', 'nothing', 'risk_existential', 'safetyist'),
   ];
-
-  it('reports baseline and cumulative rows, the leftover, resolver_version, and warns that the LLM stage is off', async () => {
+  const run = async (embed: ResolverDeps['embedContext']) => {
     const dir = fixtureDictionary();
     const warn = vi.fn();
-    const score = await scoreValidation(gold(), { ...deps(dir, async (t) => (t.includes('plain words here') ? [1, 1] : [0, 1])), embeddingModelId: 'fixture-model', warn, iterations: 200 });
+    const score = await scoreValidation(gold(), { ...deps(dir, embed), embeddingModelId: 'fixture-model', warn, iterations: 200 });
+    return { score, warn };
+  };
+  const row = (s: Awaited<ReturnType<typeof run>>['score'], name: string) => s.rows.find((r) => r.stage.startsWith(name))!.metric;
+
+  it('reports baselines, v1 and v2 rows, the leftover, both versions, and warns that the LLM stage is off', async () => {
+    const { score, warn } = await run(async (t) => (t.includes('plain words') ? [0, 1] : [1, 0]));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('LLM fallback stage is OFF'));
     expect(score.llm_fallback).toBe('off');
     expect(score.resolver_version).toContain('embed:fixture-model');
+    expect(score.resolver_version_v1).not.toBe(score.resolver_version);
     expect(score.n).toBe(3);
     expect(score.documents).toBe(2);
-    const row = (s: string) => score.rows.find((r) => r.stage.startsWith(s))!.metric;
-    expect(row('camp_default (first').correct).toBe(2); // risk_existential for v1 and v3
-    expect(row('phrase').settled).toBe(1);
-    expect(row('phrase + ensemble').correct).toBe(2); // v1 by phrase, v2 by embedding; v3 embeds to risk_empirical (wrong)
-    expect(score.leftover.count + row('phrase + ensemble').settled).toBe(3);
+    expect(row(score, 'baseline: first listed').correct).toBe(2); // risk_existential for v1 and v3
+    expect(row(score, '[v2 containment] phrase').settled).toBe(1);
+    expect(row(score, '[v2 containment] phrase + ensemble').correct).toBe(2);
+    expect(score.leftover.count + row(score, '[v2 containment] phrase + ensemble').settled).toBe(3);
     expect(formatScore(score).join('\n')).toContain('resolver_version');
+  });
+
+  it('the first baseline is labelled first listed, not camp default', async () => {
+    const { score } = await run(null);
+    expect(score.rows[0].stage).toContain('first listed');
+    expect(score.rows[0].stage).not.toContain('camp default');
+  });
+
+  it('lists the leftover ids', async () => {
+    const { score } = await run(null);
+    expect(score.leftover.ids).toEqual(['v2', 'v3']);
+    expect(score.leftover.count).toBe(2);
+  });
+
+  it('embeds the "before term after" text, once per occurrence however many stages and matchers ask', async () => {
+    const embed = vi.fn(async () => [0, 1]);
+    await run(embed);
+    const texts = embed.mock.calls.map((c) => (c as unknown as [string])[0]);
+    expect(texts.sort()).toEqual(gold().map(contextText).sort());
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+
+  it('the ensemble-alone row counts only occurrences that clear the thresholds', async () => {
+    const { score } = await run(async (t) => (t.includes('nothing else') ? [0, 1] : [1, 1]));
+    const alone = row(score, 'ensemble alone');
+    expect(alone.settled).toBe(2); // v1 (a phrase boost on a tied embedding) and v2 (a clean embedding); v3 stays unsettled
+    expect(alone.correct).toBe(2);
+  });
+
+  it('writes one row per occurrence per matcher with stage, top sense, score, margin and correctness', async () => {
+    const { score } = await run(async () => [0, 1]);
+    expect(score.occurrences).toHaveLength(6);
+    const v2 = score.occurrences.filter((o) => o.matcher === 'v2_containment');
+    expect(v2.map((o) => o.id)).toEqual(['v1', 'v2', 'v3']);
+    expect(v2[0]).toMatchObject({ stage: 'phrase', topSense: 'risk_existential', correct: true, goldSense: 'risk_existential', document: 'd1', term: 'risk' });
+    expect(v2[1]).toMatchObject({ stage: 'ensemble', correct: true });
+    expect(v2[2]).toMatchObject({ stage: 'ensemble', correct: false });
+    expect(typeof v2[1].topScore).toBe('number');
+    expect(typeof v2[1].margin).toBe('number');
   });
 
   it('parseValidationSet refuses a file with no occurrences', () => {
     expect(() => parseValidationSet({})).toThrow(/occurrences/);
   });
 
-  it('the CLI writes the result and exits 0 with a stub embedder; exits 2 for a missing dictionary', async () => {
+  it('the CLI writes the result and a per-occurrence csv and exits 0 with a stub embedder; exits 2 for a missing dictionary', async () => {
     const dir = fixtureDictionary();
     write(path.join(dir, 'validation_set.json'), {
       occurrences: gold().map((g) => ({ id: g.id, document: g.document, colloquial_term: g.term, context_before: g.contextBefore, context_after: g.contextAfter, gold_standardized_term: g.goldSense, gold_camp: g.goldCamp, gold_confidence: g.goldConfidence })),
     });
     const out = path.join(dir, 'out', 'scores.json');
+    const csv = path.join(dir, 'out', 'rows.csv');
     const log = vi.fn();
-    const code = await runCli(['--dictionary', dir, '--out', out], { embedContext: async () => [0, 1], log, warn: vi.fn() });
+    const code = await runCli(['--dictionary', dir, '--out', out, '--rows', csv], { embedContext: async () => [0, 1], log, warn: vi.fn() });
     expect(code).toBe(0);
     expect(JSON.parse(fs.readFileSync(out, 'utf8')).n).toBe(3);
+    const lines = fs.readFileSync(csv, 'utf8').trim().split('\n');
+    expect(lines[0]).toBe('matcher,document,id,term,gold_sense,stage,top_sense,top_score,margin,correct');
+    expect(lines).toHaveLength(7);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('llm_fallback=off'));
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await runCli(['--dictionary', path.join(dir, 'missing')], { embedContext: null })).toBe(2);

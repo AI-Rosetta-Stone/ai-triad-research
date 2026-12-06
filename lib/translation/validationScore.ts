@@ -9,13 +9,15 @@
  * stages over the validation set and reports precision and recall with n and a document-clustered interval.
  *
  * Stages, cumulative in this order:
- *   camp_default   baseline, not a stage of the pipeline: a fixed sense per term (see `baselineSense`)
- *   phrase         characteristic-phrase signal alone; settles when it clears the routing thresholds
- *   ensemble       embedding + phrase (the pipeline's local ensemble) on what the phrase stage left
- *   llm_fallback   OFF here: nothing is sent to a model. A WARN is logged when it is skipped, and the leftover is
- *                  reported instead.
+ *   first-listed / camp-default   baselines, not stages of the pipeline (see `baselineFirstListed`, `campDefaultSense`)
+ *   phrase                        characteristic phrases. Two selectable matchers: 'v1_token_sort' (the README rule: a
+ *                                 token-sort ratio against the whole context) and 'v2_containment' (the phrase occurs
+ *                                 contiguously in the context; see containment.ts). Resolver v2 uses the second.
+ *   ensemble                      embedding + phrase (the pipeline's local ensemble) on what the phrase stage left
+ *   llm_fallback                  OFF here: nothing is sent to a model. A WARN is logged when it is skipped, and the
+ *                                 leftover is reported instead. The pilot enables it under its cap.
  *
- * $0: no model call. The only compute is the local MiniLM embedding of each context.
+ * $0: no model call. The only compute is the local MiniLM embedding of each context (once per occurrence).
  */
 
 import { createHash } from 'node:crypto';
@@ -25,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { ActionableError } from '../debate/errors.js';
 import type { DictionaryLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
+import { resolveByContainment } from './containment.js';
 import { resolveWithEnsemble } from './ensemble.js';
 import type { EnsembleConfig, OccurrenceLocation, RoutingConfig } from './types.js';
 
@@ -39,6 +42,11 @@ export const DEFAULT_ENSEMBLE: EnsembleConfig = {
 };
 export const DEFAULT_ROUTING: RoutingConfig = { top_score_threshold: 0.55, margin_threshold: 0.1, context_window_tokens: 50 };
 
+/** The confidence level of every interval, and the default bootstrap seed. Pinned by tests. */
+export const CI_LEVEL = 0.95;
+export const DEFAULT_SEED = 1381;
+
+export type PhraseMatcher = 'v1_token_sort' | 'v2_containment';
 export type Stage = 'phrase' | 'ensemble';
 export type Method = Stage | 'unresolved';
 
@@ -56,6 +64,10 @@ export interface Resolution {
   method: Method;
   confidence: 'high' | 'ambiguous';
   margin: number;
+  /** The best-scoring sense even when nothing settled (null when the term has no candidate senses). */
+  topSense: string | null;
+  /** The best sense's score: matched-phrase count for the v2 phrase stage, the combined score otherwise. */
+  topScore: number;
 }
 
 export interface ResolverDeps {
@@ -63,6 +75,8 @@ export interface ResolverDeps {
   senseEmbeddings: Map<string, SenseEmbeddingEntry>;
   /** Embeds a context string; null disables the embedding stage (it then settles nothing). */
   embedContext: ((text: string) => Promise<number[]>) | null;
+  /** Which phrase matcher the phrase stage uses. Default 'v2_containment'. */
+  phraseMatcher?: PhraseMatcher;
   ensemble?: EnsembleConfig;
   routing?: RoutingConfig;
   /** Receives one WARN per run when the LLM fallback is skipped, and one per failed embedding. */
@@ -79,28 +93,47 @@ function candidates(loader: DictionaryLoader, term: string) {
   return { col, senses };
 }
 
+/** The text a context is embedded and phrase-matched as. */
+export const contextText = (o: Occurrence): string => `${o.contextBefore} ${o.term} ${o.contextAfter}`;
+
+function topOf(signals: Record<string, { combined_score: number }>): { sense: string | null; score: number } {
+  const best = Object.entries(signals).sort((a, b) => b[1].combined_score - a[1].combined_score)[0];
+  return best ? { sense: best[0], score: best[1].combined_score } : { sense: null, score: 0 };
+}
+
 /** Run one occurrence through the local stages. The LLM fallback is never called from here. */
 export async function resolveOccurrence(o: Occurrence, deps: ResolverDeps): Promise<Resolution> {
   const ensemble = deps.ensemble ?? DEFAULT_ENSEMBLE;
   const routing = deps.routing ?? DEFAULT_ROUTING;
+  const matcher = deps.phraseMatcher ?? 'v2_containment';
   const { senses } = candidates(deps.loader, o.term);
-  if (senses.length === 0) return { sense: null, method: 'unresolved', confidence: 'ambiguous', margin: 0 };
+  if (senses.length === 0) return { sense: null, method: 'unresolved', confidence: 'ambiguous', margin: 0, topSense: null, topScore: 0 };
   const occurrence = asLocation(o);
 
-  const phrase = resolveWithEnsemble({ occurrence, candidateSenses: senses, senseEmbeddings: deps.senseEmbeddings, contextEmbedding: null, config: { ...ensemble, w_e: 0, w_p: 1 }, routing });
-  if (!phrase.needs_fallback) return { sense: phrase.resolved_to, method: 'phrase', confidence: 'high', margin: phrase.margin };
+  if (matcher === 'v2_containment') {
+    const c = resolveByContainment(senses, contextText(o));
+    if (c.sense !== null) return { sense: c.sense, method: 'phrase', confidence: 'high', margin: c.matches[c.sense].length, topSense: c.sense, topScore: c.matches[c.sense].length };
+  } else {
+    const phrase = resolveWithEnsemble({ occurrence, candidateSenses: senses, senseEmbeddings: deps.senseEmbeddings, contextEmbedding: null, config: { ...ensemble, w_e: 0, w_p: 1 }, routing });
+    if (!phrase.needs_fallback) return { sense: phrase.resolved_to, method: 'phrase', confidence: 'high', margin: phrase.margin, ...asTop(phrase.signals) };
+  }
 
   let emb: number[] | null = null;
   if (deps.embedContext) {
     try {
-      emb = await deps.embedContext(`${o.contextBefore} ${o.term} ${o.contextAfter}`);
+      emb = await deps.embedContext(contextText(o));
     } catch (e) {
       deps.warn?.(`WARN translation: embedding failed for ${o.id}, the ensemble stage is skipped for it: ${(e as Error).message}`);
     }
   }
   const ens = resolveWithEnsemble({ occurrence, candidateSenses: senses, senseEmbeddings: deps.senseEmbeddings, contextEmbedding: emb, config: ensemble, routing });
-  if (!ens.needs_fallback) return { sense: ens.resolved_to, method: 'ensemble', confidence: 'high', margin: ens.margin };
-  return { sense: null, method: 'unresolved', confidence: 'ambiguous', margin: ens.margin };
+  if (!ens.needs_fallback) return { sense: ens.resolved_to, method: 'ensemble', confidence: 'high', margin: ens.margin, ...asTop(ens.signals) };
+  return { sense: null, method: 'unresolved', confidence: 'ambiguous', margin: ens.margin, ...asTop(ens.signals) };
+}
+
+function asTop(signals: Record<string, { combined_score: number }>): { topSense: string | null; topScore: number } {
+  const t = topOf(signals);
+  return { topSense: t.sense, topScore: t.score };
 }
 
 // ── validation set ──
@@ -229,7 +262,7 @@ export function computeMetric(preds: readonly Prediction[], opts: { iterations?:
   let precisionCI: [number, number] | null = null;
   let recallCI: [number, number] | null = null;
   if (docs.length >= 2) {
-    const rand = mulberry32(opts.seed ?? 1381);
+    const rand = mulberry32(opts.seed ?? DEFAULT_SEED);
     const prec: number[] = [];
     const rec: number[] = [];
     for (let i = 0; i < (opts.iterations ?? 2000); i++) {
@@ -244,25 +277,36 @@ export function computeMetric(preds: readonly Prediction[], opts: { iterations?:
     }
     prec.sort((a, b) => a - b);
     rec.sort((a, b) => a - b);
-    if (prec.length > 0) precisionCI = [quantile(prec, 0.025), quantile(prec, 0.975)];
-    recallCI = [quantile(rec, 0.025), quantile(rec, 0.975)];
+    const lo = (1 - CI_LEVEL) / 2;
+    if (prec.length > 0) precisionCI = [quantile(prec, lo), quantile(prec, 1 - lo)];
+    recallCI = [quantile(rec, lo), quantile(rec, 1 - lo)];
   }
   return { n, settled, correct, precision: ratio(correct, settled), recall: ratio(correct, n), leftoverRate: n === 0 ? 0 : (n - settled) / n, precisionCI, recallCI, documents: docs.length };
 }
 
 // ── resolver version ──
 
-const SOURCE_FILES = ['ensemble.ts', 'phraseMatch.ts', 'validationScore.ts'];
+/** The sources the version hashes: every file whose content decides a resolution. A missing one is an error. */
+export const SOURCE_FILES = ['ensemble.ts', 'phraseMatch.ts', 'containment.ts', 'validationScore.ts'];
 
-/** Code hash (the stage sources and the config) plus the embedding model ids, for the rerun policy (t/1381#8). */
-export function resolverVersion(opts: { embeddingModelId: string; ensemble?: EnsembleConfig; routing?: RoutingConfig; sourceDir?: string }): string {
+/** Code hash (the stage sources, the config and the phrase matcher) plus the embedding model ids, for the rerun
+ *  policy (t/1381#8). Changing a hashed source, the config, the matcher or the model changes it. */
+export function resolverVersion(opts: { embeddingModelId: string; phraseMatcher?: PhraseMatcher; ensemble?: EnsembleConfig; routing?: RoutingConfig; sourceDir?: string }): string {
   const dir = opts.sourceDir ?? path.dirname(fileURLToPath(import.meta.url));
   const h = createHash('sha256');
   for (const f of SOURCE_FILES) {
     const p = path.join(dir, f);
-    h.update(f).update(fs.existsSync(p) ? fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n') : '(missing)');
+    if (!fs.existsSync(p)) {
+      throw new ActionableError({
+        goal: 'Compute the translation resolver version',
+        problem: `hashed source ${f} not found in ${dir}`,
+        location: 'validationScore.resolverVersion',
+        nextSteps: ['Run from a checkout that has lib/translation', 'Pass sourceDir pointing at it'],
+      });
+    }
+    h.update(f).update(fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n'));
   }
-  h.update(JSON.stringify([opts.ensemble ?? DEFAULT_ENSEMBLE, opts.routing ?? DEFAULT_ROUTING]));
+  h.update(JSON.stringify([opts.phraseMatcher ?? 'v2_containment', opts.ensemble ?? DEFAULT_ENSEMBLE, opts.routing ?? DEFAULT_ROUTING]));
   return `code:${h.digest('hex').slice(0, 12)}|embed:${opts.embeddingModelId}`;
 }
 
@@ -270,18 +314,38 @@ export function resolverVersion(opts: { embeddingModelId: string; ensemble?: Ens
 
 export interface StageScore {
   stage: string;
-  /** What this row counts: 'baseline' stands alone; 'cumulative' means the stages up to and including this one. */
+  /** 'baseline' stands alone; 'cumulative' means the stages up to and including this one; 'standalone' is one stage alone. */
   kind: 'baseline' | 'cumulative' | 'standalone';
   metric: Metric;
 }
 
+/** One row per occurrence, so correct settlements can be compared with wrong ones (CL t/1401#4 item 6). */
+export interface OccurrenceRow {
+  matcher: PhraseMatcher;
+  id: string;
+  document: string;
+  term: string;
+  goldSense: string;
+  /** The stage that settled it, or 'leftover'. */
+  stage: Method | 'leftover';
+  topSense: string | null;
+  topScore: number;
+  margin: number;
+  correct: boolean;
+}
+
 export interface ValidationScore {
+  /** The version of the headline resolver (v2, containment). */
   resolver_version: string;
+  /** The version of the v1 (token-sort) resolver, kept reported. */
+  resolver_version_v1: string;
   n: number;
   documents: number;
   rows: StageScore[];
-  /** Occurrences the local stages cannot settle; what the (off) LLM fallback would receive. */
+  occurrences: OccurrenceRow[];
+  /** Occurrences the v2 local stages cannot settle; what the (off) LLM fallback would receive. */
   leftover: { count: number; rate: number; ids: string[] };
+  leftover_v1: { count: number; rate: number };
   llm_fallback: 'off';
   notes: string[];
 }
@@ -289,52 +353,96 @@ export interface ValidationScore {
 export interface ScoreDeps extends ResolverDeps {
   embeddingModelId: string;
   iterations?: number;
+  /** Where the hashed sources live (default: this directory). */
+  sourceDir?: string;
 }
+
+/** Memoize the embedder by text: each distinct context is embedded once however many stages ask. */
+function memoEmbed(f: ResolverDeps['embedContext']): ResolverDeps['embedContext'] {
+  if (!f) return f;
+  const cache = new Map<string, Promise<number[]>>();
+  return (text) => {
+    let p = cache.get(text);
+    if (!p) {
+      p = f(text);
+      cache.set(text, p);
+    }
+    return p;
+  };
+}
+
+const MATCHERS: PhraseMatcher[] = ['v1_token_sort', 'v2_containment'];
 
 export async function scoreValidation(gold: readonly Gold[], deps: ScoreDeps): Promise<ValidationScore> {
   const warn = deps.warn ?? ((l: string) => console.warn(l));
   warn('WARN translation: LLM fallback stage is OFF (no spend without a cap); occurrences the local stages cannot settle stay unresolved and are reported as the leftover.');
-  const rdeps: ResolverDeps = { ...deps, warn };
-  const resolutions = new Map<string, Resolution>();
-  for (const g of gold) resolutions.set(g.id, await resolveOccurrence(g, rdeps));
+  const embedContext = memoEmbed(deps.embedContext);
+  const byMatcher = new Map<PhraseMatcher, Map<string, Resolution>>();
+  for (const matcher of MATCHERS) {
+    const rdeps: ResolverDeps = { ...deps, embedContext, phraseMatcher: matcher, warn };
+    const m = new Map<string, Resolution>();
+    for (const g of gold) m.set(g.id, await resolveOccurrence(g, rdeps));
+    byMatcher.set(matcher, m);
+  }
 
   const camps = documentCamps(gold);
   const metric = (pick: (g: Gold) => string | null): Metric =>
     computeMetric(gold.map((g) => { const p = pick(g); return { doc: g.document, predicted: p, correct: p !== null && p === g.goldSense }; }), { iterations: deps.iterations });
-  const stageOf = (g: Gold): Resolution => resolutions.get(g.id)!;
+  const res = (m: PhraseMatcher, g: Gold): Resolution => byMatcher.get(m)!.get(g.id)!;
 
   const rows: StageScore[] = [
-    { stage: 'camp_default (first listed sense, no oracle)', kind: 'baseline', metric: metric((g) => baselineFirstListed(deps.loader, g.term)) },
-    { stage: "camp_default (document's camp from gold, oracle upper bound)", kind: 'baseline', metric: metric((g) => campDefaultSense(deps.loader, g.term, camps.get(g.document) ?? '')) },
-    { stage: 'phrase', kind: 'cumulative', metric: metric((g) => (stageOf(g).method === 'phrase' ? stageOf(g).sense : null)) },
-    { stage: 'phrase + ensemble', kind: 'cumulative', metric: metric((g) => stageOf(g).sense) },
-    { stage: 'ensemble alone (the pipeline as shipped, no phrase-first)', kind: 'standalone', metric: await standaloneEnsemble(gold, rdeps, metric) },
+    { stage: 'baseline: first listed sense per term (no oracle)', kind: 'baseline', metric: metric((g) => baselineFirstListed(deps.loader, g.term)) },
+    { stage: "baseline: camp default, the document's camp from the gold labels (oracle upper bound)", kind: 'baseline', metric: metric((g) => campDefaultSense(deps.loader, g.term, camps.get(g.document) ?? '')) },
   ];
-  const left = gold.filter((g) => stageOf(g).method === 'unresolved');
+  for (const m of MATCHERS) {
+    const tag = m === 'v2_containment' ? 'v2 containment' : 'v1 token-sort';
+    rows.push({ stage: `[${tag}] phrase`, kind: 'cumulative', metric: metric((g) => (res(m, g).method === 'phrase' ? res(m, g).sense : null)) });
+    rows.push({ stage: `[${tag}] phrase + ensemble`, kind: 'cumulative', metric: metric((g) => res(m, g).sense) });
+  }
+  const alone = await ensembleAlone(gold, deps, embedContext);
+  rows.push({ stage: 'ensemble alone (no phrase stage first)', kind: 'standalone', metric: metric((g) => alone.get(g.id) ?? null) });
+
+  const occurrences: OccurrenceRow[] = [];
+  for (const m of MATCHERS) {
+    for (const g of gold) {
+      const r = res(m, g);
+      occurrences.push({ matcher: m, id: g.id, document: g.document, term: g.term, goldSense: g.goldSense, stage: r.method === 'unresolved' ? 'leftover' : r.method, topSense: r.topSense, topScore: r.topScore, margin: r.margin, correct: r.sense !== null && r.sense === g.goldSense });
+    }
+  }
+  const leftOf = (m: PhraseMatcher) => gold.filter((g) => res(m, g).method === 'unresolved');
+  const l2 = leftOf('v2_containment');
+  const l1 = leftOf('v1_token_sort');
+  const rate = (k: number): number => (gold.length === 0 ? 0 : k / gold.length);
   return {
-    resolver_version: resolverVersion({ embeddingModelId: deps.embeddingModelId, ensemble: deps.ensemble, routing: deps.routing }),
+    resolver_version: resolverVersion({ embeddingModelId: deps.embeddingModelId, phraseMatcher: 'v2_containment', ensemble: deps.ensemble, routing: deps.routing, sourceDir: deps.sourceDir }),
+    resolver_version_v1: resolverVersion({ embeddingModelId: deps.embeddingModelId, phraseMatcher: 'v1_token_sort', ensemble: deps.ensemble, routing: deps.routing, sourceDir: deps.sourceDir }),
     n: gold.length,
     documents: new Set(gold.map((g) => g.document)).size,
     rows,
-    leftover: { count: left.length, rate: gold.length === 0 ? 0 : left.length / gold.length, ids: left.map((g) => g.id) },
+    occurrences,
+    leftover: { count: l2.length, rate: rate(l2.length), ids: l2.map((g) => g.id) },
+    leftover_v1: { count: l1.length, rate: rate(l1.length) },
     llm_fallback: 'off',
     notes: [
       'Intervals are document-clustered (95% bootstrap over documents), not occurrence-level; the effective n is the document count.',
-      'precision = correct / settled; recall = correct / n. A camp_default row predicts whenever the term has a default for the sense it picks, so its precision and recall differ only by the occurrences with no default.',
-      'The phrase noise floor (0.5) and the phrase aggregation are not in the README; they are documented defaults of this code, recorded in resolver_version.',
+      'precision = correct / settled; recall = correct / n. A baseline row predicts whenever the term has a default for the sense it picks, so its precision and recall differ only by the occurrences with no default.',
       'The oracle camp-default row reads the gold camp of each document and is an upper bound, not a usable baseline.',
+      'The phrase noise floor (0.5) and the phrase aggregation are not in the README; they are documented defaults of this code, recorded in resolver_version.',
+      'Resolver v2 is the v2 containment matcher (headline); v1 (the README token-sort rule) stays reported beside it. In the per-occurrence rows the phrase-stage score of v2 is the matched-phrase count, every other score is the combined ensemble score.',
     ],
   };
 }
 
-async function standaloneEnsemble(gold: readonly Gold[], deps: ResolverDeps, metric: (pick: (g: Gold) => string | null) => Metric): Promise<Metric> {
-  const preds = new Map<string, string | null>();
+/** The pipeline as shipped, with no phrase stage first: the ensemble alone. Embeddings come through the memoized embedder,
+ *  so each context is still embedded once. A sense is returned only when the ensemble settles it (thresholds met). */
+async function ensembleAlone(gold: readonly Gold[], deps: ScoreDeps, embed: ResolverDeps['embedContext']): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
   for (const g of gold) {
     const { senses } = candidates(deps.loader, g.term);
     let emb: number[] | null = null;
-    if (deps.embedContext) {
+    if (embed) {
       try {
-        emb = await deps.embedContext(`${g.contextBefore} ${g.term} ${g.contextAfter}`);
+        emb = await embed(contextText(g));
       } catch {
         emb = null; // already warned once per occurrence in resolveOccurrence
       }
@@ -342,7 +450,7 @@ async function standaloneEnsemble(gold: readonly Gold[], deps: ResolverDeps, met
     const r = senses.length === 0
       ? null
       : resolveWithEnsemble({ occurrence: asLocation(g), candidateSenses: senses, senseEmbeddings: deps.senseEmbeddings, contextEmbedding: emb, config: deps.ensemble ?? DEFAULT_ENSEMBLE, routing: deps.routing ?? DEFAULT_ROUTING });
-    preds.set(g.id, r && !r.needs_fallback ? r.resolved_to : null);
+    out.set(g.id, r && !r.needs_fallback ? r.resolved_to : null);
   }
-  return metric((g) => preds.get(g.id) ?? null);
+  return out;
 }
