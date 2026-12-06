@@ -30,7 +30,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent
 _RESEARCH_DIR = _REPO_ROOT / "research" / "comp-linguist"
 
-sys.path.insert(0, str(_RESEARCH_DIR))
+sys.path.insert(0, str(_SCRIPT_DIR))  # _archetype_templates.py lives next to this file (t/1416; it was archived by mistake 2026-07-02)
 
 
 def _resolve_taxonomy_dir(override=None):

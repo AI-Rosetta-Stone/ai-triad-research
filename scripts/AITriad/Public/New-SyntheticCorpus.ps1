@@ -22,7 +22,7 @@ function New-SyntheticCorpus {
     .PARAMETER CandidatesPerNode
         Target candidates per node before pruning (default: 48).
     .PARAMETER Models
-        AI models for generation. Randomized per archetype group.
+        AI models for generation, registry ids only (Test-AIModelId refuses others). Default gemini-3.5-flash-lite. Randomized per archetype group.
     .PARAMETER Temperature
         Generation temperature (default: 1.0 for diversity).
     .PARAMETER Concurrency
@@ -65,7 +65,10 @@ function New-SyntheticCorpus {
 
         [int]$CandidatesPerNode = 48,
 
-        [string[]]$Models = @('gemini-3.5-flash-lite', 'claude-sonnet-4'),
+        # t/1416: registry models only. The old default named claude-sonnet-4, which is not in ai-models.json. Test-AIModelId
+        # refuses an unregistered id before any call is made. One registered model by Comp-Linguist's ruling (no run planned).
+        [ValidateScript({ Test-AIModelId $_ })]
+        [string[]]$Models = @('gemini-3.5-flash-lite'),
 
         [ValidateRange(0.0, 2.0)]
         [double]$Temperature = 1.0,
@@ -130,7 +133,7 @@ function New-SyntheticCorpus {
             -Goal    'Generate synthetic corpus' `
             -Problem "generate_corpus.py get-prompts failed (exit $LASTEXITCODE)" `
             -Location 'New-SyntheticCorpus' `
-            -NextSteps "Check that _archetype_templates.py and prerequisite artifacts exist in research/comp-linguist/`n$StdErr")
+            -NextSteps "Check that scripts/_archetype_templates.py exists and that the taxonomy dir holds the three POV files`n$StdErr")
     }
 
     $PromptData = $StdOut | ConvertFrom-Json
