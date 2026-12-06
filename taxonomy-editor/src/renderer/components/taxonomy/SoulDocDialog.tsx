@@ -1,35 +1,27 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// The soul-document dialog opened from NodeDetail's 📜 button (moved out of PovTab.tsx for t/4200).
-// One tab for the camp's base soul plus one per POV tag in pov-tags.json (Skeptic: Critical, Institutional).
-// A POV with no tags shows no tab strip, exactly as before. Souls come from the browser-safe resolver.
+// The raw soul document for one camp or Skeptic variant (t/4200), now the 'For researchers' section of the
+// Perspective profile dialog (t/1384, Advanced view only). Souls come from the browser-safe resolver.
 
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo } from 'react';
 import { resolvePoverInfo } from '@lib/debate/tagSoulRegistry';
-import { loadPovTagRegistry, tagSoulFileName } from '@lib/schema/povTags';
+import { tagSoulFileName } from '@lib/schema/povTags';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ActionableError } from '@lib/debate/errors';
 import type { PovInfo, SpeakerId } from '@lib/debate/types';
-import { useDialog } from '../shared/useDialog'; // t/4909
 import './SoulDocDialog.css';
 
 type Speaker = Exclude<SpeakerId, 'user'>;
 
 /** Taxonomy POV name → soul speaker key (identity map after the speaker rename). */
-const POV_TO_SPEAKER: Record<string, Speaker> = {
+export const POV_TO_SPEAKER: Record<string, Speaker> = {
   accelerationist: 'accelerationist',
   safetyist: 'safetyist',
   skeptic: 'skeptic',
 };
 
 const BASE_TAB = '__base__';
-
-interface SoulTab {
-  id: string;
-  label: string;
-  description?: string;
-}
 
 // t/4534 ask 2 (Design copy call): a parse/schema error (the file exists but didn't load) is
 // NOT "not found" — that label pointed at the wrong fix (adding a file that already exists).
@@ -118,86 +110,26 @@ function SoulBody({ soul }: { soul: PovInfo }) {
   );
 }
 
-export interface SoulDocDialogProps {
+export interface SoulResearcherSectionProps {
   pov: string;
-  /** The selected node's pov_tags: the dialog opens on the first one that has a tab. */
-  nodeTags?: readonly string[];
-  onClose: () => void;
+  /** A POV tag id (Skeptic: 'critical' | 'institutional'); absent shows the camp's base soul. */
+  variant?: string;
 }
 
-export function SoulDocDialog({ pov, nodeTags, onClose }: SoulDocDialogProps) {
+export function SoulResearcherSection({ pov, variant }: SoulResearcherSectionProps) {
   const speaker = POV_TO_SPEAKER[pov.toLowerCase()];
-  const tabs = useMemo<SoulTab[]>(() => {
-    if (!speaker) return [];
-    const tagTabs = (loadPovTagRegistry().povs[speaker] ?? []).map(t => ({ id: t.id, label: t.label, description: t.description }));
-    return [{ id: BASE_TAB, label: resolvePoverInfo(speaker).soul.label }, ...tagTabs];
-  }, [speaker]);
-  const [active, setActive] = useState(() => nodeTags?.find(t => tabs.some(tab => tab.id === t)) ?? BASE_TAB);
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const content = useMemo(() => (speaker ? resolveTab(speaker, active) : null), [speaker, active]);
-  const { dialogRef, titleId } = useDialog({ onCancel: onClose }); // t/4909
-
+  const content = useMemo(() => (speaker ? resolveTab(speaker, variant ?? BASE_TAB) : null), [speaker, variant]);
   if (!speaker || !content) return null;
-  const base = resolvePoverInfo(speaker).soul;
-  const activeTab = tabs.find(t => t.id === active);
-  const showTabs = tabs.length > 1;
-
-  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    const target = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (index + step + tabs.length) % tabs.length;
-    if (step === 0 && e.key !== 'Home' && e.key !== 'End') return;
-    e.preventDefault();
-    setActive(tabs[target].id);
-    tabRefs.current[target]?.focus();
-  };
-
-  return (
-    <div className="dialog-overlay" onClick={onClose}>
-      <div ref={dialogRef} className="soul-doc-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={e => e.stopPropagation()}>
-        <div className="soul-doc-header">
-          <h2 className="soul-doc-title" id={titleId}>{base.label} Soul Document</h2>
-          <button className="btn btn-ghost soul-doc-close-btn" onClick={onClose} aria-label="Close">&times;</button>
-        </div>
-
-        {showTabs && (
-          <div className="soul-doc-tabs" role="tablist" aria-label={`${base.label} soul documents`}>
-            {tabs.map((tab, i) => (
-              <button
-                key={tab.id}
-                ref={el => { tabRefs.current[i] = el; }}
-                id={`soul-doc-tab-${tab.id}`}
-                role="tab"
-                type="button"
-                className={`soul-doc-tab${tab.id === active ? ' active' : ''}`}
-                aria-selected={tab.id === active}
-                aria-controls="soul-doc-panel"
-                tabIndex={tab.id === active ? 0 : -1}
-                onClick={() => setActive(tab.id)}
-                onKeyDown={e => onTabKey(e, i)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div id="soul-doc-panel" role={showTabs ? 'tabpanel' : undefined} aria-labelledby={showTabs ? `soul-doc-tab-${active}` : undefined}>
-          {activeTab?.description && <p className="soul-doc-tab-description">{activeTab.description}</p>}
-          {'soul' in content
-            ? <SoulBody soul={content.soul} />
-            : 'missing' in content
-              ? (
-                <p className="soul-doc-missing" role="alert">
-                  Soul document not found: <code>{content.missing}</code>. Add it under <code>lib/debate/soul-docs/</code> and rebuild.
-                </p>
-              )
-              : (
-                <p className="soul-doc-missing" role="alert">
-                  Couldn't load this soul document (<code>{content.loadError}</code>). Check the flight-recorder entry for <code>soul-doc-dialog</code>.
-                </p>
-              )}
-        </div>
-      </div>
-    </div>
-  );
+  if ('soul' in content) return <SoulBody soul={content.soul} />;
+  return 'missing' in content
+    ? (
+      <p className="soul-doc-missing" role="alert">
+        Soul document not found: <code>{content.missing}</code>. Add it under <code>lib/debate/soul-docs/</code> and rebuild.
+      </p>
+    )
+    : (
+      <p className="soul-doc-missing" role="alert">
+        Couldn't load this soul document (<code>{content.loadError}</code>). Check the flight-recorder entry for <code>soul-doc-dialog</code>.
+      </p>
+    );
 }
