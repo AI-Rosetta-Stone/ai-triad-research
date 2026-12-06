@@ -329,9 +329,18 @@ function ConvertFrom-MarkItDown {
     # still prints UTF-8 too. Existing snapshots are repaired on read (Repair-SnapshotMojibake).
     $TempOut   = Join-Path ([System.IO.Path]::GetTempPath()) ('markitdown-{0}.md' -f [guid]::NewGuid().ToString('N'))
     $PrevPyEnc = $env:PYTHONIOENCODING
+    # t/1444: a native command line reaches Python through the ANSI code page on Windows, so a path with a character outside ASCII (a
+    # curly apostrophe in "Children's", an accent) arrives as U+FFFD and Python reports FileNotFoundError; the converter then falls
+    # through to the "PDF EXTRACTION FAILED" stub. (A plain apostrophe is fine.) Convert from an ASCII-named temporary copy instead.
+    $TempIn = $null; $Src = $FilePath
+    if ($FilePath -cmatch '[^\u0000-\u007F]') {
+        $TempIn = Join-Path ([System.IO.Path]::GetTempPath()) ('markitdown-in-{0}{1}' -f [guid]::NewGuid().ToString('N'), [System.IO.Path]::GetExtension($FilePath))
+        try { Copy-Item -LiteralPath $FilePath -Destination $TempIn -Force -ErrorAction Stop; $Src = $TempIn }
+        catch { Write-Warning "ConvertFrom-MarkItDown: could not copy '$(Split-Path $FilePath -Leaf)' to an ASCII temp name ($($_.Exception.Message)); trying the original path."; $TempIn = $null }
+    }
     try {
         $env:PYTHONIOENCODING = 'utf-8'
-        & markitdown $FilePath -o $TempOut 2>$null
+        & markitdown $Src -o $TempOut 2>$null
         if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $TempOut) -and (Get-Item -LiteralPath $TempOut).Length -gt 0) {
             $Result = Get-Content -LiteralPath $TempOut -Raw -Encoding utf8
             # LF line endings, as the old stdout capture produced, so snapshots keep their shape.
@@ -344,6 +353,7 @@ function ConvertFrom-MarkItDown {
     finally {
         $env:PYTHONIOENCODING = $PrevPyEnc
         Remove-Item -LiteralPath $TempOut -Force -ErrorAction SilentlyContinue
+        if ($TempIn) { Remove-Item -LiteralPath $TempIn -Force -ErrorAction SilentlyContinue }
     }
 
     Write-Host "   ⚠  markitdown failed for '$(Split-Path $FilePath -Leaf)'" -ForegroundColor Yellow
