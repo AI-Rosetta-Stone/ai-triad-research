@@ -564,6 +564,52 @@ type OpeningContextData = {
   stageGenerate: ReturnType<typeof makeStageGenerate>;
 };
 
+function speakerCommitBlock(get: () => DebateStore, poverId: string): string {
+  const speakerClaims = (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === poverId);
+  return formatCommitments(get().activeDebate?.commitments?.[poverId] || { asserted: [], conceded: [], challenged: [] }, speakerClaims);
+}
+
+function establishedPointsBlock(get: () => DebateStore, label: string): string {
+  const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  return formatEstablishedPoints(allANNodes, label, 10);
+}
+
+function vocabularyBlock(get: () => DebateStore, info: Parameters<typeof deliverOpeningResult>[7]): string {
+  const vocab = get().vocabularyTerms;
+  return vocab ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: vocab.standardized, colloquialTerms: vocab.colloquial }) : '';
+}
+
+function priorStatementsBlock(priorStatements: { speaker: string; statement: string }[]): string {
+  let priorBlock = '';
+  if (priorStatements.length > 0) {
+    priorBlock = '\n\n=== PRIOR OPENING STATEMENTS ===\n';
+    for (const ps of priorStatements) priorBlock += `\n${ps.speaker}:\n${ps.statement}\n`;
+  }
+  return priorBlock;
+}
+
+function userSeedNodes(get: () => DebateStore) {
+  return (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === 'user' && n.id.startsWith('user-seed-')).map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category }));
+}
+
+function stageModelOverrides(activeDebate: DebateSession) {
+  return {
+    draftModel: activeDebate.stage_models?.draft || undefined,
+    briefModel: activeDebate.stage_models?.brief || undefined,
+    planModel: activeDebate.stage_models?.plan || undefined,
+    citeModel: activeDebate.stage_models?.cite || undefined,
+  };
+}
+
+function narrativeBlockFor(get: () => DebateStore, poverId: string) {
+  const voicing = get().activeDebate?.narrative_voicing;
+  return voicing ? narrativeBlockForDebater(voicing.narratives, poverId as any) : undefined;
+}
+
+function stageTimeoutFor(speakerModel: string): number {
+  return Math.max(getDefaultTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry), getModelMinTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry));
+}
+
 async function buildOpeningContextForSpeaker(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -579,20 +625,13 @@ async function buildOpeningContextForSpeaker(
   const stageGenerate = makeStageGenerate(set as unknown as (partial: Record<string, unknown>) => void, speakerModel, servedTurnRecorder(get, set as unknown as (partial: any) => void, poverId));
   const recentText = priorStatements.map(ps => ps.statement).join('\n').slice(-500);
   const ctx = await getRelevantTaxonomyContext(info.pov, topic, recentText);
-  const speakerClaims = (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === poverId);
-  const commitBlock = formatCommitments(get().activeDebate?.commitments?.[poverId] || { asserted: [], conceded: [], challenged: [] }, speakerClaims);
-  const allANNodes = (get().activeDebate?.argument_network?.nodes || []).map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
-  const establishedBlock = formatEstablishedPoints(allANNodes, info.label, 10);
+  const commitBlock = speakerCommitBlock(get, poverId);
+  const establishedBlock = establishedPointsBlock(get, info.label);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
-  const vocab = get().vocabularyTerms;
-  const vocabBlock = vocab ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: vocab.standardized, colloquialTerms: vocab.colloquial }) : '';
+  const vocabBlock = vocabularyBlock(get, info);
   const taxonomyBlock = formatTaxonomyContext(ctx, info.pov) + commitBlock + establishedBlock + edgeBlock + vocabBlock;
-  let priorBlock = '';
-  if (priorStatements.length > 0) {
-    priorBlock = '\n\n=== PRIOR OPENING STATEMENTS ===\n';
-    for (const ps of priorStatements) priorBlock += `\n${ps.speaker}:\n${ps.statement}\n`;
-  }
-  const userSeeds = (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === 'user' && n.id.startsWith('user-seed-')).map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category }));
+  const priorBlock = priorStatementsBlock(priorStatements);
+  const userSeeds = userSeedNodes(get);
   const resolvedBriefModel = resolveBriefModel(activeDebate, poverId, model);
   const input: OpeningPipelineInput = {
     label: info.label, pov: info.pov, personality: info.personality,
@@ -606,18 +645,12 @@ async function buildOpeningContextForSpeaker(
     documentAnalysis: activeDebate.document_analysis,
     audience: activeDebate.audience,
     model: speakerModel,
-    draftModel: activeDebate.stage_models?.draft || undefined,
-    briefModel: activeDebate.stage_models?.brief || undefined,
-    planModel: activeDebate.stage_models?.plan || undefined,
-    citeModel: activeDebate.stage_models?.cite || undefined,
+    ...stageModelOverrides(activeDebate),
     userSeedClaims: userSeeds.length > 0 ? userSeeds : undefined,
     availablePovNodeIds: [...getSelectableNodeIds()],
     background: activeDebate.topic?.background || undefined,
-    narrativeVoicing: (() => {
-      const voicing = get().activeDebate?.narrative_voicing;
-      return voicing ? narrativeBlockForDebater(voicing.narratives, poverId as any) : undefined;
-    })(),
-    stageTimeoutMs: Math.max(getDefaultTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry), getModelMinTimeout(speakerModel, aiModelsRegistry as unknown as ModelRegistry)),
+    narrativeVoicing: narrativeBlockFor(get, poverId),
+    stageTimeoutMs: stageTimeoutFor(speakerModel),
     // t/388: the same selection rule the engine uses (offeredSteelmanRefs, lib/debate/steelman.ts), so desktop and CLI agree.
     steelmanRefsOffered: offeredSteelmanRefs(get().activeDebate?.argument_network?.nodes ?? [], info.pov),
   };
