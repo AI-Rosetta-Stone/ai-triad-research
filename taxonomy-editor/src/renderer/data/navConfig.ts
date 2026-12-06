@@ -42,15 +42,15 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   // ── Primary tier ── t/1283 (PI directive 2026-12-05, supersedes t/1186#3): Rosetta Stone, Debate, Ask a Question
-  // (Advanced view only), Chat, Op-Ed Studies, Taxonomy, Search. Each carries a one-line purpose `hint` (tooltip on hover and keyboard focus,
+  // Chat, Op-Ed Studies, Taxonomy, Ask a Question (Advanced view only, t/1414), Search. Each carries a one-line purpose `hint` (tooltip on hover and keyboard focus,
   // and the button's aria-description). Draft wording from Design; final wording is Documentation's and the TL's.
   // t/4543: Rosetta Stone topmost, ungated (PI decision, t/4541#1). Search is not drawn on the rail (t/2813).
   { id: 'rosetta-stone', label: 'Rosetta Stone', hint: 'Start here: what this is, with an example', icon: RosetteIcon, tier: 'primary', action: { type: 'switchTab', target: 'rosetta-stone' } },
   { id: 'debate', label: 'Debate', hint: 'Understand a question: three perspectives argue it', icon: MessageSquare, tier: 'primary', action: { type: 'switchTab', target: 'debate' } },
-  { id: 'inquiry', label: 'Ask a Question', hint: 'Type your own question', icon: Sparkles, tier: 'primary', action: { type: 'switchTab', target: 'inquiry' }, gate: { advancedOnly: true } },
   { id: 'chat', label: 'Chat', hint: 'Talk a question through with one perspective', icon: MessageCircle, tier: 'primary', action: { type: 'switchTab', target: 'chat' } },
   { id: 'opeds', label: 'Op-Ed Studies', hint: 'Read and draft op-eds from a debate', icon: Newspaper, tier: 'primary', action: { type: 'switchTab', target: 'opeds' }, gate: { anyFlag: ['env-electron-opeds', 'env-web-opeds'] } },
   { id: 'taxonomy', label: 'Taxonomy', hint: 'Browse what each perspective believes, wants and intends', icon: LayoutGrid, tier: 'primary', action: { type: 'custom', id: 'taxonomy' } },
+  { id: 'inquiry', label: 'Ask a Question', hint: 'Type your own question', icon: Sparkles, tier: 'primary', action: { type: 'switchTab', target: 'inquiry' }, gate: { advancedOnly: true } },
   { id: 'search', label: 'Search', hint: 'Find an item or claim', icon: Search, tier: 'primary', action: { type: 'togglePanel', target: 'search' } },
 
   // ── Secondary tier — browse group ──
