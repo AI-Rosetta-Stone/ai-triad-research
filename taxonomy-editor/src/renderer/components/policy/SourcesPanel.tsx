@@ -12,7 +12,7 @@ import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceI
 import { comparisonText, formatVerbatimDisplay } from '../../../../../lib/sourceIndex/verbatim'; // t/1226: the one shared Verbatim helper
 import { groupByDocument, sortDocumentGroups, type DocumentGroup } from './sourceGrouping';
 import { SourceCard, safeExternalUrl } from './SourceCard';
-import { PovShortLabel } from '../shared/PovShortLabel';
+import { referenceLine } from './sourceRefText';
 import { SourcesSortControl, useSourcesSortMode } from './SourcesSortControl';
 import './SourcesPanel.css';
 
@@ -29,30 +29,6 @@ const _nodeCache = new Map<string, NodeSources>();
 
 /** Test seam: empty the per-node cache. */
 export function __resetSourcesCacheForTests(): void { _nodeCache.clear(); }
-
-// t/1377 (Design t/1365#1 item 2): a reference reads as a line in words, e.g. 'Opposes this position (Accelerationist view), Introduction'.
-const STANCE_PHRASES: Record<string, string> = {
-  strongly_aligned: 'Strongly supports this position',
-  aligned: 'Supports this position',
-  neutral: 'Mentions this position',
-  qualifies: 'Qualifies this position',
-  disputes: 'Opposes this position',
-};
-
-/** The reference line: stance in words, the perspective it comes from, and where in the document ('Introduction'). */
-export function referenceLine(ref: SourceReference): string {
-  const stance = STANCE_PHRASES[ref.stance] ?? ref.stance;
-  const pov = POV_FULL[ref.pov];
-  const view = pov ? (ref.pov === 'situations' ? ' (Situations)' : ` (${pov} view)`) : ref.pov ? ` (${ref.pov})` : '';
-  return `${stance}${view}${ref.excerptContext ? `, ${ref.excerptContext}` : ''}`;
-}
-
-const POV_FULL: Record<string, string> = {
-  accelerationist: 'Accelerationist',
-  safetyist: 'Safetyist',
-  skeptic: 'Skeptic',
-  situations: 'Situations',
-};
 
 // t/1226: a verbatim may be an array of spans; the key compares the spans joined by the shared rule, never a comma-join.
 const REF_KEY = (r: SourceReference) => `${r.point}\u0000${comparisonText(r.verbatim)}`;
@@ -132,6 +108,50 @@ function useNodeSources(nodeId: string, preloaded?: NodeSources): { data: NodeSo
   return { data, error, loadedFor, retry: () => setAttempt((n) => n + 1) };
 }
 
+function ReferenceItem({ reference: ref }: { reference: SourceReference }) {
+  const quote = formatVerbatimDisplay(ref.verbatim);
+  return (
+    <div className="sources-panel-ref">
+      <div className="sources-panel-ref-line">{referenceLine(ref)}</div>
+      <div className="sources-panel-ref-label">What the document says (AI summary)</div>
+      <div className="sources-panel-ref-point">{ref.point}</div>
+      {quote && (
+        <>
+          <div className="sources-panel-ref-label">Quoted from the document</div>
+          <blockquote className="sources-panel-ref-verbatim">{quote}</blockquote>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DocumentBody({ id, g, card }: { id: string; g: DocumentGroup<SourceReference>; card: SourceCardMeta | undefined }) {
+  const { first, refs } = g;
+  // The card carries the link; without one, fall back to the reference's own URL (http/https only).
+  const href = card ? null : safeExternalUrl(first.url);
+  const tags = (card?.topicTags ?? []).filter(t => t.trim());
+  return (
+    <div className="sources-panel-doc-body" id={id}>
+      {card?.oneLiner && <p className="sources-panel-doc-summary">{card.oneLiner}</p>}
+      {tags.length > 0 && (
+        <div className="sources-panel-doc-tags">{tags.map(t => <span key={t} className="sources-panel-doc-tag">{t}</span>)}</div>
+      )}
+      {card && safeExternalUrl(card.url) && <SourceCard card={{ ...card, title: '', authors: [], datePublished: '', topicTags: [], oneLiner: '' }} />}
+      {href && (
+        <a
+          className="sources-panel-doc-url"
+          href={href}
+          onClick={(e) => { e.preventDefault(); void api.openExternal(href); }}
+          title={href}
+        >
+          {href.replace(/^https?:\/\//, '').slice(0, 60)}...
+        </a>
+      )}
+      {refs.map((ref, i) => <ReferenceItem key={i} reference={ref} />)}
+    </div>
+  );
+}
+
 function DocumentRow({ group: g, card, expanded, onToggle }: {
   group: DocumentGroup<SourceReference>;
   card: SourceCardMeta | undefined;
@@ -139,12 +159,8 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
   onToggle: () => void;
 }) {
   const { first, refs } = g;
-  // The card carries the link; without one, fall back to the reference's own URL (http/https only).
-  const href = card ? null : safeExternalUrl(first.url);
   const authors = (card?.authors ?? []).filter(a => a.trim());
-  const date = card?.datePublished || first.datePublished;
-  const byline = [authors.join(', '), date].filter(Boolean).join(', ');
-  const tags = (card?.topicTags ?? []).filter(t => t.trim());
+  const byline = [authors.join(', '), card?.datePublished || first.datePublished].filter(Boolean).join(', ');
   const bodyId = `sources-doc-${g.canonicalDocId}`;
   return (
     <div className="sources-panel-doc">
@@ -154,46 +170,14 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
         aria-expanded={expanded}
         aria-controls={bodyId}
       >
-        <span className="sources-panel-doc-caret" aria-hidden="true">{expanded ? '\u25BE' : '\u25B8'}</span>
+        <span className="sources-panel-doc-caret" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
         <span className="sources-panel-doc-main">
           <span className="sources-panel-doc-title">{card?.title || first.title}</span>
           {byline && <span className="sources-panel-doc-byline">{byline}</span>}
           <span className="sources-panel-doc-count">{refs.length} reference{refs.length !== 1 ? 's' : ''}</span>
         </span>
       </button>
-
-      {expanded && (
-        <div className="sources-panel-doc-body" id={bodyId}>
-          {card?.oneLiner && <p className="sources-panel-doc-summary">{card.oneLiner}</p>}
-          {tags.length > 0 && (
-            <div className="sources-panel-doc-tags">{tags.map(t => <span key={t} className="sources-panel-doc-tag">{t}</span>)}</div>
-          )}
-          {card && safeExternalUrl(card.url) && <SourceCard card={{ ...card, title: '', authors: [], datePublished: '', topicTags: [], oneLiner: '' }} />}
-          {href && (
-            <a
-              className="sources-panel-doc-url"
-              href={href}
-              onClick={(e) => { e.preventDefault(); void api.openExternal(href); }}
-              title={href}
-            >
-              {href.replace(/^https?:\/\//, '').slice(0, 60)}...
-            </a>
-          )}
-          {refs.map((ref, i) => (
-            <div key={i} className="sources-panel-ref">
-              <div className="sources-panel-ref-line">{referenceLine(ref)}</div>
-              <div className="sources-panel-ref-label">What the document says (AI summary)</div>
-              <div className="sources-panel-ref-point">{ref.point}</div>
-              {formatVerbatimDisplay(ref.verbatim) && (
-                <>
-                  <div className="sources-panel-ref-label">Quoted from the document</div>
-                  <blockquote className="sources-panel-ref-verbatim">{formatVerbatimDisplay(ref.verbatim)}</blockquote>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {expanded && <DocumentBody id={bodyId} g={g} card={card} />}
     </div>
   );
 }
