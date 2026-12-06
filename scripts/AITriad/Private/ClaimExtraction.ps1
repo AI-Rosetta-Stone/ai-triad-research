@@ -104,6 +104,37 @@ function Resolve-ClaimExtractPrompt {
     [pscustomobject]@{ Text = (Get-Prompt -Name $name -PromptsDir $dir); File = $full; Name = $name; Sha256 = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 
+function ConvertTo-ClaimWindowEvidenceIds {
+    <#
+    .SYNOPSIS
+        Normalizes the evidence ids ('e') of one wire claim against the ids of the window (t/1358, TL t/1359#7): a local model writes '[s1]' for 's1' (it echoes
+        the bracket of the prompt's '[s1] text' lines). One pair of surrounding square brackets and the whitespace around it are stripped, and the result is
+        accepted ONLY when it exactly equals an id of the window; anything else (nested or partial brackets, an unknown id, an id that is already exact) is left
+        unchanged, so it is dropped later exactly as before. Mutates the claim's 'e' in place. Returns how many ids were rewritten. Pure: no model call.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param($Wire, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$WindowIds)
+    $ids = [System.Collections.Generic.HashSet[string]]::new([string[]]$WindowIds, [System.StringComparer]::Ordinal)
+    # plain assignments: an if-expression would unroll a one-item list into a string (the same trap Expand-ClaimWire notes for 'u')
+    $raw = $null
+    if ($Wire -is [System.Collections.IDictionary]) { if ($Wire.Contains('e')) { $raw = $Wire['e'] } }
+    elseif ($Wire.PSObject.Properties['e']) { $raw = $Wire.PSObject.Properties['e'].Value }
+    if ($null -eq $raw -or $raw -is [string]) { return 0 }   # not a list of ids: Expand-ClaimWire refuses or handles it as before
+    $n = 0; $out = [System.Collections.Generic.List[object]]::new()
+    foreach ($id in @($raw)) {
+        if ($id -isnot [string] -or $ids.Contains($id)) { $out.Add($id); continue }
+        $t = $id.Trim()
+        if ($t.Length -ge 2 -and $t.StartsWith('[') -and $t.EndsWith(']')) {
+            $inner = $t.Substring(1, $t.Length - 2).Trim()
+            if ($ids.Contains($inner)) { $out.Add($inner); $n++; continue }
+        }
+        $out.Add($id)
+    }
+    if ($n -gt 0) { if ($Wire -is [System.Collections.IDictionary]) { $Wire['e'] = @($out) } else { $Wire.e = @($out) } }
+    $n
+}
+
 function Invoke-ClaimWindowExtraction {
     <#
     .SYNOPSIS
@@ -131,6 +162,8 @@ function Invoke-ClaimWindowExtraction {
     )
     $log = [System.Collections.Generic.List[string]]::new()
     $byId = @{}; foreach ($s in $Segments) { $byId[[string](Get-CwField $s 'id')] = $s }
+    $windowIds = @(@($Window.owned) + @($Window.context_before) + @($Window.context_after) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    $warnNormalized = { param($n, $call) if ($n -gt 0) { $log.Add("evidence_ids_normalized: $n in the $call (window $($Window.index))"); Write-Warning "Invoke-ClaimWindowExtraction: normalized $n bracketed evidence id(s) in the model's $call (window $($Window.index)); '[s1]' was read as 's1'." } }
     $windowText = (@($Window.owned) | ForEach-Object { [string](Get-CwField $byId[$_] 'text') }) -join ' '
     $defSel = Select-ClaimDefinitions -Definitions $Definitions -WindowText $windowText
     foreach ($t in @($defSel.Truncated)) { $log.Add("definition_truncated: '$t' did not fit the 300-token cap in window $($Window.index)") }
@@ -148,6 +181,8 @@ function Invoke-ClaimWindowExtraction {
         return [pscustomobject]@{ Claims = @(); Log = @($log); NeedsHalving = $true }
     }
     $claims = [System.Collections.Generic.List[object]]::new()
+    $nNorm = 0; foreach ($wire in @($parsed.claims)) { $nNorm += ConvertTo-ClaimWindowEvidenceIds -Wire $wire -WindowIds $windowIds }
+    & $warnNormalized $nNorm 'extraction reply'
     foreach ($wire in @($parsed.claims)) {
         try { $c = Expand-ClaimWire $wire } catch { $log.Add("claim_invalid: $($_.Exception.Message -replace '\s+', ' ')"); continue }
         $own = Select-ClaimOwnedEvidence -Claims @($c) -OwnedIds @($Window.owned)
@@ -170,6 +205,7 @@ function Invoke-ClaimWindowExtraction {
             $rr = & $Invoke $rp '' $script:ClaimRepairSchema
             $fixed = $null
             $rj = if ($rr -and -not $rr.FinishedByLength) { ConvertFrom-ClaimModelJson $rr.Text } else { $null }
+            if ($rj) { & $warnNormalized (ConvertTo-ClaimWindowEvidenceIds -Wire $rj -WindowIds $windowIds) 'repair reply' }
             if ($rj -and $rj.PSObject.Properties['action'] -and [string]$rj.action -eq 'fix') {
                 $merged = [ordered]@{ p = $c.proposition; e = @($c.evidence); t = (@{ empirical = 'emp'; normative = 'norm'; strategic = 'strat' }[$c.type]) }
                 # carry the original's s, a and u too (wire form): otherwise Expand-ClaimWire defaults them, turning a reported claim into the document's own
@@ -181,7 +217,7 @@ function Invoke-ClaimWindowExtraction {
                 foreach ($k in 'p', 'e', 't', 's', 'a', 'u') { if ($rj.PSObject.Properties[$k] -and $null -ne $rj.$k -and -not ($rj.$k -is [string] -and $rj.$k -eq '')) { $merged[$k] = $rj.$k } }
                 try { $fixed = Expand-ClaimWire ([pscustomobject]$merged) } catch { $log.Add("repair_invalid: $($_.Exception.Message -replace '\s+', ' ')") }
             }
-            elseif ($rj -and [string]$rj.action -eq 'drop') { $log.Add("repair_said_drop: '$($c.proposition)'") }
+            elseif ($rj -and $rj.PSObject.Properties['action'] -and [string]$rj.action -eq 'drop') { $log.Add("repair_said_drop: '$($c.proposition)'") }
             else { $log.Add("repair_unparsable: '$($c.proposition)'") }
             $c.repaired = $true
             if ($fixed -and @((Select-ClaimOwnedEvidence -Claims @($fixed) -OwnedIds @($Window.owned)).Kept).Count -gt 0) {
@@ -205,6 +241,8 @@ function Invoke-ClaimWindowExtraction {
                     $again = $null
                     if ($p2 -and $p2.PSObject.Properties['claims']) {
                         $cands = @($p2.claims)
+                        $nRetry = 0; foreach ($cw in $cands) { $nRetry += ConvertTo-ClaimWindowEvidenceIds -Wire $cw -WindowIds $windowIds }
+                        & $warnNormalized $nRetry 'retry reply'
                         if ($cands.Count -gt 1) { $log.Add("retry_returned_$($cands.Count)_claims: picking the one whose evidence overlaps the original's") }
                         $pick = $cands | Where-Object { @(@($_.e) | Where-Object { $_ -in @($c.evidence) }).Count -gt 0 } | Select-Object -First 1
                         if ($pick) { try { $again = Expand-ClaimWire $pick } catch { $log.Add("retry_invalid: $($_.Exception.Message -replace '\s+', ' ')") } }

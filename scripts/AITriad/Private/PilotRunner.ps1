@@ -378,7 +378,9 @@ function Write-R5PilotArmFiles {
     $rp = Join-Path $dir 'run.json'; $cp = Join-Path $dir 'claims.jsonl'
     $newLines = @(foreach ($c in $Claims) {
         [ordered]@{ id = $c.id; doc = $c.doc; status = $c.status; traceable = [bool]$c.traceable; evidence = @($c.evidence); hard_check_failures = @($c.hard_check_failures); flags = @($c.flags)
-            proposition = $c.proposition; kind = (Get-CwField $c 'kind'); camp = (Get-CwField $c 'camp') } | ConvertTo-Json -Depth 4 -Compress   # kind: key_point or factual_claim for the baseline, null for extracted claims
+            proposition = $c.proposition; kind = (Get-CwField $c 'kind'); camp = (Get-CwField $c 'camp')
+            # t/1358: the model's t, s and a, expanded (empirical|normative|strategic; assertion when s was omitted; document, the document's own voice, when a was omitted). null only for the baseline, whose stored summaries carry none.
+            type = (Get-CwField $c 'type'); speech_act = (Get-CwField $c 'speech_act'); attribution = (Get-CwField $c 'attribution') } | ConvertTo-Json -Depth 4 -Compress   # kind: key_point or factual_claim for the baseline, null for extracted claims
     })
     if (-not (Test-Path -LiteralPath $rp)) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
