@@ -62,17 +62,21 @@ Describe 'New-RemoteCheckErrorResult' {
         (script:ErrResult -MediaType 'application/json').ContentType | Should -BeExactly 'application/json'
     }
 
-    It 'leaves the content type empty when the response names none' {
-        (script:ErrResult).ContentType | Should -BeExactly ''
+    It 'leaves the content type an empty string, not null, when the response names none' {
+        $r = script:ErrResult
+        ($r.ContentType -is [string]) | Should -BeTrue
+        $r.ContentType.Length | Should -Be 0
     }
 
     It 'returns the error details message as the raw body' {
         (script:ErrResult -Details 'plain error body').RawBody | Should -BeExactly 'plain error body'
     }
 
-    It 'leaves the raw body empty without error details or with an empty message' {
-        (script:ErrResult).RawBody | Should -BeExactly ''
-        (script:ErrResult -Details '').RawBody | Should -BeExactly ''
+    It 'leaves the raw body an empty string, not null, without error details or with an empty message' {
+        foreach ($r in @((script:ErrResult), (script:ErrResult -Details ''))) {
+            ($r.RawBody -is [string]) | Should -BeTrue
+            $r.RawBody.Length | Should -Be 0
+        }
     }
 
     It 'keeps a raw body of exactly 400 characters whole' {
