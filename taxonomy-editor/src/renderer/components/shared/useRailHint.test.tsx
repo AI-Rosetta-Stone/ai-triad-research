@@ -38,12 +38,25 @@ describe('useRailHint', () => {
     const b = screen.getByRole('button');
     fireEvent.mouseEnter(b);
     fireEvent.mouseLeave(b);
+    act(() => { vi.advanceTimersByTime(100); });                       // still inside the 150 ms grace: a 0 ms grace would already have hidden it
+    expect(document.querySelector('.toolbar-hint')).not.toBeNull();
     fireEvent.mouseEnter(document.querySelector('.toolbar-hint')!);
     act(() => { vi.advanceTimersByTime(500); });
     expect(document.querySelector('.toolbar-hint')).not.toBeNull();
     fireEvent.mouseLeave(document.querySelector('.toolbar-hint')!);
     act(() => { vi.advanceTimersByTime(200); });
     expect(document.querySelector('.toolbar-hint')).toBeNull();
+  });
+
+  it('clears its grace timer on unmount', () => {
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    const { unmount } = render(<Probe hint="Do the thing" />);
+    const b = screen.getByRole('button');
+    fireEvent.mouseEnter(b);
+    fireEvent.mouseLeave(b);   // timer pending
+    clear.mockClear();
+    unmount();
+    expect(clear).toHaveBeenCalled();
   });
 
   it('Escape anywhere dismisses a card shown by hover alone (WCAG 1.4.13 dismissible)', () => {
