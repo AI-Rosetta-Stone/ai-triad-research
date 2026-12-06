@@ -71,4 +71,44 @@ Describe 'ConvertTo-ClaimWindowEvidenceIds / Invoke-ClaimWindowExtraction (t/135
         @($r.Claims[0].evidence) | Should -Be @('s2', '[s99]')
         ($r.Log -join ' ') | Should -Match 'repair_unparsable'
     }
+    It 'a lone bracket character or a pair with nothing in it is not an id and does not throw' {
+        foreach ($bad in '[', ']', '[]', '[ ]') {
+            { RunWindow (Reply @($bad)) } | Should -Not -Throw -Because "form '$bad'"
+            (RunWindow (Reply @($bad))).Claims.Count | Should -Be 0 -Because "form '$bad'"
+        }
+    }
+    It 'normalizes a bracketed id in the REPAIR reply (the fixed claim cites s2, not [s2]) and counts it in the log' {
+        $r = & (Get-Module AITriad) {
+            $segs = @(
+                [pscustomobject]@{ id = 's1'; kind = 'sentence'; text = 'Context sentence before the window.'; heading_path = 'H'; eligible = $true },
+                [pscustomobject]@{ id = 's2'; kind = 'sentence'; text = 'Reminders cut missed visits in a trial.'; heading_path = 'H'; eligible = $true })
+            $win = [pscustomobject]@{ index = 0; heading_path = 'H'; owned = @('s2'); context_before = @('s1'); context_after = @(); table_header = $null; table_caption = $null }
+            $q = [System.Collections.Queue]::new()
+            $q.Enqueue('{"claims":[{"p":"A claim.","e":["s2","s99"],"t":"emp"}]}')     # an unknown id: the hard check fails, one repair call
+            $q.Enqueue('{"action":"fix","e":["[s2]"]}')                                    # the repair names the owned id in brackets
+            $inv = { param($p, $sy, $sc) [pscustomobject]@{ Text = $q.Dequeue(); FinishedByLength = $false } }.GetNewClosure()
+            Invoke-ClaimWindowExtraction -Window $win -Segments $segs -Invoke $inv -WarningAction SilentlyContinue
+        }
+        $r.Claims.Count | Should -Be 1
+        $r.Claims[0].status | Should -Not -Be 'rejected'
+        @($r.Claims[0].evidence) | Should -Be @('s2')
+        ($r.Log -join ' ') | Should -Match 'evidence_ids_normalized: 1 in the repair reply'
+    }
+    It 'normalizes a bracketed id in the RETRY reply, so the retry claim is matched to the original and resolves' {
+        $r = & (Get-Module AITriad) {
+            $segs = @(
+                [pscustomobject]@{ id = 's1'; kind = 'sentence'; text = 'Context sentence before the window.'; heading_path = 'H'; eligible = $true },
+                [pscustomobject]@{ id = 's2'; kind = 'sentence'; text = 'Reminders cut missed visits in a trial.'; heading_path = 'H'; eligible = $true })
+            $win = [pscustomobject]@{ index = 0; heading_path = 'H'; owned = @('s2'); context_before = @('s1'); context_after = @(); table_header = $null; table_caption = $null }
+            $q = [System.Collections.Queue]::new()
+            $q.Enqueue('{"claims":[{"p":"It cut visits.","e":["s2"],"t":"emp","u":["It"]}]}')       # unresolved expression: one retry with wider context
+            $q.Enqueue('{"claims":[{"p":"Reminders cut visits.","e":["[s2]"],"t":"emp"}]}')           # the retry cites the owned id in brackets
+            $inv = { param($p, $sy, $sc) [pscustomobject]@{ Text = $q.Dequeue(); FinishedByLength = $false } }.GetNewClosure()
+            Invoke-ClaimWindowExtraction -Window $win -Segments $segs -Invoke $inv -WiderContext { 'wider context' } -WarningAction SilentlyContinue
+        }
+        $r.Claims.Count | Should -Be 1
+        $r.Claims[0].status | Should -Be 'unjudged'                    # resolved on the retry (it stays 'unresolved' when the retry claim is not matched)
+        $r.Claims[0].proposition | Should -Be 'Reminders cut visits.'
+        ($r.Log -join ' ') | Should -Match 'evidence_ids_normalized: 1 in the retry reply'
+    }
 }
