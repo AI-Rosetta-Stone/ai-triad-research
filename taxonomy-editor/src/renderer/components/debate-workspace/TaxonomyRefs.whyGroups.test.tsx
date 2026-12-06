@@ -143,6 +143,26 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it("expanding a row's explanation leaves that row's node popup open (only closing it closes the popup)", () => {
+    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    fireEvent.click(rowButton('sit-003')!);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(caret('sit-003')); // closed -> open
+    expect(caret('sit-003').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('a policy action row is a disclosure too: closed by default, its caret opens its own explanation', () => {
+    render(<BdiGroundingView refs={[]} policyRefs={[{ policy_id: 'pol-001', relevance: 'policy reason' }, 'pol-002'] as never} collapsibleGroups />);
+    const carets = screen.getAllByRole('button', { name: /^Show explanation: Some policy action$/ });
+    expect(carets).toHaveLength(2);
+    expect(screen.getByText('policy reason')).not.toBeVisible();
+    fireEvent.click(carets[0]);
+    expect(carets[0].getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('policy reason')).toBeVisible();
+    expect(carets[1].getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('a row with no explanation text has no caret', () => {
     render(<BdiGroundingView refs={[{ node_id: 'acc-beliefs-001', relevance: '' }]} collapsibleGroups />);
     expect(rowButton('acc-beliefs-001')).not.toBeNull();
