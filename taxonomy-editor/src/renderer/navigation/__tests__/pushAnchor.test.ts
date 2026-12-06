@@ -99,3 +99,67 @@ describe('WebHistory.pushAnchor (t/1338)', () => {
     expect(window.history.length).toBe(before + 1);
   });
 });
+
+// t/1345 (Quality survivors on #6068, p/57#363).
+describe('pushAnchor survivors (t/1345)', () => {
+  it('WebHistory.pushAnchor drops forward entries like push does', async () => {
+    sessionStorage.clear();
+    const { WebHistory } = await import('../navHistory');
+    const h = new WebHistory();
+    h.push({ path: '/debate/f1', placeKey: 'debate:f1', label: 'F1' });
+    h.pushAnchor({ placeKey: 'debate:f1', anchor: 'a' });
+    // Simulate having stepped back (index 1 -> the entry before the anchor), then a new anchor from there.
+    sessionStorage.setItem('nav_index', String(h.index() - 1));
+    window.history.replaceState({ v: 1, idx: h.index(), placeKey: 'debate:f1', label: 'F1' }, '', '/debate/f1');
+    const before = h.entries().length;
+    h.pushAnchor({ placeKey: 'debate:f1', anchor: 'b' });
+    expect(h.entries().length).toBe(before); // the 'a' entry was cut, 'b' took its place
+    expect(h.entries().map(e => e.anchor).slice(-2)).toEqual([undefined, 'b']);
+  });
+
+  it('WebHistory.push keeps an entry anchor in the browser state (current() reads it back)', async () => {
+    sessionStorage.clear();
+    const { WebHistory } = await import('../navHistory');
+    const h = new WebHistory();
+    h.push({ path: '/debate/p1', placeKey: 'debate:p1', label: 'P1', anchor: 'claim-3' });
+    expect(h.current()?.anchor).toBe('claim-3');
+  });
+
+  it('WebHistory.replace into another place drops the anchor', async () => {
+    sessionStorage.clear();
+    const { WebHistory } = await import('../navHistory');
+    const h = new WebHistory();
+    h.push({ path: '/debate/r1', placeKey: 'debate:r1', label: 'R1' });
+    h.pushAnchor({ placeKey: 'debate:r1', anchor: 'claim-7' });
+    h.replace({ path: '/debate/r2', placeKey: 'debate:r2', label: 'R2' });
+    expect(h.current()?.anchor).toBeUndefined();
+  });
+
+  it('an old onNavAnchor unsubscribe does not clear a newer handler', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const offFirst = onNavAnchor(first);
+    const offSecond = onNavAnchor(second);
+    offFirst();
+    const h = new MemoryHistory();
+    const un = installNavSubscriber({ taxonomy: debateStore() } as never, h, vi.fn());
+    const here = h.current()!;
+    h.pushAnchor({ placeKey: here.placeKey, anchor: 'x' });
+    h.back();
+    expect(second).toHaveBeenCalledWith(null);
+    expect(first).not.toHaveBeenCalled();
+    offSecond();
+    un();
+  });
+
+  it('pushCurrentAnchor pushes an anchor entry on the singleton history', async () => {
+    const nav = await import('../index');
+    const here = nav.navHistory.current();
+    nav.navHistory.push({ path: '/debate/idx', placeKey: 'debate:idx', label: 'Idx' });
+    const n = nav.navHistory.entries().length;
+    nav.pushCurrentAnchor('debate:idx', 'claim-9');
+    expect(nav.navHistory.entries().length).toBe(n + 1);
+    expect(nav.navHistory.current()?.anchor).toBe('claim-9');
+    void here;
+  });
+});
