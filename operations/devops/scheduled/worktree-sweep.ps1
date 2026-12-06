@@ -24,7 +24,12 @@ function Ping([string]$body) {
 }
 try {
     Log '--- start'
-    if ((Test-Path $wt) -and -not (Test-Path (Join-Path $wt '.git'))) { throw "WARN-fatal: $wt exists but is not a worktree (no .git of its own); refusing to run git there (it would act on the repo above it)" }
+    # t/1396: a .git entry alone proves nothing (an empty .git folder makes git walk UP to the repo above); git must say THIS dir is its own top level.
+    if (Test-Path $wt) {
+        $top = (& git -C $wt rev-parse --show-toplevel 2>$null | Out-String).Trim()
+        $norm = { param([string]$p) [IO.Path]::GetFullPath($p).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) }
+        if (-not $top -or (& $norm $top) -ine (& $norm $wt)) { throw "WARN-fatal: $wt is not a worktree (git says its top level is '$top'); refusing to run git there (it would act on the repo above it)" }
+    }
     if (-not (Test-Path $wt)) { throw "worktree $wt is missing; not creating it from a scheduled task" }
     $dirty = (& git -C $wt status --porcelain 2>&1 | Out-String).Trim()
     if ($dirty) { throw "main-tools has local changes; not re-detaching over them: $dirty" }
