@@ -446,6 +446,14 @@ function New-DepthExpandIntermediateNode {
     Set-NodeAphorism -Node $IntObj -Pov $Proposal.pov -Reason 'proposal-DEPTH_EXPAND'
     $Raw.nodes += $IntObj
 
+    Move-DepthExpandChildren -SubGroup $SubGroup -Target $Target -IntObj $IntObj -Raw $Raw
+    return [PSCustomObject]@{ Error = $null }
+}
+
+# DEPTH_EXPAND helper: move the sub group's assigned children under the new intermediate node and drop them from the
+# dense parent. Mutates $IntObj, the moved nodes and $Target in place.
+function Move-DepthExpandChildren {
+    param($SubGroup, $Target, $IntObj, $Raw)
     # Move assigned children under the new intermediate node
     if ($SubGroup.PSObject.Properties['assigned_children']) {
         foreach ($ChildId in @($SubGroup.assigned_children)) {
@@ -460,7 +468,6 @@ function New-DepthExpandIntermediateNode {
             $Target.children = @($Target.children | Where-Object { $_ -notin @($SubGroup.assigned_children) })
         }
     }
-    return [PSCustomObject]@{ Error = $null }
 }
 
 function Invoke-ProposalApplyDepthExpand {
