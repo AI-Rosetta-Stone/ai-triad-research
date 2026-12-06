@@ -151,6 +151,13 @@ describe('the Debate list CAMP column (t/1306 slice 2e)', () => {
     expect(html(row(['saf', 'skp']))).not.toContain('Accelerationist');
   });
 
+  it('t/1394: each tag is a button that opens the About this perspective card (the CAMP column opts in)', () => {
+    const markup = html(row(['acc', 'skp']));
+    expect(markup.match(/aria-haspopup="dialog"/g)).toHaveLength(2);
+    expect(markup.match(/about this perspective/g)).toHaveLength(2);
+    expect(markup).not.toContain('<span class="oped-camptag ');
+  });
+
   it('draws nothing for a row without camps or with an empty list (no guess, no dash)', () => {
     expect(html(row(undefined))).toBe('');
     expect(html(row([]))).toBe('');

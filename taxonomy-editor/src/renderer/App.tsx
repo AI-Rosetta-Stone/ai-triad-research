@@ -356,7 +356,8 @@ function _tryRenderWindowRoute(hash: string, analyticsFlag: boolean, isAdmin: bo
   for (const route of WINDOW_ROUTES) {
     if (_matchWindowRoute(hash, route.pattern) && _checkFlagGate(route.flagRequired, flags)) {
       const Component = route.component;
-      return <ErrorBoundary buildInfo={BUILD_FINGERPRINT}><Suspense fallback={null}><Component /></Suspense></ErrorBoundary>;
+      // t/1398: every routed window (the debate pop-out, the standalone chat) can open a Perspective profile, so each carries the one host.
+      return <ErrorBoundary buildInfo={BUILD_FINGERPRINT}><Suspense fallback={null}><Component /></Suspense><PerspectiveProfileHost /></ErrorBoundary>;
     }
   }
 

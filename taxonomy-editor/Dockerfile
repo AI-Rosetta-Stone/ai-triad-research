@@ -64,6 +64,8 @@ COPY ai-models.json ./
 COPY ai-usages.json ./
 COPY .aitriad.json ./
 COPY CHANGELOG.md ./
+# t/1392: the Help tab 'The three perspectives' imports this page at build time (HelpDialog.tsx, ?raw); docs/ is otherwise excluded.
+COPY docs/three-perspectives.md ./docs/
 COPY taxonomy/schemas/ ./taxonomy/schemas/
 
 WORKDIR /build/taxonomy-editor

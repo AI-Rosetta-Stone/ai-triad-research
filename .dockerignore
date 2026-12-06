@@ -26,6 +26,7 @@ taxonomy-editor/release/
 docs/
 !docs/specs/source-identity-legacy-chunks.json
 !docs/specs/source-identity-accepted-orphans.json
+!docs/three-perspectives.md
 AgentGuideLines/
 
 # CI/CD and deployment (not needed in image)

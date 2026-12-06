@@ -29,14 +29,14 @@ const tabNames = () => {
 beforeEach(() => { viewMode = 'simple'; });
 
 describe('Help Glossary tab (t/1191)', () => {
-  it('lists all 12 entries with their long line, and filters by what the reader types', () => {
+  it('lists all 13 entries with their long line, and filters by what the reader types', () => {
     render(<HelpDialog onClose={() => {}} initialTab="glossary" />);
-    expect(document.querySelectorAll('.helpdialog-glossary-entry')).toHaveLength(12);
+    expect(document.querySelectorAll('.helpdialog-glossary-entry')).toHaveLength(13);
     expect(screen.getByText(GLOSSARY[0].term)).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search the glossary' }), { target: { value: 'steelman' } });
     const rows = document.querySelectorAll('.helpdialog-glossary-entry');
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.length).toBeLessThan(12);
+    expect(rows.length).toBeLessThan(13);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzz-no-such-term' } });
     expect(document.querySelectorAll('.helpdialog-glossary-entry')).toHaveLength(0);
   });
@@ -90,5 +90,21 @@ describe('Help Overview lists the rail, not the support tabs, as Main Tabs (t/11
     viewMode = 'advanced';
     render(<HelpDialog onClose={() => {}} initialTab="overview" />);
     expect(section('Main Tabs')).toContain('Ask a Question');
+  });
+});
+
+describe('Perspectives help (t/1392)', () => {
+  it("has a 'The three perspectives' tab in Simple view that renders the docs page, including its table", () => {
+    render(<HelpDialog onClose={() => {}} initialTab="perspectives" />);
+    expect(tabNames()).toContain('The three perspectives');
+    expect(document.querySelector('.helpdialog-perspectives table')).toBeTruthy();
+    expect(document.querySelector('.helpdialog-perspectives')?.textContent).toMatch(/perspectives/i);
+    expect(document.querySelector('.helpdialog-perspectives')?.textContent).not.toMatch(/soul document/i);
+  });
+
+  it("the glossary lists 'Perspective profile' with the PI's subtitle, not as a research claim", () => {
+    const entry = GLOSSARY.find((e) => e.term === 'Perspective profile');
+    expect(entry?.tooltip).toBe('How this perspective thinks and speaks.');
+    expect(entry?.researchClaim).toBe(false);
   });
 });

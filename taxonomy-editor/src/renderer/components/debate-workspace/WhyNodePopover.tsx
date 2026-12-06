@@ -5,17 +5,40 @@
 // whyNodeCard.ts's, from the taxonomy store: no fetch, and no shared TaxNodeDetail.
 
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { OpEdCampTags } from '../opeds/OpEdCampTags';
 import { goToPath } from '../../navigation/restore';
+import { openPerspectiveProfile } from '../perspectiveProfile/openPerspectiveProfile';
 import { whyNodeCardModel, type WhyCamp } from './whyNodeCard';
 import { PopoverCard } from './PopoverCard';
+import '../opeds/OpEdCampTags.css';
+import './PerspectiveCard.css';
 
 export { anchoredPosition } from './PopoverCard';
 
 const FULL_POV = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' } as const;
+const CAMP_NAME = { acc: 'Accelerationist', saf: 'Safetyist', skp: 'Skeptic' } as const;
+/** Read after the visible camp name (Design p/409#46): '<Camp> perspective, read the profile'. */
+export const CAMP_PROFILE_SUFFIX = 'perspective, read the profile';
 
-function CampTag({ camp }: { camp: WhyCamp }) {
-  return <OpEdCampTags camps={[FULL_POV[camp]]} />;
+/** t/1398 (Design p/409#46, option A): the popup's camp tag opens the Perspective profile dialog in one action. No card
+ *  inside this card: PopoverCard closes on any outside press, so a nested card would close its parent and lose the click.
+ *  Focus goes to the row that opened this popup first, so the dialog (useDialog) returns focus there when it closes. */
+function CampProfileButton({ camp, anchor, onClose }: { camp: WhyCamp; anchor: HTMLElement; onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`oped-camptag oped-camptag-${camp} why-node-card-camp`}
+      onClick={() => {
+        // PopoverCard's unmount also returns focus to the anchor; doing it first keeps the order independent of effect timing.
+        anchor.focus({ preventScroll: true });
+        onClose();
+        openPerspectiveProfile({ camp: FULL_POV[camp] });
+      }}
+    >
+      <span className="oped-camptag-dot" aria-hidden="true" />
+      {CAMP_NAME[camp]}
+      {' '}<span className="perspective-chip-sr">{CAMP_PROFILE_SUFFIX}</span>
+    </button>
+  );
 }
 
 export function WhyNodePopover({ nodeId, anchor, onClose }: { nodeId: string; anchor: HTMLElement; onClose: () => void }) {
@@ -26,7 +49,7 @@ export function WhyNodePopover({ nodeId, anchor, onClose }: { nodeId: string; an
     <PopoverCard anchor={anchor} onClose={onClose} code={model.id} title={model.title}>
       {(model.camp || model.category) && (
         <div className="why-node-card-meta">
-          {model.camp && <CampTag camp={model.camp} />}
+          {model.camp && <CampProfileButton camp={model.camp} anchor={anchor} onClose={onClose} />}
           {model.category && <span className="why-node-card-category">{model.category}</span>}
         </div>
       )}

@@ -588,7 +588,7 @@ export function OpEdTab() {
     titleHeader: 'Headline',
     titleSortable: true,
     columns: [
-      { key: 'camps', header: 'Camps', width: '150px', phone: 'meta', render: row => <OpEdCampTags camps={row.camps} /> },
+      { key: 'camps', header: 'Camps', width: '150px', phone: 'meta', render: row => <OpEdCampTags camps={row.camps} about /> },
       { key: 'outlet', header: 'Outlet', width: '90px', phone: 'meta', sortable: true, compare: (a, b) => (a.outlet ?? '').localeCompare(b.outlet ?? ''), render: row => row.outlet ? <span className="lib-model" title={row.outlet}>{row.outlet}</span> : <span className="lib-empty-value">—</span> }, // t/1183: one line, ellipsis, so outlet never runs into the date
       {
         key: 'date', header: 'Date', width: '110px', phone: 'meta', sortable: true,

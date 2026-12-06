@@ -36,7 +36,8 @@ describe('PerspectiveStrip (t/1385)', () => {
     const cards = screen.getAllByRole('listitem');
     listPerspectiveProfiles().forEach(({ profile }, i) => {
       expect(within(cards[i]).getByText(profile.summary)).toBeInTheDocument();
-      expect(cards[i].textContent).toContain(`How they argue: ${profile.howTheyArgueLine}`);
+      expect(cards[i].textContent).not.toContain('How they argue');
+      expect(cards[i].textContent).not.toContain(profile.howTheyArgueLine);
     });
   });
 

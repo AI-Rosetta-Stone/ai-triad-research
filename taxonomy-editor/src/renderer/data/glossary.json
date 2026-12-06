@@ -24,6 +24,12 @@
   "researchClaim": true
  },
  {
+  "term": "Perspective profile",
+  "tooltip": "How this perspective thinks and speaks.",
+  "longer": "A plain-language profile of one of the three perspectives: what it believes and wants, how it argues, what it will not do and where it can shift. Open one from Home, a debate or the Taxonomy.",
+  "researchClaim": false
+ },
+ {
   "term": "Taxonomy",
   "tooltip": "The organised map of each perspective's beliefs, goals and proposed actions, and of the situations where they disagree.",
   "longer": "Browse it by perspective, then open any item for its description, related items and sources.",

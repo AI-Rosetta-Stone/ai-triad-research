@@ -47,6 +47,7 @@ import { ToolbarPaneRenderer, isFullWidthPanel, PhoneToolClose } from '../shared
 import { LineageDetailView } from '../shared/LineageDetailView';
 import { ExternalEmbed } from '../shared/ExternalEmbed';
 import { openPerspectiveProfile } from '../perspectiveProfile/openPerspectiveProfile';
+import { PovAboutCard } from './PovAboutCard';
 import { POV_TO_SPEAKER } from './SoulDocDialog';
 import { SKEPTIC_VARIANTS, type SkepticVariant } from '@lib/electron-shared/perspectiveProfiles';
 import { api } from '@bridge';
@@ -796,6 +797,7 @@ export function PovTab({ pov }: PovTabProps) {
             </label>
           </div>
         )}
+        <PovAboutCard pov={pov} />
         <div className="list-panel-items">
           <NodeTree nodes={filteredNodes} selectedNodeId={selectedNodeId} onSelect={(id: string) => { nav.push({ view: 'detail', id }); setSelectedNodeId(id); }} pov={pov} sortMode={sortMode} similarScores={similarScoresMap} clusters={clusterGroups} clusterLoading={clusterLoading} misfits={clusterMisfits} onVisibleIdsChange={setVisibleIds} conflicts={nodeConflicts.conflicts} resolveUrl={syncStatus.pr_url} showDebateTestedChip={isDtSort} />
         </div>

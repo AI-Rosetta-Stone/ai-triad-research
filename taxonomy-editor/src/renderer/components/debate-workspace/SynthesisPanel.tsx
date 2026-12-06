@@ -19,6 +19,8 @@ import { refsForStatement } from './synthesisSourceRefs';
 import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
 import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { setTurnCollapsed } from './turnCollapse';
+import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
+import { PerspectiveChip } from './PerspectiveCard';
 import './SynthesisPanel.css';
 
 /** In-debate find state for the panel (spec §12): offsets are per keyed text, see synthesisFind.ts. */
@@ -132,7 +134,18 @@ function prefersReducedMotion(): boolean {
 const campClass = (id: string): string =>
   id === 'accelerationist' ? 'syn-camp-acc' : id === 'safetyist' ? 'syn-camp-saf' : id === 'skeptic' ? 'syn-camp-skp' : 'syn-camp-other';
 
+const isPerspectiveCamp = (id: string): id is PerspectiveCamp => (PERSPECTIVE_ORDER as readonly string[]).includes(id);
+
+/** t/1398 (D-36 A): a camp chip opens the 'About this perspective' card; a camp outside the three stays a plain chip. */
 function CampChip({ camp }: { camp: CampRef }) {
+  if (isPerspectiveCamp(camp.id)) {
+    return (
+      <PerspectiveChip camp={camp.id} className={`syn-camp-chip ${campClass(camp.id)}`}>
+        <span className="syn-camp-dot" aria-hidden="true" />
+        {camp.label}
+      </PerspectiveChip>
+    );
+  }
   return (
     <span className={`syn-camp-chip ${campClass(camp.id)}`}>
       <span className="syn-camp-dot" aria-hidden="true" />

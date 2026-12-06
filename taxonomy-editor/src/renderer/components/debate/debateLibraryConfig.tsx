@@ -156,7 +156,7 @@ function localeCompare(a: string, b: string): number {
 export function renderDebateCamps(row: DebateRow): import('react').ReactNode {
   const camps = row.camps;
   if (!camps || camps.length === 0) return null;
-  return <OpEdCampTags camps={camps as unknown as PovKey[]} />; // OpEdCampTags resolves the short ids as well (povResolve)
+  return <OpEdCampTags camps={camps as unknown as PovKey[]} about />; // OpEdCampTags resolves the short ids as well (povResolve)
 }
 
 /** The column ships only once the list payload carries camps at all: no empty CAMP column before then (Design t/1306#3). */

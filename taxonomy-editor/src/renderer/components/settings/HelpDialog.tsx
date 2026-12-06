@@ -5,6 +5,7 @@ import { Fragment, useState, useRef, useCallback, useEffect, useMemo } from 'rea
 import { api } from '@bridge';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import threePerspectivesMd from '../../../../../docs/three-perspectives.md?raw'; // t/1392: the Help page, rendered as written
 import ossData from '../../data/oss-licenses.json';
 import { SupportCaseForm } from '../support/SupportCaseForm';
 import { MyCases } from '../support/MyCases';
@@ -139,7 +140,7 @@ const isWeb = import.meta.env.VITE_TARGET === 'web';
 /** t/163 (Design t/163#6): zoom shortcuts in platform copy, ⌘ on macOS, Ctrl elsewhere. */
 const ZOOM_KEY = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
 
-export type HelpTab = 'about' | 'overview' | 'glossary' | 'documentation' | 'methods' | 'shortcuts' | 'sbom' | 'licenses' | 'changelog' | 'my-cases';
+export type HelpTab = 'about' | 'overview' | 'perspectives' | 'glossary' | 'documentation' | 'methods' | 'shortcuts' | 'sbom' | 'licenses' | 'changelog' | 'my-cases';
 
 // t/1191 (Design p/25#494): the 'For developers' group (SBOM, Licenses, Documentation, Methods: the tabs that name QBAF,
 // AIF, DOLCE, Electron and the rest) shows in Advanced view on every build and is hidden in Simple view, not rendered
@@ -147,6 +148,7 @@ export type HelpTab = 'about' | 'overview' | 'glossary' | 'documentation' | 'met
 // by `initialTab` still gets it.
 const TABS: { id: HelpTab; label: string; dev?: true }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'perspectives', label: 'The three perspectives' },
   { id: 'glossary', label: 'Glossary' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'changelog', label: "What's New" },
@@ -414,6 +416,15 @@ function LicensesPanel() {
           <p className="helpdialog-empty-note">No packages match "{filter}"</p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** t/1392: 'The three perspectives' (docs/three-perspectives.md, Comp-Linguist's wording), for every reader. */
+function PerspectivesPanel() {
+  return (
+    <div className="help-section helpdialog-prose helpdialog-perspectives">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{threePerspectivesMd}</ReactMarkdown>
     </div>
   );
 }
@@ -770,6 +781,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
 
         {activeTab === 'licenses' && <LicensesPanel />}
 
+        {activeTab === 'perspectives' && <PerspectivesPanel />}
         {activeTab === 'changelog' && <ChangelogPanel />}
 
         {activeTab === 'my-cases' && <MyCases />}

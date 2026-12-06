@@ -26,6 +26,11 @@ describe('PerspectiveChip (t/1386)', () => {
     expect(b.getAttribute('aria-haspopup')).toBe('dialog');
     expect(b.getAttribute('aria-expanded')).toBe('false');
   });
+  it('t/1399: nameSuffix replaces the hidden words, so a visible "About" trigger is not named "About … about this perspective"', () => {
+    render(<PerspectiveChip camp="safetyist" openProfile={openProfile} nameSuffix="Safetyist perspective">About</PerspectiveChip>);
+    const b = chip('About Safetyist perspective');
+    expect(b.querySelector('.perspective-chip-sr')?.textContent).toBe('Safetyist perspective');
+  });
 
   it('keeps the surface\'s own classes and adds the openable cue', () => {
     render(<PerspectiveChip camp="skeptic" openProfile={openProfile} className="syn-camp-chip">Skeptic</PerspectiveChip>);

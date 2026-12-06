@@ -1,0 +1,13 @@
+/* t/1395 (Design D-36 A): the camp introduction card at the top of the Taxonomy list. Colour is the dot only. On a phone it sits
+   above the list and scrolls away with the page; the summary is at most 5 lines at 390 (line clamp off: it is 25 to 40 words). */
+.pov-about-card {
+  display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; padding: 12px 14px;
+  background: var(--bg-secondary, #fff); border: 1px solid var(--border-color, rgba(17, 26, 40, 0.12)); border-radius: 12px;
+}
+.pov-about-heading { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1rem; color: var(--text-primary); }
+.pov-about-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pov-about-dot--accelerationist { background: var(--color-acc, #16a34a); }
+.pov-about-dot--safetyist { background: var(--color-saf, #dc2626); }
+.pov-about-dot--skeptic { background: var(--color-skp, #ca8a04); }
+.pov-about-summary { margin: 0; color: var(--text-primary); font-size: 0.9375rem; line-height: 1.5; }
+.pov-about-button { align-self: flex-start; min-height: 44px; }

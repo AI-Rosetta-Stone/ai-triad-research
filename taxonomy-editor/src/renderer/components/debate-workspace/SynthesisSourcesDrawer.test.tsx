@@ -63,6 +63,16 @@ describe('the link', () => {
   });
 });
 
+describe('synthesis camp chips (t/1398)', () => {
+  it("a position's camp chip opens the About this perspective card", () => {
+    mount(refsOf(1));
+    const chip = screen.getByRole('button', { name: 'Safetyist about this perspective', hidden: true });
+    expect(chip.classList.contains('syn-camp-chip')).toBe(true);
+    fireEvent.click(chip);
+    expect(screen.getByRole('dialog', { name: 'About this perspective' })).toBeTruthy();
+  });
+});
+
 describe('the drawer', () => {
   it('is a labelled modal dialog with the agreed title and explanation, and no word of a quote', async () => {
     getNodeSources.mockResolvedValue(docs(2));
