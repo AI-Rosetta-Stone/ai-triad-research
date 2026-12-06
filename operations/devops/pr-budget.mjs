@@ -274,7 +274,7 @@ export function gh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-const PR_FIELDS = 'number title createdAt mergedAt closedAt headRefName state author{login} commits(last:1){nodes{commit{committedDate}}}';
+const PR_FIELDS = 'number title createdAt mergedAt closedAt headRefName state author{login} autoMergeRequest{enabledAt} commits(last:1){nodes{commit{committedDate}}}';
 
 /** One PR's facts over GraphQL. Throws on any failure or a missing PR. */
 export function readPrFacts(repo, prNumber, ghFn = gh) {
@@ -286,7 +286,7 @@ export function readPrFacts(repo, prNumber, ghFn = gh) {
   return toPr(p);
 }
 
-const toPr = (p) => ({ number: p.number, title: p.title ?? '', body: p.body ?? '', createdAt: p.createdAt, headRefName: p.headRefName ?? '', headRefOid: p.headRefOid ?? null, state: p.state, mergedAt: p.mergedAt ?? null, closedAt: p.closedAt ?? null, lastCommitAt: p.commits?.nodes?.[0]?.commit?.committedDate ?? null, author: p.author?.login ?? '' });
+const toPr = (p) => ({ number: p.number, title: p.title ?? '', body: p.body ?? '', createdAt: p.createdAt, headRefName: p.headRefName ?? '', headRefOid: p.headRefOid ?? null, state: p.state, mergedAt: p.mergedAt ?? null, closedAt: p.closedAt ?? null, lastCommitAt: p.commits?.nodes?.[0]?.commit?.committedDate ?? null, author: p.author?.login ?? '', queued: p.autoMergeRequest != null });
 const isoSec = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 /**
