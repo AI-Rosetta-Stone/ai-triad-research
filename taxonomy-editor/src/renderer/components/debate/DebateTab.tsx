@@ -795,7 +795,7 @@ function DebateTableDetail({
       {lastOpenedVariant === 'community' && selectedCommunityDebate ? (
         <>
           {/* t/1192: table mode is every non-phone layout without a side panel, so the example bar has to live here too (it was only in DebateDetailPane, the side-panel layout, and never showed on desktop). */}
-          <HomeExampleBar debateId={selectedCommunityDebate.id} search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+          <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
           <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
         </>
       ) : activeDebate ? (
@@ -888,7 +888,7 @@ function DebateDetailPane(props: DebateRightPaneProps) {
       <div className="detail-panel">
         {lastOpenedVariant === 'community' && selectedCommunityDebate ? (
           <>
-            <HomeExampleBar debateId={selectedCommunityDebate.id} search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+            <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
             <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
           </>
         ) : activeDebate ? (
