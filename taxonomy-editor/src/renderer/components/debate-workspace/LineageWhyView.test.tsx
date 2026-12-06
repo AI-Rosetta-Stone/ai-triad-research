@@ -45,6 +45,15 @@ describe('lineage items', () => {
     expect(items[0].links).toEqual([{ label: 'SEP', url: 'https://plato.stanford.edu/kant' }]);
   });
 
+  it('a name that already has a summary keeps its own name even when a shorter key shares its depluralized stem', () => {
+    const has = new Set(['regulatory sandboxes', 'regulatory sandbox']);
+    mockInfo.mockImplementation((n: string) => (has.has(n) ? { summary: 'S' } : undefined));
+    mockAll.mockReturnValue({ 'regulatory sandboxes': { summary: 'S' }, 'regulatory sandbox': { summary: 'T' } });
+    expect(upgradeLineageName('regulatory sandboxes')).toBe('regulatory sandboxes');
+    mockExtract.mockReturnValue(['regulatory sandboxes']);
+    expect(lineageItemsOf('We want regulatory sandboxes.').map(i => i.name)).toEqual(['regulatory sandboxes']);
+  });
+
   it('a name with no summary upgrades to the shortest longer key with one, and two names that upgrade alike show once', () => {
     mockInfo.mockImplementation((n: string) => (n === 'regulatory sandbox concept' ? { summary: 'S' } : undefined));
     mockAll.mockReturnValue({ 'regulatory sandbox concept': { summary: 'S' }, 'regulatory sandbox framework': { summary: 'F' } });
