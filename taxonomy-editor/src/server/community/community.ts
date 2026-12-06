@@ -26,6 +26,7 @@ import type { OpEdCommunityEntry } from '../../../../lib/oped/types.js';
 import { stripOpEdStagesForCommunity } from '../../../../lib/oped/communityStrip.js';
 import { AI_POVERS } from '../../../../lib/debate/types.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { campsFromTranscript, type DebateCamp } from '../../../../lib/debate/debateCamps.js';
 
 // ── Paths ──
 
@@ -179,7 +180,7 @@ const COMMUNITY_INDEX_FILE = '_index.json';
 
 // Bump when toEntry shape changes so stale caches are replaced on next list.
 const CHAT_INDEX_VERSION = 'chat-v4'; // v2: added model (t/2779); v3: added pover (t/4721); v4: pseudonym display (t/693)
-const DEBATE_INDEX_VERSION = 'debate-v3'; // v2: added model + turn_count (t/2362/t/2384); v3: pseudonym display (t/693)
+const DEBATE_INDEX_VERSION = 'debate-v4'; // v2: added model + turn_count (t/2362/t/2384); v3: pseudonym display (t/693); v4: camps (t/1313)
 const OPED_INDEX_VERSION = 'oped-v4'; // v2: added outlet (t/2993); v3: added tag (t/3991); v4: pseudonym display (t/693)
 const INQUIRY_INDEX_VERSION = 'inquiry-v2'; // t/3621; v2: pseudonym display (t/693)
 
@@ -286,6 +287,7 @@ interface CommunityDebateEntry {
   id: unknown; title: string; created_at: string; updated_at: string;
   phase: string; community_metadata: unknown;
   model?: string; turn_count?: number;
+  camps?: DebateCamp[]; // t/1313: absent = unknown (no transcript), [] = no camp spoke
 }
 
 type CommunityOpEdTag = NonNullable<OpEdCommunityEntry['tag']>;
@@ -377,6 +379,7 @@ export async function listCommunityDebates(): Promise<unknown[]> {
       turn_count: Array.isArray(parsed.transcript)
         ? parsed.transcript.filter((t: { type: string }) => t.type === 'statement' || t.type === 'opening').length
         : undefined,
+      ...(Array.isArray(parsed.transcript) ? { camps: campsFromTranscript(parsed.transcript) } : {}),
     }),
   });
   return [...items].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));

@@ -62,6 +62,14 @@ describe('the Debate list columns (t/1183)', () => {
   });
 });
 
+describe('visibleWhen (t/1306)', () => {
+  const cols = [col('plain'), { ...col('camp'), visibleWhen: (rows: { camps?: string[] }[]) => rows.some(r => r.camps !== undefined) }] as never;
+  it('hides a column whose visibleWhen is false and shows it when true', () => {
+    expect(keys(visibleLibraryColumns(cols, [{ id: 'a' }] as never, 'my', 'advanced'))).toEqual(['plain']);
+    expect(keys(visibleLibraryColumns(cols, [{ id: 'a' }, { id: 'b', camps: [] }] as never, 'my', 'advanced'))).toEqual(['plain', 'camp']);
+  });
+});
+
 describe('opEdVoicesLabel (t/1183)', () => {
   it('is singular for 1', () => {
     expect(opEdVoicesLabel(1)).toBe('1 voice');

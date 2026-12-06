@@ -9,6 +9,7 @@ import { useTaxonomyStore } from './useTaxonomyStore';
 import { mapErrorToUserMessage } from '../utils/errorMessages';
 import type { OpEdCommunityEntry } from '../../../../lib/oped/types';
 import type { SpeakerId } from '../../../../lib/debate/types';
+import type { DebateCamp } from '../../../../lib/debate/debateCamps';
 
 export interface CommunityItem {
   id: string;
@@ -36,6 +37,8 @@ export interface CommunityDebate extends CommunityItem {
   // DebateTable read cd.model / cd.turn_count directly instead of duck-typing (t/2362).
   model?: string;
   turn_count?: number;
+  /** t/1306: the camps that spoke, fixed order acc, saf, skp (the community listing projection). Absent = unknown: no tags. */
+  camps?: DebateCamp[];
 }
 
 /** t/3622 — community inquiry entry. Mirrors OpEdCommunityEntry's shape (question ~ topic,

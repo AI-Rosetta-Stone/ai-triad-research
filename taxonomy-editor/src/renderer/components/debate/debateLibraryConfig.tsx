@@ -17,8 +17,10 @@ import type {
   LibraryVariant,
 } from '../shared/LibraryListPage.types';
 import type { SessionRowData } from './debateSessionTypes';
+import type { PovKey } from '../../../../../lib/oped/types';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { filterCommunityDebates } from './communityFilter';
+import { OpEdCampTags } from '../opeds/OpEdCampTags';
 import './debateLibraryConfig.css';
 
 type DebateRow = SessionRowData | CommunityDebate;
@@ -149,7 +151,28 @@ function localeCompare(a: string, b: string): number {
   return (a ?? '').localeCompare(b ?? '');
 }
 
+/** t/1306 slice 2e: the camps that spoke, as the Op-Ed Studies tags (same component and colours), in the fixed order acc, saf, skp.
+ *  A row whose payload has no `camps` (a stale index entry) shows nothing: no guess, no dash. The tags carry their full name. */
+export function renderDebateCamps(row: DebateRow): import('react').ReactNode {
+  const camps = row.camps;
+  if (!camps || camps.length === 0) return null;
+  return <OpEdCampTags camps={camps as unknown as PovKey[]} />; // OpEdCampTags resolves the short ids as well (povResolve)
+}
+
+/** The column ships only once the list payload carries camps at all: no empty CAMP column before then (Design t/1306#3). */
+export function debatePayloadCarriesCamps(rows: DebateRow[]): boolean {
+  return rows.some(r => r.camps !== undefined);
+}
+
 export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = [
+  {
+    key: 'camp',
+    header: 'Camp',
+    width: '160px',
+    phone: 'meta',
+    visibleWhen: (rows) => debatePayloadCarriesCamps(rows as DebateRow[]),
+    render: (row) => renderDebateCamps(row as DebateRow),
+  },
   {
     key: 'turns',
     header: 'Turns',

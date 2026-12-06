@@ -9,6 +9,7 @@ import { createHash } from 'crypto';
 import { log } from '../logger.js';
 import { getConfig } from '../runtimeConfig.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { campsFromTranscript } from '../../../../lib/debate/debateCamps.js';
 
 /**
  * Replica-independent store for anonymous (not-signed-in) users' ephemeral
@@ -421,6 +422,7 @@ export class AnonymousSessionStore {
         phase: d.phase || 'unknown',
         model: d.debate_model,
         turn_count: transcript.filter(t => t.type === 'statement' || t.type === 'opening').length,
+        camps: campsFromTranscript(d.transcript), // t/1312
       };
     }).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   }

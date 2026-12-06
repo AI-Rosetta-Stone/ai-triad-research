@@ -12,6 +12,8 @@ import {
   formatDebateDate,
   renderDebateBadges,
   buildDebateLibraryConfig,
+  renderDebateCamps,
+  debatePayloadCarriesCamps,
   DEBATE_COLUMNS,
 } from './debateLibraryConfig';
 import type { SessionRowData } from './debateSessionTypes';
@@ -135,6 +137,36 @@ describe('the Debate list titleBadge (t/1306)', () => {
   it('shows the run badge in My and none in Community', () => {
     expect(cfg().titleBadge!(running, 'my')).not.toBeNull();
     expect(cfg().titleBadge!(running as never, 'community')).toBeNull();
+  });
+});
+
+describe('the Debate list CAMP column (t/1306 slice 2e)', () => {
+  const row = (camps?: ('acc' | 'saf' | 'skp')[]) => ({ id: '1', title: 't', created_at: '', updated_at: '', phase: 'closed', camps }) as SessionRowData;
+  const html = (r: SessionRowData) => { const n = renderDebateCamps(r); return n ? renderToStaticMarkup(n as ReactElement) : ''; };
+
+  it('draws one tag per camp that spoke, in the fixed order acc, saf, skp, with the full name as text', () => {
+    const markup = html(row(['acc', 'saf', 'skp']));
+    expect(markup.indexOf('Accelerationist')).toBeLessThan(markup.indexOf('Safetyist'));
+    expect(markup.indexOf('Safetyist')).toBeLessThan(markup.indexOf('Skeptic'));
+    expect(html(row(['saf', 'skp']))).not.toContain('Accelerationist');
+  });
+
+  it('draws nothing for a row without camps or with an empty list (no guess, no dash)', () => {
+    expect(html(row(undefined))).toBe('');
+    expect(html(row([]))).toBe('');
+  });
+
+  it('is a column labelled Camp that ships only once the payload carries camps', () => {
+    const col = DEBATE_COLUMNS.find(c => c.key === 'camp')!;
+    expect(col.header).toBe('Camp');
+    expect(debatePayloadCarriesCamps([row(undefined), row(undefined)])).toBe(false);
+    expect(debatePayloadCarriesCamps([row(undefined), row([])])).toBe(true); // [] means no camp spoke: known, not absent
+    expect(col.visibleWhen!([row(undefined)], 'my')).toBe(false);
+    expect(col.visibleWhen!([row(['acc'])], 'my')).toBe(true);
+  });
+
+  it('comes first among the data columns', () => {
+    expect(DEBATE_COLUMNS.map(c => c.key)).toEqual(['camp', 'turns', 'model', 'date']);
   });
 });
 

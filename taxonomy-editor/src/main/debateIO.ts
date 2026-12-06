@@ -11,6 +11,7 @@ import { extractCalibrationData, appendCalibrationLog } from '../../../lib/debat
 import { safeSerialize, atomicWriteSync, renameSyncWithRetry } from '../../../lib/debate/persistence.js';
 import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { campsFromTranscript, type DebateCamp } from '../../../lib/debate/debateCamps.js';
 import { normalizeDebateOrigin } from '../../../lib/debate/types/session.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
@@ -61,6 +62,8 @@ export interface DebateSessionSummary {
   topic_text?: string;
   model?: string;
   turn_count?: number;
+  /** t/1311 (t/1306): the camps that spoke, in the order acc, saf, skp. Absent = unknown (an index entry from before v2); [] = no camp spoke. */
+  camps?: DebateCamp[];
   /** Set only for Ask a Question debates (t/4678) — drives the "Question" badge in My Debates. */
   origin_mode?: 'inquiry';
   /** inquiry-only: the inquiry job/result id, for the back-link to the question. */
@@ -73,7 +76,7 @@ interface IndexEntry {
 }
 
 interface DebateIndex {
-  v: 1;
+  v: 2; // t/1311: 1 -> 2 so cached summaries rebuild with `camps`
   entries: Record<string, IndexEntry>;
 }
 
@@ -92,11 +95,11 @@ function loadIndex(): DebateIndex {
   try {
     const raw = fs.readFileSync(INDEX_PATH, 'utf-8');
     const parsed = JSON.parse(raw);
-    if (parsed?.v === 1) return parsed;
+    if (parsed?.v === 2) return parsed;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: 'Debate index missing or corrupt — rebuilding', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
   }
-  return { v: 1, entries: {} };
+  return { v: 2, entries: {} };
 }
 
 function saveIndex(index: DebateIndex): void {
@@ -140,6 +143,7 @@ function extractSummary(data: Record<string, unknown>): DebateSessionSummary {
     topic_text: topic?.final ?? topic?.original ?? '',
     model: data.debate_model as string | undefined,
     turn_count: transcript.filter((t: { type?: string }) => t.type === 'statement' || t.type === 'opening').length,
+    camps: campsFromTranscript(transcript),
     ...extractInquiryFields(data),
   };
 }
@@ -195,7 +199,7 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
   migrateCliRunsFiles();
 
   const index = loadIndex();
-  const nextIndex: DebateIndex = { v: 1, entries: {} };
+  const nextIndex: DebateIndex = { v: 2, entries: {} };
   const summaries: DebateSessionSummary[] = [];
   let indexDirty = false;
 

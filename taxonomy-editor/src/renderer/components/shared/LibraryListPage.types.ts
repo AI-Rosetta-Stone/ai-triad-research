@@ -56,6 +56,9 @@ export interface LibraryColumn<TMy, TCommunity> {
   /** t/1183: the value this column shows for a row, as text. When every visible row gives the same value (or none, or
    *  a dash) the column is hidden, and it shows again as soon as the values differ. Omit to always show the column. */
   hideIfConstant?: (row: TMy | TCommunity, variant: LibraryVariant) => string | null | undefined;
+  /** t/1306: the column is shown only when this returns true for the visible rows (e.g. the payload carries the field at all).
+   *  Omit to always show it. Applied together with `advancedOnly` and `hideIfConstant`. */
+  visibleWhen?: (rows: (TMy | TCommunity)[], variant: LibraryVariant) => boolean;
 }
 
 export interface LibraryExportFormat {

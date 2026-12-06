@@ -112,3 +112,42 @@ describe('extractSummary title fallback (t/2334)', () => {
     expect(s!.title).toBe('My explicit title');
   });
 });
+
+describe('camps in the My-debates summary (t/1311, t/1306)', () => {
+  const turn = (speaker: string, type = 'statement') => ({ type, speaker, content: 'x' });
+  const base = (id: string, transcript: unknown[]) => ({
+    id, created_at: '2026-08-08T10:00:00Z', updated_at: '2026-08-08T10:00:00Z', phase: 'opening', topic: { final: 'T' }, transcript,
+  });
+
+  it('a three-camp debate lists acc, saf, skp in the fixed order', async () => {
+    writeDebate(h.debatesRoot, 'c3', base('c3', [turn('skeptic'), turn('safetyist', 'opening'), turn('accelerationist'), turn('moderator')]));
+    const s = (await listDebateSessions()).find(x => x.id === 'c3');
+    expect(s!.camps).toEqual(['acc', 'saf', 'skp']);
+  });
+
+  it('a two-camp debate lists only the camps that spoke', async () => {
+    writeDebate(h.debatesRoot, 'c2', base('c2', [turn('safetyist'), turn('accelerationist'), turn('safetyist')]));
+    const s = (await listDebateSessions()).find(x => x.id === 'c2');
+    expect(s!.camps).toEqual(['acc', 'saf']);
+    expect(s!.turn_count).toBe(3);
+  });
+
+  it('a debate with no camp turn has [] (not absent)', async () => {
+    writeDebate(h.debatesRoot, 'c0', base('c0', [turn('moderator')]));
+    expect((await listDebateSessions()).find(x => x.id === 'c0')!.camps).toEqual([]);
+  });
+
+  it('a cached v1 index entry without camps is rebuilt, not served as-is', async () => {
+    writeDebate(h.debatesRoot, 'cv', base('cv', [turn('skeptic')]));
+    await listDebateSessions();
+    const files = fs.readdirSync(path.join(h.debatesRoot, 'debates')).filter(f => f.includes('index'));
+    expect(files.length).toBeGreaterThan(0);
+    const real = path.join(h.debatesRoot, 'debates', files[0]);
+    const idx = JSON.parse(fs.readFileSync(real, 'utf-8'));
+    expect(idx.v).toBe(2);
+    idx.v = 1;
+    for (const e of Object.values(idx.entries) as { summary: { camps?: string[] } }[]) delete e.summary.camps;
+    fs.writeFileSync(real, JSON.stringify(idx));
+    expect((await listDebateSessions()).find(x => x.id === 'cv')!.camps).toEqual(['skp']);
+  });
+});

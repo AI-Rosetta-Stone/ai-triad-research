@@ -6,6 +6,8 @@ import path from 'path';
 import { renameSyncWithRetry } from './persistence.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { normalizeDebateOrigin } from './types/session.js';
+import { campsFromTranscript } from './debateCamps.js';
+import type { DebateCamp } from './debateCamps.js';
 
 export interface DebateSessionSummary {
   id: string;
@@ -16,6 +18,8 @@ export interface DebateSessionSummary {
   topic_text?: string;
   model?: string;
   turn_count?: number;
+  /** Camps that spoke, in the fixed order acc, saf, skp (t/1310). Absent = unknown (an entry from before index version 2); [] = no camp spoke. */
+  camps?: DebateCamp[];
   app_version?: string;
   crux_addressed_ratio?: number | null;
   process_reward_mean?: number | null;
@@ -32,8 +36,11 @@ interface IndexEntry extends DebateSessionSummary {
   file_mtime: number;
 }
 
+/** Bumped 1 -> 2 for `camps` (t/1310): an older index is rejected by readIndex and rebuilt from the debate files. */
+const INDEX_VERSION = 2;
+
 interface DebateIndex {
-  version: 1;
+  version: typeof INDEX_VERSION;
   entries: Record<string, IndexEntry>;
 }
 
@@ -108,6 +115,7 @@ export function extractSummary(data: Record<string, unknown>): DebateSessionSumm
     topic_text: topic?.final ?? topic?.original ?? '',
     model: data.debate_model as string | undefined,
     turn_count: turnEntries.length,
+    camps: campsFromTranscript(data.transcript),
     app_version: typeof data.app_version === 'string' ? data.app_version : undefined,
     crux_addressed_ratio: cruxAddressedRatio,
     process_reward_mean: processRewardMean,
@@ -123,7 +131,7 @@ function readIndex(debatesDir: string): DebateIndex | null {
   try {
     if (!fs.existsSync(indexPath)) return null;
     const raw = JSON.parse(fs.readFileSync(indexPath, 'utf-8')) as DebateIndex;
-    if (raw.version !== 1) return null;
+    if (raw.version !== INDEX_VERSION) return null;
     return raw;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-index', level: 'warn', message: 'debate index unreadable or invalid — returning null. err=' + String(err) });
@@ -213,7 +221,7 @@ export function listDebateSessionsIndexed(debatesDir: string): DebateSessionSumm
   }
 
   if (indexDirty || !existingIndex) {
-    writeIndex(debatesDir, { version: 1, entries: newEntries });
+    writeIndex(debatesDir, { version: INDEX_VERSION, entries: newEntries });
   }
 
   const summaries: DebateSessionSummary[] = Object.values(newEntries).map(
@@ -239,7 +247,7 @@ export function updateDebateIndexEntry(debatesDir: string, session: Record<strin
     return;
   }
 
-  const index = readIndex(debatesDir) ?? { version: 1 as const, entries: {} };
+  const index = readIndex(debatesDir) ?? { version: INDEX_VERSION, entries: {} };
   const summary = extractSummary(session);
   index.entries[id] = { ...summary, file_mtime: mtime };
   writeIndex(debatesDir, index);

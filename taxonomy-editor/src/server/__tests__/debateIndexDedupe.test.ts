@@ -40,7 +40,7 @@ import { dedupeDebateEntries, listDebateSessionsMeta, saveDebateSession, _resetW
 const DIR = path.join('/data', 'users/user-1/debates');
 const INDEX = path.join(DIR, '_index.json');
 const row = (id: string, updated_at: string, extra: Record<string, unknown> = {}) =>
-  ({ id, title: `t-${id}`, created_at: '2026-11-01T00:00:00Z', updated_at, phase: 'closed', turn_count: 3, ...extra });
+  ({ id, title: `t-${id}`, created_at: '2026-11-01T00:00:00Z', updated_at, phase: 'closed', turn_count: 3, camps: [], ...extra });
 
 beforeEach(() => { _store.clear(); vi.clearAllMocks(); _resetWarnedDuplicateIdsForTest(); });
 

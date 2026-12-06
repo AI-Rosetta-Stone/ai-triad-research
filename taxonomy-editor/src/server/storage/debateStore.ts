@@ -19,6 +19,7 @@ import { applyDebateDelta } from '../../../../lib/debate/applyDebateDelta.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { DebateDelta, DebateSession } from '../../../../lib/debate/types.js';
 import { normalizeDebateOrigin } from '../../../../lib/debate/types.js';
+import { campsFromTranscript, type DebateCamp } from '../../../../lib/debate/debateCamps.js';
 import { log } from '../logger.js';
 import { getStorageUserId, isAnonymousUser, getAnonymousSessionId } from '../security/userContext.js';
 import { getAnonymousSessionStore } from './anonymousSessionStore.js';
@@ -48,6 +49,8 @@ const DEBATE_INDEX_FILE = '_index.json';
  *  (0 when no transcript) so it doubles as the schema-drift sentinel. */
 type DebateIndexEntry = {
   id: string; title: string; created_at: string; updated_at: string; phase: string; model?: string; turn_count?: number;
+  /** Camps that spoke (t/1312, contract t/1306#4): absent = unknown (a row from before this field), [] = no camp spoke. */
+  camps?: DebateCamp[];
   /** Set only for Ask a Question debates (t/4678/t/4680) — drives the "Question" badge in My
    *  Debates. Mirrors lib/debate/debateIndex.ts's extractInquiryFields (t/4679), independently
    *  because this index is a different schema/file (one row set per user, not per-debate mtime
@@ -142,12 +145,17 @@ async function removeFromDebateIndex(id: string): Promise<void> {
  * rebuilt — the count-only staleness check below can't detect a schema ADDITION (row count
  * is unchanged), so it would keep serving fieldless rows (Turns/Model render empty).
  */
+/** t/1312: a row without `camps` is also stale, except an Ask a Question row (origin_mode 'inquiry'): a full
+ *  rebuild carries those over from the index as they are, so counting them would rebuild on every call. */
 export function isDebateIndexSchemaStale(cached: unknown[]): boolean {
   // Scan EVERY row, not just cached[0] (t/2892): the upsert path historically wrote rows
   // without turn_count, so an index can be mixed — new rows have it, older upsert rows don't.
   // Key on turn_count only: it is always a number after rebuild/upsert (0 when no transcript),
   // so it never false-triggers a rebuild loop the way an optional `model` would.
-  return cached.some(r => !('turn_count' in (r as Record<string, unknown>)));
+  return cached.some(r => {
+    const row = r as Record<string, unknown>;
+    return !('turn_count' in row) || (row.origin_mode !== 'inquiry' && !('camps' in row));
+  });
 }
 
 export async function listDebateSessionsMeta(): Promise<unknown[]> {
@@ -183,7 +191,7 @@ export async function listDebateSessionsMeta(): Promise<unknown[]> {
 /** Full-scan rebuild of the debate index. */
 async function rebuildDebateIndex(): Promise<unknown[]> {
   const summaries = await listDebateSessions();
-  const typed = summaries as { id: string; title: string; created_at: string; updated_at: string; phase: string; model?: string; turn_count?: number }[];
+  const typed = summaries as DebateIndexEntry[];
   await writeDebateIndex(typed).catch((err) => { log.server.warn({ err }, 'Debate index write failed (best-effort)'); });
   return typed;
 }
@@ -219,6 +227,7 @@ async function scanDebateFiles(): Promise<DebateIndexEntry[]> {
           model: raw.debate_model,
           turn_count: (Array.isArray(raw.transcript) ? raw.transcript : [])
             .filter((t: { type?: string }) => t.type === 'statement' || t.type === 'opening').length,
+          camps: campsFromTranscript(raw.transcript),
         };
         summaries.push(entry);
       } catch { /* telemetry — silent by design;  skip */ }
@@ -276,6 +285,7 @@ function summaryFromRaw(id: string, raw: Record<string, unknown>): DebateIndexEn
     phase: (raw.phase as string) || 'unknown',
     model: raw.debate_model as string | undefined,
     turn_count: transcript.filter(t => t.type === 'statement' || t.type === 'opening').length,
+    camps: campsFromTranscript(raw.transcript),
   };
   const normalizedOrigin = normalizeDebateOrigin(raw.origin, raw.inquiryJobId);
   if (normalizedOrigin?.mode === 'inquiry') {
