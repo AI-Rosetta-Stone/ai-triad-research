@@ -731,6 +731,89 @@ function Resolve-Stance {
     return 'neutral'
 }
 
+function Get-FinalizeSnapshotText {
+    # The snapshot text for the grounding guards: the one passed, else the document's snapshot file when it can be read (with a WARN), else as passed.
+    param([string]$SnapshotText, $Doc, [string]$ThisDocId)
+    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
+        $SnapFile = Get-SummaryField $Doc 'SnapshotFile'
+        if ($SnapFile -and (Test-Path -LiteralPath $SnapFile)) {
+            Write-Warning "Finalize-Summary: $ThisDocId : no -SnapshotText passed; reading $SnapFile for the numeric-grounding guard (t/375)"
+            $SnapshotText = Read-SnapshotForModel -Path $SnapFile -CallerName 'Finalize-Summary'
+        }
+    }
+    return $SnapshotText
+}
+
+function Invoke-FinalizeNumericGrounding {
+    # Drops the factual claims that cite numbers the source text does not contain; returns the drop count, or $null when the guard cannot run.
+    param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId)
+    $NumericUngroundedDropped = $null
+    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
+        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; numeric-grounding guard skipped (t/375)"
+    } else {
+        $NumericUngroundedDropped = Remove-NumericallyUngroundedClaims -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+        if ($NumericUngroundedDropped -gt 0) {
+            Write-Host "  │  numeric-grounding: $NumericUngroundedDropped factual claim(s) dropped" -ForegroundColor DarkYellow
+        }
+    }
+    return $NumericUngroundedDropped
+}
+
+function Invoke-FinalizeVerbatimGrounding {
+    # Keeps each key_point quote that is in the source text and drops the rest; returns Snapped, Dropped, Interleaved and Quotes (all $null when the guard cannot run).
+    param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId)
+    $VerbatimSnapped = $null
+    $VerbatimDropped = $null
+    $VerbatimInterleaved = $null
+    $VerbatimQuotes = $null
+    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
+        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; verbatim-grounding guard skipped (t/389)"
+    } else {
+        $VerbatimResult = Repair-SummaryKeyPointVerbatim -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+        $VerbatimSnapped = $VerbatimResult.Snapped
+        $VerbatimDropped = $VerbatimResult.Dropped
+        $VerbatimInterleaved = $VerbatimResult.Interleaved
+        $VerbatimQuotes = $VerbatimResult.Quotes
+        if ($VerbatimSnapped -gt 0 -or $VerbatimDropped -gt 0 -or $VerbatimInterleaved -gt 0) {
+            Write-Host "  │  verbatim-grounding: $VerbatimSnapped snapped, $VerbatimDropped dropped, $VerbatimInterleaved kept as written (interleaved layout)" -ForegroundColor DarkYellow
+        }
+        # t/1146: observation only (WARN per key_point and one line per run); nothing is dropped, edited or stored.
+        $S1Result = Measure-SummarySentenceOneNumber -SummaryObject $SummaryObject -ThisDocId $ThisDocId
+        if ($S1Result.Flagged -gt 0) {
+            Write-Host "  │  s1_number_not_in_quote: $($S1Result.Flagged) of $($S1Result.Checked) key_points (sentence 1 has a number its quote lacks; observation only)" -ForegroundColor DarkYellow
+        }
+    }
+    return [PSCustomObject]@{ Snapped = $VerbatimSnapped; Dropped = $VerbatimDropped; Interleaved = $VerbatimInterleaved; Quotes = $VerbatimQuotes }
+}
+
+function Get-FinalizeClaimsAndConcepts {
+    # The summary's factual claims and unmapped concepts, each @() when absent or null.
+    param($SummaryObject)
+    $SoProps = $SummaryObject.PSObject.Properties
+    if ($SoProps['factual_claims'] -and $null -ne $SummaryObject.factual_claims) { $FactualClaims = $SummaryObject.factual_claims } else { $FactualClaims = @() }
+    if ($SoProps['unmapped_concepts'] -and $null -ne $SummaryObject.unmapped_concepts) { $UnmappedConcs = $SummaryObject.unmapped_concepts } else { $UnmappedConcs = @() }
+    return [PSCustomObject]@{ FactualClaims = $FactualClaims; UnmappedConcs = $UnmappedConcs }
+}
+
+function Get-FinalizeZeroKeyPointNote {
+    # The warning note when no camp has any key point (t/1076), or $null; the WARN is written here.
+    param($SummaryObject, $DocPovTags, [string]$ThisDocId)
+    $ZeroKpNote = $null
+    # Not wrapped in @(): the helper returns the array with a unary comma, so @() would count 1.
+    $FinalKeyPoints = Get-SummaryCampKeyPoints -SummaryObject $SummaryObject
+    if ($FinalKeyPoints.Count -eq 0) {
+        $TagList = @($DocPovTags) -join ', '
+        $KnownCamps = @($DocPovTags | Where-Object { $_ -in $script:AITriadPovCamps })
+        if ($KnownCamps.Count -eq 0) {
+            $ZeroKpNote = "0 key_points: all camps untagged (pov_tags: $TagList)"
+        } else {
+            $ZeroKpNote = "0 key_points (pov_tags: $TagList)"
+        }
+        Write-Warning "Finalize-Summary: $ThisDocId : $ZeroKpNote"
+    }
+    return $ZeroKpNote
+}
+
 function Finalize-Summary {
     param(
         [object]$SummaryObject,
@@ -806,50 +889,20 @@ function Finalize-Summary {
     # -- Numeric grounding (t/375): drop factual claims citing numbers the source text doesn't contain --
     # Every path (single-shot, FIRE, chunked) reaches here. With no snapshot text the guard can't run;
     # that is a fallback, so it WARNs and records null rather than a misleading 0.
-    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
-        $SnapFile = Get-SummaryField $Doc 'SnapshotFile'
-        if ($SnapFile -and (Test-Path -LiteralPath $SnapFile)) {
-            Write-Warning "Finalize-Summary: $ThisDocId : no -SnapshotText passed; reading $SnapFile for the numeric-grounding guard (t/375)"
-            $SnapshotText = Read-SnapshotForModel -Path $SnapFile -CallerName 'Finalize-Summary'
-        }
-    }
-    $NumericUngroundedDropped = $null
-    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
-        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; numeric-grounding guard skipped (t/375)"
-    } else {
-        $NumericUngroundedDropped = Remove-NumericallyUngroundedClaims -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
-        if ($NumericUngroundedDropped -gt 0) {
-            Write-Host "  │  numeric-grounding: $NumericUngroundedDropped factual claim(s) dropped" -ForegroundColor DarkYellow
-        }
-    }
+    $SnapshotText = Get-FinalizeSnapshotText -SnapshotText $SnapshotText -Doc $Doc -ThisDocId $ThisDocId
+    $NumericUngroundedDropped = Invoke-FinalizeNumericGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
 
     # -- Verbatim grounding (t/389): keep each key_point quote that is in the source text, as the model wrote it; drop the rest --
     # Same fallback as the numeric guard: no snapshot text means no guard, and the counts stay null.
-    $VerbatimSnapped = $null
-    $VerbatimDropped = $null
-    $VerbatimInterleaved = $null
-    $VerbatimQuotes = $null
-    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
-        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; verbatim-grounding guard skipped (t/389)"
-    } else {
-        $VerbatimResult = Repair-SummaryKeyPointVerbatim -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
-        $VerbatimSnapped = $VerbatimResult.Snapped
-        $VerbatimDropped = $VerbatimResult.Dropped
-        $VerbatimInterleaved = $VerbatimResult.Interleaved
-        $VerbatimQuotes = $VerbatimResult.Quotes
-        if ($VerbatimSnapped -gt 0 -or $VerbatimDropped -gt 0 -or $VerbatimInterleaved -gt 0) {
-            Write-Host "  │  verbatim-grounding: $VerbatimSnapped snapped, $VerbatimDropped dropped, $VerbatimInterleaved kept as written (interleaved layout)" -ForegroundColor DarkYellow
-        }
-        # t/1146: observation only (WARN per key_point and one line per run); nothing is dropped, edited or stored.
-        $S1Result = Measure-SummarySentenceOneNumber -SummaryObject $SummaryObject -ThisDocId $ThisDocId
-        if ($S1Result.Flagged -gt 0) {
-            Write-Host "  │  s1_number_not_in_quote: $($S1Result.Flagged) of $($S1Result.Checked) key_points (sentence 1 has a number its quote lacks; observation only)" -ForegroundColor DarkYellow
-        }
-    }
+    $VerbatimGrounding = Invoke-FinalizeVerbatimGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+    $VerbatimSnapped = $VerbatimGrounding.Snapped
+    $VerbatimDropped = $VerbatimGrounding.Dropped
+    $VerbatimInterleaved = $VerbatimGrounding.Interleaved
+    $VerbatimQuotes = $VerbatimGrounding.Quotes
 
-    $SoProps = $SummaryObject.PSObject.Properties
-    if ($SoProps['factual_claims'] -and $null -ne $SummaryObject.factual_claims) { $FactualClaims = $SummaryObject.factual_claims } else { $FactualClaims = @() }
-    if ($SoProps['unmapped_concepts'] -and $null -ne $SummaryObject.unmapped_concepts) { $UnmappedConcs = $SummaryObject.unmapped_concepts } else { $UnmappedConcs = @() }
+    $ClaimsAndConcepts = Get-FinalizeClaimsAndConcepts -SummaryObject $SummaryObject
+    $FactualClaims = $ClaimsAndConcepts.FactualClaims
+    $UnmappedConcs = $ClaimsAndConcepts.UnmappedConcs
     $FactualCount   = @($FactualClaims).Count
     $UnmappedCount  = @($UnmappedConcs).Count
     # empty_cells (t/4473/t/4519): forensic/additive, default [] — point-of-use exemption, lib/ai-client/types.ts model.
@@ -894,19 +947,7 @@ function Finalize-Summary {
     # Counted after every drop above, from what was written. Nothing on disk changes: the summary is
     # still saved, but the outcome says so instead of reporting a silent success. A doc with no camp
     # tag (none of accelerationist/safetyist/skeptic) can legitimately end here.
-    $ZeroKpNote = $null
-    # Not wrapped in @(): the helper returns the array with a unary comma, so @() would count 1.
-    $FinalKeyPoints = Get-SummaryCampKeyPoints -SummaryObject $SummaryObject
-    if ($FinalKeyPoints.Count -eq 0) {
-        $TagList = @($DocPovTags) -join ', '
-        $KnownCamps = @($DocPovTags | Where-Object { $_ -in $script:AITriadPovCamps })
-        if ($KnownCamps.Count -eq 0) {
-            $ZeroKpNote = "0 key_points: all camps untagged (pov_tags: $TagList)"
-        } else {
-            $ZeroKpNote = "0 key_points (pov_tags: $TagList)"
-        }
-        Write-Warning "Finalize-Summary: $ThisDocId : $ZeroKpNote"
-    }
+    $ZeroKpNote = Get-FinalizeZeroKeyPointNote -SummaryObject $SummaryObject -DocPovTags $DocPovTags -ThisDocId $ThisDocId
 
     Write-Host "  └─ ✓ Done: summaries/$ThisDocId.json" -ForegroundColor Green
 
