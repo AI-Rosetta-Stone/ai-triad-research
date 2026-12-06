@@ -784,3 +784,27 @@ Describe 'Lever-validation runner changes (t/1270): thinking and cached tokens, 
         $ctl | Should -Be $def
     }
 }
+
+Describe 'Pilot runner follow-ups (Quality on #6042 and #6026)' -Tag 'ingestion' {
+    It 'Resolve-R5QuoteSegments refuses a span the guard accepts with no pieces, even when another span ties' {
+        $segs = @([pscustomobject]@{ id = 's1'; text = 'Reminders cut missed visits by 31 percent.' }, [pscustomobject]@{ id = 's2'; text = 'The trial did not measure overtime.' })
+        $r = In { param($sg)
+            Mock Resolve-VerbatimQuote { [pscustomobject]@{ Decision = 'exact'; Texts = @() } }
+            Resolve-R5QuoteSegments -Segments $sg -Quote @('Reminders cut missed visits', 'a span that is not contiguous anywhere') -GuardSource ([pscustomobject]@{ text = 'x' }) } @(, $segs) 2>$null
+        $r | Should -BeNullOrEmpty
+    }
+    It 'Invoke-R5Pilot.ps1 defaults the soft stop to 3.90 USD, and a dry run writes nothing' {
+        $script = Join-Path $PSScriptRoot '..' 'scripts' 'Invoke-R5Pilot.ps1'
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script).Path, [ref]$null, [ref]$null)
+        $p = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'SoftStopUsd' }
+        $p.DefaultValue.Extent.Text | Should -Be '3.90'
+        $id = 'copyright-labeling-ethical-ai-reporting-act-clear-act-2026'
+        $src = Join-Path $TestDrive 'fu-src'; $d = Join-Path $src $id; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $d ('snap' + 'shot.md')), "# Findings`n`nReminders cut missed visits by 31 percent in a trial of 212 clinics.`n")
+        [System.IO.File]::WriteAllText((Join-Path $d 'metadata.json'), '{"title":"T","source_type":"pdf"}')
+        $out = Join-Path $TestDrive 'fu-out'
+        $text = & $script -SourcesDir $src -SummariesDir $script:Sum -Docs @($id) -Arms @('A') -StrongModel $script:Strong -OutDir $out -MaxCalls 5 -MaxUsd 1 *>&1 | Out-String
+        $text | Should -Match 'DRY RUN'
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+}

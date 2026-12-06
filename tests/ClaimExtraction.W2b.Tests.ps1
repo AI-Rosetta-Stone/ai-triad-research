@@ -289,3 +289,36 @@ Describe 'Prompts' -Tag 'ingestion' {
         $rp | Should -Match 'Your claim: "C" citing s1\. It failed: L: R\. The cited segments say: "E"\.'
     }
 }
+
+Describe 'Spend control: boundary cases (Quality follow-ups on #6007 and #6026)' -Tag 'ingestion' {
+    It 'the soft stop counts a tally EQUAL to it as reached (-ge), and a tally just under it as not reached' {
+        & (Get-Module AITriad) {
+            $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 0 } } }
+            $price = @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 10 } }
+            # one call costs exactly 1000 x 1 + 100 x 10 = 2000 per million = 0.002 USD
+            $eq = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 10 -CapUsd 5 -Model 'gemini-3.5-flash-lite' -PriceTable $price -SoftStopUsd 0.002
+            & $eq.Invoke 'p' 's' @{} | Out-Null
+            { & $eq.Invoke 'p' 's' @{} } | Should -Throw '*soft stop*'
+            $eq.Tally.Aborted | Should -Match 'soft stop'
+            $under = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 10 -CapUsd 5 -Model 'gemini-3.5-flash-lite' -PriceTable $price -SoftStopUsd 0.0021
+            & $under.Invoke 'p' 's' @{} | Out-Null
+            & $under.Invoke 'p' 's' @{} | Out-Null          # 0.002 < 0.0021: still allowed
+            $under.Tally.Calls | Should -Be 2
+            $cont = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 10 -CapUsd 5 -Model 'gemini-3.5-flash-lite' -PriceTable $price -SoftStopUsd 0.002 -ContinueAfterSoftStop
+            & $cont.Invoke 'p' 's' @{} | Out-Null; & $cont.Invoke 'p' 's' @{} | Out-Null
+            $cont.Tally.Calls | Should -Be 2
+        }
+    }
+    It 'caps the cached tokens at the input count (a provider reporting more cached than input cannot make a call cheaper than free input)' {
+        & (Get-Module AITriad) {
+            $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 100; OutputTokens = 0; CachedTokens = 500 } } }
+            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 5 -CapUsd 10 -Model 'gemini-3.5-flash-lite' -PriceTable @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1; outputPer1M = 10; cachedInputPer1M = 0.1 } }
+            & $b.Invoke 'p' 's' @{} | Out-Null
+            $b.Tally.CachedTokens | Should -Be 100
+            [math]::Round($b.Tally.Usd, 8) | Should -Be 0.00001      # 100 cached x 0.1 per million, no negative uncached part
+        }
+    }
+    It 'does not price an underscore key of the pricing table (a comment row is not a model)' {
+        { & (Get-Module AITriad) { Get-ClaimModelPrice -Model '_comment' -PriceTable @{ '_comment' = @{ inputPer1M = 1; outputPer1M = 1 } } } } | Should -Throw '*no inputPer1M/outputPer1M price*'   # model-lint:allow-nonselect an underscore key is not a model id
+    }
+}
