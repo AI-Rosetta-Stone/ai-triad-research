@@ -157,6 +157,7 @@ $SnapshotText
         $SummaryObject = $FireResult.Summary
         $AiBackend = $FireResult.Backend
         $FireStats = $FireResult.FireStats
+        $FireRawText = if ($FireResult -is [System.Collections.IDictionary] -and $FireResult.Contains('RawText')) { $FireResult['RawText'] } else { $null }   # kept for the failure diagnosis below
 
         $DensityCheck = Write-SummaryDensityWarnings -SummaryObject $SummaryObject -PovTags $PovTagsArray -DocId $DocId
     }
@@ -178,7 +179,24 @@ $SnapshotText
     }
 
     if ($null -eq $SummaryObject) {
-        return @{ Success = $false; DocId = $DocId; Error = 'No summary produced' }
+        # The cause (t/1298 diagnosis, CL p/70#382): only the FIRE path can reach here (single-shot returns its own named failures above).
+        # Invoke-IterativeExtraction returns Summary = $null with FireStats.termination_reason 'parse_failed' and the raw reply when the first reply was
+        # not parseable JSON. Say so, with the reply length, so an empty reply is distinguishable from prose; keep the raw reply beside the summaries
+        # (<doc>-fire.debug-raw.txt, ignored by the data repo's summaries/*.debug-raw.txt rule like the single-shot file).
+        $Reason = if ($FireStats -and $FireStats -is [System.Collections.IDictionary] -and $FireStats.Contains('termination_reason')) { [string]$FireStats['termination_reason'] } else { 'parse_failed' }
+        $Reply = if ($null -ne $FireRawText) { [string]$FireRawText } else { '' }
+        $Kind = if ($Reply.Length -eq 0) { 'empty reply' } elseif ([string]::IsNullOrWhiteSpace($Reply)) { 'whitespace-only reply' } else { 'reply was not valid JSON' }
+        try {
+            $DebugPath = Join-Path (Get-SummariesDir) "${DocId}-fire.debug-raw.txt"
+            Write-Utf8NoBom -Path $DebugPath -Value $Reply
+        }
+        catch { Write-Warning "FIRE summary: no summary for '$DocId'; additionally failed to save debug-raw: $($_.Exception.Message)" }
+        return @{
+            Success = $false; DocId = $DocId
+            Error = "No summary produced: FIRE initial extraction $Reason ($Kind, $($Reply.Length) character(s))"
+            Stage = 'fire-initial-extraction'; TerminationReason = $Reason; ReplyLength = $Reply.Length
+            ReplyHead = $Reply.Substring(0, [math]::Min(200, $Reply.Length))
+        }
     }
 
     # ── Stage 5: AutoFire Stage 2 — post-extraction sniff (always runs) ──────

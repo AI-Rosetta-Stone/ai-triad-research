@@ -1,0 +1,75 @@
+# Tag: ingestion (t/1298)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    The FIRE path's 'no summary' failure carries its cause (CL p/70#382, #386): the stage, parse_failed, the reply length (so an empty reply is
+    distinguishable from prose) and the first 200 characters, and the raw reply is kept as <doc>-fire.debug-raw.txt beside the summaries.
+    Also the batch density metric falls back to the snapshot's words (no metadata.json in the corpus has word_count).
+#>
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+}
+
+Describe 'Invoke-SummaryPipeline FIRE failure cause' -Tag 'ingestion' {
+    BeforeAll {
+        function script:RunFire([string]$Reply, [string]$Dir, [string]$Doc) {
+            InModuleScope AITriad -Parameters @{ Reply = $Reply; Dir = $Dir; Doc = $Doc } {
+                Mock Test-FireRequired { @{ ShouldFire = $false; Reason = 'test' } }
+                Mock Invoke-IterativeExtraction { @{ Summary = $null; RawText = $Reply; Backend = 'gemini-test'; FireStats = @{ termination_reason = 'parse_failed'; parse_failed = $true } } }
+                Mock Get-SummariesDir { $Dir }
+                Invoke-SummaryPipeline -SnapshotText 'A short document body.' -DocId $Doc -Metadata ([pscustomobject]@{ title = 'T' }) -ApiKey 'k' -TaxonomyVersion 'test' `
+                    -SystemPromptTemplate 'System prompt.' -OutputSchema '{}' -TaxonomyJsonOverride 'x' -IterativeExtraction -WarningAction SilentlyContinue -Model 'gemini-test'  # model-lint:allow-nonselect (mock-only backend id)
+            }
+        }
+    }
+    It 'says parse_failed with length 0 for an EMPTY reply, and keeps an empty debug file' {
+        $d = Join-Path $TestDrive 'a'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        $r = RunFire '' $d 'empty-doc'
+        $r.Success | Should -BeFalse
+        $r.Error | Should -Match 'No summary produced: FIRE initial extraction parse_failed \(empty reply, 0 character\(s\)\)'
+        $r.Stage | Should -Be 'fire-initial-extraction'; $r.TerminationReason | Should -Be 'parse_failed'; $r.ReplyLength | Should -Be 0; $r.ReplyHead | Should -Be ''
+        Test-Path -LiteralPath (Join-Path $d 'empty-doc-fire.debug-raw.txt') | Should -BeTrue
+        (Get-Item -LiteralPath (Join-Path $d 'empty-doc-fire.debug-raw.txt')).Length | Should -Be 0
+    }
+    It 'says parse_failed with the length and the head for a PROSE reply, and saves the raw reply' {
+        $d = Join-Path $TestDrive 'b'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        $prose = 'I am sorry, but this document is about music and contains no claims that fit the taxonomy. ' * 5
+        $r = RunFire $prose $d 'prose-doc'
+        $r.Error | Should -Match "No summary produced: FIRE initial extraction parse_failed \(reply was not valid JSON, $($prose.Length) character\(s\)\)"
+        $r.ReplyLength | Should -Be $prose.Length
+        $r.ReplyHead.Length | Should -Be 200; $r.ReplyHead | Should -BeLike 'I am sorry*'
+        (Get-Content -Raw -LiteralPath (Join-Path $d 'prose-doc-fire.debug-raw.txt')) | Should -Match 'document is about music'
+    }
+    It 'tells a whitespace-only reply from an empty one' {
+        $d = Join-Path $TestDrive 'c'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        (RunFire "  `n " $d 'ws-doc').Error | Should -Match 'whitespace-only reply, 4 character\(s\)'
+    }
+}
+
+Describe 'Get-BatchDocumentMetric word count' -Tag 'ingestion' {
+    BeforeAll {
+        $script:Src = Join-Path $TestDrive 'sources'
+        foreach ($id in 'with-meta', 'no-meta') {
+            $dir = Join-Path $script:Src $id; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $dir ('snap' + 'shot.md')), "one two three four five six seven eight nine ten`n`nand more words here.`n")
+        }
+        [System.IO.File]::WriteAllText((Join-Path $script:Src 'with-meta/metadata.json'), '{"word_count": 500}')
+        [System.IO.File]::WriteAllText((Join-Path $script:Src 'no-meta/metadata.json'), '{"title":"T"}')
+    }
+    It 'uses metadata word_count when present' {
+        $m = InModuleScope AITriad -Parameters @{ Src = $script:Src } { Get-BatchDocumentMetric -Result ([pscustomobject]@{ DocId = 'with-meta'; TotalPoints = 5; FactualCount = 5; UnmappedCount = 0; ElapsedSecs = 1; ChunkCount = 1 }) -SourcesDir $Src }
+        $m.word_count | Should -Be 500; $m.word_count_source | Should -Be 'metadata'; $m.claims_per_1k | Should -Be 20
+    }
+    It 'falls back to the snapshot words counted the way the summary pipeline counts them, so the density is not null' {
+        $m = InModuleScope AITriad -Parameters @{ Src = $script:Src } { Get-BatchDocumentMetric -Result ([pscustomobject]@{ DocId = 'no-meta'; TotalPoints = 3; FactualCount = 1; UnmappedCount = 0; ElapsedSecs = 1; ChunkCount = 1 }) -SourcesDir $Src }
+        $m.word_count_source | Should -Be 'snapshot'
+        $expected = InModuleScope AITriad -Parameters @{ Src = $script:Src } { ((Read-SnapshotForModel -Path (Join-Path $Src 'no-meta' ('snap' + 'shot.md')) -CallerName t) -split '\s+').Count }
+        $m.word_count | Should -Be $expected; $m.word_count | Should -BeGreaterThan 10
+        $m.claims_per_1k | Should -Not -BeNullOrEmpty
+    }
+}
