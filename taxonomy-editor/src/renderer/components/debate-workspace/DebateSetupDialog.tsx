@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useRef, useState, Fragment } from 'react';
+import { useEffect, useRef, useState, Fragment, type ReactNode } from 'react';
 import { api } from '@bridge';
 import { DEBATE_AUDIENCES } from '../../types/debate';
 import { DebateSourceViewer } from '../debate/DebateSourceViewer';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { notClosedChip } from './DebateHeader';
 import { humanizeUrl } from './DebateHeader';
 import { useDialog } from '../shared/useDialog'; // t/4909
 import './DebateSetupDialog.css';
@@ -13,7 +14,7 @@ import './DebateSetupDialog.css';
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 type ActiveDebateSession = NonNullable<DWStore['activeDebate']>;
 
-function CopyButton({ text, label }: { text: string; label?: string }) {
+function CopyButton({ text, label, onCopied }: { text: string; label?: string; onCopied?: () => void }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -23,6 +24,7 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
       onClick={() => {
         void api.clipboardWriteText(text);
         setCopied(true);
+        onCopied?.();
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => setCopied(false), 2000);
       }}
@@ -40,15 +42,63 @@ export function setupNamingFor(communityReadOnly: boolean, advancedView = true):
   return communityReadOnly || !advancedView ? { label: 'Details', title: 'Debate Details' } : { label: 'Setup', title: 'Debate Setup' };
 }
 
+/** t/1316 (Design t/1316#1/#2): the facts the header's status row and the community attribution line used to carry. */
+function statusLabel(phase: string): string {
+  return notClosedChip(phase) ?? 'Closed';
+}
+
+function communityMetaOf(d: ActiveDebateSession): { by?: string; on?: string } {
+  const m = (d as unknown as { community_metadata?: { submitted_by_display?: string; submitted_at?: string } }).community_metadata;
+  if (!m) return {};
+  const on = m.submitted_at ? new Date(m.submitted_at) : null;
+  return { by: m.submitted_by_display, on: on && !Number.isNaN(on.getTime()) ? on.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + on.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : undefined };
+}
+
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Fragment>
+      <dt className="dsd-setup-dt">{label}</dt>
+      <dd className="dsd-setup-dd">{children}</dd>
+    </Fragment>
+  );
+}
+
+/** Status, access and sharing: what the header's status row and the community line said, now one click away (t/1316). */
+function OverviewSection({ activeDebate, audienceLabel, createdStr, coverage }: {
+  activeDebate: ActiveDebateSession; audienceLabel: string | null; createdStr: string; coverage?: ReactNode;
+}) {
+  const readOnly = useDebateStore(s => s.communityReadOnly);
+  const meta = communityMetaOf(activeDebate);
+  return (
+    <section className="dsd-section">
+      <div className="dsd-section-label">Overview</div>
+      <dl className="dsd-setup-dl">
+        <DetailRow label="Status">{statusLabel(activeDebate.phase)}</DetailRow>
+        <DetailRow label="Debate date">{createdStr}</DetailRow>
+        {audienceLabel && <DetailRow label="Audience">{audienceLabel}</DetailRow>}
+        <DetailRow label="AI model">{activeDebate.debate_model || 'Not recorded'}</DetailRow>
+        {readOnly && <DetailRow label="Access">Read-only</DetailRow>}
+        {meta.by && <DetailRow label="Shared by">{meta.by}</DetailRow>}
+        {meta.on && <DetailRow label="Shared on">{meta.on}</DetailRow>}
+        {coverage && <DetailRow label="Coverage">{coverage}</DetailRow>}
+      </dl>
+    </section>
+  );
+}
+
 export function DebateSetupDialog({
   activeDebate,
   onClose,
   title,
+  coverage,
 }: {
   activeDebate: ActiveDebateSession;
   onClose: () => void;
   title: string;
+  /** The coverage badge (it was in the header's status row, which moved here, t/1316). */
+  coverage?: ReactNode;
 }) {
+  const [liveMessage, setLiveMessage] = useState('');
   const closeRef = useRef<HTMLButtonElement>(null);
   const [sourceEverOpened, setSourceEverOpened] = useState(false);
   // t/4909: initialFocusRef matches this dialog's pre-existing "focus the close button"
@@ -154,6 +204,8 @@ export function DebateSetupDialog({
           )}
         </section>
 
+        <OverviewSection activeDebate={activeDebate} audienceLabel={audienceLabel} createdStr={createdStr} coverage={coverage} />
+
         {/* SOURCE */}
         {showSource && (
           <section className="dsd-section">
@@ -222,18 +274,6 @@ export function DebateSetupDialog({
         <section className="dsd-section">
           <div className="dsd-section-label">Setup</div>
           <dl className="dsd-setup-dl">
-            {audienceLabel && (
-              <Fragment>
-                <dt className="dsd-setup-dt">Audience</dt>
-                <dd className="dsd-setup-dd">{audienceLabel}</dd>
-              </Fragment>
-            )}
-            {activeDebate.debate_model && (
-              <Fragment>
-                <dt className="dsd-setup-dt">Model</dt>
-                <dd className="dsd-setup-dd">{activeDebate.debate_model}</dd>
-              </Fragment>
-            )}
             {activeDebate.evaluator_model && (
               <Fragment>
                 <dt className="dsd-setup-dt">Evaluator</dt>
@@ -258,10 +298,6 @@ export function DebateSetupDialog({
                 </dd>
               </Fragment>
             )}
-            <Fragment>
-              <dt className="dsd-setup-dt">Created</dt>
-              <dd className="dsd-setup-dd">{createdStr}</dd>
-            </Fragment>
             {activeDebate.origin && (
               <Fragment>
                 <dt className="dsd-setup-dt">Origin</dt>
@@ -301,7 +337,7 @@ export function DebateSetupDialog({
           <dl className="dsd-id-dl">
             <dt className="dsd-id-dt">id</dt>
             <dd style={{ margin: 0 }}><code className="dsd-id-code">{activeDebate.id}</code></dd>
-            <dd style={{ margin: 0 }}><CopyButton text={activeDebate.id} label="Copy debate ID" /></dd>
+            <dd style={{ margin: 0 }}><CopyButton text={activeDebate.id} label="Copy debate id" onCopied={() => setLiveMessage('Debate id copied')} /></dd>
             {activeDebate.run_id && (
               <Fragment>
                 <dt className="dsd-id-dt">run_id</dt>
@@ -312,7 +348,7 @@ export function DebateSetupDialog({
           </dl>
         </section>
 
-        <div className="dsd-live-region" aria-live="polite" aria-atomic="true" />
+        <div className="dsd-live-region" aria-live="polite" aria-atomic="true">{liveMessage}</div>
       </div>
     </div>
   );

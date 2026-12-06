@@ -1,0 +1,68 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1308: pins what the Why node card shows for each kind of node, so a swapped camp or category cannot ship (Quality's mutation pass on #6049).
+
+import { describe, it, expect } from 'vitest';
+import { whyNodeCardModel } from './whyNodeCard';
+import { anchoredPosition } from './WhyNodePopover';
+
+const pov = (p: string, category: string, id = 'x-1') => ({ type: 'pov', pov: p, node: { id, label: 'L', category, description: 'D' } }) as never;
+
+describe('whyNodeCardModel camps and routes', () => {
+  it.each([['accelerationist', 'acc'], ['safetyist', 'saf'], ['skeptic', 'skp']])('%s is camp %s and routes to /taxonomy/%s', (p, camp) => {
+    const m = whyNodeCardModel('n-1', pov(p, 'Beliefs'));
+    expect(m.camp).toBe(camp);
+    expect(m.taxonomyPath).toBe(`/taxonomy/${camp}?node=n-1`);
+  });
+
+  it('an unknown POV key gets no camp tag and no taxonomy link rather than a wrong one', () => {
+    const m = whyNodeCardModel('n-1', pov('moderator', 'Beliefs'));
+    expect(m.camp).toBeNull();
+    expect(m.taxonomyPath).toBeNull();
+  });
+
+  it.each([['Beliefs', 'Belief'], ['Desires', 'Desire'], ['Intentions', 'Intention']])('category %s reads %s', (cat, label) => {
+    expect(whyNodeCardModel('n', pov('safetyist', cat)).category).toBe(label);
+  });
+
+  it('a situation has no camp, the Situation category and the sit route', () => {
+    const m = whyNodeCardModel('sit-003', { type: 'situations', node: { id: 'sit-003', label: 'S', description: 'SD' } } as never);
+    expect(m).toMatchObject({ camp: null, category: 'Situation', title: 'S', description: 'SD', taxonomyPath: '/taxonomy/sit?node=sit-003', missing: false });
+  });
+
+  it('a policy action has its action as the title, no camp and no taxonomy page', () => {
+    const m = whyNodeCardModel('pol-001', { type: 'policy', policy: { id: 'pol-001', action: 'Fund research', description: 'Money.', source_povs: [], member_count: 1 }, referencingNodes: [] } as never);
+    expect(m).toMatchObject({ camp: null, category: 'Policy action', title: 'Fund research', description: 'Money.', taxonomyPath: null });
+  });
+
+  it('an id the taxonomy no longer holds is marked missing and shows its id as the title', () => {
+    expect(whyNodeCardModel('gone-9', null)).toMatchObject({ title: 'gone-9', missing: true, camp: null, taxonomyPath: null });
+  });
+
+  it('encodes the node id in the route', () => {
+    expect(whyNodeCardModel('a b', pov('skeptic', 'Beliefs')).taxonomyPath).toBe('/taxonomy/skp?node=a%20b');
+  });
+});
+
+describe('anchoredPosition (flip and clamp)', () => {
+  const view = { width: 1000, height: 800 };
+  const rect = (o: Partial<DOMRect>) => ({ top: 100, bottom: 120, left: 100, right: 300, width: 200, height: 20, x: 100, y: 100, ...o }) as DOMRect;
+
+  it('opens below the row when there is room', () => {
+    expect(anchoredPosition(rect({}), { width: 420, height: 200 }, view)).toEqual({ top: 126, left: 100 });
+  });
+
+  it('flips above the row when it does not fit below and there is more room above', () => {
+    const p = anchoredPosition(rect({ top: 600, bottom: 620 }), { width: 420, height: 300 }, view);
+    expect(p.top).toBe(600 - 6 - 300);
+  });
+
+  it('keeps a card that is too wide inside the right edge', () => {
+    expect(anchoredPosition(rect({ left: 900, right: 990 }), { width: 420, height: 100 }, view).left).toBe(1000 - 420 - 8);
+  });
+
+  it('never goes above the top edge', () => {
+    expect(anchoredPosition(rect({ top: 10, bottom: 30 }), { width: 420, height: 790 }, view).top).toBeGreaterThanOrEqual(8);
+  });
+});

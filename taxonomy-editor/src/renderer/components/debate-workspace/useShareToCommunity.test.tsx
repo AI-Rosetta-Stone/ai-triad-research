@@ -1,0 +1,70 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1316: Share moved under More, so its progress and result live in the hook and <ShareStatus>, beside the More button.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, act, render, screen, fireEvent } from '@testing-library/react';
+
+const { submitItem, tax } = vi.hoisted(() => ({ submitItem: vi.fn(), tax: { communityServerUrl: 'https://c' } }));
+vi.mock('../../hooks/useCommunityStore', () => ({ useCommunityStore: (sel: (s: unknown) => unknown) => sel({ submitItem }) }));
+vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel(tax) }));
+vi.mock('../../hooks/useAuthStatus', () => ({ useUserProfile: () => null }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+vi.mock('../shared/CommunityShareBanner', () => ({ CommunityShareBanner: ({ onDismiss }: { onDismiss: () => void }) => <button onClick={onDismiss}>banner</button> }));
+
+import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
+
+const DEBATE = { id: 'd1', topic: 't', transcript: [] };
+
+describe('useShareToCommunity (t/1316)', () => {
+  beforeEach(() => { vi.clearAllMocks(); tax.communityServerUrl = 'https://c'; });
+
+  it('submits the debate, goes sharing then success, and the menu item reads Sharing... meanwhile', async () => {
+    let resolve!: (v: string) => void;
+    submitItem.mockReturnValue(new Promise<string>(r => { resolve = r; }));
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    expect(shareMenuItem(result.current)).toMatchObject({ label: 'Share', disabled: false });
+    let p!: Promise<void>;
+    act(() => { p = result.current.share(); });
+    expect(result.current.state).toBe('sharing');
+    expect(shareMenuItem(result.current)).toMatchObject({ label: 'Sharing...', disabled: true });
+    await act(async () => { resolve('sub-1'); await p; });
+    expect(submitItem).toHaveBeenCalledWith('debate', DEBATE);
+    expect(result.current.state).toBe('success');
+  });
+
+  it('a failure keeps a readable reason (error prefixes stripped) and can be dismissed', async () => {
+    submitItem.mockRejectedValue(new Error('Error: Error: Server said no'));
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe('Server said no');
+    act(() => result.current.dismiss());
+    expect(result.current.state).toBe('idle');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('on desktop without a Community Server URL Share is disabled with the settings hint', () => {
+    (window as unknown as { electronAPI: object }).electronAPI = {};
+    tax.communityServerUrl = '';
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    expect(shareMenuItem(result.current)).toMatchObject({ disabled: true, title: 'Set Community Server URL in Settings first' });
+    delete (window as unknown as { electronAPI?: object }).electronAPI;
+  });
+
+  it('ShareStatus renders nothing while idle, the banner on success and a dismissible failure line on error', async () => {
+    submitItem.mockResolvedValue('ok');
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    const { container, rerender } = render(<ShareStatus controller={result.current} />);
+    expect(container.textContent).toBe('');
+    await act(async () => { await result.current.share(); });
+    rerender(<ShareStatus controller={result.current} />);
+    expect(screen.getByText('banner')).toBeInTheDocument();
+    submitItem.mockRejectedValue(new Error('boom'));
+    await act(async () => { await result.current.share(); });
+    rerender(<ShareStatus controller={result.current} />);
+    expect(screen.getByText('Failed: boom', { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }));
+  });
+});

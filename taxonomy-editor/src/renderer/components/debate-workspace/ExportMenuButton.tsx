@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import '../debate/ExportDropdown.css';
 import './ExportMenuButton.css';
 
-const EXPORT_FORMATS_INLINE = [
+/** The debate's export formats; the toolbar's More menu (t/1316) lists the same ones. */
+export const EXPORT_FORMATS_INLINE = [
   { id: 'json', label: 'JSON' },
   { id: 'markdown', label: 'Markdown' },
   { id: 'text', label: 'Plain Text' },

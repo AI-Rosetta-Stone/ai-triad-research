@@ -46,3 +46,40 @@ describe('buildMoreItems', () => {
     expect(i.toggleDiagnostics).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('buildMoreItems — Export and Share (t/1316)', () => {
+  const formats = [{ id: 'json', label: 'JSON' }, { id: 'pdf', label: 'PDF' }];
+  const share = { label: 'Share', title: 'Submit', disabled: false, onSelect: vi.fn() };
+
+  it('lists the formats as one group under a separator, then Share, after Details/Comments/Diagnostics', () => {
+    const items = buildMoreItems(base({ exportFormats: formats, onExport: vi.fn(), share }));
+    expect(items.map(x => x.key)).toEqual(['setup', 'comments', 'diagnostics', 'export-json', 'export-pdf', 'share']);
+    expect(items.filter(x => x.group).every(x => x.group === 'Export')).toBe(true);
+    expect(items.find(x => x.key === 'export-json')?.separatorBefore).toBe(true);
+    expect(items.find(x => x.key === 'export-pdf')?.separatorBefore).toBe(false);
+    expect(items.find(x => x.key === 'share')?.separatorBefore).toBe(false);
+  });
+
+  it("each format is named 'Export as <label>' and calls onExport with its id", () => {
+    const onExport = vi.fn();
+    const items = buildMoreItems(base({ exportFormats: formats, onExport }));
+    const pdf = items.find(x => x.key === 'export-pdf')!;
+    expect(pdf.ariaLabel).toBe('Export as PDF');
+    pdf.onSelect();
+    expect(onExport).toHaveBeenCalledWith('pdf');
+  });
+
+  it('with no onExport there is no Export group, and Share takes the separator', () => {
+    const items = buildMoreItems(base({ exportFormats: formats, share }));
+    expect(items.map(x => x.key)).toEqual(['setup', 'comments', 'diagnostics', 'share']);
+    expect(items.find(x => x.key === 'share')?.separatorBefore).toBe(true);
+  });
+
+  it('Share carries its disabled state and handler', () => {
+    const onSelect = vi.fn();
+    const item = buildMoreItems(base({ share: { ...share, disabled: true, onSelect } })).find(x => x.key === 'share')!;
+    expect(item.disabled).toBe(true);
+    item.onSelect();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+});
