@@ -1,0 +1,138 @@
+{
+ "_doc": "Curated Wikidata QIDs for entities in entities.json (t/1411). Offline data: no lookup happens at run time and none is paid. Each QID was found with the free Wikidata wbsearchentities API on 2026-12-06 and kept only where the Wikidata label and description match the entity (checked by Shared Lib). An entity not listed has no verified QID (ambiguous or not found): it is left out, never guessed. Add an entry only after checking the page. Shape: entity id -> { wikidata, label } where label is the registry name.",
+ "version": 1,
+ "wikidata": {
+  "ent-108": {
+   "qid": "Q108456694",
+   "label": "EU AI Act"
+  },
+  "ent-132": {
+   "qid": "Q115564437",
+   "label": "ChatGPT"
+  },
+  "ent-194": {
+   "qid": "Q11209",
+   "label": "Pentagon (US Department of Defense)"
+  },
+  "ent-071": {
+   "qid": "Q1172506",
+   "label": "General Data Protection Regulation"
+  },
+  "ent-014": {
+   "qid": "Q116709136",
+   "label": "GPT-4"
+  },
+  "ent-032": {
+   "qid": "Q22686",
+   "label": "Donald Trump"
+  },
+  "ent-139": {
+   "qid": "Q115570683",
+   "label": "RLHF"
+  },
+  "ent-081": {
+   "qid": "Q135297698",
+   "label": "GPT-5"
+  },
+  "ent-197": {
+   "qid": "Q12616",
+   "label": "First Amendment"
+  },
+  "ent-402": {
+   "qid": "Q11201",
+   "label": "Supreme Court of the United States"
+  },
+  "ent-024": {
+   "qid": "Q125919502",
+   "label": "GPT-4o"
+  },
+  "ent-200": {
+   "qid": "Q100691575",
+   "label": "Digital Services Act"
+  },
+  "ent-077": {
+   "qid": "Q139559517",
+   "label": "CAISI"
+  },
+  "ent-359": {
+   "qid": "Q317521",
+   "label": "Elon Musk"
+  },
+  "ent-080": {
+   "qid": "Q7407093",
+   "label": "Sam Altman"
+  },
+  "ent-177": {
+   "qid": "Q133893610",
+   "label": "GPT-4.1"
+  },
+  "ent-016": {
+   "qid": "Q95726734",
+   "label": "GPT-3"
+  },
+  "ent-409": {
+   "qid": "Q1136",
+   "label": "Reddit"
+  },
+  "ent-235": {
+   "qid": "Q206494",
+   "label": "SSL/TLS"
+  },
+  "ent-261": {
+   "qid": "Q107435063",
+   "label": "GitHub Copilot"
+  },
+  "ent-176": {
+   "qid": "Q132736363",
+   "label": "Claude 3.7 Sonnet"
+  },
+  "ent-342": {
+   "qid": "Q103335665",
+   "label": "Dario Amodei"
+  },
+  "ent-178": {
+   "qid": "Q134442418",
+   "label": "Gemini 2.5 Pro"
+  },
+  "ent-316": {
+   "qid": "Q104829590",
+   "label": "Digital Markets Act"
+  },
+  "ent-116": {
+   "qid": "Q61726893",
+   "label": "BERT"
+  },
+  "ent-307": {
+   "qid": "Q520631",
+   "label": "William Baumol"
+  },
+  "ent-421": {
+   "qid": "Q80776",
+   "label": "robots.txt"
+  },
+  "ent-221": {
+   "qid": "Q461391",
+   "label": "Gavin Newsom"
+  },
+  "ent-034": {
+   "qid": "Q118876059",
+   "label": "Claude"
+  },
+  "ent-019": {
+   "qid": "Q131535482",
+   "label": "o3"
+  },
+  "ent-113": {
+   "qid": "Q139833558",
+   "label": "Direct Preference Optimization"
+  },
+  "ent-355": {
+   "qid": "Q135185153",
+   "label": "METR"
+  },
+  "ent-159": {
+   "qid": "Q116777014",
+   "label": "GPT"
+  }
+ }
+}
