@@ -209,10 +209,10 @@ describe('§4 tabs say what is behind them', () => {
   it('Statement / Why · N sources / How, counting taxonomy and policy refs', () => {
     render(<StatementCard entry={makeEntry({ taxonomy_refs: [ref('acc-beliefs-001'), ref('acc-desires-002')], policy_refs: ['pol-001'] })} />);
     // The visible label has a wide form (' · 3 sources') and a narrow-card form (' (3)', t/1354; CSS picks one); the accessible name is the same either way.
-    expect(screen.getAllByRole('radio').map(r => r.textContent)).toEqual(['Statement', 'Why · 3 sources (3)', 'How']);
+    expect(screen.getAllByRole('radio').map(r => r.textContent)).toEqual(['Statement', 'Why · 3 sources (3) sources', 'How']);
     expect(screen.getAllByRole('radio')[1].hasAttribute('aria-label')).toBe(false); // label-in-name (WCAG 2.5.3): the name is the visible text
     expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-wide')?.textContent).toBe(' · 3 sources');
-    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-narrow')?.textContent).toBe(' (3)');
+    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-narrow')?.textContent).toBe(' (3) sources'); // ' sources' is visually hidden: the narrow name reads 'Why (3) sources'
   });
 
   it('one source is singular; none is a bare Why', () => {
