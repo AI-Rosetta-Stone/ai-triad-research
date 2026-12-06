@@ -335,23 +335,29 @@ function ExportBriefButton({ onExportBrief }: { onExportBrief?: () => void }) {
   return <button type="button" className="btn btn-primary syn-export" onClick={onExportBrief}>Export brief</button>;
 }
 
-function PanelHeader({ view, ids, collapsed, bodyId, onJump, onSkip, onToggle, onExportBrief }: {
+/** What the closed synthesis hides, in the jump links' own counts: "Bottom line, Common ground 3, Disputes 4" (t/1325). */
+export function collapsedSummary(view: SynthesisView): string {
+  const parts = [...(view.bottomLine.paragraph ? ['Bottom line'] : []), ...view.nav.map(n => `${n.label} ${n.count}`)];
+  return parts.join(', ');
+}
+
+/** t/1325 (Design): the title is the collapse/expand control, a heading with one button (caret + title). The Collapse synthesis and
+ *  Export brief buttons are gone from this row (Export brief is More > Export > Markdown, and stays at the foot of the synthesis). */
+function PanelHeader({ view, ids, collapsed, bodyId, onJump, onSkip, onToggle }: {
   view: SynthesisView; ids: Record<SectionKey, string>; collapsed: boolean; bodyId: string;
-  onJump: (k: SectionKey) => void; onSkip?: () => void; onToggle?: () => void; onExportBrief?: () => void;
+  onJump: (k: SectionKey) => void; onSkip?: () => void; onToggle?: () => void;
 }) {
   return (
     <header className="syn-header">
-      <div className="syn-header-row">
-        <h2 className="syn-heading">Debate synthesis</h2>
-        <div className="syn-header-actions">
-          <ExportBriefButton onExportBrief={onExportBrief} />
-        {onToggle && (
-          <button type="button" className="btn btn-ghost syn-collapse" aria-expanded={!collapsed} aria-controls={bodyId} onClick={onToggle}>
-            {collapsed ? 'Expand synthesis ▾' : 'Collapse synthesis ▴'}
+      <h2 className="syn-heading">
+        {onToggle ? (
+          <button type="button" className="syn-title-toggle" aria-expanded={!collapsed} aria-controls={bodyId} onClick={onToggle}>
+            <span className="syn-title-caret" aria-hidden="true">▸</span>
+            Debate synthesis
           </button>
-        )}
-        </div>
-      </div>
+        ) : 'Debate synthesis'}
+      </h2>
+      {collapsed && <p className="syn-collapsed-summary">{collapsedSummary(view)}</p>}
       {(view.nav.length > 0 || onSkip) && (
         <nav className="syn-nav" aria-label="Synthesis sections">
           {onSkip && (
@@ -813,9 +819,9 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
      <DisputeFilterContext.Provider value={disputeFilter}>
      <DrewOnContext.Provider value={drewOn.api}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2" data-collapsed={isCollapsed || undefined}>
-        <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} onExportBrief={onExportBrief} />
+        <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} />
         <div id={bodyId} className="syn-body">
-          {hasBottomLine && <BottomLineCard view={view} collapsed={isCollapsed} />}
+          {hasBottomLine && !isCollapsed && <BottomLineCard view={view} collapsed={false} />}
           {!isCollapsed && (
             <ExpandedSections view={view} ids={ids} debateId={debateId} onExportBrief={onExportBrief}
               selected={selectedTab} onSelect={selectTab}
