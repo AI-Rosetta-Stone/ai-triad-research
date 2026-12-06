@@ -799,7 +799,10 @@ function DebateTableDetail({
           <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
         </>
       ) : activeDebate ? (
-        <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
+        <>
+          <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+          <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
+        </>
       ) : null}
     </div>
   );
@@ -893,8 +896,10 @@ function DebateDetailPane(props: DebateRightPaneProps) {
           </>
         ) : activeDebate ? (
           isPhone ? (
-            <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
+            <><HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} /><DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} /></>
           ) : (
+            <>
+            <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
             <DebateDetailSummary
               debate={activeDebate}
               onOpenWindow={() => api.openDebateWindow(activeDebate.id).catch((err) => {
@@ -909,6 +914,7 @@ function DebateDetailPane(props: DebateRightPaneProps) {
               onExport={handleExport}
               exportStatus={exportStatus}
             />
+            </>
           )
         ) : (
           <div className="debate-empty-state">

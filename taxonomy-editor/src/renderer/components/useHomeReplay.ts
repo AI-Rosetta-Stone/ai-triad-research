@@ -2,14 +2,20 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1382: the Home specimen link's target. Picks one candidate from the community list (list fields only), keeps it for the
-// session, and returns null (so Home renders no link) when there is none: empty list, failed load, or the desktop build,
-// where the community list is empty. Each no-link case logs a WARN with its reason.
+// session, and returns null (so Home renders no link) when there is none: empty list or failed load. On the desktop build
+// (t/1382, TL p/157#62) the source is the local debate list there. Each no-link case logs a WARN with its reason.
 
 import { useEffect, useState } from 'react';
-import { api } from '@bridge';
+import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import type { CommunityDebate } from '../hooks/useCommunityStore';
-import { pickHomeReplay, readHomeReplayId, writeHomeReplayId, homeReplayPath } from './homeReplay';
+import { pickFromSource, readHomeReplayId, writeHomeReplayId, homeReplayPath, type HomeReplaySource } from './homeReplay';
+
+/** Desktop: the debates saved on this machine. Web: the community list. */
+export function defaultHomeReplaySource(): HomeReplaySource {
+  return isElectronMode()
+    ? { kind: 'local', list: () => api.listDebateSessions() }
+    : { kind: 'community', list: () => api.listCommunityDebates() };
+}
 
 function warnNoLink(reason: string): void {
   getGlobalRecorder()?.record({
@@ -19,20 +25,19 @@ function warnNoLink(reason: string): void {
 }
 
 /** The in-app path of the Home example debate, or null while loading and when there is no candidate. */
-export function useHomeReplayPath(): string | null {
+export function useHomeReplayPath(source: HomeReplaySource = defaultHomeReplaySource()): string | null {
   const [id, setId] = useState<string | null>(readHomeReplayId);
   useEffect(() => {
     if (id) return;
     let cancelled = false;
     void (async () => {
       try {
-        const list = (await api.listCommunityDebates()) as CommunityDebate[];
+        const { picked, listed } = await pickFromSource(source);
         if (cancelled) return;
-        const picked = Array.isArray(list) ? pickHomeReplay(list) : null;
         if (!picked) {
-          warnNoLink(Array.isArray(list) && list.length > 0
-            ? `none of ${list.length} community debates is closed with at least 10 turns and all three perspectives`
-            : 'the community debate list is empty or unavailable');
+          warnNoLink(listed > 0
+            ? `none of ${listed} ${source.kind} debates is closed with at least 10 turns and all three perspectives`
+            : `the ${source.kind} debate list is empty`);
           return;
         }
         writeHomeReplayId(picked.id);
@@ -41,7 +46,7 @@ export function useHomeReplayPath(): string | null {
         if (!cancelled) {
           getGlobalRecorder()?.record({
             type: 'system.error', component: 'home-replay', level: 'warn',
-            message: 'Home example-debate link hidden: the community debate list failed to load (WARN: no candidate)',
+            message: `Home example-debate link hidden: the ${source.kind} debate list failed to load (WARN: no candidate)`,
             error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
           });
         }
@@ -49,5 +54,5 @@ export function useHomeReplayPath(): string | null {
     })();
     return () => { cancelled = true; };
   }, [id]);
-  return id ? homeReplayPath(id) : null;
+  return id ? homeReplayPath(id, source.kind) : null;
 }
