@@ -165,7 +165,7 @@
 /* §12: top-of-page placement. The panel scrolls with the page (no inner scroll box, not sticky). */
 .syn-top { margin: var(--sp-4) 0; outline: none; }
 .syn-header-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
-.syn-collapse, .syn-export { min-height: 40px; }
+.syn-export { min-height: 40px; }
 .syn-header-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .syn-move-ctx { margin: var(--sp-1) 0; }
 .syn-body { display: flex; flex-direction: column; gap: var(--sp-6); }
@@ -258,3 +258,15 @@
 }
 @media (max-width: 480px) { .syn-dispute-links { margin-left: 0; } }
 .syn-filter-note { color: var(--text-secondary); }
+
+/* ── t/1325: the "Debate synthesis" title is the collapse/expand control ───── */
+.syn-title-toggle {
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.syn-title-toggle:hover .syn-title-caret, .syn-title-toggle:hover { text-decoration: underline; text-underline-offset: 4px; }
+.syn-title-caret { display: inline-block; color: var(--text-secondary); font-size: var(--text-md); transition: transform 0.15s; }
+.syn-title-toggle[aria-expanded="true"] .syn-title-caret { transform: rotate(90deg); }
+.syn-collapsed-summary { margin: var(--sp-1) 0 0; color: var(--text-secondary); font-size: var(--text-sm); }
+@media (max-width: 767px) { .syn-title-toggle { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .syn-title-caret { transition: none; } }
