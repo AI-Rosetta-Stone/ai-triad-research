@@ -124,17 +124,21 @@ function Get-TrustedSourceUrlKey {
     , $keys.ToArray()
 }
 
+<#
+.SYNOPSIS
+    Collects URL keys that search-confidence provenance marks as untrusted.
+#>
 function Add-SourceIdentityUntrustedUrlKeys {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowNull()]$Metadata, [Parameter(Mandatory)]$Untrusted)
 
-    if ($Metadata.PSObject.Properties["provenance"]) {
+    if ($Metadata.PSObject.Properties['provenance']) {
         foreach ($p in @($Metadata.provenance)) {
             if ($null -eq $p) { continue }
-            $scheme = if ($p.PSObject.Properties["scheme"]) { [string]$p.scheme } else { "" }
-            $conf = if ($p.PSObject.Properties["confidence"]) { [string]$p.confidence } else { "" }
-            $id = if ($p.PSObject.Properties["id"]) { [string]$p.id } else { "" }
-            if ($scheme -eq "url" -and $conf -eq "search") {
+            $scheme = if ($p.PSObject.Properties['scheme']) { [string]$p.scheme } else { '' }
+            $conf = if ($p.PSObject.Properties['confidence']) { [string]$p.confidence } else { '' }
+            $id = if ($p.PSObject.Properties['id']) { [string]$p.id } else { '' }
+            if ($scheme -eq 'url' -and $conf -eq 'search') {
                 $k = ConvertTo-SourceUrlKey -Url $id
                 if ($k) { [void]$Untrusted.Add($k) }
             }
@@ -142,11 +146,15 @@ function Add-SourceIdentityUntrustedUrlKeys {
     }
 }
 
+<#
+.SYNOPSIS
+    Adds normalized url and resolved_url keys to a caller-owned list.
+#>
 function Add-SourceIdentityTrustedUrlKeys {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowNull()]$Metadata, [Parameter(Mandatory)]$Untrusted, [Parameter(Mandatory)]$Keys)
 
-    foreach ($field in "url", "resolved_url") {
+    foreach ($field in 'url', 'resolved_url') {
         if (-not $Metadata.PSObject.Properties[$field]) { continue }
         $k = ConvertTo-SourceUrlKey -Url ([string]$Metadata.$field)
         if ($k -and -not $Untrusted.Contains($k) -and -not $Keys.Contains($k)) { $Keys.Add($k) }
