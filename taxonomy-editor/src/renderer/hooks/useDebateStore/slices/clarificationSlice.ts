@@ -657,6 +657,13 @@ function buildOpeningDiagnosticRecord(
   };
 }
 
+function assertOpeningStatementLongEnough(statement: string | undefined): void {
+  const trimmedLen = statement?.trim().length ?? 0;
+  if (!statement || trimmedLen < 50) {
+    throw new Error(`Opening statement was empty or too short (${trimmedLen} chars). The AI may have returned only structural metadata without prose content.`);
+  }
+}
+
 async function deliverOpeningResult(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -675,10 +682,7 @@ async function deliverOpeningResult(
 ): Promise<{ statement: string }> {
   const knownNodeIds = getAllKnownNodeIds();
   const { statement, taxonomyRefs, meta } = assembleOpeningPipelineResult(pipelineResult, knownNodeIds);
-  const trimmedLen = statement?.trim().length ?? 0;
-  if (!statement || trimmedLen < 50) {
-    throw new Error(`Opening statement was empty or too short (${trimmedLen} chars). The AI may have returned only structural metadata without prose content.`);
-  }
+  assertOpeningStatementLongEnough(statement);
   recordNarrativeCheck(get, set, poverId as any, pipelineResult.draft as unknown as Record<string, unknown>);
   meta.policy_refs = enrichPolicyRefs(meta.policy_refs, pipelineResult.draft as unknown as Record<string, unknown>);
   if (ctx.nodeScores) {
