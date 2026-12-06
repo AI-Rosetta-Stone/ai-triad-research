@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { goToPath } from '../navigation/restore';
 import { HOME_REPLAY_PATH, markOpenedFromHome } from './homeReplay';
+import { PerspectiveStrip } from './PerspectiveStrip';
 import { useSettingsDialog } from '../hooks/useSettingsDialog';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { api } from '@bridge';
@@ -170,6 +171,7 @@ export function RosettaStoneTab() {
 
         <HowItWorks />
         <CorpusCount />
+        <PerspectiveStrip />
 
         <div className="rosetta-tab-specimen">
           <p className="rosetta-tab-question">&ldquo;{INTRO_QUESTION}&rdquo;</p>
