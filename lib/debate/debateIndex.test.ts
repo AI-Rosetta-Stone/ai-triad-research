@@ -329,3 +329,59 @@ describe('listDebateSessionsIndexed', () => {
     expect(results[0].title).toBe('Real Title');
   });
 });
+
+describe('camps in the debate index (t/1310)', () => {
+  const turn = (speaker: string, type = 'statement') => ({ type, speaker, content: 'x' });
+  const debate = (id: string, transcript: unknown[]) => ({
+    id, title: id, topic: { final: id }, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+    phase: 'completed', transcript,
+  });
+  let dir = '';
+  afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = ''; });
+  const setup = (d: ReturnType<typeof debate>) => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'idx-camps-'));
+    const file = path.join(dir, `debate-${d.id}.json`);
+    fs.writeFileSync(file, JSON.stringify(d), 'utf-8');
+    return { file, mtime: fs.statSync(file).mtimeMs };
+  };
+
+  it('extractSummary sets camps from the transcript, in order', () => {
+    const s = extractSummary(debate('a', [turn('skeptic'), turn('accelerationist', 'opening')]));
+    expect(s.camps).toEqual(['acc', 'skp']);
+    expect(s.turn_count).toBe(2);
+  });
+  it('a debate with no debater turn has camps [] (not absent)', () => {
+    expect(extractSummary(debate('b', [{ type: 'moderator', speaker: 'moderator' }])).camps).toEqual([]);
+    expect(extractSummary({ ...debate('c', []), transcript: 'garbage' }).camps).toEqual([]);
+  });
+  it('writes index version 2 and returns camps in the listing', () => {
+    setup(debate('d', [turn('safetyist'), turn('skeptic')]));
+    const rows = listDebateSessionsIndexed(dir);
+    expect(rows[0].camps).toEqual(['saf', 'skp']);
+    const idx = JSON.parse(fs.readFileSync(path.join(dir, 'debates-index.json'), 'utf-8'));
+    expect(idx.version).toBe(2);
+    expect(idx.entries.d.camps).toEqual(['saf', 'skp']);
+  });
+  it('a stale version-1 index entry (no camps, matching mtime) is rebuilt, not trusted', () => {
+    const { mtime } = setup(debate('e', [turn('accelerationist'), turn('safetyist')]));
+    const stale = {
+      version: 1,
+      entries: { e: { id: 'e', title: 'e', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', phase: 'completed', file_mtime: mtime } },
+    };
+    fs.writeFileSync(path.join(dir, 'debates-index.json'), JSON.stringify(stale), 'utf-8');
+    const rows = listDebateSessionsIndexed(dir);
+    expect(rows[0].camps).toEqual(['acc', 'saf']);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'debates-index.json'), 'utf-8')).version).toBe(2);
+  });
+  it('a current version-2 entry is served from the index without a re-read', () => {
+    const { mtime } = setup(debate('f', [turn('skeptic')]));
+    const cached = {
+      version: 2,
+      entries: { f: { id: 'f', title: 'cached title', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', phase: 'completed', camps: ['acc'], file_mtime: mtime } },
+    };
+    fs.writeFileSync(path.join(dir, 'debates-index.json'), JSON.stringify(cached), 'utf-8');
+    const rows = listDebateSessionsIndexed(dir);
+    expect(rows[0].title).toBe('cached title');
+    expect(rows[0].camps).toEqual(['acc']);
+  });
+});
