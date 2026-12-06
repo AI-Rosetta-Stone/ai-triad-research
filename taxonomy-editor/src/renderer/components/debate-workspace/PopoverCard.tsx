@@ -88,8 +88,11 @@ export function PopoverCard({ anchor, onClose, code, title, children }: {
         {code ? <code className="why-node-card-id">{code}</code> : <span />}
         <button ref={closeRef} type="button" className="why-node-card-close" onClick={onClose}>Close</button>
       </div>
-      <h4 id={titleId} className="why-node-card-title">{title}</h4>
-      {children}
+      {/* Only the body scrolls: Close stays in the head, whatever the text length (Design, t/1360). */}
+      <div className="why-node-card-body">
+        <h4 id={titleId} className="why-node-card-title">{title}</h4>
+        {children}
+      </div>
     </div>,
     document.body,
   );

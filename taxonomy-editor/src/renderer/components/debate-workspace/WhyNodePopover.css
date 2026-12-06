@@ -3,8 +3,11 @@
   position: fixed;
   z-index: 1000;
   width: min(420px, calc(100vw - 16px));
-  max-height: 70vh;
-  overflow-y: auto;
+  /* The card is never taller than the window minus 160px; the head (Close) stays put and the body scrolls inside. */
+  max-height: calc(100vh - 160px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   box-sizing: border-box;
   padding: var(--sp-3, 12px) var(--sp-4, 16px);
   background: var(--bg-primary);
@@ -27,7 +30,8 @@
 @keyframes why-node-sheet-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .why-node-card { animation: none; } }
 
-.why-node-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3, 12px); }
+.why-node-card-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.why-node-card-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3, 12px); }
 .why-node-card-id { font-family: monospace; font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
 .why-node-card-close {
   flex: 0 0 auto;
