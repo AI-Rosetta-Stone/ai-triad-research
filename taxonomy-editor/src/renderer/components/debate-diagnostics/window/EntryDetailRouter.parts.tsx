@@ -12,6 +12,7 @@
 
 import React, { useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { useNoDiagnosticsReason } from './useNoDiagnosticsReason';
 import { useLongPressContextMenu } from '../../../hooks/useLongPressContextMenu';
 import { speakerLabel } from './helpers';
 import { api } from '@bridge';
@@ -94,6 +95,8 @@ function TopicAlignmentBadge({ entry, diag, meta }: Pick<EntryDetailRouterProps,
 export function EntryHeader({ p, m }: PartProps) {
   const { entry, diag, meta, proxiedModeratorTrace, entryIdx, debate, setSelectedEntry, setLocalOverride, setOverviewTab } = p;
   const { stmtId, totalEntries, pipelineError } = m;
+  // t/1323: say WHY there are no diagnostics (the server removes them from anonymous saves and community copies).
+  const noDiag = useNoDiagnosticsReason(debate, !diag && !proxiedModeratorTrace && entry.type !== 'intervention');
   const goToIdx = (i: number) => {
     if (i < 0 || i >= totalEntries) return;
     setSelectedEntry(debate.transcript[i].id);
@@ -138,7 +141,7 @@ export function EntryHeader({ p, m }: PartProps) {
           background: 'color-mix(in srgb, var(--danger) 15%, transparent)', color: 'var(--danger)',
         }}>pipeline error</span>
       )}
-      {!diag && !proxiedModeratorTrace && entry.type !== 'intervention' && <span className="edr-no-diag-note">(no diagnostic capture &mdash; turn was generated before diagnostics was always-on)</span>}
+      {noDiag && <span className="edr-no-diag-note" data-reason={noDiag.kind}>{noDiag.text}</span>}
       <span className="edr-spacer" />
       <button
         onClick={() => { setSelectedEntry(null); setLocalOverride(true); }}
