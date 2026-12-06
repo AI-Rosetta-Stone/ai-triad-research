@@ -15,3 +15,10 @@ describe('moveExplanation', () => {
     expect(moveExplanation('MAKE-IT-UP')).toBeUndefined();
   });
 });
+
+describe('Comp-Linguist wording (t/1362#2)', () => {
+  it('EXTEND says the point is from your own side; SPECIFY names the crux', () => {
+    expect(moveExplanation('EXTEND')).toMatch(/your own side/);
+    expect(moveExplanation('SPECIFY')).toMatch(/name the crux/);
+  });
+});
