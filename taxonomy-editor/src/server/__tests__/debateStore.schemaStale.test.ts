@@ -28,14 +28,14 @@ describe('isDebateIndexSchemaStale (t/2725, t/2892)', () => {
 
   it('FRESH: turn_count present, model absent — model is legitimately optional (t/2892)', () => {
     // A debate with no model set still carries turn_count; keying rebuild on model would loop.
-    expect(isDebateIndexSchemaStale([{ id: 'd1', turn_count: 3 }])).toBe(false);
-    expect(isDebateIndexSchemaStale([{ id: 'd1', model: undefined, turn_count: 0 }])).toBe(false);
-    expect(isDebateIndexSchemaStale([{ id: 'd1', model: 'gemini-3.5-flash-lite', turn_count: 5 }])).toBe(false);
+    expect(isDebateIndexSchemaStale([{ id: 'd1', turn_count: 3, camps: [] }])).toBe(false);
+    expect(isDebateIndexSchemaStale([{ id: 'd1', model: undefined, turn_count: 0, camps: [] }])).toBe(false);
+    expect(isDebateIndexSchemaStale([{ id: 'd1', model: 'gemini-3.5-flash-lite', turn_count: 5, camps: ['acc'] }])).toBe(false);
   });
 
   it('STALE: scans every row — a fieldless row below a fresh [0] is caught (t/2892)', () => {
     expect(isDebateIndexSchemaStale([
-      { id: 'fresh', model: 'claude-fable-5', turn_count: 13 }, // new upsert
+      { id: 'fresh', model: 'claude-fable-5', turn_count: 13, camps: [] }, // new upsert
       { id: 'stale', model: 'gemini', title: 'old' },          // fieldless upsert (no turn_count)
     ])).toBe(true);
   });
