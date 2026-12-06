@@ -348,6 +348,15 @@ describe('t/1365: resize handle and the AI relevance clamp', () => {
     expect(screen.queryByRole('button', { name: T.DREW_ON_MORE })).toBeNull();
   });
 
+  it.each([[240, false], [241, true]])('a relevance of %i characters has More: %s (the threshold, Quality #6106 survivor)', async (n, more) => {
+    getNodeSources.mockResolvedValue(docs(0));
+    const text = 'y'.repeat(n);
+    mount([{ node_id: 'n1', label: 'Node 1', relevance: text, relevance_score: 1 }]);
+    fireEvent.click(openLink());
+    await screen.findByText(text);
+    expect(!!screen.queryByRole('button', { name: T.DREW_ON_MORE })).toBe(more);
+  });
+
   it('the counts are spelled out in words, singular and plural', () => {
     expect(T.sourceCounts(1, 1)).toBe('1 document, 1 reference');
     expect(T.sourceCounts(2, 5)).toBe('2 documents, 5 references');
