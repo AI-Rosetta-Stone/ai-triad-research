@@ -40,11 +40,12 @@ def write(tmp, sample=True):
         with open(os.path.join(tmp, 'arms', arm, 'claims.jsonl'), 'w', encoding='utf-8') as f:
             for c in claims: f.write(json.dumps(c) + '\n')
     if sample:
+        for arm in ('baseline', 'A'): os.makedirs(os.path.join(tmp, 'arms', arm, 'cross'))
         dump({'content_sha256': 'constructed', 'arms': {'baseline': {'ids': ['b1', 'b2', 'b3', 'b4', 'b7', 'b8', 'b9', 'b10']},
                                                         'A': {'ids': ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8']}}}, 'a14-sample.json')
         # Claude: baseline accepts b1, b3, b9 (vs Gemini b1, b2, b7, b9); A identical to Gemini
-        dump(V('b1', 'b3', 'b9', fail=('b2', 'b4', 'b7', 'b8', 'b10')), 'arms', 'baseline', 'verdicts-cross.json')
-        dump(V('a1', 'a2', 'a3', 'a4', 'a5', 'a6', fail=('a7', 'a8')), 'arms', 'A', 'verdicts-cross.json')
+        dump(V('b1', 'b3', 'b9', fail=('b2', 'b4', 'b7', 'b8', 'b10')), 'arms', 'baseline', 'cross', 'verdicts-detail.json')
+        dump(V('a1', 'a2', 'a3', 'a4', 'a5', 'a6', fail=('a7', 'a8')), 'arms', 'A', 'cross', 'verdicts-detail.json')
 
 class SubsetTest(unittest.TestCase):
     def setUp(self):

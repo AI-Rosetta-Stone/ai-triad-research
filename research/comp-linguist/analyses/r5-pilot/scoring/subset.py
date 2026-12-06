@@ -9,7 +9,7 @@
 #   rule 3                 baseline key points untraceable / baseline key points > 0.10 (A13)
 #   bootstrap              resample the documents with replacement (a document drawn twice counts twice), B = 2,000,
 #                          seed 1334, 95% percentile interval; a resample whose denominator is 0 is skipped and counted
-#   cross-family (A14)     <pilot-dir>/a14-sample.json (a14_sample.py) and arms/<arm>/verdicts-cross.json, the Claude
+#   cross-family (A14)     <pilot-dir>/a14-sample.json (a14_sample.py) and arms/<arm>/cross/verdicts-detail.json (A15), the Claude
 #                          judge's first verdicts in claimJudgeCli's format, for baseline, A and B on their sample ids
 import json, math, os, random
 from scipy.stats import beta, binomtest
@@ -81,7 +81,7 @@ def cross_family(pilot, arms):
     with open(sp, encoding='utf-8') as f: sample = json.load(f)
     res = {'sample_content_sha256': sample.get('content_sha256'), 'arms': {}}
     for arm, v in sample['arms'].items():
-        cp = os.path.join(pilot, 'arms', arm, 'verdicts-cross.json')
+        cp = os.path.join(pilot, 'arms', arm, 'cross', 'verdicts-detail.json')  # A15: claimJudgeCli's own name
         cross = {}
         if os.path.exists(cp):
             with open(cp, encoding='utf-8') as f: cross = json.load(f)
