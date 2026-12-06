@@ -1,0 +1,8 @@
+/* t/1323: a plain note, not a warning: muted text with a quiet left rule. */
+.ndn-note {
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  border-left: 2px solid var(--border-color);
+}

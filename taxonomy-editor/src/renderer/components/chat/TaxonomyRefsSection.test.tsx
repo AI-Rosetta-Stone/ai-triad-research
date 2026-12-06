@@ -1,20 +1,16 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/4627: after a chat reply, its BDI grounding refs are always visible (no "N references"
-// expand step), and clicking one shows that node's detail inline — toggle off on a second
-// click, switch on clicking a different ref, independent per reply. Mirrors the debate side's
-// TaxonomyRefs.bdiDetail.test.tsx wiring/mock pattern, since both consume the same shared
-// TaxNodeDetail (components/shared/TaxNodeDetail.tsx).
+// t/4627, t/1308: after a chat reply, its BDI grounding refs are always visible (no "N references" expand step).
+// Each row is one button (the id and label, aria-haspopup=dialog) that opens the shared Why view's node popup
+// (role=dialog, from the taxonomy store); the relevance sentence is always visible under the row. A second press
+// on the row closes it, a press on another row replaces it, and Esc, outside press and Close all close it.
+// Mirrors the debate side's TaxonomyRefs.compactWhy.test.tsx, since both consume the same BdiGroundingView.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TaxonomyRef } from '../../types/debate';
-
-// t/4651: TaxNodeDetail (rendered unmocked here) now calls scrollIntoView on open — jsdom
-// doesn't implement it.
-Element.prototype.scrollIntoView = vi.fn();
 
 // Every POV and situation file present (taxonomy loaded), with no nodes: labels then come from ref.label.
 const loadedSlots = () => ({ accelerationist: { nodes: [] }, safetyist: { nodes: [] }, skeptic: { nodes: [] }, situations: { nodes: [] } });
@@ -58,64 +54,77 @@ const NODE_B: TaxonomyRef = { node_id: 'skp-beliefs-002', label: 'Node B', relev
 describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  it('shows the ref list without an expand step (AC1)', () => {
+  const row = (id: string) => screen.getByRole('button', { name: new RegExp(`^${id}\\b`) });
+
+  it('shows the ref list without an expand step, relevance always visible (AC1, t/1308)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A]} />);
     expect(screen.queryByRole('button', { name: /reference/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'skp-beliefs-001' })).toBeInTheDocument();
-    expect(screen.getByText('Node A')).toBeInTheDocument();
-    // t/778: the explanation is collapsed until the row's label is clicked.
-    expect(screen.queryByText('why A matters')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Node A' }));
+    expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
+    expect(row('skp-beliefs-001')).toHaveAccessibleName('skp-beliefs-001 Node A');
+    expect(row('skp-beliefs-001')).toHaveAttribute('aria-haspopup', 'dialog');
     expect(screen.getByText('why A matters')).toBeInTheDocument();
   });
 
-  it('clicking a ref shows its detail inline; no detail before clicking (AC2)', () => {
+  it('clicking a ref opens its popup; no popup before clicking (AC2)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A]} />);
-    expect(screen.queryByText('Label for skp-beliefs-001')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'skp-beliefs-001' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(row('skp-beliefs-001'));
     expect(lookupPinnedData).toHaveBeenCalledWith('skp-beliefs-001');
-    expect(screen.getByText('Label for skp-beliefs-001')).toBeInTheDocument();
+    const dlg = screen.getByRole('dialog', { name: 'Label for skp-beliefs-001' });
+    expect(within(dlg).getByText('A description')).toBeInTheDocument();
   });
 
-  it('clicking the same ref again hides the detail (AC2, AC4 toggle-close)', () => {
+  it('clicking the same ref again closes the popup (AC2, AC4 toggle-close)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A]} />);
-    const pill = screen.getByRole('button', { name: 'skp-beliefs-001' });
+    const pill = row('skp-beliefs-001');
     fireEvent.click(pill);
-    expect(screen.getByText('Label for skp-beliefs-001')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.click(pill);
-    expect(screen.queryByText('Label for skp-beliefs-001')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('clicking a different ref in the same reply switches the open detail (AC2, AC4 switch)', () => {
+  it('clicking a different ref in the same reply replaces the open popup (AC2, AC4 switch)', () => {
     render(<TaxonomyRefsSection refs={[NODE_A, NODE_B]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'skp-beliefs-001' }));
-    expect(screen.getByText('Label for skp-beliefs-001')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'skp-beliefs-002' }));
-    expect(screen.queryByText('Label for skp-beliefs-001')).toBeNull();
-    expect(screen.getByText('Label for skp-beliefs-002')).toBeInTheDocument();
+    fireEvent.click(row('skp-beliefs-001'));
+    expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-001' })).toBeInTheDocument();
+    fireEvent.click(row('skp-beliefs-002'));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-002' })).toBeInTheDocument();
   });
 
-  it('two replies keep independent open state (AC2, AC4 independence)', () => {
+  it('opening a ref in another reply closes the first popup: one popup at a time (AC4, t/1308)', async () => {
+    const user = userEvent.setup();
     render(
       <>
         <TaxonomyRefsSection refs={[NODE_A]} />
         <TaxonomyRefsSection refs={[NODE_B]} />
       </>,
     );
-    const [pillA, pillB] = screen.getAllByRole('button', { name: /skp-beliefs-00[12]/ });
-    fireEvent.click(pillA);
-    expect(screen.getByText('Label for skp-beliefs-001')).toBeInTheDocument();
-    expect(screen.queryByText('Label for skp-beliefs-002')).toBeNull();
-    fireEvent.click(pillB);
-    expect(screen.getByText('Label for skp-beliefs-001')).toBeInTheDocument();
-    expect(screen.getByText('Label for skp-beliefs-002')).toBeInTheDocument();
+    await user.click(row('skp-beliefs-001'));
+    expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-001' })).toBeInTheDocument();
+    await user.click(row('skp-beliefs-002'));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-002' })).toBeInTheDocument();
   });
 
-  it('an unresolved ref id shows the not-found state, not a blank area (TL addition, t/4627#2)', () => {
+  it('an unresolved ref id shows the not-found state in the popup, not a blank area (TL addition, t/4627#2)', () => {
     const unknownRef: TaxonomyRef = { node_id: 'unknown-node-999', relevance: 'r' };
     render(<TaxonomyRefsSection refs={[unknownRef]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'unknown-node-999' }));
-    expect(screen.getByText(/not found/i)).toBeInTheDocument();
+    fireEvent.click(row('unknown-node-999'));
+    expect(within(screen.getByRole('dialog')).getByText(/No longer in the taxonomy/i)).toBeInTheDocument();
+  });
+
+  it('Esc, a press outside and Close each close the popup (t/1308)', () => {
+    render(<TaxonomyRefsSection refs={[NODE_A]} />);
+    fireEvent.click(row('skp-beliefs-001'));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(row('skp-beliefs-001'));
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(row('skp-beliefs-001'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('renders nothing when there are no refs', () => {
@@ -139,14 +148,14 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
       expect(pill).toHaveAttribute('aria-expanded', 'true');
     });
 
-    it('Tab + Enter opens the detail (keyboard-only activation)', async () => {
+    it('Tab + Enter opens the popup (keyboard-only activation); focus moves into it (t/1308)', async () => {
       const user = userEvent.setup();
       render(<TaxonomyRefsSection refs={[NODE_A]} />);
-      await user.tab(); // t/778: the first stop is now the Expand all control on the panel's top line
-      await user.tab();
-      expect(screen.getByRole('button', { name: /skp-beliefs-001/ })).toHaveFocus();
+      await user.tab(); // t/1308: the row is the first and only stop; Expand all is gone from this view
+      expect(screen.getByRole('button', { name: /^skp-beliefs-001\b/ })).toHaveFocus();
       await user.keyboard('{Enter}');
-      expect(screen.getByText('Label for skp-beliefs-001')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-001' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
     });
 
     // t/4651#7 (Design): confirmed NOT a component bug — verified live on both TaxNodeDetail

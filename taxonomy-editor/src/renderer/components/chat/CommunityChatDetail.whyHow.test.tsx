@@ -68,10 +68,10 @@ describe('CommunityChatDetail Why and How (t/595)', () => {
     // Opened: the shared BDI view, grouped, one row per ref. Closing hides it again.
     fireEvent.click(why);
     expect(why).toHaveAttribute('aria-expanded', 'true');
-    // t/778: no Desires/Beliefs group headings any more, and the explanations start collapsed.
+    // t/778, t/1308: no Desires/Beliefs group headings, no Expand all, and the relevance sentence is always visible
+    // under its row (the row's button opens the node popup).
     expect(screen.getByRole('button', { name: /acc-desires-001/ })).toBeInTheDocument();
-    expect(screen.queryByText('Why this belief applies.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
     expect(screen.getByText('Why this belief applies.')).toBeInTheDocument();
     fireEvent.click(why);
     expect(container.querySelector('.chat-why')).toBeNull();

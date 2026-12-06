@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { TaxonomyRef, TranscriptEntry } from '../../types/debate';
@@ -21,7 +21,7 @@ import { registerExplainTarget } from './explainRequestBus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import { useWhyExplanations, type WhyExplanations } from './whyExplanations';
+import { WhyNodePopover } from './WhyNodePopover';
 import './TaxonomyRefs.css';
 
 // Prevents a TheoryLink click inside a <summary> from toggling its parent <details>
@@ -404,7 +404,7 @@ function ClaimMapRow({ claim, selectedPlanNodeId, setSelectedPlanNodeId }: {
           </div>
         ) : (
           <div className="claim-map-no-attack">
-            <p className="claim-map-no-attack-title">No attack mapped to C{claim.index}</p>
+            <p className="claim-map-no-attack-title">No attack mapped</p>
             <p className="claim-map-no-attack-text">No anticipated attack targets this claim.</p>
           </div>
         )}
@@ -698,85 +698,72 @@ interface CompactRowProps {
   primary?: boolean;
   sit?: boolean;
   detailOpen: boolean;
-  onToggleDetail: () => void;
-  expanded: boolean;
-  onToggleExpanded: () => void;
+  onOpenDetail: (anchor: HTMLElement) => void;
 }
 
-/** One row: `▸ id  label`. The id opens the node detail as before; the label toggles the row's
- *  explanation. A long label wraps under itself, never under the id. */
+/** One row (t/1308): the id and the label are ONE button that opens the node's popup; the relevance sentence
+ *  ("why this node") sits under it as plain text, always visible. No caret: nothing expands in place. */
 function CompactRow(p: CompactRowProps) {
   return (
-    // eslint-disable-next-line local/no-inline-style -- dynamic POV color from nodeIdToTab
-    <div className={`debate-why-row${p.detailOpen ? ' debate-reasoning-item--open' : ''}${p.sit && p.detailOpen ? ' taxrefs-item-sit' : ''}`} style={p.detailOpen && p.color ? { borderLeftColor: p.color } : undefined}>
+    <div className={`debate-why-row${p.detailOpen ? ' debate-reasoning-item--open' : ''}${p.sit && p.detailOpen ? ' taxrefs-item-sit' : ''}`}>
       <div className="debate-why-row-line">
-        <span className="debate-reasoning-caret" aria-hidden="true">{p.expanded ? '▾' : '▸'}</span>
         {p.primary && <span className="debate-reasoning-primary" title="Primary reference" aria-label="Primary reference">★</span>}
         <button
           type="button"
-          className={`debate-reasoning-node${p.sit ? ' taxrefs-node-sit' : ''}`}
-          // eslint-disable-next-line local/no-inline-style -- dynamic POV color from nodeIdToTab
-          style={p.color ? { color: p.color } : undefined}
+          className={`debate-why-row-trigger${p.sit ? ' taxrefs-node-sit' : ''}`}
+          aria-haspopup="dialog"
           aria-expanded={p.detailOpen}
-          onClick={p.onToggleDetail}
+          onClick={e => p.onOpenDetail(e.currentTarget)}
         >
-          {p.id}
-        </button>
-        <button
-          type="button"
-          className={`debate-why-row-label${p.missing ? ' debate-reasoning-label--missing' : ''}`}
-          aria-expanded={p.expanded}
-          onClick={p.onToggleExpanded}
-        >
-          {p.label}
+          {/* eslint-disable-next-line local/no-inline-style -- dynamic POV color from nodeIdToTab */}
+          <span className="debate-reasoning-node" style={p.color ? { color: p.color } : undefined}>{p.id}</span>{' '}
+          <span className={`debate-why-row-label${p.missing ? ' debate-reasoning-label--missing' : ''}`}>{p.label}</span>
         </button>
       </div>
-      {p.expanded && <p className="debate-why-row-text">{p.relevance}</p>}
+      {p.relevance && <p className="debate-why-row-text">{p.relevance}</p>}
     </div>
   );
 }
 
-/** A group heading line: the label on the left and, on the first line of the panel, the
- *  Expand all / Collapse all control on the right (t/778, Design p/14#134). */
-function WhyHeading({ label, control }: { label: string; control?: ReactNode }) {
+/** A group heading line (t/778). The Expand all / Collapse all control is gone (t/1308): nothing expands in place. */
+function WhyHeading({ label }: { label: string }) {
   return (
     <div className="debate-why-head">
       <span className="taxrefs-bdi-group-label">{label}</span>
-      {control}
     </div>
   );
 }
 
+/** The open popup: which node, and the row button it is anchored to (focus returns there on close). */
+interface OpenNode { id: string; anchor: HTMLElement }
+
 interface CompactListProps {
-  selectedBdiNodeId: string | null;
-  toggleBdiNode: (nodeId: string) => void;
-  expl: WhyExplanations;
+  open: OpenNode | null;
+  openNode: (nodeId: string, anchor: HTMLElement) => void;
 }
 
-function CompactBdiRef({ taxRef, selectedBdiNodeId, toggleBdiNode, expl }: CompactListProps & { taxRef: TaxonomyRef }) {
+function CompactBdiRef({ taxRef, open, openNode }: CompactListProps & { taxRef: TaxonomyRef }) {
   const { text, missing } = useCompactLabel(taxRef);
   const { colorVar } = nodeIdToTab(taxRef.node_id);
   return (
     <CompactRow
       id={taxRef.node_id} label={text} missing={missing} relevance={taxRef.relevance} color={colorVar} primary={!!taxRef.primary}
       sit={taxRef.node_id.startsWith('sit-')}
-      detailOpen={selectedBdiNodeId === taxRef.node_id} onToggleDetail={() => toggleBdiNode(taxRef.node_id)}
-      expanded={expl.isOpen(taxRef.node_id)} onToggleExpanded={() => expl.toggle(taxRef.node_id)}
+      detailOpen={open?.id === taxRef.node_id} onOpenDetail={anchor => openNode(taxRef.node_id, anchor)}
     />
   );
 }
 
-function CompactPolicyRefs({ polRefs, selectedBdiNodeId, toggleBdiNode, expl, control }: CompactListProps & { polRefs: PolicyRefEntry[]; control?: ReactNode }) {
+function CompactPolicyRefs({ polRefs, open, openNode }: CompactListProps & { polRefs: PolicyRefEntry[] }) {
   return (
     <div className="taxrefs-policy-refs" role="group" aria-label={`Policy actions, ${polRefs.length} ${polRefs.length === 1 ? 'action' : 'actions'}`}>
-      <WhyHeading label={`Policy actions (${polRefs.length})`} control={control} />
+      <WhyHeading label={`Policy actions (${polRefs.length})`} />
       {polRefs.map((polRef, i) => {
         const { id, relevance } = resolvePolRef(polRef);
         return (
           <CompactRow
             key={`${id}-${i}`} id={id} label={getPolicyAction(id)} relevance={relevance ?? "Policy action referenced by this debater's argument"} sit
-            detailOpen={selectedBdiNodeId === id} onToggleDetail={() => toggleBdiNode(id)}
-            expanded={expl.isOpen(id)} onToggleExpanded={() => expl.toggle(id)}
+            detailOpen={open?.id === id} onOpenDetail={anchor => openNode(id, anchor)}
           />
         );
       })}
@@ -786,41 +773,32 @@ function CompactPolicyRefs({ polRefs, selectedBdiNodeId, toggleBdiNode, expl, co
 
 /** t/778 §1: Desires, Intentions and Beliefs run as one list with no group headings (the id
  *  carries the category). Situations and policy actions keep theirs, as they are not BDI. */
-function CompactBdiBody({ refs, polRefs, selectedBdiNodeId, setSelectedBdiNodeId, toggleBdiNode, expl, listId, control }: CompactListProps & {
+function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId }: CompactListProps & {
   refs: TaxonomyRef[];
   polRefs: PolicyRefEntry[];
-  setSelectedBdiNodeId: React.Dispatch<React.SetStateAction<string | null>>;
+  closeNode: () => void;
   listId: string;
-  /** The Expand all / Collapse all link: on the BDI eyebrow, or on the first heading when there are no BDI rows. */
-  control: ReactNode;
 }) {
   const groups = useMemo(() => groupRefsByBdi(refs), [refs]);
   const bdiRefs = groups.filter(g => g.key !== 'situations').flatMap(g => g.refs);
   const sitRefs = groups.find(g => g.key === 'situations')?.refs ?? [];
-  const row = (taxRef: TaxonomyRef) => (
-    <CompactBdiRef key={taxRef.node_id} taxRef={taxRef} selectedBdiNodeId={selectedBdiNodeId} toggleBdiNode={toggleBdiNode} expl={expl} />
-  );
+  const row = (taxRef: TaxonomyRef) => <CompactBdiRef key={taxRef.node_id} taxRef={taxRef} open={open} openNode={openNode} />;
   return (
     <div className="debate-reasoning-section-body" id={listId}>
       {bdiRefs.length > 0 && (
         <div className="taxrefs-bdi-group" role="group" aria-label="BDI nodes">
-          <WhyHeading label="BDI" control={control} />
+          <WhyHeading label="BDI" />
           {bdiRefs.map(row)}
         </div>
       )}
       {sitRefs.length > 0 && (
         <div className="taxrefs-bdi-group" role="group" aria-label={`Situations, ${sitRefs.length} node${sitRefs.length === 1 ? '' : 's'}`}>
-          <WhyHeading label={`Situations (${sitRefs.length})`} control={bdiRefs.length === 0 ? control : undefined} />
+          <WhyHeading label={`Situations (${sitRefs.length})`} />
           {sitRefs.map(row)}
         </div>
       )}
-      {polRefs.length > 0 && (
-        <CompactPolicyRefs
-          polRefs={polRefs} selectedBdiNodeId={selectedBdiNodeId} toggleBdiNode={toggleBdiNode} expl={expl}
-          control={bdiRefs.length === 0 && sitRefs.length === 0 ? control : undefined}
-        />
-      )}
-      {selectedBdiNodeId && <TaxNodeDetail nodeId={selectedBdiNodeId} onClose={() => setSelectedBdiNodeId(null)} />}
+      {polRefs.length > 0 && <CompactPolicyRefs polRefs={polRefs} open={open} openNode={openNode} />}
+      {open && <WhyNodePopover key={open.id} nodeId={open.id} anchor={open.anchor} onClose={closeNode} />}
     </div>
   );
 }
@@ -831,36 +809,23 @@ function CompactBdiBody({ refs, polRefs, selectedBdiNodeId, setSelectedBdiNodeId
  * empty-state line, not an empty pane. (How→Plan used to also show this in a collapsible BDI
  * section; removed as redundant with this always-visible view, t/4625#10.)
  */
-export function BdiGroundingView({ refs, policyRefs, metaPolicyRefs, emptyText = 'No BDI grounding for this statement.', stateKey }: {
+export function BdiGroundingView({ refs, policyRefs, metaPolicyRefs, emptyText = 'No BDI grounding for this statement.' }: {
   refs: TaxonomyRef[];
   policyRefs?: PolicyRefEntry[];
   metaPolicyRefs?: PolicyRefEntry[];
   /** t/187: empty-state line; Chat passes its own wording (t/167#3). */
   emptyText?: string;
-  /** t/778: which statement's open rows to keep for the session (the entry id). Without it the
-   *  rows are kept for as long as this panel stays mounted (Chat). */
-  stateKey?: string;
 }) {
-  const [selectedBdiNodeId, setSelectedBdiNodeId] = useState<string | null>(null);
-  const toggleBdiNode = (nodeId: string) => setSelectedBdiNodeId(prev => prev === nodeId ? null : nodeId);
+  const [open, setOpen] = useState<OpenNode | null>(null);
+  // t/1308: a second press on the open row closes it; a press on another row replaces the popup.
+  const openNode = (id: string, anchor: HTMLElement) => setOpen(prev => (prev?.id === id ? null : { id, anchor }));
+  const closeNode = useCallback(() => setOpen(null), []);
   const polRefs = metaPolicyRefs || policyRefs || [];
   const listId = useId();
-  const rowIds = useMemo(() => [...refs.map(r => r.node_id), ...polRefs.map(p => resolvePolRef(p).id)], [refs, polRefs]);
-  const expl = useWhyExplanations(stateKey, rowIds);
   if (refs.length === 0 && polRefs.length === 0) {
     return <p className="taxrefs-why-empty">{emptyText}</p>;
   }
-  const control = (
-    <button type="button" className="debate-why-expand-all" aria-controls={listId} onClick={() => expl.setAll(!expl.allOpen)}>
-      {expl.allOpen ? 'Collapse all' : 'Expand all'}
-    </button>
-  );
-  return (
-    <CompactBdiBody
-      refs={refs} polRefs={polRefs} selectedBdiNodeId={selectedBdiNodeId} setSelectedBdiNodeId={setSelectedBdiNodeId}
-      toggleBdiNode={toggleBdiNode} expl={expl} listId={listId} control={control}
-    />
-  );
+  return <CompactBdiBody refs={refs} polRefs={polRefs} open={open} openNode={openNode} closeNode={closeNode} listId={listId} />;
 }
 
 function ReasoningList({ briefStage, planStage, selectedPlanNodeId, setSelectedPlanNodeId, entry }: {

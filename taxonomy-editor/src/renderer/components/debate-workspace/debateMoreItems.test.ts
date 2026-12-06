@@ -13,16 +13,16 @@ const base = (over: Partial<MoreItemInputs> = {}): MoreItemInputs => ({
 const keys = (i: MoreItemInputs) => buildMoreItems(i).map(x => x.key);
 
 describe('buildMoreItems', () => {
-  it('Simple: setup (named by the caller) and Comments without a count; no Diagnostics', () => {
+  it('Simple: setup (named by the caller), Comments without a count, and Diagnostics (t/1319)', () => {
     const items = buildMoreItems(base());
-    expect(items.map(x => [x.key, x.label])).toEqual([['setup', 'Details'], ['comments', 'Comments']]);
+    expect(items.map(x => [x.key, x.label])).toEqual([['setup', 'Details'], ['comments', 'Comments'], ['diagnostics', 'Diagnostics']]);
   });
   it('Advanced: setup, Comments (n), Diagnostics, in that order', () => {
     const items = buildMoreItems(base({ advanced: true, setupLabel: 'Setup' }));
     expect(items.map(x => [x.key, x.label])).toEqual([['setup', 'Setup'], ['comments', 'Comments (3)'], ['diagnostics', 'Diagnostics']]);
   });
   it('no setup item without a handler', () => {
-    expect(keys(base({ onShowSetup: undefined }))).toEqual(['comments']);
+    expect(keys(base({ onShowSetup: undefined }))).toEqual(['comments', 'diagnostics']);
     expect(keys(base({ advanced: true, onShowSetup: undefined }))).toEqual(['comments', 'diagnostics']);
   });
   it('comment count is 0 in Advanced, not hidden', () => {

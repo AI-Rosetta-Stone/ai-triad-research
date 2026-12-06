@@ -22,7 +22,6 @@ import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
 import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
 import { buildMoreItems } from './debateMoreItems';
-import { useDiagnosticsAdvancedOnly } from './useDiagnosticsAdvancedOnly';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import type { AdaptivePhase } from './utils';
 import { TOAST_DURATION_FEEDBACK } from '../../constants';
@@ -387,7 +386,6 @@ function DebateToolbar({
 }) {
   // t/1195: what More holds is decided in debateMoreItems.ts (Design t/1195#2/#3).
   const advanced = usePreferencesStore(s => s.viewMode) === 'advanced';
-  useDiagnosticsAdvancedOnly(advanced, diagnosticsEnabled, toggleDiagnostics);
   const moreItems = buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,

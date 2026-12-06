@@ -63,6 +63,8 @@ vi.mock('./overview-tabs', () => ({
 vi.mock('./shared', () => ({
   CommitmentsPanel: () => <div data-testid="commitments-panel">CommitmentsPanel</div>,
 }));
+const authMock = vi.hoisted(() => ({ value: null as { anonymous: boolean } | null }));
+vi.mock('../../../hooks/useAuthStatus', () => ({ useAuthStatus: () => authMock.value }));
 vi.mock('../../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: Object.assign(
     vi.fn().mockReturnValue({ nodes: [], edges: [] }),
@@ -142,8 +144,31 @@ function makeProps(overrides: Record<string, unknown> = {}) {
 describe('OverviewTabRouter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authMock.value = null;
     // TheoryLink gates on viewMode (t/2867); advanced view shows the doc-links these tests assert.
     usePreferencesStore.setState({ viewMode: 'advanced' });
+  });
+
+  // t/1323 (Design p/86#14): one line at the top when the whole debate has no diagnostics.
+  describe('no-diagnostics line (t/1323)', () => {
+    const line = (c: HTMLElement) => c.querySelectorAll('.ndn-note');
+    it('community copy: one line with the community wording', () => {
+      const { container } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics: undefined, community_metadata: { submitted_by_display: 'x' } } })} />);
+      expect(line(container)).toHaveLength(1);
+      expect(line(container)[0].textContent).toBe("Diagnostics aren't published with community debates.");
+    });
+    it('anonymous with none saved: one line with the sign-in wording', () => {
+      authMock.value = { anonymous: true };
+      const { container } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics: undefined } })} />);
+      expect(line(container)).toHaveLength(1);
+      expect(line(container)[0].textContent).toBe("Diagnostics aren't kept after a debate is saved without signing in. Sign in to keep them.");
+    });
+    it('a debate with captured entries, or only a missing entry, shows no line', () => {
+      const { container, rerender } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics: { entries: { e1: {} } } } })} />);
+      expect(line(container)).toHaveLength(0);
+      rerender(<OverviewTabRouter {...makeProps()} />);
+      expect(line(container)).toHaveLength(0);
+    });
   });
 
   it('renders without crash with transcript overview tab', () => {

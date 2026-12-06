@@ -47,6 +47,9 @@ vi.mock('@lib/debate/prompts', () => ({
 vi.mock('../../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: vi.fn().mockReturnValue({ nodes: [], edges: [] }),
 }));
+// t/1323: the auth answer the header reads (null = not answered, as on desktop or before the check returns).
+const authMock = vi.hoisted(() => ({ value: null as { anonymous: boolean } | null }));
+vi.mock('../../../hooks/useAuthStatus', () => ({ useAuthStatus: () => authMock.value }));
 vi.mock('../../../utils/humanizeSpeakers', () => ({
   humanizeSpeakerIds: vi.fn((s: string) => s),
 }));
@@ -120,6 +123,52 @@ function makeProps(overrides: Partial<EntryDetailRouterProps> = {}): EntryDetail
 describe('EntryDetailRouter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authMock.value = null;
+  });
+
+  // t/1323: the pane says why there are no diagnostics; it never claims the turn predates always-on capture.
+  describe('no-diagnostics reason (t/1323)', () => {
+    const note = (c: HTMLElement) => c.querySelector('.edr-no-diag-note');
+    const debateOf = (extra: Record<string, unknown>) =>
+      ({ topic: {}, transcript: [{ id: 'e1' }], argument_network: undefined, commitments: undefined, ...extra }) as any;
+
+    it('community copy: diagnostics are not published', () => {
+      const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({ community_metadata: { submitted_by_display: 'x' } }) })} />);
+      expect(note(container)?.textContent).toBe("Diagnostics aren't published with community debates.");
+      expect(note(container)?.getAttribute('data-reason')).toBe('community');
+    });
+
+    it('anonymous reader, debate has no diagnostics object: not kept without signing in', () => {
+      authMock.value = { anonymous: true };
+      const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({}) })} />);
+      expect(note(container)?.textContent).toBe("Diagnostics aren't kept after a debate is saved without signing in. Sign in to keep them.");
+    });
+
+    it('diagnostics exist but this entry is missing: says so, not "before always-on"', () => {
+      const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({ diagnostics: { entries: {} } }) })} />);
+      expect(note(container)?.textContent).toBe('No diagnostics were recorded for this turn.');
+      expect(container.textContent).not.toMatch(/always-on/);
+    });
+
+    it('hosted app, no diagnostics object, auth not answered yet: says nothing rather than a sentence that may be wrong', () => {
+      vi.stubEnv('VITE_TARGET', 'web');
+      try {
+        const { container } = render(<EntryDetailRouter {...makeProps({ debate: debateOf({}) })} />);
+        expect(note(container)).toBeNull();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('a captured turn shows its tabs and no note', () => {
+      const { container } = render(
+        <EntryDetailRouter
+          {...makeProps({ diag: { extracted_claims: { accepted: [{ id: 'c1', text: 't', overlap_pct: 50 }], rejected: [] } } as any })}
+        />,
+      );
+      expect(note(container)).toBeNull();
+      expect(screen.getByRole('button', { name: /Claims/i })).not.toBeDisabled();
+    });
   });
 
   it('renders speaker label and statement ID', () => {

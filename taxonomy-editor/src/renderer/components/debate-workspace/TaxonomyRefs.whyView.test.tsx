@@ -60,17 +60,16 @@ vi.mock('../taxonomy/TaxonomyRefDetail', () => ({
 }));
 
 import { BdiGroundingView } from './TaxonomyRefs';
-import { resetWhyExplanations } from './whyExplanations';
 import type { TaxonomyRef } from '../../types/debate';
 
 const NODE = 'skp-beliefs-164';
 const REFS: TaxonomyRef[] = [{ node_id: NODE, relevance: 'why it matters', relevance_score: 0.66 }];
 
-/** Every row starts collapsed (t/778), so tests that read an explanation open all rows first. */
-const expandAll = () => fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+/** A row's button reads "<id> <label>" (t/1308: one button). */
+const row = (id: string) => screen.getByRole('button', { name: new RegExp(`^${id} `) });
 
 describe('BdiGroundingView (t/4625 Why tab)', () => {
-  beforeEach(() => { vi.clearAllMocks(); resetWhyExplanations(); });
+  beforeEach(() => { vi.clearAllMocks(); });
 
   it('AC5: shows the empty state when there are no BDI refs at all (e.g. a System entry)', () => {
     render(<BdiGroundingView refs={[]} />);
@@ -84,17 +83,14 @@ describe('BdiGroundingView (t/4625 Why tab)', () => {
     // No <summary>BDI</summary> toggle — the Why tab selection IS the disclosure. The `BDI` eyebrow (t/778) is a plain heading.
     expect(screen.getByText('BDI').closest('summary')).toBeNull();
     expect(screen.getAllByText(NODE).length).toBeGreaterThan(0);
-    // t/778: the explanation is collapsed until the row or Expand all opens it.
-    expect(screen.queryByText('why it matters')).not.toBeInTheDocument();
-    expandAll();
+    // t/1308: the explanation is always visible under the row.
     expect(screen.getByText('why it matters')).toBeInTheDocument();
   });
 
   it('t/4653: shows the node id, label, and relevance text, but no "Relevance ..." weight line', () => {
     render(<BdiGroundingView refs={REFS} />);
-    expect(screen.getByRole('button', { name: NODE })).toBeInTheDocument();
+    expect(row(NODE)).toBeInTheDocument();
     expect(screen.getByText('Label for ' + NODE)).toBeInTheDocument();
-    expandAll();
     expect(screen.getByText('why it matters')).toBeInTheDocument();
     // Only the per-ref "(Relevance … ; Confidence/Priority/Operationality …)" line is removed.
     expect(screen.queryByText(/Relevance/)).not.toBeInTheDocument();
@@ -114,19 +110,16 @@ describe('BdiGroundingView (t/4625 Why tab)', () => {
     const { container } = render(<BdiGroundingView refs={[]} policyRefs={['pol-001']} />);
     expect(container.querySelector('.debate-taxonomy-pill')).toBeNull();
     expect(screen.getAllByText('pol-001')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'pol-001' })).toHaveAttribute('aria-expanded', 'false');
+    expect(row('pol-001')).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('t/778: the caret shows whether the row explanation is open; the open node detail keeps its class', () => {
+  it('t/1308: the open row keeps its marker class and aria-expanded; there is no caret', () => {
     const { container } = render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} />);
-    const carets = () => Array.from(container.querySelectorAll('.debate-reasoning-caret')).map(c => c.textContent);
-    expect(carets()).toEqual(['▸', '▸']);
-    expect(container.querySelector('.debate-reasoning-caret')).toHaveAttribute('aria-hidden', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Label for ' + NODE }));
-    expect(carets()).toEqual(['▾', '▸']);
-    fireEvent.click(screen.getByRole('button', { name: NODE }));
+    expect(container.querySelector('.debate-reasoning-caret')).toBeNull();
+    fireEvent.click(row(NODE));
+    expect(row(NODE)).toHaveAttribute('aria-expanded', 'true');
     expect(container.querySelectorAll('.debate-reasoning-item--open')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'pol-001' }));
+    fireEvent.click(row('pol-001'));
     expect(container.querySelector('.debate-reasoning-item--open')).toHaveClass('taxrefs-item-sit');
   });
 
@@ -135,19 +128,20 @@ describe('BdiGroundingView (t/4625 Why tab)', () => {
     expect(screen.getByLabelText('Primary reference')).toHaveTextContent('★');
   });
 
-  it('clicking a ref shows the inline POV detail (not a navigation)', () => {
+  it('t/1308: clicking a ref opens its popup card (nothing inline, not a navigation)', () => {
     render(<BdiGroundingView refs={REFS} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(row(NODE));
+    expect(screen.getByRole('dialog').textContent).toContain(NODE);
     expect(screen.queryByTestId('ref-detail')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: NODE }));
-    expect(screen.getByTestId('ref-detail')).toHaveAttribute('data-node', NODE);
   });
 
-  it('clicking the ref again toggles the inline detail off', () => {
+  it('clicking the ref again closes the popup', () => {
     render(<BdiGroundingView refs={REFS} />);
-    fireEvent.click(screen.getByRole('button', { name: NODE }));
-    expect(screen.getByTestId('ref-detail')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: NODE }));
-    expect(screen.queryByTestId('ref-detail')).not.toBeInTheDocument();
+    fireEvent.click(row(NODE));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(row(NODE));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('a statement with only policy refs (no taxonomy refs) is not treated as empty', () => {
@@ -166,8 +160,7 @@ describe('BdiGroundingView (t/4625 Why tab)', () => {
 // t/187 (t/167#3), changed by t/778: Desires -> Intentions -> Beliefs run as one list with no
 // group headings; Situations and policy actions keep theirs.
 describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
-  beforeEach(() => { resetWhyExplanations(); });
-
+  
   const MIXED: TaxonomyRef[] = [
     { node_id: 'acc-beliefs-001', relevance: 'b low', relevance_score: 0.2 },
     { node_id: 'saf-intentions-004', relevance: 'i only', relevance_score: 0.5 },
@@ -192,7 +185,6 @@ describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
     const labels = [...container.querySelectorAll('.taxrefs-bdi-group-label')].map(el => el.textContent);
     expect(labels).toEqual(['BDI', 'Situations (1)']);
     expect(idsOf(container)[4]).toBe('sit-176');
-    expandAll();
     expect(within(screen.getByRole('group', { name: 'Situations, 1 node' })).getByText('context')).toBeInTheDocument();
   });
 
@@ -205,7 +197,6 @@ describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
   it('shows an unrecognised node id under Situations and records a WARN', () => {
     mockRecord.mockClear();
     render(<BdiGroundingView refs={[{ node_id: 'zzz-unknown', relevance: 'odd', relevance_score: 0.1 }, { node_id: 'sit-001', relevance: 'ok', relevance_score: 0.2 }]} />);
-    expandAll();
     expect(within(screen.getByRole('group', { name: 'Situations, 2 nodes' })).getByText('odd')).toBeInTheDocument();
     expect(mockRecord).toHaveBeenCalled();
     expect(mockRecord.mock.calls[0][0]).toMatchObject({ level: 'warn', component: 'debate-workspace' });
@@ -222,10 +213,10 @@ describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
     expect(within(body.children[2] as HTMLElement).getAllByText('pol-007').length).toBeGreaterThan(0);
   });
 
-  it('a click on an id still opens the inline node detail', () => {
+  it('a click on a row opens the node popup', () => {
     render(<BdiGroundingView refs={MIXED} />);
-    fireEvent.click(screen.getByRole('button', { name: 'saf-intentions-004' }));
-    expect(screen.getByTestId('ref-detail')).toHaveAttribute('data-node', 'saf-intentions-004');
+    fireEvent.click(row('saf-intentions-004'));
+    expect(screen.getByRole('dialog').textContent).toContain('saf-intentions-004');
   });
 
   it('uses the caller-provided emptyText, defaulting to the debate wording', () => {
@@ -239,7 +230,6 @@ describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
   it('treats legacy cc- IDs like sit- (no WARN) and groups them under Situations', () => {
     mockRecord.mockClear();
     render(<BdiGroundingView refs={[{ node_id: 'cc-001', relevance: 'legacy cc', relevance_score: 0.5 }, { node_id: 'sit-001', relevance: 'modern sit', relevance_score: 0.6 }]} />);
-    expandAll();
     const situations = screen.getByRole('group', { name: 'Situations, 2 nodes' });
     expect(within(situations).getByText('legacy cc')).toBeInTheDocument();
     expect(within(situations).getByText('modern sit')).toBeInTheDocument();
@@ -249,7 +239,6 @@ describe('BdiGroundingView ordering and groups (t/187, t/778)', () => {
   it('still records a WARN for truly unknown (non-BDI, non-sit, non-cc) node IDs', () => {
     mockRecord.mockClear();
     render(<BdiGroundingView refs={[{ node_id: 'unk-999', relevance: 'unknown', relevance_score: 0.1 }]} />);
-    expandAll();
     expect(within(screen.getByRole('group', { name: 'Situations, 1 node' })).getByText('unknown')).toBeInTheDocument();
     expect(mockRecord).toHaveBeenCalled();
     expect(mockRecord.mock.calls[0][0]).toMatchObject({ level: 'warn', component: 'debate-workspace' });
