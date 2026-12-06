@@ -31,8 +31,8 @@ Describe 'deploy-azure.yml refuses an empty ADMIN_USERS (t/1259)' {
         $wf | Should -Match 'ADMIN_USERS_VALUE: \$\{\{ secrets\.ADMIN_USERS \}\}'
     }
 
-    It 'refuses empty, whitespace-only and malformed values' -Skip:(-not (Get-Command bash -ErrorAction SilentlyContinue)) -ForEach @(
-        @{ V = '' }, @{ V = '   ' }, @{ V = ',,' }, @{ V = 'nocolon' }, @{ V = 'github:' }
+    It 'refuses empty, whitespace-only and malformed values, and a valid entry next to a malformed one' -Skip:(-not (Get-Command bash -ErrorAction SilentlyContinue)) -ForEach @(
+        @{ V = '' }, @{ V = '   ' }, @{ V = ',,' }, @{ V = 'nocolon' }, @{ V = 'github:' }, @{ V = 'github:1,garbage' }, @{ V = 'github:1, google:' }, @{ V = 'github:12345,githb12345' }
     ) {
         $r = Invoke-Step $V
         $r.Exit | Should -Be 1
@@ -47,5 +47,9 @@ Describe 'deploy-azure.yml refuses an empty ADMIN_USERS (t/1259)' {
         $r2.Exit | Should -Be 0
         $r2.Out | Should -Match 'has 2 valid entries'
         $r2.Out | Should -Not -Match '12345|67890'
+        $r3 = Invoke-Step 'github:1,,google:2'
+        $r3.Exit | Should -Be 0
+        $r3.Out | Should -Match 'has 2 valid entries, 0 malformed'
+        (Invoke-Step 'GitHub:123').Exit | Should -Be 0
     }
 }
