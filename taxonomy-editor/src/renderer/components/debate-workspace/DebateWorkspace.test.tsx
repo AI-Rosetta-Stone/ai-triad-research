@@ -343,14 +343,14 @@ describe('toolbar', () => {
     usePreferencesStore.setState({ viewMode: 'simple' });
     render(<DebateWorkspace />);
     openMore();
-    expect(menuLabels()).toEqual(['Details', 'Comments', 'Diagnostics']);
+    expect(menuLabels()).toEqual(['Details', 'Comments', 'Diagnostics', 'Share']);
   });
 
   it('Advanced view: More holds Setup, Comments (n) and Diagnostics, in that order', () => {
     usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
     openMore();
-    expect(menuLabels()).toEqual(['Setup', 'Comments (0)', 'Diagnostics']);
+    expect(menuLabels()).toEqual(['Setup', 'Comments (0)', 'Diagnostics', 'Share']);
   });
 
   it('shows the diagnostics ON label in the menu when diagnosticsEnabled is true', () => {
@@ -381,7 +381,7 @@ describe('toolbar', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
     expect(document.activeElement).toBe(items[1]);
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'End' });
-    expect(document.activeElement).toBe(items[2]);
+    expect(document.activeElement).toBe(items[items.length - 1]);
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(more);
@@ -706,34 +706,23 @@ describe('phase routing', () => {
     usePreferencesStore.setState({ viewMode: 'advanced' });
   });
 
-  it('shows "Topic Refinement" phase title for clarification phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'clarification' });
-    const { container } = render(<DebateWorkspace />);
-    expect(container.querySelector('.debate-hdr-phase')?.textContent).toBe('Topic Refinement');
-  });
+  // t/1316: the status row is gone; only a debate that is not closed shows a chip after the title.
+  it.each([['clarification', 'In progress'], ['opening', 'In progress'], ['debate', 'In progress'], ['setup', 'In progress'], ['cancelled', 'Cancelled']])(
+    'a %s debate shows the chip "%s" after the title', (phase, chip) => {
+      mockStore.activeDebate = makeDebate({ phase: phase as never });
+      const { container } = render(<DebateWorkspace />);
+      expect(container.querySelector('.debate-hdr-state-chip')?.textContent).toBe(chip);
+    },
+  );
 
-  it('shows "Opening Statements" phase title for opening phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'opening' });
-    const { container } = render(<DebateWorkspace />);
-    expect(container.querySelector('.debate-hdr-phase')?.textContent).toBe('Opening Statements');
-  });
-
-  it('shows "Debate" phase title for debate phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'debate' });
-    const { container } = render(<DebateWorkspace />);
-    expect(container.querySelector('.debate-hdr-phase')?.textContent).toBe('Debate');
-  });
-
-  it('shows "Debate Closed" phase title for closed phase', () => {
+  it('a closed debate shows no chip and no status row at all', () => {
     mockStore.activeDebate = makeDebate({ phase: 'closed' });
     const { container } = render(<DebateWorkspace />);
-    expect(container.querySelector('.debate-hdr-phase')?.textContent).toBe('Debate Closed');
-  });
-
-  it('shows "Setting up..." phase title for setup phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'setup' });
-    const { container } = render(<DebateWorkspace />);
-    expect(container.querySelector('.debate-hdr-phase')?.textContent).toBe('Setting up...');
+    expect(container.querySelector('.debate-hdr-state-chip')).toBeNull();
+    expect(container.querySelector('.debate-hdr-phase')).toBeNull();
+    expect(container.querySelector('.debate-hdr-band2')).toBeNull();
+    expect(container.querySelector('.debate-hdr-id')).toBeNull();
+    expect(container.querySelector('.debate-audience-badge')).toBeNull();
   });
 
   it('renders the debate-system-overview TheoryLink in the header (t/2347 mount e)', () => {
@@ -1064,63 +1053,45 @@ describe('transcript rendering', () => {
 
 // ── Export ────────────────────────────────────────────────────
 
-describe('export', () => {
+describe('export (in More, t/1316)', () => {
   beforeEach(() => {
     mockStore.debateLoading = false;
     mockStore.activeDebate = makeDebate();
   });
+  const openMore = () => fireEvent.click(screen.getByRole('button', { name: /^More/ }));
 
-  it('renders Export button when onExport prop is provided', () => {
+  it('no Export button in the header row any more', () => {
     render(<DebateWorkspace onExport={vi.fn()} />);
-    expect(screen.getByTitle('Export debate')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Export/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Share$/ })).toBeNull();
   });
 
-  it('does not render Export button when onExport is not provided', () => {
+  it('More has an Export group of the five formats after a separator, then Share', () => {
+    usePreferencesStore.setState({ viewMode: 'simple' });
+    render(<DebateWorkspace onExport={vi.fn()} />);
+    openMore();
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map(i => i.getAttribute('aria-label') ?? i.textContent)).toEqual([
+      'Details', 'Comments', 'Diagnostics', 'Export as JSON', 'Export as Markdown', 'Export as Plain Text', 'Export as PDF', 'Export as Package (ZIP)', 'Share',
+    ]);
+    expect(within(menu).getByText('Export')).toBeInTheDocument();
+    expect(within(menu).getAllByRole('separator').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('without an onExport there is no Export group but Share stays', () => {
     render(<DebateWorkspace />);
-    expect(screen.queryByTitle('Export debate')).toBeNull();
+    openMore();
+    expect(screen.queryByRole('menuitem', { name: /^Export as/ })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
   });
 
-  it('shows format menu with all five options on Export click', () => {
-    render(<DebateWorkspace onExport={vi.fn()} />);
-    fireEvent.click(screen.getByTitle('Export debate'));
-    expect(screen.getByText('JSON')).toBeInTheDocument();
-    expect(screen.getByText('Markdown')).toBeInTheDocument();
-    expect(screen.getByText('Plain Text')).toBeInTheDocument();
-    expect(screen.getByText('PDF')).toBeInTheDocument();
-    expect(screen.getByText('Package (ZIP)')).toBeInTheDocument();
-  });
-
-  it('calls onExport with "json" when JSON format is selected', () => {
+  it.each([['JSON', 'json'], ['Markdown', 'markdown'], ['PDF', 'pdf']])('calls onExport with the format when "Export as %s" is chosen, and closes the menu', (label, fmt) => {
     const onExport = vi.fn();
     render(<DebateWorkspace onExport={onExport} />);
-    fireEvent.click(screen.getByTitle('Export debate'));
-    fireEvent.click(screen.getByText('JSON'));
-    expect(onExport).toHaveBeenCalledWith('json');
-  });
-
-  it('calls onExport with "markdown" when Markdown format is selected', () => {
-    const onExport = vi.fn();
-    render(<DebateWorkspace onExport={onExport} />);
-    fireEvent.click(screen.getByTitle('Export debate'));
-    fireEvent.click(screen.getByText('Markdown'));
-    expect(onExport).toHaveBeenCalledWith('markdown');
-  });
-
-  it('calls onExport with "pdf" when PDF format is selected', () => {
-    const onExport = vi.fn();
-    render(<DebateWorkspace onExport={onExport} />);
-    fireEvent.click(screen.getByTitle('Export debate'));
-    fireEvent.click(screen.getByText('PDF'));
-    expect(onExport).toHaveBeenCalledWith('pdf');
-  });
-
-  it('closes the format menu after a format is selected', () => {
-    const onExport = vi.fn();
-    const { container } = render(<DebateWorkspace onExport={onExport} />);
-    fireEvent.click(screen.getByTitle('Export debate'));
-    expect(container.querySelector('.export-format-menu')).toBeTruthy();
-    fireEvent.click(screen.getByText('Markdown'));
-    expect(container.querySelector('.export-format-menu')).toBeNull();
+    openMore();
+    fireEvent.click(screen.getByRole('menuitem', { name: `Export as ${label}` }));
+    expect(onExport).toHaveBeenCalledWith(fmt);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
 

@@ -39,14 +39,13 @@ import { initDebatePopoutCloseHandler, isDebatePopoutWindow } from '../../hooks/
 import { RemoteDriverOverlay } from './RemoteDriverOverlay';
 import { requestExplainForSelection } from './explainRequestBus';
 import { useDiagnoseEntry } from './useDiagnoseEntry';
-import { useCommunityStore } from '../../hooks/useCommunityStore';
-import { useUserProfile } from '../../hooks/useAuthStatus';
-import { CommunityShareBanner } from '../shared/CommunityShareBanner';
 import { DebateHeader } from './DebateHeader';
 import { DebateSetupDialog, setupNamingFor } from './DebateSetupDialog';
 import { StatementCard, ProbingCard, FactCheckCard, EntryDeleteControls, HighlightedText, PhaseHairline } from './StatementCard';
 import { DebaterToggles, DebateActions } from './DebateActionBar';
-import { ExportMenuButton } from './ExportMenuButton';
+import { CoverageBadge } from './TaxonomyRefs';
+import { EXPORT_FORMATS_INLINE } from './ExportMenuButton';
+import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
 import { DebatePhaseIndicators } from './DebatePhaseIndicators';
 import { StatementProgressIndicator } from './StatementProgressIndicator';
 import { ClarificationActions, ClaimsEditor, RefinedTopicEditor, TopicScoreComparison } from './ClarificationPanel';
@@ -68,89 +67,6 @@ interface ContextMenuState {
   tier: DetailTier;
   startOffset: number;
   endOffset: number;
-}
-
-const PHASE_TITLES: Record<string, string> = {
-  setup: 'Setting up...',
-  clarification: 'Topic Refinement',
-  opening: 'Opening Statements',
-  debate: 'Debate',
-  closed: 'Debate Closed',
-};
-
-function ShareToCommunityButton({ debate }: { debate: { id: string; topic: string; transcript: unknown[] } }) {
-  const [shareState, setShareState] = useState<'idle' | 'sharing' | 'success' | 'error'>('idle');
-  const [shareError, setShareError] = useState<string | null>(null);
-  const submitItem = useCommunityStore(s => s.submitItem);
-  const communityUrl = useTaxonomyStore(s => s.communityServerUrl);
-  const profile = useUserProfile();
-
-  const handleShare = async () => {
-    setShareState('sharing');
-    setShareError(null);
-    try {
-      const submissionId = await submitItem('debate', debate);
-      setShareState('success');
-      getGlobalRecorder()?.record({
-        type: 'lifecycle',
-        component: 'debate-workspace',
-        level: 'info',
-        message: 'community.submit.ok',
-        data: { debateId: debate.id, submissionId },
-      });
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'debate-workspace',
-        level: 'error',
-        message: 'Failed to submit debate to community',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      const raw = (err as Error).message;
-      const reason = raw.replace(/^(Error:\s*)+/i, '').replace(/^Error invoking remote method '[^']+': /i, '');
-      setShareError(reason || 'Unknown error');
-      setShareState('error');
-    }
-  };
-
-  const configured = !isElectronLike() || !!communityUrl;
-
-  return (
-    <span style={{ position: 'relative', display: 'inline-block' }}>
-      <button
-        className="btn btn-sm"
-        onClick={handleShare}
-        disabled={shareState !== 'idle' || !configured}
-        title={!configured ? 'Set Community Server URL in Settings first' : 'Submit this debate for community review'}
-      >
-        {shareState === 'sharing' ? 'Sharing...' : 'Share'}
-      </button>
-      {shareState === 'success' && (
-        <CommunityShareBanner
-          itemType="debate"
-          onDismiss={() => setShareState('idle')}
-        />
-      )}
-      {shareState === 'error' && shareError && (
-        <span
-          className="debate-toolbar-status"
-          style={{ color: 'var(--danger, #ef4444)', marginLeft: 4, fontSize: '0.75rem' }}
-          title={shareError}
-        >
-          {'Failed: ' + shareError}
-          <button
-            onClick={() => { setShareState('idle'); setShareError(null); }}
-            style={{ marginLeft: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0, fontSize: 'inherit' }}
-            aria-label="Dismiss error"
-          >✕</button>
-        </span>
-      )}
-    </span>
-  );
-}
-
-function isElectronLike(): boolean {
-  return typeof window !== 'undefined' && 'electronAPI' in window;
 }
 
 // ── Similar POVs panel ───────────────────────────────────
@@ -386,9 +302,12 @@ function DebateToolbar({
 }) {
   // t/1195: what More holds is decided in debateMoreItems.ts (Design t/1195#2/#3).
   const advanced = usePreferencesStore(s => s.viewMode) === 'advanced';
+  // t/1316: Export and Share live in More; the share progress and result show beside the More button.
+  const shareController = useShareToCommunity(activeDebate as unknown as { id: string; topic: string; transcript: unknown[] });
   const moreItems = buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
+    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController),
   });
   return (
     <div className={`debate-toolbar${headerVariant ? ' debate-hdr-actions' : ''}`}>
@@ -405,11 +324,8 @@ function DebateToolbar({
       {exportStatus && (
         <span className="debate-toolbar-status">{exportStatus}</span>
       )}
-      {onExport && (
-        <ExportMenuButton onExport={onExport} />
-      )}
-      <ShareToCommunityButton debate={activeDebate as unknown as { id: string; topic: string; transcript: unknown[] }} />
       <GlobalModeControl defaultTier={defaultTier} setDefaultTier={setDefaultTier} />
+      <ShareStatus controller={shareController} />
       <DebateMoreMenu items={moreItems} />
     </div>
   );
@@ -1266,7 +1182,10 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
     {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} synthesisFirst={!!synthTop} />}
     <div className="debate-workspace">
-      {showSetup && <DebateSetupDialog activeDebate={activeDebate} title={setupNaming.title} onClose={() => setShowSetup(false)} />}
+      {showSetup && <DebateSetupDialog
+        activeDebate={activeDebate} title={setupNaming.title} onClose={() => setShowSetup(false)}
+        coverage={coverageMap ? <CoverageBadge coverageMap={coverageMap} strengthWeighted={strengthWeighted} /> : undefined}
+      />}
 
       {/* Find bar */}
       {findVisible && (
@@ -1290,9 +1209,6 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
       <div className="debate-scroll-content" onContextMenu={handleContextMenu} onTouchEnd={handleTouchEnd}>
         <DebateHeader
           activeDebate={activeDebate}
-          coverageMap={coverageMap}
-          strengthWeighted={strengthWeighted}
-          phaseLabel={PHASE_TITLES[activeDebate.phase] || activeDebate.phase}
           onShowSetup={openSetup}
           actions={
             <DebateToolbar

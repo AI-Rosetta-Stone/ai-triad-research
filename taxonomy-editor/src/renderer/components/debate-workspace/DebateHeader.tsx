@@ -6,10 +6,8 @@ import type { ReactNode } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useInquiryStore } from '../../hooks/useInquiryStore';
-import { DEBATE_AUDIENCES, POVER_INFO } from '../../types/debate';
+import { POVER_INFO } from '../../types/debate';
 import { AI_POVERS, normalizeDebateOrigin } from '@lib/debate/types';
-import type { CoverageMap, StrengthWeightedCoverage } from '@lib/debate/coverageTracker';
-import { CoverageBadge } from './TaxonomyRefs';
 import { TheoryLink } from '../shared/TheoryLink';
 import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
 import './DebateHeader.css';
@@ -98,18 +96,22 @@ function FromQuestionLink({ activeDebate }: { activeDebate: ActiveDebateSession 
   );
 }
 
-/** Redesigned debate window header (t/2293) — three bands: title+source, status+
- *  metadata, and a per-POV DEBATERS strip. Rendered in the fixed header slot so the
+/** t/1316 (Design t/1316#2): the status row is gone; a debate that is NOT closed shows a small chip after the title, because a
+ *  running debate changes what the page does. Closed shows nothing, as in the Debate list (t/1309). */
+export function notClosedChip(phase: string): string | null {
+  if (phase === 'closed') return null;
+  return phase === 'cancelled' ? 'Cancelled' : 'In progress';
+}
+
+/** Redesigned debate window header (t/2293) — title+source with the action controls, and a per-POV DEBATERS strip
+ *  (the status+metadata band moved into Details, t/1316). Rendered in the fixed header slot so the
  *  action controls stay always-visible (no scroll regression). The action cluster and
  *  resolved phase label are passed in to keep this component free of the toolbar/
  *  PHASE_TITLES dependency (no import cycle with DebateWorkspace.tsx). */
 export function DebateHeader({
-  activeDebate, coverageMap, strengthWeighted, phaseLabel, actions, onShowSetup,
+  activeDebate, actions, onShowSetup,
 }: {
   activeDebate: ActiveDebateSession;
-  coverageMap: CoverageMap | null;
-  strengthWeighted: StrengthWeightedCoverage | null;
-  phaseLabel: string;
   actions: ReactNode;
   onShowSetup?: () => void;
 }) {
@@ -117,10 +119,7 @@ export function DebateHeader({
   // if the session doesn't declare active_povers (spec §edge cases).
   const presentPovers = AI_POVERS.filter(p => (activeDebate.active_povers ?? AI_POVERS).includes(p));
   const { displayTitle, sourceDisplay } = deriveHeaderTitle(activeDebate.topic.final, activeDebate.source_ref);
-  const created = new Date(activeDebate.created_at);
-  const audienceLabel = activeDebate.audience
-    ? (DEBATE_AUDIENCES.find(a => a.id === activeDebate.audience)?.label ?? activeDebate.audience)
-    : null;
+  const runningChip = notClosedChip(activeDebate.phase);
 
   return (
     <div className="debate-hdr">
@@ -144,6 +143,7 @@ export function DebateHeader({
             ) : (
               <h2 className="debate-hdr-title" title={activeDebate.topic.final}>{displayTitle}</h2>
             )}
+            {runningChip && <span className="debate-hdr-state-chip">{runningChip}</span>}
             <TheoryLink
               docPath="docs/debate-system-overview.md"
               label="Help: debate system overview"
@@ -156,29 +156,6 @@ export function DebateHeader({
           <FromQuestionLink activeDebate={activeDebate} />
         </div>
         {actions}
-      </div>
-
-      {/* Band 2 — status pills left, muted metadata right */}
-      <div className="debate-hdr-band debate-hdr-band2">
-        <div className="debate-hdr-status">
-          <span className="debate-hdr-phase">
-            <span className="debate-hdr-status-dot" aria-hidden="true" />
-            {phaseLabel}
-          </span>
-          {coverageMap && <CoverageBadge coverageMap={coverageMap} strengthWeighted={strengthWeighted} />}
-        </div>
-        <div className="debate-hdr-meta">
-          <span className="debate-timestamp" title={activeDebate.created_at}>
-            {created.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-            {' · '}
-            {created.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-          </span>
-          {audienceLabel && <span className="debate-audience-badge">{audienceLabel}</span>}
-          {activeDebate.debate_model && (
-            <span className="debate-model-badge">{activeDebate.debate_model}</span>
-          )}
-          <code className="debate-hdr-id" title="Debate ID — click to select">{activeDebate.id}</code>
-        </div>
       </div>
 
       {/* Band 3 — DEBATERS strip, one cell per POV with a per-POV colored accent bar */}
