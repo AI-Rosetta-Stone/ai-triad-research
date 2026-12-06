@@ -10,7 +10,7 @@
 #   <pilot-dir>/arms/<arm>/run.json      {"model": str, "window": int|null, "baseline": bool (optional; arm 'baseline' implies it),
 #                                         "docs": {"<doc>": {"input_tokens": int, "output_tokens": int|null,
 #                                                            "extract_cost_usd": float, "judge_cost_usd": float}},
-#                                         "totals": {"judge_usd": float, "cached_items": int}}   (totals optional, A13)
+#                                         "totals": {"judge_usd": float, "cached_items" | "judge_items_cached": int}}   (optional, A13)
 #                                        baseline: output_tokens null and extract_cost_usd 0 (stored, nothing spent).
 #                                        When totals.judge_usd is present it is the arm's judge spend and is spread over
 #                                        documents by items judged (A13); per-doc judge_cost_usd is then ignored.
@@ -105,7 +105,7 @@ def load(pilot):
         tot = run.get('totals') or {}
         judge_total = tot['judge_usd'] if 'judge_usd' in tot else sum((r.get('judge_cost_usd') or 0) for r in run.get('docs', {}).values())
         if judge_items and not judge_total:
-            warn(f"arm {arm}: {judge_items} items judged but judge cost is 0 (cached_items {tot.get('cached_items', 'not reported')}); "
+            warn(f"arm {arm}: {judge_items} items judged but judge cost is 0 (cached_items {tot.get('cached_items', tot.get('judge_items_cached', 'not reported'))}); "
                  'cost per accepted claim leaves the judge out')
         arms[arm] = dict(run=run, claims=claims, verdicts=verdicts, baseline=is_base,
                          judge_per_item=per_item_judge_cost(run, claims, verdicts))
@@ -203,7 +203,7 @@ def build(pilot, subset_docs=None):
     for arm, A in arms.items():
         tot = A['run'].get('totals') or {}
         res['arms'][arm] = {'model': A['run'].get('model'), 'window': A['run'].get('window'), 'baseline': A['baseline'],
-                            'judge_usd_total': tot.get('judge_usd'), 'cached_items': tot.get('cached_items'), 'by_type': {}}
+                            'judge_usd_total': tot.get('judge_usd'), 'cached_items': tot.get('cached_items', tot.get('judge_items_cached')), 'by_type': {}}  # the runner writes judge_items_cached
         if any(c['_set'] == FACT for c in A['claims']): res['arms'][arm]['factual_claims'] = {}
         for s in strata + [ALL]:
             ds = {d for d, v in docs.items() if s == ALL or v['stratum'] == s}
@@ -217,7 +217,7 @@ def build(pilot, subset_docs=None):
 
 def fmt(r, digits=3, money=False):
     if r is None: return 'n/a'
-    if r['rate'] is None: return f"– ({r['k']}/{r['n']})"
+    if r['rate'] is None: return f"– (${r['k']:.4f}/{r['n']})" if money else f"– ({r['k']}/{r['n']})"
     if money: return f"${r['rate']:.4f} (${r['k']:.2f}/{r['n']})"
     return f"{r['rate']:.{digits}f} ({r['k']}/{r['n']})"
 

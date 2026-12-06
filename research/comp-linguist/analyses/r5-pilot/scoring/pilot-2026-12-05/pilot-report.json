@@ -1,0 +1,3416 @@
+{
+ "pool_rule": "evidence Jaccard >= 0.5 (stipulated fallback)",
+ "strata": [
+  "paper",
+  "report",
+  "statutory",
+  "table_heavy"
+ ],
+ "arms": {
+  "A": {
+   "model": "gemini-3.5-flash-lite",
+   "window": 1500,
+   "baseline": false,
+   "judge_usd_total": 0.2499,
+   "cached_items": 45,
+   "by_type": {
+    "paper": {
+     "documents": 1,
+     "claims": 237,
+     "source_tokens": 19516,
+     "claims_per_1k_tokens": {
+      "k": 237,
+      "n": 19516,
+      "rate": 12.14388194302111
+     },
+     "output_tokens_per_claim": {
+      "k": 17946,
+      "n": 237,
+      "rate": 75.72151898734177
+     },
+     "traceable_share": {
+      "k": 237,
+      "n": 237,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 1,
+      "n": 237,
+      "rate": 0.004219409282700422
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 237,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 237,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 1,
+       "n": 237,
+       "rate": 0.004219409282700422
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 1,
+       "n": 237,
+       "rate": 0.004219409282700422
+      },
+      "negation_dropped": {
+       "k": 13,
+       "n": 237,
+       "rate": 0.05485232067510549
+      },
+      "pointing_word_start": {
+       "k": 11,
+       "n": 237,
+       "rate": 0.046413502109704644
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 216,
+      "n": 237,
+      "rate": 0.9113924050632911
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 10,
+       "n": 237,
+       "rate": 0.04219409282700422
+      },
+      "strength_changed": {
+       "k": 5,
+       "n": 237,
+       "rate": 0.02109704641350211
+      },
+      "missing_qualification": {
+       "k": 5,
+       "n": 237,
+       "rate": 0.02109704641350211
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 237,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 1,
+       "n": 237,
+       "rate": 0.004219409282700422
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 237,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 237,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 216,
+      "n": 237,
+      "rate": 0.9113924050632911
+     },
+     "pooled_recall": {
+      "k": 179,
+      "n": 259,
+      "rate": 0.6911196911196911
+     },
+     "cost_usd": 0.20272075247524754,
+     "judge_cost_usd": 0.14659975247524754,
+     "cost_per_accepted_claim": {
+      "k": 0.20272075247524754,
+      "n": 216,
+      "rate": 0.00093852200220022
+     }
+    },
+    "report": {
+     "documents": 1,
+     "claims": 73,
+     "source_tokens": 8018,
+     "claims_per_1k_tokens": {
+      "k": 73,
+      "n": 8018,
+      "rate": 9.104514841606386
+     },
+     "output_tokens_per_claim": {
+      "k": 6094,
+      "n": 73,
+      "rate": 83.47945205479452
+     },
+     "traceable_share": {
+      "k": 73,
+      "n": 73,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 73,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 73,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 73,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 1,
+       "n": 73,
+       "rate": 0.0136986301369863
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 73,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 28,
+       "n": 73,
+       "rate": 0.3835616438356164
+      },
+      "pointing_word_start": {
+       "k": 2,
+       "n": 73,
+       "rate": 0.0273972602739726
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 62,
+      "n": 72,
+      "rate": 0.8611111111111112
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 10,
+       "n": 72,
+       "rate": 0.1388888888888889
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 72,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 72,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 72,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 72,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 72,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 72,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 62,
+      "n": 73,
+      "rate": 0.8493150684931506
+     },
+     "pooled_recall": {
+      "k": 21,
+      "n": 50,
+      "rate": 0.42
+     },
+     "cost_usd": 0.06467663366336635,
+     "judge_cost_usd": 0.04453663366336634,
+     "cost_per_accepted_claim": {
+      "k": 0.06467663366336635,
+      "n": 62,
+      "rate": 0.0010431715106994572
+     }
+    },
+    "statutory": {
+     "documents": 1,
+     "claims": 78,
+     "source_tokens": 12022,
+     "claims_per_1k_tokens": {
+      "k": 78,
+      "n": 12022,
+      "rate": 6.488105140575612
+     },
+     "output_tokens_per_claim": {
+      "k": 14291,
+      "n": 78,
+      "rate": 183.21794871794873
+     },
+     "traceable_share": {
+      "k": 78,
+      "n": 78,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 8,
+      "n": 78,
+      "rate": 0.10256410256410256
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 26,
+       "n": 78,
+       "rate": 0.3333333333333333
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 3,
+       "n": 78,
+       "rate": 0.038461538461538464
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 76,
+      "n": 78,
+      "rate": 0.9743589743589743
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 1,
+       "n": 78,
+       "rate": 0.01282051282051282
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 1,
+       "n": 78,
+       "rate": 0.01282051282051282
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 78,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 68,
+      "n": 78,
+      "rate": 0.8717948717948718
+     },
+     "pooled_recall": {
+      "k": 53,
+      "n": 152,
+      "rate": 0.34868421052631576
+     },
+     "cost_usd": 0.0943390198019802,
+     "judge_cost_usd": 0.0482480198019802,
+     "cost_per_accepted_claim": {
+      "k": 0.0943390198019802,
+      "n": 68,
+      "rate": 0.0013873385264997087
+     }
+    },
+    "table_heavy": {
+     "documents": 1,
+     "claims": 19,
+     "source_tokens": 7344,
+     "claims_per_1k_tokens": {
+      "k": 19,
+      "n": 7344,
+      "rate": 2.5871459694989105
+     },
+     "output_tokens_per_claim": {
+      "k": 2729,
+      "n": 19,
+      "rate": 143.6315789473684
+     },
+     "traceable_share": {
+      "k": 19,
+      "n": 19,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 19,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 19,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 19,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 2,
+       "n": 19,
+       "rate": 0.10526315789473684
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 3,
+       "n": 19,
+       "rate": 0.15789473684210525
+      },
+      "negation_dropped": {
+       "k": 2,
+       "n": 19,
+       "rate": 0.10526315789473684
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 19,
+       "rate": 0.0
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 12,
+      "n": 17,
+      "rate": 0.7058823529411765
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 4,
+       "n": 17,
+       "rate": 0.23529411764705882
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 17,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 17,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 17,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 1,
+       "n": 17,
+       "rate": 0.058823529411764705
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 17,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 17,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 12,
+      "n": 19,
+      "rate": 0.631578947368421
+     },
+     "pooled_recall": {
+      "k": 11,
+      "n": 40,
+      "rate": 0.275
+     },
+     "cost_usd": 0.03989859405940594,
+     "judge_cost_usd": 0.010515594059405942,
+     "cost_per_accepted_claim": {
+      "k": 0.03989859405940594,
+      "n": 12,
+      "rate": 0.0033248828382838286
+     }
+    },
+    "all types": {
+     "documents": 4,
+     "claims": 407,
+     "source_tokens": 46900,
+     "claims_per_1k_tokens": {
+      "k": 407,
+      "n": 46900,
+      "rate": 8.678038379530918
+     },
+     "output_tokens_per_claim": {
+      "k": 41060,
+      "n": 407,
+      "rate": 100.88452088452088
+     },
+     "traceable_share": {
+      "k": 407,
+      "n": 407,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 9,
+      "n": 407,
+      "rate": 0.022113022113022112
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 407,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 407,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 30,
+       "n": 407,
+       "rate": 0.07371007371007371
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 4,
+       "n": 407,
+       "rate": 0.009828009828009828
+      },
+      "negation_dropped": {
+       "k": 43,
+       "n": 407,
+       "rate": 0.10565110565110565
+      },
+      "pointing_word_start": {
+       "k": 16,
+       "n": 407,
+       "rate": 0.03931203931203931
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 366,
+      "n": 404,
+      "rate": 0.905940594059406
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 25,
+       "n": 404,
+       "rate": 0.06188118811881188
+      },
+      "strength_changed": {
+       "k": 5,
+       "n": 404,
+       "rate": 0.012376237623762377
+      },
+      "missing_qualification": {
+       "k": 5,
+       "n": 404,
+       "rate": 0.012376237623762377
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 404,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 3,
+       "n": 404,
+       "rate": 0.007425742574257425
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 404,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 404,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 358,
+      "n": 407,
+      "rate": 0.8796068796068796
+     },
+     "pooled_recall": {
+      "k": 264,
+      "n": 501,
+      "rate": 0.5269461077844312
+     },
+     "cost_usd": 0.4016350000000001,
+     "judge_cost_usd": 0.24990000000000004,
+     "cost_per_accepted_claim": {
+      "k": 0.4016350000000001,
+      "n": 358,
+      "rate": 0.0011218854748603355
+     }
+    }
+   }
+  },
+  "B": {
+   "model": "gemini-3.5-flash-lite",
+   "window": 4000,
+   "baseline": false,
+   "judge_usd_total": 0.1427,
+   "cached_items": 0,
+   "by_type": {
+    "paper": {
+     "documents": 1,
+     "claims": 87,
+     "source_tokens": 19516,
+     "claims_per_1k_tokens": {
+      "k": 87,
+      "n": 19516,
+      "rate": 4.457880713260914
+     },
+     "output_tokens_per_claim": {
+      "k": 11581,
+      "n": 87,
+      "rate": 133.11494252873564
+     },
+     "traceable_share": {
+      "k": 87,
+      "n": 87,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 87,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 87,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 87,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 1,
+       "n": 87,
+       "rate": 0.011494252873563218
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 87,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 7,
+       "n": 87,
+       "rate": 0.08045977011494253
+      },
+      "pointing_word_start": {
+       "k": 1,
+       "n": 87,
+       "rate": 0.011494252873563218
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 61,
+      "n": 66,
+      "rate": 0.9242424242424242
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 3,
+       "n": 66,
+       "rate": 0.045454545454545456
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 66,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 2,
+       "n": 66,
+       "rate": 0.030303030303030304
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 66,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 66,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 66,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 66,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 20,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 61,
+      "n": 87,
+      "rate": 0.7011494252873564
+     },
+     "pooled_recall": {
+      "k": 50,
+      "n": 259,
+      "rate": 0.19305019305019305
+     },
+     "cost_usd": 0.08990316949152542,
+     "judge_cost_usd": 0.05321016949152542,
+     "cost_per_accepted_claim": {
+      "k": 0.08990316949152542,
+      "n": 61,
+      "rate": 0.0014738224506807445
+     }
+    },
+    "report": {
+     "documents": 1,
+     "claims": 0,
+     "source_tokens": 8018,
+     "claims_per_1k_tokens": {
+      "k": 0,
+      "n": 8018,
+      "rate": 0.0
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "pooled_recall": {
+      "k": 0,
+      "n": 50,
+      "rate": 0.0
+     },
+     "cost_usd": 0.012398,
+     "judge_cost_usd": 0,
+     "cost_per_accepted_claim": {
+      "k": 0.012398,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "statutory": {
+     "documents": 1,
+     "claims": 60,
+     "source_tokens": 12022,
+     "claims_per_1k_tokens": {
+      "k": 60,
+      "n": 12022,
+      "rate": 4.990850108135086
+     },
+     "output_tokens_per_claim": {
+      "k": 13629,
+      "n": 60,
+      "rate": 227.15
+     },
+     "traceable_share": {
+      "k": 60,
+      "n": 60,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 8,
+      "n": 60,
+      "rate": 0.13333333333333333
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 23,
+       "n": 60,
+       "rate": 0.38333333333333336
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 4,
+       "n": 60,
+       "rate": 0.06666666666666667
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 56,
+      "n": 60,
+      "rate": 0.9333333333333333
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 1,
+       "n": 60,
+       "rate": 0.016666666666666666
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 3,
+       "n": 60,
+       "rate": 0.05
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 60,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 48,
+      "n": 60,
+      "rate": 0.8
+     },
+     "pooled_recall": {
+      "k": 45,
+      "n": 152,
+      "rate": 0.29605263157894735
+     },
+     "cost_usd": 0.09305588135593221,
+     "judge_cost_usd": 0.0483728813559322,
+     "cost_per_accepted_claim": {
+      "k": 0.09305588135593221,
+      "n": 48,
+      "rate": 0.0019386641949152544
+     }
+    },
+    "table_heavy": {
+     "documents": 1,
+     "claims": 51,
+     "source_tokens": 7344,
+     "claims_per_1k_tokens": {
+      "k": 51,
+      "n": 7344,
+      "rate": 6.944444444444445
+     },
+     "output_tokens_per_claim": {
+      "k": 4590,
+      "n": 51,
+      "rate": 90.0
+     },
+     "traceable_share": {
+      "k": 51,
+      "n": 51,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 51,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 9,
+       "n": 51,
+       "rate": 0.17647058823529413
+      },
+      "negation_dropped": {
+       "k": 1,
+       "n": 51,
+       "rate": 0.0196078431372549
+      },
+      "pointing_word_start": {
+       "k": 2,
+       "n": 51,
+       "rate": 0.0392156862745098
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 31,
+      "n": 51,
+      "rate": 0.6078431372549019
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 18,
+       "n": 51,
+       "rate": 0.35294117647058826
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 2,
+       "n": 51,
+       "rate": 0.0392156862745098
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 51,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 31,
+      "n": 51,
+      "rate": 0.6078431372549019
+     },
+     "pooled_recall": {
+      "k": 21,
+      "n": 40,
+      "rate": 0.525
+     },
+     "cost_usd": 0.07500694915254237,
+     "judge_cost_usd": 0.04111694915254237,
+     "cost_per_accepted_claim": {
+      "k": 0.07500694915254237,
+      "n": 31,
+      "rate": 0.0024195790049207216
+     }
+    },
+    "all types": {
+     "documents": 4,
+     "claims": 198,
+     "source_tokens": 46900,
+     "claims_per_1k_tokens": {
+      "k": 198,
+      "n": 46900,
+      "rate": 4.221748400852879
+     },
+     "output_tokens_per_claim": {
+      "k": 33544,
+      "n": 198,
+      "rate": 169.41414141414143
+     },
+     "traceable_share": {
+      "k": 198,
+      "n": 198,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 8,
+      "n": 198,
+      "rate": 0.04040404040404041
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 198,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 198,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 24,
+       "n": 198,
+       "rate": 0.12121212121212122
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 9,
+       "n": 198,
+       "rate": 0.045454545454545456
+      },
+      "negation_dropped": {
+       "k": 8,
+       "n": 198,
+       "rate": 0.04040404040404041
+      },
+      "pointing_word_start": {
+       "k": 7,
+       "n": 198,
+       "rate": 0.03535353535353535
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 148,
+      "n": 177,
+      "rate": 0.8361581920903954
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 21,
+       "n": 177,
+       "rate": 0.11864406779661017
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 177,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 3,
+       "n": 177,
+       "rate": 0.01694915254237288
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 177,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 5,
+       "n": 177,
+       "rate": 0.02824858757062147
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 177,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 177,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 20,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 140,
+      "n": 198,
+      "rate": 0.7070707070707071
+     },
+     "pooled_recall": {
+      "k": 116,
+      "n": 501,
+      "rate": 0.2315369261477046
+     },
+     "cost_usd": 0.270364,
+     "judge_cost_usd": 0.1427,
+     "cost_per_accepted_claim": {
+      "k": 0.270364,
+      "n": 140,
+      "rate": 0.0019311714285714285
+     }
+    }
+   }
+  },
+  "C": {
+   "model": "claude-sonnet-5-5",
+   "window": 1500,
+   "baseline": false,
+   "judge_usd_total": 0.4332,
+   "cached_items": 57,
+   "by_type": {
+    "paper": {
+     "documents": 1,
+     "claims": 295,
+     "source_tokens": 19516,
+     "claims_per_1k_tokens": {
+      "k": 295,
+      "n": 19516,
+      "rate": 15.115802418528387
+     },
+     "output_tokens_per_claim": {
+      "k": 24513,
+      "n": 295,
+      "rate": 83.09491525423729
+     },
+     "traceable_share": {
+      "k": 295,
+      "n": 295,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 295,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 295,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 295,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 1,
+       "n": 295,
+       "rate": 0.003389830508474576
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 2,
+       "n": 295,
+       "rate": 0.006779661016949152
+      },
+      "negation_dropped": {
+       "k": 18,
+       "n": 295,
+       "rate": 0.061016949152542375
+      },
+      "pointing_word_start": {
+       "k": 17,
+       "n": 295,
+       "rate": 0.0576271186440678
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 285,
+      "n": 295,
+      "rate": 0.9661016949152542
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 5,
+       "n": 295,
+       "rate": 0.01694915254237288
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 295,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 1,
+       "n": 295,
+       "rate": 0.003389830508474576
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 295,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 4,
+       "n": 295,
+       "rate": 0.013559322033898305
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 295,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 295,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 285,
+      "n": 295,
+      "rate": 0.9661016949152542
+     },
+     "pooled_recall": {
+      "k": 238,
+      "n": 259,
+      "rate": 0.918918918918919
+     },
+     "cost_usd": 0.5446666370157819,
+     "judge_cost_usd": 0.1833486370157819,
+     "cost_per_accepted_claim": {
+      "k": 0.5446666370157819,
+      "n": 285,
+      "rate": 0.001911111007072919
+     }
+    },
+    "report": {
+     "documents": 1,
+     "claims": 124,
+     "source_tokens": 8018,
+     "claims_per_1k_tokens": {
+      "k": 124,
+      "n": 8018,
+      "rate": 15.465203292591669
+     },
+     "output_tokens_per_claim": {
+      "k": 20447,
+      "n": 124,
+      "rate": 164.8951612903226
+     },
+     "traceable_share": {
+      "k": 124,
+      "n": 124,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 124,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 1,
+       "n": 124,
+       "rate": 0.008064516129032258
+      },
+      "negation_dropped": {
+       "k": 34,
+       "n": 124,
+       "rate": 0.27419354838709675
+      },
+      "pointing_word_start": {
+       "k": 1,
+       "n": 124,
+       "rate": 0.008064516129032258
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 117,
+      "n": 124,
+      "rate": 0.9435483870967742
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 4,
+       "n": 124,
+       "rate": 0.03225806451612903
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 3,
+       "n": 124,
+       "rate": 0.024193548387096774
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 124,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 117,
+      "n": 124,
+      "rate": 0.9435483870967742
+     },
+     "pooled_recall": {
+      "k": 46,
+      "n": 50,
+      "rate": 0.92
+     },
+     "cost_usd": 0.3486025796269727,
+     "judge_cost_usd": 0.07706857962697274,
+     "cost_per_accepted_claim": {
+      "k": 0.3486025796269727,
+      "n": 117,
+      "rate": 0.0029795092275809636
+     }
+    },
+    "statutory": {
+     "documents": 1,
+     "claims": 161,
+     "source_tokens": 12022,
+     "claims_per_1k_tokens": {
+      "k": 161,
+      "n": 12022,
+      "rate": 13.392114456829146
+     },
+     "output_tokens_per_claim": {
+      "k": 25215,
+      "n": 161,
+      "rate": 156.61490683229815
+     },
+     "traceable_share": {
+      "k": 161,
+      "n": 161,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 12,
+      "n": 161,
+      "rate": 0.07453416149068323
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 161,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 161,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 11,
+       "n": 161,
+       "rate": 0.06832298136645963
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 1,
+       "n": 161,
+       "rate": 0.006211180124223602
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 161,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 3,
+       "n": 161,
+       "rate": 0.018633540372670808
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 149,
+      "n": 159,
+      "rate": 0.9371069182389937
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 6,
+       "n": 159,
+       "rate": 0.03773584905660377
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 159,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 3,
+       "n": 159,
+       "rate": 0.018867924528301886
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 159,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 159,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 159,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 1,
+       "n": 159,
+       "rate": 0.006289308176100629
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 138,
+      "n": 161,
+      "rate": 0.8571428571428571
+     },
+     "pooled_recall": {
+      "k": 137,
+      "n": 152,
+      "rate": 0.9013157894736842
+     },
+     "cost_usd": 0.4455598077474892,
+     "judge_cost_usd": 0.09882180774748923,
+     "cost_per_accepted_claim": {
+      "k": 0.4455598077474892,
+      "n": 138,
+      "rate": 0.003228694259039777
+     }
+    },
+    "table_heavy": {
+     "documents": 1,
+     "claims": 122,
+     "source_tokens": 7344,
+     "claims_per_1k_tokens": {
+      "k": 122,
+      "n": 7344,
+      "rate": 16.612200435729847
+     },
+     "output_tokens_per_claim": {
+      "k": 42365,
+      "n": 122,
+      "rate": 347.25409836065575
+     },
+     "traceable_share": {
+      "k": 122,
+      "n": 122,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 15,
+      "n": 122,
+      "rate": 0.12295081967213115
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 122,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 122,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 15,
+       "n": 122,
+       "rate": 0.12295081967213115
+      }
+     },
+     "flag_rate": {
+      "evidence_verb_upgrade": {
+       "k": 1,
+       "n": 122,
+       "rate": 0.00819672131147541
+      },
+      "modal_upgrade": {
+       "k": 2,
+       "n": 122,
+       "rate": 0.01639344262295082
+      },
+      "negation_added": {
+       "k": 15,
+       "n": 122,
+       "rate": 0.12295081967213115
+      },
+      "negation_dropped": {
+       "k": 16,
+       "n": 122,
+       "rate": 0.13114754098360656
+      },
+      "pointing_word_start": {
+       "k": 5,
+       "n": 122,
+       "rate": 0.040983606557377046
+      },
+      "quantifier_upgrade": {
+       "k": 1,
+       "n": 122,
+       "rate": 0.00819672131147541
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 100,
+      "n": 119,
+      "rate": 0.8403361344537815
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 15,
+       "n": 119,
+       "rate": 0.12605042016806722
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 119,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 119,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 119,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 4,
+       "n": 119,
+       "rate": 0.03361344537815126
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 119,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 119,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 88,
+      "n": 122,
+      "rate": 0.7213114754098361
+     },
+     "pooled_recall": {
+      "k": 38,
+      "n": 40,
+      "rate": 0.95
+     },
+     "cost_usd": 0.7653749756097561,
+     "judge_cost_usd": 0.07396097560975609,
+     "cost_per_accepted_claim": {
+      "k": 0.7653749756097561,
+      "n": 88,
+      "rate": 0.00869744290465632
+     }
+    },
+    "all types": {
+     "documents": 4,
+     "claims": 702,
+     "source_tokens": 46900,
+     "claims_per_1k_tokens": {
+      "k": 702,
+      "n": 46900,
+      "rate": 14.968017057569297
+     },
+     "output_tokens_per_claim": {
+      "k": 112540,
+      "n": 702,
+      "rate": 160.3133903133903
+     },
+     "traceable_share": {
+      "k": 702,
+      "n": 702,
+      "rate": 1.0
+     },
+     "unresolved_rate": {
+      "k": 27,
+      "n": 702,
+      "rate": 0.038461538461538464
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 702,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 702,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 27,
+       "n": 702,
+       "rate": 0.038461538461538464
+      }
+     },
+     "flag_rate": {
+      "evidence_verb_upgrade": {
+       "k": 1,
+       "n": 702,
+       "rate": 0.0014245014245014246
+      },
+      "modal_upgrade": {
+       "k": 2,
+       "n": 702,
+       "rate": 0.002849002849002849
+      },
+      "negation_added": {
+       "k": 19,
+       "n": 702,
+       "rate": 0.027065527065527065
+      },
+      "negation_dropped": {
+       "k": 68,
+       "n": 702,
+       "rate": 0.09686609686609686
+      },
+      "pointing_word_start": {
+       "k": 26,
+       "n": 702,
+       "rate": 0.037037037037037035
+      },
+      "quantifier_upgrade": {
+       "k": 1,
+       "n": 702,
+       "rate": 0.0014245014245014246
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 651,
+      "n": 697,
+      "rate": 0.9340028694404591
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 30,
+       "n": 697,
+       "rate": 0.043041606886657105
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 697,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 7,
+       "n": 697,
+       "rate": 0.010043041606886656
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 697,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 8,
+       "n": 697,
+       "rate": 0.011477761836441894
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 697,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 1,
+       "n": 697,
+       "rate": 0.0014347202295552368
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 628,
+      "n": 702,
+      "rate": 0.8945868945868946
+     },
+     "pooled_recall": {
+      "k": 459,
+      "n": 501,
+      "rate": 0.9161676646706587
+     },
+     "cost_usd": 2.1042039999999997,
+     "judge_cost_usd": 0.4332,
+     "cost_per_accepted_claim": {
+      "k": 2.1042039999999997,
+      "n": 628,
+      "rate": 0.0033506433121019102
+     }
+    }
+   }
+  },
+  "baseline": {
+   "model": "stored",
+   "window": null,
+   "baseline": true,
+   "judge_usd_total": 0.0254,
+   "cached_items": 0,
+   "by_type": {
+    "paper": {
+     "documents": 1,
+     "claims": 13,
+     "source_tokens": 19516,
+     "claims_per_1k_tokens": {
+      "k": 13,
+      "n": 19516,
+      "rate": 0.666120106579217
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 8,
+      "n": 13,
+      "rate": 0.6153846153846154
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 13,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 8,
+      "rate": 0.0
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 8,
+       "n": 8,
+       "rate": 1.0
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 13,
+      "rate": 0.0
+     },
+     "pooled_recall": {
+      "k": 0,
+      "n": 259,
+      "rate": 0.0
+     },
+     "cost_usd": 0.009676190476190475,
+     "judge_cost_usd": 0.009676190476190475,
+     "cost_per_accepted_claim": {
+      "k": 0.009676190476190475,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "report": {
+     "documents": 1,
+     "claims": 10,
+     "source_tokens": 8018,
+     "claims_per_1k_tokens": {
+      "k": 10,
+      "n": 8018,
+      "rate": 1.247193813918683
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 8,
+      "n": 10,
+      "rate": 0.8
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 10,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 1,
+      "n": 8,
+      "rate": 0.125
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 7,
+       "n": 8,
+       "rate": 0.875
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 8,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 1,
+      "n": 10,
+      "rate": 0.1
+     },
+     "pooled_recall": {
+      "k": 1,
+      "n": 50,
+      "rate": 0.02
+     },
+     "cost_usd": 0.009676190476190475,
+     "judge_cost_usd": 0.009676190476190475,
+     "cost_per_accepted_claim": {
+      "k": 0.009676190476190475,
+      "n": 1,
+      "rate": 0.009676190476190475
+     }
+    },
+    "statutory": {
+     "documents": 1,
+     "claims": 6,
+     "source_tokens": 12022,
+     "claims_per_1k_tokens": {
+      "k": 6,
+      "n": 12022,
+      "rate": 0.4990850108135086
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 4,
+      "n": 6,
+      "rate": 0.6666666666666666
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 6,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 4,
+      "rate": 0.0
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 4,
+       "n": 4,
+       "rate": 1.0
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 4,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 6,
+      "rate": 0.0
+     },
+     "pooled_recall": {
+      "k": 0,
+      "n": 152,
+      "rate": 0.0
+     },
+     "cost_usd": 0.004838095238095238,
+     "judge_cost_usd": 0.004838095238095238,
+     "cost_per_accepted_claim": {
+      "k": 0.004838095238095238,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "table_heavy": {
+     "documents": 1,
+     "claims": 9,
+     "source_tokens": 7344,
+     "claims_per_1k_tokens": {
+      "k": 9,
+      "n": 7344,
+      "rate": 1.2254901960784315
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 1,
+      "n": 9,
+      "rate": 0.1111111111111111
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 9,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 1,
+      "rate": 0.0
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 1,
+       "n": 1,
+       "rate": 1.0
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 1,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 9,
+      "rate": 0.0
+     },
+     "pooled_recall": {
+      "k": 0,
+      "n": 40,
+      "rate": 0.0
+     },
+     "cost_usd": 0.0012095238095238094,
+     "judge_cost_usd": 0.0012095238095238094,
+     "cost_per_accepted_claim": {
+      "k": 0.0012095238095238094,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "all types": {
+     "documents": 4,
+     "claims": 38,
+     "source_tokens": 46900,
+     "claims_per_1k_tokens": {
+      "k": 38,
+      "n": 46900,
+      "rate": 0.8102345415778252
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 21,
+      "n": 38,
+      "rate": 0.5526315789473685
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 38,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 1,
+      "n": 21,
+      "rate": 0.047619047619047616
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 20,
+       "n": 21,
+       "rate": 0.9523809523809523
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 21,
+       "rate": 0.0
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 1,
+      "n": 38,
+      "rate": 0.02631578947368421
+     },
+     "pooled_recall": {
+      "k": 1,
+      "n": 501,
+      "rate": 0.001996007984031936
+     },
+     "cost_usd": 0.0254,
+     "judge_cost_usd": 0.0254,
+     "cost_per_accepted_claim": {
+      "k": 0.0254,
+      "n": 1,
+      "rate": 0.0254
+     }
+    }
+   },
+   "factual_claims": {
+    "paper": {
+     "documents": 1,
+     "claims": 5,
+     "source_tokens": 19516,
+     "claims_per_1k_tokens": {
+      "k": 5,
+      "n": 19516,
+      "rate": 0.25620004099200655
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0
+     },
+     "pooled_recall": null,
+     "cost_usd": 0.0,
+     "judge_cost_usd": 0,
+     "cost_per_accepted_claim": {
+      "k": 0.0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "report": {
+     "documents": 1,
+     "claims": 5,
+     "source_tokens": 8018,
+     "claims_per_1k_tokens": {
+      "k": 5,
+      "n": 8018,
+      "rate": 0.6235969069593414
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0
+     },
+     "pooled_recall": null,
+     "cost_usd": 0.0,
+     "judge_cost_usd": 0,
+     "cost_per_accepted_claim": {
+      "k": 0.0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "statutory": {
+     "documents": 1,
+     "claims": 2,
+     "source_tokens": 12022,
+     "claims_per_1k_tokens": {
+      "k": 2,
+      "n": 12022,
+      "rate": 0.16636167027116952
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 0,
+      "n": 2,
+      "rate": 0.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 2,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 2,
+      "rate": 0.0
+     },
+     "pooled_recall": null,
+     "cost_usd": 0.0,
+     "judge_cost_usd": 0,
+     "cost_per_accepted_claim": {
+      "k": 0.0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "table_heavy": {
+     "documents": 1,
+     "claims": 9,
+     "source_tokens": 7344,
+     "claims_per_1k_tokens": {
+      "k": 9,
+      "n": 7344,
+      "rate": 1.2254901960784315
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 0,
+      "n": 9,
+      "rate": 0.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 9,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 9,
+      "rate": 0.0
+     },
+     "pooled_recall": null,
+     "cost_usd": 0.0,
+     "judge_cost_usd": 0,
+     "cost_per_accepted_claim": {
+      "k": 0.0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "all types": {
+     "documents": 4,
+     "claims": 21,
+     "source_tokens": 46900,
+     "claims_per_1k_tokens": {
+      "k": 21,
+      "n": 46900,
+      "rate": 0.44776119402985076
+     },
+     "output_tokens_per_claim": null,
+     "traceable_share": {
+      "k": 0,
+      "n": 21,
+      "rate": 0.0
+     },
+     "unresolved_rate": {
+      "k": 0,
+      "n": 21,
+      "rate": 0.0
+     },
+     "code_check_failure_rate": {
+      "cited_id_exists": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "cited_id_owned": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "numeral_in_evidence": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "flag_rate": {
+      "negation_added": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "negation_dropped": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "pointing_word_start": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_first_pass_acceptance": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "judge_failure_rate_by_label": {
+      "unsupported": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "strength_changed": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "missing_qualification": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_attribution": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_referent": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_number_or_date": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "wrong_polarity": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "judge_errors": 0,
+     "judge_unknown_labels": [],
+     "final_accepted_share": {
+      "k": 0,
+      "n": 21,
+      "rate": 0.0
+     },
+     "pooled_recall": null,
+     "cost_usd": 0.0,
+     "judge_cost_usd": 0,
+     "cost_per_accepted_claim": {
+      "k": 0.0,
+      "n": 0,
+      "rate": null
+     }
+    }
+   }
+  }
+ },
+ "subset": {
+  "docs": [
+   "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "algorithmic-accountability-act-2022-2026",
+   "dreyfus-revisited-third-wave-artificial-intelligence-2026",
+   "epistemic-boundaries-macroeconomic-realities-technical-2026-1"
+  ],
+  "effective_n_documents": 4,
+  "seed": 1334,
+  "resamples": 2000,
+  "missing_docs": {
+   "A": [],
+   "B": [],
+   "C": [],
+   "baseline": []
+  },
+  "arms": {
+   "baseline": {
+    "acceptance": [
+     1,
+     21,
+     0.047619047619047616,
+     {
+      "lo": 0.0,
+      "hi": 0.1111111111111111,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "recall": [
+     1,
+     501,
+     0.001996007984031936,
+     {
+      "lo": 0.0,
+      "hi": 0.011111111111111112,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ]
+   },
+   "A": {
+    "acceptance": [
+     366,
+     404,
+     0.905940594059406,
+     {
+      "lo": 0.7967479674796748,
+      "hi": 0.9477124183006536,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "recall": [
+     264,
+     501,
+     0.5269461077844312,
+     {
+      "lo": 0.3176470588235294,
+      "hi": 0.6707466340269278,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "d_acceptance": [
+     0.8583215464403584,
+     {
+      "lo": 0.7058823529411765,
+      "hi": 0.9426751592356688,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "d_recall": [
+     0.5249500998003992,
+     {
+      "lo": 0.31176470588235294,
+      "hi": 0.6707466340269278,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ]
+   },
+   "B": {
+    "acceptance": [
+     148,
+     177,
+     0.8361581920903954,
+     {
+      "lo": 0.6078431372549019,
+      "hi": 0.9333333333333333,
+      "valid": 1992,
+      "skipped": 8
+     }
+    ],
+    "recall": [
+     116,
+     501,
+     0.2315369261477046,
+     {
+      "lo": 0.12224938875305623,
+      "hi": 0.37058823529411766,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "d_acceptance": [
+     0.7885391444713479,
+     {
+      "lo": 0.4967320261437908,
+      "hi": 0.9285714285714286,
+      "valid": 1992,
+      "skipped": 8
+     }
+    ],
+    "d_recall": [
+     0.22954091816367267,
+     {
+      "lo": 0.11491442542787285,
+      "hi": 0.3647058823529412,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ]
+   },
+   "C": {
+    "acceptance": [
+     651,
+     697,
+     0.9340028694404591,
+     {
+      "lo": 0.8669438669438669,
+      "hi": 0.9616858237547893,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "recall": [
+     459,
+     501,
+     0.9161676646706587,
+     {
+      "lo": 0.905241935483871,
+      "hi": 0.9411764705882353,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "d_acceptance": [
+     0.8863838218214115,
+     {
+      "lo": 0.7818930041152263,
+      "hi": 0.9559471365638766,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ],
+    "d_recall": [
+     0.9141716566866267,
+     {
+      "lo": 0.900990099009901,
+      "hi": 0.9352941176470588,
+      "valid": 2000,
+      "skipped": 0
+     }
+    ]
+   }
+  },
+  "rule1": {
+   "triggered": true,
+   "detail": {
+    "A": {
+     "d_acceptance": 0.8583215464403584,
+     "d_recall": 0.5249500998003992,
+     "meets": true
+    },
+    "B": {
+     "d_acceptance": 0.7885391444713479,
+     "d_recall": 0.22954091816367267,
+     "meets": true
+    },
+    "C": {
+     "d_acceptance": 0.8863838218214115,
+     "d_recall": 0.9141716566866267,
+     "meets": true
+    }
+   },
+   "leave_one_out": {
+    "ai-regulation-competition-arbitrage-regulatory-capture-2026": true,
+    "algorithmic-accountability-act-2022-2026": true,
+    "dreyfus-revisited-third-wave-artificial-intelligence-2026": true,
+    "epistemic-boundaries-macroeconomic-realities-technical-2026-1": true
+   },
+   "changes_if_one_goes": []
+  },
+  "rule3": {
+   "per_doc": {
+    "ai-regulation-competition-arbitrage-regulatory-capture-2026": [
+     5,
+     13,
+     0.38461538461538464
+    ],
+    "algorithmic-accountability-act-2022-2026": [
+     2,
+     6,
+     0.3333333333333333
+    ],
+    "dreyfus-revisited-third-wave-artificial-intelligence-2026": [
+     8,
+     9,
+     0.8888888888888888
+    ],
+    "epistemic-boundaries-macroeconomic-realities-technical-2026-1": [
+     2,
+     10,
+     0.2
+    ]
+   },
+   "all": [
+    17,
+    38,
+    0.4473684210526316,
+    true
+   ],
+   "largest_doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "without_largest": [
+    12,
+    25,
+    0.48,
+    true
+   ]
+  },
+  "cross_family": {
+   "sample_content_sha256": "3d42e163c35db99c220e04d9392eb29c93364552e2f931e9f75944dcd2a43373",
+   "arms": {
+    "baseline": {
+     "sample_n": 21,
+     "both_judged": 21,
+     "missing": 0,
+     "gemini_accept": [
+      1,
+      21,
+      [
+       0.008455769471923294,
+       0.22669816586235464
+      ]
+     ],
+     "claude_accept": [
+      2,
+      21,
+      [
+       0.026518208796947225,
+       0.2891458386074067
+      ]
+     ],
+     "table": {
+      "both_accept": 1,
+      "gemini_only": 0,
+      "claude_only": 1,
+      "both_fail": 19
+     },
+     "diff_claude_minus_gemini": 0.047619047619047616,
+     "diff_exact_interval": [
+      -0.04523809523809523,
+      0.047619047619047616
+     ],
+     "mcnemar_exact_p": 1.0,
+     "agreement": 0.9523809523809523,
+     "kappa": 0.6440677966101694
+    },
+    "A": {
+     "sample_n": 80,
+     "both_judged": 80,
+     "missing": 0,
+     "gemini_accept": [
+      71,
+      80,
+      [
+       0.7998158913432244,
+       0.9396738130517298
+      ]
+     ],
+     "claude_accept": [
+      71,
+      80,
+      [
+       0.7998158913432244,
+       0.9396738130517298
+      ]
+     ],
+     "table": {
+      "both_accept": 66,
+      "gemini_only": 5,
+      "claude_only": 5,
+      "both_fail": 4
+     },
+     "diff_claude_minus_gemini": 0.0,
+     "diff_exact_interval": [
+      -0.07822849288815037,
+      0.07822849288815037
+     ],
+     "mcnemar_exact_p": 1.0,
+     "agreement": 0.875,
+     "kappa": 0.3740219092331769
+    },
+    "B": {
+     "sample_n": 80,
+     "both_judged": 75,
+     "missing": 5,
+     "gemini_accept": [
+      62,
+      75,
+      [
+       0.7256897902417948,
+       0.8958095197671345
+      ]
+     ],
+     "claude_accept": [
+      60,
+      75,
+      [
+       0.695885054488383,
+       0.8748796179687971
+      ]
+     ],
+     "table": {
+      "both_accept": 58,
+      "gemini_only": 4,
+      "claude_only": 2,
+      "both_fail": 11
+     },
+     "diff_claude_minus_gemini": -0.02666666666666667,
+     "diff_exact_interval": [
+      -0.07307650107316134,
+      0.04435550471943806
+     ],
+     "mcnemar_exact_p": 0.6875,
+     "agreement": 0.92,
+     "kappa": 0.7368421052631581
+    }
+   },
+   "pooled": {
+    "gemini": [
+     134,
+     176
+    ],
+    "claude": [
+     133,
+     176
+    ],
+    "gap": 0.005681818181818182,
+    "same_family_preference": false
+   }
+  },
+  "headline_cross_family": {
+   "acceptance": {
+    "baseline": [
+     2,
+     21,
+     0.09523809523809523,
+     [
+      0.026518208796947225,
+      0.2891458386074067
+     ]
+    ],
+    "A": [
+     71,
+     80,
+     0.8875,
+     [
+      0.7998158913432244,
+      0.9396738130517298
+     ]
+    ],
+    "B": [
+     60,
+     75,
+     0.8,
+     [
+      0.695885054488383,
+      0.8748796179687971
+     ]
+    ],
+    "C": [
+     651,
+     697,
+     0.9340028694404591,
+     [
+      0.9130890422203658,
+      0.9501588015149376
+     ]
+    ]
+   },
+   "d_vs_baseline": {
+    "A": 0.7922619047619047,
+    "B": 0.7047619047619048,
+    "C": 0.8387647742023638
+   },
+   "meets": true
+  }
+ }
+}
