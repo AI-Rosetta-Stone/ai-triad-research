@@ -32,7 +32,6 @@ import type { NodeSourceIndex } from '../../../../lib/sourceIndex/types.js';
 import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
-import { followDuplicateOf } from './sourceDuplicateOf.js';
 import { FailClosedUserContentBackend, isPositivelyLocalBackend, isHostedProfile } from './failClosedUserContentBackend.js';
 
 // ── Extracted sub-modules (ADR-007, t/1688) — cohesion splits behind a stable
@@ -916,26 +915,18 @@ async function buildNodeToPoliciesMap(): Promise<Map<string, string[]>> {
     try {
       const file = await readTaxonomyFile(pov) as { nodes?: Array<{ id: string; graph_attributes?: { policy_actions?: { policy_id?: string }[] } }> };
       if (!file?.nodes) continue;
-      addNodePolicies(file.nodes, nodeToPolicies);
+      for (const node of file.nodes) {
+        const actions = node.graph_attributes?.policy_actions;
+        if (!actions) continue;
+        for (const action of actions) {
+          if (!action.policy_id) continue;
+          if (!nodeToPolicies.has(node.id)) nodeToPolicies.set(node.id, []);
+          nodeToPolicies.get(node.id)!.push(action.policy_id);
+        }
+      }
     } catch { /* telemetry — silent by design;  skip unavailable POV files */ }
   }
   return nodeToPolicies;
-}
-
-/** Adds each node's policy ids (from graph_attributes.policy_actions, skipping actions without a policy_id) to the node -> policy ids map. */
-function addNodePolicies(
-  nodes: Array<{ id: string; graph_attributes?: { policy_actions?: { policy_id?: string }[] } }>,
-  nodeToPolicies: Map<string, string[]>,
-): void {
-  for (const node of nodes) {
-    const actions = node.graph_attributes?.policy_actions;
-    if (!actions) continue;
-    for (const action of actions) {
-      if (!action.policy_id) continue;
-      if (!nodeToPolicies.has(node.id)) nodeToPolicies.set(node.id, []);
-      nodeToPolicies.get(node.id)!.push(action.policy_id);
-    }
-  }
 }
 
 // t/4391: source metadata.json (ingestion output) is pipeline-generated, not
@@ -1212,44 +1203,30 @@ export async function discoverSources(): Promise<DiscoveredSource[]> {
       if (metaRaw === null) continue; // not a source directory (no metadata)
       const meta = JSON.parse(metaRaw);
       const summaryPath = path.join(summariesDir, `${name}.json`);
-      sources.push(await discoveredSourceFrom(name, meta, summaryPath));
+      sources.push({
+        id: name,
+        title: meta.title || name,
+        url: meta.url || null,
+        sourceType: meta.source_type || 'unknown',
+        datePublished: meta.date_published || meta.source_time || '',
+        dateIngested: meta.date_ingested || '',
+        // t/4428: pinned to main — same pipeline-generated-data rule as the
+        // sourceEntries/metaPath reads above and loadSummary() below; this
+        // also keeps the check off the session-branch Contents-API path for
+        // every source in this loop (the hot-path concern from t/4428#2
+        // condition 2) rather than needing a per-request memo.
+        hasSummary: await backend.fileExists(summaryPath, { ref: BASE_BRANCH_REF }),
+        tags: meta.pov_tags || [],
+        authors: meta.authors || [],
+      });
     } catch { /* telemetry — silent by design;  skip */ }
   }
   return sources.sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''));
 }
 
-async function discoveredSourceFrom(name: string, meta: Record<string, any>, summaryPath: string): Promise<DiscoveredSource> {
-  return {
-    id: name,
-    title: meta.title || name,
-    url: meta.url || null,
-    sourceType: meta.source_type || 'unknown',
-    datePublished: meta.date_published || meta.source_time || '',
-    dateIngested: meta.date_ingested || '',
-    // t/4428: pinned to main — same pipeline-generated-data rule as the
-    // sourceEntries/metaPath reads above and loadSummary() below; this
-    // also keeps the check off the session-branch Contents-API path for
-    // every source in this loop (the hot-path concern from t/4428#2
-    // condition 2) rather than needing a per-request memo.
-    hasSummary: await backend.fileExists(summaryPath, { ref: BASE_BRANCH_REF }),
-    tags: meta.pov_tags || [],
-    authors: meta.authors || [],
-  };
-}
-
-/** t/1118 (t/1059): the canonical id when `docId` is a valid `duplicate_of` copy (one hop), else null.
- *  The rules live in sourceDuplicateOf.ts; this binds them to the main-pinned source metadata read. */
-export async function resolveDuplicateOf(docId: string): Promise<string | null> {
-  assertSafeId(docId, 'document id');
-  const sourcesDir = getSourcesDir();
-  if (!sourcesDir) return null;
-  return followDuplicateOf(docId, (id) => backend.readFile(path.join(sourcesDir, id, 'metadata.json'), { ref: BASE_BRANCH_REF }));
-}
-
 // t/4391: AI-written summaries are pipeline-generated, not user-written.
 export async function loadSummary(docId: string): Promise<unknown | null> {
   assertSafeId(docId, 'document id');
-  docId = (await resolveDuplicateOf(docId)) ?? docId; // t/1118: a copy id returns the canonical summary
   const filePath = path.join(getSummariesDir(), `${docId}.json`);
   const raw = await backend.readFile(filePath, { ref: BASE_BRANCH_REF });
   if (raw === null) return null;
@@ -1276,7 +1253,6 @@ export async function loadSnapshot(sourceId: string): Promise<string | null> {
   assertSafeId(sourceId, 'source id');
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return null; // sources unavailable
-  sourceId = (await resolveDuplicateOf(sourceId)) ?? sourceId; // t/1118: a copy id returns the canonical snapshot
   const raw = await backend.readFile(path.join(sourcesDir, sourceId, 'snapshot.md'), { ref: BASE_BRANCH_REF });
   return raw === null ? null : repairSnapshotForModel(raw, sourceId);
 }
@@ -1292,9 +1268,6 @@ export interface SourceDocumentResolution {
   /** Path/URL to fetch the document (pdf type only). Same-origin API URL in
    *  server mode; the Electron IPC mirror returns a local file path instead. */
   path?: string;
-  /** t/1118: set when the requested id was a duplicate_of copy; the content is the canonical document's.
-   *  Lets a viewer say 'cited as <requestedId>, now <canonicalId>'. */
-  duplicateOf?: { requestedId: string; canonicalId: string };
 }
 
 /** Find the raw PDF inside a source's `raw/` directory. Returns absolute path or null.
@@ -1322,13 +1295,6 @@ export async function resolveSourceDocument(docId: string): Promise<SourceDocume
   assertSafeId(docId, 'document id');
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return { available: false, type: null }; // sources unavailable
-
-  // t/1118: a duplicate_of copy resolves to the canonical document (one hop).
-  const canonicalId = await resolveDuplicateOf(docId);
-  if (canonicalId !== null) {
-    const resolved = await resolveSourceDocument(canonicalId);
-    return { ...resolved, duplicateOf: { requestedId: docId, canonicalId } };
-  }
 
   const docDir = path.join(sourcesDir, docId);
 
@@ -1367,7 +1333,6 @@ export async function resolveSourceDocument(docId: string): Promise<SourceDocume
 /** Read the raw PDF bytes for a source document. Returns null if absent. */
 export async function readSourceDocumentPdf(docId: string): Promise<Buffer | null> {
   assertSafeId(docId, 'document id');
-  docId = (await resolveDuplicateOf(docId)) ?? docId; // t/1118: /file of a copy id serves the canonical PDF
   const pdfPath = await findRawPdfPath(docId);
   if (!pdfPath) return null;
   return backend.readBinaryFile(pdfPath);
@@ -1378,62 +1343,50 @@ export { validateDataRoot, validateCacheDirDisjoint } from './dataRootValidator.
 
 // ── Dictionary ──
 
+/** Helper function to load JSON files from a directory. */
+async function loadJsonDirectory(dir: string): Promise<unknown[]> {
+  const result: unknown[] = [];
+  
+  try {
+    const files = await backend.listDirectory(dir);
+    const jsonFiles = files.filter(f => f.endsWith('.json'));
+    
+    if (jsonFiles.length === 0) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'file-io', level: 'warn',
+        message: `loadDictionary: directory present but zero .json files (empty-listing) — returning empty (t/3289)`,
+        data: { dir, cause: 'empty-listing', fileCount: files.length },
+      });
+      return result;
+    }
+    
+    for (const f of jsonFiles) {
+      try {
+        const raw = await backend.readFile(path.join(dir, f));
+        if (raw) result.push(JSON.parse(raw));
+      } catch { /* telemetry — silent by design; skip malformed */ }
+    }
+  } catch (err: unknown) {
+    const cause = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'dir-missing' : 'read-error';
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'file-io', level: 'warn',
+      message: `loadDictionary: directory unreadable — returning empty (${cause}) (t/3289)`,
+      data: { dir, cause, error: String(err) },
+    });
+  }
+  
+  return result;
+}
+
 export async function loadDictionary(): Promise<{ standardized: unknown[]; colloquial: unknown[]; lintViolations: unknown[] }> {
   const dictDir = resolveDataPath('dictionary');
   const stdDir = path.join(dictDir, 'standardized');
   const colDir = path.join(dictDir, 'colloquial');
 
-  const standardized = await loadStandardizedTerms(stdDir);
-
-  const colloquial = await loadColloquialTerms(colDir);
+  const standardized = await loadJsonDirectory(stdDir);
+  const colloquial = await loadJsonDirectory(colDir);
 
   return { standardized, colloquial, lintViolations: [] };
-}
-
-async function loadStandardizedTerms(stdDir: string): Promise<unknown[]> {
-  const standardized: unknown[] = [];
-  try {
-    const stdFiles = await backend.listDirectory(stdDir);
-    const stdJson = stdFiles.filter(f => f.endsWith('.json'));
-    if (stdJson.length === 0) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: standardized dir present but zero .json files (empty-listing) — returning empty (t/3289)',
-      data: { dir: stdDir, cause: 'empty-listing', fileCount: stdFiles.length } });
-    }
-    for (const f of stdJson) {
-      try {
-        const raw = await backend.readFile(path.join(stdDir, f));
-        if (raw) standardized.push(JSON.parse(raw));
-      } catch { /* telemetry — silent by design; skip malformed */ }
-    }
-  } catch (err: unknown) {
-    const cause = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'dir-missing' : 'read-error';
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: `loadDictionary: standardized dir unreadable — returning empty (${cause}) (t/3289)`,
-      data: { dir: stdDir, cause, error: String(err) } });
-  }
-  return standardized;
-}
-
-async function loadColloquialTerms(colDir: string): Promise<unknown[]> {
-  const colloquial: unknown[] = [];
-  try {
-    const colFiles = await backend.listDirectory(colDir);
-    const colJson = colFiles.filter(f => f.endsWith('.json'));
-    if (colJson.length === 0) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: 'loadDictionary: colloquial dir present but zero .json files (empty-listing) — returning empty (t/3289)',
-      data: { dir: colDir, cause: 'empty-listing', fileCount: colFiles.length } });
-    }
-    for (const f of colJson) {
-      try {
-        const raw = await backend.readFile(path.join(colDir, f));
-        if (raw) colloquial.push(JSON.parse(raw));
-      } catch { /* telemetry — silent by design; skip malformed */ }
-    }
-  } catch (err: unknown) {
-    const cause = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'dir-missing' : 'read-error';
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'warn', message: `loadDictionary: colloquial dir unreadable — returning empty (${cause}) (t/3289)`,
-      data: { dir: colDir, cause, error: String(err) } });
-  }
-  return colloquial;
 }
 
 // ── PowerShell prompts (project-root I/O — always local) ──
