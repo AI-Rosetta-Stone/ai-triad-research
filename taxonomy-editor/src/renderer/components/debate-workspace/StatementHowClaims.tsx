@@ -2,8 +2,8 @@
 // attacks and supports, collapsed to three per claim with "Show N more". Claims are labelled by their
 // argument-graph node id (AN-n, or the node's own id for D-n and user-seed-n).
 
-import { useState } from 'react';
-import { collapseItems, type StatementHowClaim, type StatementHowItem } from './statementHow';
+import { Fragment, useState } from 'react';
+import { collapseItems, orderItems, isConcedeThenAttack, type StatementHowClaim, type StatementHowItem } from './statementHow';
 import { anLabel } from './anLabel';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
@@ -11,6 +11,19 @@ import { NodePopupButton } from './NodePopupButton';
 import { AttackStatusPill } from './AttackStatusPill';
 
 const COLLAPSE_AT = 3;
+
+/** t/1343: the attack type in plain words, as a small label on the 'Attacked by' card. Wording: Comp-Linguist p/415#2,
+ *  from the engine's own definitions. No label when the edge has no attack_type. A stored 'rebut' may be the engine's
+ *  fallback for a missing or invalid type (processClaims.ts), so it is shown as stored. */
+export const ATTACK_TYPE_LABEL: Record<NonNullable<StatementHowItem['attackType']>, string> = {
+  rebut: 'Rebuts: says the claim is false',
+  undercut: 'Undercuts: says the reasons given do not lead to the claim',
+  undermine: 'Undermines: doubts something the claim relies on',
+};
+
+/** t/1343: the note under a claim that both supports and attacks the same target. Order-free wording (Comp-Linguist
+ *  p/415#2): the two edges record no order or intent, so the note does not say 'concedes, then attacks'. */
+export const CONCEDE_THEN_ATTACK_NOTE = 'This claim both supports and attacks the same claim.';
 
 const POV_LABEL: Record<NonNullable<StatementHowItem['speaker']>, string> = {
   accelerationist: 'Accelerationist',
@@ -94,7 +107,7 @@ export function noAnchorText(reason: string | undefined): string {
  *  The anchor chip (the claim's own taxonomy attribution) opens the node popup (t/1327). */
 export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onGoToClaim?: GoToClaim }) {
   const [expanded, setExpanded] = useState(false);
-  const items: StatementHowItem[] = [...claim.attacks, ...claim.supports];
+  const items: StatementHowItem[] = orderItems(claim.attacks, claim.supports);
   const { shown, hidden } = collapseItems(items, COLLAPSE_AT);
   const visible = expanded ? items : shown;
   const claimId = anLabel(claim.node.id, claim.node.speaker);
@@ -121,7 +134,13 @@ export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onG
             <p className="claim-map-no-attack-title">No attack mapped</p>
           </div>
         )}
-        {visible.map(item => <HowItemCard key={item.id} item={item} onGoToClaim={onGoToClaim} />)}
+        {/* key: kind + id, since one claim can both attack and support this target (t/1342). */}
+        {visible.map((item, i) => (
+          <Fragment key={`${item.kind}-${item.id}`}>
+            <HowItemCard item={item} onGoToClaim={onGoToClaim} />
+            {isConcedeThenAttack(visible, i) && <p className="sh-pair-note">{CONCEDE_THEN_ATTACK_NOTE}</p>}
+          </Fragment>
+        ))}
         {!expanded && hidden > 0 && (
           <button type="button" className="sh-show-more" aria-expanded={false} onClick={() => setExpanded(true)}>
             Show {hidden} more
@@ -139,6 +158,7 @@ function HowItemCard({ item, onGoToClaim }: { item: StatementHowItem; onGoToClai
         <div className="claim-map-attack-eyebrow"><PairLabel item={item} onGoToClaim={onGoToClaim} /></div>
         <p className="claim-map-attack-text">{item.text}</p>
         <div className="claim-map-attack-footer">
+          {item.attackType && <span className="claim-map-attack-status sh-attack-type">{ATTACK_TYPE_LABEL[item.attackType]}</span>}
           <AttackStatusPill status="Unverified" />
         </div>
       </div>

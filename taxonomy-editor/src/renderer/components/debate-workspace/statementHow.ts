@@ -12,6 +12,29 @@ export interface StatementHowItem {
   /** t/1315: the transcript entry (statement) that holds this node, only when it is in the loaded transcript
    *  (the rule the synthesis transcript links use); absent means the id renders as plain text. */
   entryId?: string;
+  /** t/1343: the attack edge's type (rebut, undercut, undermine), when the edge carries one. */
+  attackType?: 'rebut' | 'undercut' | 'undermine';
+}
+
+/** t/1343: the claim's attacks and supports in display order. A claim that both supports and attacks this target
+ *  (a concede-and-pivot move, t/1342#2) has its two cards next to each other in reading order, the concession
+ *  (supports) then the pivot (attacks), where the attack would stand; the other supports follow the attacks. */
+export function orderItems(attacks: StatementHowItem[], supports: StatementHowItem[]): StatementHowItem[] {
+  const out: StatementHowItem[] = [];
+  const paired = new Set<string>();
+  for (const a of attacks) {
+    const s = supports.find(x => x.id === a.id && !paired.has(x.id));
+    if (s) { out.push(s); paired.add(s.id); }
+    out.push(a);
+  }
+  for (const s of supports) if (!paired.has(s.id)) out.push(s);
+  return out;
+}
+
+/** t/1343: true for an attacks card whose claim also supports the same target (the card right before it). */
+export function isConcedeThenAttack(items: StatementHowItem[], i: number): boolean {
+  const prev = items[i - 1];
+  return items[i]?.kind === 'attacks' && prev?.kind === 'supports' && prev.id === items[i].id;
 }
 
 const POV_SPEAKERS = new Set(['accelerationist', 'safetyist', 'skeptic']);
@@ -70,7 +93,8 @@ export function buildStatementHow(entry: TranscriptEntry, nodes: ArgumentNetwork
   };
   const claims: StatementHowClaim[] = entryNodes.map((node, i) => {
     const incoming = edges.filter(e => e.target === node.id);
-    const item = (e: ArgumentNetworkEdge): StatementHowItem => ({ id: e.source, text: textOf.get(e.source) ?? '', kind: e.type as 'attacks' | 'supports', speaker: povSpeakerOf(e.source, nodes, transcript), entryId: entryOf(e.source) });
+    const item = (e: ArgumentNetworkEdge): StatementHowItem => ({ id: e.source, text: textOf.get(e.source) ?? '', kind: e.type as 'attacks' | 'supports', speaker: povSpeakerOf(e.source, nodes, transcript), entryId: entryOf(e.source),
+      ...(e.type === 'attacks' && e.attack_type ? { attackType: e.attack_type } : {}) });
     return {
       index: i + 1,
       node,
