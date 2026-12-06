@@ -15,6 +15,7 @@ import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { PovTagProposalsFile, ProposalDecision, ProposalStatus, ApplyProposalDecisionResult } from '@lib/schema/povTagProposals';
 import type { RecountPolicyMembersResult } from '@lib/policy/registryRecount';
 import type { RefreshResult, RefreshAccept } from '@lib/electron-shared/modelDiscovery';
+import type { DocumentEvidence, EvidenceOptions } from '@lib/claims/documentEvidenceTypes';
 import type { SourceReference as _SourceReference, SourceCardMeta as _SourceCardMeta } from '@lib/sourceIndex/types';
 
 /**
@@ -468,6 +469,9 @@ export interface AppAPI {
   /** t/4334/t/4335: per-node source index — replaces buildNodeSourceIndex (whole-corpus)
    *  for the Sources tab's actual use case (one node at a time). */
   getNodeSources: (nodeId: string) => Promise<{ sources: _SourceReference[]; cards: Record<string, _SourceCardMeta>; indexVersion: number }>;
+  /** t/1423 (dual-format document evidence): one document's evidence, from v2 claims or the old summaries, tagged with its format.
+   *  `includeRejected` is for the diagnostics Evidence tab only. No screen reads it until phase 3. */
+  getDocumentEvidence: (docId: string, opts?: Pick<EvidenceOptions, 'includeRejected'>) => Promise<DocumentEvidence>;
   /** t/1217: how many distinct source documents the corpus holds (Home's live count). `null` when this build has no such route (desktop); `{ unavailable: true }` when the server cannot count (no data). */
   getCorpusSourceCount: () => Promise<{ count: number } | { unavailable: true } | null>;
 

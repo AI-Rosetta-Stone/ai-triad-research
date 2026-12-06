@@ -22,6 +22,7 @@ import { registerOpedShareRoutes } from './opedShare.js';
 import { registerInquiryShareRoutes } from './inquiryShare.js';
 import { registerEdgesRoutes } from './edges.js';
 import { registerCorpusCountRoutes } from './corpusCount.js';
+import { registerDocumentEvidenceRoutes } from './documentEvidence.js';
 import { registerAdminRoutes } from './admin.js';
 import { registerDataRoutes } from './data.js';
 import { registerKeysRoutes } from './keys.js';
@@ -78,6 +79,7 @@ export function registerAllRoutes(router: Router, ctx: ServerCtx): void {
   registerCommunityDraftRoutes(router, ctx); // t/184: the DraftStore's HTTP layer; its own file
   registerOpedRoutes(router, ctx);
   registerDocumentsRoutes(router, ctx); // t/274 — POST /api/documents/extract (streams its own capped body)
+  registerDocumentEvidenceRoutes(router, ctx); // t/1427 — GET /api/documents/:docId/evidence (dual-format evidence read layer, t/1423)
   registerBriefExportsRoutes(router, ctx);
   registerInquiryRoutes(router, ctx); // t/3581 — POST /api/inquiry (202) + GET /api/inquiry/:jobId. Unique prefix; order-independent.
   registerTemplatesRoutes(router, ctx);

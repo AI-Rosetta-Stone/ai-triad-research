@@ -208,6 +208,10 @@ function buildElectronApi() {
   loadSnapshot: (sourceId: string): Promise<{ content: string } | null> =>
     ipcRenderer.invoke('load-snapshot', sourceId),
 
+  // t/1426 (t/1423): dual-format document evidence (v2 claims or legacy summary), read over the local data root.
+  getDocumentEvidence: (docId: string, opts?: { includeRejected?: boolean }): Promise<import('../../../lib/claims/documentEvidenceTypes.js').DocumentEvidence> =>
+    ipcRenderer.invoke('get-document-evidence', docId, opts),
+
   resolveSourceDocument: (docId: string): Promise<{ available: boolean; type: 'pdf' | 'markdown' | null; content?: string; path?: string }> =>
     ipcRenderer.invoke('source-documents:resolve', docId),
 
