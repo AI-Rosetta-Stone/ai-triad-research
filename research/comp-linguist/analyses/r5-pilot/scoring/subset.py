@@ -166,7 +166,7 @@ def _iv(b): return f"[{_f(b['lo'])}, {_f(b['hi'])}]" + (f" ({b['skipped']} resam
 
 def markdown(res):
     n = res['effective_n_documents']
-    L = ['', '## Subset comparison: the common documents only (t/1269#12, #13)', '',
+    L = ['', '## Subset comparison: the --docs documents only (common subset, t/1269#12 to #16)', '',
          f'**effective n = {n} documents, intervals are clustered** (documents resampled with replacement, '
          f"{res['resamples']} resamples, seed {res['seed']}, 95% percentile).", '', 'Documents: ' + ', '.join(res['docs']) + '.', '']
     gaps = {a: m for a, m in res['missing_docs'].items() if m}
