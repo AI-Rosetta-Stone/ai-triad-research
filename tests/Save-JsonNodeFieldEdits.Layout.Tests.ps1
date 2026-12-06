@@ -37,9 +37,7 @@ Describe 'Save-JsonNodeFieldEdits: inserting an absent key' -Tag 'ingestion' {
         [System.IO.File]::WriteAllText($script:F, $script:Canonical.Replace("`n", "`r`n"))
         Save-JsonNodeFieldEdits -Path $script:F -Edits @(@{ NodeId = 'acc-beliefs-001'; Field = 'plain_description'; Value = 'P' }) | Out-Null
         $t = [System.IO.File]::ReadAllText($script:F)
-        $t | Should -Match '      "plain_description": "P",
-      "id": "acc-beliefs-001",
-'
+        $t | Should -Match ('      "plain_description": "P",' + "`n" + '      "id": "acc-beliefs-001",' + "`n")   # explicit LF: this file is CRLF on a checkout (.gitattributes *.ps1 eol=crlf)
         $t | Should -Not -Match "`r"
     }
     It 'falls back to the inline insert for a one-line object, as before' {
