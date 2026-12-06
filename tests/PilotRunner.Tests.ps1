@@ -262,3 +262,97 @@ Describe 'Invoke-R5PilotRun default caller path (CL p/70#381)' -Tag 'ingestion' 
         (& (Get-Module AITriad) { Get-R5TemperatureSent -Model 'claude-sonnet-5-5' }) | Should -Be 0
     }
 }
+
+Describe 'Subset and merge (TL p/140#319, CL p/70#392)' -Tag 'ingestion' {
+    BeforeAll {
+        function script:RunSub([string]$Out, [string[]]$Ids, [hashtable]$Extra = @{}) {
+            $a = @{ Documents = $script:Docs; OutDir = $Out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+                MaxCalls = 1000; MaxUsd = 50; ModelCaller = $script:Mock; Arms = @('A'); DocumentIds = $Ids }
+            foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+            In { param($a) Invoke-R5PilotRun @a } @($a)
+        }
+        function script:ClaimLines([string]$Out) { @(Get-Content -LiteralPath (Join-Path $Out 'arms/A/claims.jsonl') | Where-Object { $_.Trim() }) }
+    }
+    It 'runs only the named documents and refuses an id that is not in the frozen sample' {
+        $out = Join-Path $TestDrive 'sub1'
+        RunSub $out @('doc-b') | Out-Null
+        $run = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        @($run.docs.PSObject.Properties.Name) | Should -Be @('doc-b')
+        { RunSub (Join-Path $TestDrive 'sub1x') @('doc-zzz') } | Should -Throw '*not in the frozen sample*'
+    }
+    It 'refuses to write into an arm that already has output unless -Merge, and refuses a repeated document without -Replace' {
+        $out = Join-Path $TestDrive 'sub2'
+        RunSub $out @('doc-a') | Out-Null
+        { RunSub $out @('doc-b') } | Should -Throw '*-Merge was not given*'
+        { RunSub $out @('doc-a') @{ Merge = $true } } | Should -Throw '*not overwritten without -Replace*'
+    }
+    It 'merges a new document into the arm: the other document''s claims lines stay byte-identical, the rows are merged and the totals summed' {
+        $out = Join-Path $TestDrive 'sub3'
+        RunSub $out @('doc-a') | Out-Null
+        $before = ClaimLines $out; $runBefore = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        RunSub $out @('doc-b') @{ Merge = $true } | Out-Null
+        $after = ClaimLines $out
+        @($after | Select-Object -First $before.Count) | Should -Be @($before)       # existing lines untouched, in place
+        $after.Count | Should -BeGreaterThan $before.Count
+        ($after | ForEach-Object { ($_ | ConvertFrom-Json).id } | Select-Object -Unique).Count | Should -Be $after.Count
+        $run = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        @($run.docs.PSObject.Properties.Name) | Should -Be @('doc-a', 'doc-b')
+        ($run.docs.'doc-a' | ConvertTo-Json -Compress) | Should -Be ($runBefore.docs.'doc-a' | ConvertTo-Json -Compress)
+        $run.totals.calls | Should -BeGreaterThan $runBefore.totals.calls
+        $run.totals.claims | Should -Be $after.Count
+        @($run.runs).Count | Should -Be 2
+        $dj = Get-Content -Raw -LiteralPath (Join-Path $out 'docs.json') | ConvertFrom-Json
+        @($dj.PSObject.Properties.Name) | Should -Be @('doc-a', 'doc-b')
+    }
+    It '-Replace replaces only the named document: its old claims go, its new ones come, the other document stays byte-identical, spend stays summed' {
+        $out = Join-Path $TestDrive 'sub4'
+        RunSub $out @('doc-a', 'doc-b') | Out-Null
+        $linesB = @(ClaimLines $out | Where-Object { ($_ | ConvertFrom-Json).doc -eq 'doc-b' })
+        $runBefore = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        RunSub $out @('doc-a') @{ Merge = $true; Replace = @('doc-a') } | Out-Null
+        $after = ClaimLines $out
+        @($after | Where-Object { ($_ | ConvertFrom-Json).doc -eq 'doc-b' }) | Should -Be $linesB
+        @($after | Where-Object { ($_ | ConvertFrom-Json).doc -eq 'doc-a' }).Count | Should -BeGreaterThan 0
+        $run = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        @($run.docs.PSObject.Properties.Name) | Should -Be @('doc-a', 'doc-b')
+        @($run.replaced).Count | Should -Be 1; $run.replaced[0].doc | Should -Be 'doc-a'
+        $run.totals.calls | Should -BeGreaterThan $runBefore.totals.calls            # the first doc-a run's spend is not forgotten
+        { RunSub $out @('doc-b') @{ Merge = $true; Replace = @('doc-a') } } | Should -Throw '*not in this run*'
+    }
+    It 'refuses a merge into an arm run with another model' {
+        $out = Join-Path $TestDrive 'sub5'
+        RunSub $out @('doc-a') | Out-Null
+        $rp = Join-Path $out 'arms/A/run.json'
+        [System.IO.File]::WriteAllText($rp, ((Get-Content -Raw -LiteralPath $rp) -replace '"model":\s*"[^"]*"', '"model": "other-model"'))
+        { RunSub $out @('doc-b') @{ Merge = $true } } | Should -Throw '*one arm is one model*'
+    }
+}
+
+Describe 'Calibrated dry run (TL p/37#687)' -Tag 'ingestion' {
+    It 'measures output per owned token and the input ratio from a finished arm, excludes a named document, and applies them to the plan' {
+        $out = Join-Path $TestDrive 'cal'
+        $r = In { param($d, $o, $s, $sm, $st, $pt, $m) Invoke-R5PilotRun -Documents $d -OutDir $o -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -MaxCalls 1000 -MaxUsd 50 -ModelCaller $m -Arms @('A') } @($script:Docs, $out, $script:Src, $script:Small, $script:Strong, $script:Prices, $script:Mock)
+        $ratios = In { param($o, $s) Get-R5MeasuredRatios -PilotDir $o -Arm 'A' -SourcesDir $s } @($out, $script:Src)
+        @($ratios.Docs).Count | Should -Be 2
+        $ratios.OutputPerOwnedToken | Should -BeGreaterThan 0
+        $ratios.InputRatio | Should -BeGreaterThan 0
+        $ex = In { param($o, $s) Get-R5MeasuredRatios -PilotDir $o -Arm 'A' -Exclude @('doc-a') -SourcesDir $s } @($out, $script:Src)
+        @($ex.Docs) | Should -Be @('doc-b')
+        (In { param($o) Get-R5MeasuredRatios -PilotDir $o -Arm 'A' } @((Join-Path $TestDrive 'nowhere'))) | Should -BeNullOrEmpty
+        $plan = In { param($d, $s, $sm, $st, $pt, $rt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -ArmNames @('A', 'C') -Ratios $rt } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices, $ratios)
+        @($plan.Arms | ForEach-Object { $_.Arm }) | Should -Be @('A', 'C')
+        $plan.Basis | Should -Match 'calibrated on arm A'
+        $stip = In { param($d, $s, $sm, $st, $pt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -ArmNames @('A') } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices)
+        $a = $plan.Arms | Where-Object Arm -eq 'A'
+        $a.OutputTokens | Should -Not -Be ($stip.Arms[0].OutputTokens)          # the measured ratio, not the stipulated 0.15, drives the output
+        { In { param($d, $s, $sm, $pt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -PriceTable $pt -ArmNames @('Z') } @($script:Docs, $script:Src, $script:Small, $script:Prices) } | Should -Throw '*No arm matches*'
+    }
+    It 'records the per window kind counts and the retry limitation in run.json' {
+        $out = Join-Path $TestDrive 'kinds'
+        In { param($d, $o, $s, $sm, $st, $pt, $m) Invoke-R5PilotRun -Documents $d -OutDir $o -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -MaxCalls 1000 -MaxUsd 50 -ModelCaller $m -Arms @('A') } @($script:Docs, $out, $script:Src, $script:Small, $script:Strong, $script:Prices, $script:Mock) | Out-Null
+        $run = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        $run.window_kinds.PSObject.Properties.Name | Should -Contain 'sentence'
+        $run.window_kinds.sentence.windows | Should -BeGreaterThan 0
+        ($run.limitations -join ' ') | Should -Match 'retry of unresolved claims is not run'
+    }
+}

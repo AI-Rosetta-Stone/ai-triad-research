@@ -46,51 +46,89 @@ function Get-R5ArmWindows {
     [pscustomobject]@{ Segments = $segs; Windows = $w }
 }
 
+function Get-R5ArmDocTokens {
+    # One document under one window size: windows, owned tokens, and the planned input tokens (system prompt + window + context + overhead per window).
+    param([Parameter(Mandatory)]$Store, [Parameter(Mandatory)][int]$Window, [Parameter(Mandatory)][int]$SysTokens)
+    $aw = Get-R5ArmWindows -Store $Store -Window $Window
+    $byId = @{}; foreach ($s in $aw.Segments) { $byId[[string]$s.id] = $s }
+    $owned = 0L; $in = 0L
+    foreach ($w in $aw.Windows) {
+        $o = 0; foreach ($id in @($w.owned)) { $o += Get-ClaimTokenEstimate ([string]$byId[$id].text) }
+        $c = 0; foreach ($id in @($w.context_before) + @($w.context_after)) { $c += Get-ClaimTokenEstimate ([string]$byId[$id].text) }
+        $owned += $o; $in += $SysTokens + $o + $c + $script:R5WindowOverheadTokens
+    }
+    [pscustomobject]@{ Windows = @($aw.Windows).Count; OwnedTokens = $owned; PlannedInput = $in }
+}
+
+function Get-R5MeasuredRatios {
+    <#
+    .SYNOPSIS
+        Calibrates the dry run from a finished arm: output tokens per owned token and measured input over planned input, summed over the arm's documents
+        in run.json that completed (Exclude names the ones to leave out, for example a partial document that will be re-run). Read-only, no model call.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$PilotDir, [string]$Arm = 'A', [string[]]$Exclude = @(), [string]$SourcesDir, [hashtable]$StoreCache = @{})
+    $rp = Join-Path (Join-Path (Join-Path $PilotDir 'arms') $Arm) 'run.json'
+    if (-not (Test-Path -LiteralPath $rp)) { return $null }
+    $run = [System.IO.File]::ReadAllText($rp) | ConvertFrom-Json
+    $sys = Get-ClaimTokenEstimate (Get-Prompt -Name 'claim-extract-r5')
+    $owned = 0L; $planIn = 0L; $mIn = 0L; $mOut = 0L; $used = [System.Collections.Generic.List[string]]::new()
+    foreach ($d in $run.docs.PSObject.Properties) {
+        if ($d.Name -in $Exclude -or $null -eq $d.Value.output_tokens -or [long]$d.Value.output_tokens -le 0) { continue }
+        if (-not $StoreCache.ContainsKey($d.Name)) { $StoreCache[$d.Name] = Get-R5PilotStore -DocId $d.Name -SourcesDir $SourcesDir }
+        $t = Get-R5ArmDocTokens -Store $StoreCache[$d.Name] -Window ([int]$run.window) -SysTokens $sys
+        $owned += $t.OwnedTokens; $planIn += $t.PlannedInput; $mIn += [long]$d.Value.input_tokens; $mOut += [long]$d.Value.output_tokens; $used.Add($d.Name)
+    }
+    if ($owned -le 0 -or $planIn -le 0) { return $null }
+    [pscustomobject]@{ Arm = $Arm; Docs = @($used); OutputPerOwnedToken = [math]::Round($mOut / $owned, 4); InputRatio = [math]::Round($mIn / $planIn, 4); MeasuredInput = $mIn; MeasuredOutput = $mOut; OwnedTokens = $owned; PlannedInput = $planIn }
+}
+
 function Get-R5PilotPlan {
     <#
     .SYNOPSIS
         Dry run: per arm, the windows, calls, tokens and USD from the registry prices; no network, no model call.
-        Input tokens per call = system prompt + window (owned and context) + overhead; output = a stipulated share of the owned tokens;
-        calls carry a 5% reserve for repair and retry. The judge is not planned here (its items exist only after extraction).
+        Input tokens per call = system prompt + window (owned and context) + overhead; output = a share of the owned tokens; calls carry a 5% reserve.
+        Uncalibrated, the output share is the stipulated 0.15 and tokens carry the 5% reserve. Calibrated (-Ratios from Get-R5MeasuredRatios on a finished
+        arm), output = measured output per owned token and input = planned input x the measured ratio, with no token reserve (the measurement already
+        holds the repair calls); calls keep the 5% reserve. The judge is not planned here (its items exist only after extraction).
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][object[]]$Documents, [string]$SourcesDir,
         [Parameter(Mandatory)][string]$SmallModel, [string]$StrongModel,
-        [hashtable]$PriceTable, [hashtable]$StoreCache = @{}
+        [hashtable]$PriceTable, [hashtable]$StoreCache = @{}, [string[]]$ArmNames, $Ratios
     )
     $sysTokens = Get-ClaimTokenEstimate (Get-Prompt -Name 'claim-extract-r5')
     $armRows = [System.Collections.Generic.List[object]]::new()
     $storedLabel = '(stored)'; $noStrongLabel = '(strong model not given)'   # display labels, not model ids
     foreach ($armName in $script:R5PilotArms.Keys) {
+        if ($ArmNames -and $armName -notin $ArmNames) { continue }
         $arm = $script:R5PilotArms[$armName]
         if ($armName -eq 'baseline') { $armRows.Add([pscustomobject]@{ Arm = 'baseline'; Model = $storedLabel; Window = $null; Windows = 0; Calls = 0; InputTokens = 0; OutputTokens = 0; Usd = 0.0 }); continue }
         $model = if ($arm.Tier -eq 'strong') { $StrongModel } else { $SmallModel }
         if (-not $model) { $armRows.Add([pscustomobject]@{ Arm = $armName; Model = $noStrongLabel; Window = $arm.Window; Windows = $null; Calls = $null; InputTokens = $null; OutputTokens = $null; Usd = $null }); continue }
         $price = Get-ClaimModelPrice -Model $model -PriceTable $PriceTable
-        $wins = 0; $in = 0L; $out = 0L
+        $wins = 0; $planIn = 0L; $owned = 0L
         foreach ($d in $Documents) {
             if (-not $StoreCache.ContainsKey($d.doc)) { $StoreCache[$d.doc] = Get-R5PilotStore -DocId $d.doc -SourcesDir $SourcesDir }
-            $aw = Get-R5ArmWindows -Store $StoreCache[$d.doc] -Window $arm.Window
-            $byId = @{}; foreach ($s in $aw.Segments) { $byId[[string]$s.id] = $s }
-            foreach ($w in $aw.Windows) {
-                $wins++
-                $ownedTok = 0; foreach ($id in @($w.owned)) { $ownedTok += Get-ClaimTokenEstimate ([string]$byId[$id].text) }
-                $ctxTok = 0; foreach ($id in @($w.context_before) + @($w.context_after)) { $ctxTok += Get-ClaimTokenEstimate ([string]$byId[$id].text) }
-                $in += $sysTokens + $ownedTok + $ctxTok + $script:R5WindowOverheadTokens
-                $out += [long][math]::Ceiling($ownedTok * $script:R5OutputTokensPerOwnedToken)
-            }
+            $t = Get-R5ArmDocTokens -Store $StoreCache[$d.doc] -Window $arm.Window -SysTokens $sysTokens
+            $wins += $t.Windows; $planIn += $t.PlannedInput; $owned += $t.OwnedTokens
         }
         $calls = [int][math]::Ceiling($wins * $script:R5RetryReserve)
-        $in = [long][math]::Ceiling($in * $script:R5RetryReserve); $out = [long][math]::Ceiling($out * $script:R5RetryReserve)
+        if ($Ratios) {
+            $in = [long][math]::Ceiling($planIn * $Ratios.InputRatio); $out = [long][math]::Ceiling($owned * $Ratios.OutputPerOwnedToken)
+        }
+        else {
+            $in = [long][math]::Ceiling($planIn * $script:R5RetryReserve); $out = [long][math]::Ceiling($owned * $script:R5OutputTokensPerOwnedToken * $script:R5RetryReserve)
+        }
         $usd = ($in * $price.InputPer1M + $out * $price.OutputPer1M) / 1e6
         $armRows.Add([pscustomobject]@{ Arm = $armName; Model = $model; Window = $arm.Window; Windows = $wins; Calls = $calls; InputTokens = $in; OutputTokens = $out; Usd = [math]::Round($usd, 4) })
     }
+    if ($armRows.Count -eq 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Plan the r5 pilot' -Problem "No arm matches $($ArmNames -join ', ')." -Location 'PilotRunner.ps1 Get-R5PilotPlan' -NextSteps @('Use baseline, A, B or C')) }
     $known = @($armRows | Where-Object { $null -ne $_.Calls })
-    [pscustomobject]@{
-        Arms = @($armRows); TotalCalls = ($known | Measure-Object Calls -Sum).Sum; TotalUsd = [math]::Round((($known | Measure-Object Usd -Sum).Sum), 4)
-        Basis = 'stipulated: input = system prompt + window + context + 120 overhead; output = 0.15 x owned tokens; calls +5% for repair/retry; judge not included'
-    }
+    $basis = if ($Ratios) { "calibrated on arm $($Ratios.Arm)'s measured tokens over $(@($Ratios.Docs).Count) completed document(s): output = $($Ratios.OutputPerOwnedToken) x owned tokens, input = $($Ratios.InputRatio) x planned input, no token reserve; calls +5% for repair/retry; judge not included" }
+             else { 'stipulated: input = system prompt + window + context + 120 overhead, +5%; output = 0.15 x owned tokens, +5%; calls +5% for repair/retry; judge not included' }
+    [pscustomobject]@{ Arms = @($armRows); TotalCalls = ($known | Measure-Object Calls -Sum).Sum; TotalUsd = [math]::Round((($known | Measure-Object Usd -Sum).Sum), 4); Basis = $basis }
 }
 
 function Resolve-R5QuoteSegments {
@@ -203,6 +241,8 @@ function Invoke-R5PilotArm {
         [Parameter(Mandatory)]$Budget, [string]$SourcesDir, [hashtable]$StoreCache = @{}
     )
     $claims = [System.Collections.Generic.List[object]]::new(); $perDoc = [ordered]@{}; $aborted = ''; $log = [System.Collections.Generic.List[string]]::new()
+    $kinds = [ordered]@{}   # per window kind (the first owned segment's kind): windows, claims kept, claims dropped for citing no owned segment
+    $kindRow = { param($k) if (-not $kinds.Contains($k)) { $kinds[$k] = [ordered]@{ windows = 0; claims_kept = 0; dropped_no_owned_evidence = 0 } }; $kinds[$k] }.GetNewClosure()
     foreach ($d in $Documents) {
         if (-not $StoreCache.ContainsKey($d.doc)) { $StoreCache[$d.doc] = Get-R5PilotStore -DocId $d.doc -SourcesDir $SourcesDir }
         $store = $StoreCache[$d.doc]
@@ -216,6 +256,10 @@ function Invoke-R5PilotArm {
                 while ($queue.Count -gt 0) {
                     $cur = $queue.Dequeue()
                     $res = Invoke-ClaimWindowExtraction -Window $cur -Segments $aw.Segments -Metadata $store.document -Definitions $defs -Invoke $Budget.Invoke
+                    $segById = @{}; foreach ($sg in $aw.Segments) { $segById[[string]$sg.id] = $sg }
+                    $kind = if (@($cur.owned).Count -gt 0 -and $segById.ContainsKey([string]$cur.owned[0])) { [string](Get-CwField $segById[[string]$cur.owned[0]] 'kind') } else { 'unknown' }
+                    $kr = & $kindRow $kind
+                    if (-not $res.NeedsHalving) { $kr.windows++; $kr.claims_kept += @($res.Claims).Count; $kr.dropped_no_owned_evidence += @($res.Log | Where-Object { $_ -like 'claim_dropped_no_owned_evidence*' }).Count }
                     foreach ($l in $res.Log) { $log.Add("$($d.doc) w$($w.index): $l") }
                     if ($res.NeedsHalving) {
                         $parts = @(Split-R5Window -Window $cur)
@@ -241,22 +285,67 @@ function Invoke-R5PilotArm {
         $perDoc[$d.doc] = [ordered]@{ input_tokens = [long]($Budget.Tally.InputTokens - $t0.In); output_tokens = [long]($Budget.Tally.OutputTokens - $t0.Out); extract_cost_usd = [math]::Round($Budget.Tally.Usd - $t0.Usd, 6); judge_cost_usd = 0.0 }
         if ($aborted) { break }
     }
-    [pscustomobject]@{ Claims = @($claims); PerDoc = $perDoc; Aborted = $aborted; Log = @($log) }
+    [pscustomobject]@{ Claims = @($claims); PerDoc = $perDoc; Aborted = $aborted; Log = @($log); WindowKinds = $kinds }
 }
 
 function Write-R5PilotArmFiles {
     # arms/<arm>/run.json and claims.jsonl in the t/1289 contract. model_resolved: Invoke-AIApi does not return the response's modelVersion,
     # so it is the registry apiModelId (resolved_basis says so); a different resolved id in a later run is a new extract_version (A7).
+    # An arm that already has output is never overwritten: without -Merge it is refused. With -Merge the documents already in run.json and claims.jsonl are
+    # kept untouched (claims lines byte for byte), the new ones are added, totals are summed (spend stays honest), and a document in -Replace is replaced (its old
+    # row is kept under run.json 'replaced'). A document already present and not named in -Replace is refused; so is a different model.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$OutDir, [Parameter(Mandatory)][string]$ArmName, [Parameter(Mandatory)]$Run, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Claims)
+    param([Parameter(Mandatory)][string]$OutDir, [Parameter(Mandatory)][string]$ArmName, [Parameter(Mandatory)]$Run, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Claims,
+        [switch]$Merge, [string[]]$Replace = @())
     $dir = Join-Path (Join-Path $OutDir 'arms') $ArmName
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Write-Utf8NoBom -Path (Join-Path $dir 'run.json') -Value ($Run | ConvertTo-Json -Depth 8)
-    $lines = foreach ($c in $Claims) {
+    $rp = Join-Path $dir 'run.json'; $cp = Join-Path $dir 'claims.jsonl'
+    $newLines = @(foreach ($c in $Claims) {
         [ordered]@{ id = $c.id; doc = $c.doc; status = $c.status; traceable = [bool]$c.traceable; evidence = @($c.evidence); hard_check_failures = @($c.hard_check_failures); flags = @($c.flags)
             proposition = $c.proposition; kind = (Get-CwField $c 'kind'); camp = (Get-CwField $c 'camp') } | ConvertTo-Json -Depth 4 -Compress   # kind: key_point or factual_claim for the baseline, null for extracted claims
+    })
+    if (-not (Test-Path -LiteralPath $rp)) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Write-Utf8NoBom -Path $rp -Value ($Run | ConvertTo-Json -Depth 8)
+        Write-Utf8NoBom -Path $cp -Value ($newLines -join "`n")
+        return
     }
-    Write-Utf8NoBom -Path (Join-Path $dir 'claims.jsonl') -Value (@($lines) -join "`n")
+    if (-not $Merge) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Write the pilot arm files' -Problem "Arm $ArmName already has output at $dir and -Merge was not given; it is never overwritten." -Location 'PilotRunner.ps1 Write-R5PilotArmFiles' `
+            -NextSteps @('Add -Merge to add documents to the arm (and -Replace <doc ids> to redo one)', 'Or use a new -OutDir'))
+    }
+    $old = [System.IO.File]::ReadAllText($rp) | ConvertFrom-Json
+    $oldDocs = @($old.docs.PSObject.Properties.Name); $newDocs = @($Run.docs.Keys)
+    $dup = @($newDocs | Where-Object { $_ -in $oldDocs -and $_ -notin $Replace })
+    if ($dup.Count -gt 0) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Write the pilot arm files' -Problem "Arm $ArmName already holds document(s) $($dup -join ', '); they are not overwritten unless named in -Replace." -Location 'PilotRunner.ps1 Write-R5PilotArmFiles' `
+            -NextSteps @('Pass -Replace <doc ids> to redo them', 'Or leave them out of -Docs'))
+    }
+    if ([string]$old.model -ne [string]$Run['model']) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Write the pilot arm files' -Problem "Arm $ArmName was run with model $($old.model), this run used $($Run['model']); one arm is one model." -Location 'PilotRunner.ps1 Write-R5PilotArmFiles' -NextSteps @('Use the arm''s original model'))
+    }
+    # claims: old lines of kept documents untouched (raw text), the replaced documents' lines dropped, new lines appended
+    $keptLines = @([System.IO.File]::ReadAllText($cp) -split "`n" | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_.Trim() } | Where-Object { ($_ | ConvertFrom-Json).doc -notin $Replace })
+    # run.json
+    $out = [ordered]@{}; foreach ($pr in $old.PSObject.Properties) { $out[$pr.Name] = $pr.Value }
+    $docsOut = [ordered]@{}
+    foreach ($dn in $oldDocs) { if ($dn -in $Replace -and $newDocs -contains $dn) { $docsOut[$dn] = $Run.docs[$dn] } elseif ($dn -notin $Replace) { $docsOut[$dn] = $old.docs.$dn } }
+    foreach ($dn in $newDocs) { if (-not $docsOut.Contains($dn)) { $docsOut[$dn] = $Run.docs[$dn] } }
+    $replaced = @(if ($old.PSObject.Properties['replaced']) { $old.replaced }) + @(foreach ($dn in $Replace) { if ($dn -in $oldDocs) { [ordered]@{ doc = $dn; row = $old.docs.$dn } } })
+    $ot = $old.totals; $nt = $Run['totals']
+    $sum = { param($n) $a = if ($ot.PSObject.Properties[$n]) { [double]$ot.$n } else { 0.0 }; $b = if ($nt.Contains($n) -and $null -ne $nt[$n]) { [double]$nt[$n] } else { 0.0 }; $a + $b }
+    $tot = [ordered]@{}; foreach ($pr in $ot.PSObject.Properties) { $tot[$pr.Name] = $pr.Value }
+    $tot['claims'] = $keptLines.Count + $newLines.Count
+    foreach ($n in 'calls', 'input_tokens', 'output_tokens') { $tot[$n] = [long](& $sum $n) }
+    $tot['usd'] = [math]::Round((& $sum 'usd'), 6)
+    $out['docs'] = $docsOut; $out['totals'] = $tot
+    $out['aborted'] = $Run['aborted']; $out['commit'] = $Run['commit']
+    $out['log'] = @(@($old.log) + @($Run['log']))
+    $firstRun = if ($old.PSObject.Properties['runs']) { @($old.runs) } else { @([ordered]@{ docs = $oldDocs; replaced = @(); calls = $ot.calls; usd = $ot.usd; aborted = $old.aborted }) }   # the run that wrote the arm originally
+    $out['runs'] = @(@($firstRun) + @([ordered]@{ docs = $newDocs; replaced = @($Replace | Where-Object { $_ -in $oldDocs }); calls = $nt['calls']; usd = $nt['usd']; aborted = $Run['aborted'] }))
+    if ($replaced.Count -gt 0) { $out['replaced'] = $replaced }
+    if ($Run.Contains('window_kinds')) { $out['window_kinds_last_run'] = $Run['window_kinds'] }
+    Write-Utf8NoBom -Path $rp -Value ($out | ConvertTo-Json -Depth 8)
+    Write-Utf8NoBom -Path $cp -Value (@($keptLines + $newLines) -join "`n")
 }
 
 function Invoke-R5PilotRun {
@@ -272,8 +361,27 @@ function Invoke-R5PilotRun {
         [Parameter(Mandatory)][object[]]$Documents, [Parameter(Mandatory)][string]$OutDir, [string]$SourcesDir, [string]$SummariesDir,
         [Parameter(Mandatory)][string]$SmallModel, [Parameter(Mandatory)][string]$StrongModel, [string[]]$Arms = @('baseline', 'A', 'B', 'C'),
         [Parameter(Mandatory)][ValidateRange(1, 100000)][int]$MaxCalls, [Parameter(Mandatory)][ValidateRange(0.0001, 1000)][double]$MaxUsd,
-        [double]$SoftStopUsd = 3.90, [switch]$ContinueAfterSoftStop, [hashtable]$PriceTable, [scriptblock]$ModelCaller
+        [double]$SoftStopUsd = 3.90, [switch]$ContinueAfterSoftStop, [hashtable]$PriceTable, [scriptblock]$ModelCaller,
+        # a subset of the frozen documents (the sample hash is checked on the whole file by the caller); refused if an id is not in it
+        [string[]]$DocumentIds, [switch]$Merge, [string[]]$Replace = @()
     )
+    if ($DocumentIds) {
+        $unknown = @($DocumentIds | Where-Object { $_ -notin @($Documents | ForEach-Object { $_.doc }) })
+        if ($unknown.Count -gt 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the r5 pilot' -Problem "Document(s) not in the frozen sample: $($unknown -join ', ')." -Location 'PilotRunner.ps1 Invoke-R5PilotRun' -NextSteps @('Use ids from analyses/r5-pilot/sample.json')) }
+        $Documents = @($Documents | Where-Object { $_.doc -in $DocumentIds })
+    }
+    $badReplace = @($Replace | Where-Object { $_ -notin @($Documents | ForEach-Object { $_.doc }) })
+    if ($badReplace.Count -gt 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the r5 pilot' -Problem "-Replace names document(s) that are not in this run's -Docs: $($badReplace -join ', ')." -Location 'PilotRunner.ps1 Invoke-R5PilotRun' -NextSteps @('A replaced document must be re-run: include it in -Docs')) }
+    # refuse BEFORE any call: existing arm output without -Merge, or a document already present without -Replace
+    foreach ($an in @($Arms)) {
+        $rpx = Join-Path (Join-Path (Join-Path $OutDir 'arms') $an) 'run.json'
+        if (Test-Path -LiteralPath $rpx) {
+            if (-not $Merge) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the r5 pilot' -Problem "Arm $an already has output under $OutDir and -Merge was not given." -Location 'PilotRunner.ps1 Invoke-R5PilotRun' -NextSteps @('Add -Merge (and -Replace for a document to redo), or use a new -OutDir')) }
+            $have = @(([System.IO.File]::ReadAllText($rpx) | ConvertFrom-Json).docs.PSObject.Properties.Name)
+            $dupx = @($Documents | Where-Object { $_.doc -in $have -and $_.doc -notin $Replace } | ForEach-Object { $_.doc })
+            if ($dupx.Count -gt 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the r5 pilot' -Problem "Arm $an already holds document(s) $($dupx -join ', '); not overwritten without -Replace." -Location 'PilotRunner.ps1 Invoke-R5PilotRun' -NextSteps @('Pass -Replace <doc ids> or drop them from -Docs')) }
+        }
+    }
     # prices first: an unpriced model is refused before any directory or call
     $prices = @{}; foreach ($m in @($SmallModel, $StrongModel) | Select-Object -Unique) { $prices[$m] = Get-ClaimModelPrice -Model $m -PriceTable $PriceTable }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -284,7 +392,14 @@ function Invoke-R5PilotRun {
         $tok = 0; foreach ($s in $stores[$d.doc].segments) { $tok += Get-ClaimTokenEstimate ([string]$s.text) }
         $docsJson[$d.doc] = [ordered]@{ stratum = $d.stratum; source_tokens = $tok }
     }
-    Write-Utf8NoBom -Path (Join-Path $OutDir 'docs.json') -Value ($docsJson | ConvertTo-Json -Depth 4)
+    $dj = Join-Path $OutDir 'docs.json'
+    if ($Merge -and (Test-Path -LiteralPath $dj)) {   # keep the documents already described, add the new ones
+        $oldDj = [System.IO.File]::ReadAllText($dj) | ConvertFrom-Json
+        $merged = [ordered]@{}; foreach ($pr in $oldDj.PSObject.Properties) { $merged[$pr.Name] = $pr.Value }
+        foreach ($k in $docsJson.Keys) { if (-not $merged.Contains($k)) { $merged[$k] = $docsJson[$k] } }
+        $docsJson = $merged
+    }
+    Write-Utf8NoBom -Path $dj -Value ($docsJson | ConvertTo-Json -Depth 4)
     $commit = (& git -C $PSScriptRoot rev-parse HEAD 2>$null)
     $spent = 0.0; $callsDone = 0; $results = [ordered]@{}; $stopReason = ''
     foreach ($armName in @($Arms)) {
@@ -296,7 +411,7 @@ function Invoke-R5PilotRun {
             foreach ($d in $Documents) { foreach ($c in @(Get-R5BaselineClaims -DocId $d.doc -Store $stores[$d.doc] -SummariesDir $SummariesDir)) { $cl.Add($c) } }
             $perDoc = [ordered]@{}; foreach ($d in $Documents) { $perDoc[$d.doc] = [ordered]@{ input_tokens = 0; output_tokens = $null; extract_cost_usd = 0.0; judge_cost_usd = 0.0 } }
             $run = [ordered]@{ model = $storedLabel; model_requested = $storedLabel; model_resolved = $storedLabel; window = $null; docs = $perDoc; totals = [ordered]@{ claims = $cl.Count; calls = 0; usd = 0.0 }; commit = $commit }
-            Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims @($cl)
+            Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims @($cl) -Merge:$Merge -Replace $Replace
             $results[$armName] = [pscustomobject]@{ Claims = @($cl); Aborted = ''; Usd = 0.0; Calls = 0 }
             continue
         }
@@ -314,8 +429,8 @@ function Invoke-R5PilotRun {
         $run = [ordered]@{ model = $model; model_requested = $model; model_resolved = $model; temperature_requested = 0; temperature_sent = (Get-R5TemperatureSent -Model $model); resolved_basis = 'registry apiModelId (Invoke-AIApi does not expose the response modelVersion)'; window = $arm.Window
             prices_used = [ordered]@{ input_per_million = $p.InputPer1M; output_per_million = $p.OutputPer1M; cached_input_per_million = $p.CachedInputPer1M; source = 'ai-models.json pricing' }
             docs = $res.PerDoc; totals = [ordered]@{ claims = @($res.Claims).Count; calls = $budget.Tally.Calls; input_tokens = $budget.Tally.InputTokens; output_tokens = $budget.Tally.OutputTokens; usd = [math]::Round($budget.Tally.Usd, 6) }
-            aborted = $res.Aborted; commit = $commit; config_hash = (Get-R5ConfigHash -Config @{ arm = $armName; model = $model; window = $arm.Window; prompt = (Get-Prompt -Name 'claim-extract-r5') }); log = $res.Log }
-        Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims $res.Claims
+            aborted = $res.Aborted; window_kinds = $res.WindowKinds; limitations = @('spec step 4 retry of unresolved claims is not run: no wider context is passed to Invoke-ClaimWindowExtraction (t/1329); unresolved claims keep status unresolved and the log says unresolved_no_wider_context'); commit = $commit; config_hash = (Get-R5ConfigHash -Config @{ arm = $armName; model = $model; window = $arm.Window; prompt = (Get-Prompt -Name 'claim-extract-r5') }); log = $res.Log }
+        Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims $res.Claims -Merge:$Merge -Replace $Replace
         $results[$armName] = [pscustomobject]@{ Claims = $res.Claims; Aborted = $res.Aborted; Usd = $budget.Tally.Usd; Calls = $budget.Tally.Calls }
         if ($res.Aborted) { $stopReason = "arm ${armName}: $($res.Aborted)" }
     }
