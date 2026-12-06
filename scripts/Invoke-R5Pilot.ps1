@@ -25,6 +25,15 @@ param(
     [double]$SoftStopUsd = 3.90,
     [switch]$ContinueAfterSoftStop,
     [string[]]$Arms = @('baseline', 'A', 'B', 'C'),
+    # A subset of the frozen 12 (document ids); the sample hash is still checked on the whole file.
+    [string[]]$Docs,
+    # Add the documents to an arm that already has output (existing documents are kept untouched); a document already there is refused unless named in -Replace.
+    [switch]$Merge,
+    [string[]]$Replace = @(),
+    # Calibrate the dry run (and the plan printed before a live run) on a finished arm's measured tokens: a pilot directory holding arms/A/run.json.
+    [string]$CalibrateFrom,
+    # Documents of that arm to leave out of the calibration (for example a partial document that will be re-run).
+    [string[]]$CalibrateExclude = @(),
     [switch]$Judge,
     [double]$JudgeMaxUsd,
     [string]$JudgeModel,
@@ -33,6 +42,9 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# `pwsh -File` passes 'A,C' as ONE string: split comma lists so -Arms A,C and -Docs id1,id2 work in both invocation styles
+$Arms = @($Arms | ForEach-Object { $_ -split ',' } | Where-Object { $_ }); $Docs = @($Docs | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Replace = @($Replace | ForEach-Object { $_ -split ',' } | Where-Object { $_ }); $CalibrateExclude = @($CalibrateExclude | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $root 'scripts/AITriad/AITriad.psm1') -Force -WarningAction SilentlyContinue
 if (-not $SamplePath) { $SamplePath = Join-Path $root 'research/comp-linguist/analyses/r5-pilot/sample.json' }
@@ -43,11 +55,20 @@ $result = & (Get-Module AITriad) {
     if (-not $p.SourcesDir) { $p.SourcesDir = Get-SourcesDir }
     if (-not $p.SummariesDir) { $p.SummariesDir = Get-SummariesDir }
     $docs = @($sample.sample)
-    $plan = Get-R5PilotPlan -Documents $docs -SourcesDir $p.SourcesDir -SmallModel $small -StrongModel $p.StrongModel
-    [pscustomobject]@{ Docs = $docs; Small = $small; Plan = $plan; SourcesDir = $p.SourcesDir; SummariesDir = $p.SummariesDir }
-} @{ SamplePath = $SamplePath; SmallModel = $SmallModel; StrongModel = $StrongModel; SourcesDir = $SourcesDir; SummariesDir = $SummariesDir; Root = $root }
+    if ($p.Docs) {
+        $unknown = @($p.Docs | Where-Object { $_ -notin @($docs | ForEach-Object { $_.doc }) })
+        if ($unknown.Count -gt 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the r5 pilot' -Problem "-Docs names document(s) not in the frozen sample: $($unknown -join ', ')." -Location 'Invoke-R5Pilot.ps1' -NextSteps @('Use ids from analyses/r5-pilot/sample.json')) }
+        $docs = @($docs | Where-Object { $_.doc -in $p.Docs })
+    }
+    $cache = @{}
+    $ratios = if ($p.CalibrateFrom) { Get-R5MeasuredRatios -PilotDir $p.CalibrateFrom -Arm 'A' -Exclude $p.CalibrateExclude -SourcesDir $p.SourcesDir -StoreCache $cache } else { $null }
+    if ($p.CalibrateFrom -and -not $ratios) { Write-Warning "No finished arm A found under $($p.CalibrateFrom) to calibrate on; the plan uses the stipulated ratios." }
+    $plan = Get-R5PilotPlan -Documents $docs -SourcesDir $p.SourcesDir -SmallModel $small -StrongModel $p.StrongModel -ArmNames $p.Arms -Ratios $ratios -StoreCache $cache
+    [pscustomobject]@{ Docs = $docs; Small = $small; Plan = $plan; Ratios = $ratios; SourcesDir = $p.SourcesDir; SummariesDir = $p.SummariesDir }
+} @{ SamplePath = $SamplePath; SmallModel = $SmallModel; StrongModel = $StrongModel; SourcesDir = $SourcesDir; SummariesDir = $SummariesDir; Root = $root; Docs = $Docs; Arms = $Arms; CalibrateFrom = $CalibrateFrom; CalibrateExclude = $CalibrateExclude }
 
-Write-Host "r5 pilot: $(@($result.Docs).Count) documents (sample hash verified), small model $($result.Small), strong model $(if ($StrongModel) { $StrongModel } else { '(not given)' })"
+Write-Host "r5 pilot: $(@($result.Docs).Count) document(s) of the frozen 12 (sample hash verified), small model $($result.Small), strong model $(if ($StrongModel) { $StrongModel } else { '(not given)' })"
+if ($result.Ratios) { Write-Host "Calibration (arm A, $(@($result.Ratios.Docs).Count) completed documents): output $($result.Ratios.OutputPerOwnedToken) tokens per owned token (stipulated 0.15), input $($result.Ratios.InputRatio)x planned. Applied to every arm below (window size differences are not modelled)." }
 $result.Plan.Arms | Format-Table Arm, Model, Window, Windows, Calls, InputTokens, OutputTokens, Usd -AutoSize | Out-String | Write-Host
 Write-Host "Plan total (extraction only): $($result.Plan.TotalCalls) calls, $($result.Plan.TotalUsd) USD at registry prices. Basis: $($result.Plan.Basis)"
 if (-not $ConfirmSpend) {
@@ -60,8 +81,8 @@ if (-not $MaxUsd -or $MaxUsd -le 0) { throw 'A live run needs -MaxUsd (a positiv
 $run = & (Get-Module AITriad) {
     param($r, $p)
     Invoke-R5PilotRun -Documents $r.Docs -OutDir $p.OutDir -SourcesDir $r.SourcesDir -SummariesDir $r.SummariesDir -SmallModel $r.Small -StrongModel $p.StrongModel -Arms $p.Arms `
-        -MaxCalls $p.MaxCalls -MaxUsd $p.MaxUsd -SoftStopUsd $p.SoftStopUsd -ContinueAfterSoftStop:$p.ContinueAfterSoftStop
-} $result @{ OutDir = $OutDir; StrongModel = $StrongModel; Arms = $Arms; MaxCalls = $MaxCalls; MaxUsd = $MaxUsd; SoftStopUsd = $SoftStopUsd; ContinueAfterSoftStop = $ContinueAfterSoftStop }
+        -MaxCalls $p.MaxCalls -MaxUsd $p.MaxUsd -SoftStopUsd $p.SoftStopUsd -ContinueAfterSoftStop:$p.ContinueAfterSoftStop -Merge:$p.Merge -Replace $p.Replace
+} $result @{ OutDir = $OutDir; StrongModel = $StrongModel; Arms = $Arms; MaxCalls = $MaxCalls; MaxUsd = $MaxUsd; SoftStopUsd = $SoftStopUsd; ContinueAfterSoftStop = $ContinueAfterSoftStop; Merge = $Merge; Replace = $Replace }
 Write-Host "Done: $($run.Calls) calls, $($run.Usd) USD (registry prices). Files: $OutDir$(if ($run.StoppedBecause) { ". STOPPED: $($run.StoppedBecause)" })"
 if ($Judge) {
     if (-not $JudgeMaxUsd -or $JudgeMaxUsd -le 0) { throw 'The judge step needs -JudgeMaxUsd (its own cap, passed to claimJudgeCli as --max-usd).' }
