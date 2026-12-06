@@ -227,8 +227,9 @@ test('testPlan (PowerShell): Pester files that name the function cover it; with 
     const ci = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
     const pin = /PESTER_VERSION: '([\d.]+)'/.exec(ci)?.[1];
     assert.ok(pin, "ci.yml has a PESTER_VERSION pin");
-    assert.match(has.testCommand, new RegExp(`Import-Module Pester -RequiredVersion ${pin.replace(/\./g, '\\.')}; Invoke-Pester `), `the command pins Pester ${pin}: ${has.testCommand}`);
-    assert.match(none.testCommand, new RegExp(`Import-Module Pester -RequiredVersion ${pin.replace(/\./g, '\\.')}; Invoke-Pester `), 'so does the characterization-test command');
+    const pinRe = pin.replace(/[\\.]/g, '\\$&');
+    assert.match(has.testCommand, new RegExp(`Import-Module Pester -RequiredVersion ${pinRe}; Invoke-Pester `), `the command pins Pester ${pin}: ${has.testCommand}`);
+    assert.match(none.testCommand, new RegExp(`Import-Module Pester -RequiredVersion ${pinRe}; Invoke-Pester `), 'so does the characterization-test command');
   } finally { done(); }
 });
 
