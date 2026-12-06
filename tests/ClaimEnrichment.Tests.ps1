@@ -83,11 +83,24 @@ Describe 'E7 embeddings' {
         { script:M { param($Root) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; Invoke-ClaimEmbeddingPass -Run $run -Embedder { param($t, $i) $null } } @($script:Root) } | Should -Throw '*embedder returned nothing*'
         Get-ChildItem (Join-Path $script:RunDir 'enrich') -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
     }
+
+    It 'never invents a vector: an all-zero vector and a missing id both throw, and nothing is written' {
+        { script:M { param($Root) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; Invoke-ClaimEmbeddingPass -Run $run -Embedder { param($t, $i) $h = @{}; foreach ($x in $i) { $h[$x] = [double[]]::new(384) }; $h } } @($script:Root) } | Should -Throw '*all zeros*'
+        { script:M { param($Root) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; Invoke-ClaimEmbeddingPass -Run $run -Embedder { param($t, $i) $v = [double[]]::new(384); $v[0] = 1; @{ $i[0] = $v } } } @($script:Root) } | Should -Throw '*No vector for*'
+        Get-ChildItem (Join-Path $script:RunDir 'enrich') -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a run id that is not a plain file name' {
+        foreach ($bad in @('../x', 'a/b', ('a' + [char]92 + 'b'))) {
+            { script:M { param($Root, $R) Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a' -RunId $R } @($script:Root, $bad) } | Should -Throw
+        }
+        (script:M { param($Root) (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a' -RunId 'run-1').RunId } @($script:Root)) | Should -Be 'run-1'
+    }
 }
 
 Describe 'E1 stance' {
     BeforeEach {
-        $script:Root = Join-Path ([System.IO.Path]::GetTempPath()) ("enr-" + [guid]::NewGuid().ToString('N')); $script:RunDir = script:NewRun $script:Root @('claim one', 'claim two', 'claim three')
+        $script:Root = Join-Path ([System.IO.Path]::GetTempPath()) ("enr-" + [guid]::NewGuid().ToString('N')); $script:RunDir = script:NewRun $script:Root @('claim one', 'claim three', 'claim two')
         script:M { param($Root, $E) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; [void](Invoke-ClaimEmbeddingPass -Run $run -Embedder $E) } @($script:Root, $script:Embedder)
         $script:Called.Clear(); $script:Reply = '{"stance":"supports","reason":"it says so"}'
         $script:LedgerPath = Join-Path $script:Root 'ledger/ledger.jsonl'
@@ -128,13 +141,20 @@ Describe 'E1 stance' {
         @((@($res.Rows | Where-Object stance -eq 'disputes')[0]).reason -split ' ').Count | Should -Be 25
     }
 
-    It 'a cap halt writes nothing and keeps the finished claim checkpoint' {
-        # claim one takes the only allowed call; claim three's call is refused by the call cap.
+    It 'a cap halt stops at the halting claim, writes nothing and keeps the finished claim checkpoint; a resume re-sends nothing finished' {
+        # order: claim one (1 call, allowed), claim three (call refused by the call cap -> halt), claim two (no call; must NOT be processed after the halt).
         $res = script:RunStance 100 1 3>$null
         $res.Halted | Should -Not -BeNullOrEmpty
         $res.File | Should -BeNullOrEmpty
         Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'stance*' -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
         $script:Called.Count | Should -Be 1
+        $first = $script:Called[0]
+        $b = script:RunStance 100 100 3>$null
+        $b.Halted | Should -BeNullOrEmpty
+        $b.Resumed | Should -Be 1 -Because 'only claim one was finished before the halt; a loop that ran on past the halt would have checkpointed claim two too'
+        $script:Called.Count | Should -Be 2
+        @($script:Called | Where-Object { $_ -eq $first }).Count | Should -Be 1 -Because 'the finished claim is not sent again'
+        @($b.Rows).Count | Should -Be 9
     }
 
     It 'a resume does not re-call a claim the ledger finished' {

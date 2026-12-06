@@ -75,6 +75,22 @@ Describe 'E3 evidence profile' {
         $res.Warnings.dropped_values | Should -Be 6
         (Get-Content -Raw (Join-Path $script:RunDir 'manifest.json') | ConvertFrom-Json).enrich_current.evidence_profile | Should -Match '^enrich/evidence_profile\.[0-9a-f]{12}\.jsonl$'
     }
+    It 'the shared engine: a cap halt stops at the halting unit and writes nothing; a resume with the same ledger re-sends no finished unit' {
+        $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'
+        $a = script:Pass 'Invoke-ClaimEvidenceProfilePass' 100 1 3>$null
+        $a.Halted | Should -Not -BeNullOrEmpty
+        $a.File | Should -BeNullOrEmpty
+        $script:Called.Count | Should -Be 1
+        Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'evidence_profile*' -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        (Get-Content -Raw (Join-Path $script:RunDir 'manifest.json') | ConvertFrom-Json).enrich_current.PSObject.Properties['evidence_profile'] | Should -BeNullOrEmpty
+        $first = $script:Called[0]
+        $b = script:Pass 'Invoke-ClaimEvidenceProfilePass' 100 100 3>$null
+        $b.Halted | Should -BeNullOrEmpty
+        $b.Resumed | Should -Be 1
+        $script:Called.Count | Should -Be 2
+        @($script:Called | Where-Object { $_ -eq $first }).Count | Should -Be 1
+        @($b.Rows).Count | Should -Be 2
+    }
     It 'keeps a date that is in the text and writes no row for an evidence_type outside the five' {
         $script:Reply = '{"evidence_type":"survey","numbers":[],"refers_to_date":"2024","named_sources":[]}'
         (script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null).Rows[0].refers_to_date | Should -Be '2024'
