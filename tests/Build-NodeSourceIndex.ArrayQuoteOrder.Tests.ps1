@@ -73,4 +73,23 @@ Describe 'Build-NodeSourceIndex blank spans (CL p/70#379)' -Tag 'config' {
             (@($e | Where-Object { $_.extraction_confidence -eq 0.5 })[0].quote).Count | Should -Be 2   # stored as written
         } finally { Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
     }
+    It 'counts every blank span (two in one entry, and a whitespace-only span) in the one warning' {
+        $fx = Join-Path ([System.IO.Path]::GetTempPath()) ("bnsi-blank2-" + [guid]::NewGuid().ToString('N'))
+        try {
+            $tax = Join-Path $fx 'taxonomy'; $sum = Join-Path $fx 'summaries'
+            New-Item -ItemType Directory -Force -Path $tax, $sum | Out-Null
+            function script:W2($path, $obj) { Set-Content -LiteralPath $path -Value ($obj | ConvertTo-Json -Depth 12) -Encoding utf8NoBOM }
+            script:W2 (Join-Path $tax 'safetyist.json') @{ pov = 'saf'; nodes = @(@{ id = 'saf-beliefs-201' }) }
+            script:W2 (Join-Path $tax 'accelerationist.json') @{ pov = 'acc'; nodes = @() }
+            script:W2 (Join-Path $tax 'skeptic.json') @{ pov = 'skp'; nodes = @() }
+            script:W2 (Join-Path $sum 'doc.json') ([ordered]@{ doc_id = 'src-b'; pov_summaries = @{ saf = @{ key_points = @(
+                @{ taxonomy_node_id = 'saf-beliefs-201'; verbatim = @('x', '', '', 'y'); extraction_confidence = 0.5 }
+                @{ taxonomy_node_id = 'saf-beliefs-201'; verbatim = @('p', ' ', 'q'); extraction_confidence = 0.6 }) } }; factual_claims = @() })
+            $out = Join-Path $fx 'source_index.json'
+            $w = @(Build-NodeSourceIndex -SummariesDir $sum -TaxonomyDir $tax -OutputPath $out 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            $bw = @($w | Where-Object { $_.Message -match 'blank span' })
+            $bw.Count | Should -Be 1 -Because ("all warnings: " + (($w | ForEach-Object { $_.Message }) -join ' || '))
+            $bw[0].Message | Should -Match '3 blank span'               # 2 empty in one entry + 1 whitespace-only in the other
+        } finally { Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+    }
 }
