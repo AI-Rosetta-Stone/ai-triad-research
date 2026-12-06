@@ -1,0 +1,1 @@
+{"type":"object","properties":{"pairs":{"type":"array","items":{"type":"object","properties":{"n":{"type":"integer"},"relation":{"type":"string","enum":["supports","contradicts","refines","none"]},"reason":{"type":"string"}},"required":["n","relation","reason"]}}},"required":["pairs"]}

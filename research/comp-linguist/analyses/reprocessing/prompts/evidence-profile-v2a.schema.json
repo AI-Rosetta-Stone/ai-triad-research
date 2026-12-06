@@ -1,0 +1,1 @@
+{"type":"object","properties":{"evidence_type":{"type":"string","enum":["empirical_study","survey","case","expert_opinion","assertion"]},"numbers":{"type":"array","items":{"type":"string"}},"refers_to_date":{"type":["string","null"]},"named_sources":{"type":"array","items":{"type":"string"}}},"required":["evidence_type","numbers","refers_to_date","named_sources"]}
