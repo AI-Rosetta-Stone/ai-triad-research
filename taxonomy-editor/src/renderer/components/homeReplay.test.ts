@@ -46,6 +46,10 @@ describe('pickHomeReplay (t/1382)', () => {
     expect(homeReplayPath('abc-123', 'community')).toBe('/debate/abc-123?community=1&from=home');
     expect(homeReplayPath('abc-123', 'local')).toBe('/debate/abc-123?from=home');
   });
+  it('encodes the id: a reserved character cannot change the path or add a query parameter', () => {
+    expect(homeReplayPath('a/b?c=d&e#f g')).toBe('/debate/a%2Fb%3Fc%3Dd%26e%23f%20g?community=1&from=home');
+    expect(homeReplayPath('a/b?c', 'local')).toBe('/debate/a%2Fb%3Fc?from=home');
+  });
 });
 
 describe('pickFromSource (t/1382, TL p/157#62): one picker, the source injected', () => {
