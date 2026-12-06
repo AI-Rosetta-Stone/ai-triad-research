@@ -9,7 +9,7 @@ vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsVi
 
 import { StatementHowLayout } from './StatementHowLayout';
 import { orderItems, isConcedeThenAttack, buildStatementHow } from './statementHow';
-import { ATTACK_TYPE_LABEL, CONCEDE_THEN_ATTACK_NOTE } from './StatementHowClaims';
+import { ATTACK_TYPE_LABEL, ATTACK_TYPE_EXPLANATION, CONCEDE_THEN_ATTACK_NOTE } from './StatementHowClaims';
 
 function node(id: string, source: string, text: string) {
   return { id, text, source_entry_id: source, taxonomy_refs: [] } as never;
@@ -63,6 +63,18 @@ describe('How > Plan cards (t/1343)', () => {
     // Three attack cards, two type labels.
     expect(document.querySelectorAll('.claim-map-attack-card')).toHaveLength(3);
     expect(document.querySelectorAll('.sh-attack-type')).toHaveLength(2);
+  });
+
+  it('every tag on an attack card explains itself on tap: the type tag and the verdict pill (t/1361)', () => {
+    render(<StatementHowLayout entry={TRANSCRIPT[0]} debate={DEBATE} />);
+    const tag = screen.getAllByRole('button', { name: ATTACK_TYPE_LABEL.undercut })[0];
+    expect(tag).toHaveAccessibleDescription(ATTACK_TYPE_EXPLANATION.undercut);
+    fireEvent.click(tag);
+    expect(document.querySelector('.attack-status-card')?.textContent).toBe(ATTACK_TYPE_EXPLANATION.undercut);
+    fireEvent.mouseDown(document.body);
+    expect(document.querySelector('.attack-status-card')).toBeNull();
+    const card = tag.closest('.claim-map-attack-card') as HTMLElement;
+    expect(within(card).getByRole('button', { name: 'Unverified' })).toBeTruthy();
   });
 
   it('keeps both cards of a pair, next to each other, with one note under them; no duplicate-key warning', () => {

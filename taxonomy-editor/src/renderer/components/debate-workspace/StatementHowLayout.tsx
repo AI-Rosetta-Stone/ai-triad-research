@@ -6,6 +6,8 @@ import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '
 import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
 import { ClaimRow, type GoToClaim } from './StatementHowClaims';
 import { anLabel } from './anLabel';
+import { ExplainedChip } from './AttackStatusPill';
+import { moveExplanation } from './moveGlossary';
 import { speakerLabel } from './utils';
 import './TaxonomyRefs.css';
 import './StatementHowLayout.css';
@@ -28,9 +30,15 @@ function HowMoves({ moves, nodes }: { moves: StatementHowModel['moves']; nodes: 
       <span className="sh-moves-label">Planned moves</span>
       {moves.map((m, i) => (
         <div key={i} className="sh-move-row">
-          <span className="sh-move-chip">
-            {m.move}{linked(m.target) && <span className="sh-move-target"> {linked(m.target)}</span>}
-          </span>
+          {moveExplanation(m.move) ? (
+            <ExplainedChip explanation={moveExplanation(m.move)!} className="sh-move-chip">
+              {m.move}{linked(m.target) && <span className="sh-move-target"> {linked(m.target)}</span>}
+            </ExplainedChip>
+          ) : (
+            <span className="sh-move-chip">
+              {m.move}{linked(m.target) && <span className="sh-move-target"> {linked(m.target)}</span>}
+            </span>
+          )}
           {m.detail && <p className="sh-move-detail">{m.detail}</p>}
         </div>
       ))}
@@ -65,35 +73,42 @@ function HowAnticipated({ items }: { items: string[] }) {
   );
 }
 
-export function StatementHowLayout({ entry, debate, onGoToClaim }: {
+/** Which How tab this renders: the Plan tab (focus, moves, assumptions, anticipated responses), the Claims tab (the claim cards
+ *  with what attacks and supports each), or both together. */
+export type HowPart = 'plan' | 'claims' | 'all';
+
+export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }: {
   entry: TranscriptEntry;
   debate: StatementHowDebate | null | undefined;
   /** t/1315: jumps to another claim card; without it the attack/support ids are plain text. */
   onGoToClaim?: GoToClaim;
+  part?: HowPart;
 }) {
   const { nodes, edges } = readDebateHow(debate);
   if (!nodes || nodes.length === 0) return <div className="claims-empty">No argument network yet</div>;
   const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
   const counts = statementCounts(model);
+  const showPlan = part !== 'claims';
+  const showClaims = part !== 'plan';
   return (
     <div className="sh-layout">
-      <header className="sh-header">
+      {showPlan && <header className="sh-header">
         <div className="claim-map-eyebrow">{speakerLabel(entry.speaker).toUpperCase()} · STATEMENT</div>
         {counts && <div className="claim-map-counts">{counts}</div>}
         {model.focus && <div className="sh-focus"><strong>Focus:</strong> {model.focus}</div>}
         {model.moves.length > 0 && <HowMoves moves={model.moves} nodes={nodes} />}
-      </header>
+      </header>}
 
-      {model.claims.length === 0 ? (
+      {showClaims && (model.claims.length === 0 ? (
         <div className="claims-empty">No claims extracted for this statement</div>
       ) : (
         <ol className="claim-map-grid sh-claims" aria-label="Claims and their attacks and supports">
           {model.claims.map(claim => <ClaimRow key={claim.node.id} claim={claim} onGoToClaim={onGoToClaim} />)}
         </ol>
-      )}
+      ))}
 
-      {model.assumptions.length > 0 && <HowAssumptions assumptions={model.assumptions} />}
-      {model.anticipated.length > 0 && <HowAnticipated items={model.anticipated} />}
+      {showPlan && model.assumptions.length > 0 && <HowAssumptions assumptions={model.assumptions} />}
+      {showPlan && model.anticipated.length > 0 && <HowAnticipated items={model.anticipated} />}
       {/* t/1318, t/1321: no vocabulary terms or lineage here; they are the Why view's Vocabulary and Intellectual Lineage tabs. */}
     </div>
   );

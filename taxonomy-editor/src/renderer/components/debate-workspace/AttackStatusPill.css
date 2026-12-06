@@ -3,6 +3,8 @@
   font: inherit;
   cursor: help;
 }
+/* The planned-move chips use the same button: keep the chip's own look. */
+.explained-chip { font-family: inherit; cursor: help; }
 .attack-status-sr {
   position: absolute;
   width: 1px;

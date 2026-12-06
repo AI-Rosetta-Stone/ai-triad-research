@@ -22,7 +22,6 @@ import type { AnchorHTMLAttributes, HTMLAttributes } from 'react';
 import { parseEntityRef } from '@lib/entities/types';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
 import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
-import { ClaimsView } from './ClaimsView';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
@@ -620,14 +619,15 @@ function StatementBody({
         </div>
       ) : displayedTier === 'claims' ? (
         <HowPanel entryId={entry.id} tier="claims">
-          <div className="debate-statement-content">
-            <ClaimsView entryId={entry.id} debate={activeDebate!} />
-          </div>
+          <StatementHowLayout part="claims" entry={entry} debate={activeDebate}
+            onGoToClaim={(nodeId, targetEntryId) => goToClaim({
+              nodeId, entryId: targetEntryId, fromEntryId: entry.id, debateId: activeDebate?.id ?? null, setEntryDisplayTier,
+            })} />
         </HowPanel>
       ) : displayedTier === 'reasoning' ? (
         // t/469 Layout A: the statement's own claims, focus, moves, assumptions and responses.
         <HowPanel entryId={entry.id} tier="reasoning">
-          <StatementHowLayout entry={entry} debate={activeDebate}
+          <StatementHowLayout part="plan" entry={entry} debate={activeDebate}
             onGoToClaim={(nodeId, targetEntryId) => goToClaim({
               nodeId, entryId: targetEntryId, fromEntryId: entry.id, debateId: activeDebate?.id ?? null, setEntryDisplayTier,
             })} />

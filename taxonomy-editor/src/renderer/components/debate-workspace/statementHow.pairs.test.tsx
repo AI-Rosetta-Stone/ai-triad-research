@@ -58,13 +58,17 @@ describe('Plan wording, literal (t/1343; Comp-Linguist p/415#2)', () => {
     edge('AE-1', 'AN-2', 'AN-1', 'supports'), edge('AE-2', 'AN-2', 'AN-1', 'attacks', 'undercut'),
     edge('AE-3', 'AN-3', 'AN-1', 'attacks', 'rebut'), edge('AE-4', 'AN-4', 'AN-1', 'attacks', 'undermine'),
   ];
-  it('shows the three gloss labels and the order-free pair note, word for word', () => {
+  it('shows the three type tags with their glosses as explanations, and the order-free pair note, word for word', () => {
     render(<StatementHowLayout entry={TRANSCRIPT[0]} debate={{ transcript: TRANSCRIPT, argument_network: { nodes, edges } } as never} />);
     const more = screen.queryByRole('button', { name: /^Show \d+ more$/ });
     if (more) fireEvent.click(more);
-    expect(screen.getByText('Rebuts: says the claim is false')).toBeTruthy();
-    expect(screen.getByText('Undercuts: says the reasons given do not lead to the claim')).toBeTruthy();
-    expect(screen.getByText('Undermines: doubts something the claim relies on')).toBeTruthy();
+    // t/1361: the tag is the term; the gloss (Comp-Linguist p/415#2) is its explanation on hover, focus and tap.
+    expect(screen.getByRole('button', { name: 'Rebuts' })).toHaveAccessibleDescription(
+      'Rebuts: says the claim is false. The engine also records this type when it could not tell which kind of attack it was, so it can be a default.');
+    expect(screen.getByRole('button', { name: 'Undercuts' })).toHaveAccessibleDescription(
+      'Undercuts: says the reasons given do not lead to the claim. The claim itself could still be true.');
+    expect(screen.getByRole('button', { name: 'Undermines' })).toHaveAccessibleDescription(
+      'Undermines: doubts something the claim relies on.');
     expect(screen.getByText('This claim both supports and attacks the same claim.')).toBeTruthy();
     expect(screen.queryByText(/concedes/i)).toBeNull();
   });

@@ -282,7 +282,22 @@ describe('How panel: Plan | Claims tabs (t/1318)', () => {
     unmount();
     render(<StatementCard entry={makeEntry({ display_tier: 'claims' })} />);
     expect(screen.getByRole('tab', { name: 'Claims' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel')).toContainElement(screen.getByTestId('claims-view'));
+    // the Claims tab holds the claim cards (StatementHowLayout part=claims); with no argument network yet it says so
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('No argument network yet');
+  });
+
+  // t/1363 (Quality survivor on #6095): with a real argument network the card wires part=claims to the Claims tab and
+  // part=plan to the Plan tab (the empty-state test above cannot tell them apart: both parts show 'No argument network yet').
+  it('the Claims tab shows the claim cards and no plan; the Plan tab shows the plan and no claim cards', () => {
+    withClaims();
+    const metadata = { move_types: [{ move: 'DISTINGUISH', detail: 'd' }] };
+    const claims = render(<StatementCard entry={makeEntry({ display_tier: 'claims', metadata })} />);
+    expect(claims.container.querySelector('.sh-claims')).not.toBeNull();
+    expect(claims.container.querySelector('.sh-moves')).toBeNull();
+    claims.unmount();
+    const plan = render(<StatementCard entry={makeEntry({ display_tier: 'reasoning', metadata })} />);
+    expect(plan.container.querySelector('.sh-moves')).not.toBeNull();
+    expect(plan.container.querySelector('.sh-claims')).toBeNull();
   });
 
   it('clicking Claims sets the claims tier; arrows, Home and End move between the tabs', async () => {
