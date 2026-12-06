@@ -40,10 +40,16 @@ Describe 'New-SyntheticCorpus spend: measured usage, hard cap, -ReplaceExisting 
         [System.IO.File]::WriteAllText((Join-Path $script:Fix 'accelerationist.json'), ($nodes | ConvertTo-Json -Depth 6))
         '{"nodes":[]}' | Set-Content (Join-Path $script:Fix 'safetyist.json'); '{"nodes":[]}' | Set-Content (Join-Path $script:Fix 'skeptic.json')
         $script:Out = '{"statements":[{"statement":"A synthetic statement.","rationale":"why"}]}'
+        # Hermetic (the CI PowerShell job has no numpy): get-prompts is mocked with a fixture prompt list; these tests are about the
+        # spend logic, not the Python prompt assembler (which scripts/test_generate_corpus.py covers).
+        $sys = 'S' * 2000; $usr = 'U' * 2000
+        $prompts = 1..40 | ForEach-Object { @{ node_id = 'acc-beliefs-001'; archetype = "arch$($_ % 8)"; audience = ''; count = 50; system = $sys; user = $usr; prompt_hash = ('ph{0:D4}' -f $_); description_hash = 'dh0001' } }
+        $script:PromptJson = @{ prompts = @($prompts) } | ConvertTo-Json -Depth 5 -Compress
     }
     BeforeEach {
         Get-ChildItem (Join-Path $script:Fix 'synthetic') -Force | Remove-Item -Force -Recurse
         Mock Get-TaxonomyDir { $script:Fix } -ModuleName AITriad
+        Mock python { $global:LASTEXITCODE = 0; $script:PromptJson } -ModuleName AITriad
         $script:Calls = 0
         Mock Invoke-AIApi { $script:Calls++; [pscustomobject]@{ Text = $script:Out; Usage = [pscustomobject]@{ InputTokens = 100000; OutputTokens = 0 } } } -ModuleName AITriad
     }
