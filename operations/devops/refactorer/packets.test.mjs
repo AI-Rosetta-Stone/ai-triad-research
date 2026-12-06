@@ -223,6 +223,13 @@ test('testPlan (PowerShell): Pester files that name the function cover it; with 
     const has = testPlan(r, 'scripts/x/Get-Big.ps1', 'Get-Big');
     assert.equal(has.characterizationTest, null);
     assert.match(has.testCommand, /Invoke-Pester -Path tests\/Get-Big\.Tests\.ps1/);
+    // t/1357: a bare Invoke-Pester resolves to the newest Pester on the machine (6.x here), where files that pass under CI's pin fail; the command pins CI's version.
+    const ci = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+    const pin = /PESTER_VERSION: '([\d.]+)'/.exec(ci)?.[1];
+    assert.ok(pin, "ci.yml has a PESTER_VERSION pin");
+    const pinRe = pin.replace(/[\\.]/g, '\\$&');
+    assert.match(has.testCommand, new RegExp(`Import-Module Pester -RequiredVersion ${pinRe}; Invoke-Pester `), `the command pins Pester ${pin}: ${has.testCommand}`);
+    assert.match(none.testCommand, new RegExp(`Import-Module Pester -RequiredVersion ${pinRe}; Invoke-Pester `), 'so does the characterization-test command');
   } finally { done(); }
 });
 

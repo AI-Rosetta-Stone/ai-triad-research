@@ -130,10 +130,10 @@ export function capTestFiles(tests, { prefix, maxChars = MAX_TEST_COMMAND_CHARS,
 export function testPlan(repoRoot, file, fn) {
   if (isPsFile(file)) {
     const tests = coveringPsTests(repoRoot, fn);
-    if (tests.length) return { testCommand: `pwsh -NoProfile -Command "Invoke-Pester -Path ${tests.join(',')} -Output Minimal -CI"`, characterizationTest: null };
+    if (tests.length) return { testCommand: `pwsh -NoProfile -Command "Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path ${tests.join(',')} -Output Minimal -CI"`, characterizationTest: null };
     const base = path.basename(file).replace(/\.[^.]+$/, '');
     return {
-      testCommand: `pwsh -NoProfile -Command "Invoke-Pester -Path tests/${base}.Characterization.Tests.ps1 -Output Minimal -CI"`,
+      testCommand: `pwsh -NoProfile -Command "Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/${base}.Characterization.Tests.ps1 -Output Minimal -CI"`,
       characterizationTest: { path: `tests/${base}.Characterization.Tests.ps1`, note: `No Pester test names ${fn}. Write this test FIRST, against the current behaviour, and confirm it passes before changing the function.` },
     };
   }
