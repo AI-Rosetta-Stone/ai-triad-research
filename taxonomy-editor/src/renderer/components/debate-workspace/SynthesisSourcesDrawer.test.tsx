@@ -72,7 +72,10 @@ describe('the drawer', () => {
     expect(dlg.getAttribute('aria-modal')).toBe('true');
     expect(within(dlg).getByText(T.DREW_ON_EXPLANATION)).toBeTruthy();
     expect(within(dlg).getByText('We need a pause.')).toBeTruthy();
-    expect(within(dlg).getAllByText(/Relevance \(written by the AI\): why/)).toHaveLength(2);
+    // t/1365: the AI relevance is labelled 'Why the debater cited this (written by AI)'; the statement is labelled too.
+    expect(within(dlg).getAllByText(T.DREW_ON_WHY_CITED)).toHaveLength(2);
+    expect(within(dlg).getByText('why 1')).toBeTruthy();
+    expect(within(dlg).getByText(T.DREW_ON_THIS_STATEMENT)).toBeTruthy();
   });
 
   it('fetches at most 5 nodes on open, and the rest only on Show N more', async () => {
@@ -85,15 +88,18 @@ describe('the drawer', () => {
     expect(getNodeSources.mock.calls.map(c => c[0])).toEqual(['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7']);
   });
 
-  it('partly sourced: headings with counts, sourced first, the first sourced row opens by itself, the other has no disclosure', async () => {
+  it('partly sourced: headings with counts, sourced first; a sourced row shows its sources under a plain heading with the counts in words, the other none (t/1365)', async () => {
     getNodeSources.mockImplementation((id: string) => Promise.resolve(id === 'n2' ? docs(3) : docs(0)));
     mount(refsOf(2));
     fireEvent.click(openLink());
     await screen.findByText(T.groupWithDocuments(1));
     expect(screen.getByText(T.groupNoSource(1))).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Documents (3)' }).getAttribute('aria-expanded')).toBe('true'));
-    expect(screen.getByTestId('sp-n2')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Documents (0)' })).toBeNull();
+    const n2 = (await screen.findByTestId('sp-n2')).closest('li')!;
+    expect(within(n2).getByRole('heading', { name: T.DREW_ON_SOURCES_HEADING })).toBeTruthy();
+    expect(within(n2).getByText('3 documents, 3 references')).toBeTruthy();
+    const n1 = screen.getAllByRole('listitem').find(li => li.getAttribute('data-node-id') === 'n1')!;
+    expect(within(n1).queryByRole('heading', { name: T.DREW_ON_SOURCES_HEADING })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Documents \(/ })).toBeNull(); // no underlined toggle any more
   });
 
   it('none sourced: the rows still list, with the none notice', async () => {
@@ -159,24 +165,27 @@ describe('the drawer', () => {
     getNodeSources.mockResolvedValue(docs(2));
     mount(refsOf(1));
     fireEvent.click(openLink());
-    expect(await screen.findByRole('button', { name: 'Documents (2)' })).toBeTruthy();
+    expect(await screen.findByText('2 documents, 2 references')).toBeTruthy();
     expect(getNodeSources).toHaveBeenCalledWith('n1');
   });
 });
 
 describe('the node row title', () => {
-  it('shows the taxonomy label with the id as small text after it; the id alone when nothing resolves; a camp dot for a camp node', async () => {
+  it('shows the taxonomy label, the id in a mono tag under it; the id alone when nothing resolves; a camp chip with the camp name for a camp node (t/1365)', async () => {
     getNodeSources.mockResolvedValue(docs(0));
     mount([{ node_id: 'n2', relevance: 'r' }, { node_id: 'saf-beliefs-001', relevance: 'r' }, { node_id: 'sit-091', relevance: 'r' }]);
     fireEvent.click(openLink());
     const rows = await screen.findAllByRole('listitem');
     const byId = (id: string) => rows.find(r => r.getAttribute('data-node-id') === id)!;
-    expect(byId('n2').querySelector('.syn-drew-node')?.textContent).toBe('Taxonomy label twon2');
+    expect(byId('n2').querySelector('.syn-drew-node')?.textContent).toBe('Taxonomy label two');
+    expect(byId('n2').querySelector('.syn-drew-id')?.tagName).toBe('CODE');
     expect(byId('n2').querySelector('.syn-drew-id')?.textContent).toBe('n2');
     expect(byId('sit-091').querySelector('.syn-drew-node')?.textContent).toBe('sit-091');
     expect(byId('sit-091').querySelector('.syn-drew-id')).toBeNull();
     expect(byId('sit-091').querySelector('.syn-drew-dot')).toBeNull();
     expect(byId('saf-beliefs-001').querySelector('.syn-drew-dot.syn-camp-saf')).toBeTruthy();
+    expect(byId('saf-beliefs-001').querySelector('.syn-drew-camp-chip')?.textContent).toBe('Safetyist');
+    expect(byId('sit-091').querySelector('.syn-drew-camp-chip')).toBeNull();
   });
 });
 
@@ -208,7 +217,7 @@ describe('a failed fetch is never counted as none (t/1210, TL condition)', () =>
     expect(await screen.findByText(new RegExp(T.DREW_ON_ROW_FAILED))).toBeTruthy();
     await waitFor(() => expect(getNodeSources).toHaveBeenCalledTimes(3));
     expect(screen.queryByText(/No source recorded/)).toBeNull(); // headings wait until nothing is pending or failed
-    expect(screen.getByRole('button', { name: 'Documents (2)' })).toBeTruthy();
+    expect(screen.getByText('2 documents, 2 references')).toBeTruthy();
     // Order is the group: the failed row is with the unsettled rows (score order), the none row is last.
     expect(within(screen.getByRole('dialog')).getAllByRole('listitem').map(li => li.getAttribute('data-node-id'))).toEqual(['n1', 'n2', 'n3']);
   });
@@ -269,7 +278,7 @@ describe('focus wrap in the drawer (t/1210)', () => {
     mount(refsOf(2));
     fireEvent.click(openLink());
     const dlg = await screen.findByRole('dialog');
-    await screen.findAllByRole('button', { name: 'Documents (1)' });
+    await screen.findAllByText('1 document, 1 reference');
     const ctrls = [...dlg.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter(el => !el.closest('[hidden]'));
     const first = ctrls[0], last = ctrls[ctrls.length - 1];
     expect(first.textContent).toBe(T.DREW_ON_CLOSE);
@@ -299,5 +308,48 @@ describe('the link at panel level (t/1210)', () => {
     });
     render(<SynthesisPanelView debateId="d1" view={view} transcript={[]} />);
     expect(screen.queryByRole('button', { name: /drew on/ })).toBeNull();
+  });
+});
+
+describe('t/1365: resize handle and the AI relevance clamp', () => {
+  it('the drawer has the resize handle after Close, and its width comes from the hook', async () => {
+    getNodeSources.mockResolvedValue(docs(1));
+    mount(refsOf(1));
+    fireEvent.click(openLink());
+    const dlg = await screen.findByRole('dialog');
+    const h = within(dlg).getByRole('separator', { name: 'Resize sources panel' });
+    expect(dlg.style.getPropertyValue('--syn-drew-width')).toBe('420px');
+    fireEvent.keyDown(h, { key: 'ArrowLeft' });
+    expect(dlg.style.getPropertyValue('--syn-drew-width')).toBe('436px');
+    // Esc inside the handle still closes the drawer (the dialog's own key handler).
+    fireEvent.keyDown(h, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a long relevance is clamped with More, which expands it and becomes Less', async () => {
+    getNodeSources.mockResolvedValue(docs(0));
+    const long = 'x'.repeat(300);
+    mount([{ node_id: 'n1', label: 'Node 1', relevance: long, relevance_score: 1 }]);
+    fireEvent.click(openLink());
+    const text = await screen.findByText(long);
+    expect(text.className).toContain('syn-drew-clamp');
+    const more = screen.getByRole('button', { name: T.DREW_ON_MORE });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(text.className).not.toContain('syn-drew-clamp');
+    expect(screen.getByRole('button', { name: T.DREW_ON_LESS }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('a short relevance has no More', async () => {
+    getNodeSources.mockResolvedValue(docs(0));
+    mount(refsOf(1));
+    fireEvent.click(openLink());
+    await screen.findByText('why 1');
+    expect(screen.queryByRole('button', { name: T.DREW_ON_MORE })).toBeNull();
+  });
+
+  it('the counts are spelled out in words, singular and plural', () => {
+    expect(T.sourceCounts(1, 1)).toBe('1 document, 1 reference');
+    expect(T.sourceCounts(2, 5)).toBe('2 documents, 5 references');
   });
 });
