@@ -28,6 +28,8 @@
   padding: 0 var(--sp-2); border: 1px solid var(--syn-camp); border-radius: 999px;
   color: var(--syn-camp); background: transparent; font-size: var(--text-sm); line-height: 1.7;
 }
+/* t/1398: as a PerspectiveChip (a button) the chip keeps its own colour and size over .perspective-chip's inherit, and is 24 px tall. */
+.syn-camp-chip.perspective-chip { color: var(--syn-camp); font-size: var(--text-sm); min-height: 24px; }
 .syn-camp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--syn-camp); }
 .syn-nav { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); font-size: var(--text-sm); }
 .syn-nav-link { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; min-height: 24px; }

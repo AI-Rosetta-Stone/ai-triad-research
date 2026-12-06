@@ -10,6 +10,7 @@ import { POVER_INFO } from '../../types/debate';
 import { AI_POVERS, normalizeDebateOrigin } from '@lib/debate/types';
 import { TheoryLink } from '../shared/TheoryLink';
 import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
+import { PerspectiveChip } from './PerspectiveCard';
 import './DebateHeader.css';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
@@ -174,7 +175,8 @@ export function DebateHeader({
           return (
             <div className={`debate-hdr-pov-cell${sittingOut ? ' debate-hdr-pov-cell-out' : ''}`} key={pover}>
               <span className="debate-hdr-pov-accent" aria-hidden="true" style={{ background: info.color }} />
-              <span className="debate-hdr-pov-name">{info.label}</span>
+              {/* t/1398 (D-36 A): the name opens the 'About this perspective' card. */}
+              <PerspectiveChip camp={pover} className="perspective-chip--plain debate-hdr-pov-name">{info.label}</PerspectiveChip>
               <span className="debate-hdr-pov-turns">{turns} turn{turns === 1 ? '' : 's'}{sittingOut && <span className="debate-hdr-pov-out">, sitting out</span>}</span>
             </div>
           );

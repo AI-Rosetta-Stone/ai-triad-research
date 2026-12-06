@@ -781,7 +781,8 @@ describe('phase routing', () => {
     });
     const { container } = render(<DebateWorkspace />);
     const cells = Array.from(container.querySelectorAll('.debate-hdr-pov-cell'));
-    expect(cells.map(c => c.querySelector('.debate-hdr-pov-name')?.textContent)).toEqual(['Accelerationist', 'Safetyist', 'Skeptic']);
+    // t/1398: the name is a PerspectiveChip; its first text node is the visible name (a hidden 'about this perspective' follows).
+    expect(cells.map(c => c.querySelector('.debate-hdr-pov-name')?.firstChild?.textContent)).toEqual(['Accelerationist', 'Safetyist', 'Skeptic']);
     expect(cells.map(c => c.querySelector('.debate-hdr-pov-turns')?.textContent)).toEqual(['0 turns', '2 turns, sitting out', '1 turn']);
     expect(container.querySelector('.debate-hdr-debaters-count')?.textContent).toBe('2 positions'); // the active camps
   });
@@ -792,7 +793,7 @@ describe('phase routing', () => {
       transcript: [{ id: 'e1', type: 'statement', speaker: 'skeptic', content: 'z', taxonomy_refs: [] }],
     });
     const { container } = render(<DebateWorkspace />);
-    const names = Array.from(container.querySelectorAll('.debate-hdr-pov-cell .debate-hdr-pov-name')).map(n => n.textContent);
+    const names = Array.from(container.querySelectorAll('.debate-hdr-pov-cell .debate-hdr-pov-name')).map(n => n.firstChild?.textContent);
     expect(names).toEqual(['Accelerationist', 'Skeptic']); // Safetyist is out and has no turns: absent
     expect(container.querySelector('.debate-hdr-pov-out')).toBeNull();
     expect(container.querySelector('.debate-hdr-pov-cell-out')).toBeNull();

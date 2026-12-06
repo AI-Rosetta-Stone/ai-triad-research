@@ -172,6 +172,15 @@
   color: var(--text-primary);
   white-space: nowrap;
 }
+/* t/1398: the name is a PerspectiveChip (a button); keep its type over .perspective-chip's font: inherit, and give it 24 px. */
+.debate-hdr-pov-name.perspective-chip {
+  justify-self: start;
+  min-height: 24px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: left;
+}
 .debate-hdr-pov-turns {
   grid-column: 2;
   font-size: 0.75rem;
