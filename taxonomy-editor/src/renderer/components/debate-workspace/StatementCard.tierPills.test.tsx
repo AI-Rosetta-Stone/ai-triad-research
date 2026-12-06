@@ -6,7 +6,7 @@
 // grounding. Real ./utils (modeOfTier, TIER_LABELS, META_TIERS) is used — not mocked — since
 // that is exactly the logic under test.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -20,7 +20,7 @@ vi.mock('@lib/flight-recorder/index', () => ({
 }));
 
 const debateState = {
-  activeDebate: { transcript: [], speaker_models: {} },
+  activeDebate: { transcript: [], speaker_models: {} } as Record<string, unknown>,
   responseLength: 'detailed',
   defaultDisplayTier: undefined as string | undefined,
   setEntryDisplayTier: vi.fn(),
@@ -160,9 +160,9 @@ describe('Why panel: BDI | Vocabulary tabs', () => {
     expect(screen.getByTestId('bdi-grounding-view')).toBeInTheDocument();
   });
 
-  it('hides the tab bar entirely when the statement has no vocabulary terms', () => {
+  it('without vocabulary terms the tabs are BDI and Intellectual Lineage, no Vocabulary (t/1321)', () => {
     render(<StatementCard entry={makeEntry({ display_tier: 'why' })} />);
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['BDI', 'Intellectual Lineage']);
     expect(screen.queryByRole('tab', { name: 'Vocabulary' })).not.toBeInTheDocument();
     expect(screen.getByTestId('bdi-grounding-view')).toBeInTheDocument();
   });
@@ -201,21 +201,21 @@ describe('Why panel: BDI | Vocabulary tabs', () => {
     expect(screen.getByRole('tab', { name: 'Vocabulary' })).toBeInTheDocument();
   });
 
-  it('How keeps its value dropdown; Statement has no length dropdown (t/701 §2)', () => {
+  it('no header dropdown in any mode: How sub-views are tabs in the pane (t/1318); Statement has no length dropdown (t/701 §2)', () => {
     const { unmount } = render(<StatementCard entry={makeEntry({ display_tier: 'detailed' })} />);
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     unmount();
     render(<StatementCard entry={makeEntry({ display_tier: 'reasoning' })} />);
-    expect(screen.getByRole('combobox', { name: 'How view' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'How view' })).toBeInTheDocument();
   });
 
   it('t/643: How no longer offers Convergence, and clicking How still lands on Reasoning', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<StatementCard entry={makeEntry({ display_tier: 'reasoning' })} />);
-    const how = screen.getByRole('combobox', { name: 'How view' });
-    const labels = Array.from(how.querySelectorAll('option')).map(o => o.textContent);
-    expect(labels.some(l => /convergence/i.test(l ?? ''))).toBe(false);
-    expect((how as HTMLSelectElement).value).toBe('reasoning');
+    const tabs = screen.getAllByRole('tab').map(t => t.textContent);
+    expect(tabs.some(l => /convergence/i.test(l ?? ''))).toBe(false);
+    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'true');
     unmount();
     render(<StatementCard entry={makeEntry({ display_tier: 'detailed' })} />);
     await user.click(screen.getByRole('radio', { name: 'How' }));
@@ -224,9 +224,8 @@ describe('Why panel: BDI | Vocabulary tabs', () => {
 
   it('t/697: a statement saved on Convergence opens on Reasoning, and Convergence is not offered', () => {
     render(<StatementCard entry={makeEntry({ display_tier: 'convergence' })} />);
-    const how = screen.getByRole('combobox', { name: 'How view' }) as HTMLSelectElement;
-    expect(how.value).toBe('reasoning');
-    expect(Array.from(how.options).some(o => /conv/i.test(o.textContent ?? ''))).toBe(false);
+    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab').some(t => /conv/i.test(t.textContent ?? ''))).toBe(false);
     expect(screen.getByRole('radio', { name: 'How' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.queryByText('No convergence data for this turn.')).not.toBeInTheDocument();
     expect(screen.queryByText(/Help: convergence signals/)).not.toBeInTheDocument();
@@ -235,12 +234,74 @@ describe('Why panel: BDI | Vocabulary tabs', () => {
   it('t/697: a saved global default of Convergence also opens statements on Reasoning', () => {
     debateState.defaultDisplayTier = 'convergence';
     render(<StatementCard entry={makeEntry({ display_tier: undefined })} />);
-    expect((screen.getByRole('combobox', { name: 'How view' }) as HTMLSelectElement).value).toBe('reasoning');
+    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('How no longer offers Vocabulary', () => {
+  it('How no longer offers Vocabulary or Lineage: two tabs, Plan and Claims (t/1318, Design p/14#308)', () => {
     render(<StatementCard entry={makeEntry({ display_tier: 'reasoning', ...withVocab })} />);
-    const how = screen.getByRole('combobox', { name: 'How view' });
-    expect(Array.from(how.querySelectorAll('option')).map(o => o.textContent)).not.toContain('Vocabulary');
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Plan', 'Claims']);
+  });
+});
+
+describe('How panel: Plan | Claims tabs (t/1318)', () => {
+  const withClaims = () => {
+    debateState.activeDebate = {
+      transcript: [],
+      speaker_models: {},
+      argument_network: {
+        nodes: [
+          { id: 'AN-1', text: 'a', source_entry_id: 'e1' },
+          { id: 'AN-2', text: 'b', source_entry_id: 'e1' },
+          { id: 'AN-3', text: 'c', source_entry_id: 'other' },
+        ],
+        edges: [],
+      },
+    } as never;
+  };
+  afterEach(() => { debateState.activeDebate = { transcript: [], speaker_models: {} }; });
+
+  it("labels Claims with this statement's claim count, and a bare Claims when it has none", () => {
+    const { unmount } = render(<StatementCard entry={makeEntry({ display_tier: 'reasoning' })} />);
+    expect(screen.getByRole('tab', { name: 'Claims' })).toBeInTheDocument();
+    unmount();
+    withClaims();
+    render(<StatementCard entry={makeEntry({ display_tier: 'reasoning' })} />);
+    expect(screen.getByRole('tab', { name: 'Claims (2)' })).toBeInTheDocument();
+  });
+
+  it('pairs the selected tab with a labelled tab panel, and the Claims tab shows the claims view', () => {
+    const { unmount } = render(<StatementCard entry={makeEntry({ display_tier: 'reasoning' })} />);
+    const plan = screen.getByRole('tab', { name: 'Plan' });
+    const panel = screen.getByRole('tabpanel');
+    expect(plan.getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.getAttribute('aria-labelledby')).toBe(plan.id);
+    expect(plan).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('tab', { name: 'Claims' })).toHaveAttribute('tabindex', '-1');
+    unmount();
+    render(<StatementCard entry={makeEntry({ display_tier: 'claims' })} />);
+    expect(screen.getByRole('tab', { name: 'Claims' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toContainElement(screen.getByTestId('claims-view'));
+  });
+
+  it('clicking Claims sets the claims tier; arrows, Home and End move between the tabs', async () => {
+    const user = userEvent.setup();
+    render(<StatementCard entry={makeEntry({ display_tier: 'reasoning' })} />);
+    await user.click(screen.getByRole('tab', { name: 'Claims' }));
+    expect(debateState.setEntryDisplayTier).toHaveBeenLastCalledWith('e1', 'claims');
+    screen.getByRole('tab', { name: 'Plan' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(debateState.setEntryDisplayTier).toHaveBeenLastCalledWith('e1', 'claims');
+    expect(screen.getByRole('tab', { name: 'Claims' })).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Claims' })).toHaveFocus();
+  });
+
+  it('a card on the old Lineage tier now shows the Why view with Intellectual Lineage selected (t/1321)', () => {
+    render(<StatementCard entry={makeEntry({ display_tier: 'lineage' })} />);
+    expect(screen.queryByRole('tab', { name: 'Plan' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Intellectual Lineage' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('No intellectual lineage recorded for this statement.')).toBeInTheDocument();
   });
 });

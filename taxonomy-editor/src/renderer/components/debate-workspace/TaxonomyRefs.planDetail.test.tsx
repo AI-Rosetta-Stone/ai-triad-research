@@ -80,42 +80,47 @@ function renderPlan() {
   return render(<TaxonomyRefsSection refs={[]} stageDiagnostics={stageDiagnostics} forceExpanded />);
 }
 
-describe('TaxonomyRefsSection — PLAN anchor → inline POV detail (t/1724)', () => {
+describe('TaxonomyRefsSection — PLAN anchor → node popup (t/1724, t/1327)', () => {
   // t/2867: TheoryLink now gates on viewMode; advanced view shows the help icons these tests assert.
   beforeEach(() => { vi.clearAllMocks(); usePreferencesStore.setState({ viewMode: 'advanced' }); });
 
-  it('renders the anchor as a keyboard-accessible button, no detail until clicked', () => {
+  // t/1327: the chip is named "<Category> <id>: <title>, show details" and opens the shared popup card.
+  const chip = () => screen.getByRole('button', { name: `Belief ${ANCHOR}: Test Node, show details` });
+
+  it('renders the anchor as a keyboard-accessible button with a popup, no popup until clicked', () => {
     renderPlan();
-    const btn = screen.getByRole('button', { name: ANCHOR });
-    expect(btn).toBeTruthy();
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByTestId('ref-detail')).toBeNull();
+    expect(chip().getAttribute('aria-haspopup')).toBe('dialog');
+    expect(chip().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('clicking the anchor shows the detail resolved for that node id', () => {
-    renderPlan();
-    fireEvent.click(screen.getByRole('button', { name: ANCHOR }));
-    const detail = screen.getByTestId('ref-detail');
-    expect(detail.getAttribute('data-node')).toBe(ANCHOR);
+  it('clicking the anchor opens the popup card for that node id; nothing renders inline', () => {
+    const { container } = renderPlan();
+    fireEvent.click(chip());
+    const dlg = screen.getByRole('dialog', { name: 'Test Node' });
+    expect(dlg.textContent).toContain(ANCHOR);
+    expect(dlg.textContent).toContain('A description');
     expect(lookupPinnedData).toHaveBeenCalledWith(ANCHOR);
-    expect(screen.getByRole('button', { name: ANCHOR }).getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('clicking the same anchor again toggles the detail off', () => {
-    renderPlan();
-    const btn = () => screen.getByRole('button', { name: ANCHOR });
-    fireEvent.click(btn());
-    expect(screen.getByTestId('ref-detail')).toBeTruthy();
-    fireEvent.click(btn());
+    expect(chip().getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('.tax-node-detail-wrapper')).toBeNull();
     expect(screen.queryByTestId('ref-detail')).toBeNull();
   });
 
-  it('the detail Close control dismisses the panel', () => {
+  it('clicking the same anchor again closes the popup', () => {
     renderPlan();
-    fireEvent.click(screen.getByRole('button', { name: ANCHOR }));
-    // t/4654: the Close button now comes from TaxNodeDetail's own wrapper (NodeDetail has none).
+    fireEvent.click(chip());
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(chip());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the popup Close control dismisses it and focus returns to the chip', () => {
+    renderPlan();
+    chip().focus();
+    fireEvent.click(chip());
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByTestId('ref-detail')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(chip()).toHaveFocus();
   });
 });
 

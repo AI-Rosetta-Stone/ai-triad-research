@@ -12,7 +12,8 @@ import {
   buildExplainPrompt, buildSelectionExplainPrompt, fixMarkdownLinks, resolvePolRef, getPolicyAction,
 } from './utils';
 import type { PolicyRefEntry } from './utils';
-import { TaxNodeDetail } from '../shared/TaxNodeDetail';
+import { NodePopupButton } from './NodePopupButton';
+import { AttackStatusPill } from './AttackStatusPill';
 import { TheoryLink } from '../shared/TheoryLink';
 import { SectionErrorBoundary } from './SectionErrorBoundary';
 import { normalizeAnticipatedItem, parseLenses, parseWorkProduct, stripLeadingVerb, type ParsedAssumption, type ParsedAttack, type ParsedClaim, type ParsedLens, type SteelmanContext, type WarnFn } from './claimMap';
@@ -229,10 +230,8 @@ function PlannedMovesBox({ wp }: { wp: Record<string, unknown> }) {
   );
 }
 
-function ArgumentStructureBox({ wp, selectedPlanNodeId, setSelectedPlanNodeId }: {
+function ArgumentStructureBox({ wp }: {
   wp: Record<string, unknown>;
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   if (!Array.isArray(wp.argument_structure) || (wp.argument_structure as unknown[]).length === 0) return null;
   return (
@@ -244,12 +243,7 @@ function ArgumentStructureBox({ wp, selectedPlanNodeId, setSelectedPlanNodeId }:
           {s.taxonomy_anchor && (
             <div className="taxrefs-mt-2">
               <span className="taxrefs-anchor-label">Anchor: </span>
-              <button
-                onClick={() => setSelectedPlanNodeId(prev => prev === s.taxonomy_anchor ? null : s.taxonomy_anchor)}
-                aria-expanded={selectedPlanNodeId === s.taxonomy_anchor}
-                title="Show this POV node's details"
-                className="taxrefs-anchor-btn"
-              >{s.taxonomy_anchor}</button>
+              <NodePopupButton nodeId={s.taxonomy_anchor} className="taxrefs-anchor-btn" title="Show this POV node's details" />
             </div>
           )}
         </div>
@@ -289,8 +283,6 @@ interface ClaimMapLayoutProps {
   camp?: string; // the speaker's camp, e.g. SKEPTIC
   motion?: string; // the session motion; the line is omitted when absent
   steelmanCtx?: SteelmanContext; // the debate's steelman nodes, for tagged attacks (t/388)
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
 /** t/388: a linked steelman shows its own text and verdict on the attack card. Without one the
@@ -311,7 +303,7 @@ function attackStatus(attack: ParsedAttack): string {
 function AttackFooter({ attack }: { attack: ParsedAttack }) {
   return (
     <div className="claim-map-attack-footer">
-      <span className="claim-map-attack-status">{attackStatus(attack)}</span>
+      <AttackStatusPill status={attackStatus(attack)} />
       {attack.steelman && attack.steelmanId && <span className="claim-map-attack-id">{attack.steelmanId}</span>}
     </div>
   );
@@ -371,10 +363,8 @@ function ClaimMapLenses({ lenses }: { lenses: ParsedLens[] }) {
   );
 }
 
-function ClaimMapRow({ claim, selectedPlanNodeId, setSelectedPlanNodeId }: {
+function ClaimMapRow({ claim }: {
   claim: ParsedClaim;
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   const anchor = claim.taxonomy_anchor;
   return (
@@ -385,13 +375,7 @@ function ClaimMapRow({ claim, selectedPlanNodeId, setSelectedPlanNodeId }: {
           <p className="claim-map-claim-point">{claim.point}</p>
           {claim.evidence && <div className="claim-map-claim-evidence"><strong>Evidence</strong> · {claim.evidence}</div>}
           {anchor && (
-            <button
-              className="claim-map-anchor-chip"
-              onClick={() => setSelectedPlanNodeId(prev => (prev === anchor ? null : anchor))}
-              aria-expanded={selectedPlanNodeId === anchor}
-            >
-              {anchor}
-            </button>
+            <NodePopupButton nodeId={anchor} className="claim-map-anchor-chip" />
           )}
         </div>
       </div>
@@ -413,11 +397,9 @@ function ClaimMapRow({ claim, selectedPlanNodeId, setSelectedPlanNodeId }: {
   );
 }
 
-function ClaimMapArgument({ claims, unmappedAttacks, selectedPlanNodeId, setSelectedPlanNodeId }: {
+function ClaimMapArgument({ claims, unmappedAttacks }: {
   claims: ParsedClaim[];
   unmappedAttacks: ParsedAttack[];
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   return (
     <div className="claim-map-section">
@@ -434,7 +416,7 @@ function ClaimMapArgument({ claims, unmappedAttacks, selectedPlanNodeId, setSele
       </div>
       <ol className="claim-map-grid" aria-label="Argument: claims and anticipated attacks">
         {claims.map(claim => (
-          <ClaimMapRow key={claim.index} claim={claim} selectedPlanNodeId={selectedPlanNodeId} setSelectedPlanNodeId={setSelectedPlanNodeId} />
+          <ClaimMapRow key={claim.index} claim={claim} />
         ))}
       </ol>
       {unmappedAttacks.length > 0 && (
@@ -492,10 +474,8 @@ function ClaimMapMore({ wp }: { wp: Record<string, unknown> }) {
 }
 
 // Legacy entries (no core_thesis or strategic_goal) keep the old stacked view.
-function LegacyPlanView({ wp, selectedPlanNodeId, setSelectedPlanNodeId }: {
+function LegacyPlanView({ wp }: {
   wp: Record<string, unknown>;
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   return (
     <>
@@ -503,7 +483,7 @@ function LegacyPlanView({ wp, selectedPlanNodeId, setSelectedPlanNodeId }: {
       <SectionErrorBoundary section="Framing"><FramingBox wp={wp} /></SectionErrorBoundary>
       <SectionErrorBoundary section="Planned Moves"><PlannedMovesBox wp={wp} /></SectionErrorBoundary>
       <SectionErrorBoundary section="Argument Structure">
-        <ArgumentStructureBox wp={wp} selectedPlanNodeId={selectedPlanNodeId} setSelectedPlanNodeId={setSelectedPlanNodeId} />
+        <ArgumentStructureBox wp={wp} />
       </SectionErrorBoundary>
       <SectionErrorBoundary section="Argument Sketch"><ArgumentSketchBox wp={wp} /></SectionErrorBoundary>
       <SectionErrorBoundary section="Anticipated Responses">
@@ -512,7 +492,6 @@ function LegacyPlanView({ wp, selectedPlanNodeId, setSelectedPlanNodeId }: {
       <SectionErrorBoundary section="Anticipated Challenges">
         <AnticipatedBox wp={wp} field="anticipated_challenges" title="Anticipated Challenges" />
       </SectionErrorBoundary>
-      {selectedPlanNodeId && <TaxNodeDetail nodeId={selectedPlanNodeId} onClose={() => setSelectedPlanNodeId(null)} />}
     </>
   );
 }
@@ -528,7 +507,7 @@ function claimMapCounts(claimCount: number, attackCount: number, assumptionCount
   ].filter(Boolean).join(' · ');
 }
 
-function ClaimMapLayout({ wp, stage = '', camp, motion, steelmanCtx, selectedPlanNodeId, setSelectedPlanNodeId }: ClaimMapLayoutProps) {
+function ClaimMapLayout({ wp, stage = '', camp, motion, steelmanCtx }: ClaimMapLayoutProps) {
   const { claims, unmappedAttacks, assumptions, verifiedAttacks } = useMemo(() => parseWorkProduct(wp, warnClaimMap, steelmanCtx), [wp, steelmanCtx]);
 
   const coreThesis = wp.core_thesis ? String(wp.core_thesis) : '';
@@ -536,7 +515,7 @@ function ClaimMapLayout({ wp, stage = '', camp, motion, steelmanCtx, selectedPla
   const lenses = useMemo(() => parseLenses(wp.framing_choices, warnClaimMap), [wp]);
 
   if (!coreThesis && !strategicGoal) {
-    return <LegacyPlanView wp={wp} selectedPlanNodeId={selectedPlanNodeId} setSelectedPlanNodeId={setSelectedPlanNodeId} />;
+    return <LegacyPlanView wp={wp} />;
   }
 
   const totalAttacks = claims.filter(c => c.attack).length + unmappedAttacks.length;
@@ -561,8 +540,6 @@ function ClaimMapLayout({ wp, stage = '', camp, motion, steelmanCtx, selectedPla
           <ClaimMapArgument
             claims={claims}
             unmappedAttacks={unmappedAttacks}
-            selectedPlanNodeId={selectedPlanNodeId}
-            setSelectedPlanNodeId={setSelectedPlanNodeId}
           />
         </SectionErrorBoundary>
       )}
@@ -570,7 +547,6 @@ function ClaimMapLayout({ wp, stage = '', camp, motion, steelmanCtx, selectedPla
         <SectionErrorBoundary section="Assumptions"><ClaimMapAssumptions assumptions={assumptions} /></SectionErrorBoundary>
       )}
       <SectionErrorBoundary section="More from the plan"><ClaimMapMore wp={wp} /></SectionErrorBoundary>
-      {selectedPlanNodeId && <TaxNodeDetail nodeId={selectedPlanNodeId} onClose={() => setSelectedPlanNodeId(null)} />}
     </div>
   );
 }
@@ -582,11 +558,9 @@ function motionForEntry(debate: { topic?: { final?: string }; transcript?: { id:
   return debate.topic?.final || undefined;
 }
 
-function PlanBody({ planStage, selectedPlanNodeId, setSelectedPlanNodeId, entry }: {
+function PlanBody({ planStage, entry }: {
   entry?: TranscriptEntry;
   planStage: { stage: string; raw_response: string; work_product: Record<string, unknown> };
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   const motion = useDebateStore(s => motionForEntry(s.activeDebate, entry?.id));
   // t/388: the debate's argument-network nodes, so a tagged attack can resolve its steelman.
@@ -612,19 +586,15 @@ function PlanBody({ planStage, selectedPlanNodeId, setSelectedPlanNodeId, entry 
           camp={entry?.speaker}
           motion={motion}
           steelmanCtx={steelmanCtx}
-          selectedPlanNodeId={selectedPlanNodeId}
-          setSelectedPlanNodeId={setSelectedPlanNodeId}
         />
       </SectionErrorBoundary>
     </>
   );
 }
 
-function PlanSection({ planStage, selectedPlanNodeId, setSelectedPlanNodeId, entry }: {
+function PlanSection({ planStage, entry }: {
   entry?: TranscriptEntry;
   planStage: { stage: string; raw_response: string; work_product: Record<string, unknown> };
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   return (
     <details open className="debate-reasoning-section">
@@ -638,7 +608,7 @@ function PlanSection({ planStage, selectedPlanNodeId, setSelectedPlanNodeId, ent
         />
       </summary>
       <div className="debate-reasoning-section-body">
-        <PlanBody planStage={planStage} selectedPlanNodeId={selectedPlanNodeId} setSelectedPlanNodeId={setSelectedPlanNodeId} entry={entry} />
+        <PlanBody planStage={planStage} entry={entry} />
       </div>
     </details>
   );
@@ -828,17 +798,15 @@ export function BdiGroundingView({ refs, policyRefs, metaPolicyRefs, emptyText =
   return <CompactBdiBody refs={refs} polRefs={polRefs} open={open} openNode={openNode} closeNode={closeNode} listId={listId} />;
 }
 
-function ReasoningList({ briefStage, planStage, selectedPlanNodeId, setSelectedPlanNodeId, entry }: {
+function ReasoningList({ briefStage, planStage, entry }: {
   entry?: TranscriptEntry;
   briefStage?:{ stage: string; raw_response: string; work_product: Record<string, unknown> };
   planStage?: { stage: string; raw_response: string; work_product: Record<string, unknown> };
-  selectedPlanNodeId: string | null;
-  setSelectedPlanNodeId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   return (
     <div className="debate-reasoning-list">
       {briefStage && <BriefSection briefStage={briefStage} />}
-      {planStage && <PlanSection planStage={planStage} selectedPlanNodeId={selectedPlanNodeId} setSelectedPlanNodeId={setSelectedPlanNodeId} entry={entry} />}
+      {planStage && <PlanSection planStage={planStage} entry={entry} />}
     </div>
   );
 }
@@ -902,7 +870,6 @@ export function TaxonomyRefsSection({ refs, policyRefs, metaPolicyRefs, entry, s
   const [caveatsExpanded, setCaveatsExpanded] = useState(false);
   const { explainScope, explainKey, handleExplainClick, closeExplain } = useExplainPanel(entry);
   // Selected PLAN-view taxonomy anchor → shows its POV details inline (t/1724).
-  const [selectedPlanNodeId, setSelectedPlanNodeId] = useState<string | null>(null);
   const polRefs = metaPolicyRefs || policyRefs || [];
 
   const briefStage = stageDiagnostics?.find(s => s.stage === 'brief');
@@ -927,8 +894,6 @@ export function TaxonomyRefsSection({ refs, policyRefs, metaPolicyRefs, entry, s
           briefStage={briefStage}
           planStage={planStage}
           entry={entry}
-          selectedPlanNodeId={selectedPlanNodeId}
-          setSelectedPlanNodeId={setSelectedPlanNodeId}
         />
       )}
     </div>

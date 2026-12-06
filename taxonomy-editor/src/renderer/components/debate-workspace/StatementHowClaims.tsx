@@ -2,13 +2,13 @@
 // attacks and supports, collapsed to three per claim with "Show N more". Claims are labelled by their
 // argument-graph node id (AN-n, or the node's own id for D-n and user-seed-n).
 
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { collapseItems, type StatementHowClaim, type StatementHowItem } from './statementHow';
 import { anLabel } from './anLabel';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
-// Loaded on first open, so this module does not evaluate the taxonomy-store chain on render.
-const TaxNodeDetail = lazy(() => import('../shared/TaxNodeDetail').then(m => ({ default: m.TaxNodeDetail })));
+import { NodePopupButton } from './NodePopupButton';
+import { AttackStatusPill } from './AttackStatusPill';
 
 const COLLAPSE_AT = 3;
 
@@ -38,21 +38,46 @@ const POV_CLASS: Record<NonNullable<StatementHowItem['speaker']>, string> = {
   skeptic: 'pov-skp',
 };
 
-/** pairLabel as rendered: the attacker id carries its camp colour (t/845, t/988); screen readers get pairAriaLabel instead. */
-export function PairLabel({ item }: { item: StatementHowItem }) {
+/** t/1315: the link's accessible name: "Go to Accelerationist claim ACC-AN-11", or "Go to claim AN-42" for a non-POV speaker. */
+export function goToClaimLabel(item: StatementHowItem): string {
+  return item.speaker ? `Go to ${POV_LABEL[item.speaker]} claim ${anLabel(item.id, item.speaker)}` : `Go to claim ${item.id}`;
+}
+
+/** Jumps to a claim card: the node id and the statement (transcript entry) that holds it. */
+export type GoToClaim = (nodeId: string, entryId: string) => void;
+
+/** pairLabel as rendered: the attacker id carries its camp colour (t/845, t/988); screen readers get pairAriaLabel instead.
+ *  t/1315: when the claim's statement is loaded and a jump handler is given, the id is a link to that claim card. */
+export function PairLabel({ item, onGoToClaim }: { item: StatementHowItem; onGoToClaim?: GoToClaim }) {
   const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
+  const idText = item.speaker ? anLabel(item.id, item.speaker) : item.id;
+  const idClass = item.speaker ? `pov-name sh-pair-id ${POV_CLASS[item.speaker]}` : 'sh-pair-id';
+  const entryId = item.entryId;
+  if (onGoToClaim && entryId) {
+    return (
+      <>
+        <span aria-hidden="true">{`${verb} BY `}</span>
+        <span className="sh-sr-only">{item.kind === 'attacks' ? 'Attacked by' : 'Supported by'}</span>
+        <button type="button" className={`${idClass} sh-pair-link`} aria-label={goToClaimLabel(item)}
+          onClick={(e) => { e.stopPropagation(); onGoToClaim(item.id, entryId); }}>
+          {idText}
+        </button>
+      </>
+    );
+  }
   return (
     <>
       <span aria-hidden="true">
         {`${verb} BY `}
-        {item.speaker
-          ? <span className={`pov-name sh-pair-id ${POV_CLASS[item.speaker]}`}>{anLabel(item.id, item.speaker)}</span>
-          : <span className="sh-pair-id">{item.id}</span>}
+        <span className={idClass}>{idText}</span>
       </span>
       <span className="sh-sr-only">{pairAriaLabel(item)}</span>
     </>
   );
 }
+
+/** The DOM id of a claim card, the target of a claim link (t/1315). Node ids are unique in a debate's network. */
+export const claimCardId = (nodeId: string) => `sh-claim-${nodeId}`;
 
 const NO_ANCHOR_REASON: Record<string, string> = {
   novel_argument: 'novel argument',
@@ -66,10 +91,9 @@ export function noAnchorText(reason: string | undefined): string {
 }
 
 /** One claim and its attacks and supports. The first three are shown; the rest sit behind "Show N more".
- *  The anchor chip (the claim's first taxonomy reference, as on Openings) toggles the node detail inline. */
-export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
+ *  The anchor chip (the claim's own taxonomy attribution) opens the node popup (t/1327). */
+export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onGoToClaim?: GoToClaim }) {
   const [expanded, setExpanded] = useState(false);
-  const [anchorOpen, setAnchorOpen] = useState(false);
   const items: StatementHowItem[] = [...claim.attacks, ...claim.supports];
   const { shown, hidden } = collapseItems(items, COLLAPSE_AT);
   const visible = expanded ? items : shown;
@@ -81,26 +105,15 @@ export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
   return (
     <li className="claim-map-row">
       <div className="claim-map-claim-col">
-        <div className="claim-map-claim-card">
-          <div className="claim-map-claim-badge">{claimId}</div>
+        {/* t/1315: a claim link's target. Focusable from script only; the badge is its heading. */}
+        <div className="claim-map-claim-card" id={claimCardId(claim.node.id)} tabIndex={-1} aria-labelledby={`${claimCardId(claim.node.id)}-h`}>
+          <div className="claim-map-claim-badge" role="heading" aria-level={4} id={`${claimCardId(claim.node.id)}-h`}>{claimId}</div>
           <p className="claim-map-claim-point">{claim.node.text ?? ''}</p>
           {!anchor && <span className="sh-no-anchor-chip">{noAnchorText(attr?.unattributed_reason)}</span>}
           {anchor && (
-            <button
-              type="button"
-              className="claim-map-anchor-chip"
-              aria-expanded={anchorOpen}
-              onClick={() => setAnchorOpen(o => !o)}
-            >
-              {anchor}
-            </button>
+            <NodePopupButton nodeId={anchor} className="claim-map-anchor-chip" />
           )}
         </div>
-        {anchorOpen && anchor && (
-          <Suspense fallback={null}>
-            <TaxNodeDetail nodeId={anchor} onClose={() => setAnchorOpen(false)} />
-          </Suspense>
-        )}
       </div>
       <div className="sh-item-col" role="group" aria-label={items.length === 0 ? `No attack mapped to ${claimId}` : `Attacks and supports on ${claimId}`}>
         {items.length === 0 && (
@@ -108,7 +121,7 @@ export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
             <p className="claim-map-no-attack-title">No attack mapped</p>
           </div>
         )}
-        {visible.map(item => <HowItemCard key={item.id} item={item} />)}
+        {visible.map(item => <HowItemCard key={item.id} item={item} onGoToClaim={onGoToClaim} />)}
         {!expanded && hidden > 0 && (
           <button type="button" className="sh-show-more" aria-expanded={false} onClick={() => setExpanded(true)}>
             Show {hidden} more
@@ -119,21 +132,21 @@ export function ClaimRow({ claim }: { claim: StatementHowClaim }) {
   );
 }
 
-function HowItemCard({ item }: { item: StatementHowItem }) {
+function HowItemCard({ item, onGoToClaim }: { item: StatementHowItem; onGoToClaim?: GoToClaim }) {
   if (item.kind === 'attacks') {
     return (
       <div className="claim-map-attack-card">
-        <div className="claim-map-attack-eyebrow"><PairLabel item={item} /></div>
+        <div className="claim-map-attack-eyebrow"><PairLabel item={item} onGoToClaim={onGoToClaim} /></div>
         <p className="claim-map-attack-text">{item.text}</p>
         <div className="claim-map-attack-footer">
-          <span className="claim-map-attack-status">Unverified</span>
+          <AttackStatusPill status="Unverified" />
         </div>
       </div>
     );
   }
   return (
     <div className="sh-support-card">
-      <div className="sh-support-eyebrow"><PairLabel item={item} /></div>
+      <div className="sh-support-eyebrow"><PairLabel item={item} onGoToClaim={onGoToClaim} /></div>
       <p className="sh-support-text">{item.text}</p>
     </div>
   );

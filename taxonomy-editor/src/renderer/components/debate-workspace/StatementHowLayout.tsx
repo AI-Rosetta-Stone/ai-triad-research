@@ -3,11 +3,9 @@
 // only where its field exists; no plan-stage section is used.
 
 import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '../../types/debate';
-import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
-import { ClaimRow } from './StatementHowClaims';
+import { ClaimRow, type GoToClaim } from './StatementHowClaims';
 import { anLabel } from './anLabel';
-import { HowVocabulary } from './StatementHowSections';
 import { speakerLabel } from './utils';
 import './TaxonomyRefs.css';
 import './StatementHowLayout.css';
@@ -67,16 +65,15 @@ function HowAnticipated({ items }: { items: string[] }) {
   );
 }
 
-export function StatementHowLayout({ entry, debate, vocabResolutions, meta }: {
+export function StatementHowLayout({ entry, debate, onGoToClaim }: {
   entry: TranscriptEntry;
   debate: StatementHowDebate | null | undefined;
-  vocabResolutions: VocabResolution[] | undefined;
-  meta: Record<string, unknown> | undefined;
+  /** t/1315: jumps to another claim card; without it the attack/support ids are plain text. */
+  onGoToClaim?: GoToClaim;
 }) {
   const { nodes, edges } = readDebateHow(debate);
   if (!nodes || nodes.length === 0) return <div className="claims-empty">No argument network yet</div>;
   const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
-  const ambiguities = meta?.vocabulary_ambiguities as { colloquial: string; offset?: number }[] | undefined;
   const counts = statementCounts(model);
   return (
     <div className="sh-layout">
@@ -91,13 +88,13 @@ export function StatementHowLayout({ entry, debate, vocabResolutions, meta }: {
         <div className="claims-empty">No claims extracted for this statement</div>
       ) : (
         <ol className="claim-map-grid sh-claims" aria-label="Claims and their attacks and supports">
-          {model.claims.map(claim => <ClaimRow key={claim.node.id} claim={claim} />)}
+          {model.claims.map(claim => <ClaimRow key={claim.node.id} claim={claim} onGoToClaim={onGoToClaim} />)}
         </ol>
       )}
 
       {model.assumptions.length > 0 && <HowAssumptions assumptions={model.assumptions} />}
       {model.anticipated.length > 0 && <HowAnticipated items={model.anticipated} />}
-      <HowVocabulary entry={entry} vocabResolutions={vocabResolutions} ambiguities={ambiguities} />
+      {/* t/1318, t/1321: no vocabulary terms or lineage here; they are the Why view's Vocabulary and Intellectual Lineage tabs. */}
     </div>
   );
 }

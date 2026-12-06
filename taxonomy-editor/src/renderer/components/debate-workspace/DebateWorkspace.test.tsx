@@ -106,7 +106,9 @@ vi.mock('../../hooks/useTierInfo', () => ({
 
 // ── Bridge / side-effect mocks ────────────────────────────────
 
+const bridgeMode = vi.hoisted(() => ({ electron: false }));
 vi.mock('@bridge', () => ({
+  isElectronMode: () => bridgeMode.electron,
   api: {
     onDiagnosticsPopoutClosed: vi.fn(() => vi.fn()),
     onDebatePopoutClosed: vi.fn(() => vi.fn()),
@@ -343,14 +345,14 @@ describe('toolbar', () => {
     usePreferencesStore.setState({ viewMode: 'simple' });
     render(<DebateWorkspace />);
     openMore();
-    expect(menuLabels()).toEqual(['Details', 'Comments', 'Diagnostics', 'Share']);
+    expect(menuLabels()).toEqual(['Details', 'Comments', 'Diagnostics', 'Find in debate', 'Share']);
   });
 
   it('Advanced view: More holds Setup, Comments (n) and Diagnostics, in that order', () => {
     usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
     openMore();
-    expect(menuLabels()).toEqual(['Setup', 'Comments (0)', 'Diagnostics', 'Share']);
+    expect(menuLabels()).toEqual(['Setup', 'Comments (0)', 'Diagnostics', 'Find in debate', 'Share']);
   });
 
   it('shows the diagnostics ON label in the menu when diagnosticsEnabled is true', () => {
@@ -1072,7 +1074,7 @@ describe('export (in More, t/1316)', () => {
     openMore();
     const menu = screen.getByRole('menu');
     expect(within(menu).getAllByRole('menuitem').map(i => i.getAttribute('aria-label') ?? i.textContent)).toEqual([
-      'Details', 'Comments', 'Diagnostics', 'Export as JSON', 'Export as Markdown', 'Export as Plain Text', 'Export as PDF', 'Export as Package (ZIP)', 'Share',
+      'Details', 'Comments', 'Diagnostics', 'Find in debate', 'Export as JSON', 'Export as Markdown', 'Export as Plain Text', 'Export as PDF', 'Export as Package (ZIP)', 'Share',
     ]);
     expect(within(menu).getByText('Export')).toBeInTheDocument();
     expect(within(menu).getAllByRole('separator').length).toBeGreaterThanOrEqual(1);
@@ -1101,54 +1103,81 @@ describe('find bar', () => {
   beforeEach(() => {
     mockStore.debateLoading = false;
     mockStore.activeDebate = makeDebate();
+    bridgeMode.electron = false;
   });
+  afterEach(() => { bridgeMode.electron = false; vi.useRealTimers(); });
+
+  const openFromMore = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Find in debate' }));
+  };
 
   it('does not show find bar on initial render', () => {
     const { container } = render(<DebateWorkspace />);
     expect(container.querySelector('.debate-find-bar')).toBeNull();
   });
 
-  it('opens find bar on Ctrl+F', () => {
+  it('More > Find in debate opens the bar with the labelled input focused (t/1322)', () => {
+    render(<DebateWorkspace />);
+    openFromMore();
+    const input = screen.getByRole('searchbox', { name: 'Find in debate' });
+    expect(input).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Previous match' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next match' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
+  it('web: Ctrl+F is left to the browser and does not open the bar (t/1322)', () => {
+    const { container } = render(<DebateWorkspace />);
+    const ev = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+    document.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(container.querySelector('.debate-find-bar')).toBeNull();
+  });
+
+  it('desktop app: opens find bar on Ctrl+F', () => {
+    bridgeMode.electron = true;
     const { container } = render(<DebateWorkspace />);
     fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
     expect(container.querySelector('.debate-find-bar')).toBeTruthy();
   });
 
-  it('opens find bar on Meta+F (macOS)', () => {
+  it('desktop app: opens find bar on Meta+F (macOS)', () => {
+    bridgeMode.electron = true;
     const { container } = render(<DebateWorkspace />);
     fireEvent.keyDown(document, { key: 'f', metaKey: true });
     expect(container.querySelector('.debate-find-bar')).toBeTruthy();
   });
 
   it('does not open find bar on plain F key', () => {
+    bridgeMode.electron = true;
     const { container } = render(<DebateWorkspace />);
     fireEvent.keyDown(document, { key: 'f' });
     expect(container.querySelector('.debate-find-bar')).toBeNull();
   });
 
-  it('closes find bar on Escape key pressed inside the input', () => {
+  it('Escape inside the input closes the bar and returns focus to the More button', () => {
     const { container } = render(<DebateWorkspace />);
-    fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-    const input = container.querySelector('.debate-find-input') as HTMLInputElement;
-    expect(input).toBeTruthy();
-    fireEvent.keyDown(input, { key: 'Escape' });
+    openFromMore();
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Find in debate' }), { key: 'Escape' });
     expect(container.querySelector('.debate-find-bar')).toBeNull();
+    expect(screen.getByRole('button', { name: /^More/ })).toHaveFocus();
   });
 
-  it('closes find bar by clicking the close button', () => {
+  it('Close closes the bar, and reopening starts empty', () => {
     const { container } = render(<DebateWorkspace />);
-    fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-    const closeBtn = container.querySelector('.debate-find-close') as HTMLButtonElement;
-    expect(closeBtn).toBeTruthy();
-    fireEvent.click(closeBtn);
+    openFromMore();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find in debate' }), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(container.querySelector('.debate-find-bar')).toBeNull();
+    openFromMore();
+    expect(screen.getByRole('searchbox', { name: 'Find in debate' })).toHaveValue('');
   });
 
   it('renders find input with placeholder text', () => {
     render(<DebateWorkspace />);
-    fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
-    const input = screen.getByPlaceholderText('Find in debate…');
-    expect(input).toBeInTheDocument();
+    openFromMore();
+    expect(screen.getByPlaceholderText('Find in debate…')).toBeInTheDocument();
   });
 });
 

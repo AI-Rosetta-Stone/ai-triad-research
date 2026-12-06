@@ -4,7 +4,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));
-vi.mock('../shared/TaxNodeDetail', () => ({ TaxNodeDetail: () => <div data-testid="node-detail" /> }));
 vi.mock('./VocabularyPanel', () => ({
   VocabTermsView: () => <div data-testid="vocab" />,
   LineageTermsView: () => <div data-testid="lineage" />,
@@ -90,8 +89,6 @@ describe('StatementHowLayout', () => {
       <StatementHowLayout
         entry={props.entry as never}
         debate={{ argument_network: { nodes: props.nodes as never, edges: props.edges as never } }}
-        vocabResolutions={undefined}
-        meta={undefined}
       />,
     );
   }
@@ -173,25 +170,32 @@ describe('StatementHowLayout', () => {
 
 
 
-  it('hides the vocabulary and lineage section when both are empty', () => {
-    const { container } = renderHow({ vocabResolutions: [] });
-    expect(container.querySelector('[aria-label="Vocabulary and lineage"]')).toBeNull();
+  it('shows no vocabulary terms in How (t/1318) and hides lineage when the statement names none', () => {
+    const { container } = renderHow();
     expect(screen.queryByTestId('vocab')).toBeNull();
+    expect(container.querySelector('[aria-label="Lineage"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Vocabulary and lineage"]')).toBeNull();
   });
 });
 
-describe('anchor chip (t/469)', () => {
-  it('toggles the node detail from the claim anchor chip, and keeps it a keyboard button', async () => {
+describe('anchor chip (t/469, t/1327)', () => {
+  it('opens the node popup from the claim anchor chip, and keeps it a keyboard button', async () => {
     const anchored = [{ id: 'AN-1', text: 'Claim one', source_entry_id: 'e2', taxonomy_refs: ['skp-beliefs-001'], claim_taxonomy_attribution: { primary_ref: 'skp-beliefs-001', attribution_confidence: 0.8 } }] as never;
-    render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: anchored, edges: [] } }} vocabResolutions={undefined} meta={undefined} />);
-    const chip = screen.getByRole('button', { name: 'skp-beliefs-001' });
+    const { container } = render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: anchored, edges: [] } }} />);
+    const chip = container.querySelector('.claim-map-anchor-chip') as HTMLElement;
+    expect(chip.textContent).toBe('skp-beliefs-001');
+    expect(chip.getAttribute('aria-label')).toContain('skp-beliefs-001');
+    expect(chip.getAttribute('aria-label')).toContain('show details');
+    expect(chip.getAttribute('aria-haspopup')).toBe('dialog');
     expect(chip.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByTestId('node-detail')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(chip);
     expect(chip.getAttribute('aria-expanded')).toBe('true');
-    expect(await screen.findByTestId('node-detail')).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toContain('skp-beliefs-001');
+    expect(container.querySelector('.tax-node-detail-wrapper')).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
-
 });
 
 describe('BDI anchor is the claim attribution, never the statement ref (t/989)', () => {
@@ -199,16 +203,16 @@ describe('BDI anchor is the claim attribution, never the statement ref (t/989)',
   const an = (id: string, text: string, attribution?: object) =>
     ({ id, text, source_entry_id: 'e2', taxonomy_refs: STATEMENT_REFS, ...(attribution ? { claim_taxonomy_attribution: attribution } : {}) });
   const renderNodes = (nodes: object[]) =>
-    render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: nodes as never, edges: [] } }} vocabResolutions={undefined} meta={undefined} />);
+    render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: nodes as never, edges: [] } }} />);
 
   it('shows each claim its own primary_ref when the claims in one turn differ', () => {
     renderNodes([
       an('AN-1', 'Claim one', { primary_ref: 'skp-beliefs-007', attribution_confidence: 0.9 }),
       an('AN-2', 'Claim two', { primary_ref: 'skp-desires-003', attribution_confidence: 0.6 }),
     ]);
-    expect(screen.getByRole('button', { name: 'skp-beliefs-007' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'skp-desires-003' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'skp-beliefs-001' })).toBeNull(); // the shared statement ref is not shown
+    expect(screen.getByRole('button', { name: /skp-beliefs-007.*show details/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /skp-desires-003.*show details/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /skp-beliefs-001/ })).toBeNull(); // the shared statement ref is not shown
   });
 
   it.each([
@@ -231,7 +235,7 @@ describe('BDI anchor is the claim attribution, never the statement ref (t/989)',
 describe('planned moves show their detail (t/469 amendment)', () => {
   it('renders each move detail in full, beside its chip, with no convergence section', () => {
     const e = { ...ENTRY, metadata: { move_types: [{ move: 'BURDEN SHIFT', detail: 'Demand that opponents provide a viable rollback plan for capabilities that surpass verification.' }] } };
-    const { container } = render(<StatementHowLayout entry={e as never} debate={{ argument_network: { nodes: NODES, edges: EDGES } }} vocabResolutions={undefined} meta={undefined} />);
+    const { container } = render(<StatementHowLayout entry={e as never} debate={{ argument_network: { nodes: NODES, edges: EDGES } }} />);
     expect(screen.getByText(/Demand that opponents provide a viable rollback plan/)).toBeTruthy();
     expect(container.querySelector('.sh-move-row .sh-move-detail')).not.toBeNull();
     expect(container.querySelector('[aria-label="Convergence"]')).toBeNull();

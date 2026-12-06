@@ -11,7 +11,7 @@ import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkColorizePov } from '../../utils/colorizePovPlugin';
-import { lineageMarkdownComponents, extractLineageNames } from '../../utils/lineageMatcher';
+import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
 import {
   speakerLabel, speakerColor, pctFmt, focusMainWindowNode,
@@ -30,13 +30,17 @@ import './StatementCard.css';
 const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
   <a {...props} target="_blank" rel="noopener noreferrer" />
 );
-import { LineageTermsView, VocabTermsView } from './VocabularyPanel';
+import { VocabTermsView } from './VocabularyPanel';
+import { LineageWhyView } from './LineageWhyView';
+import { lineageItemsOf } from './lineageItems';
 import { WhyTabs } from './WhyTabs';
+import { HowTabs, howPanelId, howTabId, isHowTab } from './HowTabs';
 import { CommentOverlay, useEntryCommentCount } from '../chat/CommentHighlights';
 import { useCommentStore } from '../../hooks/useCommentStore';
 import type { DetailTier } from '@lib/debate/comments';
 import { TaxonomyRefsSection, BdiGroundingView } from './TaxonomyRefs';
 import { StatementHowLayout } from './StatementHowLayout';
+import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
@@ -331,7 +335,7 @@ function StatementCollapseToggle({ collapsed, onToggle, entryId }: {
 
 function StatementCardHeader({
   entry, statementId, camp, color, activeDebate, anNodeId,
-  showTierPills, activeTier, setEntryDisplayTier, vocabResolutions, hasLineageRefs,
+  showTierPills, activeTier, setEntryDisplayTier, vocabResolutions,
   qbafEnabled, netDelta, isPover, diagnose,
   entryIndex, totalEntries, deleteConfirm, setDeleteConfirm,
   collapsible, collapsed, onToggleCollapse, collapsedClaim, turnSymbols, whySourceCount,
@@ -346,7 +350,6 @@ function StatementCardHeader({
   activeTier: string;
   setEntryDisplayTier: SetEntryDisplayTier;
   vocabResolutions: VocabResolution[] | undefined;
-  hasLineageRefs: boolean;
   qbafEnabled: boolean;
   netDelta: number | undefined;
   isPover: boolean;
@@ -412,7 +415,6 @@ function StatementCardHeader({
           activeTier={activeTier}
           setEntryDisplayTier={setEntryDisplayTier}
           vocabResolutions={vocabResolutions}
-          hasLineageRefs={hasLineageRefs}
           qbafEnabled={qbafEnabled}
           netDelta={netDelta}
           isPover={isPover}
@@ -438,7 +440,7 @@ function StatementCardHeader({
  */
 function StatementCardHeaderDetail({
   entry, activeDebate, anNodeId, showTierPills, activeTier, setEntryDisplayTier,
-  vocabResolutions, hasLineageRefs, qbafEnabled, netDelta, isPover,
+  vocabResolutions, qbafEnabled, netDelta, isPover,
   diagnose,
   entryIndex, totalEntries, deleteConfirm, setDeleteConfirm, turnSymbols, whySourceCount,
 }: {
@@ -449,7 +451,6 @@ function StatementCardHeaderDetail({
   activeTier: string;
   setEntryDisplayTier: SetEntryDisplayTier;
   vocabResolutions: VocabResolution[] | undefined;
-  hasLineageRefs: boolean;
   qbafEnabled: boolean;
   netDelta: number | undefined;
   isPover: boolean;
@@ -470,7 +471,6 @@ function StatementCardHeaderDetail({
           entry={entry}
           activeTier={activeTier}
           setEntryDisplayTier={setEntryDisplayTier}
-          hasLineageRefs={hasLineageRefs}
           whySourceCount={whySourceCount}
         />
       )}
@@ -527,24 +527,53 @@ function StatementDeleteConfirm({ entry, activeDebate, deleteConfirm, setDeleteC
   );
 }
 
+/** t/1318: the tiers drawn as How (Plan and Claims). */
+const HOW_TABS = new Set<string>(['reasoning', 'claims']);
+
 /** Meta-view header. Why shows BDI | Vocabulary tabs when the statement has resolved terms;
  *  without them it's BDI alone, so a stale 'terms' override is labelled as BDI too. */
-function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier }: {
+function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier, claimCount, lineageCount }: {
   entryId: string;
   displayedTier: string;
   hasVocab: boolean;
   setEntryDisplayTier: SetEntryDisplayTier;
+  claimCount: number;
+  lineageCount: number;
 }) {
-  const showWhyTabs = WHY_TIERS.has(displayedTier) && hasVocab;
+  // t/1318: How's Plan | Claims choice is a tab row in the pane, not a dropdown in the card header.
+  if (HOW_TABS.has(displayedTier)) {
+    return (
+      <HowTabs entryId={entryId} activeTier={displayedTier} claimCount={claimCount}
+        onSelect={(t) => setEntryDisplayTier(entryId, t)} />
+    );
+  }
+  // t/1321: the Why tabs always show (Intellectual Lineage is always offered); a stale 'terms' override without terms reads as BDI.
+  const showWhyTabs = WHY_TIERS.has(displayedTier);
+  const activeWhyTab = displayedTier === 'lineage' ? 'lineage' : displayedTier === 'terms' && hasVocab ? 'terms' : 'why';
   return (
     <div className="debate-meta-mode-label">
       {showWhyTabs
-        ? <WhyTabs activeTier={displayedTier === 'terms' ? 'terms' : 'why'} onSelect={(t) => setEntryDisplayTier(entryId, t)} controlsId={`debate-statement-body-${entryId}`} />
-        : TIER_LABELS[displayedTier === 'terms' ? 'why' : displayedTier]?.toUpperCase()}
-      {displayedTier === 'terms' && showWhyTabs && (
+        ? <WhyTabs activeTier={activeWhyTab} hasVocab={hasVocab} lineageCount={lineageCount} onSelect={(t) => setEntryDisplayTier(entryId, t)} controlsId={`debate-statement-body-${entryId}`} />
+        : TIER_LABELS[displayedTier]?.toUpperCase()}
+      {displayedTier === 'terms' && showWhyTabs && hasVocab && (
         <a href="#" className="debate-meta-mode-spec-link" title="Open the Taxonomy Vocabulary System spec"
           onClick={(e) => { e.preventDefault(); void api.openExternal(VOCAB_SPEC_URL); }}>🔖 spec</a>
       )}
+    </div>
+  );
+}
+
+/** t/1318: how many argument-network claims a statement has (the Claims tab's count). */
+function claimCountOf(debate: ActiveDebateT, entryId: string): number {
+  const nodes = debate?.argument_network?.nodes ?? [];
+  return nodes.filter(n => n.source_entry_id === entryId).length;
+}
+
+/** t/1318: one How sub-view as the tab panel of its tab. */
+function HowPanel({ entryId, tier, children }: { entryId: string; tier: string; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={howPanelId(entryId)} aria-labelledby={howTabId(entryId, tier)}>
+      {children}
     </div>
   );
 }
@@ -571,11 +600,14 @@ function StatementBody({
   setEntryDisplayTier: SetEntryDisplayTier;
 }) {
   const hasVocab = !!vocabResolutions && vocabResolutions.length > 0;
+  const claimCount = claimCountOf(activeDebate, entry.id);
+  const lineageCount = useMemo(() => lineageItemsOf(entry.content).length, [entry.content]);
   return (
     <div className={`debate-statement-body${isMetaView ? ' meta-view' : ''}`} ref={bodyRef} id={`debate-statement-body-${entry.id}`}>
       <div key={flipKey} ref={innerRef} className={`debate-flip-inner${flipping ? ' flipping' : ''}`} onAnimationEnd={handleFlipEnd}>
       {isMetaView && (
-        <MetaModeLabel entryId={entry.id} displayedTier={displayedTier} hasVocab={hasVocab} setEntryDisplayTier={setEntryDisplayTier} />
+        <MetaModeLabel entryId={entry.id} displayedTier={displayedTier} hasVocab={hasVocab} setEntryDisplayTier={setEntryDisplayTier}
+          claimCount={claimCount} lineageCount={lineageCount} />
       )}
       {displayedTier === 'terms' && hasVocab ? (
         <div className="debate-statement-content">
@@ -583,15 +615,22 @@ function StatementBody({
         </div>
       ) : displayedTier === 'lineage' ? (
         <div className="debate-statement-content">
-          <LineageTermsView content={entry.content} />
+          <LineageWhyView content={entry.content} />
         </div>
       ) : displayedTier === 'claims' ? (
-        <div className="debate-statement-content">
-          <ClaimsView entryId={entry.id} debate={activeDebate!} />
-        </div>
+        <HowPanel entryId={entry.id} tier="claims">
+          <div className="debate-statement-content">
+            <ClaimsView entryId={entry.id} debate={activeDebate!} />
+          </div>
+        </HowPanel>
       ) : displayedTier === 'reasoning' ? (
         // t/469 Layout A: the statement's own claims, focus, moves, assumptions and responses.
-        <StatementHowLayout entry={entry} debate={activeDebate} vocabResolutions={vocabResolutions} meta={meta} />
+        <HowPanel entryId={entry.id} tier="reasoning">
+          <StatementHowLayout entry={entry} debate={activeDebate}
+            onGoToClaim={(nodeId, targetEntryId) => goToClaim({
+              nodeId, entryId: targetEntryId, fromEntryId: entry.id, debateId: activeDebate?.id ?? null, setEntryDisplayTier,
+            })} />
+        </HowPanel>
       ) : WHY_TIERS.has(displayedTier) ? (
         <div className="debate-statement-content">
           <BdiGroundingView
@@ -762,7 +801,6 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const vocabResolutions = meta?.vocabulary_resolutions as VocabResolution[] | undefined;
   const showTerms = useCallback(() => { setEntryDisplayTier(entry.id, 'terms'); }, [entry.id, setEntryDisplayTier]);
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
-  const hasLineageRefs = useMemo(() => extractLineageNames(entry.content).length > 0, [entry.content]);
   const mdComponents = useMemo(
     () => ({ ...getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage), a: SafeLink, span: RefLinkSpan }),
     [vocabResolutions, showTerms, showLineage],
@@ -868,7 +906,6 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
         activeTier={activeTier}
         setEntryDisplayTier={setEntryDisplayTier}
         vocabResolutions={vocabResolutions}
-        hasLineageRefs={hasLineageRefs}
         qbafEnabled={qbafEnabled}
         netDelta={netDelta}
         isPover={isPover}

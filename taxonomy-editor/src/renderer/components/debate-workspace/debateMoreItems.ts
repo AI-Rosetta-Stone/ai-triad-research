@@ -3,7 +3,8 @@
 
 // t/1195 (Design t/1195#2/#3), t/1316: what the debate header's More menu holds. Details/Setup and Comments for every reader;
 // Diagnostics in both views (PI decision 2026-12-05, t/1319; it was Advanced-only under t/1195); then, under a separator,
-// the Export formats (one group) and Share. The comment count shows in Advanced only.
+// the Export formats (one group) and Share. The comment count shows in Advanced only. t/1322: 'Find in debate' is the last
+// item above the separator.
 
 import type { MoreMenuItem } from './DebateMoreMenu';
 
@@ -19,6 +20,8 @@ export interface MoreItemInputs {
   /** t/1316: the export formats and the handler; absent = no Export group. */
   exportFormats?: { id: string; label: string }[];
   onExport?: (format: string) => void;
+  /** t/1322: opens the find bar; absent = no 'Find in debate' item. */
+  onOpenFind?: () => void;
   /** t/1316: Share; absent = no Share item. */
   share?: { label: string; title: string; disabled: boolean; onSelect: () => void };
 }
@@ -41,6 +44,8 @@ export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
     key: 'diagnostics', label: i.diagnosticsEnabled ? 'Diagnostics ON' : 'Diagnostics', active: i.diagnosticsEnabled,
     title: i.diagnosticsEnabled ? 'Disable diagnostics mode' : 'Enable diagnostics mode — click entries to inspect', onSelect: i.toggleDiagnostics,
   });
+  // t/1322: the in-app find, last item above the separator. No shortcut hint: Ctrl/Cmd+F stays the browser's on the web.
+  if (i.onOpenFind) items.push({ key: 'find', label: 'Find in debate', title: 'Search the text of this debate', onSelect: i.onOpenFind });
   if (i.onExport && i.exportFormats && i.exportFormats.length > 0) items.push(...exportItems(i.exportFormats, i.onExport));
   if (i.share) items.push({ key: 'share', label: i.share.label, title: i.share.title, disabled: i.share.disabled, separatorBefore: !(i.onExport && i.exportFormats?.length), onSelect: i.share.onSelect });
   return items;

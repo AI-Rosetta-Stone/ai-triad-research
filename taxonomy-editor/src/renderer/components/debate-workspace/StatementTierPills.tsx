@@ -5,19 +5,19 @@
 // StatementCard.tsx under the file's max-lines budget). The per-statement view-mode
 // toggle: Statement | Why · N sources | How ('analysis' tier id unchanged — How is a label-only
 // rename). t/701 §4 made the labels say what is behind them; §2 removed the per-card length
-// dropdown (each card has a Read full statement link instead), so only How keeps a dropdown.
+// dropdown (each card has a Read full statement link instead). t/1318 removed How's dropdown too:
+// Plan | Claims are tabs inside the How pane (HowTabs.tsx), so the header holds only the three modes.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TranscriptEntry } from '../../types/debate';
 import type { useDebateStore } from '../../hooks/useDebateStore';
-import { TIER_LABELS, modeOfTier, type DisplayMode } from './utils';
+import { modeOfTier, type DisplayMode } from './utils';
 import './StatementBrief.css';
 
 export type SetEntryDisplayTier = ReturnType<typeof useDebateStore.getState>['setEntryDisplayTier'];
 
 type TextTier = 'brief' | 'detailed';
-type AnalysisTier = 'reasoning' | 'lineage' | 'claims';
-type WhyTier = 'why' | 'terms';
+type AnalysisTier = 'reasoning' | 'claims';
 // t/4625: Text | Why | How; `analysis` id unchanged (label-only rename).
 const MODE_IDS = [{ id: 'text', label: 'Statement' }, { id: 'why', label: 'Why' }, { id: 'analysis', label: 'How' }] as const;
 
@@ -27,11 +27,10 @@ export const TIER_TITLES: Record<string, string> = {
   why: "This statement's BDI grounding",
 };
 
-export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, hasLineageRefs, whySourceCount = 0 }: {
+export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, whySourceCount = 0 }: {
   entry: TranscriptEntry;
   activeTier: string;
   setEntryDisplayTier: SetEntryDisplayTier;
-  hasLineageRefs: boolean;
   /** How many BDI grounding refs the Why tab lists; 0 shows a bare `Why`. */
   whySourceCount?: number;
 }) {
@@ -51,11 +50,6 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, has
     else if (mode === 'text') setLastText(activeTier as TextTier);
   }, [activeTier]);
 
-  const analysisOptions = useMemo<AnalysisTier[]>(
-    () => (['reasoning', 'lineage', 'claims'] as AnalysisTier[]).filter(t => t !== 'lineage' || hasLineageRefs),
-    [hasLineageRefs],
-  );
-  const isOverridden = entry.display_tier != null;
 
   const modeRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -66,10 +60,6 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, has
     else setEntryDisplayTier(entry.id, 'why');
   }, [activeMode, lastText, lastAnalysis, entry.id, setEntryDisplayTier]);
 
-  const handleSubSelect = useCallback((tier: string) => {
-    setEntryDisplayTier(entry.id, tier as AnalysisTier | WhyTier);
-    if (activeMode === 'analysis') setLastAnalysis(tier as AnalysisTier);
-  }, [activeMode, entry.id, setEntryDisplayTier]);
 
   const handleModeKey = useCallback((e: { key: string; preventDefault(): void }, idx: number) => {
     let next = idx;
@@ -105,39 +95,6 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, has
           </button>
         ))}
       </span>
-      {/* Value selector — native <select> styled as a dropdown button (t/2274 §13).
-          Override → dot on the button + "Match global default" item. How only: Why's
-          BDI | Vocabulary choice lives in the panel's own tabs (t/4904#2), and Statement's
-          length is the card's Read full statement link (t/701 §2, §3). */}
-      {activeMode === 'analysis' && (
-      <span className="debate-value-dropdown-wrap">
-        <select
-          className="debate-detail-dropdown debate-value-dropdown"
-          aria-label="How view"
-          value={activeTier}
-          title={TIER_TITLES[activeTier]}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => {
-            e.stopPropagation();
-            const v = e.target.value;
-            if (v === '__match_global__') setEntryDisplayTier(entry.id, undefined);
-            else handleSubSelect(v);
-          }}
-        >
-          {analysisOptions.map(tier => (
-            <option key={tier} value={tier}>{TIER_LABELS[tier]}</option>
-          ))}
-          {isOverridden && <option value="__match_global__">Match global default</option>}
-        </select>
-        {isOverridden && (
-          <span
-            className="debate-value-override-dot"
-            title="Overrides global default"
-            aria-label="Overrides global default"
-          />
-        )}
-      </span>
-      )}
     </span>
   );
 }

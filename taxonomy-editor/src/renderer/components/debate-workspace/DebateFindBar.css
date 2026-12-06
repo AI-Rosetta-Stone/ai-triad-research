@@ -1,0 +1,125 @@
+/* t/1322: the debate find bar (moved from DebateWorkspace.css and brought to Design's spec t/1322#1):
+   one 44 px row, full pane width, above the scrolling content so it stays in view. */
+
+.debate-find-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+  min-height: 44px;
+  padding: 4px 10px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.debate-find-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.debate-find-input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.debate-find-helper {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.debate-find-count {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  min-width: 64px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.debate-find-nav,
+.debate-find-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.debate-find-close {
+  border-color: transparent;
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.debate-find-nav:hover:not(:disabled),
+.debate-find-close:hover {
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
+}
+
+.debate-find-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.debate-find-nav:focus-visible,
+.debate-find-close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.debate-find-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Matches: a background AND an underline, so colour is not the only cue; the current match is
+   stronger (darker background, thicker underline, outline). */
+.debate-find-match {
+  background: rgba(255, 200, 0, 0.35);
+  color: inherit;
+  border-radius: var(--radius-sm);
+  padding: 0 1px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  scroll-margin-block: 96px;
+}
+
+.debate-find-match-current {
+  background: rgba(255, 140, 0, 0.4); /* text >= 5.7:1 in all four themes; 0.6 gave 3.8:1 in bkc */
+  outline: 2px solid rgba(255, 140, 0, 0.9);
+  text-decoration-thickness: 3px;
+}
+
+/* Phone: the input takes its own full-width row (16 px, so the page does not zoom on focus); the count and the
+   44 px buttons share the row below, right-aligned. The helper, when shown, sits between them. */
+@media (max-width: 600px) {
+  .debate-find-bar { flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
+  .debate-find-input { flex: 1 0 100%; height: 44px; font-size: 1rem; }
+  .debate-find-helper { flex: 1 1 auto; white-space: normal; }
+  .debate-find-count { margin-left: auto; min-width: 0; }
+  .debate-find-nav, .debate-find-close { width: 44px; height: 44px; }
+}

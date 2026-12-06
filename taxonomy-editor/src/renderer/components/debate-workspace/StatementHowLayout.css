@@ -80,8 +80,10 @@
   gap: 8px;
 }
 
+/* t/1315: claim = neutral, attacked = warm tan, supported = green tint, so the three roles read apart.
+   The words 'Supported by' / 'Attacked by' stay, so colour is never the only signal. */
 .sh-support-card {
-  background: var(--bg-primary);
+  background: var(--success-bg);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   padding: 16px;
@@ -90,12 +92,51 @@
   gap: 8px;
 }
 
+/* --success-text on --success-bg: 4.57 light, 5.89 dark, 8.22 bkc, 5.31 harvard (all >= 4.5:1). */
 .sh-support-eyebrow {
   font-size: var(--text-2xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--text-secondary);
+  color: var(--success-text);
+}
+
+/* t/1315: the attacker / supporter id as a link to its claim card. Real text, underlined, camp colour kept
+   (the pov-* class sets the colour); >= 24 px target. */
+.sh-pair-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.sh-pair-link:not(.pov-name) {
+  color: inherit;
+}
+
+.sh-pair-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* The claim card a link lands on: focus ring while focused, and a 2 s outline flash (an outline, not a colour change). */
+.claim-map-claim-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.claim-map-claim-card.sh-claim-flash {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
 .sh-support-text {
