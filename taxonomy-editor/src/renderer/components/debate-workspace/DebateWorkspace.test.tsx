@@ -784,6 +784,18 @@ describe('phase routing', () => {
     expect(container.querySelector('.debate-hdr-debaters-count')?.textContent).toBe('2 positions'); // the active camps
   });
 
+  it('an inactive camp that never spoke is NOT in the Debaters band (t/1378, Quality survivor)', () => {
+    mockStore.activeDebate = makeDebate({
+      active_povers: ['accelerationist', 'skeptic'],
+      transcript: [{ id: 'e1', type: 'statement', speaker: 'skeptic', content: 'z', taxonomy_refs: [] }],
+    });
+    const { container } = render(<DebateWorkspace />);
+    const names = Array.from(container.querySelectorAll('.debate-hdr-pov-cell .debate-hdr-pov-name')).map(n => n.textContent);
+    expect(names).toEqual(['Accelerationist', 'Skeptic']); // Safetyist is out and has no turns: absent
+    expect(container.querySelector('.debate-hdr-pov-out')).toBeNull();
+    expect(container.querySelector('.debate-hdr-pov-cell-out')).toBeNull();
+  });
+
   it('has no Debaters toggle row in any phase (t/1378: the remove-a-camp-from-next-rounds control is gone)', () => {
     for (const phase of ['opening', 'debate', 'clarification']) {
       mockStore.activeDebate = makeDebate({ phase });
