@@ -21,7 +21,7 @@ export class WebHistory implements NavHistory {
     // place (t/4640#40 item 5). An entry this class didn't write (no v:1 state, e.g. one left by
     // an older bundle) still notifies, with an empty placeKey, so it restores from its URL.
     window.addEventListener('popstate', (e) => {
-      const state = e.state as { v?: number; idx?: number; placeKey?: string; label?: string } | null;
+      const state = e.state as { v?: number; idx?: number; placeKey?: string; label?: string; anchor?: string } | null;
       if (state?.v === 1 && typeof state.idx === 'number') this.saveIndex(state.idx);
       const moved = this.current() ?? {
         path: window.location.pathname + window.location.search,
@@ -43,7 +43,7 @@ export class WebHistory implements NavHistory {
     stack.push(withTimestamp);
 
     const newIdx = stack.length - 1;
-    const state = { v: 1, idx: newIdx, placeKey: entry.placeKey, label: entry.label };
+    const state = { v: 1, idx: newIdx, placeKey: entry.placeKey, label: entry.label, anchor: entry.anchor };
 
     window.history.pushState(state, '', entry.path);
     this.saveStack(stack);
@@ -52,9 +52,12 @@ export class WebHistory implements NavHistory {
   }
 
   replace(entry: Omit<HistoryEntry, 'timestamp'>): void {
-    const withTimestamp: HistoryEntry = { ...entry, timestamp: Date.now() };
     const stack = this.getStack();
     const currentIdx = this.getIndex();
+    // A same-place replace (title arriving, view query) keeps the entry's anchor (t/1338).
+    const prev = currentIdx >= 0 ? stack[currentIdx] : undefined;
+    const anchor = entry.anchor ?? (prev?.placeKey === entry.placeKey ? prev.anchor : undefined);
+    const withTimestamp: HistoryEntry = { ...entry, anchor, timestamp: Date.now() };
 
     if (currentIdx >= 0) {
       stack[currentIdx] = withTimestamp;
@@ -62,11 +65,24 @@ export class WebHistory implements NavHistory {
       stack.push(withTimestamp);
     }
 
-    const state = { v: 1, idx: currentIdx >= 0 ? currentIdx : 0, placeKey: entry.placeKey, label: entry.label };
+    const state = { v: 1, idx: currentIdx >= 0 ? currentIdx : 0, placeKey: entry.placeKey, label: entry.label, anchor };
 
     window.history.replaceState(state, '', entry.path);
     this.saveStack(stack);
     this.listeners.forEach(l => l(withTimestamp));
+  }
+
+  pushAnchor({ placeKey, anchor }: { placeKey: string; anchor: string }): void {
+    const cur = this.current();
+    if (!cur || cur.placeKey !== placeKey || cur.anchor === anchor) return;
+    const stack = this.getStack();
+    stack.splice(this.getIndex() + 1);
+    const next: HistoryEntry = { ...cur, anchor, timestamp: Date.now() };
+    stack.push(next);
+    const newIdx = stack.length - 1;
+    window.history.pushState({ v: 1, idx: newIdx, placeKey, label: next.label, anchor }, '', next.path);
+    this.saveStack(stack);
+    this.saveIndex(newIdx);
   }
 
   back(): void {
@@ -108,12 +124,13 @@ export class WebHistory implements NavHistory {
   }
 
   current(): HistoryEntry | null {
-    const state = window.history.state as { v?: number; placeKey?: string; label?: string } | null;
+    const state = window.history.state as { v?: number; placeKey?: string; label?: string; anchor?: string } | null;
     if (state?.v === 1 && state.placeKey) {
       return {
         path: window.location.pathname + window.location.search,
         placeKey: state.placeKey,
         label: state.label ?? 'Unknown',
+        ...(state.anchor ? { anchor: state.anchor } : {}),
         timestamp: Date.now(),
       };
     }
@@ -223,10 +240,20 @@ export class MemoryHistory implements NavHistory {
       return;
     }
 
-    const withTimestamp: HistoryEntry = { ...entry, timestamp: Date.now() };
+    const prev = this.stack[this.currentIndex];
+    const anchor = entry.anchor ?? (prev?.placeKey === entry.placeKey ? prev.anchor : undefined);
+    const withTimestamp: HistoryEntry = { ...entry, anchor, timestamp: Date.now() };
     this.stack[this.currentIndex] = withTimestamp;
 
     this.listeners.forEach(l => l(withTimestamp));
+  }
+
+  pushAnchor({ placeKey, anchor }: { placeKey: string; anchor: string }): void {
+    const cur = this.current();
+    if (!cur || cur.placeKey !== placeKey || cur.anchor === anchor) return;
+    this.stack = this.stack.slice(0, this.currentIndex + 1);
+    this.stack.push({ ...cur, anchor, timestamp: Date.now() });
+    this.currentIndex = this.stack.length - 1;
   }
 
   back(): void {

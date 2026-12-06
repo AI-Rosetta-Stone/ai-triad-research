@@ -4,7 +4,7 @@
 import { WebHistory } from './navHistory';
 import { MemoryHistory } from './navHistory';
 import type { NavHistory } from './types';
-import { expectReplace, replaceView } from './subscriber';
+import { expectReplace, replaceView, onNavAnchor } from './subscriber';
 
 // Singleton history instance — Web or Electron
 export const navHistory: NavHistory = import.meta.env.VITE_TARGET === 'web'
@@ -20,3 +20,11 @@ export function replaceCurrentView(path: string, placeKey?: string): void {
 export { expectReplace };
 
 export type { NavHistory, HistoryEntry, PlaceInfo } from './types';
+
+/** t/1338: add a Back step inside the current place (e.g. a claim card in a How view). See NavHistory.pushAnchor. */
+export function pushCurrentAnchor(placeKey: string, anchor: string): void {
+  navHistory.pushAnchor({ placeKey, anchor });
+}
+
+/** t/1338: called when Back/Forward lands on another entry of the same place; `anchor` is null when the entry has none. */
+export { onNavAnchor };

@@ -6,12 +6,21 @@ export interface HistoryEntry {
   placeKey: string;
   label: string;
   scrollTop?: number;
+  /** An in-place position inside the place (e.g. a claim card in a debate's How view), t/1338. */
+  anchor?: string;
   timestamp: number;
 }
 
 export interface NavHistory {
   push(entry: Omit<HistoryEntry, 'timestamp'>): void;
   replace(entry: Omit<HistoryEntry, 'timestamp'>): void;
+  /**
+   * Add a Back step INSIDE the current place (t/1338): a new entry with the same path, placeKey
+   * and label, carrying `anchor`. Applies only while `placeKey` is current. Listeners are not
+   * notified (it is the caller's own move); Back/Forward onto it notify as usual and the
+   * subscriber calls the handler registered with onNavAnchor.
+   */
+  pushAnchor(entry: { placeKey: string; anchor: string }): void;
   back(): void;
   forward(): void;
   go(delta: number): void;
