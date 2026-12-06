@@ -219,6 +219,7 @@ describe('§4 tabs say what is behind them', () => {
     const first = render(<StatementCard entry={makeEntry({ taxonomy_refs: [ref('acc-beliefs-001')] })} />);
     expect(screen.getAllByRole('radio')[1].hasAttribute('aria-label')).toBe(false);
     expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-wide')?.textContent).toBe(' · 1 source');
+    expect(screen.getAllByRole('radio')[1].querySelector('.debate-mode-seg-count-narrow')?.textContent).toBe(' (1) source'); // narrow singular (Quality, #6087)
     first.unmount();
     render(<StatementCard entry={makeEntry()} />);
     expect(screen.getAllByRole('radio')[1].textContent).toBe('Why');
