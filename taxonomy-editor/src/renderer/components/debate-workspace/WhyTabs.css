@@ -2,7 +2,9 @@
    navigation rather than another copy of the Text | Why | How segmented control. */
 
 .debate-why-tabs {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: var(--sp-3);
   border-bottom: 1px solid var(--border-color);
 }
@@ -19,6 +21,17 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.debate-why-tab-short { display: none; }
+/* t/1321: under 500px the Lineage tab reads 'Lineage (N)' (its accessible name stays the full one) with tighter spacing; if the three still do not fit the tabs wrap as whole tabs (never cut mid-letter, no scrollbar). */
+@media (max-width: 499px) {
+  .debate-why-tabs { column-gap: var(--sp-2); }
+  .debate-why-tab { letter-spacing: 0.02em; }
+  .debate-why-tab-full { display: none; }
+  .debate-why-tab-short { display: inline; }
 }
 
 .debate-why-tab:hover {
