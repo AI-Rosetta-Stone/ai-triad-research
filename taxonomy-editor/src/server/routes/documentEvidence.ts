@@ -36,8 +36,14 @@ export const ANON_SPAN_TEXT_MAX_CHARS = 2000;
  *  address, and a document that was just found unknown is remembered briefly instead of asking GitHub again. */
 export const ANON_EVIDENCE_PER_IP_PER_MINUTE = 60;
 export const NEGATIVE_CACHE_TTL_MS = 60_000;
-const NEGATIVE_CACHE_MAX = 2000;
+export const NEGATIVE_CACHE_MAX = 2000;
 const MINUTE_MS = 60_000;
+
+/** The first `max` UTF-16 units, without leaving half of a surrogate pair at the end. */
+function cutText(text: string, max: number): string {
+  const code = text.charCodeAt(max - 1);
+  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+}
 
 /** Caps span passages for an anonymous response; returns a copy and leaves `evidence` untouched. */
 export function capSpanText(evidence: DocumentEvidence, max = ANON_SPAN_TEXT_MAX_CHARS): DocumentEvidence {
@@ -45,7 +51,7 @@ export function capSpanText(evidence: DocumentEvidence, max = ANON_SPAN_TEXT_MAX
     ...evidence,
     items: evidence.items.map((item) => ({
       ...item,
-      spans: item.spans.map((sp) => (sp.text.length > max ? { ...sp, text: sp.text.slice(0, max), truncated: true } : sp)),
+      spans: item.spans.map((sp) => (sp.text.length > max ? { ...sp, text: cutText(sp.text, max), truncated: true } : sp)),
     })),
   };
 }

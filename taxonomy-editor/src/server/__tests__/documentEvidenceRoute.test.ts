@@ -11,12 +11,13 @@ import type { AddressInfo } from 'net';
 
 const { warnMock, anonFlag } = vi.hoisted(() => ({ warnMock: vi.fn(), anonFlag: { on: false } }));
 vi.mock('../logger.js', () => ({ log: { api: { warn: warnMock, info: vi.fn(), error: vi.fn(), debug: vi.fn() }, server: { warn: warnMock, info: vi.fn(), error: vi.fn(), debug: vi.fn() }, security: { warn: warnMock, info: vi.fn(), error: vi.fn(), debug: vi.fn() } }, getRequestId: () => 'r' }));
-vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+const recordMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 vi.mock('../security/userContext.js', () => ({ isHostedAnonymousRequest: () => anonFlag.on }));
 const rateState = vi.hoisted(() => ({ allowed: true, calls: [] as string[] }));
 vi.mock('../security/rateLimiter.js', () => ({ checkRate: (key: string) => { rateState.calls.push(key); return rateState.allowed ? { allowed: true, current: 1, limit: 60 } : { allowed: false, current: 60, limit: 60, retryAfterMs: 12_000 }; } }));
 
-import { registerDocumentEvidenceRoutes, capSpanText, isValidDocId, ANON_SPAN_TEXT_MAX_CHARS } from '../routes/documentEvidence.js';
+import { registerDocumentEvidenceRoutes, capSpanText, isValidDocId, ANON_SPAN_TEXT_MAX_CHARS, ANON_EVIDENCE_PER_IP_PER_MINUTE, NEGATIVE_CACHE_TTL_MS, NEGATIVE_CACHE_MAX } from '../routes/documentEvidence.js';
 import { clearEvidenceCache } from '../../../../lib/claims/documentEvidence.js';
 import { ANON_GET_ROUTES } from '../security/anonGetAllowlist.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
@@ -50,7 +51,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
-beforeEach(() => { files = {}; throwOn = null; anonFlag.on = false; rateState.allowed = true; rateState.calls = []; warnMock.mockClear(); clearEvidenceCache(); });
+beforeEach(() => { files = {}; throwOn = null; anonFlag.on = false; rateState.allowed = true; rateState.calls = []; warnMock.mockClear(); recordMock.mockClear(); vi.useRealTimers(); clearEvidenceCache(); });
 
 async function get(path: string) {
   const res = await fetch(base + path);
@@ -258,4 +259,75 @@ describe('document id rules and the 500 path (t/1427, Quality p/17#151)', () => 
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ code: 'SOME_CODE' });
   });
+});
+
+describe('the numbers and edges Quality pinned (t/1427, p/17#152)', () => {
+  const ev = (text: string) => ({ docId: 'd', format: 'claims', stanceShipped: false, items: [{ id: 'i', kind: 'claim', text: 't', status: 'accepted', nodeLink: null, otherNodeLinks: [],
+    spans: [{ segmentId: 'a', start: 0, end: text.length, text, textSha256: 'h' }] }] } as never);
+  const first = (o: any) => o.items[0].spans[0];
+
+  it('the shipped numbers: 2000 chars, 60 per minute, 60 s memory, 2000 entries', () => {
+    expect(ANON_SPAN_TEXT_MAX_CHARS).toBe(2000);
+    expect(ANON_EVIDENCE_PER_IP_PER_MINUTE).toBe(60);
+    expect(NEGATIVE_CACHE_TTL_MS).toBe(60_000);
+    expect(NEGATIVE_CACHE_MAX).toBe(2000);
+  });
+
+  it('the cap boundary: exactly max chars is untouched and has no flag; max+1 is cut with truncated === true', () => {
+    const atMax = first(capSpanText(ev('z'.repeat(2000)))); // default cap
+    expect(atMax.text.length).toBe(2000);
+    expect(atMax).not.toHaveProperty('truncated');
+    const over = first(capSpanText(ev('z'.repeat(2001))));
+    expect(over.text.length).toBe(2000);
+    expect(over.truncated).toBe(true);
+  });
+
+  it('the cut never leaves half of a surrogate pair', () => {
+    const text = 'a'.repeat(19) + '\u{1F600}' + 'b'.repeat(10); // the emoji occupies units 19 and 20
+    const out = first(capSpanText(ev(text), 20));
+    expect(out.text).toBe('a'.repeat(19));
+    expect(out.truncated).toBe(true);
+    const clean = first(capSpanText(ev('a'.repeat(18) + '\u{1F600}' + 'b'.repeat(10)), 20));
+    expect(clean.text).toBe('a'.repeat(18) + '\u{1F600}');
+  });
+
+  it('the 429 body carries code RATE_LIMITED and retryAfter', async () => {
+    anonFlag.on = true; rateState.allowed = false;
+    const r = await get('/api/documents/any-doc/evidence');
+    expect(r.status).toBe(429);
+    expect(r.body).toMatchObject({ code: 'RATE_LIMITED', retryAfter: 12 });
+  });
+
+  it('a transient failure is recorded at warn level and any other failure at error level', async () => {
+    throwOn = { path: 'claims/v2/lvl-a/current.json', err: Object.assign(new Error('x'), { kind: 'transient' as const }) };
+    await get('/api/documents/lvl-a/evidence');
+    expect(recordMock.mock.calls.at(-1)?.[0]).toMatchObject({ level: 'warn' });
+    throwOn = { path: 'claims/v2/lvl-b/current.json', err: new Error('y') };
+    await get('/api/documents/lvl-b/evidence');
+    expect(recordMock.mock.calls.at(-1)?.[0]).toMatchObject({ level: 'error' });
+  });
+
+  it('the unknown-document memory expires after 60 s: a document created after a not-found is served', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T12:00:00Z'));
+    expect((await get('/api/documents/late-doc/evidence')).status).toBe(404);
+    Object.assign(files, v2Doc('late-doc', 'Alpha beta gamma.', [0, 17]));
+    vi.setSystemTime(new Date(Date.now() + NEGATIVE_CACHE_TTL_MS - 1));
+    expect((await get('/api/documents/late-doc/evidence')).status).toBe(404); // still remembered
+    vi.setSystemTime(new Date(Date.now() + 2));
+    expect((await get('/api/documents/late-doc/evidence')).status).toBe(200); // expired, asks again
+  });
+
+  it('the unknown-document memory is bounded: the oldest entry is forgotten once 2000 are held', async () => {
+    const spy = vi.spyOn(reader, 'readText');
+    await get('/api/documents/oldest-unknown/evidence');
+    for (let i = 0; i < NEGATIVE_CACHE_MAX; i++) await get(`/api/documents/filler-${i}/evidence`);
+    spy.mockClear();
+    await get('/api/documents/oldest-unknown/evidence');
+    expect(spy.mock.calls.length).toBeGreaterThan(0); // evicted, so storage is asked again
+    spy.mockClear();
+    await get(`/api/documents/filler-${NEGATIVE_CACHE_MAX - 1}/evidence`);
+    expect(spy.mock.calls.length).toBe(0); // the newest is still remembered
+    spy.mockRestore();
+  }, 60_000);
 });
