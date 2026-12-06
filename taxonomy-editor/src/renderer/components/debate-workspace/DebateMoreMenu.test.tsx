@@ -13,6 +13,17 @@ const rows = () => screen.getAllByRole('menuitem');
 const key = (k: string) => fireEvent.keyDown(screen.getByRole('menu'), { key: k });
 
 describe('DebateMoreMenu', () => {
+  // t/1345 (Quality survivor on #6056): the disabled flag reaches the button, so a disabled row cannot be activated.
+  it('a disabled item renders a disabled menuitem that does not select', () => {
+    const onSelect = vi.fn();
+    render(<DebateMoreMenu items={[{ key: 'a', label: 'A', onSelect }, { key: 'b', label: 'B', onSelect, disabled: true }]} />);
+    open();
+    const b = screen.getByRole('menuitem', { name: 'B' });
+    expect(b).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'A' })).not.toBeDisabled();
+    fireEvent.click(b);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
   it('renders nothing without items', () => {
     const { container } = render(<DebateMoreMenu items={[]} />);
     expect(container.textContent).toBe('');
