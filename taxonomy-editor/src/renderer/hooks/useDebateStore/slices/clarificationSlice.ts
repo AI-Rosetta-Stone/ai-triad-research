@@ -1071,6 +1071,54 @@ function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (ty
   return { existingOpenings, priorStatements };
 }
 
+function baselineCritiqueOf(activeDebate: DebateSession) {
+  return activeDebate.topic.critique ?? null;
+}
+
+function baselineScoreOf(baselineCritique: { composite_score?: number } | null | undefined): number {
+  return baselineCritique?.composite_score ?? 0;
+}
+
+function refinementOutcome(bestTopic: string | null, activeDebate: DebateSession, baselineCritique: unknown): { refinedTopic: string; keptOriginal: boolean } {
+  const refinedTopic = bestTopic ?? activeDebate.topic.final;
+  const keptOriginal = bestTopic === null && baselineCritique != null;
+  return { refinedTopic, keptOriginal };
+}
+
+function applyRefinedTopic(get: () => DebateStore, refinedTopic: string, bestCritique: unknown): void {
+  get().updateTopic({ refined: refinedTopic, final: refinedTopic, ...(bestCritique ? { refined_critique: bestCritique as never } : {}) });
+}
+
+function clarificationsFromTranscript(transcript: TranscriptEntry[], answers: string): { speaker: string; questions: string[]; answers: string }[] {
+  const clarifications: { speaker: string; questions: string[]; answers: string }[] = [];
+  const clarEntries = transcript.filter((e) => e.type === 'clarification');
+  for (const entry of clarEntries) {
+    const rawQs = entry.metadata?.questions;
+    // Handle both old format (string[]) and new format ({question, options}[])
+    const qs: string[] = Array.isArray(rawQs)
+      ? rawQs.map((q: unknown) => typeof q === 'string' ? q : (q as { question: string }).question ?? String(q))
+      : [entry.content];
+    clarifications.push({
+      speaker: POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.label || entry.speaker,
+      questions: qs,
+      answers,
+    });
+  }
+  return clarifications;
+}
+
+function addRefinementNote(addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7], keptOriginal: boolean, refinedTopic: string, bestScore: number, baselineScore: number, MAX_REFINEMENT_ATTEMPTS: number): void {
+  addTranscriptEntry({
+    type: 'system',
+    speaker: 'system',
+    content: keptOriginal
+      ? `Topic refinement: all ${MAX_REFINEMENT_ATTEMPTS} attempts scored below baseline (${baselineScore}/20). Keeping original topic.`
+      : `Refined topic: "${refinedTopic}"${bestScore > baselineScore ? ` (score: ${bestScore}/20, was ${baselineScore}/20)` : ''}`,
+    taxonomy_refs: [],
+    metadata: { refined_topic: refinedTopic, refinement_kept_original: keptOriginal || undefined, refinement_score: bestScore || undefined },
+  });
+}
+
 async function runClarificationCore(
   get: () => DebateStore,
   set: (partial: any) => void,
@@ -1160,45 +1208,23 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
 
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
-    const clarifications: { speaker: string; questions: string[]; answers: string }[] = [];
-    const clarEntries = get().activeDebate!.transcript.filter((e) => e.type === 'clarification');
-    for (const entry of clarEntries) {
-      const rawQs = entry.metadata?.questions;
-      // Handle both old format (string[]) and new format ({question, options}[])
-      const qs: string[] = Array.isArray(rawQs)
-        ? rawQs.map((q: unknown) => typeof q === 'string' ? q : (q as { question: string }).question ?? String(q))
-        : [entry.content];
-      clarifications.push({
-        speaker: POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.label || entry.speaker,
-        questions: qs,
-        answers,
-      });
-    }
+    const clarifications = clarificationsFromTranscript(get().activeDebate!.transcript, answers);
 
     const model = getConfiguredModel();
-    const baselineCritique = activeDebate.topic.critique;
-    const baselineScore = baselineCritique?.composite_score ?? 0;
+    const baselineCritique = baselineCritiqueOf(activeDebate);
+    const baselineScore = baselineScoreOf(baselineCritique);
     const MAX_REFINEMENT_ATTEMPTS = 3;
 
     try {
       const { bestTopic, bestScore, bestCritique, aborted } = await runTopicRefinementLoop(
-        model, activeDebate, clarifications, baselineCritique ?? null, baselineScore, isStillValid, set,
+        model, activeDebate, clarifications, baselineCritique, baselineScore, isStillValid, set,
       );
       if (aborted) return;
 
-      const refinedTopic = bestTopic ?? activeDebate.topic.final;
-      const keptOriginal = bestTopic === null && baselineCritique != null;
+      const { refinedTopic, keptOriginal } = refinementOutcome(bestTopic, activeDebate, baselineCritique);
 
-      get().updateTopic({ refined: refinedTopic, final: refinedTopic, ...(bestCritique ? { refined_critique: bestCritique } : {}) });
-      addTranscriptEntry({
-        type: 'system',
-        speaker: 'system',
-        content: keptOriginal
-          ? `Topic refinement: all ${MAX_REFINEMENT_ATTEMPTS} attempts scored below baseline (${baselineScore}/20). Keeping original topic.`
-          : `Refined topic: "${refinedTopic}"${bestScore > baselineScore ? ` (score: ${bestScore}/20, was ${baselineScore}/20)` : ''}`,
-        taxonomy_refs: [],
-        metadata: { refined_topic: refinedTopic, refinement_kept_original: keptOriginal || undefined, refinement_score: bestScore || undefined },
-      });
+      applyRefinedTopic(get, refinedTopic, bestCritique);
+      addRefinementNote(addTranscriptEntry, keptOriginal, refinedTopic, bestScore, baselineScore, MAX_REFINEMENT_ATTEMPTS);
 
       await extractAndStoreTopicClauses(model, refinedTopic, isStillValid, set, get, activeDebate?.id);
       await embedTopicResolution(get, set, isStillValid, activeDebate?.id);
