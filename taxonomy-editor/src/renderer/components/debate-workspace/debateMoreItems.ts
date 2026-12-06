@@ -26,9 +26,12 @@ export interface MoreItemInputs {
   share?: { label: string; title: string; disabled: boolean; onSelect: () => void };
 }
 
+const briefLabel = (f: { id: string; label: string }): string => (f.id === 'markdown' ? `${f.label} (brief)` : f.label);
+
 function exportItems(formats: { id: string; label: string }[], onExport: (format: string) => void): MoreMenuItem[] {
   return formats.map((f, n) => ({
-    key: `export-${f.id}`, label: f.label, ariaLabel: `Export as ${f.label}`, group: 'Export', title: 'Export debate',
+    // The Markdown export is the old 'Export brief' (it was the synthesis foot button until t/1367), so the item says so.
+    key: `export-${f.id}`, label: briefLabel(f), ariaLabel: `Export as ${briefLabel(f)}`, group: 'Export', title: 'Export debate',
     separatorBefore: n === 0, onSelect: () => onExport(f.id),
   }));
 }

@@ -71,14 +71,12 @@ function skipToTranscript(): void {
   first.focus({ preventScroll: true });
 }
 
-export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrentIndex, onExport, onDebateTopic }: {
+export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrentIndex, onDebateTopic }: {
   top: SynthesisTopData; debateId: string; findQuery: string; findCurrentIndex: number;
   /** The debate's transcript, for the 'What this drew on' drawer (t/1201). */
   transcript?: readonly TranscriptEntry[];
   /** Opens the New Debate dialog on a question (t/824); the buttons are hidden without it. */
   onDebateTopic?: (topic: string) => void;
-  /** The page's export handler; "Export brief" exports the Markdown brief and is hidden without it. */
-  onExport?: (format: string) => void;
 }) {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(debateId));
   const toggle = useCallback(() => {
@@ -96,7 +94,6 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
         collapsed={collapsed}
         onToggleCollapsed={toggle}
         onSkip={skipToTranscript}
-        onExportBrief={onExport ? () => onExport('markdown') : undefined}
         onDebateTopic={onDebateTopic}
       />
     </div>

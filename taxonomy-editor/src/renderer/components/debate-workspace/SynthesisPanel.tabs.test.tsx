@@ -227,14 +227,6 @@ describe('find in the synthesis (t/1154)', () => {
 });
 
 describe('the rest of the panel (t/1154)', () => {
-  it('Export brief still calls its handler whichever tab is open', () => {
-    const onExportBrief = vi.fn();
-    mount(synthesis(), { onExportBrief });
-    fireEvent.click(screen.getByRole('tab', { name: /^Open questions/ }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Export brief' })[0]);
-    expect(onExportBrief).toHaveBeenCalledOnce();
-  });
-
   it('collapsing the synthesis hides the dispute rows and the tabs, and expanding brings them back on the same tab', () => {
     const { rerender } = render(<SynthesisPanelView debateId="d1" view={viewOf()} collapsed onToggleCollapsed={() => {}} />);
     expect(screen.queryByRole('tablist')).toBeNull();

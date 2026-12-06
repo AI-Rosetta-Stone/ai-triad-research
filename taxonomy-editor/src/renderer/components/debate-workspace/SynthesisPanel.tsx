@@ -330,11 +330,6 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
-function ExportBriefButton({ onExportBrief }: { onExportBrief?: () => void }) {
-  if (!onExportBrief) return null;
-  return <button type="button" className="btn btn-primary syn-export" onClick={onExportBrief}>Export brief</button>;
-}
-
 /** What the closed synthesis hides, in the jump links' own counts: "Bottom line, Common ground (3), Disputes (4)" (t/1325). */
 export function collapsedSummary(view: SynthesisView): string {
   const parts = [...(view.bottomLine.paragraph ? ['Bottom line'] : []), ...view.nav.map(n => `${n.label} (${n.count})`)];
@@ -461,25 +456,35 @@ function CommonGround({ agreements, id }: { agreements: SynthesisView['agreement
   );
 }
 
-/** t/829 (spec §13.7): "If yes / If no" behind a Details button; only the lines that exist, and no
- *  button when neither does. A find match inside opens it. */
-function CruxDetails({ crux, open, onToggle }: { crux: SynthesisView['cruxes'][number]; open: boolean; onToggle: () => void }) {
+/** t/829 (spec §13.7), t/1366: one crux card. "If yes / If no" sit behind the label row ("C1 Empirical"), which is the expand
+ *  control (caret, id, type, one 44px button); the question and "Debate this question" never move into the closed part. A card
+ *  with neither line has a plain label row. A find match inside opens it. */
+function CruxCard({ crux, open, onToggle }: { crux: SynthesisView['cruxes'][number]; open: boolean; onToggle: () => void }) {
   const findOpen = useFindOpen();
   const detailsId = useId();
-  if (!crux.ifYes && !crux.ifNo) return null;
-  const shown = open || findOpen;
-  return (
+  const hasDetails = !!(crux.ifYes || crux.ifNo);
+  const shown = hasDetails && (open || findOpen);
+  const label = (
     <>
-      <button type="button" className="btn btn-ghost btn-xs syn-crux-details-btn" aria-expanded={shown} aria-controls={detailsId} onClick={onToggle}>
-        {shown ? 'Details ▴' : 'Details ▸'}
-      </button>
+      {hasDetails && <span className="syn-crux-caret" aria-hidden="true">▸</span>}
+      <span className="syn-crux-n">{crux.n}</span>
+      {crux.typeLabel && <span className="syn-type-chip" data-type={crux.rawType ?? undefined}>{crux.typeLabel}</span>}
+    </>
+  );
+  return (
+    <div className="syn-crux">
+      {hasDetails
+        ? <button type="button" className="syn-crux-label syn-crux-toggle" aria-label={`${crux.n}${crux.typeLabel ? ` ${crux.typeLabel}` : ''} details`} aria-expanded={shown} aria-controls={detailsId} onClick={onToggle}>{label}</button>
+        : <div className="syn-crux-label">{label}</div>}
+      <p><Hl k={crux.n} text={crux.question} /> <NoDisputeTag item={crux} /></p>
       {shown && (
         <div id={detailsId} className="syn-crux-details">
           {crux.ifYes && <p><strong>If yes:</strong> <Hl k={`${crux.n}.yes`} text={crux.ifYes} /></p>}
           {crux.ifNo && <p><strong>If no:</strong> <Hl k={`${crux.n}.no`} text={crux.ifNo} /></p>}
         </div>
       )}
-    </>
+      <div className="syn-crux-actions"><DebateThisQuestion text={crux.question} /></div>
+    </div>
   );
 }
 
@@ -502,17 +507,7 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
         listClass="syn-cruxes"
         showMore={n => `Show ${n} more cruxes`}
         onShowFewer={() => setOpenDetails(new Set())}
-        render={c => (
-          <div key={c.n} className="syn-crux">
-            <span className="syn-crux-n">{c.n}</span>
-            {c.typeLabel && <span className="syn-type-chip" data-type={c.rawType ?? undefined}>{c.typeLabel}</span>}
-            <p><Hl k={c.n} text={c.question} /> <NoDisputeTag item={c} /></p>
-            <div className="syn-crux-actions">
-              <CruxDetails crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} />
-              <DebateThisQuestion text={c.question} />
-            </div>
-          </div>
-        )}
+        render={c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} />}
       />
     </section>
   );
@@ -684,8 +679,8 @@ function TabbedSections({ view, ids, debateId, selected, onSelect }: {
   );
 }
 
-function ExpandedSections({ view, ids, debateId, onExportBrief, selected, onSelect, openDisputes, onToggleDispute, onSetAllDisputes }: {
-  view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; onExportBrief?: () => void;
+function ExpandedSections({ view, ids, debateId, selected, onSelect, openDisputes, onToggleDispute, onSetAllDisputes }: {
+  view: SynthesisView; ids: Record<SectionKey, string>; debateId: string;
   selected: SynthesisTab | null; onSelect: (k: SynthesisTab, focus?: boolean) => void;
   openDisputes: Set<string>; onToggleDispute: (n: string) => void; onSetAllDisputes: (all: boolean) => void;
 }) {
@@ -695,7 +690,6 @@ function ExpandedSections({ view, ids, debateId, onExportBrief, selected, onSele
       <TabbedSections view={view} ids={ids} debateId={debateId} selected={selected} onSelect={onSelect} />
       <footer className="syn-footer">
         <span>Synthesis of the full debate transcript.</span>
-        <ExportBriefButton onExportBrief={onExportBrief} />
       </footer>
     </>
   );
@@ -712,8 +706,6 @@ export interface SynthesisPanelViewProps {
   onToggleCollapsed?: () => void;
   /** Moves focus to the first transcript entry; adds the "Skip to transcript" link. */
   onSkip?: () => void;
-  /** Exports the debate's Markdown brief; "Export brief" is hidden when there is no handler. */
-  onExportBrief?: () => void;
   /** Opens the New Debate dialog on a question; the "Debate this question" buttons are hidden without it. */
   onDebateTopic?: (topic: string) => void;
 }
@@ -800,7 +792,7 @@ function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: D
   return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} /> : null };
 }
 
-export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onExportBrief, onDebateTopic }: SynthesisPanelViewProps) {
+export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onDebateTopic }: SynthesisPanelViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const ids: Record<SectionKey, string> = {
@@ -823,7 +815,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
         <div id={bodyId} className="syn-body">
           {hasBottomLine && !isCollapsed && <BottomLineCard view={view} collapsed={false} />}
           {!isCollapsed && (
-            <ExpandedSections view={view} ids={ids} debateId={debateId} onExportBrief={onExportBrief}
+            <ExpandedSections view={view} ids={ids} debateId={debateId}
               selected={selectedTab} onSelect={selectTab}
               openDisputes={openDisputes} onToggleDispute={toggleDispute} onSetAllDisputes={setAllDisputes} />
           )}
