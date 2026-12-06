@@ -98,10 +98,33 @@ describe('SaveBar in Simple view (t/1305)', () => {
   });
   afterEach(() => { mockViewMode = 'advanced'; mockOnline = true; mockValidationErrors = {}; mockIntegrityIssues = []; });
 
-  it('renders nothing while everything is saved', () => {
+  it('shows only the slim admin bar while everything is saved (no save status, no Save button)', () => {
+    const { container } = render(<SaveBar />);
+    expect(container.querySelector('.save-bar-slim')).not.toBeNull();
+    expect(screen.queryByText('All changes saved')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  // t/1466 (PI): admins keep the dashboards in Simple view.
+  it('the slim bar holds Usage and Engagement Analytics, and they open the dashboards', () => {
+    render(<SaveBar />);
+    fireEvent.click(screen.getByTitle('Usage Analytics (admin)'));
+    expect(window.location.hash).toBe('#analytics');
+    fireEvent.click(screen.getByTitle('Engagement Analytics (admin)'));
+    expect(window.location.hash).toBe('#engagement');
+  });
+
+  it('on desktop (no web analytics route) the slim bar has Engagement only', () => {
+    mockUseFlag.mockImplementation((f: string) => f !== 'env-web-analytics-dashboard');
+    render(<SaveBar />);
+    expect(screen.queryByTitle('Usage Analytics (admin)')).toBeNull();
+    expect(screen.getByTitle('Engagement Analytics (admin)')).toBeInTheDocument();
+  });
+
+  it('a non-admin sees nothing in Simple view', () => {
+    mockUseFlag.mockReturnValue(false);
     const { container } = render(<SaveBar />);
     expect(container.firstChild).toBeNull();
-    expect(screen.queryByText('All changes saved')).toBeNull();
   });
 
   it.each([

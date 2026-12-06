@@ -128,7 +128,10 @@ export function SaveBar() {
   if (!adminFlag) return null;
   // t/1305 (the human, Design spec): in Simple view the bar says nothing while everything is saved. It shows for unsaved changes,
   // a failed save or validation problem, a stale branch, a resync note, or being offline: a problem is never hidden in Simple.
-  if (simple && nothingToReport({ isDirty, saveError, hasErrors, integrityIssues, staleBranchHint, resyncNote, isOnline })) return null;
+  if (simple && nothingToReport({ isDirty, saveError, hasErrors, integrityIssues, staleBranchHint, resyncNote, isOnline })) {
+    // t/1466 (PI): admins keep the dashboards one click away in Simple view: a slim bar, buttons only, no save status.
+    return <div className="save-bar save-bar-slim"><div className="save-bar-right"><SaveBarAnalyticsButtons /></div></div>;
+  }
 
   return (
     <div className="save-bar">
@@ -168,26 +171,7 @@ export function SaveBar() {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         )}
-        {adminFlag && (
-          <button
-            type="button"
-            className="save-bar-sync-diag"
-            onClick={() => { window.location.hash = '#analytics'; }}
-            title="Usage Analytics (admin)"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          </button>
-        )}
-        {adminFlag && (
-          <button
-            type="button"
-            className="save-bar-sync-diag"
-            onClick={() => { window.location.hash = '#engagement'; }}
-            title="Engagement Analytics (admin)"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </button>
-        )}
+        <SaveBarAnalyticsButtons />
         <TheoryLink
           docPath="docs/architecture-overview.md"
           label="Help: architecture overview"
@@ -219,6 +203,33 @@ export function SaveBar() {
         onClose={() => setSyncDiagOpen(false)}
       />
     </div>
+  );
+}
+
+// t/1466: the admin dashboards' entry points, shared by the full bar and the slim Simple-view bar. Only rendered for admins.
+function SaveBarAnalyticsButtons() {
+  const usageRoute = useFlag('env-web-analytics-dashboard'); // the #analytics route is web-only: no button that leads nowhere on desktop
+  return (
+    <>
+      {usageRoute && (
+        <button
+          type="button"
+          className="save-bar-sync-diag"
+          onClick={() => { window.location.hash = '#analytics'; }}
+          title="Usage Analytics (admin)"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        </button>
+      )}
+      <button
+        type="button"
+        className="save-bar-sync-diag"
+        onClick={() => { window.location.hash = '#engagement'; }}
+        title="Engagement Analytics (admin)"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </button>
+    </>
   );
 }
 

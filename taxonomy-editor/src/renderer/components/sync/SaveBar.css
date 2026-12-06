@@ -17,6 +17,11 @@
   flex-shrink: 0;
 }
 
+/* t/1466: Simple view, nothing to report: admin dashboard buttons only, pushed to the right. */
+.save-bar-slim {
+  justify-content: flex-end;
+}
+
 .save-bar-status {
   font-size: var(--text-sm);
   color: var(--text-secondary);
