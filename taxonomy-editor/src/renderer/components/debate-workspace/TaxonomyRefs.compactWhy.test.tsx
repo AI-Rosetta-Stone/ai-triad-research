@@ -177,7 +177,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
   it('the first heading has no control beside it', () => {
     const { container } = render(<BdiGroundingView refs={REFS} />);
     const head = container.querySelector('.debate-why-head') as HTMLElement;
-    expect(head.querySelector('.taxrefs-bdi-group-label')?.textContent).toBe('BDI');
+    expect(head.querySelector('.taxrefs-bdi-group-label')?.textContent).toBe('BDI (3)'); // t/1369, Design p/53#80: the plain heading carries its count like the others
     expect(head.querySelector('button')).toBeNull();
   });
 });

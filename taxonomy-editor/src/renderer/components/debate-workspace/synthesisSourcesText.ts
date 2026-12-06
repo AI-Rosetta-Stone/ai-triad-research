@@ -24,8 +24,17 @@ export const drewOnLinkText = (n: number): string => `What this drew on (${n})`;
 export const drewOnLinkLabel = (camp: string, statementLabel?: string): string =>
   statementLabel ? `What ${statementLabel} (${camp}) drew on` : `What this ${camp} argument drew on`;
 
-export const relevanceLine = (text: string): string => `Relevance (written by the AI): ${text}`;
-export const documentsToggle = (n: number): string => `Documents (${n})`;
+// t/1365 (Design spec t/1365#1 item 2): the drawer's structure labels.
+export const DREW_ON_THIS_STATEMENT = 'This statement';
+/** The AI-written relevance under a position, labelled so it does not read as a source. */
+export const DREW_ON_WHY_CITED = 'Why the debater cited this (written by AI)';
+export const DREW_ON_MORE = 'More';
+export const DREW_ON_LESS = 'Less';
+export const DREW_ON_SOURCES_HEADING = 'Sources for this position';
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** The counts in words, plain text: "2 documents, 3 references". */
+export const sourceCounts = (documents: number, references: number): string =>
+  `${plural(documents, 'document')}, ${plural(references, 'reference')}`;
 export const groupWithDocuments = (n: number): string => `With documents (${n})`;
 export const groupNoSource = (n: number): string => `No source recorded (${n})`;
 export const showMoreNodes = (n: number): string => `Show ${n} more`;

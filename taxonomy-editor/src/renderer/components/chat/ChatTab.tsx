@@ -1108,7 +1108,8 @@ function CommunityAnswerProvenance({ entry }: { entry: ChatEntry }) {
         </button>
       )}
       {hasRaw && <HowPanel rawPrompt={entry.raw_prompt} rawResponse={entry.raw_response} methodsLinks={CHAT_HOW_METHODS_LINKS} />}
-      {whyOpen && refs.length > 0 && <TaxonomyRefsSection refs={refs} />}
+      {/* t/1371: already behind the Why toggle, so the groups are not also closed (Design, p/409#34). */}
+      {whyOpen && refs.length > 0 && <TaxonomyRefsSection refs={refs} collapsibleGroups={false} />}
     </div>
   );
 }

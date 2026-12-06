@@ -84,11 +84,19 @@ function makeRefLinkSpan(onSelectRef: (ref: EntityRef) => void) {
 /**
  * Why grounding for an answer (t/167): the shared BdiGroundingView from debate, grouped by BDI.
  * Only answers get Chat's empty line (t/4862); a user message with no refs renders nothing.
+ * t/1371 (Design, p/409#34): the groups start closed where the Why content is shown directly (Chat's own replies);
+ * where it already sits behind another disclosure (the community view's Why toggle) the caller passes
+ * `collapsibleGroups={false}`, so the rows show at once with plain group headings (the t/1308 layout), not two
+ * stacked closed levels.
  */
-export function TaxonomyRefsSection({ refs, emptyText }: { refs: TaxonomyRef[] | undefined; emptyText?: string }) {
+export function TaxonomyRefsSection({ refs, emptyText, collapsibleGroups = true }: {
+  refs: TaxonomyRef[] | undefined;
+  emptyText?: string;
+  collapsibleGroups?: boolean;
+}) {
   const list = refs ?? [];
   if (list.length === 0 && !emptyText) return null;
-  return <div className="chat-why"><BdiGroundingView refs={list} emptyText={emptyText} /></div>;
+  return <div className="chat-why"><BdiGroundingView refs={list} emptyText={emptyText} collapsibleGroups={collapsibleGroups} /></div>;
 }
 
 // ── Chat message ─────────────────────────────────────────
