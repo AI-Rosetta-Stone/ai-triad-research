@@ -417,7 +417,7 @@ function Convert-SnapshotToSegmentStore {
         raw_document_hash = $rawHash
         canonical_sha256  = (& $hex $canonicalText)
         canonical_text    = $canonicalText
-        converter        = 'baseline'
+        converter         = 'baseline'
         document          = [pscustomobject]@{ title = $title; author = $author; date = $date; type = $docType; page_mode = $fur.PageMode }
         blocks            = @($outBlocks | ForEach-Object { [pscustomobject]$_ })
         segments          = @($segs)
