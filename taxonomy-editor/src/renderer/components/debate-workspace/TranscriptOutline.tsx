@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useEffect, useId, useMemo, useState } from 'react';
+import { findingOf, type FactCheckFindingFields } from './factCheckView';
 import './TranscriptOutline.css';
 
 /**
@@ -12,6 +13,8 @@ export interface OutlineTranscriptEntry {
   id: string;
   type: string;
   speaker?: string | null;
+  /** A fact-check entry carries its check here; the outline's tooltip is the check's one-sentence finding. */
+  metadata?: { fact_check?: unknown } | null;
 }
 
 type OutlineItem = {
@@ -19,6 +22,8 @@ type OutlineItem = {
   label: string;
   targetEntryId: string;
   kind: 'section' | 'round' | 'factcheck';
+  /** Tooltip; the label when absent. */
+  title?: string;
 };
 
 const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
@@ -92,7 +97,9 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFi
     const first = factChecks[0];
     items.push({ key: `sec-factcheck-${first.id}`, label: 'Fact Check', targetEntryId: first.id, kind: 'section' });
     factChecks.forEach((fc, i) => {
-      items.push({ key: `factcheck-${i + 1}-${fc.id}`, label: `Fact Check ${i + 1}`, targetEntryId: fc.id, kind: 'factcheck' });
+      // The tooltip is the check's one-sentence finding (the stored `finding`, else the first sentence of the explanation).
+      const finding = findingOf(fc.metadata?.fact_check as FactCheckFindingFields | undefined);
+      items.push({ key: `factcheck-${i + 1}-${fc.id}`, label: `Fact Check ${i + 1}`, targetEntryId: fc.id, kind: 'factcheck', title: finding ?? undefined });
     });
   }
 
@@ -155,7 +162,7 @@ export function TranscriptOutline({ transcript, synthesisFirst = true }: {
               type="button"
               className="transcript-outline-link"
               onClick={() => { scrollToEntry(item.targetEntryId); if (narrow) setOpen(false); }}
-              title={item.label}
+              title={item.title ?? item.label}
             >
               {item.label}
             </button>
