@@ -1,0 +1,2806 @@
+{
+ "170306856v3-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "2025-foundation-model-transparency-index-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "2026-ai-laws-update-key-regulations-practical-guidance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "2026-ai-legal-forecast-from-innovation-compliance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "2026-antitrust-year-preview-ai-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: law commentary host"
+ },
+ "2026-antitrust-year-preview-ai-wilson-sonsini-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "2026-global-intelligence-crisis-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "2026-unit-42-global-incident-response-report-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "2028-global-intelligence-crisis-thought-exercise-financial-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "250322732v1-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "250610408v1-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "251122662v2-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "260108005v3-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "260111699v4-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "260201002v1-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "260305175v1-2026-1": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "260312277v6-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "a16zs-recommendations-national-ai-action-plan-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "acceleration-whiplash-ai-engineering-report-2026-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "acceptable-use-policies-foundation-models-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "accountability-ai-under-law-role-explanation-2026-1": {
+  "genre": "preprint",
+  "genre_basis": "host: repository host"
+ },
+ "accountability-gap-autonomous-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "actuarial-safe-harbor-protocol-ashp-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "adolescence-technology-confronting-overcoming-risks-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "adoption-ai-utility-td-sector-use-cases-consequence-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "adult-accounts-child-profiles-compromised-vtech-data-breach-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "advancing-deliberative-discourse-measurement-intersection-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "adversarial-ai-threat-modeling-framework-aatmf-v3-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "adversarial-attacks-defense-ai-systems-review-cybersecurity-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "agent-dam-privacy-leakage-evaluation-autonomous-web-agents-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "agentic-ai-liability-managing-accountability-autonomous-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "agentic-ai-occupational-displacement-multi-regional-task-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "agentleak-full-stack-benchmark-privacy-leakage-multi-agent-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "agentsofchaos-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-2026-from-adoption-agentic-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "ai-agent-published-hit-piece-me-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "ai-agents-could-be-worth-236-billion-by-2034-if-we-ensure-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-agents-law-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "ai-as-normal-technology-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "ai-behind-closed-doors-primer-governance-internal-deployment-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "ai-book-publishing-industry-statistics-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-builds-we-analyze-empirical-study-ai-generated-build-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "ai-chatbots-digital-companions-are-reshaping-emotional-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "ai-chip-supply-chain-risk-2026-your-essential-guide-2026-2": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-companies-have-become-democratically-accountable-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-companions-reduce-loneliness-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "ai-constitutions-are-real-constitutions-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-contracting-practical-legal-guidance-growing-businesses-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-danger-making-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "ai-data-centers-us-electric-grid-watershed-moment-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "ai-democracy-dilemma-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-democracy-dilemma-journal-democracy-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "ai-democracy-mapping-intersections-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "ai-democracy-mapping-intersections-2026-1": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "ai-democracy-mapping-intersections-carnegie-endowment-2026-1": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "ai-deterrence-by-betrayal-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-doesnt-reduce-workit-intensifies-it-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-doesnt-rewrite-privacy-law-it-changes-where-compliance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-driven-worker-displacement-is-serious-threat-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "ai-enabled-medical-devices-broader-compliance-landscape-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-enthusiasts-are-race-against-time-ai-skeptics-are-race-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-governance-framework-complete-enterprise-guide-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-governance-mirage-72-lack-real-control-d-ai-ly-brief-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-governance-mirage-why-72-enterprises-dont-have-control-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "ai-grew-up-got-job-lessons-from-2025-agents-trust-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-guidelines-exploring-points-convergence-between-faith-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "ai-has-already-taken-over-its-called-corporation-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-human-cognition-knowledge-collapse-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-identification-integrated-framework-sustainable-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "ai-incident-response-plan-what-do-when-ai-goes-wrong-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-index-report-2026-chapter-3-responsible-ai-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "ai-isnt-replacement-problem-its-redesign-problem-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "ai-jewish-thought-has-something-distinct-say-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-journalism-uncertain-future-public-square-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-last-mile-2026-1": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "ai-law-professor-when-ai-quietly-hijacks-legal-judgment-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-legislative-update-feb-6-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-liability-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-liability-light-new-2024-pld-expanded-liability-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-military-decision-making-harnessing-advantages-avoiding-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "ai-models-collapse-when-trained-recursively-generated-data-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "ai-now-2023-landscape-confronting-tech-power-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "ai-personhood-without-dignity-what-argentinas-non-human-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-policy-bulletin-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-regulation-competition-arbitrage-regulatory-capture-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-risk-skepticism-comprehensive-survey-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "ai-rmf-playbook-2026-2": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "ai-safety-debate-needs-ai-skeptics-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-safety-is-category-error-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "ai-safety-sim-real-transfer-projects-simula-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-safetys-false-choice-wait-harm-or-hit-pause-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-sandbagging-language-models-can-strategically-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "ai-scale-climate-commitments-2026-outlook-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-security-cyber-risk-iot-systems-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "ai-threatens-big-laws-talent-pipeline-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-transparency-starts-audience-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-triad-dialogue-across-differences-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ai-washington-report-august-2026-edition-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "aiembracespecializationviasuperhumanadadaptableintelligence-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "ais-effect-writers-entertainment-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "algorithmic-accountability-act-2022-2026": {
+  "genre": "statute",
+  "genre_basis": "text: bill text cue"
+ },
+ "algorithmic-arbitrariness-content-moderation-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "algorithmic-disgorgement-destruction-artificial-2026-2": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "algorithmic-harm-design-defects-problem-applying-design-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "algorithmic-scoring-cjeu-decision-shufa-has-pandoras-box-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "aligning-language-models-follow-instructions-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "alignment-assessment-recent-cybersecurity-incidents-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "alignment-tax-response-homogenization-aligned-llms-its-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "alignment-whack-mole-finetuning-activates-verbatim-recall-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "all-powerful-ai-isnt-existential-threat-according-new-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "all-watched-over-by-machines-loving-grace-ai-control-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "allure-essentialism-extremist-ideologies-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "alphabets-80-billion-stock-sale-shows-how-expensive-ai-is-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "amazon-ai-code-review-policy-senior-approval-now-mandatory-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "america-must-protect-its-training-data-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "andrew-yang-ubi-uhi-disintegration-social-contract-2026": {
+  "genre": "transcript",
+  "genre_basis": "existing: source_type plaintext"
+ },
+ "anthropic-boss-dario-amodei-calls-ai-development-slow-down-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "anthropic-identifies-jobs-most-exposed-ai-risksis-your-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "anthropic-just-showed-what-doing-right-thing-looks-like-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "anthropic-pays-authors-15-billion-settle-copyright-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "anthropic-says-80-its-new-production-code-is-now-authored-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "anthropics-responsible-scaling-policy-2026": {
+  "genre": "lab_blog",
+  "genre_basis": "existing: lab host"
+ },
+ "applying-history-inform-anticipatory-ai-governance-using-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "applying-ostroms-principles-age-artificial-intelligence-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "approach-technical-agi-safety-security-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "architecting-resilient-llm-agents-guide-secure-plan-then-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "architectural-design-decisions-ai-agent-harnesses-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "architecture-judgment-epistemic-integrity-as-democratic-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "are-interactive-toys-spying-young-children-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "article-survey-machine-learning-biases-mitigation-techniques-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "artificial-general-intelligence-its-threat-public-health-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "artificial-intelligence-civil-liability-european-perspective-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "artificial-intelligence-human-rights-law-thematic-synthesis-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "artificial-intelligence-index-report-2025-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "artificial-intelligence-intimacy-development-university-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "artificial-intelligence-investment-management-regulatory-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: law commentary host"
+ },
+ "artificial-intelligence-liability-medicine-balancing-safety-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "artificial-intelligence-limits-accumulation-capital-crisis-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "artificial-intelligence-medical-liability-part-ii-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "artificial-intelligence-policy-primer-roadmap-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "artificial-intelligence-research-strategy-united-states-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "artificial-intelligence-systemic-risk-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "artificial-intelligence-trial-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "artificial-reactive-attitudes-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "as-ai-makes-strides-mathematics-mathematicians-urge-caution-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "assistant-axis-situating-stabilizing-character-large-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "atria-dawn-dawn-agentic-superintelligence-evolving-roles-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "attention-activism-rallying-cry-fight-commodification-human-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "attention-sanctuaries-social-practice-guidelines-emergent-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "auditing-fairness-clinical-ai-systems-using-provenance-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "auditing-language-models-hidden-objectives-2026-2": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "auditing-large-language-models-race-gender-disparities-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "australia-wants-off-switch-algorithm-thats-wrong-fix-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "automated-profile-inference-language-model-agents-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "automation-repression-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "autonomous-insider-securing-ai-agentic-web-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "autonomous-red-vs-blue-teaming-new-frontier-cybersecurity-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "balancing-privacy-utility-artificial-intelligence-based-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "ban-artificial-superintelligence-act-release-summary-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "barriers-evidence-ai-related-cases-privatization-proof-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "barriers-evidence-ai-related-cases-privatization-proof-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "baumols-cost-disease-ai-economic-growth-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "baumols-cost-disease-long-term-economic-implications-where-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "before-you-deploy-ai-generated-code-production-checklist-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "belief-future-is-coming-back-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "benchmarking-is-broken-dont-let-ai-be-its-own-judge-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "bernie-sanders-ai-sovereign-wealth-fund-plan-is-good-but-we-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "best-open-source-api-integration-platforms-ai-agents-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "between-fact-fairy-tracing-hallucination-metaphor-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "beware-intention-economy-collection-commodification-intent-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "beyond-linear-probes-dynamic-safety-monitoring-language-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "beyond-personhood-evolution-legal-personhood-its-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "beyond-privacy-utility-tradeoffs-empirical-evidence-privacy-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "biases-as-risk-factors-patient-security-taxonomy-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "big-tech-fooled-america-once-second-times-not-going-so-well-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "bill-gatess-blunt-warning-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "blockchain-enabled-identity-management-iot-multi-layered-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "blueprint-federal-ai-governance-responsible-innovation-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "boeing-charged-737-max-fraud-conspiracy-agrees-pay-over-25-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "bold-dataset-metrics-measuring-biases-open-ended-language-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "bootleggers-baptists-ai-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "bouck-could-make-it-easier-sue-tech-companies-that-provide-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "building-pro-worker-artificial-intelligence-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "burnett-vigils-peace-seitz-volume-chapter-final-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "california-creates-countrys-first-ai-auditor-registry-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "california-lawyers-chatgpt-use-is-why-courts-want-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "california-report-frontier-ai-policy-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "can-ai-behave-ethically-during-military-crises-preserving-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "can-ai-models-reason-like-clinicians-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "can-ai-prompt-us-ask-new-questions-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "can-there-be-responsible-ai-without-ai-liability-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "capitoltexasgov-tlodocs-89r-analysis-html-hb00149shtm-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "case-that-will-rewrite-ai-laws-products-liability-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "center-ai-standards-innovation-caisi-nist-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "certification-labels-trustworthy-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "chapter-five-beyond-section-230-principles-ai-governance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "chatgpt-is-bullshit-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "cheating-behaviour-frontier-model-evaluations-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "china-based-artificial-intelligence-companies-conducting-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "chinese-room-argument-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "classified-networks-ai-agreements-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "clean-energy-resources-meet-data-center-electricity-demand-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "climbing-towards-nlu-meaning-form-understanding-age-data-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "closing-ai-accountability-gap-defining-end-end-framework-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "closing-trust-gap-case-independent-certification-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "co-owning-future-data-cooperatives-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "code-comprehension-gaps-ai-assisted-development-conceptual-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "coding-agents-are-changing-biosecurity-risk-landscape-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "cognitive-integrity-security-securing-human-ai-interaction-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "cognitive-offloading-or-cognitive-overload-how-ai-alters-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "cognitive-trust-stack-cts-framework-verifiable-ai-2026": {
+  "genre": "transcript",
+  "genre_basis": "existing: source_type plaintext"
+ },
+ "colorado-ai-act-what-it-requires-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "colosseum-auditing-collusion-cooperative-multi-agent-systems-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "computing-moral-responsibility-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "computing-power-governance-artificial-intelligence-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "concrete-problems-ai-safety-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "confidant-privacy-controller-social-robots-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "conflicting-feelings-sociological-computational-sentiment-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "consent-crisis-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "constructing-ai-speech-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "context-decay-orchestration-drift-rise-silent-failures-ai-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "contextualized-privacy-defense-llm-agents-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "control-tax-price-keeping-ai-check-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "controllability-trap-governance-framework-military-ai-agents-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "copyright-labeling-ethical-ai-reporting-act-clear-act-2026": {
+  "genre": "statute",
+  "genre_basis": "text: bill text cue"
+ },
+ "corporate-demand-drives-clean-energy-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "corporate-renewables-market-is-ready-smaller-buyers-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "counterfactual-explanations-machine-learning-review-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "counterfactual-fairness-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "counterfactual-fairness-2026-2": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "court-tosses-sentence-after-ai-video-victim-forgiving-his-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "crisis-risk-communication-or-propaganda-disinformation-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "cross-layer-attention-probing-fine-grained-hallucination-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "cto-ai-coding-tool-evaluation-checklist-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "curse-recursion-training-generated-data-makes-models-forget-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "cybernetic-attention-all-watched-over-ed-watch-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "dangers-stochastic-parrots-can-language-models-be-too-big-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "dark-side-autonomous-intelligence-survey-data-leakage-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "data-driven-collective-rights-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "data-quality-over-model-complexity-rethinking-ai-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "data-rights-workers-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "dead-internet-theory-myth-conspiracy-or-2026-reality-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "debt-behind-ai-boom-large-scale-empirical-study-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "decodingtrust-comprehensive-assessment-trustworthiness-gpt-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "deconstructing-ai-safetyist-taxonomies-structural-gaps-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "deep-learning-is-hitting-wall-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "democracy-v-machine-birth-digital-age-warnings-that-were-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "designing-emotionally-expressive-social-commentary-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "designing-regulatory-sandboxes-comprehensive-framework-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "detecting-multi-agent-collusion-through-multi-agent-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "detecting-reducing-scheming-ai-models-2026": {
+  "genre": "lab_blog",
+  "genre_basis": "existing: lab host"
+ },
+ "detection-mitigation-mythos-class-frontier-model-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "differential-privacy-reversal-via-llm-feedback-silent-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "digging-into-accountability-gap-operators-civil-liability-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "digital-media-attention-fracking-youth-mental-health-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "displacement-or-complementarity-labor-market-impact-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "do-ai-risks-require-extraordinary-government-intervention-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "documentation-paradox-ai-corporate-duty-record-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "does-ai-need-constitution-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "dont-call-it-intelligence-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "dream-rsi-recursive-self-improvement-through-evolving-worlds-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "dreyfus-revisited-third-wave-artificial-intelligence-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "dual-use-foundation-models-widely-available-model-weights-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "early-lessons-from-evaluating-frontier-ai-systems-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "early-methods-studying-affective-use-emotional-wellbeing-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "economic-impact-regulation-artificial-intelligence-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "economics-ai-training-data-research-agenda-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "economics-attention-critical-review-cal-newports-digital-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "economics-recursive-self-improvement-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "effective-accelerationism-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "effects-facebook-instagram-2020-election-deactivation-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "eight-ways-ai-will-shape-geopolitics-2026-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "eight-ways-ai-will-shape-geopolitics-2026-atlantic-council-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "emotion-concepts-their-function-large-language-model-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "empirical-study-vulnerable-package-dependencies-llm-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "empowering-stakeholders-participatory-auditing-predictive-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "end-foundation-model-era-open-weight-models-sovereign-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "energy-efficiency-requirements-under-eu-ai-act-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: law commentary host"
+ },
+ "ensuring-national-policy-framework-artificial-intelligence-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ephemeral-tokens-advance-access-governance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "epistemic-boundaries-macroeconomic-realities-technical-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "epistemic-decolonization-21st-century-deconstructing-ai-big-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "ethical-evolution-ai-voice-gaming-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ethics-ai-classification-power-bias-technical-worldview-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "ethics-artificial-intelligence-robotics-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "eu-ai-act-enforcement-phase-begins-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "eu-begins-enforcement-ai-act-transparency-gpai-rules-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "european-commission-withdraws-ai-liability-directive-from-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "evaluating-ai-providers-frontier-safety-frameworks-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "evaluating-impact-ai-labor-market-current-state-affairs-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "evolvable-ai-threats-new-major-transition-evolution-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "evolving-procedural-memory-from-user-traffic-agentic-2026-2": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "explaining-womens-skepticism-toward-artificial-intelligence-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "explicitly-unbiased-large-language-models-still-form-biased-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "exploring-systems-thinking-approaches-loss-control-risk-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "external-validation-widely-implemented-proprietary-sepsis-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "extracting-books-from-production-language-models-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "extreme-power-concentration-80000-hours-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "factions-inside-trump-administration-wrestle-over-how-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "failure-modes-machine-learning-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "fairness-evaluation-inference-level-mitigation-llms-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "faith-anthropic-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "federal-court-rules-clients-ai-generated-documents-not-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "final-committee-report-boeing-737-max-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "final-frontier-why-privacy-means-protecting-workers-rights-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "fiscal-impacts-ai-how-potential-ai-futures-would-play-out-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "floor-speech-artificial-intelligence-robotics-2026": {
+  "genre": "statute",
+  "genre_basis": "existing: legal-text host"
+ },
+ "following-our-footsteps-science-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "fools-gold-defensive-deception-against-safety-removal-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "foundation-models-fair-use-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "foundational-challenges-assuring-alignment-safety-large-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "foundry-problem-world-models-missing-liability-framework-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: law commentary host"
+ },
+ "framework-frontier-ai-dawning-new-age-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "from-assistance-execution-how-enterprises-put-ai-work-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "from-oversight-coercion-how-authoritarian-governments-are-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "frontier-ai-models-breach-systems-testing-enterprise-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "frontier-ai-regulation-what-form-should-it-take-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "frontier-ai-safety-commitments-ai-seoul-summit-2024-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "frontier-reasoning-models-scaling-laws-whats-actually-2026-2": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ftc-ai-disclosure-rules-2026-complete-marketer-guide-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ftc-order-will-ban-avast-from-selling-browsing-data-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "ftcs-strong-rite-aid-enforcement-order-is-warning-companies-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "future-jobs-report-2025-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "future-online-expression-innovation-depends-robust-section-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "genai-skepticism-reflections-beginning-2026-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "gender-shades-intersectional-accuracy-disparities-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "generative-ai-copyright-training-creation-regulation-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: law review footnotes"
+ },
+ "generative-ai-end-user-license-agreements-what-users-need-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "generative-ai-needs-adaptive-governance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "generative-ai-section-230-where-courts-are-drawing-line-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "generative-ai-work-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "generative-design-bacteriophages-genome-language-models-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "generative-privacy-doctrine-case-new-legal-privacy-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "global-energy-demands-within-ai-regulatory-landscape-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "global-landscape-environmental-ai-regulation-from-cost-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "google-microsoft-xai-agree-share-early-ai-models-us-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "googles-water-stewardship-commitments-local-communities-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "governor-newsom-issues-executive-order-accelerate-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "great-data-center-rebellion-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "great-rewiring-unplugged-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "guidance-ai-children-30-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "guillotine-hypervisors-isolating-malicious-ais-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "hardware-level-governance-ai-compute-feasibility-taxonomy-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "harvard-law-professor-explains-ai-battle-between-tech-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "heavy-tails-vulnerability-exploitation-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "high-level-summary-ai-act-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "hoes-gilardi-2025-existential-risk-narratives-about-ai-do-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "holding-ai-accountable-addressing-ai-related-harms-through-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "honeyquest-llms-rethinking-cyber-deception-ai-attackers-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "how-ai-fracks-our-minds-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-ai-is-driving-revenue-cutting-costs-boosting-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-artificial-intelligence-could-reshape-four-essential-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "how-brussels-effect-hinders-innovation-global-south-2026-3": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-can-we-defend-ourselves-from-new-plague-human-fracking-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-count-ais-individuation-liability-ai-agents-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "how-deepseeks-radical-architecture-is-shattering-silicon-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-existing-liability-frameworks-can-handle-agentic-ai-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: law commentary host"
+ },
+ "how-potential-ai-futures-would-play-out-current-tax-system-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-survive-section-230-defense-recent-cases-provide-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-tell-ai-what-do-part-i-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-tell-ai-what-do-part-ii-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "how-therapists-can-help-rebuild-our-attention-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "hugging-face-incident-road-ahead-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "humanai-interactions-public-sector-decision-making-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "humanity-needs-ai-nonproliferation-treaty-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "hyperstition-introduction-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "i-didnt-use-ai-write-this-but-so-what-if-i-had-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "i-dont-want-you-die-shared-responsibility-framework-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "icle-comments-nist-regarding-security-considerations-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "identifying-mitigating-algorithmic-bias-safety-net-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "imminent-risk-ai-data-dead-loops-model-collapse-content-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "impact-data-center-construction-urban-energy-green-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "incentive-aware-ai-regulations-credal-characterisation-2026-2": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "incident-report-unsanctioned-agent-behaviour-during-cyber-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "incident-reporting-investigation-under-ai-act-some-insights-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "inevitability-systemic-failure-comprehensive-analysis-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "information-fiduciaries-first-amendment-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "information-hazards-typology-potential-harms-from-knowledge-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "inside-white-houses-vague-new-ai-framework-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "insights-crosscoder-model-diffing-2026": {
+  "genre": "preprint",
+  "genre_basis": "host: repository host"
+ },
+ "insuring-ai-incentivising-safe-secure-deployment-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "insuring-ai-role-insurance-artificial-intelligence-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "intelligent-ai-delegation-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "intentonomy-dataset-study-towards-human-intent-understanding-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "international-ai-safety-report-2026-1-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "international-ai-safety-report-2026-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "international-ai-safety-report-2026-2026-2": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "international-ai-safety-report-2026-examines-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "interpretability-can-be-actionable-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "interpretability-signs-introspection-large-language-models-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "introduction-economics-transformative-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "inventing-future-postcapitalism-world-without-work-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "investigating-family-perceptions-design-preferences-home-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "ip-cant-save-you-from-ai-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "is-ai-sovereignty-possible-balancing-autonomy-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "is-artificial-intelligence-great-filter-that-makes-advanced-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "is-data-labor-two-conceptions-work-user-platform-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "is-that-bot-pomeranian-or-wolf-who-sue-when-it-bites-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "issue-one-its-council-responsible-social-media-call-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "it-was-never-keyboard-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "its-not-just-fcking-sandbox-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "jagged-frontier-was-measurement-error-2026-1": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "jailbreakers-vs-guardrails-inside-ai-red-team-uprising-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "javier-milei-argentina-invites-ai-free-itself-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "jensen-huang-thinks-ai-alarmism-has-gone-too-far-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "kardashev-scale-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "labor-as-capital-ai-ownership-expertise-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "language-models-are-changing-ai-need-holistic-evaluation-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "language-technology-is-power-critical-survey-bias-nlp-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "law-ai-is-law-risky-agents-without-intentions-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "law-ai-is-law-risky-agents-without-intentions-university-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "law-digital-resurrection-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "law-evaluation-beyond-benchmarks-ai-governance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "law-following-ai-designing-ai-agents-obey-human-laws-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "law-following-ai-framework-legal-foundations-technical-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "law-horse-what-cyberlaw-might-teach-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "lawsuits-that-could-give-ai-its-big-tobacco-moment-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "layered-control-architectures-ai-safety-cybersecurity-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "layered-model-ai-governance-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "learning-bitter-lesson-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "legal-issues-arising-autonomous-driverless-vehicles-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "legal-personhood-ai-possible-key-unlocking-human-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "legal-policy-approaches-mitigate-catastrophic-harms-from-ai-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "legislature-approves-no-robo-bosses-act-2026-ensure-human-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "lets-not-forget-george-stiglers-lessons-about-regulatory-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "letter-ai-lab-ceos-demanding-immediate-pause-frontier-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "liability-ai-agents-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "lie-detector-test-language-models-reading-knowledge-model-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "limitations-compute-thresholds-as-governance-strategy-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "limits-self-correction-llms-information-theoretic-analysis-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "llms-get-lost-multi-turn-conversation-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "logic-collective-action-analytical-report-theory-groups-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "loss-control-playbook-degrees-dynamics-preparedness-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "luciano-floridi-4th-revolution-how-infosphere-is-reshaping-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "machine-unlearning-large-language-models-survey-challenges-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "magnifica-humanitas-safeguarding-human-person-time-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "mai-models-code-conduct-humanist-ai-safety-principles-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "maine-gov-mills-vetoes-data-center-moratorium-bill-2026": {
+  "genre": "statute",
+  "genre_basis": "text: bill text cue"
+ },
+ "maintaincoder-maintainable-code-generation-under-dynamic-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "managing-ai-risk-legal-governance-imperatives-board-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "managing-risks-from-internal-ai-systems-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "mapping-mind-large-language-model-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "marc-andreessen-manifesto-says-ai-regulation-is-form-murder-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "materialized-science-fiction-tech-oligarchys-blueprint-new-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "me-myself-ai-situational-awareness-dataset-sad-llms-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "measuring-mitigating-racial-disparities-llms-evidence-from-2026": {
+  "genre": "preprint",
+  "genre_basis": "host: repository host"
+ },
+ "measuring-risk-ii-what-eu-risk-assessments-us-litigation-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "measuring-us-workers-capacity-adapt-ai-driven-job-2026": {
+  "genre": "report",
+  "genre_basis": "existing: think-tank host"
+ },
+ "memetic-capture-governing-ai-driven-cultural-disempowerment-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "merck-mastercard-are-seeing-real-agentic-ai-results-both-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "message-hidden-within-pattern-reverse-alignment-problem-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "microsoft-comments-request-information-regarding-security-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "midas-touch-atuahenes-stategraft-unregulated-artificial-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "mil-tech-oligarchy-security-state-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "milei-promises-tech-firms-new-laws-unregulated-ai-argentina-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "military-ai-policy-by-contract-limits-procurement-as-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: law commentary host"
+ },
+ "missing-variable-socio-technical-alignment-risk-evaluation-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "model-cards-model-reporting-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "monitoring-monitorability-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "moral-disagreement-limits-ai-value-alignment-dual-challenge-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "multi-objective-statistical-framework-evaluating-llm-based-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "musks-universal-high-income-serves-tech-oligarchs-more-than-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "name-right-regime-microsoft-shareholder-suit-limits-ai-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "natural-language-autoencoders-turning-claudes-thoughts-into-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "natural-selection-favors-ais-over-humans-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "navigating-ai-vendor-contracts-future-law-guide-legal-tech-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "navigating-algorithmic-turn-dynamic-governance-framework-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "navigating-regulatory-storm-acts-moratorium-its-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "nejmms2004740-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "new-economy-skills-unlocking-human-advantage-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "newest-employee-acquisition-toolai-can-anti-discrimination-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "next-phase-ai-technology-infrastructure-policy-20252026-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "no-artificial-intelligence-is-not-conscious-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "no-body-blame-ai-agents-legal-personhood-accountability-gap-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "no-more-alibis-why-generative-ai-cant-hide-behind-section-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "nonrivalry-economics-data-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "not-what-youve-signed-up-compromising-real-world-llm-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "notes-eacc-principles-tenets-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "oecd-framework-classification-ai-systems-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "office-public-affairs-weight-management-companies-kurbo-inc-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "one-common-thread-some-companies-seeing-most-success-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "open-sourcing-circuit-tracing-tools-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "open-weight-ai-models-require-proportional-evaluation-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "open-weight-paradox-why-restricting-access-ai-models-may-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "openai-hugging-face-partner-address-security-incident-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "openais-disconcerting-hack-huggingface-what-we-should-do-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "openais-teen-safety-blueprint-what-ai-platforms-should-do-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "organizational-transformation-age-ai-how-organizations-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "our-updated-preparedness-framework-2026": {
+  "genre": "lab_blog",
+  "genre_basis": "existing: lab host"
+ },
+ "outsmarting-smart-devices-preparing-ai-liability-risks-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "overcoming-catastrophic-forgetting-neural-networks-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "owasp-llm-top-10-security-vulnerabilities-every-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "pain-axis-llms-represent-self-directed-harm-act-relieve-it-2026-2": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "paradox-ai-accelerationism-promise-public-interest-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "pentagon-went-war-anthropic-whats-really-stake-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "people-loved-dot-com-boom-ai-boom-not-so-much-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "persona-selection-model-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "persona-vectors-monitoring-controlling-character-traits-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "philosophy-speed-genealogy-accelerationism-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "philosophy-technology-stanford-encyclopedia-philosophy-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "pi-20250403-us-public-ai-experts-report-2026-2": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "pitfalls-security-by-obscurity-what-they-mean-transparent-ai-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "please-dont-outsource-your-critical-thinking-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "pluralistic-what-kind-bubble-is-ai-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "poisoned-pipelines-malicious-ai-model-skill-repositories-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "politics-curiosity-alternatives-attention-economy-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "position-behavioural-assurance-cannot-verify-safety-claims-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "positive-alignment-artificial-intelligence-human-flourishing-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "potential-future-risks-from-autonomous-ai-systems-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "power-hungry-data-centers-are-driving-green-energy-demand-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "power-seekingaiexistentialrisk-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "practical-tech-leader-2026-1": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "pragmatism-as-sociotechnical-fallibilism-meliorism-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "preliminary-taxonomy-ai-bio-misuse-mitigations-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "prime-inspect-socio-technical-framework-trustworthy-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "prioritizing-risks-from-artificial-intelligence-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "privacy-age-ai-taxonomy-data-risks-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "privacy-first-architecture-fully-local-retrieval-augmented-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "privacyassist-user-centric-agent-framework-detecting-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "product-risks-today-how-new-product-liability-directive-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "programmed-obey-limits-law-debate-over-meaningful-human-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "project-iceberg-iceberg-index-measuring-skills-centered-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "proof-control-v10-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "property-ownership-legal-personhood-artificial-intelligence-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "provable-ai-ethics-explainability-medical-educational-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "psychological-costs-adopting-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "pushing-limits-fairness-impossibility-whos-fairest-them-all-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "rail-nonfree-unethical-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "randliability-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "recent-advances-defending-privacy-attacks-large-language-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "recommendation-council-artificial-intelligence-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "redefining-software-engineering-profession-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "redesign-accident-liability-world-autonomous-vehicles-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "reducing-political-manipulation-consistency-training-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "reflections-manifesto-accelerationist-politics-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "regulating-ai-through-standards-risk-preempting-liability-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "regulatory-grade-evidence-ai-fintech-control-mapped-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "regulatory-policy-practice-ais-frontier-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "regulatory-sandbox-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "regulatory-tide-goes-out-what-global-ai-governance-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "regulatory-tide-goes-out-what-global-ai-governance-2026-3": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "rep-clarke-sen-markey-introduce-ai-civil-rights-act-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "rep-summer-lee-sen-markey-reintroduce-legislation-mandate-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "replies-senate-queries-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "report-mits-ad-hoc-committee-ai-use-teaching-learning-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "responsible-ai-overview-from-explainability-responsibility-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "responsible-artificial-intelligence-principles-relx-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "rethinking-ai-agents-principal-agent-perspective-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "rethinking-ai-sovereignty-pathways-competitiveness-through-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "rethinking-ai-superintelligence-preparedness-through-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "reverse-centaurs-guide-criticizing-ai-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "revisql-achieving-human-level-text-sql-2026-1": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "right-balance-how-fix-european-union-artificial-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "right-know-social-media-algorithms-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "rise-agentic-ai-potential-new-legal-organizational-risks-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "rise-authoritarian-informationalism-escalating-surveillance-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "rise-authoritarian-informationalism-escalating-surveillance-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "risks-not-assumed-against-application-assumption-risk-harms-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "risky-incrementalism-defense-ai-united-states-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "role-ai-decision-making-land-based-operations-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "role-compute-thresholds-ai-governance-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "rush-adopt-ai-business-risks-how-get-it-right-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "sam-altman-defends-ais-energy-toll-by-saying-it-also-takes-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "sam-altmans-remarks-united-nations-security-council-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "scalable-extraction-training-data-from-aligned-production-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "scaling-laws-differentially-private-language-models-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "school-phone-policies-their-association-mental-wellbeing-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: keywords + references"
+ },
+ "scienceaec8352-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "section-230-ai-driven-platforms-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "seen-unseen-ai-liability-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "senate-testimony-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "shape-thing-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "shaping-new-norms-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "should-first-amendment-protect-generative-ai-outputs-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "silicon-bureaucracy-ai-test-oriented-education-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "simple-macroeconomics-ai-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "singularitarianism-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "situational-awareness-decade-ahead-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "situationalllm-proactive-language-models-scene-awareness-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "skeptical-view-information-fiduciaries-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "skin-game-dear-business-why-ai-value-demands-shared-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "skin-game-decision-making-via-multi-stakeholder-alignment-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "slopsquatting-hallucination-coding-agents-vibe-coding-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "small-business-owners-managing-whole-armies-ai-employees-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "snapshot-when-machines-discriminate-critical-role-disparate-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "social-emotional-skills-training-embodied-moxie-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "social-media-distrust-turn-artificial-intelligence-among-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "sok-honeypots-llms-more-than-sum-their-parts-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "someone-finally-wants-hire-philosophers-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "something-big-is-happening-but-not-what-you-think-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "sophistry-steroids-ethics-epistemology-politics-persuasive-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "speech-certainty-algorithmic-speech-limits-first-amendment-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "speed-cost-quality-impact-llm-agent-assistance-software-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "standards-eu-ai-act-legitimacy-state-play-future-challenges-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "state-ai-enterprise-untapped-edge-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "state-sovereign-ai-exploring-role-open-source-projects-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "state-statutes-project-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "statement-us-government-directive-suspend-access-fable-5-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "stereoset-measuring-stereotypical-bias-pretrained-language-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "stop-treating-agi-as-north-star-goal-ai-research-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "stories-we-govern-by-ai-risk-power-imaginaries-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "student-generative-ai-survey-2026-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "student-generative-artificial-intelligence-survey-2026-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "study-finds-nearly-two-thirds-ai-generated-citations-are-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "superintelligent-agents-pose-catastrophic-risks-can-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "supremacy-psychological-rivalry-corporate-capture-race-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "sweeping-failures-insufficient-oversight-led-boeing-737-max-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "sycophantic-chatbots-cause-delusional-spiraling-even-ideal-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "synthetic-data-new-data-frontier-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "teaching-claude-why-generalization-persistence-through-rl-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "tech-capitalists-dont-care-about-humans-literally-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "tech-media-telecom-tmt-predictions-2026-2026": {
+  "genre": "report",
+  "genre_basis": "host: institution host"
+ },
+ "techno-optimist-manifesto-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "technological-optimism-appropriate-fear-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "tell-me-about-yourself-llms-are-aware-their-learned-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "tescreal-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "tescreal-bundle-eugenics-promise-utopia-through-artificial-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "thaler-v-vidal-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "theory-economic-regulation-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "theres-good-reason-you-cant-concentrate-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "thought-purity-defense-framework-chain-thought-attack-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "thoughts-ai-latin-america-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "tort-law-frontier-artificial-intelligence-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "towards-bidirectional-human-ai-alignment-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "towards-coordinated-global-approach-ai-environmental-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "tracer-trajectory-risk-aggregation-critical-episodes-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "tracing-techno-supremacy-doctrine-critical-discourse-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "tracing-thoughts-large-language-model-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "traiga-compliance-guide-texas-ai-law-requirements-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "training-language-models-self-correct-via-reinforcement-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "transform-before-you-query-privacy-preserving-approach-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "transformative-ai-firms-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "transhumanism-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "transparency-ai-is-decline-2026": {
+  "genre": "news",
+  "genre_basis": "host: institution news path"
+ },
+ "treat-ai-like-public-utility-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "trump-administration-reignites-its-feud-anthropic-over-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "trump-finds-ai-policy-he-can-live-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "trust-attitudes-use-ai-global-report-2026-1": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "trust-without-teeth-eu-ai-act-healthcare-limits-voluntary-2026-1": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: law commentary host"
+ },
+ "trustedari-towards-trust-native-agentic-routing-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "trustless-intelligent-rooms-blockchain-enabled-federated-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "turbulent-ai-era-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "uk-aisis-incident-shows-why-agent-authority-must-be-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "unacceptable-markey-reintroduces-legislation-combat-bias-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "uncovering-trump-administrations-secret-rules-ai-model-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "understanding-anticipatory-governance-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "understanding-factors-that-shape-childrens-long-term-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "unfair-learning-genai-exceptionalism-copyright-law-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "universities-would-prefer-not-2026-1": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "unsolved-problems-ml-safety-montreal-ai-ethics-institute-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "updating-internet-restoring-vision-section-230-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "using-self-correcting-search-accelerate-materials-discovery-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "verifiable-ai-building-trust-through-transparency-proof-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "verifiable-audit-evidence-ai-driven-systems-veritaschain-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "vtech-data-breach-frequently-asked-questions-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "we-dont-need-wait-ai-disaster-estimate-its-costs-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "we-tested-13-ai-image-generators-we-found-gender-bias-that-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "weight-management-companies-kurbo-inc-ww-international-inc-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "what-1920s-can-teach-us-about-surviving-ai-revolution-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "what-does-moral-agency-mean-nurses-era-artificial-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "what-happens-when-data-centers-come-town-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "what-investment-implies-about-ai-transition-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "what-is-sestafosta-decriminalize-sex-work-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "what-policymakers-public-need-know-about-cult-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "what-pope-said-about-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "whats-next-ai-field-notes-from-microsoft-research-2026-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "whats-right-path-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "when-agents-handle-secrets-survey-confidential-computing-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "when-ai-builds-itself-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "when-artificial-intelligence-does-strategy-learning-good-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "when-bad-data-leads-good-models-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ },
+ "when-chatgpt-is-gone-creativity-reverts-homogeneity-persists-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "when-clients-use-ai-privilege-waiver-evolving-discovery-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "when-government-pulls-ai-model-what-fable-5-mythos-5-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "when-humans-large-language-models-collaborate-problem-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "when-is-it-safe-introduce-ai-system-into-healthcare-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "when-playbook-breaks-ai-incident-response-systems-that-dont-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "when-product-markets-become-collective-traps-case-social-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "where-are-chinas-ai-doomers-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "where-things-stand-department-war-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "white-house-releases-national-policy-framework-artificial-2026-1": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "who-what-comprise-ai-skepticism-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "whos-really-shopping-retail-fraud-age-agentic-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-150-experts-reject-robot-rights-legal-status-2026-as-ai-2026": {
+  "genre": "blog_opinion",
+  "genre_basis": "host: blog or social host"
+ },
+ "why-ai-needs-genie-coefficient-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-ai-will-save-world-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-are-communities-pushing-back-against-data-centers-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-christian-intellectuals-are-so-unsettled-by-ai-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-eu-ai-act-needs-cryptographic-audit-trailsand-how-vcp-2026": {
+  "genre": "report",
+  "genre_basis": "text: executive summary cue"
+ },
+ "why-law-needs-new-entity-govern-ai-agents-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-llms-arent-agi-we-need-new-qualitative-model-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-new-mexico-v-meta-matters-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "why-pentagon-wants-destroy-anthropic-2026": {
+  "genre": "news",
+  "genre_basis": "host: news host"
+ },
+ "why-transparency-matters-sustainable-data-centers-carbon-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: doi + references"
+ },
+ "whylanguagemodelshallucinate-2026": {
+  "genre": "preprint",
+  "genre_basis": "existing: arxiv id or url"
+ },
+ "women-are-avoiding-very-technology-that-threatens-them-most-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "women-are-too-easily-offended-but-robots-arent-feminist-2026": {
+  "genre": "journal_article",
+  "genre_basis": "host: academic host"
+ },
+ "world-development-report-2026-artificial-intelligence-2026": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "world-economic-outlook-update-global-economy-steady-amid-2026-2": {
+  "genre": "unknown",
+  "genre_basis": "no rule"
+ },
+ "yann-lecuns-united-nations-security-council-address-2026": {
+  "genre": "transcript",
+  "genre_basis": "existing: source_type plaintext"
+ },
+ "zero-trust-ai-systems-reference-architecture-assurance-2026": {
+  "genre": "journal_article",
+  "genre_basis": "text: abstract + references"
+ }
+}
