@@ -99,8 +99,8 @@ Describe 'ConvertTo-EntityExtractionNode' {
     It 'overrides the usage model only when -Model is given' {
         $r1 = script:Node (script:AiText $script:GoodJson)
         $r1.Calls[0].Override.Count | Should -Be 0
-        $r2 = script:Node (script:AiText $script:GoodJson) -Model 'custom-model'
-        $r2.Calls[0].Override.model | Should -Be 'custom-model'
+        $r2 = script:Node (script:AiText $script:GoodJson) -Model 'gemini-3.5-flash-lite'
+        $r2.Calls[0].Override.model | Should -Be 'gemini-3.5-flash-lite'
     }
 
     It 'fails the node on a null AI response' {
@@ -151,8 +151,8 @@ Describe 'ConvertTo-EntityExtractionNode' {
     }
 
     It 'takes the node model from the AI result when it has one, else from -Model' {
-        (script:Node (script:AiText $script:GoodJson 'ai-model') -Model 'param-model').Node.Model | Should -Be 'ai-model'
-        (script:Node (script:AiText $script:GoodJson) -Model 'param-model').Node.Model | Should -Be 'param-model'
+        (script:Node (script:AiText $script:GoodJson 'ai-model') -Model 'gemini-3.5-flash-lite').Node.Model | Should -Be 'ai-model'
+        (script:Node (script:AiText $script:GoodJson) -Model 'gemini-3.5-flash-lite').Node.Model | Should -Be 'gemini-3.5-flash-lite'
     }
 
     It 'records a malformed proposal as invalid and keeps the valid ones' {
