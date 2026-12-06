@@ -667,6 +667,14 @@ function Add-EntityPossibleDuplicate {
     })
 }
 
+function Register-EntityMintKey {
+    # Registers a new candidate's keys, first writer wins; empty keys are skipped.
+    param($State, [string[]]$Keys, [int]$Index)
+    foreach ($key in $Keys) {
+        if (-not [string]::IsNullOrEmpty($key) -and -not $State.MintIndexByKey.ContainsKey($key)) { $State.MintIndexByKey[$key] = $Index }
+    }
+}
+
 function Add-EntityMintCandidate {
     # Queues an unmatched proposal for minting and registers its keys (first-writer-wins) and probe
     # vector for the within-run stages. Step 4 (ADVISORY near-variant surfacing, t/1881) is recorded
@@ -678,42 +686,14 @@ function Add-EntityMintCandidate {
         [double]$WithinRunSimilarityThreshold, [double]$LinkSimilarityThreshold)
     $surfaced = if ($null -ne $ProbeVec -and $State.CandidateVectors.Count -gt 0) { Find-BestCosineMatch -Probe $ProbeVec -Vectors $State.CandidateVectors } else { $null }
 
-    $docIdSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($d in $Node.DocIds) { [void]$docIdSet.Add($d) }
-
-    $candidate = [PSCustomObject]@{
-        NodeId            = $Node.NodeId
-        Name              = $Proposal.name
-        EntityType        = $Proposal.entity_type
-        Dolce             = $Dolce
-        Aliases           = @($Proposal.aliases)
-        Confidence        = $Proposal.confidence
-        NearGate          = $NearGate
-        Quote             = $Proposal.quote
-        Model             = $Node.Model
-        DocIdSet          = $docIdSet
-        # Quote attribution at mint (t/4404): every occurrence's quote and its node's facts.
-        Quotes            = [System.Collections.Generic.List[string]]::new([string[]]@(@($Proposal.quote) | Where-Object { $_ }))
-        Facts             = [System.Collections.Generic.List[object]]::new([object[]]@($(if ($Node.PSObject.Properties['Facts']) { @($Node.Facts) } else { @() })))
-        OtherOccurrences  = [System.Collections.Generic.List[object]]::new()
-        MintedId          = $null
-    }
+    $candidate = New-EntityMintCandidateRecord -Node $Node -Proposal $Proposal -Dolce $Dolce -NearGate $NearGate
     $newIdx = $State.MintCandidates.Count
     $State.MintCandidates.Add($candidate)
     Add-ExistingEntityCandidate -State $State -Node $Node -Proposal $Proposal -NewIndex $newIdx -ProbeVec $ProbeVec -Floor $LinkSimilarityThreshold
-    foreach ($key in $Keys) {
-        if (-not [string]::IsNullOrEmpty($key) -and -not $State.MintIndexByKey.ContainsKey($key)) { $State.MintIndexByKey[$key] = $newIdx }
-    }
+    Register-EntityMintKey -State $State -Keys $Keys -Index $newIdx
     if ($null -ne $ProbeVec) { $State.CandidateVectors[$newIdx] = $ProbeVec }
     if ($null -ne $surfaced -and $null -ne $surfaced.Key -and $surfaced.Sim -ge $WithinRunSimilarityThreshold) {
-        $State.PossibleDuplicates.Add([PSCustomObject]@{
-            NodeId       = $Node.NodeId
-            NewIndex     = $newIdx
-            MatchedIndex = $surfaced.Key
-            ProposalName = $Proposal.name
-            MatchedName  = $State.MintCandidates[$surfaced.Key].Name
-            Similarity   = [math]::Round($surfaced.Sim, 4)
-        })
+        Add-EntityPossibleDuplicate -State $State -Node $Node -Proposal $Proposal -NewIndex $newIdx -Surfaced $surfaced
     }
     if ($NearGate) { $State.NearGateMinted++ }
 }
