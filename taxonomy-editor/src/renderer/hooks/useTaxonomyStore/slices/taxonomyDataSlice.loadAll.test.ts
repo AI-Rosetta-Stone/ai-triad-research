@@ -62,6 +62,27 @@ describe('taxonomyDataSlice.loadAll (t/1035)', () => {
     expect(h.api.loadTaxonomyFileForEdit).not.toHaveBeenCalled();
   });
 
+  // t/1374 (PI): a forced re-read after a reflection Accept must not raise `loading`, or App swaps the whole tree for the
+  // loading screen and the Reflections panel (local state) unmounts. `loading` is observed at every set() of the load.
+  it('a quiet forced reload never raises loading while data is shown; a plain forced reload does', async () => {
+    const seen = async (options?: { quiet?: boolean }) => {
+      const s = makeSlice({ loading: false, accelerationist: povFile('accelerationist', ['acc-beliefs-001']) });
+      const p = s.loadAll(true, options);
+      const duringStart = s.loading; // loadAll sets loading synchronously before its first await
+      await p;
+      return { duringStart };
+    };
+    expect((await seen({ quiet: true })).duringStart).toBe(false);
+    expect((await seen()).duringStart).toBe(true);
+  });
+
+  it('a quiet reload with no data yet still shows the loading screen (first load)', async () => {
+    const s = makeSlice({ loading: false });
+    const p = s.loadAll(true, { quiet: true });
+    expect(s.loading).toBe(true);
+    await p;
+  });
+
   it('does nothing when the first file is loaded and the load is not forced; force reloads', async () => {
     const s = makeSlice({ loading: false, accelerationist: povFile('accelerationist', []) });
     await s.loadAll();

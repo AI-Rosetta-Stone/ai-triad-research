@@ -1134,7 +1134,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
 
     // t/1567: force-reload taxonomy from disk so the accepting window's store
     // is fully consistent (embeddings, situations, etc.) for subsequent debates.
-    await useTaxonomyStore.getState().loadAll(true);
+    await useTaxonomyStore.getState().loadAll(true, { quiet: true });
 
     // Enrich with AI-generated graph attributes + synthetic embeddings.
     // Runs for new nodes AND edited nodes (skip deprecations — those are being retired).
@@ -1280,7 +1280,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     }
 
     // t/1567: force-reload so the accepting window is fully consistent for subsequent debates.
-    await useTaxonomyStore.getState().loadAll(true);
+    await useTaxonomyStore.getState().loadAll(true, { quiet: true });
 
     // Enrich the new node (attributes + synthetic embeddings) — same fidelity as an add edit.
     await startReflectionNodeEnrichment({
