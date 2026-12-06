@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computeBehaviourRevision, normalizeSource } from './genBehaviourRevision.js';
+import { computeBehaviourRevision, normalizeSource, normalizeJson } from './genBehaviourRevision.js';
 import { getBehaviourFiles } from './behaviourRevisionFiles.js';
 import { BEHAVIOUR_REVISION } from './behaviourRevision.generated.js';
 
@@ -68,6 +68,49 @@ describe('normalizeSource', () => {
     const withComment = `return 42; // inline comment`;
     const withoutComment = `return 42;`;
     expect(normalizeSource(withComment)).toBe(normalizeSource(withoutComment));
+  });
+});
+
+describe('normalizeJson (t/1419)', () => {
+  it('whitespace and key order do not change the normalized string', () => {
+    expect(normalizeJson('{ "a": 1, "b": { "y": [1, 2], "x": "s" } }'))
+      .toBe(normalizeJson('{"b":{"x":"s","y":[1,2]},"a":1}'));
+  });
+  it('a value change does', () => {
+    expect(normalizeJson('{"a":["x"]}')).not.toBe(normalizeJson('{"a":["y"]}'));
+  });
+  it('array order matters', () => {
+    expect(normalizeJson('{"a":[1,2]}')).not.toBe(normalizeJson('{"a":[2,1]}'));
+  });
+  it('invalid JSON throws instead of hashing garbage', () => {
+    expect(() => normalizeJson('{"a":')).toThrow();
+  });
+});
+
+describe('behaviour files include the runtime soul JSON (t/1419)', () => {
+  const slash = (f: string) => f.split(path.sep).join('/');
+  it('lists every *.soul.json and pov-tags.json, and no .soul.md', () => {
+    const files = getBehaviourFiles().map(slash);
+    for (const name of ['accelerationist', 'safetyist', 'skeptic', 'skeptic.critical', 'skeptic.institutional']) {
+      expect(files.some(f => f.endsWith('/soul-docs/' + name + '.soul.json'))).toBe(true);
+    }
+    expect(files.some(f => f.endsWith('/soul-docs/pov-tags.json'))).toBe(true);
+    expect(files.some(f => f.endsWith('.soul.md'))).toBe(false);
+  });
+  it('editing a soul JSON value moves the revision; reformatting it does not', () => {
+    const soul = getBehaviourFiles().find(f => slash(f).endsWith('/soul-docs/safetyist.soul.json'))!;
+    const original = readFileSync(soul, 'utf-8');
+    const base = computeBehaviourRevision(getBehaviourFiles());
+    try {
+      writeFileSync(soul, JSON.stringify(JSON.parse(original)), 'utf-8'); // minified: same content
+      expect(computeBehaviourRevision(getBehaviourFiles())).toBe(base);
+      const edited = JSON.parse(original);
+      edited.epistemic_stance.push('A new instruction.');
+      writeFileSync(soul, JSON.stringify(edited, null, 2), 'utf-8');
+      expect(computeBehaviourRevision(getBehaviourFiles())).not.toBe(base);
+    } finally {
+      writeFileSync(soul, original, 'utf-8');
+    }
   });
 });
 
