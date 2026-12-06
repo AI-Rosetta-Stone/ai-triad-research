@@ -144,7 +144,7 @@ function Invoke-ClaimEmbeddingPass {
         Scriptblock ($Texts, $Ids) -> hashtable id -> double[]; defaults to Get-TextEmbedding. A $null return is an error: a pass never invents vectors.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Run, [scriptblock]$Embedder, [string]$EmbeddingModel = 'all-MiniLM-L6-v2')
+    param([Parameter(Mandatory)]$Run, [scriptblock]$Embedder, [string]$EmbeddingModel = 'all-MiniLM-L6-v2')  # model-lint:allow-pin embedding model (sentence-transformers), not an ai-models.json LLM backend
     Set-StrictMode -Version Latest
     if (-not $Embedder) { $Embedder = { param($t, $i) Get-TextEmbedding -Texts $t -Ids $i } }
     $claims = @($Run.Claims)

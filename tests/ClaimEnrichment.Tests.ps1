@@ -150,7 +150,7 @@ Describe 'E1 stance' {
 
     It 'refuses a model alias before any call' {
         { script:M { param($Root, $LedgerPath, $Nodes, $NodeVec, $Caller) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'; $led = New-ClaimLedger -Path $LedgerPath -RunId 'run-1' -CapUsd 1 -CapCalls 10
-                Invoke-ClaimStancePass -Run $run -Nodes $Nodes -NodeVectors $NodeVec -Ledger $led -Caller $Caller -Model 'gemini-latest' } @($script:Root, $script:LedgerPath, $script:Nodes, $script:NodeVec, $script:Caller) } | Should -Throw '*alias*'
+                Invoke-ClaimStancePass -Run $run -Nodes $Nodes -NodeVectors $NodeVec -Ledger $led -Caller $Caller -Model 'gemini-latest' } @($script:Root, $script:LedgerPath, $script:Nodes, $script:NodeVec, $script:Caller) } | Should -Throw '*alias*'  # model-lint:allow-nonselect an alias must be refused
         $script:Called.Count | Should -Be 0
     }
 }
