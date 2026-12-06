@@ -447,8 +447,8 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             (Get-MetricsLines)[0].near_duplicate_labels | Should -Be 0
         }
 
-        It 'metrics density stats are null when no doc has a word count' {
-            New-Doc -Id 'd1' -PovTags 'safetyist'
+        It 'metrics density stats are null when no doc has a word count (no metadata word_count and no snapshot)' {
+            New-Doc -Id 'd1' -PovTags 'safetyist' -NoSnapshot
             $out = Invoke-Batch @{ ForceAll = $true }
             $out | Should -Match 'density mean: N/A claims/1k words'
             $m = (Get-MetricsLines)[0]

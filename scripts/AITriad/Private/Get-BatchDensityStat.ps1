@@ -18,7 +18,7 @@ function Get-BatchDensityStat {
         return @{ mean = $null; p25 = $null; p50 = $null; p75 = $null; min = $null; max = $null }
     }
 
-    $Sorted = $Densities | Sort-Object
+    $Sorted = @($Densities | Sort-Object)  # @(): one density sorts to a scalar and .Count fails under strict mode
     return @{
         mean = [Math]::Round(($Densities | Measure-Object -Average).Average, 2)
         p25  = [Math]::Round($Sorted[[Math]::Floor($Sorted.Count * 0.25)], 2)
