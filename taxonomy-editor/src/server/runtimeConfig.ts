@@ -219,7 +219,7 @@ const DEFAULTS: RuntimeConfig = {
   sessions: {
     anonymousTtlMs: 14_400_000,
     anonymousMaxSessions: 100,
-    anonymousMaxSizeBytes: 10_485_760,
+    anonymousMaxSizeBytes: 20_971_520, // t/1331 (TL p/16#783): >= 2 x anonDebateSaveMaxBytes (8 MiB) + 4 MiB headroom; an anonymous visitor may save 2 debates a day
     tokenFreshnessThresholdMs: 60_000,
     lockAcquireTimeoutMs: 10_000,
     lockHoldTtlMs: 30_000,

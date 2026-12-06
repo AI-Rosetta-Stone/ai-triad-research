@@ -83,7 +83,7 @@
       "properties": {
         "anonymousTtlMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Anonymous session lifetime (ms). Default 14400000 (4h)." },
         "anonymousMaxSessions": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "Max concurrent anonymous sessions. Default 100." },
-        "anonymousMaxSizeBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max bytes stored per anonymous session. Default 10485760 (10 MB)." },
+        "anonymousMaxSizeBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max bytes stored per anonymous session. Default 20971520 (20 MiB: two anonymous debate saves of the 8 MiB ceiling plus headroom, t/1331)." },
         "tokenFreshnessThresholdMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Age at which a cached token is refreshed (ms). Default 60000." },
         "lockAcquireTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Max wait to acquire a session-branch lock (ms). Default 10000." },
         "lockHoldTtlMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Auto-release TTL for a held session-branch lock (ms). Default 30000." },
@@ -151,7 +151,7 @@
         "gitCloneTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "description": "Git clone timeout (ms, max 1h). Default 300000 (5 min)." },
         "gitFetchTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "description": "Git fetch timeout (ms, max 1h). Default 600000 (10 min)." },
         "gitDefaultTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "description": "Default git op timeout (ms, max 1h). Default 120000 (2 min)." },
-        "gitBufferLimitBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max git subprocess stdout buffer (bytes). Default 10485760 (10 MB)." },
+        "gitBufferLimitBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max git subprocess stdout buffer (bytes). Default 20971520 (20 MiB: two anonymous debate saves of the 8 MiB ceiling plus headroom, t/1331)." },
         "apiKeyMaskLength": { "type": "integer", "minimum": 0, "maximum": 64, "description": "Visible characters when masking an API key in logs/UI. Default 4." }
       }
     },
