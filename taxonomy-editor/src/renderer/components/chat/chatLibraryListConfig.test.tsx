@@ -6,7 +6,8 @@
 // full LibraryListPage render, since the chip is the only new logic here — getTitle/filter are
 // untouched by this ticket.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { rowCampChip, buildChatLibraryListConfig, type ChatLibraryListDeps } from './chatLibraryListConfig';
 import { visibleLibraryColumns } from '../shared/libraryColumnVisibility';
@@ -74,5 +75,23 @@ describe('Chat list Model column (t/1184)', () => {
 
   it('shows Model in Advanced view', () => {
     expect(keys('advanced')).toEqual(['camp', 'mode', 'model', 'updated']);
+  });
+});
+
+// t/1399: the camp tag is a PerspectiveChip: it opens the About card and does not open the chat row.
+describe('rowCampChip as a PerspectiveChip (t/1399)', () => {
+  it('is a button named for the camp plus the hidden suffix, with the tag inside', () => {
+    render(<div>{rowCampChip(myRow({ pover: 'safetyist' }), 'my')}</div>);
+    const b = screen.getByRole('button', { name: 'Safetyist about this perspective' });
+    expect(b).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(b.querySelector('.oped-camptag-saf')).not.toBeNull();
+  });
+
+  it('pressing it opens the card and does not trigger the row\'s own click', () => {
+    const rowClick = vi.fn();
+    render(<div onClick={rowClick}>{rowCampChip(myRow({ pover: 'skeptic' }), 'my')}</div>);
+    fireEvent.click(screen.getByRole('button', { name: /^Skeptic/ }));
+    expect(screen.getByRole('dialog', { name: 'About this perspective' })).toBeInTheDocument();
+    expect(rowClick).not.toHaveBeenCalled();
   });
 });

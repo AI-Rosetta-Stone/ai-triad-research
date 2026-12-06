@@ -20,6 +20,8 @@ import { backendSelectState, type BackendAvailabilityEntry } from '../shared/bac
 import { ModelPicker } from '../shared/ModelPicker';
 import { ChatTagPicker, tagBlockedReason } from './ChatTagPicker';
 import { useDialog } from '../shared/useDialog'; // t/4901
+import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
+import { povToCamp } from '../shared/CampGlyph';
 import './NewChatDialog.css';
 
 interface NewChatDialogProps {
@@ -139,9 +141,10 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic }:
         <div className="new-chat-povers">
           {AI_POVERS.map((id, i) => {
             const info = POVER_INFO[id];
+            const camp = povToCamp(id);
             return (
+              <div key={id} className="new-chat-pover-row">
               <label
-                key={id}
                 className={`new-chat-pover-option${pover === id ? ' selected' : ''}`}
               >
                 <input
@@ -160,6 +163,14 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic }:
                 </span>
                 <span className="new-chat-pover-desc">{info.personality}</span>
               </label>
+              {/* t/1399 (Design p/53#82): the trigger sits beside the option, never inside the radio's label, so the
+                  option keeps its name and the chip is its own tab stop that does not select the radio. */}
+              {camp && (
+                <PerspectiveChip camp={id} className="perspective-chip--plain new-chat-pover-about">
+                  About{' '}<span className="perspective-chip-sr">{info.label}</span>
+                </PerspectiveChip>
+              )}
+              </div>
             );
           })}
         </div>

@@ -197,7 +197,8 @@ describe('NewChatDialog POV tag wiring (t/3959)', () => {
     const user = userEvent.setup();
     render(<NewChatDialog onClose={vi.fn()} />);
     await user.selectOptions(screen.getByLabelText('accelerationist tag'), 'critical');
-    await user.click(screen.getByText('Safetyist'));
+    // t/1399: the camp name now also appears in the About trigger's hidden text, so pick the radio by role.
+    await user.click(screen.getByRole('radio', { name: /Safetyist/ }));
     expect(screen.getByLabelText('safetyist tag')).toHaveValue('');
   });
 });
@@ -292,5 +293,65 @@ describe('NewChatDialog a11y (t/4901)', () => {
     render(<NewChatDialog onClose={onClose} />);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+// t/1399 (Design p/53#82): each perspective option has an About trigger beside it, outside the radio's label.
+describe('NewChatDialog About triggers (t/1399)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTier = null;
+    mockIsFree = false;
+    mockApi.hasApiKey.mockResolvedValue(false);
+    mockApi.getAvailableBackends.mockResolvedValue([]);
+    mockRegistry.povs = {};
+  });
+
+  const about = (camp: string) => screen.getByRole('button', { name: new RegExp(`^About ${camp}\\b`) });
+
+  it('has one trigger per camp, named for its camp, outside the radio label', () => {
+    render(<NewChatDialog onClose={vi.fn()} />);
+    for (const camp of ['Accelerationist', 'Safetyist', 'Skeptic']) {
+      const b = about(camp);
+      expect(b).toHaveAccessibleName(`About ${camp} about this perspective`);
+      expect(b.closest('label')).toBeNull();
+      expect(b).toHaveAttribute('aria-haspopup', 'dialog');
+    }
+    // the radios keep their own names (no About text inside the option)
+    expect(screen.getByRole('radio', { name: /^Safetyist/ })).toBeInTheDocument();
+  });
+
+  it('is its own tab stop right after its radio', async () => {
+    const user = userEvent.setup();
+    render(<NewChatDialog onClose={vi.fn()} />);
+    screen.getByRole('radio', { name: /^Accelerationist/ }).focus();
+    await user.tab();
+    expect(about('Accelerationist')).toHaveFocus();
+  });
+
+  it('opening a card does not change the selected radio and does not close the dialog', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<NewChatDialog onClose={onClose} />);
+    const accelerationist = screen.getByRole('radio', { name: /^Accelerationist/ }) as HTMLInputElement;
+    expect(accelerationist.checked).toBe(true);
+    await user.click(about('Safetyist'));
+    expect(screen.getByRole('dialog', { name: 'About this perspective' })).toBeInTheDocument();
+    expect(accelerationist.checked).toBe(true);
+    expect((screen.getByRole('radio', { name: /^Safetyist/ }) as HTMLInputElement).checked).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('Escape closes only the card and returns focus to the trigger', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<NewChatDialog onClose={onClose} />);
+    const trigger = about('Skeptic');
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'About this perspective' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'About this perspective' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
   });
 });

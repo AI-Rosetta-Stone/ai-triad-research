@@ -11,6 +11,8 @@ import type { ChatSessionSummary, ChatMode } from '../../types/chat';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
 import { povToCamp } from '../shared/CampGlyph';
 import { OpEdCampTags } from '../opeds/OpEdCampTags';
+import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
+import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 
 const MODE_LABELS: Record<ChatMode, string> = {
   brainstorm: 'Brainstorm',
@@ -18,14 +20,15 @@ const MODE_LABELS: Record<ChatMode, string> = {
   decide: 'Decide',
 };
 
-/** t/4718, t/1307: the camp tag (ACC / SAF / SKP, same component and colours as the Op-Ed Studies table).
+/** t/4718, t/1307, t/1399: the camp tag (ACC / SAF / SKP, same component and colours as the Op-Ed Studies table),
+ *  now a PerspectiveChip: pressing it opens the 'About this perspective' card and does not open the chat row.
  *  `pover` lives on `ChatSessionSummary` (My) and, since t/4721, on `CommunityChat` too — both optional, so a
  *  missing/unresolvable value (old rows) renders no tag rather than an empty one. The full camp name stays as the
  *  tag's title and accessible name (PovShortLabel). */
 export function rowCampChip(row: ChatSessionSummary | CommunityChat, variant: LibraryVariant) {
   const pover = variant === 'my' ? (row as ChatSessionSummary).pover : (row as CommunityChat).pover;
   if (!pover || !povToCamp(pover)) return null;
-  return <OpEdCampTags camps={[pover]} />;
+  return <PerspectiveChip camp={pover as PerspectiveCamp} className="perspective-chip--plain"><OpEdCampTags camps={[pover]} /></PerspectiveChip>;
 }
 
 /** Spec: "MMM DD, HH:mm" (e.g. "Aug 16, 10:48") — exact format, not locale-dependent. */
