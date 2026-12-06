@@ -7,7 +7,6 @@
 
 .syn-panel {
   container-type: inline-size;
-  max-width: 760px;
   display: flex;
   flex-direction: column;
   gap: var(--sp-6);
