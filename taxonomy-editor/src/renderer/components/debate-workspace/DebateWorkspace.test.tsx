@@ -339,13 +339,11 @@ describe('toolbar', () => {
   const openMore = () => fireEvent.click(screen.getByRole('button', { name: /^More/ }));
   const menuLabels = () => screen.getAllByRole('menuitem').map(i => i.textContent);
 
-  it('Simple view: More holds Details and Comments (no count); Diagnostics is not rendered at all', () => {
+  it('Simple view: More holds Details, Comments (no count) and Diagnostics (t/1319)', () => {
     usePreferencesStore.setState({ viewMode: 'simple' });
     render(<DebateWorkspace />);
-    expect(screen.queryByText('Diagnostics')).toBeNull();
     openMore();
-    expect(menuLabels()).toEqual(['Details', 'Comments']);
-    expect(screen.queryByRole('menuitem', { name: 'Diagnostics' })).toBeNull();
+    expect(menuLabels()).toEqual(['Details', 'Comments', 'Diagnostics']);
   });
 
   it('Advanced view: More holds Setup, Comments (n) and Diagnostics, in that order', () => {
@@ -396,14 +394,16 @@ describe('toolbar', () => {
     expect(screen.queryByRole('heading', { name: 'Transcript' })).toBeNull();
   });
 
-  it('switching from Advanced to Simple with Diagnostics on turns it off once (t/1212)', () => {
+  it('switching from Advanced to Simple with Diagnostics on leaves it on (t/1319, reverses t/1212)', () => {
     usePreferencesStore.setState({ viewMode: 'advanced' });
     mockStore.diagnosticsEnabled = true;
     mockStore.toggleDiagnostics.mockClear();
     render(<DebateWorkspace />);
     expect(mockStore.toggleDiagnostics).not.toHaveBeenCalled();
     act(() => { usePreferencesStore.setState({ viewMode: 'simple' }); });
-    expect(mockStore.toggleDiagnostics).toHaveBeenCalledTimes(1);
+    expect(mockStore.toggleDiagnostics).not.toHaveBeenCalled();
+    openMore();
+    expect(screen.getByRole('menuitem', { name: 'Diagnostics ON' })).toBeInTheDocument();
   });
 
   it("the view control carries a visible 'View' label and is a radiogroup named by it", () => {
