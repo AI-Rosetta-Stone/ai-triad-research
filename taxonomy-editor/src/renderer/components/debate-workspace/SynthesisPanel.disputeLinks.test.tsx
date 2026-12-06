@@ -67,7 +67,7 @@ describe('without the data (an old debate): step 1 as shipped', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
     expect(screen.queryByRole('status')).toBeNull();
     expect(document.querySelector('.syn-no-dispute')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Cruxes 3' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Cruxes (3)' })).toBeTruthy();
   });
   it('ignores a D# that names no dispute here (no chip, no tag)', () => {
     mount(linkedView(v => v.cruxes.forEach(c => { (c as { disputeN?: string }).disputeN = 'D9'; v.openQuestionGroups.forEach(g => g.questions.forEach(q => { (q as { disputeN?: string }).disputeN = 'D9'; })); })));
@@ -91,7 +91,7 @@ describe('with the data', () => {
     expect(screen.getByText('crux alpha')).toBeVisible();
     expect(screen.queryByText('crux beta')).toBeNull();
     expect(screen.queryByText('crux gamma')).toBeNull();
-    expect(screen.getByRole('tab', { name: /^Cruxes.*1$/ })).toBeTruthy(); // the count follows the filter
+    expect(screen.getByRole('tab', { name: /^Cruxes.*\(1\)$/ })).toBeTruthy(); // the count follows the filter
     expect(document.activeElement?.getAttribute('data-syn-heading')).toBe('cruxes');
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     expect(screen.queryByRole('status')).toBeNull();

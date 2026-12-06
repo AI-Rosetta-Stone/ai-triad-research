@@ -98,7 +98,7 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     withNetwork({ nodes, edges });
     const nav = screen.getByRole('navigation', { name: 'Synthesis sections' });
     expect(within(nav).getAllByRole('link').map(a => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Common ground 5', 'Disputes 2', 'Strongest arguments 2', 'Cruxes 4', 'Open questions 2',
+      'Common ground (5)', 'Disputes (2)', 'Strongest arguments (2)', 'Cruxes (4)', 'Open questions (2)',
     ]);
   });
 

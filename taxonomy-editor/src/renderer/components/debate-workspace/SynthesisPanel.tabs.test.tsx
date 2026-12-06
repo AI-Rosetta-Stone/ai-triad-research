@@ -37,9 +37,9 @@ describe('the tab bar (t/1154)', () => {
   it('is a tablist of the sections that have items, with their counts; Common ground is the default tab', () => {
     mount();
     expect(screen.getByRole('tablist', { name: 'Synthesis sections' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /^Common ground.*2$/ })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /^Cruxes.*2$/ })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /^Open questions.*2$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Common ground.*\(2\)$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Cruxes.*\(2\)$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Open questions.*\(2\)$/ })).toBeTruthy();
     expect(screen.queryByRole('tab', { name: /^Strongest arguments/ })).toBeNull(); // no argument network: no tab
     const selected = screen.getAllByRole('tab').filter(t => t.getAttribute('aria-selected') === 'true');
     expect(selected).toHaveLength(1);
@@ -171,9 +171,9 @@ describe('tab accessible names at every width (t/1154, Quality p/57#223)', () =>
     // The phone rules: the full label is display:none and the short one is aria-hidden, so the name cannot come from the contents.
     expect(css).toMatch(/@media \(max-width: 480px\) \{[^@]*\.syn-tab-full \{ display: none; \}/);
     expect(document.querySelector('.syn-tab-short')?.getAttribute('aria-hidden')).toBe('true');
-    expect(screen.getByRole('tab', { name: 'Common ground 2' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Cruxes 2' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Open questions 3' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Common ground (2)' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Cruxes (2)' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Open questions (3)' })).toBeTruthy();
     for (const t of screen.getAllByRole('tab')) {
       const visibleShort = t.querySelector('.syn-tab-short')?.textContent?.toLowerCase() ?? '';
       expect(t.getAttribute('aria-label')!.toLowerCase()).toContain(visibleShort.trim()); // label in name: the visible words are in the name
