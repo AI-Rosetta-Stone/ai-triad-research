@@ -141,3 +141,6 @@
   height: 1px;
   overflow: hidden;
 }
+
+/* The 520px floor would overflow a phone; the 90vw width then rules (t/1378 shot at 390). */
+@media (max-width: 560px) { .dsd-dialog { min-width: 0; } }
