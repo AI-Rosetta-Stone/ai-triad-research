@@ -4,6 +4,20 @@
 # FIRE — Confidence-gated iterative claim extraction.
 # Dot-sourced by AITriad.psm1 — do NOT export.
 
+function Write-FireCompletionLog {
+    # The closing verbose lines of a FIRE run: totals, termination reason, guardrails and the two warnings.
+    param($Ctx, $OriginalClaimsCount, $DriftCount, $Stopwatch, $MaxIterPerClaim, $MaxIterPerDoc, $WallClockSeconds, $MaxApiCalls)
+    Write-Verbose "FIRE complete: $OriginalClaimsCount claims | $($Ctx.ClaimsConfident) confident | $($Ctx.ClaimsIterated) iterated | $($Ctx.ClaimsDroppedVerification) dropped (failed verification) | $($Ctx.TotalIter) total iterations | $($Ctx.TotalApiCalls) API calls | $([Math]::Round($Stopwatch.Elapsed.TotalSeconds, 1))s"
+    Write-Verbose "  Termination: $($Ctx.TerminationReason)"
+    Write-Verbose "  Guardrails: max_iter_per_claim=$MaxIterPerClaim, max_iter_per_doc=$MaxIterPerDoc, wall_clock=${WallClockSeconds}s, max_api_calls=$MaxApiCalls"
+    if ($Ctx.ClaimsExhausted -gt 0) {
+        Write-Verbose "  WARNING: $($Ctx.ClaimsExhausted) claim(s) exhausted iteration budget without reaching threshold"
+    }
+    if ($DriftCount -gt 0) {
+        Write-Verbose "  WARNING: $DriftCount claim(s) flagged for semantic drift after refinement"
+    }
+}
+
 function Invoke-IterativeExtraction {
     <#
     .SYNOPSIS
@@ -211,15 +225,8 @@ function Invoke-IterativeExtraction {
     }
 
     # ── Final summary log ─────────────────────────────────────────────────────
-    Write-Verbose "FIRE complete: $OriginalClaimsCount claims | $($Ctx.ClaimsConfident) confident | $($Ctx.ClaimsIterated) iterated | $($Ctx.ClaimsDroppedVerification) dropped (failed verification) | $($Ctx.TotalIter) total iterations | $($Ctx.TotalApiCalls) API calls | $([Math]::Round($Stopwatch.Elapsed.TotalSeconds, 1))s"
-    Write-Verbose "  Termination: $($Ctx.TerminationReason)"
-    Write-Verbose "  Guardrails: max_iter_per_claim=$MaxIterPerClaim, max_iter_per_doc=$MaxIterPerDoc, wall_clock=${WallClockSeconds}s, max_api_calls=$MaxApiCalls"
-    if ($Ctx.ClaimsExhausted -gt 0) {
-        Write-Verbose "  WARNING: $($Ctx.ClaimsExhausted) claim(s) exhausted iteration budget without reaching threshold"
-    }
-    if ($DriftCount -gt 0) {
-        Write-Verbose "  WARNING: $DriftCount claim(s) flagged for semantic drift after refinement"
-    }
+    Write-FireCompletionLog -Ctx $Ctx -OriginalClaimsCount $OriginalClaimsCount -DriftCount $DriftCount -Stopwatch $Stopwatch `
+        -MaxIterPerClaim $MaxIterPerClaim -MaxIterPerDoc $MaxIterPerDoc -WallClockSeconds $WallClockSeconds -MaxApiCalls $MaxApiCalls
 
     # ── Return enriched summary ───────────────────────────────────────────────
     return @{
@@ -338,6 +345,37 @@ function Resolve-FireClaimConfidence {
     return $Confidence
 }
 
+function Get-FireClaimShortText {
+    # A claim text cut to its first 70 characters plus '...' when it is longer than 70.
+    param([string]$Text)
+    if ($Text.Length -gt 70) { return $Text.Substring(0, 70) + '...' } else { return $Text }
+}
+
+function Set-FireClaimConfidence {
+    # Writes fire_confidence onto the claim: added when absent, assigned when present.
+    param($Claim, $Confidence)
+    if (-not $Claim.PSObject.Properties['fire_confidence']) {
+        $Claim | Add-Member -NotePropertyName 'fire_confidence' -NotePropertyValue $Confidence -Force
+    }
+    else {
+        $Claim.fire_confidence = $Confidence
+    }
+}
+
+function Add-FireDriftCheck {
+    # Queues a drift check for a refined claim that has a taxonomy mapping; appends to $DriftChecks in place.
+    param($Claim, $Index, $ClaimLabel, $ClaimText, $DriftChecks)
+    # Queue drift check if claim has a taxonomy mapping (gap 4.1)
+    if ($Claim.PSObject.Properties['taxonomy_node_id'] -and $Claim.taxonomy_node_id) {
+        $null = $DriftChecks.Add([PSCustomObject]@{
+            Index          = $Index
+            ClaimLabel     = $ClaimLabel
+            RefinedText    = $ClaimText
+            TaxonomyNodeId = $Claim.taxonomy_node_id
+        })
+    }
+}
+
 function Invoke-FireClaimProcessing {
     <#
     .SYNOPSIS
@@ -356,17 +394,12 @@ function Invoke-FireClaimProcessing {
 
     if ($Claim.PSObject.Properties['claim_label']) { $ClaimLabel = $Claim.claim_label } else { $ClaimLabel = "claim-$Index" }
     if ($Claim.PSObject.Properties['claim']) { $ClaimText = $Claim.claim } else { $ClaimText = '' }
-    if ($ClaimText.Length -gt 70) { $ClaimShort = $ClaimText.Substring(0, 70) + '...' } else { $ClaimShort = $ClaimText }
+    $ClaimShort = Get-FireClaimShortText -Text $ClaimText
 
     $Confidence = Resolve-FireClaimConfidence -Claim $Claim
 
     # Set fire_confidence
-    if (-not $Claim.PSObject.Properties['fire_confidence']) {
-        $Claim | Add-Member -NotePropertyName 'fire_confidence' -NotePropertyValue $Confidence -Force
-    }
-    else {
-        $Claim.fire_confidence = $Confidence
-    }
+    Set-FireClaimConfidence -Claim $Claim -Confidence $Confidence
 
     # Main claim line: "FIRE: <label>          <conf> <status>"
     $LabelPadded = "FIRE: $ClaimLabel".PadRight($ConfColumn)
@@ -394,18 +427,10 @@ function Invoke-FireClaimProcessing {
 
     # Log claim text change if it was refined
     if ($ClaimText -ne $OriginalText) {
-        if ($ClaimText.Length -gt 70) { $NewShort = $ClaimText.Substring(0, 70) + '...' } else { $NewShort = $ClaimText }
+        $NewShort = Get-FireClaimShortText -Text $ClaimText
         Write-Verbose "${Indent}→ `"$NewShort`""
 
-        # Queue drift check if claim has a taxonomy mapping (gap 4.1)
-        if ($Claim.PSObject.Properties['taxonomy_node_id'] -and $Claim.taxonomy_node_id) {
-            $null = $DriftChecks.Add([PSCustomObject]@{
-                Index          = $Index
-                ClaimLabel     = $ClaimLabel
-                RefinedText    = $ClaimText
-                TaxonomyNodeId = $Claim.taxonomy_node_id
-            })
-        }
+        Add-FireDriftCheck -Claim $Claim -Index $Index -ClaimLabel $ClaimLabel -ClaimText $ClaimText -DriftChecks $DriftChecks
     }
 
     # Warn if claim exhausted iterations without reaching threshold
@@ -415,6 +440,19 @@ function Invoke-FireClaimProcessing {
     }
 
     $Ctx.ClaimsIterated++
+}
+
+function Write-FireIterationLog {
+    # The verbose line for one refinement iteration: confidence before and after, a tick once over the threshold, the change tags.
+    param($Upd, $Confidence, $BeforeConf, $ConfidenceThreshold, $Indent, $ClaimIter, $MaxIterPerClaim)
+    # Log iteration result
+    if ($Upd.Changes.Count -gt 0) { $ChangeStr = "  ($($Upd.Changes -join ', '))" } else { $ChangeStr = '' }
+    if ($Confidence -ge $ConfidenceThreshold) {
+        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2)) ✓$ChangeStr"
+    }
+    else {
+        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2))$ChangeStr"
+    }
 }
 
 function Invoke-FireClaimRefinementLoop {
@@ -479,14 +517,8 @@ function Invoke-FireClaimRefinementLoop {
 
                     if ($Upd.Dropped) { break }
 
-                    # Log iteration result
-                    if ($Upd.Changes.Count -gt 0) { $ChangeStr = "  ($($Upd.Changes -join ', '))" } else { $ChangeStr = '' }
-                    if ($Confidence -ge $ConfidenceThreshold) {
-                        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2)) ✓$ChangeStr"
-                    }
-                    else {
-                        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2))$ChangeStr"
-                    }
+                    Write-FireIterationLog -Upd $Upd -Confidence $Confidence -BeforeConf $BeforeConf -ConfidenceThreshold $ConfidenceThreshold `
+                        -Indent $Indent -ClaimIter $ClaimIter -MaxIterPerClaim $MaxIterPerClaim
                 }
                 catch {
                     Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: parse failed — $($_.Exception.Message)"
@@ -682,6 +714,36 @@ function Get-FireCosineSimilarity {
     return $Sim
 }
 
+function Get-FireDriftClaimEmbeddings {
+    # The refined claims' embeddings (id -> vector) when node embeddings exist and the embedding call returns some; else $null.
+    param($NodeEmbeddings, $DriftChecks)
+    if ($NodeEmbeddings -and $NodeEmbeddings.Count -gt 0) {
+        $Texts = @($DriftChecks | ForEach-Object { $_.RefinedText })
+        $EmbIds = @(0..($DriftChecks.Count - 1) | ForEach-Object { $_.ToString() })
+        $ClaimEmbeddings = Get-TextEmbedding -Texts $Texts -Ids $EmbIds
+        if ($ClaimEmbeddings -and $ClaimEmbeddings.Count -gt 0) {
+            Write-Verbose "FIRE drift check: using embedding similarity for $($DriftChecks.Count) refined claim(s)"
+            return $ClaimEmbeddings
+        }
+    }
+    return $null
+}
+
+function Get-FireDriftSimilarity {
+    # One refined claim's similarity to its node: embedding cosine when both vectors exist, else Jaccard word overlap, else -1.0.
+    param($Check, [int]$Index, $ClaimEmbeddings, $NodeEmbeddings, $NodeDescriptions)
+    $Sim = -1.0
+    if ($null -ne $ClaimEmbeddings -and $ClaimEmbeddings.ContainsKey($Index.ToString()) -and $NodeEmbeddings.ContainsKey($Check.TaxonomyNodeId)) {
+        $Sim = Get-FireCosineSimilarity -ClaimVec $ClaimEmbeddings[$Index.ToString()] -NodeVec $NodeEmbeddings[$Check.TaxonomyNodeId]
+    }
+    elseif ($NodeDescriptions.ContainsKey($Check.TaxonomyNodeId)) {
+        $ClaimTokens = Get-WordTokens $Check.RefinedText
+        $NodeTokens = Get-WordTokens $NodeDescriptions[$Check.TaxonomyNodeId]
+        $Sim = Get-JaccardSimilarity $ClaimTokens $NodeTokens
+    }
+    return $Sim
+}
+
 function Invoke-FireDriftDetection {
     <#
     .SYNOPSIS
@@ -698,18 +760,8 @@ function Invoke-FireDriftDetection {
     $NodeDescriptions = Get-FireNodeDescriptions
 
     $NodeEmbeddings = $script:CachedEmbeddings
-    $UseEmbeddings = $false
-    $ClaimEmbeddings = $null
-
-    if ($NodeEmbeddings -and $NodeEmbeddings.Count -gt 0) {
-        $Texts = @($DriftChecks | ForEach-Object { $_.RefinedText })
-        $EmbIds = @(0..($DriftChecks.Count - 1) | ForEach-Object { $_.ToString() })
-        $ClaimEmbeddings = Get-TextEmbedding -Texts $Texts -Ids $EmbIds
-        if ($ClaimEmbeddings -and $ClaimEmbeddings.Count -gt 0) {
-            $UseEmbeddings = $true
-            Write-Verbose "FIRE drift check: using embedding similarity for $($DriftChecks.Count) refined claim(s)"
-        }
-    }
+    $ClaimEmbeddings = Get-FireDriftClaimEmbeddings -NodeEmbeddings $NodeEmbeddings -DriftChecks $DriftChecks
+    $UseEmbeddings = $null -ne $ClaimEmbeddings
 
     if (-not $UseEmbeddings) {
         Write-Verbose "FIRE drift check: embeddings unavailable, using Jaccard word-overlap fallback"
@@ -717,16 +769,7 @@ function Invoke-FireDriftDetection {
 
     for ($di = 0; $di -lt $DriftChecks.Count; $di++) {
         $DC = $DriftChecks[$di]
-        $Sim = -1.0
-
-        if ($UseEmbeddings -and $ClaimEmbeddings.ContainsKey($di.ToString()) -and $NodeEmbeddings.ContainsKey($DC.TaxonomyNodeId)) {
-            $Sim = Get-FireCosineSimilarity -ClaimVec $ClaimEmbeddings[$di.ToString()] -NodeVec $NodeEmbeddings[$DC.TaxonomyNodeId]
-        }
-        elseif ($NodeDescriptions.ContainsKey($DC.TaxonomyNodeId)) {
-            $ClaimTokens = Get-WordTokens $DC.RefinedText
-            $NodeTokens = Get-WordTokens $NodeDescriptions[$DC.TaxonomyNodeId]
-            $Sim = Get-JaccardSimilarity $ClaimTokens $NodeTokens
-        }
+        $Sim = Get-FireDriftSimilarity -Check $DC -Index $di -ClaimEmbeddings $ClaimEmbeddings -NodeEmbeddings $NodeEmbeddings -NodeDescriptions $NodeDescriptions
 
         if ($Sim -ge 0 -and $Sim -lt 0.5) {
             $DriftCount++
