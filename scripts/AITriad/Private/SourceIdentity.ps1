@@ -118,25 +118,47 @@ function Get-TrustedSourceUrlKey {
 
     if ($null -eq $Metadata) { return , [string[]]@() }
     $untrusted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    Add-SourceIdentityUntrustedUrlKeys -Metadata $Metadata -Untrusted $untrusted
+    $keys = [System.Collections.Generic.List[string]]::new()
+    Add-SourceIdentityTrustedUrlKeys -Metadata $Metadata -Untrusted $untrusted -Keys $keys
+    , $keys.ToArray()
+}
+
+<#
+.SYNOPSIS
+    Collects URL keys that search-confidence provenance marks as untrusted.
+#>
+function Add-SourceIdentityUntrustedUrlKeys {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowNull()]$Metadata, [Parameter(Mandatory)]$Untrusted)
+
     if ($Metadata.PSObject.Properties['provenance']) {
         foreach ($p in @($Metadata.provenance)) {
             if ($null -eq $p) { continue }
             $scheme = if ($p.PSObject.Properties['scheme']) { [string]$p.scheme } else { '' }
-            $conf   = if ($p.PSObject.Properties['confidence']) { [string]$p.confidence } else { '' }
-            $id     = if ($p.PSObject.Properties['id']) { [string]$p.id } else { '' }
+            $conf = if ($p.PSObject.Properties['confidence']) { [string]$p.confidence } else { '' }
+            $id = if ($p.PSObject.Properties['id']) { [string]$p.id } else { '' }
             if ($scheme -eq 'url' -and $conf -eq 'search') {
                 $k = ConvertTo-SourceUrlKey -Url $id
-                if ($k) { [void]$untrusted.Add($k) }
+                if ($k) { [void]$Untrusted.Add($k) }
             }
         }
     }
-    $keys = [System.Collections.Generic.List[string]]::new()
+}
+
+<#
+.SYNOPSIS
+    Adds normalized url and resolved_url keys to a caller-owned list.
+#>
+function Add-SourceIdentityTrustedUrlKeys {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowNull()]$Metadata, [Parameter(Mandatory)]$Untrusted, [Parameter(Mandatory)]$Keys)
+
     foreach ($field in 'url', 'resolved_url') {
         if (-not $Metadata.PSObject.Properties[$field]) { continue }
         $k = ConvertTo-SourceUrlKey -Url ([string]$Metadata.$field)
-        if ($k -and -not $untrusted.Contains($k) -and -not $keys.Contains($k)) { $keys.Add($k) }
+        if ($k -and -not $Untrusted.Contains($k) -and -not $Keys.Contains($k)) { $Keys.Add($k) }
     }
-    , $keys.ToArray()
 }
 
 <#
