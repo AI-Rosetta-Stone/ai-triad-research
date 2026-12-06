@@ -298,3 +298,79 @@ a.vocab-term,
   margin-bottom: 4px;
   font-size: 0.72rem;
 }
+
+/* t/1317: a term row is one disclosure button (caret, term, the sentence it was used in, a one-line summary); the
+   details show when it is open. Every term starts closed. */
+.vocab-count {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.vocab-expand-all {
+  flex: 0 0 auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--focus-ring);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.vocab-term-toggle {
+  display: block;
+  width: 100%;
+  position: relative;
+  box-sizing: border-box;
+  padding: 0 0 0 16px;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.vocab-term-toggle > span { display: block; }
+.vocab-term-toggle .vocab-source-sentence { margin-left: 0; }
+.vocab-term-caret {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  transition: transform 0.12s ease-out;
+}
+.vocab-term-card-open .vocab-term-caret { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .vocab-term-caret { transition: none; } }
+.vocab-term-summary {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.vocab-term-chip {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+}
+.vocab-term-details { margin-top: 2px; }
+/* Long labels and definitions wrap to the card width (they ran past the right edge). */
+.vocab-view,
+.vocab-term-card,
+.vocab-term-details,
+.vocab-def,
+.vocab-def-text,
+.vocab-def-when,
+.vocab-def-link,
+.vocab-source-sentence,
+.vocab-ambiguous-when,
+.vocab-term-summary {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.vocab-def-link { flex-shrink: 1; }

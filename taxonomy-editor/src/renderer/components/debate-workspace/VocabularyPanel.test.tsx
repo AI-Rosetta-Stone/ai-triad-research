@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LineageTermsView, VocabTermCard, VocabTermsView } from './VocabularyPanel';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
@@ -122,6 +122,8 @@ describe('VocabTermCard', () => {
   it('renders the colloquial term', () => {
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="AGI"
         navigateToLineage={mockNavigateToLineage}
       />,
@@ -137,6 +139,8 @@ describe('VocabTermCard', () => {
     };
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="AGI"
         dict={dict}
         navigateToLineage={mockNavigateToLineage}
@@ -155,6 +159,8 @@ describe('VocabTermCard', () => {
     const defLookup = new Map([['agi', { display: 'Artificial General Intelligence', definition: 'A hypothetical AI...' }]]);
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="AGI"
         dict={dict}
         defLookup={defLookup}
@@ -173,6 +179,8 @@ describe('VocabTermCard', () => {
     const defLookup = new Map([['agi', { display: 'AGI', definition: 'A hypothetical AI system.' }]]);
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="AGI"
         dict={dict}
         defLookup={defLookup}
@@ -190,6 +198,8 @@ describe('VocabTermCard', () => {
     };
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="AGI"
         dict={dict}
         navigateToLineage={mockNavigateToLineage}
@@ -206,6 +216,8 @@ describe('VocabTermCard', () => {
     };
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="AGI"
         dict={dict}
         navigateToLineage={mockNavigateToLineage}
@@ -218,23 +230,27 @@ describe('VocabTermCard', () => {
   it('renders fallback resolution link when dict is absent but resolved is provided', () => {
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="alignment"
         resolved="ai_alignment"
         navigateToLineage={mockNavigateToLineage}
       />,
     );
-    expect(screen.getByText('ai_alignment')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ai_alignment', hidden: true })).toBeInTheDocument();
   });
 
   it('calls navigateToLineage with the resolved term when fallback link is clicked', async () => {
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="alignment"
         resolved="ai_alignment"
         navigateToLineage={mockNavigateToLineage}
       />,
     );
-    await userEvent.click(screen.getByText('ai_alignment'));
+    await userEvent.click(screen.getByRole('link', { name: 'ai_alignment', hidden: true }));
     expect(mockNavigateToLineage).toHaveBeenCalledWith('ai_alignment');
   });
 
@@ -245,6 +261,8 @@ describe('VocabTermCard', () => {
     };
     render(
       <VocabTermCard
+        open
+        onToggle={vi.fn()}
         bare="safety"
         dict={dict}
         navigateToLineage={mockNavigateToLineage}
@@ -273,6 +291,8 @@ describe('VocabTermCard', () => {
     function renderCard() {
       return render(
         <VocabTermCard
+          open
+          onToggle={vi.fn()}
           bare="deployment"
           dict={dict}
           resolved="deployment_competitive"
@@ -310,9 +330,11 @@ describe('VocabTermCard', () => {
     it('renders the quote before the two sections', () => {
       const { container } = renderCard();
       const card = container.querySelector('.vocab-term-card') as HTMLElement;
-      expect([...card.children].map(c => c.className)).toEqual([
-        'vocab-term-name',
-        'vocab-source-sentence',
+      expect([...card.children].map(c => c.className)).toEqual(['vocab-term-toggle', 'vocab-term-details']);
+      expect([...(card.firstElementChild as HTMLElement).children].map(c => c.className)).toEqual([
+        'vocab-term-caret', 'vocab-term-name', 'vocab-source-sentence', 'vocab-term-summary',
+      ]);
+      expect([...(card.lastElementChild as HTMLElement).children].map(c => c.className)).toEqual([
         'vocab-section vocab-section-own',
         'vocab-section vocab-section-other',
       ]);
@@ -321,6 +343,8 @@ describe('VocabTermCard', () => {
     it('shows a missing definition visibly instead of collapsing to a raw ID', () => {
       render(
         <VocabTermCard
+          open
+          onToggle={vi.fn()}
           bare="risk"
           dict={{ resolves_to: [
             { standardized_term: 'risk_innovation', when: 'growth context', default_for_camp: 'accelerationist' },
@@ -332,14 +356,14 @@ describe('VocabTermCard', () => {
           speakerPov="accelerationist"
         />,
       );
-      expect(screen.getByText('risk_innovation')).toBeInTheDocument();
-      expect(screen.getByText('Catastrophic risk')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'risk_innovation', hidden: true })).toBeInTheDocument();
+      expect(screen.getAllByText('Catastrophic risk').length).toBeGreaterThan(0);
       expect(screen.getAllByText('No definition in the dictionary')).toHaveLength(2);
     });
 
     it('falls back to the resolved sense camp when no speaker POV is given', () => {
       const { container } = render(
-        <VocabTermCard bare="deployment" dict={dict} resolved="deployment_staged" defLookup={defLookup} navigateToLineage={mockNavigateToLineage} />,
+        <VocabTermCard open onToggle={vi.fn()} bare="deployment" dict={dict} resolved="deployment_staged" defLookup={defLookup} navigateToLineage={mockNavigateToLineage} />,
       );
       const own = container.querySelector('.vocab-section-own') as HTMLElement;
       expect(own.querySelector('.vocab-section-label')?.textContent).toBe('Safetyist view');
@@ -425,7 +449,7 @@ describe('VocabTermsView', () => {
     ];
     render(<VocabTermsView resolutions={resolutions} />);
     // The dict data from vocabTerms should appear (standardized term link)
-    expect(screen.getByText('agi')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'agi', hidden: true })).toBeInTheDocument();
   });
 
   it('renders the quote and candidate senses for an ambiguous term (t/38)', () => {
@@ -479,6 +503,7 @@ describe('VocabTermsView', () => {
       ] },
     ];
     render(<VocabTermsView resolutions={[{ colloquial: 'AGI', canonical: 'agi', offset: 0 }]} speakerPov="safetyist" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(screen.getByRole('group', { name: 'Safetyist view' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Other POVs’ views' })).toBeInTheDocument();
     expect(screen.queryByText('No senses in the dictionary for this term')).not.toBeInTheDocument();
@@ -513,5 +538,75 @@ describe('VocabTermsView', () => {
       <VocabTermsView resolutions={[{ colloquial: 'AGI', canonical: 'agi', offset: 0 }]} speakerPov="skeptic" />,
     );
     expect(container.querySelector('.vocab-section-own .vocab-section-label')?.textContent).toBe('Skeptic view');
+  });
+});
+
+// ── t/1317: every term starts closed; the row is one disclosure button ──
+describe('VocabTermsView collapse (t/1317)', () => {
+  const resolutions: VocabResolution[] = [
+    { colloquial: 'AGI', canonical: 'agi', offset: 0 },
+    { colloquial: 'risk', canonical: 'risk_x', offset: 10 },
+  ];
+  beforeEach(() => {
+    mockVocabTerms = [
+      { colloquial_term: 'AGI', resolves_to: [
+        { standardized_term: 'agi', when: 'broadly', default_for_camp: 'safetyist' },
+        { standardized_term: 'agi_market', when: 'products', default_for_camp: 'accelerationist' },
+      ], translation_ambiguous_when: ['hype talk'] },
+      { colloquial_term: 'risk', resolves_to: [{ standardized_term: 'risk_x', when: 'always', default_for_camp: 'safetyist' }] },
+    ];
+    mockStdTerms = [{ canonical_form: 'agi', display_form: 'Artificial general intelligence', definition: 'Human-level AI.' }];
+  });
+
+  it('starts every term closed: the toggle says aria-expanded false, the details are hidden', () => {
+    const { container } = render(<VocabTermsView resolutions={resolutions} statementText="AGI is near. Every risk counts." speakerPov="safetyist" />);
+    const toggles = [...container.querySelectorAll('.vocab-term-toggle')];
+    expect(toggles).toHaveLength(2);
+    for (const t of toggles) expect(t.getAttribute('aria-expanded')).toBe('false');
+    for (const d of container.querySelectorAll('.vocab-term-details')) expect((d as HTMLElement).hidden).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Safetyist view' })).toBeNull();
+  });
+
+  it('a closed row names the term, shows its sentence and a one-line summary with the chip, other views and ambiguity', () => {
+    const { container } = render(<VocabTermsView resolutions={resolutions} statementText="AGI is near. Every risk counts." speakerPov="safetyist" />);
+    const first = container.querySelector('.vocab-term-toggle') as HTMLElement;
+    expect(first.querySelector('.vocab-term-name')?.textContent).toBe('AGI');
+    expect(first.querySelector('.vocab-source-sentence')?.textContent).toContain('AGI is near.');
+    expect(first.querySelector('.vocab-term-chip')?.textContent).toBe('Artificial general intelligence');
+    expect(first.querySelector('.vocab-term-summary')?.textContent).toBe('Artificial general intelligence+ 1 other view · ambiguity noted');
+    expect(screen.getByRole('button', { name: /^AGI/ }).getAttribute('aria-controls')).toBe(container.querySelector('.vocab-term-details')?.id);
+  });
+
+  it('pressing a row opens only that term; pressing again closes it; the others stay as they were', () => {
+    const { container } = render(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" />);
+    const [a, b] = [...container.querySelectorAll('.vocab-term-toggle')] as HTMLElement[];
+    fireEvent.click(a);
+    expect(a.getAttribute('aria-expanded')).toBe('true');
+    expect(b.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(b);
+    expect(a.getAttribute('aria-expanded')).toBe('true');
+    expect(b.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(a);
+    expect(a.getAttribute('aria-expanded')).toBe('false');
+    expect(b.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('Expand all opens every term and then reads Collapse all; it reads Expand all again once any is closed', () => {
+    const { container } = render(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    for (const t of container.querySelectorAll('.vocab-term-toggle')) expect(t.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(container.querySelector('.vocab-term-toggle') as HTMLElement);
+    expect(screen.getByRole('button', { name: 'Expand all' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByRole('button', { name: 'Collapse all' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    for (const t of container.querySelectorAll('.vocab-term-toggle')) expect(t.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('the toggle shares the header line with the count', () => {
+    const { container } = render(<VocabTermsView resolutions={resolutions} />);
+    const head = container.querySelector('.vocab-count') as HTMLElement;
+    expect(head.textContent).toContain('2 terms resolved');
+    expect(head.querySelector('.vocab-expand-all')?.textContent).toBe('Expand all');
   });
 });

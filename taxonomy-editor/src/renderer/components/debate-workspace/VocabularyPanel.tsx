@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { extractLineageNames } from '../../utils/lineageMatcher';
@@ -228,7 +228,18 @@ function splitSenses(senses: VocabSense[], resolved?: string): { ownSense?: Voca
   };
 }
 
-export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLineage, sourceSentence, speakerPov }: {
+/** The one muted line of a closed term row (t/1317): the speaker's resolved label, how many other views there are, and a
+ *  note when the term is ambiguous. A term with candidate senses only says how many. */
+function termSummary(p: { ownLabel?: string; otherCount: number; ambiguous: boolean; hasOwn: boolean }): { chip?: string; text: string } {
+  const parts: string[] = [];
+  if (p.hasOwn) { if (p.otherCount > 0) parts.push(`+ ${p.otherCount} other view${p.otherCount === 1 ? '' : 's'}`); }
+  else if (p.otherCount > 0) parts.push(`${p.otherCount} candidate sense${p.otherCount === 1 ? '' : 's'}`);
+  else parts.push('no senses in the dictionary');
+  if (p.ambiguous) parts.push('ambiguity noted');
+  return { chip: p.ownLabel, text: parts.join(' · ') };
+}
+
+interface TermCardProps {
   bare: string;
   dict?: { resolves_to: VocabSense[]; ambiguous_when?: string[] };
   resolved?: string;
@@ -237,17 +248,33 @@ export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLinea
   sourceSentence?: string;
   /** The speaker's POV (e.g. 'accelerationist'); labels the own-view section. */
   speakerPov?: string;
+}
+
+/** The closed row (t/1317): caret, the term, the sentence it was used in, and the one-line summary. */
+function VocabTermToggle({ bare, sourceSentence, summary, open, onToggle, detailsId }: {
+  bare: string; sourceSentence?: string; summary: { chip?: string; text: string };
+  open: boolean; onToggle: () => void; detailsId: string;
 }) {
-  const { ownSense, otherSenses } = splitSenses(dict?.resolves_to ?? [], resolved);
-  const ambiguousWhen = dict?.ambiguous_when ?? [];
   return (
-    <div className="vocab-term-card">
-      <div className="vocab-term-name">{bare}</div>
-      {sourceSentence && (
-        <div className="vocab-source-sentence">
-          &ldquo;{sourceSentence}&rdquo;
-        </div>
-      )}
+    <button type="button" className="vocab-term-toggle" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>
+      <span className="vocab-term-caret" aria-hidden="true">▸</span>
+      <span className="vocab-term-name">{bare}</span>
+      {sourceSentence && <span className="vocab-source-sentence">&ldquo;{sourceSentence}&rdquo;</span>}
+      <span className="vocab-term-summary">
+        {summary.chip && <span className="vocab-term-chip">{summary.chip}</span>}
+        {summary.text}
+      </span>
+    </button>
+  );
+}
+
+/** What opens under the row, unchanged in content and order: the speaker's view, other POVs' views, Ambiguous when. */
+function VocabTermDetails({ id, open, ownSense, otherSenses, ambiguousWhen, speakerPov, defLookup, navigateToLineage }: {
+  id: string; open: boolean; ownSense?: VocabSense; otherSenses: VocabSense[]; ambiguousWhen: string[];
+  speakerPov?: string; defLookup?: VocabDefLookup; navigateToLineage: (value: string) => void;
+}) {
+  return (
+    <div id={id} className="vocab-term-details" hidden={!open}>
       {ownSense && (
         <VocabOwnSense sense={ownSense} pov={speakerPov ?? ownSense.default_for_camp} defLookup={defLookup} navigateToLineage={navigateToLineage} />
       )}
@@ -271,6 +298,29 @@ export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLinea
   );
 }
 
+export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLineage, sourceSentence, speakerPov, open, onToggle }: TermCardProps & {
+  /** t/1317: the details show when the term is open. */
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { ownSense, otherSenses } = splitSenses(dict?.resolves_to ?? [], resolved);
+  const ambiguousWhen = dict?.ambiguous_when ?? [];
+  const detailsId = useId();
+  const summary = termSummary({
+    ownLabel: ownSense ? (defLookup?.get(ownSense.standardized_term)?.display ?? ownSense.standardized_term) : undefined,
+    otherCount: otherSenses.length, ambiguous: ambiguousWhen.length > 0, hasOwn: !!ownSense,
+  });
+  return (
+    <div className={`vocab-term-card${open ? ' vocab-term-card-open' : ''}`}>
+      <VocabTermToggle bare={bare} sourceSentence={sourceSentence} summary={summary} open={open} onToggle={onToggle} detailsId={detailsId} />
+      <VocabTermDetails
+        id={detailsId} open={open} ownSense={ownSense} otherSenses={otherSenses} ambiguousWhen={ambiguousWhen}
+        speakerPov={speakerPov} defLookup={defLookup} navigateToLineage={navigateToLineage}
+      />
+    </div>
+  );
+}
+
 export function VocabTermsView({ resolutions, ambiguities, statementText, speakerPov }: {
   resolutions: VocabResolution[];
   ambiguities?: { colloquial: string; offset?: number }[];
@@ -284,6 +334,9 @@ export function VocabTermsView({ resolutions, ambiguities, statementText, speake
   const hasDictionary = useDebateStore(s => s.vocabularyTerms != null);
   const activeDebateId = useDebateStore(s => s.activeDebateId);
   const ensureVocabulary = useDebateStore(s => s.ensureVocabulary);
+  // t/1317: every term starts closed; the choice lives only while this view is mounted.
+  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleKey = (key: string) => setOpenKeys(prev => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
 
   // t/39: an empty or failed dictionary load (hosted /api/dictionary returns [] on a GitHub
   // timeout) is not cached, so retry when a vocabulary view opens instead of showing raw sense
@@ -340,40 +393,55 @@ export function VocabTermsView({ resolutions, ambiguities, statementText, speake
     });
   }, [resolutions, dictLookup, statementText]);
 
+  // The ambiguous block's terms: the first occurrence of each supplies the offset for its quote.
+  const ambiguousTerms = useMemo(() => {
+    const firstByTerm = new Map<string, { colloquial: string; offset?: number }>();
+    for (const x of ambiguities ?? []) if (!firstByTerm.has(x.colloquial)) firstByTerm.set(x.colloquial, x);
+    return [...firstByTerm.keys()].sort((x, y) => x.localeCompare(y)).map(term => ({ term, offset: firstByTerm.get(term)?.offset }));
+  }, [ambiguities]);
+  const entryKey = (bare: string) => `r:${bare.toLowerCase()}`;
+  const ambiguousKey = (term: string) => `a:${term.toLowerCase()}`;
+  const allKeys = useMemo(() => [...entries.map(e => entryKey(e.bare)), ...ambiguousTerms.map(t => ambiguousKey(t.term))], [entries, ambiguousTerms]);
+  const allOpen = allKeys.length > 0 && allKeys.every(k => openKeys.has(k));
+
   return (
     <div className="vocab-view">
       <div className="vocab-count">
-        {entries.length} term{entries.length !== 1 ? 's' : ''} resolved
-        {ambiguities && ambiguities.length > 0 && (
-          <span className="vocab-ambiguous-count"> · {new Set(ambiguities.map(a => a.colloquial)).size} ambiguous</span>
+        <span>
+          {entries.length} term{entries.length !== 1 ? 's' : ''} resolved
+          {ambiguities && ambiguities.length > 0 && (
+            <span className="vocab-ambiguous-count"> · {new Set(ambiguities.map(a => a.colloquial)).size} ambiguous</span>
+          )}
+        </span>
+        {allKeys.length > 0 && (
+          <button type="button" className="vocab-expand-all" onClick={() => setOpenKeys(allOpen ? new Set() : new Set(allKeys))}>
+            {allOpen ? 'Collapse all' : 'Expand all'}
+          </button>
         )}
       </div>
       {entries.map((e, i) => (
-        <VocabTermCard key={i} bare={e.bare} dict={e.dict} resolved={e.resolved} defLookup={defLookup} navigateToLineage={navigateToLineage} sourceSentence={e.sourceSentence} speakerPov={speakerPov} />
+        <VocabTermCard
+          key={i} bare={e.bare} dict={e.dict} resolved={e.resolved} defLookup={defLookup} navigateToLineage={navigateToLineage}
+          sourceSentence={e.sourceSentence} speakerPov={speakerPov}
+          open={openKeys.has(entryKey(e.bare))} onToggle={() => toggleKey(entryKey(e.bare))}
+        />
       ))}
-      {ambiguities && ambiguities.length > 0 && (() => {
-        // First occurrence of each term supplies the offset for its quote.
-        const firstByTerm = new Map<string, { colloquial: string; offset?: number }>();
-        for (const a of ambiguities) {
-          if (!firstByTerm.has(a.colloquial)) firstByTerm.set(a.colloquial, a);
-        }
-        const uniqueTerms = [...firstByTerm.keys()].sort((a, b) => a.localeCompare(b));
-        return (
-          <div className="vocab-ambiguous-block">
-            <div className="vocab-ambiguous-header">Ambiguous meaning — could be any of these:</div>
-            {uniqueTerms.map((term, i) => (
-              <VocabTermCard
-                key={i}
-                bare={term}
-                dict={dictLookup.get(term.toLowerCase())}
-                defLookup={defLookup}
-                navigateToLineage={navigateToLineage}
-                sourceSentence={statementText ? extractSentence(statementText, term, firstByTerm.get(term)?.offset) : undefined}
-              />
-            ))}
-          </div>
-        );
-      })()}
+      {ambiguousTerms.length > 0 && (
+        <div className="vocab-ambiguous-block">
+          <div className="vocab-ambiguous-header">Ambiguous meaning — could be any of these:</div>
+          {ambiguousTerms.map(({ term, offset }) => (
+            <VocabTermCard
+              key={term}
+              bare={term}
+              dict={dictLookup.get(term.toLowerCase())}
+              defLookup={defLookup}
+              navigateToLineage={navigateToLineage}
+              sourceSentence={statementText ? extractSentence(statementText, term, offset) : undefined}
+              open={openKeys.has(ambiguousKey(term))} onToggle={() => toggleKey(ambiguousKey(term))}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
