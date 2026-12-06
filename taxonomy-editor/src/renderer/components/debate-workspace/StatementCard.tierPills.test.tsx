@@ -162,7 +162,9 @@ describe('Why panel: BDI | Vocabulary tabs', () => {
 
   it('without vocabulary terms the tabs are BDI and Intellectual Lineage, no Vocabulary (t/1321)', () => {
     render(<StatementCard entry={makeEntry({ display_tier: 'why' })} />);
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['BDI', 'Intellectual Lineage']);
+    expect(screen.getAllByRole('tab').map(t => t.getAttribute('aria-label') ?? t.textContent)).toEqual(['BDI', 'Intellectual Lineage']);
+    // t/1321: under 500px the visible label is the short 'Lineage'; the accessible name stays the full one
+    expect(screen.getByRole('tab', { name: 'Intellectual Lineage' }).querySelector('.debate-why-tab-short')?.textContent).toBe('Lineage');
     expect(screen.queryByRole('tab', { name: 'Vocabulary' })).not.toBeInTheDocument();
     expect(screen.getByTestId('bdi-grounding-view')).toBeInTheDocument();
   });
