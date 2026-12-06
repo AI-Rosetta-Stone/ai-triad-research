@@ -87,6 +87,15 @@ Describe 'New-SyntheticCorpus spend: measured usage, hard cap, -ReplaceExisting 
         New-SyntheticCorpus -PilotNodes 'acc-beliefs-001' -MaxCostUsd 50 -Force 6>$null 3>$null | Out-Null
         @(([System.IO.File]::ReadAllText($corpus) | ConvertFrom-Json).entries | Where-Object statement -eq 'OLD one').Count | Should -Be 1
     }
+    It '-ReplaceExisting regenerates a node whose old entries are partly current: no prompt is skipped as done, so the replace loses nothing' {
+        # first generate the node, then replay with -ReplaceExisting: every prompt must be called again (none skipped by an old hash)
+        New-SyntheticCorpus -PilotNodes 'acc-beliefs-001' -MaxCostUsd 50 -Force 6>$null 3>$null | Out-Null
+        $first = $script:Calls; $script:Calls = 0
+        $r = New-SyntheticCorpus -PilotNodes 'acc-beliefs-001' -MaxCostUsd 50 -Force -ReplaceExisting 6>$null 3>$null
+        $script:Calls | Should -Be $first
+        $e = @(([System.IO.File]::ReadAllText((Join-Path $script:Fix 'synthetic' 'corpus_acc.json')) | ConvertFrom-Json).entries | Where-Object node_id -eq 'acc-beliefs-001')
+        $e.Count | Should -Be $r.TotalStatements
+    }
     It '-ReplaceExisting on a halted run writes nothing and replaces nothing' {
         $old = @(@{ node_id = 'acc-beliefs-001'; statement = 'OLD one'; prompt_hash = 'old1'; pruned = $false })
         $corpus = Join-Path $script:Fix 'synthetic' 'corpus_acc.json'

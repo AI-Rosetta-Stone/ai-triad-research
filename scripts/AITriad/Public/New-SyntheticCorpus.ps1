@@ -192,12 +192,15 @@ function New-SyntheticCorpus {
         Write-Host "  Checkpoint reset." -ForegroundColor Yellow
     }
 
+    # t/1435: with -ReplaceExisting the nodes being generated lose their old entries at the end, so their old prompt hashes are NOT
+    # 'done': a node with some current and some stale entries must get ALL its prompts again, or the replace would drop entries.
+    $PromptNodeIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($AllPrompts | ForEach-Object { [string]$_.node_id }), [System.StringComparer]::Ordinal)
     foreach ($cf in @(Get-ChildItem $SyntheticDir -Filter 'corpus_*.json' -ErrorAction SilentlyContinue)) {
         try {
             $data = Get-Content -Raw -Path $cf.FullName | ConvertFrom-Json
             $beforeCount = $CompletedHashes.Count
             foreach ($e in @($data.entries)) {
-                if ($e.prompt_hash) { [void]$CompletedHashes.Add($e.prompt_hash) }
+                if ($e.prompt_hash -and -not ($ReplaceExisting -and $PromptNodeIds.Contains([string]$e.node_id))) { [void]$CompletedHashes.Add($e.prompt_hash) }
             }
             Write-Verbose "  Corpus $($cf.Name): $($CompletedHashes.Count - $beforeCount) prompt hashes loaded"
         } catch { }
