@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-06
 **Author:** Documentation (c1c3639b); wording by Comp-Linguist, generated from `research/comp-linguist/analyses/t1379/perspective-profiles.json`
 
-Every debate here is argued by up to three perspectives, each played by the AI from a reasoned position built from published sources. The table puts them side by side. Open a perspective profile from Home, a debate or the Taxonomy for the full text.
+Debates here use up to three perspectives, each played by the AI from a reasoned position built from published sources. The table puts them side by side. Open a perspective profile from Home, a debate or the Taxonomy for the full text.
 
 | | Accelerationist | Safetyist | Skeptic |
 |---|---|---|---|
