@@ -227,3 +227,15 @@ export function documentActivePovers(activeDebate: DebateSession) {
     .filter(Boolean);
   return activePovers;
 }
+
+export function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (typeof AI_POVERS[number])[]) {
+  const existingOpenings = new Set(
+    activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
+  ) as Set<string>;
+  const priorStatements: { speaker: string; statement: string }[] = [];
+  for (const poverId of aiPovers) {
+    const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
+    if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
+  }
+  return { existingOpenings, priorStatements };
+}

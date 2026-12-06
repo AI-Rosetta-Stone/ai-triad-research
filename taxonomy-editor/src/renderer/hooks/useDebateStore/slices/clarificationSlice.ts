@@ -54,7 +54,7 @@ import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides } from './clarificationSliceHelpers.js';
+import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides, deliveredOpeningsOf } from './clarificationSliceHelpers.js';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -1131,18 +1131,6 @@ function recordLineagePipelineStatus(activeDebate: DebateSession): void {
       code_path: 'useDebateStore',
     },
   });
-}
-
-function deliveredOpeningsOf(activeDebate: DebateSession, aiPovers: readonly (typeof AI_POVERS[number])[]) {
-  const existingOpenings = new Set(
-    activeDebate.transcript.filter(isDeliveredOpening).map(e => e.speaker as string),
-  ) as Set<string>;
-  const priorStatements: { speaker: string; statement: string }[] = [];
-  for (const poverId of aiPovers) {
-    const existing = activeDebate.transcript.find(e => isDeliveredOpening(e) && e.speaker === poverId);
-    if (existing) priorStatements.push({ speaker: POVER_INFO[poverId].label, statement: existing.content });
-  }
-  return { existingOpenings, priorStatements };
 }
 
 function applyRefinedTopic(get: () => DebateStore, refinedTopic: string, bestCritique: unknown): void {
