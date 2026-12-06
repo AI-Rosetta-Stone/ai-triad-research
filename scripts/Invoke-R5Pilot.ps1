@@ -24,6 +24,8 @@ param(
     [double]$MaxUsd,
     [double]$SoftStopUsd = 3.90,
     [switch]$ContinueAfterSoftStop,
+    # Spec step 4: retry a claim with unresolved expressions once, with wider context (t/1329). Off by default so arms already run without it stay comparable.
+    [switch]$RetryUnresolved,
     [string[]]$Arms = @('baseline', 'A', 'B', 'C'),
     # A subset of the frozen 12 (document ids); the sample hash is still checked on the whole file.
     [string[]]$Docs,
@@ -81,8 +83,8 @@ if (-not $MaxUsd -or $MaxUsd -le 0) { throw 'A live run needs -MaxUsd (a positiv
 $run = & (Get-Module AITriad) {
     param($r, $p)
     Invoke-R5PilotRun -Documents $r.Docs -OutDir $p.OutDir -SourcesDir $r.SourcesDir -SummariesDir $r.SummariesDir -SmallModel $r.Small -StrongModel $p.StrongModel -Arms $p.Arms `
-        -MaxCalls $p.MaxCalls -MaxUsd $p.MaxUsd -SoftStopUsd $p.SoftStopUsd -ContinueAfterSoftStop:$p.ContinueAfterSoftStop -Merge:$p.Merge -Replace $p.Replace
-} $result @{ OutDir = $OutDir; StrongModel = $StrongModel; Arms = $Arms; MaxCalls = $MaxCalls; MaxUsd = $MaxUsd; SoftStopUsd = $SoftStopUsd; ContinueAfterSoftStop = $ContinueAfterSoftStop; Merge = $Merge; Replace = $Replace }
+        -MaxCalls $p.MaxCalls -MaxUsd $p.MaxUsd -SoftStopUsd $p.SoftStopUsd -ContinueAfterSoftStop:$p.ContinueAfterSoftStop -Merge:$p.Merge -Replace $p.Replace -RetryUnresolved:$p.RetryUnresolved
+} $result @{ OutDir = $OutDir; StrongModel = $StrongModel; Arms = $Arms; MaxCalls = $MaxCalls; MaxUsd = $MaxUsd; SoftStopUsd = $SoftStopUsd; ContinueAfterSoftStop = $ContinueAfterSoftStop; Merge = $Merge; Replace = $Replace; RetryUnresolved = $RetryUnresolved }
 Write-Host "Done: $($run.Calls) calls, $($run.Usd) USD (registry prices). Files: $OutDir$(if ($run.StoppedBecause) { ". STOPPED: $($run.StoppedBecause)" })"
 if ($Judge) {
     if (-not $JudgeMaxUsd -or $JudgeMaxUsd -le 0) { throw 'The judge step needs -JudgeMaxUsd (its own cap, passed to claimJudgeCli as --max-usd).' }

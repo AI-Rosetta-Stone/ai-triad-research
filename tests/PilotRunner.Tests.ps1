@@ -496,5 +496,85 @@ Describe 'Spend-control pins (Quality p/43#380: mutants that passed 27/27)' -Tag
         { RunP $out @('A') 50 @{ ModelCaller = $counting; DocumentIds = @('doc-a'); Replace = @('doc-a') } } | Should -Throw '*-Merge was not given*'
         { RunP $out @('A') 50 @{ ModelCaller = $counting; DocumentIds = @('doc-a'); Merge = $true } } | Should -Throw '*not overwritten without -Replace*'
         $cnt.n | Should -Be 0
+
+Describe 'Wider-context retry of unresolved claims (t/1329, spec step 4)' -Tag 'ingestion' {
+    BeforeAll {
+        # a mock model: the first call of a window returns a claim with an unresolved expression; the retry (the second call for that document) resolves it, or not
+        function script:MakeMock([bool]$Resolves) {
+            $state = @{}
+            { param($p, $s, $sc)
+                $doc = [regex]::Match($p, 'T-doc-\w').Value; if (-not $state.ContainsKey($doc)) { $state[$doc] = 0 }; $state[$doc]++
+                $m = [regex]::Match($p, '(?m)^\[(s\d+)\] (?!\(context\))'); $id = if ($m.Success) { $m.Groups[1].Value } else { 's1' }
+                $first = ($state[$doc] -eq 1)
+                $u = if ($first -or -not $Resolves) { ',"u":["it"]' } else { '' }
+                [pscustomobject]@{ Text = ('{"claims":[{"p":"A claim.","e":["' + $id + '"],"t":"emp"' + $u + '}]}'); FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 100; ThoughtsTokens = 0 } }
+            }.GetNewClosure()
+        }
+        function script:RunW([string]$Out, [scriptblock]$Caller, [switch]$Retry, [hashtable]$Extra = @{}) {
+            $a = @{ Documents = $script:Docs; OutDir = $Out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+                MaxCalls = 1000; MaxUsd = 50; ModelCaller = $Caller; Arms = @('A'); RetryUnresolved = [bool]$Retry }
+            foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+            In { param($a) Invoke-R5PilotRun @a } @($a)
+        }
+        function script:ClaimsOf([string]$Out) { @(Get-Content -LiteralPath (Join-Path $Out 'arms/A/claims.jsonl') | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }) }
+    }
+    It 'without the switch there is no retry and the claim stays unresolved (arm A of the pilot)' {
+        $out = Join-Path $TestDrive 'w-off'
+        RunW $out (MakeMock $true) | Out-Null
+        @(ClaimsOf $out | Where-Object status -eq 'unresolved').Count | Should -Be 2
+        $run = Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json
+        $run.totals.retry_calls | Should -Be 0
+        $run.retry_unresolved | Should -BeFalse
+        ($run.log -join ' ') | Should -Match 'unresolved_no_wider_context'
+    }
+    It 'an unresolved claim that resolves on retry is kept as unjudged, and the retry calls are in the tally' {
+        $off = Join-Path $TestDrive 'w-off2'; $on = Join-Path $TestDrive 'w-on'
+        $rOff = RunW $off (MakeMock $true)
+        $rOn = RunW $on (MakeMock $true) -Retry
+        @(ClaimsOf $on | Where-Object status -eq 'unresolved').Count | Should -Be 0
+        @(ClaimsOf $on | Where-Object { @($_.flags) -contains 'x' }).Count | Should -Be 0
+        $run = Get-Content -Raw -LiteralPath (Join-Path $on 'arms/A/run.json') | ConvertFrom-Json
+        $run.retry_unresolved | Should -BeTrue
+        $run.totals.retry_calls | Should -Be 2
+        $run.totals.calls | Should -Be ($rOff.Calls + 2)             # every retry is a counted call
+        $rOn.Usd | Should -BeGreaterThan $rOff.Usd                    # and a priced one
+        [int]$run.docs.'doc-a'.retry_calls | Should -Be 1
+    }
+    It 'an unresolved claim that stays unresolved after the retry keeps status unresolved' {
+        $out = Join-Path $TestDrive 'w-stay'
+        RunW $out (MakeMock $false) -Retry | Out-Null
+        @(ClaimsOf $out | Where-Object status -eq 'unresolved').Count | Should -Be 2
+        (Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json).totals.retry_calls | Should -Be 2
+    }
+    It 'refuses to merge an arm started with a different retry setting, and sums retry_calls on a merge' {
+        $out = Join-Path $TestDrive 'w-merge'
+        RunW $out (MakeMock $true) -Retry -Extra @{ DocumentIds = @('doc-a') } | Out-Null
+        { RunW $out (MakeMock $true) -Extra @{ DocumentIds = @('doc-b'); Merge = $true } } | Should -Throw '*one arm is one configuration*'
+        RunW $out (MakeMock $true) -Retry -Extra @{ DocumentIds = @('doc-b'); Merge = $true } | Out-Null
+        (Get-Content -Raw -LiteralPath (Join-Path $out 'arms/A/run.json') | ConvertFrom-Json).totals.retry_calls | Should -Be 2
+    }
+    It 'Get-R5WiderContext gives the section opening and the preceding window as context lines, never what the window owns, and caps each part' {
+        $mk = { param($i, $hp, $blk, $t) [pscustomobject]@{ id = "s$i"; kind = 'sentence'; text = $t; heading_path = $hp; block = $blk; eligible = $true } }
+        $segs = @(
+            (& $mk 1 'Intro' 1 'Opening sentence of the section.'), (& $mk 2 'Intro' 1 'Second sentence of the opening.'), (& $mk 3 'Intro' 2 'Later text.'),
+            (& $mk 4 'Intro' 2 'More later text.'), (& $mk 5 'Intro' 3 'Window two owns this.'))
+        $prev = [pscustomobject]@{ index = 0; owned = @('s3', 's4') }
+        $cur = [pscustomobject]@{ index = 1; heading_path = 'Intro'; owned = @('s5') }
+        $t = In { param($c, $p, $s) Get-R5WiderContext -Window $c -PreviousWindow $p -Segments $s } @($cur, $prev, $segs)
+        $t | Should -Match "Opening of the section 'Intro':"
+        $t | Should -Match '\[s1\] \(context\) Opening sentence'
+        $t | Should -Match '\[s2\] \(context\)'
+        $t | Should -Match 'Preceding window:'
+        $t | Should -Match '\[s3\] \(context\)'
+        $t | Should -Match '\[s4\] \(context\)'
+        $t | Should -Not -Match '\[s5\]'
+        # the window owning the opening paragraph gets no opening from it, and no preceding window gives no preceding part
+        $cur0 = [pscustomobject]@{ index = 0; heading_path = 'Intro'; owned = @('s1', 's2') }
+        $t0 = In { param($c, $s) Get-R5WiderContext -Window $c -PreviousWindow $null -Segments $s } @($cur0, $segs)
+        $t0 | Should -BeNullOrEmpty
+        # the preceding part is capped in tokens: the last segments are kept, the earlier ones dropped
+        $capped = In { param($c, $p, $s) Get-R5WiderContext -Window $c -PreviousWindow $p -Segments $s -PrecedingCapTokens 1 } @($cur, $prev, $segs)
+        $capped | Should -Match '\[s4\]'
+        $capped | Should -Not -Match '\[s3\]'
     }
 }
