@@ -20,14 +20,14 @@ beforeEach(() => { vi.useFakeTimers(); record.mockReset(); });
 afterEach(() => vi.useRealTimers());
 
 describe('glossary data (t/1191)', () => {
-  it('has the 12 core terms, each with a tooltip line and a longer line', () => {
-    expect(GLOSSARY).toHaveLength(12);
+  it('has the 13 terms, each with a tooltip line and a longer line', () => {
+    expect(GLOSSARY).toHaveLength(13);
     for (const e of GLOSSARY) {
       expect(e.term.length).toBeGreaterThan(0);
       expect(e.tooltip.length).toBeGreaterThan(10);
       expect(e.longer.length).toBeGreaterThan(10);
     }
-    expect(new Set(GLOSSARY.map((e) => e.term.toLowerCase())).size).toBe(12);
+    expect(new Set(GLOSSARY.map((e) => e.term.toLowerCase())).size).toBe(13);
   });
 
   it('finds a term ignoring case and padding', () => {
