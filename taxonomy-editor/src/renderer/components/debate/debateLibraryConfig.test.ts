@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
 import {
@@ -10,7 +10,8 @@ import {
   debateSecondaryLine,
   filterDebateRows,
   formatDebateDate,
-  renderDebateStatus,
+  renderDebateBadges,
+  buildDebateLibraryConfig,
   DEBATE_COLUMNS,
 } from './debateLibraryConfig';
 import type { SessionRowData } from './debateSessionTypes';
@@ -90,26 +91,50 @@ describe('debateSecondaryLine', () => {
   });
 });
 
-describe('renderDebateStatus', () => {
-  it('includes the "Question" pill for an inquiry row, before the status pill (t/4683)', () => {
-    const row = { id: '1', title: 't', created_at: '', updated_at: '', phase: 'closed', origin_mode: 'inquiry' } as SessionRowData;
-    const markup = renderToStaticMarkup(renderDebateStatus(row) as ReactElement);
-    expect(markup).toContain('debate-lib-question-badge');
+describe('renderDebateBadges (t/1306)', () => {
+  const html = (row: Partial<SessionRowData>) => {
+    const node = renderDebateBadges({ id: '1', title: 't', created_at: '', updated_at: '', ...row } as SessionRowData);
+    return node ? renderToStaticMarkup(node as ReactElement) : '';
+  };
+
+  it.each(['setup', 'clarification', 'edit-claims', 'opening', 'debate'])('a running debate (%s) shows In progress', (phase) => {
+    expect(html({ phase })).toContain('In progress');
+  });
+
+  it('a closed debate shows nothing', () => {
+    expect(html({ phase: 'closed' })).toBe('');
+  });
+
+  it('a cancelled debate shows a Cancelled badge, as text', () => {
+    const markup = html({ phase: 'cancelled' });
+    expect(markup).toContain('Cancelled');
+    expect(markup).toContain('debate-lib-status--cancelled');
+  });
+
+  it('includes the "Question" pill for an inquiry row, before the run badge (t/4683)', () => {
+    const markup = html({ phase: 'debate', origin_mode: 'inquiry' });
+    expect(markup.indexOf('debate-lib-question-badge')).toBeGreaterThanOrEqual(0);
+    expect(markup.indexOf('debate-lib-question-badge')).toBeLessThan(markup.indexOf('In progress'));
+  });
+
+  it('a closed Question row shows only the pill', () => {
+    const markup = html({ phase: 'closed', origin_mode: 'inquiry' });
     expect(markup).toContain('Question');
-    expect(markup.indexOf('debate-lib-question-badge')).toBeLessThan(markup.indexOf('debate-lib-status--closed'));
+    expect(markup).not.toContain('debate-lib-status');
   });
 
-  it('omits the pill for an ordinary row', () => {
-    const row = { id: '1', title: 't', created_at: '', updated_at: '', phase: 'closed' } as SessionRowData;
-    const markup = renderToStaticMarkup(renderDebateStatus(row) as ReactElement);
-    expect(markup).not.toContain('debate-lib-question-badge');
+  it('an unmapped phase shows nothing for an ordinary row', () => {
+    expect(html({ phase: 'some-future-phase' })).toBe('');
   });
+});
 
-  it('still shows the pill when phase is unmapped (no status token)', () => {
-    const row = { id: '1', title: 't', created_at: '', updated_at: '', phase: 'some-future-phase', origin_mode: 'inquiry' } as SessionRowData;
-    const markup = renderToStaticMarkup(renderDebateStatus(row) as ReactElement);
-    expect(markup).toContain('debate-lib-question-badge');
-    expect(markup).toContain('lib-empty-value');
+describe('the Debate list titleBadge (t/1306)', () => {
+  const cfg = () => buildDebateLibraryConfig({ editModeActive: false, onEditModeEnter: vi.fn(), onEditModeExit: vi.fn(), editModeActions: [], selectedIds: new Set(), onToggleSelect: vi.fn(), rowActions: () => [], onRename: vi.fn(), renamingId: null, setRenamingId: vi.fn(), onExportMy: vi.fn(), onExportCommunity: vi.fn(), onShare: vi.fn(), onCopy: vi.fn(), showCopy: () => false, onBrief: vi.fn(), briefWebOnly: false });
+  const running = { id: '1', title: 't', created_at: '', updated_at: '', phase: 'debate' } as SessionRowData;
+
+  it('shows the run badge in My and none in Community', () => {
+    expect(cfg().titleBadge!(running, 'my')).not.toBeNull();
+    expect(cfg().titleBadge!(running as never, 'community')).toBeNull();
   });
 });
 
@@ -122,9 +147,10 @@ describe('formatDebateDate', () => {
 });
 
 describe('DEBATE_COLUMNS', () => {
-  it('declares all four data columns as sortable — none silently dropped (t/3705#2)', () => {
+  it('declares the remaining data columns as sortable; Status is no longer a column (t/1306)', () => {
     const sortableKeys = DEBATE_COLUMNS.filter(c => c.sortable).map(c => c.key);
-    expect(sortableKeys.sort()).toEqual(['date', 'model', 'status', 'turns']);
+    expect(sortableKeys.sort()).toEqual(['date', 'model', 'turns']);
+    expect(DEBATE_COLUMNS.map(c => c.key)).not.toContain('status');
   });
 
   it('right-aligns Turns and only Turns', () => {

@@ -60,21 +60,24 @@ function isInquiryRow(row: DebateRow): boolean {
   return 'origin_mode' in row && row.origin_mode === 'inquiry';
 }
 
-/** Status-label cell renderer. Returns `—` for an unmapped/missing phase rather than throwing —
- *  matches the shared component's empty-value convention. A "Question" pill (t/4683, TL ruling
- *  p/501#62: Debates-local, no shared titleBadge hook) sits before the status pill for rows from
- *  Ask a Question — real text, not colour alone, built from the existing `--lib-*` chip tokens. */
-export function renderDebateStatus(row: DebateRow): import('react').ReactNode {
+/** t/1306 (Design, the human): the Status column is gone; a My-tab debate that is still running shows a small 'In progress'
+ *  badge in the Motion cell, and a cancelled one a quiet 'Cancelled' badge. A closed debate shows nothing. The 'Question' pill
+ *  (t/4683, TL ruling p/501#62) now sits here too, before the run badge, for rows from Ask a Question. Real text, never colour alone. */
+export function renderDebateBadges(row: DebateRow): import('react').ReactNode {
   const token = debatePhaseToStatusToken(row.phase);
-  const badge = isInquiryRow(row) && <span className="debate-lib-question-badge">Question</span>;
-  if (!token) return <>{badge}<span className="lib-empty-value">—</span></>;
+  const question = isInquiryRow(row) ? <span className="debate-lib-question-badge">Question</span> : null;
+  const running = token === 'setup' || token === 'opening' || token === 'active';
+  const state = running ? 'active' : token === 'cancelled' ? 'cancelled' : null;
+  if (!question && !state) return null;
   return (
     <>
-      {badge}
-      <span className={`debate-lib-status debate-lib-status--${token}`}>
-        <span className="debate-lib-status-dot" aria-hidden="true" />
-        {STATUS_LABEL[token]}
-      </span>
+      {question}
+      {state && (
+        <span className={`debate-lib-status debate-lib-status--${state}`}>
+          <span className="debate-lib-status-dot" aria-hidden="true" />
+          {running ? 'In progress' : STATUS_LABEL.cancelled}
+        </span>
+      )}
     </>
   );
 }
@@ -139,7 +142,7 @@ export function debateSecondaryLine(row: DebateRow, variant: LibraryVariant): st
 }
 
 // ──────────────────────────────────────────────
-// Columns — Status · Turns (right-aligned) · Model · Date, all sortable (t/3705#2: none dropped)
+// Columns — Turns (right-aligned) · Model · Date, all sortable. t/1306: Status is no longer a column (see renderDebateBadges).
 // ──────────────────────────────────────────────
 
 function localeCompare(a: string, b: string): number {
@@ -147,18 +150,6 @@ function localeCompare(a: string, b: string): number {
 }
 
 export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = [
-  {
-    key: 'status',
-    header: 'Status',
-    width: '100px',
-    sortable: true,
-    phone: 'meta', // t/4571#4: Debates' phone meta row shows status, turns, date
-    // t/1183: 'CLOSED' on every row says nothing, but the 'Question' badge lives in this cell, so a Question row
-    // counts as a different value (Quality, p/57#251).
-    hideIfConstant: (row) => (isInquiryRow(row as DebateRow) ? `question:${(row as SessionRowData).phase ?? ''}` : (row as SessionRowData).phase),
-    compare: (a, b) => localeCompare(a.phase ?? '', b.phase ?? ''),
-    render: (row) => renderDebateStatus(row),
-  },
   {
     key: 'turns',
     header: 'Turns',
@@ -255,6 +246,7 @@ export function buildDebateLibraryConfig(deps: DebateLibraryConfigDeps): Library
     renamingId: deps.renamingId,
     setRenamingId: deps.setRenamingId,
     secondaryLine: (row, variant) => debateSecondaryLine(row as DebateRow, variant),
+    titleBadge: (row, variant) => (variant === 'my' ? renderDebateBadges(row as DebateRow) : null), // t/1306: the run state lives in the Motion cell
     searchPlaceholderMy: 'Search debates…',
     searchPlaceholderCommunity: 'Search debates from the community…',
     filter: (rows, query, variant) => filterDebateRows(rows as DebateRow[], query, variant),
