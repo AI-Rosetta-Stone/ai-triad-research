@@ -181,10 +181,11 @@ export const DEBATE_ITEM_ROUTE = itemRoute('debate-item', 'debate', 'debateId', 
   // the load lands, and the nav subscriber records it as a new place. Only the open-item fields
   // — closeDebate() would also log an abandon and reset a running debate's generation state.
   useDebateStore.setState({ activeDebateId: null, activeDebate: null });
+  // t/1192: ?from=home is rewritten away once the debate opens, before the example bar reads window.location, and an
+  // anonymous visitor's click can reload the page; remember it here, at restore, while the query is still in hand.
+  // t/1382: the desktop's Home link opens a local debate (no community=1), so the flag is read for both kinds.
+  if (query.get('from') === 'home') markOpenedFromHome();
   if (query.get('community') === '1') {
-    // t/1192: ?from=home is rewritten away once the debate opens, before the example bar reads window.location, and an
-    // anonymous visitor's click can reload the page; remember it here, at restore, while the query is still in hand.
-    if (query.get('from') === 'home') markOpenedFromHome();
     void useCommunityStore.getState().fetchDebates().then(() => {
       const cd = useCommunityStore.getState().debates.find(d => d.id === debateId);
       if (cd) useDebateStore.getState().requestOpenCommunity(cd.id);

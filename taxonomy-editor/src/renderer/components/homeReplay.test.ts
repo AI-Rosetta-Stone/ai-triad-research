@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { CommunityDebate } from '../hooks/useCommunityStore';
-import { isHomeReplayCandidate, homeReplayCandidates, pickHomeReplay, homeReplayPath, HOME_REPLAY_MIN_TURNS } from './homeReplay';
+import { isHomeReplayCandidate, homeReplayCandidates, pickHomeReplay, homeReplayPath, pickFromSource, HOME_REPLAY_MIN_TURNS, type HomeReplaySource } from './homeReplay';
 
 const d = (over: Partial<CommunityDebate> = {}): CommunityDebate =>
   ({ id: 'a', title: 't', created_at: '', updated_at: '', phase: 'closed', turn_count: 10, camps: ['acc', 'saf', 'skp'], ...over }) as CommunityDebate;
@@ -41,7 +41,28 @@ describe('pickHomeReplay (t/1382)', () => {
     expect(pickHomeReplay([], () => 0.5)).toBeNull();
     expect(pickHomeReplay([d({ phase: 'running' })], () => 0.5)).toBeNull();
   });
-  it('builds the in-app path with the from=home flag', () => {
+  it('builds the in-app path with the from=home flag: community opens as community, local as the reader\'s own', () => {
     expect(homeReplayPath('abc-123')).toBe('/debate/abc-123?community=1&from=home');
+    expect(homeReplayPath('abc-123', 'community')).toBe('/debate/abc-123?community=1&from=home');
+    expect(homeReplayPath('abc-123', 'local')).toBe('/debate/abc-123?from=home');
+  });
+});
+
+describe('pickFromSource (t/1382, TL p/157#62): one picker, the source injected', () => {
+  const rows = [d({ id: 'x', phase: 'running' }), d({ id: 'b' }), d({ id: 'c', camps: ['acc'] })];
+  it.each(['community', 'local'] as const)('picks from the %s list with the same filter', async (kind) => {
+    const source: HomeReplaySource = { kind, list: async () => rows };
+    const r = await pickFromSource(source, () => 0.9);
+    expect(r.picked?.id).toBe('b'); // the only closed, 10+ turns, three-camp row
+    expect(r.listed).toBe(3);
+  });
+  it.each(['community', 'local'] as const)('%s: no candidate gives picked null and the list size', async (kind) => {
+    expect((await pickFromSource({ kind, list: async () => [] })).picked).toBeNull();
+    const r = await pickFromSource({ kind, list: async () => [d({ phase: 'running' })] });
+    expect(r).toEqual({ picked: null, listed: 1 });
+  });
+  it('a failed list rejects (the hook logs it) and a non-array answer counts as empty', async () => {
+    await expect(pickFromSource({ kind: 'local', list: async () => { throw new Error('disk'); } })).rejects.toThrow('disk');
+    expect(await pickFromSource({ kind: 'local', list: async () => ({}) as unknown as unknown[] })).toEqual({ picked: null, listed: 0 });
   });
 });

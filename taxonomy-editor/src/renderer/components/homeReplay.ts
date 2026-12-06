@@ -8,7 +8,23 @@
 // whichever debate was opened from Home; a reader who opens a debate from the community library does not see it.
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import type { CommunityDebate } from '../hooks/useCommunityStore';
+import type { DebateCamp } from '../../../../lib/debate/debateCamps';
+
+/** The list fields the picker reads. Both the community list (CommunityDebate) and the desktop's local list (DebateSessionSummary) carry them. */
+export interface HomeReplayRow {
+  id: string;
+  phase?: string;
+  turn_count?: number;
+  camps?: DebateCamp[];
+}
+
+/** Where the candidates come from (t/1382, TL p/157#62): the web build lists community debates and opens them with community=1; the
+ *  desktop build lists the debates saved on this machine and opens them as the reader's own (no community=1). */
+export interface HomeReplaySource {
+  kind: 'community' | 'local';
+  list: () => Promise<unknown[]>;
+}
+
 
 export const HOME_REPLAY_MIN_TURNS = 10;
 export const HOME_REPLAY_SESSION_KEY = 'aitriad.homeReplay.id.v1';
@@ -16,7 +32,7 @@ export const HOME_REPLAY_SESSION_KEY = 'aitriad.homeReplay.id.v1';
 const ALL_CAMPS = ['acc', 'saf', 'skp'] as const;
 
 /** The list fields a Home candidate must have: closed, enough turns, all three camps. A row missing a field is not a candidate. */
-export function isHomeReplayCandidate(d: CommunityDebate): boolean {
+export function isHomeReplayCandidate(d: HomeReplayRow): boolean {
   if (!d || typeof d.id !== 'string' || d.id === '') return false;
   if (d.phase !== 'closed') return false;
   if (typeof d.turn_count !== 'number' || d.turn_count < HOME_REPLAY_MIN_TURNS) return false;
@@ -24,19 +40,26 @@ export function isHomeReplayCandidate(d: CommunityDebate): boolean {
   return ALL_CAMPS.every(c => camps.includes(c));
 }
 
-export function homeReplayCandidates(debates: readonly CommunityDebate[]): CommunityDebate[] {
+export function homeReplayCandidates(debates: readonly HomeReplayRow[]): HomeReplayRow[] {
   return debates.filter(isHomeReplayCandidate);
 }
 
 /** One candidate at random, or null when there is none. `random` is injectable for tests. */
-export function pickHomeReplay(debates: readonly CommunityDebate[], random: () => number = Math.random): CommunityDebate | null {
+export function pickHomeReplay(debates: readonly HomeReplayRow[], random: () => number = Math.random): HomeReplayRow | null {
   const candidates = homeReplayCandidates(debates);
   if (candidates.length === 0) return null;
   return candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
 }
 
-export function homeReplayPath(debateId: string): string {
-  return `/debate/${encodeURIComponent(debateId)}?community=1&from=home`;
+export function homeReplayPath(debateId: string, kind: HomeReplaySource['kind'] = 'community'): string {
+  return `/debate/${encodeURIComponent(debateId)}?${kind === 'community' ? 'community=1&' : ''}from=home`;
+}
+
+/** The one picker for both sources: list, filter, pick. `listed` is the list size, for the WARN reason. A failed list throws (the caller logs it). */
+export async function pickFromSource(source: HomeReplaySource, random: () => number = Math.random): Promise<{ picked: HomeReplayRow | null; listed: number }> {
+  const rows = await source.list();
+  const list = Array.isArray(rows) ? (rows as HomeReplayRow[]) : [];
+  return { picked: pickHomeReplay(list, random), listed: list.length };
 }
 
 /** The id picked earlier in this session, or null (none yet, or sessionStorage unavailable: the caller then picks again). */

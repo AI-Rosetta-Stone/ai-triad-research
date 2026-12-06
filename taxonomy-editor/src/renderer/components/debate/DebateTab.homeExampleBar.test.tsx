@@ -130,6 +130,21 @@ describe('DebateTab — the Home example bar on the featured community debate (t
     expect(await screen.findByRole('note')).toHaveTextContent('You are viewing an example');
   });
 
+  it('t/1382 (desktop): shows the bar on the reader\'s own (local) debate opened from Home', async () => {
+    window.history.replaceState(null, '', '/debate/own-1?from=home');
+    debateStore.setState({ activeDebate: OWN_DEBATE, activeDebateId: 'own-1', sessions: [OWN_DEBATE] });
+    render(<DebateTab />);
+    expect(await screen.findByRole('note')).toHaveTextContent('You are viewing an example');
+  });
+
+  it('t/1382 (desktop): no bar on a local debate opened without the Home flag', async () => {
+    window.history.replaceState(null, '', '/debate/own-1');
+    debateStore.setState({ activeDebate: OWN_DEBATE, activeDebateId: 'own-1', sessions: [OWN_DEBATE] });
+    render(<DebateTab />);
+    await waitFor(() => expect(screen.queryByTestId('workspace') ?? document.querySelector('.debate-tab-table-detail, .detail-panel')).not.toBeNull());
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('shows no bar when the reader opens the same debate from the library (no flag)', async () => {
     window.history.replaceState(null, '', '/debate');
     await open();
