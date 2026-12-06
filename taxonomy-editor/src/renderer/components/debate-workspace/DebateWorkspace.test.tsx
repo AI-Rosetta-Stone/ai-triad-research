@@ -432,6 +432,8 @@ describe('toolbar', () => {
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Statement', 'Why', 'How']);
     // each segment explains itself in a tooltip (human request, d8)
     expect(screen.getAllByRole('radio').map((r) => r.getAttribute('title'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
+    // Keyboard and touch readers get the same one-liner as the description (Design t/1380).
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-description'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
     const group = screen.getByRole('group', { name: 'Statement length' });
     expect(Array.from(group.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Brief', 'Full']);
     expect(container.querySelector('select.debate-value-dropdown')).toBeNull();

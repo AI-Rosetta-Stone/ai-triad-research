@@ -116,6 +116,7 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
             aria-checked={activeMode === id}
             tabIndex={activeMode === id ? 0 : -1}
             title={VIEW_MODE_HINTS[id]}
+            aria-description={VIEW_MODE_HINTS[id]}
             className={`debate-mode-seg${activeMode === id ? ' debate-mode-seg-active' : ''}`}
             onClick={() => handleModeSelect(id)}
             onKeyDown={(e) => handleModeKey(e, i)}
