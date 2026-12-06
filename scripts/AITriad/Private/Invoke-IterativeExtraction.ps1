@@ -338,6 +338,37 @@ function Resolve-FireClaimConfidence {
     return $Confidence
 }
 
+function Get-FireClaimShortText {
+    # A claim text cut to its first 70 characters plus '...' when it is longer than 70.
+    param([string]$Text)
+    if ($Text.Length -gt 70) { return $Text.Substring(0, 70) + '...' } else { return $Text }
+}
+
+function Set-FireClaimConfidence {
+    # Writes fire_confidence onto the claim: added when absent, assigned when present.
+    param($Claim, $Confidence)
+    if (-not $Claim.PSObject.Properties['fire_confidence']) {
+        $Claim | Add-Member -NotePropertyName 'fire_confidence' -NotePropertyValue $Confidence -Force
+    }
+    else {
+        $Claim.fire_confidence = $Confidence
+    }
+}
+
+function Add-FireDriftCheck {
+    # Queues a drift check for a refined claim that has a taxonomy mapping; appends to $DriftChecks in place.
+    param($Claim, $Index, $ClaimLabel, $ClaimText, $DriftChecks)
+    # Queue drift check if claim has a taxonomy mapping (gap 4.1)
+    if ($Claim.PSObject.Properties['taxonomy_node_id'] -and $Claim.taxonomy_node_id) {
+        $null = $DriftChecks.Add([PSCustomObject]@{
+            Index          = $Index
+            ClaimLabel     = $ClaimLabel
+            RefinedText    = $ClaimText
+            TaxonomyNodeId = $Claim.taxonomy_node_id
+        })
+    }
+}
+
 function Invoke-FireClaimProcessing {
     <#
     .SYNOPSIS
@@ -356,17 +387,12 @@ function Invoke-FireClaimProcessing {
 
     if ($Claim.PSObject.Properties['claim_label']) { $ClaimLabel = $Claim.claim_label } else { $ClaimLabel = "claim-$Index" }
     if ($Claim.PSObject.Properties['claim']) { $ClaimText = $Claim.claim } else { $ClaimText = '' }
-    if ($ClaimText.Length -gt 70) { $ClaimShort = $ClaimText.Substring(0, 70) + '...' } else { $ClaimShort = $ClaimText }
+    $ClaimShort = Get-FireClaimShortText -Text $ClaimText
 
     $Confidence = Resolve-FireClaimConfidence -Claim $Claim
 
     # Set fire_confidence
-    if (-not $Claim.PSObject.Properties['fire_confidence']) {
-        $Claim | Add-Member -NotePropertyName 'fire_confidence' -NotePropertyValue $Confidence -Force
-    }
-    else {
-        $Claim.fire_confidence = $Confidence
-    }
+    Set-FireClaimConfidence -Claim $Claim -Confidence $Confidence
 
     # Main claim line: "FIRE: <label>          <conf> <status>"
     $LabelPadded = "FIRE: $ClaimLabel".PadRight($ConfColumn)
@@ -394,18 +420,10 @@ function Invoke-FireClaimProcessing {
 
     # Log claim text change if it was refined
     if ($ClaimText -ne $OriginalText) {
-        if ($ClaimText.Length -gt 70) { $NewShort = $ClaimText.Substring(0, 70) + '...' } else { $NewShort = $ClaimText }
+        $NewShort = Get-FireClaimShortText -Text $ClaimText
         Write-Verbose "${Indent}→ `"$NewShort`""
 
-        # Queue drift check if claim has a taxonomy mapping (gap 4.1)
-        if ($Claim.PSObject.Properties['taxonomy_node_id'] -and $Claim.taxonomy_node_id) {
-            $null = $DriftChecks.Add([PSCustomObject]@{
-                Index          = $Index
-                ClaimLabel     = $ClaimLabel
-                RefinedText    = $ClaimText
-                TaxonomyNodeId = $Claim.taxonomy_node_id
-            })
-        }
+        Add-FireDriftCheck -Claim $Claim -Index $Index -ClaimLabel $ClaimLabel -ClaimText $ClaimText -DriftChecks $DriftChecks
     }
 
     # Warn if claim exhausted iterations without reaching threshold
@@ -415,6 +433,19 @@ function Invoke-FireClaimProcessing {
     }
 
     $Ctx.ClaimsIterated++
+}
+
+function Write-FireIterationLog {
+    # The verbose line for one refinement iteration: confidence before and after, a tick once over the threshold, the change tags.
+    param($Upd, $Confidence, $BeforeConf, $ConfidenceThreshold, $Indent, $ClaimIter, $MaxIterPerClaim)
+    # Log iteration result
+    if ($Upd.Changes.Count -gt 0) { $ChangeStr = "  ($($Upd.Changes -join ', '))" } else { $ChangeStr = '' }
+    if ($Confidence -ge $ConfidenceThreshold) {
+        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2)) ✓$ChangeStr"
+    }
+    else {
+        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2))$ChangeStr"
+    }
 }
 
 function Invoke-FireClaimRefinementLoop {
@@ -479,14 +510,8 @@ function Invoke-FireClaimRefinementLoop {
 
                     if ($Upd.Dropped) { break }
 
-                    # Log iteration result
-                    if ($Upd.Changes.Count -gt 0) { $ChangeStr = "  ($($Upd.Changes -join ', '))" } else { $ChangeStr = '' }
-                    if ($Confidence -ge $ConfidenceThreshold) {
-                        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2)) ✓$ChangeStr"
-                    }
-                    else {
-                        Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: $([Math]::Round($BeforeConf, 2)) → $([Math]::Round($Confidence, 2))$ChangeStr"
-                    }
+                    Write-FireIterationLog -Upd $Upd -Confidence $Confidence -BeforeConf $BeforeConf -ConfidenceThreshold $ConfidenceThreshold `
+                        -Indent $Indent -ClaimIter $ClaimIter -MaxIterPerClaim $MaxIterPerClaim
                 }
                 catch {
                     Write-Verbose "${Indent}iter $ClaimIter/$MaxIterPerClaim`: parse failed — $($_.Exception.Message)"
