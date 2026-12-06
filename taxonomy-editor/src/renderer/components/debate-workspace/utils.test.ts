@@ -335,8 +335,11 @@ describe('modeOfTier', () => {
 
   it('classifies the analysis (How) tiers', () => {
     expect(modeOfTier('reasoning')).toBe('analysis');
-    expect(modeOfTier('lineage')).toBe('analysis');
     expect(modeOfTier('claims')).toBe('analysis');
+  });
+
+  it('t/1321: lineage is a Why tier now (the Intellectual Lineage tab), not a How tier', () => {
+    expect(modeOfTier('lineage')).toBe('why');
   });
 
   it('t/697: convergence is no longer a tier with a view or a label', () => {
@@ -354,7 +357,7 @@ describe('modeOfTier', () => {
   });
 
   it('a pre-t/4625 saved debate (no why tier anywhere) still classifies every one of its known tiers correctly', () => {
-    const oldSavedTiers = ['brief', 'medium', 'detailed', 'reasoning', 'lineage', 'claims', 'convergence'];
+    const oldSavedTiers = ['brief', 'medium', 'detailed', 'reasoning', 'claims', 'convergence'];
     for (const tier of oldSavedTiers) {
       expect(modeOfTier(tier)).not.toBe('why');
     }

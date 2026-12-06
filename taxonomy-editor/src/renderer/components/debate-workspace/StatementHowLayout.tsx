@@ -6,7 +6,6 @@ import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '
 import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
 import { ClaimRow, type GoToClaim } from './StatementHowClaims';
 import { anLabel } from './anLabel';
-import { HowLineage } from './StatementHowSections';
 import { speakerLabel } from './utils';
 import './TaxonomyRefs.css';
 import './StatementHowLayout.css';
@@ -95,8 +94,7 @@ export function StatementHowLayout({ entry, debate, onGoToClaim }: {
 
       {model.assumptions.length > 0 && <HowAssumptions assumptions={model.assumptions} />}
       {model.anticipated.length > 0 && <HowAnticipated items={model.anticipated} />}
-      {/* t/1318: no vocabulary terms here; they are in the Why view's Vocabulary tab. */}
-      <HowLineage entry={entry} />
+      {/* t/1318, t/1321: no vocabulary terms or lineage here; they are the Why view's Vocabulary and Intellectual Lineage tabs. */}
     </div>
   );
 }

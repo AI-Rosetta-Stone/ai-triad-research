@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { LineageTermsView, VocabTermCard, VocabTermsView } from './VocabularyPanel';
+import { VocabTermCard, VocabTermsView } from './VocabularyPanel';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -43,74 +43,6 @@ vi.mock('./utils', () => ({
     situations: 'var(--color-sit)',
   },
 }));
-
-// ── LineageTermsView ─────────────────────────────────────────
-
-describe('LineageTermsView', () => {
-  beforeEach(() => {
-    mockExtractLineageNames.mockReset();
-    mockGetLineageInfo.mockReset();
-  });
-
-  it('renders "No lineage references found" when no names are extracted', () => {
-    mockExtractLineageNames.mockReturnValue([]);
-    render(<LineageTermsView content="Some neutral text" />);
-    expect(screen.getByText('No lineage references found')).toBeInTheDocument();
-  });
-
-  it('renders singular reference count for one name', () => {
-    mockExtractLineageNames.mockReturnValue(['Kantian Ethics']);
-    mockGetLineageInfo.mockReturnValue(undefined);
-    render(<LineageTermsView content="Kantian Ethics text" />);
-    expect(screen.getByText('1 lineage reference')).toBeInTheDocument();
-  });
-
-  it('renders plural reference count for multiple names', () => {
-    mockExtractLineageNames.mockReturnValue(['Utilitarianism', 'Kantian Ethics']);
-    mockGetLineageInfo.mockReturnValue(undefined);
-    render(<LineageTermsView content="Some philosophical text" />);
-    expect(screen.getByText('2 lineage references')).toBeInTheDocument();
-  });
-
-  it('renders each lineage name', () => {
-    mockExtractLineageNames.mockReturnValue(['Utilitarianism', 'Kantian Ethics']);
-    mockGetLineageInfo.mockReturnValue(undefined);
-    render(<LineageTermsView content="Some text" />);
-    expect(screen.getByText('Utilitarianism')).toBeInTheDocument();
-    expect(screen.getByText('Kantian Ethics')).toBeInTheDocument();
-  });
-
-  it('renders the summary when getLineageInfo returns one', () => {
-    mockExtractLineageNames.mockReturnValue(['Utilitarianism']);
-    mockGetLineageInfo.mockReturnValue({ summary: 'Greatest happiness principle.' });
-    render(<LineageTermsView content="Utilitarian text" />);
-    expect(screen.getByText('Greatest happiness principle.')).toBeInTheDocument();
-  });
-
-  it('does not render summary when getLineageInfo returns undefined', () => {
-    mockExtractLineageNames.mockReturnValue(['Kantianism']);
-    mockGetLineageInfo.mockReturnValue(undefined);
-    const { container } = render(<LineageTermsView content="Kantian text" />);
-    // Only the name div should be present, no summary paragraph
-    expect(container.querySelectorAll('div > div > div').length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText('Greatest happiness principle.')).not.toBeInTheDocument();
-  });
-
-  it('upgrades content-less term to content-rich alternative sharing the same stem', () => {
-    mockExtractLineageNames.mockReturnValue(['regulatory sandboxes']);
-    mockGetLineageInfo.mockImplementation((name: string) =>
-      name === 'regulatory sandbox concept' ? { summary: 'A controlled environment...' } : undefined,
-    );
-    mockGetAllLineages.mockReturnValue({
-      'regulatory sandbox concept': { summary: 'A controlled environment...' },
-      'regulatory sandbox framework': { summary: 'A framework for...' },
-    });
-    render(<LineageTermsView content="regulatory sandboxes text" />);
-    expect(screen.getByText('regulatory sandbox concept')).toBeInTheDocument();
-    expect(screen.getByText('A controlled environment...')).toBeInTheDocument();
-    expect(screen.queryByText('regulatory sandboxes')).not.toBeInTheDocument();
-  });
-});
 
 // ── VocabTermCard ─────────────────────────────────────────────
 

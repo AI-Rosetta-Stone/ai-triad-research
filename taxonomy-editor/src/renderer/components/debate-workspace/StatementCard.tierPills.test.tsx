@@ -160,9 +160,9 @@ describe('Why panel: BDI | Vocabulary tabs', () => {
     expect(screen.getByTestId('bdi-grounding-view')).toBeInTheDocument();
   });
 
-  it('hides the tab bar entirely when the statement has no vocabulary terms', () => {
+  it('without vocabulary terms the tabs are BDI and Intellectual Lineage, no Vocabulary (t/1321)', () => {
     render(<StatementCard entry={makeEntry({ display_tier: 'why' })} />);
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['BDI', 'Intellectual Lineage']);
     expect(screen.queryByRole('tab', { name: 'Vocabulary' })).not.toBeInTheDocument();
     expect(screen.getByTestId('bdi-grounding-view')).toBeInTheDocument();
   });
@@ -298,10 +298,10 @@ describe('How panel: Plan | Claims tabs (t/1318)', () => {
     expect(screen.getByRole('tab', { name: 'Claims' })).toHaveFocus();
   });
 
-  it('a card left on the old Lineage tier shows both tabs unselected, Plan focusable, so the reader can leave it', () => {
+  it('a card on the old Lineage tier now shows the Why view with Intellectual Lineage selected (t/1321)', () => {
     render(<StatementCard entry={makeEntry({ display_tier: 'lineage' })} />);
-    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveAttribute('tabindex', '0');
-    expect(screen.getByRole('tabpanel', { name: 'Lineage' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Plan' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Intellectual Lineage' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('No intellectual lineage recorded for this statement.')).toBeInTheDocument();
   });
 });

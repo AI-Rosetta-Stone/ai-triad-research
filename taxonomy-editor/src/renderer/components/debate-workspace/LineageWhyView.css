@@ -1,0 +1,6 @@
+/* t/1321: lineage rows reuse the Why rows' look; the name is the underlined link-like text. */
+.lineage-why-trigger .debate-why-row-label { text-decoration: underline; text-underline-offset: 2px; }
+.lineage-card-phrase, .lineage-card-label { color: var(--text-secondary); }
+.lineage-card-label { font-weight: 600; }
+.lineage-card-links { margin: var(--sp-2, 8px) 0 0; padding: 0; list-style: none; }
+.lineage-card-external { color: var(--text-secondary); font-size: var(--text-xs); }

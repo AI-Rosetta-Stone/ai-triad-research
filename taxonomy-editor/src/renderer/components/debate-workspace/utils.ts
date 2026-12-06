@@ -216,7 +216,7 @@ export function renderedOffsetOf(container: HTMLElement, node: Node, offset: num
  *  the active "mode" (Text vs Analysis) without a second store field. 'why' (t/4625) is
  *  deliberately NOT in this set — it gets its own render branch and its own mode, not the
  *  Plan/Claims/etc. sub-tier machinery this set otherwise drives. */
-export const META_TIERS = new Set(['reasoning', 'lineage', 'claims']);
+export const META_TIERS = new Set(['reasoning', 'claims']);
 
 /** t/697: the Convergence view was removed (PI decision). Old saves and preferences can still carry
  *  the 'convergence' tier, so it stays readable but is never shown: it opens on Reasoning. Nothing on
@@ -240,7 +240,7 @@ export function resetRetiredTierWarning(): void { warnedRetiredTier = false; }
 
 /** Why-mode tiers: 'why' is the BDI tab, 'terms' the Vocabulary tab. 'terms' moved here from
  *  How, keeping its id so a saved per-entry 'terms' override opens on Why → Vocabulary. */
-export const WHY_TIERS = new Set(['why', 'terms']);
+export const WHY_TIERS = new Set(['why', 'terms', 'lineage']);
 
 /** Human-readable labels for every tier — single source of truth for both
  *  per-statement controls and the global toolbar (consolidates the previously
