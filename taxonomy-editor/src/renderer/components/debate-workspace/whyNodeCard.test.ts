@@ -73,7 +73,7 @@ describe('whyNodeCardModel shows the plain description (reader-facing popup)', (
     expect(whyNodeCardModel('saf-beliefs-001', withPlain({ plain_description: 'Plain text.' })).description).toBe('Plain text.');
   });
   it('falls back to the formal description when plain is missing, null or empty', () => {
-    for (const plain of [undefined, null, '']) {
+    for (const plain of [undefined, null, '', '   ', ' 	 ']) { // a whitespace-only plain text would show a blank popup (Quality, #6093)
       expect(whyNodeCardModel('saf-beliefs-001', withPlain({ plain_description: plain })).description).toBe('Formal text.');
     }
   });

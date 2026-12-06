@@ -146,7 +146,7 @@ describe('SynthesisPanelView', () => {
     mount();
     const nav = screen.getByRole('navigation', { name: 'Synthesis sections' });
     expect(within(nav).getAllByRole('link').map(a => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Common ground 5', 'Disputes 2', 'Cruxes 4', 'Open questions 2',
+      'Common ground (5)', 'Disputes (2)', 'Cruxes (4)', 'Open questions (2)',
     ]);
     const scroll = vi.fn();
     HTMLElement.prototype.scrollIntoView = scroll;
@@ -193,7 +193,7 @@ describe('SynthesisPanelView', () => {
     expect(screen.queryByText('It landed here.')).toBeNull();
     const summary = document.querySelector('.syn-collapsed-summary')?.textContent ?? '';
     expect(summary).toMatch(/^Bottom line, /);
-    expect(summary).toMatch(/Disputes \d+/);
+    expect(summary).toMatch(/Disputes \(\d+\)/);
     for (const h of ['Disputes', 'Cruxes', 'Common ground', 'Open questions', 'Next moves']) {
       expect(screen.queryByRole('heading', { name: h })).toBeNull();
     }

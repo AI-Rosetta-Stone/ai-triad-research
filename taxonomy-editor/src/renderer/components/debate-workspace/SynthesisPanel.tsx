@@ -335,9 +335,9 @@ function ExportBriefButton({ onExportBrief }: { onExportBrief?: () => void }) {
   return <button type="button" className="btn btn-primary syn-export" onClick={onExportBrief}>Export brief</button>;
 }
 
-/** What the closed synthesis hides, in the jump links' own counts: "Bottom line, Common ground 3, Disputes 4" (t/1325). */
+/** What the closed synthesis hides, in the jump links' own counts: "Bottom line, Common ground (3), Disputes (4)" (t/1325). */
 export function collapsedSummary(view: SynthesisView): string {
-  const parts = [...(view.bottomLine.paragraph ? ['Bottom line'] : []), ...view.nav.map(n => `${n.label} ${n.count}`)];
+  const parts = [...(view.bottomLine.paragraph ? ['Bottom line'] : []), ...view.nav.map(n => `${n.label} (${n.count})`)];
   return parts.join(', ');
 }
 
@@ -369,7 +369,7 @@ function PanelHeader({ view, ids, collapsed, bodyId, onJump, onSkip, onToggle }:
           {!collapsed && view.nav.filter(n => Object.hasOwn(ids, n.key)).map(n => (
             <a key={n.key} href={`#${ids[n.key]}`} className="syn-nav-link"
               onClick={e => { e.preventDefault(); onJump(n.key); }}>
-              {n.label} <span className="syn-nav-count">{n.count}</span>
+              {n.label} <span className="syn-nav-count">({n.count})</span>
             </a>
           ))}
         </nav>
@@ -635,10 +635,10 @@ function TabBar({ tabs, selected, baseId, onSelect }: { tabs: TabInfo[]; selecte
         const label = TAB_LABEL[t.key];
         return (
           <button key={t.key} type="button" role="tab" id={`${baseId}-tab-${t.key}`} className="syn-tab" aria-selected={on}
-            aria-label={t.count !== null ? `${label.full} ${t.count}` : label.full}
+            aria-label={t.count !== null ? `${label.full} (${t.count})` : label.full}
             aria-controls={`${baseId}-panel-${t.key}`} tabIndex={on ? 0 : -1} data-tab={t.key} onClick={() => onSelect(t.key)}>
             <span className="syn-tab-full">{label.full}</span><span className="syn-tab-short" aria-hidden="true">{label.short}</span>
-            {t.count !== null && <span className="syn-tab-count"> {t.count}</span>}
+            {t.count !== null && <span className="syn-tab-count"> ({t.count})</span>}
           </button>
         );
       })}
