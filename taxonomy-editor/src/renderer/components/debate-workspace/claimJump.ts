@@ -50,12 +50,19 @@ export function parseClaimAnchor(anchor: string): { nodeId: string; entryId: str
   return { nodeId: anchor.slice(ANCHOR_PREFIX.length, at), entryId: anchor.slice(at + 1) };
 }
 
-interface JumpContext { debateId: string | null; setEntryDisplayTier: SetEntryDisplayTier }
+/** How to reopen a card, and the place (`debate:<id>`, null with no history entry) the jump was made in. */
+interface JumpContext { debateId: string | null; setEntryDisplayTier: SetEntryDisplayTier; placeKey: string | null }
 
-/** What Back needs between jumps: how to reopen a card, and the card the first jump left from. */
+/** What Back needs between jumps: the jump context and the card the first jump left from. Both belong to
+ *  the context's place; state from one place never acts on another's Back (t/1352). */
 const backState: { ctx: JumpContext | null; origin: { nodeId: string; entryId: string } | null; unsubscribe: (() => void) | null } = {
   ctx: null, origin: null, unsubscribe: null,
 };
+
+/** Drops the per-place Back state (the anchor subscription stays; it is a no-op without a context). */
+function forgetPlace(): void {
+  backState.ctx = null; backState.origin = null;
+}
 
 /** Opens the claim's statement if needed, switches it to How > Plan, then reveals the claim card. */
 function showClaim(nodeId: string, entryId: string, ctx: JumpContext, sameStatement: boolean): void {
@@ -85,6 +92,8 @@ function showClaim(nodeId: string, entryId: string, ctx: JumpContext, sameStatem
 export function handleNavAnchor(anchor: string | null): void {
   const ctx = backState.ctx;
   if (!ctx) return;
+  // The handler fires for in-place moves of whatever place is current; the state belongs to the place it was recorded in.
+  if (navHistory.current()?.placeKey !== ctx.placeKey) { forgetPlace(); return; }
   const target = anchor === null ? backState.origin : parseClaimAnchor(anchor);
   if (!target) return; // not a claim step (another view's anchor), or no recorded origin
   const shownNow = document.getElementById(claimCardId(target.nodeId));
@@ -105,11 +114,13 @@ export function goToClaim({ nodeId, entryId, fromEntryId, debateId, setEntryDisp
   debateId: string | null;
   setEntryDisplayTier: SetEntryDisplayTier;
 }): void {
-  const ctx = { debateId, setEntryDisplayTier };
-  backState.ctx = ctx;
   if (!backState.unsubscribe) backState.unsubscribe = onNavAnchor(handleNavAnchor);
-  // The first jump from a step with no anchor records where the reader was; Back to that step returns there.
   const current = navHistory.current();
+  const ctx: JumpContext = { debateId, setEntryDisplayTier, placeKey: current?.placeKey ?? null };
+  // A jump in another place (another debate) starts fresh: the old origin belongs to the old place.
+  if (backState.ctx && backState.ctx.placeKey !== ctx.placeKey) forgetPlace();
+  backState.ctx = ctx;
+  // The first jump from a step with no anchor records where the reader was; Back to that step returns there.
   if (current && !current.anchor) backState.origin = originOf(fromEntryId);
   if (current) pushCurrentAnchor(current.placeKey, claimAnchor(nodeId, entryId));
   // Same statement: it is already open on Plan (the link is drawn there), so just scroll and focus.
@@ -119,5 +130,5 @@ export function goToClaim({ nodeId, entryId, fromEntryId, debateId, setEntryDisp
 /** Test seam: forget the Back state between tests. */
 export function resetClaimJumpForTests(): void {
   backState.unsubscribe?.();
-  backState.ctx = null; backState.origin = null; backState.unsubscribe = null;
+  forgetPlace(); backState.unsubscribe = null;
 }
