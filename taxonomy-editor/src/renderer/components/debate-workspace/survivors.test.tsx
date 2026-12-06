@@ -53,9 +53,8 @@ describe('a move whose target is n/a', () => {
   });
 });
 
-describe('Strongest arguments note, one camp with arguments', () => {
-  // The ' or ' joiner needs 2+ camps with arguments AND 2+ without: unreachable with three camps, so it is not pinned.
-  it('the single-camp view shows no "No strongest argument" note', () => {
+describe('Strongest arguments note, one of three camps has arguments', () => {
+  it('names the other two with " or "', () => {
     const nodes = [
       { id: 'A1', text: 'Acc one', speaker: 'accelerationist', source_entry_id: 'e1', computed_strength: 0.9 },
       { id: 'A2', text: 'Acc two', speaker: 'accelerationist', source_entry_id: 'e2', computed_strength: 0.8 },
@@ -66,7 +65,22 @@ describe('Strongest arguments note, one camp with arguments', () => {
       debaters: ['accelerationist', 'safetyist', 'skeptic'], argumentNetwork: { nodes, edges } as never,
     });
     render(<SynthesisPanelView debateId="d1" view={view} />);
-    // Quality p/57#410 (4): with exactly one camp that has arguments the single-camp view is used and shows no note (asked of Design).
+    // Design p/14#353: 3 camps, 1 with arguments: the note names the other two (keys on the debate's camps).
+    expect(document.querySelector('.syn-arg-none')?.textContent).toBe('No strongest argument from Safetyist or Skeptic.');
+  });
+});
+
+describe('Strongest arguments note, a debate with one camp', () => {
+  it('has no one to name, so no note', () => {
+    const nodes = [
+      { id: 'A1', text: 'Acc one', speaker: 'accelerationist', source_entry_id: 'e1', computed_strength: 0.9 },
+      { id: 'A2', text: 'Acc two', speaker: 'accelerationist', source_entry_id: 'e2', computed_strength: 0.8 },
+    ];
+    const view = buildSynthesisView({
+      synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L' }, areas_of_agreement: [{ point: 'a' }], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] },
+      debaters: ['accelerationist'], argumentNetwork: { nodes, edges: [{ source: 'A2', target: 'A1', type: 'supports' }] } as never,
+    });
+    render(<SynthesisPanelView debateId="d1" view={view} />);
     expect(document.querySelector('.syn-arg-none')).toBeNull();
   });
 });

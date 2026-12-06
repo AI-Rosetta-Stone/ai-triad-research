@@ -545,6 +545,17 @@ function argumentLine(a: StrongestArgumentsCamp['items'][number]): string | null
   return a.engages > 0 ? `Engages ${a.engages} other argument${a.engages === 1 ? '' : 's'}` : null;
 }
 
+/** One muted line naming the camps with no strongest argument: 'No strongest argument from Safetyist or Skeptic.' */
+function NoStrongestNote({ camps }: { camps: { camp: { label: string }; items: unknown[] }[] }) {
+  const none = camps.filter(c => c.items.length === 0).map(c => c.camp.label);
+  if (none.length === 0) return null;
+  return (
+    <p className="syn-arg-none">
+      <CampText text={`No strongest argument from ${none.join(' or ')}.`} />
+    </p>
+  );
+}
+
 function ArgumentList({ c }: { c: StrongestArgumentsCamp }) {
   return (
     <ol className="syn-arg-list">
@@ -615,6 +626,9 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
           <ArgumentList c={selected} />
         </section>
       )}
+      {/* The note keys on the debate's camps, not on which have arguments: 3 camps and 1 with arguments names the other two (Design p/14#353).
+          A debate that really has one camp has no one to name. */}
+      {withItems.length === 1 && camps.length > 1 && <NoStrongestNote camps={camps} />}
       {withItems.length > 1 && selected && (
         <>
           <div role="tablist" aria-label="Strongest arguments by camp" className="debate-mode-group syn-arg-tabs">
@@ -632,11 +646,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
               );
             })}
           </div>
-          {withItems.length < camps.length && (
-            <p className="syn-arg-none">
-              <CampText text={`No strongest argument from ${camps.filter(c => c.items.length === 0).map(c => c.camp.label).join(' or ')}.`} />
-            </p>
-          )}
+          {withItems.length < camps.length && <NoStrongestNote camps={camps} />}
           <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${selected.camp.id}`} className="syn-arg-camp">
             <ArgumentList c={selected} />
           </div>
