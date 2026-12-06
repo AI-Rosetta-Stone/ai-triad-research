@@ -632,6 +632,11 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
               );
             })}
           </div>
+          {withItems.length < camps.length && (
+            <p className="syn-arg-none">
+              <CampText text={`No strongest argument from ${camps.filter(c => c.items.length === 0).map(c => c.camp.label).join(' or ')}.`} />
+            </p>
+          )}
           <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${selected.camp.id}`} className="syn-arg-camp">
             <ArgumentList c={selected} />
           </div>

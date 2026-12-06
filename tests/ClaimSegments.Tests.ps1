@@ -91,6 +91,34 @@ Describe 'Convert-SnapshotToSegmentStore' -Tag 'ingestion' {
         @($s.segments | Where-Object kind -eq 'list_item').Count | Should -Be 2
         @($s.segments | Where-Object kind -eq 'table_row').Count | Should -Be 1
     }
+    It 'gives every segment start and end offsets into the canonical text (t/1412)' {
+        $t = "# 4 Obligations`n`nFirms must disclose. Critics disagree. Dr. Smith (Smith et al., 2020) replied.`n`nThe following apply:`n`n- first`n- second`n`nTable 1: Shares`n`n| Sector | Share |`n| --- | --- |`n| Finance | 40 |`n`nCaf`u{e9} r`u{e9}sum`u{e9} `u{1F600} emoji sentence."
+        $s = script:Store $t
+        $s.canonical_text.Length | Should -BeGreaterThan 0
+        foreach ($g in $s.segments) {
+            $g.end | Should -BeGreaterThan $g.start
+            $s.canonical_text.Substring($g.start, $g.end - $g.start) | Should -BeExactly $g.text
+        }
+        $s.canonical_sha256 | Should -Match '^[0-9a-f]{64}$'
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($s.canonical_text)
+        (-join ([System.Security.Cryptography.SHA256]::HashData($bytes) | ForEach-Object { $_.ToString('x2') })) | Should -Be $s.canonical_sha256
+        # segments do not overlap and are in order
+        for ($i = 1; $i -lt @($s.segments).Count; $i++) { $s.segments[$i].start | Should -BeGreaterOrEqual $s.segments[$i - 1].end }
+    }
+    It 'pins the canonical layout: a golden string, its offsets and its sha256 (t/1412)' {
+        # sentences of a paragraph joined by one space, other segments by one newline, blocks by a blank line, list marker stripped
+        $s = script:Store ([string]::Join("`n", '# Head', '', 'One. Two.', '', '- item a', '- item b', '', 'Last par.'))
+        $s.canonical_text | Should -BeExactly "Head`n`nOne. Two.`n`nitem a`nitem b`n`nLast par."
+        ($s.segments | ForEach-Object { "$($_.id) $($_.start)-$($_.end)" }) -join ',' | Should -Be 's1 0-4,s2 6-10,s3 11-15,s4 17-23,s5 24-30,s6 32-41'
+        $s.canonical_sha256 | Should -Be '261e5f72f2a63d2f2308f96354c54a8fcb305a22648a5eebc9c53a0640078a2b'
+    }
+    It 'counts offsets in UTF-16 code units: an emoji (a surrogate pair) before a sentence shifts the next offset by 2, not 1' {
+        $s = script:Store "Smile `u{1F600} here. Next one."
+        $s.segments[0].end | Should -Be ("Smile `u{1F600} here.".Length)
+        $s.segments[0].end | Should -Be 14                     # 'Smile ' 6 + 2 units + ' here.' 6
+        $s.segments[1].start | Should -Be 15
+        $s.canonical_text.Substring($s.segments[1].start, $s.segments[1].end - $s.segments[1].start) | Should -BeExactly 'Next one.'
+    }
     It 'attaches structural evidence by code: table header and caption, list lead-in' {
         $t = "Table 1: Shares`n`n| Sector | Share (%) |`n| --- | --- |`n| Finance | 40 |`n`nThe following apply:`n`n- first`n- second"
         $s = script:Store $t

@@ -62,7 +62,8 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     const panel2 = screen.getByRole('tabpanel', { name: 'Safetyist (2)' });
     expect(within(panel2).getAllByRole('listitem').map(li => li.querySelector('p')?.textContent)).toEqual(['Safetyist claim one', 'Safetyist claim two']);
     expect(screen.queryByText('Skeptic claim with no edges')).toBeNull();
-    expect(document.querySelector('.syn-arg-none')).toBeNull();
+    // the camp with no argument is named in one muted line under the switch (Design, #6112)
+    expect(document.querySelector('.syn-arg-none')?.textContent).toBe('No strongest argument from Skeptic.');
   });
 
   it('t/1370: Left/Right/Home/End move and select with a roving tab stop', () => {

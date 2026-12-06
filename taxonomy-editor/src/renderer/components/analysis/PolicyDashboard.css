@@ -258,3 +258,8 @@
   font-style: italic;
 }
 
+/* t/1405: jump link to the Policy Alignment section (last on the page) */
+.policy-dashboard-jump {
+  align-self: flex-start;
+  margin: 0 0 8px;
+}

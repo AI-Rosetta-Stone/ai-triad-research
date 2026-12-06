@@ -8,6 +8,7 @@ import { anLabel } from './anLabel';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
 import { NodePopupButton } from './NodePopupButton';
+import { ClaimStrengthLine } from './ClaimStrengthLine';
 import { AttackStatusPill, ExplainedChip } from './AttackStatusPill';
 
 const COLLAPSE_AT = 3;
@@ -129,6 +130,7 @@ export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onG
         <div className="claim-map-claim-card" id={claimCardId(claim.node.id)} tabIndex={-1} aria-labelledby={`${claimCardId(claim.node.id)}-h`}>
           <div className="claim-map-claim-badge" role="heading" aria-level={4} id={`${claimCardId(claim.node.id)}-h`}>{claimId}</div>
           <p className="claim-map-claim-point">{claim.node.text ?? ''}</p>
+          <ClaimStrengthLine node={claim.node} />
           {!anchor && <span className="sh-no-anchor-chip">{noAnchorText(attr?.unattributed_reason)}</span>}
           {anchor && (
             <NodePopupButton nodeId={anchor} className="claim-map-anchor-chip" />

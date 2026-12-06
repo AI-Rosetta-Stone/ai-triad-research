@@ -5,7 +5,7 @@ import { createLucideIcon, type LucideIcon } from 'lucide-react';
 import {
   Search, LayoutGrid, MessageSquare, MessageCircle,
   Crosshair, TriangleAlert, CirclePlus, BookText,
-  CircleCheck, GitFork, Link, Layers, BarChart3, ShieldAlert,
+  CircleCheck, GitFork, Link, BarChart3, ShieldAlert,
   BookOpen, LineChart, Terminal, FileText, CircleHelp, Star,
   RefreshCw, Settings, Building2, Boxes, Newspaper, Sparkles,
 } from 'lucide-react';
@@ -64,7 +64,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // ── Secondary tier — analysis group ──
   { id: 'lineage', label: 'Intellectual Lineage', icon: GitFork, tier: 'secondary', group: 'analysis', action: { type: 'togglePanel', target: 'lineage' } },
   { id: 'edges', label: 'Edge Browser', icon: Link, tier: 'secondary', group: 'analysis', action: { type: 'togglePanel', target: 'edges' } },
-  { id: 'policyAlignment', label: 'Policy Alignment', icon: Layers, tier: 'secondary', group: 'analysis', action: { type: 'togglePanel', target: 'policyAlignment' } },
   { id: 'policyDashboard', label: 'Policy Dashboard', icon: BarChart3, tier: 'secondary', group: 'analysis', action: { type: 'togglePanel', target: 'policyDashboard' } },
   { id: 'fallacy', label: 'Possible Fallacies', icon: ShieldAlert, tier: 'secondary', group: 'analysis', action: { type: 'togglePanel', target: 'fallacy' } },
   { id: 'vocabulary', label: 'Vocabulary', icon: BookOpen, tier: 'secondary', group: 'analysis', action: { type: 'togglePanel', target: 'vocabulary' } },

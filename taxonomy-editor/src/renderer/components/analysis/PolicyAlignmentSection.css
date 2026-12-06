@@ -1,41 +1,27 @@
-/* PolicyAlignmentPanel.css — policy alignment panel styles */
+/* PolicyAlignmentSection.css — the Policy Alignment section of the Policy Dashboard (t/1405, D-44).
+   Moved from PolicyAlignmentPanel.css; the page scrolls as one, so the list no longer scrolls on its own. */
 
-/* ─── Policy Alignment Panel ─────────────────────────── */
-.policy-alignment-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-}
-.policy-alignment-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border-color);
-}
-.policy-alignment-title {
-  font-size: var(--text-sm);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text-muted);
-}
 .policy-alignment-controls {
   display: flex;
-  gap: 4px;
-  padding: 6px 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0;
 }
-.policy-alignment-filter {
-  font-size: var(--text-xs);
-  padding: 3px 6px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  background: var(--bg-primary);
-  color: var(--text-primary);
+.policy-alignment-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.policy-alignment-search {
+.policy-alignment-field-grow {
   flex: 1;
+  min-width: 140px;
+}
+.policy-alignment-label {
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+.policy-alignment-filter,
+.policy-alignment-search {
   font-size: var(--text-xs);
   padding: 3px 6px;
   border: 1px solid var(--border-color);
@@ -44,14 +30,13 @@
   color: var(--text-primary);
 }
 .policy-alignment-count {
-  padding: 0 10px 4px;
+  padding: 0 0 4px;
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .policy-alignment-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 6px;
+  display: flex;
+  flex-direction: column;
 }
 .policy-alignment-item {
   border: 1px solid var(--border-color);
@@ -60,8 +45,9 @@
 }
 .policy-alignment-item-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   width: 100%;
   padding: 6px 8px;
   background: none;
@@ -74,15 +60,19 @@
 .policy-alignment-item-header:hover {
   background: var(--bg-secondary);
 }
+.policy-alignment-item-header:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--text-primary));
+  outline-offset: -2px;
+}
 .policy-alignment-arrow {
   font-size: var(--text-2xs);
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .policy-alignment-id {
   font-family: monospace;
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   flex-shrink: 0;
 }
 .policy-alignment-povs {
@@ -96,15 +86,15 @@
   border-radius: 50%;
   display: inline-block;
 }
+/* Wraps, never truncates: at 390 the action drops under the id and dots instead of clipping. */
 .policy-alignment-action {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .policy-alignment-usage-count {
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   flex-shrink: 0;
   background: var(--bg-secondary);
   padding: 1px 5px;
@@ -126,6 +116,7 @@
 }
 .policy-alignment-framing-header {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-bottom: 2px;
@@ -139,11 +130,11 @@
 .policy-alignment-framing-node {
   font-family: monospace;
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .policy-alignment-framing-text {
   font-size: var(--text-xs);
   color: var(--text-secondary);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
-

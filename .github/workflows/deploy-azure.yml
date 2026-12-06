@@ -172,6 +172,24 @@ jobs:
           IDENTITY_MAP_VALUE: ${{ secrets.IDENTITY_MAP }}
         run: ./operations/devops/azure/Assert-IdentityMapConfigured.ps1 -Value $env:IDENTITY_MAP_VALUE -Mode Fail
 
+      - name: Refuse to deploy with an empty ADMIN_USERS (t/1259)
+        # t/1259 (TL p/45#716): ADMIN_USERS is a repository SECRET since #5955. An unset or blank secret expands
+        # to '' and deploys as an EMPTY admin list: nobody is admin, silently, and the ExpectedEnvVars gate
+        # expects the same ''. Fail closed before any Azure change. Counts only: the value (a personal id)
+        # is never printed.
+        env:
+          ADMIN_USERS_VALUE: ${{ secrets.ADMIN_USERS }}
+        run: |
+          entries=$(printf '%s' "$ADMIN_USERS_VALUE" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' || true)
+          total=$(printf '%s' "$entries" | grep -c . || true)
+          n=$(printf '%s' "$entries" | grep -cE '^[A-Za-z]+:[^[:space:]=]+$' || true)
+          bad=$((total - n))
+          if [ "$n" -lt 1 ] || [ "$bad" -gt 0 ]; then
+            echo "::error::Goal: deploy with a complete admin list. Problem: secrets.ADMIN_USERS has $n valid '<idp>:<id>' entries and $bad malformed entries (an empty list leaves nobody an admin; a malformed entry silently drops that admin). Location: .github/workflows/deploy-azure.yml (t/1259). Next steps: fix the repository secret ADMIN_USERS to a comma-separated list like github:<id>,google:<id> (no spaces inside an entry, no stray text) and re-run."
+            exit 1
+          fi
+          echo "t/1259: ADMIN_USERS has $n valid entr$([ "$n" = 1 ] && echo y || echo ies), 0 malformed (values not printed)."
+
       - name: Resolve image digest from per-SHA tag (t/3679 — never :latest)
         id: resolve_digest
         shell: pwsh

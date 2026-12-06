@@ -39,6 +39,16 @@ Describe 'Export-ClaimSegmentStore output file' -Tag 'ingestion' {
         $script:Bytes[-1] | Should -Be 10
         $script:Bytes[-2] | Should -Not -Be 10
     }
+    It 'writes canonical.txt whose bytes hash to canonical_sha256, and every segment indexes it (t/1412)' {
+        $cp = Join-Path (Join-Path $script:Out 'doc-one') 'canonical.txt'
+        $cb = [System.IO.File]::ReadAllBytes($cp)
+        (-join ([System.Security.Cryptography.SHA256]::HashData($cb) | ForEach-Object { $_.ToString('x2') })) | Should -Be $script:Store.canonical_sha256
+        $canon = [System.Text.Encoding]::UTF8.GetString($cb)
+        $back = [System.Text.Encoding]::UTF8.GetString($script:Bytes) | ConvertFrom-Json
+        $back.PSObject.Properties['canonical_text'] | Should -BeNullOrEmpty
+        $back.canonical_sha256 | Should -Be $script:Store.canonical_sha256
+        foreach ($g in $back.segments) { $canon.Substring($g.start, $g.end - $g.start) | Should -BeExactly $g.text }
+    }
     It 'round-trips through ConvertFrom-Json to the same store' {
         $back = [System.Text.Encoding]::UTF8.GetString($script:Bytes) | ConvertFrom-Json
         $back.parse_version | Should -Be $script:Store.parse_version

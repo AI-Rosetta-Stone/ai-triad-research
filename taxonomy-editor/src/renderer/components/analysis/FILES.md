@@ -10,7 +10,6 @@ Reference inventory of the analysis/dashboard components in this scope
 | `CalibrationDashboard.tsx` | Model calibration metrics and visualization |
 | `PolicyDashboard.tsx` | Policy alignment overview |
 | `AnalysisPanel.tsx` | General analysis panel container |
-| `PolicyAlignmentPanel.tsx` | Policy alignment scoring and comparison |
 | `TaxonomyGapPanel.tsx` | Gap detection in taxonomy coverage |
 | `NeutralEvaluationPanel.tsx` | Neutral stance evaluation view |
 | `ConvergenceSignalsPanel.tsx` | Debate convergence signal display |

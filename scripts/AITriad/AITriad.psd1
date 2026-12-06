@@ -219,6 +219,8 @@
         'Test-AIBackendHealth'
         'Test-AIBackendQuota'
         'Test-AIModelsConfig'
+        # t/1418 — node completeness guard
+        'Test-TaxonomyNodeCompleteness'
         # t/1492 — GHCR cleanup
         'Remove-StaleContainerImages'
         # t/1493 — Taxonomy snapshot fetch
