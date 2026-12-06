@@ -20,7 +20,7 @@ export const UNVERIFIED_EXPLANATION =
 /** t/1361: the steelman check (lib/debate/steelman.ts, gapAndDrift.ts) runs NLI with the steelman as premise against the
  *  target camp's last ten recorded assertions; 'faithful' means one of them is entailed at or above the threshold. */
 export const FAITHFUL_EXPLANATION =
-  'Faithful to target: an automatic language check found that this description of the camp’s position agrees with something that camp actually said earlier in this debate. The check is automatic and can be wrong.';
+  'Faithful to target: an automatic language check found that this description of the camp’s position agrees with something that camp actually said recently in this debate. The check is automatic and can be wrong.';
 
 export const MISREPRESENTS_EXPLANATION =
   'Misrepresents target: an automatic language check found nothing that camp said recently in this debate that this description agrees with. Read it as the debater’s framing, not that camp’s view. The check is automatic and can be wrong.';

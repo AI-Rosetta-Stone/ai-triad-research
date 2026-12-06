@@ -24,7 +24,8 @@ describe('AttackStatusPill (t/1327, t/1361)', () => {
 
   it('the verdict explanations say it is an automatic check against what the camp said, and that it can be wrong', () => {
     expect(FAITHFUL_EXPLANATION).toMatch(/^Faithful to target: /);
-    expect(FAITHFUL_EXPLANATION).toContain('agrees with something that camp actually said');
+    // Comp-Linguist p/415#6: the check reads only the camp's last ten assertions, so 'recently', not 'earlier'.
+    expect(FAITHFUL_EXPLANATION).toContain('agrees with something that camp actually said recently in this debate.');
     expect(MISREPRESENTS_EXPLANATION).toMatch(/^Misrepresents target: /);
     expect(MISREPRESENTS_EXPLANATION).toContain('found nothing that camp said recently');
     for (const e of [FAITHFUL_EXPLANATION, MISREPRESENTS_EXPLANATION]) expect(e).toContain('The check is automatic and can be wrong.');
