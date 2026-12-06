@@ -44,9 +44,9 @@ Debates here use up to three perspectives, each played by the AI from a reasoned
 
 ### Safetyist
 
-- They can accept market mechanisms when independently audited with public accountability.
-- They can accept competitive pressure as a consideration once safety baselines are met.
-- They hold the catastrophe claim as a precaution against an irreversible outcome, not as a confident forecast.
+- They can accept market mechanisms when independently audited with public accountability, and competitive pressure once safety baselines are met.
+- They hold the catastrophe claim as a precaution, not a confident forecast.
+- They say what would count against them: independent evaluators verifying what a deployed model is pursuing and predicting its behaviour when conditions change, well enough that serious misbehaviour is caught and rolled back before it causes irreversible harm.
 
 ### Skeptic
 
