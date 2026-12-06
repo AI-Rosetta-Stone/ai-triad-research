@@ -290,6 +290,7 @@ function Invoke-R5PilotArm {
         [string]$PromptFile
     )
     $claims = [System.Collections.Generic.List[object]]::new(); $perDoc = [ordered]@{}; $aborted = ''; $log = [System.Collections.Generic.List[string]]::new()
+    $droppedAll = [System.Collections.Generic.List[object]]::new()   # t/1358: every dropped claim with its raw evidence ids and the reason (dropped.jsonl)
     $retryCalls = @{ n = 0 }; $retryCore = { param($w, $prev, $segs) Get-R5WiderContext -Window $w -PreviousWindow $prev -Segments $segs }   # module-bound: a GetNewClosure block cannot see private functions
     $kinds = [ordered]@{}   # per window kind (the first owned segment's kind): windows, claims kept, claims dropped for citing no owned segment
     $kindRow = { param($k) if (-not $kinds.Contains($k)) { $kinds[$k] = [ordered]@{ windows = 0; claims_kept = 0; dropped_no_owned_evidence = 0 } }; $kinds[$k] }.GetNewClosure()
@@ -318,6 +319,7 @@ function Invoke-R5PilotArm {
                     $kr = & $kindRow $kind
                     if (-not $res.NeedsHalving) { $kr.windows++; $kr.claims_kept += @($res.Claims).Count; $kr.dropped_no_owned_evidence += @($res.Log | Where-Object { $_ -like 'claim_dropped_no_owned_evidence*' }).Count }
                     foreach ($l in $res.Log) { $log.Add("$($d.doc) w$($w.index): $l") }
+                    foreach ($dr in @($res.Dropped)) { $droppedAll.Add([ordered]@{ doc = $d.doc; window = $dr.window_index; reason = $dr.reason; proposition = $dr.proposition; evidence_raw = @($dr.evidence_raw); detail = $dr.detail }) }
                     if ($res.NeedsHalving) {
                         $parts = @(Split-R5Window -Window $cur)
                         if ($parts.Count -eq 0) { $log.Add("$($d.doc) w$($w.index): window could not be halved; no claims") } else { foreach ($p in $parts) { $queue.Enqueue($p) } }
@@ -342,7 +344,7 @@ function Invoke-R5PilotArm {
         $perDoc[$d.doc] = [ordered]@{ retry_calls = [int]($retryCalls.n - $retry0); input_tokens = [long]($Budget.Tally.InputTokens - $t0.In); output_tokens = [long]($Budget.Tally.OutputTokens - $t0.Out); visible_output_tokens = [long]($Budget.Tally.VisibleOutputTokens - $t0.Vis); thoughts_tokens = [long]($Budget.Tally.ThoughtsTokens - $t0.Th); cached_input_tokens = [long]($Budget.Tally.CachedTokens - $t0.Ca); uncached_input_tokens = [long](($Budget.Tally.InputTokens - $t0.In) - ($Budget.Tally.CachedTokens - $t0.Ca)); extract_cost_usd = [math]::Round($Budget.Tally.Usd - $t0.Usd, 6); judge_cost_usd = 0.0 }
         if ($aborted) { break }
     }
-    [pscustomobject]@{ Claims = @($claims); PerDoc = $perDoc; Aborted = $aborted; Log = @($log); WindowKinds = $kinds; RetryCalls = $retryCalls.n }
+    [pscustomobject]@{ Claims = @($claims); PerDoc = $perDoc; Aborted = $aborted; Log = @($log); WindowKinds = $kinds; RetryCalls = $retryCalls.n; Dropped = @($droppedAll) }
 }
 
 function Get-R5StageTotalUsd {
@@ -373,9 +375,10 @@ function Write-R5PilotArmFiles {
     # row is kept under run.json 'replaced'). A document already present and not named in -Replace is refused; so is a different model.
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$OutDir, [Parameter(Mandatory)][string]$ArmName, [Parameter(Mandatory)]$Run, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Claims,
-        [switch]$Merge, [string[]]$Replace = @())
+        [switch]$Merge, [string[]]$Replace = @(), [AllowEmptyCollection()][object[]]$Dropped = @())
     $dir = Join-Path (Join-Path $OutDir 'arms') $ArmName
-    $rp = Join-Path $dir 'run.json'; $cp = Join-Path $dir 'claims.jsonl'
+    $rp = Join-Path $dir 'run.json'; $cp = Join-Path $dir 'claims.jsonl'; $dp = Join-Path $dir 'dropped.jsonl'
+    $newDropped = @(foreach ($x in @($Dropped)) { if ($null -ne $x) { $x | ConvertTo-Json -Depth 4 -Compress } })
     $newLines = @(foreach ($c in $Claims) {
         [ordered]@{ id = $c.id; doc = $c.doc; status = $c.status; traceable = [bool]$c.traceable; evidence = @($c.evidence); hard_check_failures = @($c.hard_check_failures); flags = @($c.flags)
             proposition = $c.proposition; kind = (Get-CwField $c 'kind'); camp = (Get-CwField $c 'camp')
@@ -386,6 +389,7 @@ function Write-R5PilotArmFiles {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         Write-Utf8NoBom -Path $rp -Value ($Run | ConvertTo-Json -Depth 8)
         Write-Utf8NoBom -Path $cp -Value ($newLines -join "`n")
+        Write-Utf8NoBom -Path $dp -Value ($newDropped -join "`n")
         return
     }
     if (-not $Merge) {
@@ -436,6 +440,9 @@ function Write-R5PilotArmFiles {
     if ($Run.Contains('window_kinds')) { $out['window_kinds_last_run'] = $Run['window_kinds'] }
     Write-Utf8NoBom -Path $rp -Value ($out | ConvertTo-Json -Depth 8)
     Write-Utf8NoBom -Path $cp -Value (@($keptLines + $newLines) -join "`n")
+    # dropped.jsonl: the lines of kept documents stay (an arm written before this file existed has none), the replaced documents' lines go, the new ones are appended
+    $keptDropped = @(if (Test-Path -LiteralPath $dp) { [System.IO.File]::ReadAllText($dp) -split "`n" | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_.Trim() } | Where-Object { ($_ | ConvertFrom-Json).doc -notin $Replace } })
+    Write-Utf8NoBom -Path $dp -Value (@($keptDropped + $newDropped) -join "`n")
 }
 
 function Invoke-R5PilotRun {
@@ -529,7 +536,7 @@ function Invoke-R5PilotRun {
             docs = $res.PerDoc; totals = [ordered]@{ claims = @($res.Claims).Count; calls = $budget.Tally.Calls; retry_calls = $res.RetryCalls; input_tokens = $budget.Tally.InputTokens; output_tokens = $budget.Tally.OutputTokens; visible_output_tokens = $budget.Tally.VisibleOutputTokens; thoughts_tokens = $budget.Tally.ThoughtsTokens; cached_input_tokens = $budget.Tally.CachedTokens; uncached_input_tokens = ($budget.Tally.InputTokens - $budget.Tally.CachedTokens); usd = [math]::Round($budget.Tally.Usd, 6) }
             aborted = $res.Aborted; window_kinds = $res.WindowKinds; retry_unresolved = [bool]$RetryUnresolved; prompt_sha256 = $promptInfo.Sha256; prompt_name = $promptInfo.Name; limitations = @(if ($RetryUnresolved) { 'spec step 4 retry of unresolved claims runs once per unresolved claim with the section opening, the preceding window and the full definitions list (t/1329); retry calls are in totals.calls and totals.retry_calls' } else { 'spec step 4 retry of unresolved claims is not run: no wider context is passed to Invoke-ClaimWindowExtraction (t/1329); unresolved claims keep status unresolved and the log says unresolved_no_wider_context' }); commit = $commit; config_hash = (Get-R5ConfigHash -Config $(if ($promptInfo.File) { @{ arm = $armName; model = $model; window = $arm.Window; prompt = $promptInfo.Text; prompt_sha256 = $promptInfo.Sha256 } } else { @{ arm = $armName; model = $model; window = $arm.Window; prompt = $promptInfo.Text } })); log = $res.Log }
         if ($promptInfo.File) { $run['prompt_file'] = $promptInfo.File }
-        Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims $res.Claims -Merge:$Merge -Replace $Replace
+        Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims $res.Claims -Merge:$Merge -Replace $Replace -Dropped $res.Dropped
         # the cumulative stage total after this arm, recorded in the arm's run.json so the next cap can be computed from it
         $stage = Get-R5StageTotalUsd -OutDir $OutDir
         $rpa = Join-Path (Join-Path (Join-Path $OutDir 'arms') $armName) 'run.json'
