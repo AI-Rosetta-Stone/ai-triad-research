@@ -202,15 +202,16 @@ function Invoke-ClaimWindowExtraction {
         $wire = $wires[$wi]
         try { $c = Expand-ClaimWire $wire } catch {
             $msg = $_.Exception.Message -replace '\s+', ' '
+            $c0e = Get-ClaimWireRawEvidence $wire   # the ids after the bracket normalisation (t/1412 B5 normalised_evidence)
             $log.Add("claim_invalid: $msg")
             $pw = if ($wire -is [System.Collections.IDictionary]) { if ($wire.Contains('p')) { [string]$wire['p'] } else { '' } } elseif ($wire.PSObject.Properties['p']) { [string]$wire.p } else { '' }
-            $dropped.Add([pscustomobject]@{ reason = 'claim_invalid'; proposition = $pw; evidence_raw = $rawIds[$wi]; window_index = $Window.index; detail = $msg })
+            $dropped.Add([pscustomobject]@{ reason = 'claim_invalid'; proposition = $pw; evidence_raw = $rawIds[$wi]; evidence_normalised = @($c0e); window_index = $Window.index; detail = $msg })
             continue
         }
         $own = Select-ClaimOwnedEvidence -Claims @($c) -OwnedIds @($Window.owned)
         if (@($own.Kept).Count -eq 0) {
             $log.Add("claim_dropped_no_owned_evidence: '$($c.proposition)'")
-            $dropped.Add([pscustomobject]@{ reason = 'no_owned_evidence'; proposition = [string]$c.proposition; evidence_raw = $rawIds[$wi]; window_index = $Window.index; detail = '' })
+            $dropped.Add([pscustomobject]@{ reason = 'no_owned_evidence'; proposition = [string]$c.proposition; evidence_raw = $rawIds[$wi]; evidence_normalised = @($c.evidence); window_index = $Window.index; detail = '' })
             continue
         }
         $c | Add-Member -NotePropertyName window_index -NotePropertyValue $Window.index -Force
