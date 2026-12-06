@@ -26,6 +26,8 @@ param(
     [switch]$ContinueAfterSoftStop,
     # Spec step 4: retry a claim with unresolved expressions once, with wider context (t/1329). Off by default so arms already run without it stay comparable.
     [switch]$RetryUnresolved,
+    # An experiment variant of the extraction prompt (a .prompt file anywhere; t/1270). Its sha256 is recorded in run.json and the config hash. The repair prompt stays claim-repair-r5. Default: the production claim-extract-r5.
+    [string]$PromptFile,
     [string[]]$Arms = @('baseline', 'A', 'B', 'C'),
     # A subset of the frozen 12 (document ids); the sample hash is still checked on the whole file.
     [string[]]$Docs,
@@ -63,11 +65,11 @@ $result = & (Get-Module AITriad) {
         $docs = @($docs | Where-Object { $_.doc -in $p.Docs })
     }
     $cache = @{}
-    $ratios = if ($p.CalibrateFrom) { Get-R5MeasuredRatios -PilotDir $p.CalibrateFrom -Arm 'A' -Exclude $p.CalibrateExclude -SourcesDir $p.SourcesDir -StoreCache $cache } else { $null }
+    $ratios = if ($p.CalibrateFrom) { Get-R5MeasuredRatios -PilotDir $p.CalibrateFrom -Arm 'A' -Exclude $p.CalibrateExclude -SourcesDir $p.SourcesDir -StoreCache $cache -PromptFile $p.PromptFile } else { $null }
     if ($p.CalibrateFrom -and -not $ratios) { Write-Warning "No finished arm A found under $($p.CalibrateFrom) to calibrate on; the plan uses the stipulated ratios." }
-    $plan = Get-R5PilotPlan -Documents $docs -SourcesDir $p.SourcesDir -SmallModel $small -StrongModel $p.StrongModel -ArmNames $p.Arms -Ratios $ratios -StoreCache $cache
+    $plan = Get-R5PilotPlan -Documents $docs -SourcesDir $p.SourcesDir -SmallModel $small -StrongModel $p.StrongModel -ArmNames $p.Arms -Ratios $ratios -StoreCache $cache -PromptFile $p.PromptFile
     [pscustomobject]@{ Docs = $docs; Small = $small; Plan = $plan; Ratios = $ratios; SourcesDir = $p.SourcesDir; SummariesDir = $p.SummariesDir }
-} @{ SamplePath = $SamplePath; SmallModel = $SmallModel; StrongModel = $StrongModel; SourcesDir = $SourcesDir; SummariesDir = $SummariesDir; Root = $root; Docs = $Docs; Arms = $Arms; CalibrateFrom = $CalibrateFrom; CalibrateExclude = $CalibrateExclude }
+} @{ SamplePath = $SamplePath; SmallModel = $SmallModel; StrongModel = $StrongModel; SourcesDir = $SourcesDir; SummariesDir = $SummariesDir; Root = $root; Docs = $Docs; Arms = $Arms; CalibrateFrom = $CalibrateFrom; CalibrateExclude = $CalibrateExclude; PromptFile = $PromptFile }
 
 Write-Host "r5 pilot: $(@($result.Docs).Count) document(s) of the frozen 12 (sample hash verified), small model $($result.Small), strong model $(if ($StrongModel) { $StrongModel } else { '(not given)' })"
 if ($result.Ratios) { Write-Host "Calibration (arm A, $(@($result.Ratios.Docs).Count) completed documents): output $($result.Ratios.OutputPerOwnedToken) tokens per owned token (stipulated 0.15), input $($result.Ratios.InputRatio)x planned. Applied to every arm below (window size differences are not modelled)." }
@@ -83,8 +85,8 @@ if (-not $MaxUsd -or $MaxUsd -le 0) { throw 'A live run needs -MaxUsd (a positiv
 $run = & (Get-Module AITriad) {
     param($r, $p)
     Invoke-R5PilotRun -Documents $r.Docs -OutDir $p.OutDir -SourcesDir $r.SourcesDir -SummariesDir $r.SummariesDir -SmallModel $r.Small -StrongModel $p.StrongModel -Arms $p.Arms `
-        -MaxCalls $p.MaxCalls -MaxUsd $p.MaxUsd -SoftStopUsd $p.SoftStopUsd -ContinueAfterSoftStop:$p.ContinueAfterSoftStop -Merge:$p.Merge -Replace $p.Replace -RetryUnresolved:$p.RetryUnresolved
-} $result @{ OutDir = $OutDir; StrongModel = $StrongModel; Arms = $Arms; MaxCalls = $MaxCalls; MaxUsd = $MaxUsd; SoftStopUsd = $SoftStopUsd; ContinueAfterSoftStop = $ContinueAfterSoftStop; Merge = $Merge; Replace = $Replace; RetryUnresolved = $RetryUnresolved }
+        -MaxCalls $p.MaxCalls -MaxUsd $p.MaxUsd -SoftStopUsd $p.SoftStopUsd -ContinueAfterSoftStop:$p.ContinueAfterSoftStop -Merge:$p.Merge -Replace $p.Replace -RetryUnresolved:$p.RetryUnresolved -PromptFile $p.PromptFile
+} $result @{ OutDir = $OutDir; StrongModel = $StrongModel; Arms = $Arms; MaxCalls = $MaxCalls; MaxUsd = $MaxUsd; SoftStopUsd = $SoftStopUsd; ContinueAfterSoftStop = $ContinueAfterSoftStop; Merge = $Merge; Replace = $Replace; RetryUnresolved = $RetryUnresolved; PromptFile = $PromptFile }
 Write-Host "Done: $($run.Calls) calls, $($run.Usd) USD (registry prices). Files: $OutDir$(if ($run.StoppedBecause) { ". STOPPED: $($run.StoppedBecause)" })"
 if ($Judge) {
     if (-not $JudgeMaxUsd -or $JudgeMaxUsd -le 0) { throw 'The judge step needs -JudgeMaxUsd (its own cap, passed to claimJudgeCli as --max-usd).' }

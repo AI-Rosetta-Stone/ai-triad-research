@@ -19,6 +19,8 @@ param(
     [string]$FixtureDir,
     [Parameter(Mandatory)][string]$OutFile,
     # Spends real money: without -ConfirmSpend this is a DRY RUN (lists the fixtures and the budget, makes no call).
+    # An experiment variant of the extraction prompt (a .prompt file anywhere; t/1270). Default: the production claim-extract-r5.
+    [string]$PromptFile,
     [switch]$ConfirmSpend
 )
 Set-StrictMode -Version Latest
@@ -27,8 +29,9 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $FixtureDir) { $FixtureDir = Join-Path $root 'research/comp-linguist/analyses/r5-fixtures' }
 Import-Module (Join-Path $root 'scripts/AITriad/AITriad.psm1') -Force -WarningAction SilentlyContinue
 $fixtures = @(Get-ChildItem -LiteralPath $FixtureDir -Filter *.json | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json } | Where-Object { $_.step -eq 4 } | Sort-Object id)
+$promptInfo = & (Get-Module AITriad) { param($f) Resolve-ClaimExtractPrompt -PromptFile $f } $PromptFile   # a missing -PromptFile is refused before anything is listed or spent
 $priceRow = & (Get-Module AITriad) { param($m) Get-ClaimModelPrice -Model $m } $Model   # fails closed on an unpriced model, before anything is listed or spent
-Write-Host "Smoke: $($fixtures.Count) step-4 fixtures, model $Model, MaxCalls $MaxCalls, cap $CapUsd USD (registry price $($priceRow.InputPer1M) in / $($priceRow.OutputPer1M) out USD per million tokens)"
+Write-Host "Smoke: $($fixtures.Count) step-4 fixtures, model $Model, prompt $(if ($promptInfo.File) { $promptInfo.File } else { $promptInfo.Name }) (sha256 $($promptInfo.Sha256)), MaxCalls $MaxCalls, cap $CapUsd USD (registry price $($priceRow.InputPer1M) in / $($priceRow.OutputPer1M) out USD per million tokens)"
 if (-not $ConfirmSpend) {
     Write-Host 'DRY RUN: no model call is made. Pass -ConfirmSpend to spend (needs a TL go with N, model, estimate and cap).'
     $fixtures | ForEach-Object { Write-Host "  $($_.id)" }
@@ -36,7 +39,7 @@ if (-not $ConfirmSpend) {
 }
 
 $out = & (Get-Module AITriad) {
-    param($fixtures, $Model, $MaxCalls, $CapUsd)
+    param($fixtures, $Model, $MaxCalls, $CapUsd, $PromptFile)
     # $callerCore is module-bound (a closure alone would lose the module's commands); the closure only forwards to it.
     $callerCore = { param($m, $p, $s, $sc) Invoke-ClaimModelCall -Prompt $p -System $s -Model $m -Schema $sc }
     $caller = { param($p, $s, $sc) & $callerCore $Model $p $s $sc }.GetNewClosure()
@@ -50,7 +53,7 @@ $out = & (Get-Module AITriad) {
             foreach ($sg in $fx.segments) { if (-not $sg.PSObject.Properties['heading_path']) { $sg | Add-Member -NotePropertyName heading_path -NotePropertyValue ([string]$fx.heading_path) } }
             $win = (New-ClaimWindows -Segments $fx.segments)[0]
             $wider = { param($c) 'Heading path: ' + $fx.heading_path + "`n" + (($fx.segments | ForEach-Object { "[$($_.id)] $($_.text)" }) -join "`n") }.GetNewClosure()
-            $res = Invoke-ClaimWindowExtraction -Window $win -Segments $fx.segments -Metadata $fx.metadata -Invoke $b.Invoke -WiderContext $wider
+            $res = Invoke-ClaimWindowExtraction -Window $win -Segments $fx.segments -Metadata $fx.metadata -Invoke $b.Invoke -WiderContext $wider -PromptFile $PromptFile
             $row.claims = @($res.Claims | ForEach-Object { [ordered]@{ proposition = $_.proposition; evidence = @($_.evidence); type = $_.type; speech_act = $_.speech_act; attribution = $_.attribution; unresolved = @($_.unresolved); flags = @($_.flags); status = $_.status; repaired = $_.repaired } })
             $row.log = @($res.Log); $row.needs_halving = [bool]$res.NeedsHalving
             $exp = @($fx.expect.claims)
@@ -70,11 +73,11 @@ $out = & (Get-Module AITriad) {
         $rows.Add([pscustomobject]$row)
     }
     [pscustomobject]@{ Rows = @($rows); Tally = $b.Tally; Aborted = $aborted }
-} $fixtures $Model $MaxCalls $CapUsd
+} $fixtures $Model $MaxCalls $CapUsd $PromptFile
 
 $report = [ordered]@{
     model = $Model; max_calls = $MaxCalls; cap_usd = $CapUsd; price_source = 'ai-models.json pricing'; usd_per_million = @{ input = $priceRow.InputPer1M; output = $priceRow.OutputPer1M; cached_input = $priceRow.CachedInputPer1M }
-    calls = $out.Tally.Calls; input_tokens = $out.Tally.InputTokens; output_tokens = $out.Tally.OutputTokens; cached_tokens = $out.Tally.CachedTokens; usd = [math]::Round($out.Tally.Usd, 6)
+    calls = $out.Tally.Calls; input_tokens = $out.Tally.InputTokens; output_tokens = $out.Tally.OutputTokens; cached_tokens = $out.Tally.CachedTokens; thoughts_tokens = $out.Tally.ThoughtsTokens; visible_output_tokens = $out.Tally.VisibleOutputTokens; prompt_name = $promptInfo.Name; prompt_sha256 = $promptInfo.Sha256; prompt_file = $promptInfo.File; usd = [math]::Round($out.Tally.Usd, 6)
     scope = 'first window of each fixture only'; aborted = $out.Aborted; fixtures = $out.Rows
 }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutFile) | Out-Null
