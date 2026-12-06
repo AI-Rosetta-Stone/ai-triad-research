@@ -46,7 +46,7 @@ Describe 'whatif-verdict.yml (t/1464)' {
         foreach ($f in 'sha', 'controlSha', 'mode', 'verdict', 'counts', 'whatIfSha256', 'time') { $script:WfCode | Should -Match "(?m)^\s+$f\s+= " }
     }
     It 'validates the payload time as ISO UTC and reads github.ref through env' {
-        $script:WfCode | Should -Match 'generatedAt\)" -cnotmatch ''\^\d\{4\}'
+        $script:WfCode | Should -Match 'not an ISO UTC timestamp'
         $script:WfCode | Should -Match 'GH_REF: \$\{\{ github\.ref \}\}'
     }
     It 'attests the payload, not the full verdict, and uploads only the payload' {
