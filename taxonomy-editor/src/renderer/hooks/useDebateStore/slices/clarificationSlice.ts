@@ -54,7 +54,7 @@ import { narrativeBlockForDebater } from '@lib/debate/narrativeVoicing';
 import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getAllKnownNodeIds, getSelectableNodeIds } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt } from './clarificationSliceHelpers.js';
+import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides } from './clarificationSliceHelpers.js';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -510,14 +510,6 @@ function documentTaxonomySample() {
   return taxonomySample;
 }
 
-function documentActivePovers(activeDebate: DebateSession) {
-  const activePovers = activeDebate.active_povers
-    .filter(p => p !== 'user')
-    .map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.pov)
-    .filter(Boolean);
-  return activePovers;
-}
-
 async function storeDocumentAnalysis(get: () => DebateStore, set: (partial: any) => void, addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7], analysis: DocumentAnalysis, activeDebate: DebateSession): Promise<void> {
   addTranscriptEntry({ type: 'system', speaker: 'system', content: `Document analysis complete: ${analysis.i_nodes.length} claims extracted, ${analysis.tension_points.length} tension points identified.\n\n${analysis.claims_summary}`, taxonomy_refs: [] });
   const debate = get().activeDebate;
@@ -527,15 +519,6 @@ async function storeDocumentAnalysis(get: () => DebateStore, set: (partial: any)
     await embedDocumentNodes(docNodes, activeDebate);
     set({ activeDebate: { ...debate, document_analysis: analysis, argument_network: { nodes: [...existingAN.nodes, ...docNodes], edges: [...existingAN.edges] } } });
   }
-}
-
-function documentNodesFor(debate: DebateSession, analysis: DocumentAnalysis): ArgumentNetworkNode[] {
-  const sourceEntryId = debate.transcript.slice(-1)[0]?.id ?? '';
-  return analysis.i_nodes.map(inode => ({
-    id: inode.id, text: inode.text,
-    speaker: 'document' as ArgumentNetworkNode['speaker'],
-    source_entry_id: sourceEntryId, taxonomy_refs: inode.taxonomy_refs, turn_number: 0,
-  }));
 }
 
 async function embedDocumentNodes(docNodes: ArgumentNetworkNode[], activeDebate: DebateSession): Promise<void> {
@@ -579,26 +562,8 @@ function vocabularyBlock(get: () => DebateStore, info: Parameters<typeof deliver
   return vocab ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: vocab.standardized, colloquialTerms: vocab.colloquial }) : '';
 }
 
-function priorStatementsBlock(priorStatements: { speaker: string; statement: string }[]): string {
-  let priorBlock = '';
-  if (priorStatements.length > 0) {
-    priorBlock = '\n\n=== PRIOR OPENING STATEMENTS ===\n';
-    for (const ps of priorStatements) priorBlock += `\n${ps.speaker}:\n${ps.statement}\n`;
-  }
-  return priorBlock;
-}
-
 function userSeedNodes(get: () => DebateStore) {
   return (get().activeDebate?.argument_network?.nodes || []).filter(n => n.speaker === 'user' && n.id.startsWith('user-seed-')).map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category }));
-}
-
-function stageModelOverrides(activeDebate: DebateSession) {
-  return {
-    draftModel: activeDebate.stage_models?.draft || undefined,
-    briefModel: activeDebate.stage_models?.brief || undefined,
-    planModel: activeDebate.stage_models?.plan || undefined,
-    citeModel: activeDebate.stage_models?.cite || undefined,
-  };
 }
 
 function narrativeBlockFor(get: () => DebateStore, poverId: string) {

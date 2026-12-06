@@ -4,7 +4,7 @@
 // Pure helpers of clarificationSlice.ts (t/1035, ADR-007 item 2): no store access, no I/O. Moved out unchanged to free
 // lines in the slice file, which sits at its 1500-line cap; clarificationSlice.ts imports them.
 
-import type { DebateSession, TranscriptEntry, SpeakerId, DocumentAnalysis } from '../../../types/debate';
+import type { DebateSession, TranscriptEntry, SpeakerId, DocumentAnalysis, ArgumentNetworkNode } from '../../../types/debate';
 import { AI_POVERS, POVER_INFO } from '../../../types/debate';
 import type { TopicScope, TopicScopeRiskLevel } from '@lib/debate/types';
 import type { PhaseTransitionConfig } from '@lib/debate/types';
@@ -191,4 +191,39 @@ export function clarificationsFromTranscript(transcript: TranscriptEntry[], answ
     });
   }
   return clarifications;
+}
+
+export function priorStatementsBlock(priorStatements: { speaker: string; statement: string }[]): string {
+  let priorBlock = '';
+  if (priorStatements.length > 0) {
+    priorBlock = '\n\n=== PRIOR OPENING STATEMENTS ===\n';
+    for (const ps of priorStatements) priorBlock += `\n${ps.speaker}:\n${ps.statement}\n`;
+  }
+  return priorBlock;
+}
+
+export function stageModelOverrides(activeDebate: DebateSession) {
+  return {
+    draftModel: activeDebate.stage_models?.draft || undefined,
+    briefModel: activeDebate.stage_models?.brief || undefined,
+    planModel: activeDebate.stage_models?.plan || undefined,
+    citeModel: activeDebate.stage_models?.cite || undefined,
+  };
+}
+
+export function documentNodesFor(debate: DebateSession, analysis: DocumentAnalysis): ArgumentNetworkNode[] {
+  const sourceEntryId = debate.transcript.slice(-1)[0]?.id ?? '';
+  return analysis.i_nodes.map(inode => ({
+    id: inode.id, text: inode.text,
+    speaker: 'document' as ArgumentNetworkNode['speaker'],
+    source_entry_id: sourceEntryId, taxonomy_refs: inode.taxonomy_refs, turn_number: 0,
+  }));
+}
+
+export function documentActivePovers(activeDebate: DebateSession) {
+  const activePovers = activeDebate.active_povers
+    .filter(p => p !== 'user')
+    .map(p => POVER_INFO[p as Exclude<SpeakerId, 'user'>]?.pov)
+    .filter(Boolean);
+  return activePovers;
 }
