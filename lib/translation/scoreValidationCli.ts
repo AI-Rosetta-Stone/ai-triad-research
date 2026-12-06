@@ -4,7 +4,11 @@
 /**
  * CLI: score the PI-labelled validation set against the translation stages (t/1401). $0, no model call.
  *
- *   npx tsx lib/translation/scoreValidationCli.ts [--dictionary <dir>] [--validation-set <file>] [--out <file.json>]
+ *   npx tsx lib/translation/scoreValidationCli.ts [--dictionary <dir>] [--validation-set <file>] [--out <file.json>] [--rows <file.csv>]
+ *
+ * Scores both phrase matchers once: resolver v2 (containment, the headline) and v1 (the README token-sort rule). --rows
+ * writes one row per occurrence per matcher: matcher, document, id, term, gold sense, stage ('leftover' when nothing
+ * settled), top sense, top score, margin, correct.
  *
  * The dictionary directory defaults to <data root>/dictionary (AI_TRIAD_DATA_ROOT or ../ai-triad-data). Embeddings
  * use the local MiniLM ONNX model (AI_TRIAD_ONNX_MODEL_DIR or ~/.cache/onnx-models/all-MiniLM-L6-v2).
@@ -17,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { ActionableError } from '../debate/errors.js';
 import { createLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
-import { parseValidationSet, scoreValidation, type Metric, type ValidationScore } from './validationScore.js';
+import { parseValidationSet, scoreValidation, type Metric, type OccurrenceRow, type ValidationScore } from './validationScore.js';
 
 export interface CliDeps {
   /** Replaces the local ONNX embedder (tests). */
@@ -50,10 +54,11 @@ function describe(m: Metric): string {
 
 export function formatScore(s: ValidationScore): string[] {
   return [
-    `resolver_version ${s.resolver_version}`,
+    `resolver_version (v2) ${s.resolver_version}`,
+    `resolver_version (v1) ${s.resolver_version_v1}`,
     `n=${s.n} documents=${s.documents} llm_fallback=${s.llm_fallback}`,
     ...s.rows.map((r) => `${r.kind.padEnd(10)} ${r.stage}: ${describe(r.metric)}`),
-    `leftover (local stages cannot settle): ${s.leftover.count} of ${s.n} (${pct(s.leftover.rate)})`,
+    `leftover v2 (local stages cannot settle): ${s.leftover.count} of ${s.n} (${pct(s.leftover.rate)}); v1: ${s.leftover_v1.count} (${pct(s.leftover_v1.rate)})`,
     ...s.notes.map((n) => `note: ${n}`),
   ];
 }
@@ -83,7 +88,25 @@ async function execute(argv: readonly string[], deps: CliDeps): Promise<number> 
     fs.writeFileSync(out, JSON.stringify(score, null, 1));
     log(`wrote ${out}`);
   }
+  const rowsOut = argOf(argv, 'rows');
+  if (rowsOut) {
+    fs.mkdirSync(path.dirname(path.resolve(rowsOut)), { recursive: true });
+    fs.writeFileSync(rowsOut, occurrenceCsv(score.occurrences));
+    log(`wrote ${rowsOut}`);
+  }
   return 0;
+}
+
+const csvCell = (v: string | number | boolean | null): string => {
+  const t = v === null ? '' : String(v);
+  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+/** One line per occurrence per matcher (CL t/1401#4 item 6). */
+export function occurrenceCsv(rows: readonly OccurrenceRow[]): string {
+  const head = 'matcher,document,id,term,gold_sense,stage,top_sense,top_score,margin,correct';
+  const body = rows.map((r) => [r.matcher, r.document, r.id, r.term, r.goldSense, r.stage, r.topSense, r.topScore.toFixed(4), r.margin.toFixed(4), r.correct ? 'yes' : 'no'].map(csvCell).join(','));
+  return `${[head, ...body].join('\n')}\n`;
 }
 
 /** Run the CLI; returns the exit code (never calls process.exit, so tests can drive it). */
