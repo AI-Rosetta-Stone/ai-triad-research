@@ -93,7 +93,6 @@ export const OVERVIEW_PANEL_DESCRIPTIONS: Record<string, string> = {
   entities: 'Browse named entities extracted from the taxonomy and documents.',
   lineage: 'Trace the intellectual heritage and influences behind taxonomy nodes.',
   edges: 'Browse AIF-aligned typed edges (attack, support, inference) between nodes across the full taxonomy graph.',
-  policyAlignment: 'Map taxonomy nodes to policy actions from the shared policy registry.',
   policyDashboard: 'Aggregate view of policy action coverage and alignment across perspectives.',
   fallacy: 'Identify potential logical fallacies in node claims and debate arguments.',
   vocabulary: 'Browse the controlled vocabulary used across the taxonomy.',

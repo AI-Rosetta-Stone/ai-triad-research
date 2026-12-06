@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useFlag } from '../../hooks/useFeatureFlags';
 
@@ -13,7 +13,8 @@ import { LineagePanel } from '../analysis/LineagePanel';
 import { PromptsPanel } from '../chat/PromptsPanel';
 import { FallacyPanel } from '../analysis/FallacyPanel';
 import { EdgeBrowser } from '../edge-browser/EdgeBrowser';
-import { PolicyAlignmentPanel } from '../analysis/PolicyAlignmentPanel';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { POLICY_ALIGNMENT_SECTION_ID } from '../analysis/PolicyAlignmentSection';
 import { PolicyDashboard } from '../analysis/PolicyDashboard';
 import { VocabularyPanel } from './VocabularyPanel';
 import { EntityBrowserPanel } from './EntityBrowserPanel';
@@ -21,6 +22,19 @@ import { CalibrationDashboard } from '../analysis/CalibrationDashboard';
 import { BdiGroundingPanel } from '../analysis/BdiGroundingPanel';
 import type { PromptCatalogEntry } from '../../data/promptCatalog';
 import './ToolbarPaneRenderer.css';
+
+/** t/1406 (PI D-44): Policy Alignment is now a section of the Policy Dashboard. An old link or saved state that still
+ *  names the 'policyAlignment' panel lands on that section, and the redirect is logged so a stale caller can be found. */
+function LegacyPolicyAlignmentRedirect() {
+  useEffect(() => {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'toolbar-pane-renderer', level: 'warn',
+      message: 'WARN: retired panel policyAlignment redirected to the Policy Dashboard Alignment section (t/1406)',
+      error: { name: 'RetiredPanelRedirect', message: 'policyAlignment -> policyDashboard (alignment section)' },
+    });
+  }, []);
+  return <PolicyDashboard section={POLICY_ALIGNMENT_SECTION_ID} />;
+}
 
 const TerminalPanel = lazy(() => import('./TerminalPanel').then(m => ({ default: m.TerminalPanel })));
 
@@ -67,7 +81,7 @@ export function ToolbarPaneRenderer({
     case 'console': return adminFeatures
       ? <Suspense fallback={<div className="toolbar-pane-terminal-loading">Loading terminal...</div>}><TerminalPanel /></Suspense>
       : null;
-    case 'policyAlignment': return <PolicyAlignmentPanel />;
+    case 'policyAlignment': return <LegacyPolicyAlignmentRedirect />;
     case 'policyDashboard': return <PolicyDashboard />;
     case 'vocabulary': return <VocabularyPanel />;
     case 'entities': return <EntityBrowserPanel />;

@@ -28,7 +28,8 @@ const key = (k: string, shiftKey = false) => fireEvent.keyDown(handle(), { key: 
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); setViewport(1280); });
 
 describe('drawerMax (min 360; max = min(70% of the window, window - 480))', () => {
-  it.each([[1280, 800], [1600, 1120], [900, 420], [768, 360]])('at %i px the max is %i', (vp, max) => {
+  // 2000 pins the 70% arm (Quality #6106 survivor): the two arms cross at 1600, so below that only window - 480 binds.
+  it.each([[1280, 800], [1600, 1120], [2000, 1400], [900, 420], [768, 360]])('at %i px the max is %i', (vp, max) => {
     expect(drawerMax(vp)).toBe(max);
   });
 });
@@ -68,7 +69,9 @@ describe('the handle (t/1365)', () => {
 
   it('a drag to the left widens it, and the width is saved once, on release', () => {
     render(<Harness />);
-    fireEvent.pointerDown(handle(), { clientX: 500 });
+    // The pointer down is consumed (preventDefault: no text selection or native drag under the handle). fireEvent
+    // returns false when the default was prevented.
+    expect(fireEvent.pointerDown(handle(), { clientX: 500 })).toBe(false);
     act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 400 })); });
     expect(width()).toBe(520);
     expect(localStorage.getItem(DRAWER_STORAGE_KEY)).toBeNull();
@@ -104,6 +107,13 @@ describe('the handle (t/1365)', () => {
     render(<Harness />);
     expect(width()).toBe(DRAWER_DEFAULT);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', level: 'warn', component: 'useDrawerWidth' }));
+  });
+
+  it('a saved width below the min is discarded with a WARN: the default, not the clamp (Quality #6106 survivor)', () => {
+    localStorage.setItem(DRAWER_STORAGE_KEY, '100');
+    render(<Harness />);
+    expect(width()).toBe(DRAWER_DEFAULT); // a clamp alone would give 360
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'useDrawerWidth', message: expect.stringContaining('(100)') }));
   });
 
   it('below 768 px it is a sheet: no handle, not resizable', () => {
