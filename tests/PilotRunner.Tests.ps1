@@ -808,3 +808,51 @@ Describe 'Pilot runner follow-ups (Quality on #6042 and #6026)' -Tag 'ingestion'
         Test-Path -LiteralPath $out | Should -BeFalse
     }
 }
+
+Describe 'Pilot runner gaps (t/1353)' -Tag 'ingestion' {
+    It 'Test-R5PilotSample refuses a sample that does not hold 12 documents even when its hash matches the expected one' {
+        $copy = Join-Path $TestDrive 'eleven.json'
+        $docs = 1..11 | ForEach-Object { @{ doc = "d$_"; stratum = 'report' } }
+        [System.IO.File]::WriteAllText($copy, (@{ sample = $docs } | ConvertTo-Json -Depth 4))
+        $hash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant()
+        { In { param($p, $h) Test-R5PilotSample -Path $p -ExpectedSha256 $h } @($copy, $hash) } | Should -Throw '*holds 11 documents, not 12*'
+    }
+    It 'Update-R5ArmAfterJudge: an error verdict is recorded but not counted, a fail keeps the status, an accept makes an unjudged claim accepted, an unresolved claim keeps its status; cost is spread over judged items' {
+        $arm = Join-Path $TestDrive 'judge-arm'; New-Item -ItemType Directory -Force -Path $arm | Out-Null
+        $claims = @(
+            @{ id = 'A:d1:c1'; doc = 'd1'; status = 'unjudged' }, @{ id = 'A:d1:c2'; doc = 'd1'; status = 'unjudged' }, @{ id = 'A:d2:c1'; doc = 'd2'; status = 'unjudged' },
+            @{ id = 'A:d2:c2'; doc = 'd2'; status = 'unresolved' }, @{ id = 'A:d2:c3'; doc = 'd2'; status = 'unjudged' })
+        [System.IO.File]::WriteAllText((Join-Path $arm 'claims.jsonl'), (($claims | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n"))
+        $run = [ordered]@{ model = 'm'; docs = [ordered]@{ d1 = [ordered]@{ judge_cost_usd = 0.0 }; d2 = [ordered]@{ judge_cost_usd = 0.0 } }; totals = [ordered]@{ claims = 5; usd = 1.0 } }
+        [System.IO.File]::WriteAllText((Join-Path $arm 'run.json'), ($run | ConvertTo-Json -Depth 6))
+        $detail = @{ 'A:d1:c1' = @{ verdict = 'accept'; cached = $true }; 'A:d1:c2' = @{ verdict = 'fail' }; 'A:d2:c1' = @{ verdict = 'error' }; 'A:d2:c2' = @{ verdict = 'accept' }; 'A:d2:c3' = @{ verdict = 'accept' } }
+        [System.IO.File]::WriteAllText((Join-Path $arm 'verdicts-detail.json'), ($detail | ConvertTo-Json -Depth 4))
+        In { param($d) Update-R5ArmAfterJudge -ArmDir $d -ArmCostUsd 0.3 } @($arm)
+        $after = @(Get-Content -LiteralPath (Join-Path $arm 'claims.jsonl') | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }) | Group-Object id -AsHashTable -AsString
+        $after['A:d1:c1'].status | Should -Be 'accepted'; $after['A:d1:c1'].judge | Should -Be 'accept'
+        $after['A:d1:c2'].status | Should -Be 'unjudged'; $after['A:d1:c2'].judge | Should -Be 'fail'
+        $after['A:d2:c1'].status | Should -Be 'unjudged'; $after['A:d2:c1'].judge | Should -Be 'error'     # recorded, status untouched
+        $after['A:d2:c2'].status | Should -Be 'unresolved'; $after['A:d2:c2'].judge | Should -Be 'accept'
+        $after['A:d2:c3'].status | Should -Be 'accepted'
+        $r = Get-Content -Raw -LiteralPath (Join-Path $arm 'run.json') | ConvertFrom-Json
+        $r.totals.judge_items_judged | Should -Be 4              # the error verdict is not a judged item
+        $r.totals.judge_items_cached | Should -Be 1
+        [double]$r.totals.judge_usd | Should -Be 0.3
+        [double]$r.docs.d1.judge_cost_usd | Should -Be 0.15      # 2 of 4 judged items
+        [double]$r.docs.d2.judge_cost_usd | Should -Be 0.15      # 2 of 4 (the error one does not count)
+    }
+    It 'Get-R5BaselineClaims ties a stored quote that page furniture interrupts (needs the quote guard), and leaves a quote the text lacks untraceable' {
+        $sums = Join-Path $TestDrive 'bl-sum'; New-Item -ItemType Directory -Force -Path $sums | Out-Null
+        $sum = @{ doc_id = 'bl'; pov_summaries = @{ saf = @{ key_points = @(
+                    @{ point = 'Furniture splits it.'; verbatim = 'Reminders cut missed visits by thirty one percent in the trial' }
+                    @{ point = 'Not in the text.'; verbatim = 'A sentence that appears nowhere in this document at all' }) } }; factual_claims = @() }
+        [System.IO.File]::WriteAllText((Join-Path $sums 'bl.json'), ($sum | ConvertTo-Json -Depth 8))
+        $store = [pscustomobject]@{ segments = @(
+                [pscustomobject]@{ id = 's1'; text = 'Reminders cut missed visits by thirty'; eligible = $true },
+                [pscustomobject]@{ id = 's2'; text = 'Page 12 of 40'; eligible = $true },
+                [pscustomobject]@{ id = 's3'; text = 'one percent in the trial.'; eligible = $true }) }
+        $out = In { param($st, $sd) Get-R5BaselineClaims -DocId 'bl' -Store $st -SummariesDir $sd } @($store, $sums)
+        @($out | Where-Object { $_.proposition -eq 'Furniture splits it.' })[0].traceable | Should -BeTrue
+        @($out | Where-Object { $_.proposition -eq 'Not in the text.' })[0].traceable | Should -BeFalse
+    }
+}
