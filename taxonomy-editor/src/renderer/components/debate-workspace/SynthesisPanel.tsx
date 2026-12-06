@@ -330,11 +330,6 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
-function ExportBriefButton({ onExportBrief }: { onExportBrief?: () => void }) {
-  if (!onExportBrief) return null;
-  return <button type="button" className="btn btn-primary syn-export" onClick={onExportBrief}>Export brief</button>;
-}
-
 /** What the closed synthesis hides, in the jump links' own counts: "Bottom line, Common ground (3), Disputes (4)" (t/1325). */
 export function collapsedSummary(view: SynthesisView): string {
   const parts = [...(view.bottomLine.paragraph ? ['Bottom line'] : []), ...view.nav.map(n => `${n.label} (${n.count})`)];
@@ -684,8 +679,8 @@ function TabbedSections({ view, ids, debateId, selected, onSelect }: {
   );
 }
 
-function ExpandedSections({ view, ids, debateId, onExportBrief, selected, onSelect, openDisputes, onToggleDispute, onSetAllDisputes }: {
-  view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; onExportBrief?: () => void;
+function ExpandedSections({ view, ids, debateId, selected, onSelect, openDisputes, onToggleDispute, onSetAllDisputes }: {
+  view: SynthesisView; ids: Record<SectionKey, string>; debateId: string;
   selected: SynthesisTab | null; onSelect: (k: SynthesisTab, focus?: boolean) => void;
   openDisputes: Set<string>; onToggleDispute: (n: string) => void; onSetAllDisputes: (all: boolean) => void;
 }) {
@@ -695,7 +690,6 @@ function ExpandedSections({ view, ids, debateId, onExportBrief, selected, onSele
       <TabbedSections view={view} ids={ids} debateId={debateId} selected={selected} onSelect={onSelect} />
       <footer className="syn-footer">
         <span>Synthesis of the full debate transcript.</span>
-        <ExportBriefButton onExportBrief={onExportBrief} />
       </footer>
     </>
   );
@@ -712,8 +706,6 @@ export interface SynthesisPanelViewProps {
   onToggleCollapsed?: () => void;
   /** Moves focus to the first transcript entry; adds the "Skip to transcript" link. */
   onSkip?: () => void;
-  /** Exports the debate's Markdown brief; "Export brief" is hidden when there is no handler. */
-  onExportBrief?: () => void;
   /** Opens the New Debate dialog on a question; the "Debate this question" buttons are hidden without it. */
   onDebateTopic?: (topic: string) => void;
 }
@@ -800,7 +792,7 @@ function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: D
   return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} /> : null };
 }
 
-export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onExportBrief, onDebateTopic }: SynthesisPanelViewProps) {
+export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onDebateTopic }: SynthesisPanelViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const ids: Record<SectionKey, string> = {
@@ -823,7 +815,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
         <div id={bodyId} className="syn-body">
           {hasBottomLine && !isCollapsed && <BottomLineCard view={view} collapsed={false} />}
           {!isCollapsed && (
-            <ExpandedSections view={view} ids={ids} debateId={debateId} onExportBrief={onExportBrief}
+            <ExpandedSections view={view} ids={ids} debateId={debateId}
               selected={selectedTab} onSelect={selectTab}
               openDisputes={openDisputes} onToggleDispute={toggleDispute} onSetAllDisputes={setAllDisputes} />
           )}

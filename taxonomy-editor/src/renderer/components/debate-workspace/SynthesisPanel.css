@@ -164,7 +164,6 @@
 /* §12: top-of-page placement. The panel scrolls with the page (no inner scroll box, not sticky). */
 .syn-top { margin: var(--sp-4) 0; outline: none; }
 .syn-header-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
-.syn-export { min-height: 40px; }
 .syn-header-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .syn-move-ctx { margin: var(--sp-1) 0; }
 .syn-body { display: flex; flex-direction: column; gap: var(--sp-6); }

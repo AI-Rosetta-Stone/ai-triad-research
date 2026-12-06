@@ -1152,7 +1152,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
         />
         <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} isOpeningPhase={isOpeningPhase} />
         {synthTop && (
-          <SynthesisTop key={activeDebate.id} top={synthTop} debateId={activeDebate.id} transcript={activeDebate.transcript} findQuery={findQuery} findCurrentIndex={findCurrentIndex} onExport={onExport} onDebateTopic={onDebateTopic} />
+          <SynthesisTop key={activeDebate.id} top={synthTop} debateId={activeDebate.id} transcript={activeDebate.transcript} findQuery={findQuery} findCurrentIndex={findCurrentIndex} onDebateTopic={onDebateTopic} />
         )}
         <DebateTranscriptColumn
           synthesisEntryId={synthTop?.entry.id ?? null}
