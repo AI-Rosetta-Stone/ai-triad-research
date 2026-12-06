@@ -246,4 +246,25 @@ describe('beginDebate document analysis (t/1035)', () => {
     warn.mockRestore();
     expect(mockApi.saveDebateSession.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('names its saves: document analysis, claim editing and the opening hand-off', async () => {
+    docSession();
+    const save = vi.spyOn(useDebateStore.getState(), 'saveDebate');
+    await s().beginDebate();
+    const labels = save.mock.calls.map(c => c[0]);
+    expect(labels).toContain('beginDebate:docAnalysis');
+    expect(labels).toContain('beginDebate:editClaims');
+    expect(labels.indexOf('beginDebate:docAnalysis')).toBeLessThan(labels.indexOf('beginDebate:editClaims'));
+    save.mockClear();
+    setSession();
+    await s().beginDebate();
+    expect(save.mock.calls.map(c => c[0])).toContain('beginDebate:proceed');
+  });
+
+  it('loads the vocabulary before moving on', async () => {
+    setSession();
+    const ensure = vi.spyOn(useDebateStore.getState(), 'ensureVocabulary');
+    await s().beginDebate();
+    expect(ensure).toHaveBeenCalledTimes(1);
+  });
 });

@@ -84,6 +84,24 @@ Describe 'Resolve-R5QuoteSegments' -Tag 'ingestion' {
     }
 }
 
+Describe 'Resolve-R5QuoteSegments with the quote guard (CL p/70#381: 92 of 215 baseline key points were untraceable)' -Tag 'ingestion' {
+    It 'ties a quote that page furniture interrupts (interleaved) and keeps a quote the text does not contain untraceable' {
+        $segs = @(
+            [pscustomobject]@{ id = 's1'; text = 'Each covered entity shall perform an impact assessment of every deployed automated decision system.' }
+            [pscustomobject]@{ id = 's2'; text = 'Page 12 of 40 H.R. 6580 IH 117th Congress second session' }
+            [pscustomobject]@{ id = 's3'; text = 'The entity shall also report the results to the Commission each year.' }
+            [pscustomobject]@{ id = 's4'; text = 'An unrelated closing sentence about something else entirely.' })
+        $quote = 'Each covered entity shall perform an impact assessment of every deployed automated decision system. The entity shall also report the results to the Commission each year.'
+        $direct = In { param($s, $q) Resolve-R5QuoteSegments -Segments $s -Quote $q } @($segs, $quote)
+        $direct | Should -BeNullOrEmpty    # without the guard it is not contiguous
+        $ids = In { param($s, $q) $g = Get-VerbatimSource -Text (($s | ForEach-Object { [string]$_.text }) -join "`n"); Resolve-R5QuoteSegments -Segments $s -Quote $q -GuardSource $g } @($segs, $quote)
+        @($ids) | Should -Contain 's1'; @($ids) | Should -Contain 's3'
+        @($ids) | Should -Not -Contain 's4'
+        $none = In { param($s) $g = Get-VerbatimSource -Text (($s | ForEach-Object { [string]$_.text }) -join "`n"); Resolve-R5QuoteSegments -Segments $s -Quote 'A sentence that appears nowhere in these segments at all, honestly.' -GuardSource $g } @(, $segs)
+        $none | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Invoke-R5PilotRun (mock model)' -Tag 'ingestion' {
     BeforeAll {
         function script:Run([hashtable]$Extra = @{}, [string]$Out = (Join-Path $TestDrive ([guid]::NewGuid().ToString('N')))) {
@@ -221,5 +239,26 @@ Describe 'Judge step (claimJudgeCli arguments and items)' -Tag 'ingestion' {
         $stop = { param($cliArgs) "claimJudgeCli: STOPPED`nEXIT=3" }
         $j2 = In { param($pd, $d, $s, $r) Invoke-R5PilotJudge -PilotDir $pd -Documents $d -SourcesDir $s -MaxUsd 1.0 -Arms @('A', 'B') -ConfirmSpend -CliRunner $r } @($x.Out, $script:Docs, $script:Src, $stop)
         $j2.StoppedBecause | Should -Match 'arm A'
+    }
+}
+
+Describe 'Invoke-R5PilotRun default caller path (CL p/70#381)' -Tag 'ingestion' {
+    It 'reaches Invoke-AIApi through the module-bound caller (a detached closure could not see Invoke-ClaimModelCall) and records the temperature' {
+        InModuleScope AITriad -Parameters @{ Docs = $script:Docs; Src = $script:Src; Sum = $script:Sum; Prices = $script:Prices; Small = $script:Small; Strong = $script:Strong; Out = (Join-Path $TestDrive 'defcaller') } {
+            Mock Invoke-AIApi { @{ Text = '{"claims":[]}'; Truncated = $false; Usage = [pscustomobject]@{ InputTokens = 100; OutputTokens = 10; ThoughtsTokens = 0 } } }
+            $r = Invoke-R5PilotRun -Documents $Docs -OutDir $Out -SourcesDir $Src -SummariesDir $Sum -SmallModel $Small -StrongModel $Strong -Arms @('A') -MaxCalls 100 -MaxUsd 50 -PriceTable $Prices
+            $r.Calls | Should -BeGreaterThan 0
+            Should -Invoke Invoke-AIApi -Times $r.Calls -Exactly
+            $run = Get-Content -Raw -LiteralPath (Join-Path $Out 'arms/A/run.json') | ConvertFrom-Json
+            $run.temperature_requested | Should -Be 0
+            $run.temperature_sent | Should -Be 0
+            $run.aborted | Should -BeNullOrEmpty
+        }
+    }
+    It 'reports temperature omitted for a model the provider rejected it for' {
+        & (Get-Module AIEnrich -All | Select-Object -First 1) { [void]$script:ClaudeSamplingRejected.Add('claude-sonnet-5-5') }
+        try { (& (Get-Module AITriad) { Get-R5TemperatureSent -Model 'claude-sonnet-5-5' }) | Should -Be 'omitted' }
+        finally { & (Get-Module AIEnrich -All | Select-Object -First 1) { [void]$script:ClaudeSamplingRejected.Remove('claude-sonnet-5-5') } }
+        (& (Get-Module AITriad) { Get-R5TemperatureSent -Model 'claude-sonnet-5-5' }) | Should -Be 0
     }
 }

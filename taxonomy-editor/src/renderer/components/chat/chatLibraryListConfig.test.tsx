@@ -24,32 +24,40 @@ function communityRow(overrides: Partial<CommunityChat> = {}): CommunityChat {
   return { id: 'c2', title: 'Community chat', created_at: '', updated_at: '', ...overrides };
 }
 
-describe('rowCampChip', () => {
-  it('renders a chip with the right camp and label for each POV, on My', () => {
-    const cases: [ChatSessionSummary['pover'], string, string][] = [
-      ['accelerationist', 'acc', 'Accelerationist'],
-      ['safetyist', 'saf', 'Safetyist'],
-      ['skeptic', 'skp', 'Skeptic'],
+describe('rowCampChip (t/1307: ACC/SAF/SKP tag, as in the Op-Ed Studies table)', () => {
+  it('renders the short tag with the full camp name as title and accessible text, per POV, on My', () => {
+    const cases: [ChatSessionSummary['pover'], string, string, string][] = [
+      ['accelerationist', 'acc', 'Acc', 'Accelerationist'],
+      ['safetyist', 'saf', 'Saf', 'Safetyist'],
+      ['skeptic', 'skp', 'Skp', 'Skeptic'],
     ];
-    for (const [pover, camp, label] of cases) {
+    for (const [pover, camp, short, full] of cases) {
       const html = renderToStaticMarkup(rowCampChip(myRow({ pover }), 'my'));
-      expect(html).toContain(`data-camp="${camp}"`);
-      expect(html).toContain(label);
+      expect(html).toContain(`oped-camptag-${camp}`);
+      expect(html).toContain(`aria-hidden="true">${short}<`);
+      expect(html).toContain(`title="${full}"`);
+      expect(html).toContain(`>${full}</span>`);
     }
   });
 
-  it('renders a chip for a Community row once pover is present (t/4721)', () => {
+  it('renders a tag for a Community row once pover is present (t/4721)', () => {
     const html = renderToStaticMarkup(rowCampChip(communityRow({ pover: 'skeptic' }), 'community'));
-    expect(html).toContain('data-camp="skp"');
+    expect(html).toContain('oped-camptag-skp');
     expect(html).toContain('Skeptic');
   });
 
-  it('renders no chip for a missing pover on Community (pre-t/4721 rows)', () => {
+  it('renders no tag for a missing pover on Community (pre-t/4721 rows)', () => {
     expect(rowCampChip(communityRow(), 'community')).toBeNull();
   });
 
-  it('renders no chip for an unresolvable pover value rather than an empty chip', () => {
+  it('renders no tag for an unresolvable pover value rather than an empty tag', () => {
     expect(rowCampChip(myRow({ pover: 'not-a-real-pover' as ChatSessionSummary['pover'] }), 'my')).toBeNull();
+  });
+
+  it('keeps the CAMP header on a narrow column', () => {
+    const col = buildChatLibraryListConfig({} as unknown as ChatLibraryListDeps).columns.find((c) => c.key === 'camp')!;
+    expect(col.header).toBe('Camp');
+    expect(col.width).toBe('90px');
   });
 });
 

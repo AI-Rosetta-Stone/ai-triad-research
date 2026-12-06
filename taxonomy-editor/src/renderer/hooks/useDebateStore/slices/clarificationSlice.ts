@@ -118,20 +118,7 @@ async function extractTopicScope(get: () => DebateStore, set: (partial: any) => 
         const scopePrompt = topicScopeExtractionPrompt(topic);
         const { text: scopeText } = await debateGenerateText('clarification scope', scopePrompt, model);
         const scopeParsed = parseAIJson<Record<string, unknown>>(scopeText);
-        if (scopeParsed && typeof scopeParsed === 'object') {
-          const scope = buildTopicScopeFromJson(scopeParsed, topic);
-          setTopicScope(scope);
-          const fresh = get().activeDebate;
-          if (fresh) {
-            set({ activeDebate: { ...fresh, topic: { ...fresh.topic, scope } } });
-            await get().saveDebate('extractTopicScope');
-          }
-          getGlobalRecorder()?.record({
-            type: 'topic_scope_extracted', debate_id: activeDebate?.id, component: 'debate-store', level: 'info',
-            message: `Topic scope extracted (${scope.constraint_confidence})`,
-            data: { core_proposition: scope.core_proposition, risk_level: scope.risk_level, off_scope_count: scope.off_scope_topics.length },
-          });
-        }
+        if (scopeParsed && typeof scopeParsed === 'object') await applyExtractedTopicScope(get, set, activeDebate, scopeParsed, topic);
       } catch (err) {
         getGlobalRecorder()?.record({
           type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'warn',
@@ -143,6 +130,18 @@ async function extractTopicScope(get: () => DebateStore, set: (partial: any) => 
     } else {
       setTopicScope(activeDebate.topic.scope);
     }
+}
+
+async function applyExtractedTopicScope(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, scopeParsed: Record<string, unknown>, topic: string): Promise<void> {
+  const scope = buildTopicScopeFromJson(scopeParsed, topic);
+  setTopicScope(scope);
+  const fresh = get().activeDebate;
+  if (fresh) {
+    set({ activeDebate: { ...fresh, topic: { ...fresh.topic, scope } } });
+    await get().saveDebate('extractTopicScope');
+  }
+  getGlobalRecorder()?.record({ type: 'topic_scope_extracted', debate_id: activeDebate?.id, component: 'debate-store', level: 'info', message: `Topic scope extracted (${scope.constraint_confidence})`,
+    data: { core_proposition: scope.core_proposition, risk_level: scope.risk_level, off_scope_count: scope.off_scope_topics.length } });
 }
 
 async function processOneOpeningEmbedding(
@@ -245,22 +244,27 @@ async function runInitialCrossRespondRounds(get: () => DebateStore, set: (partia
     const freshDebate = get().activeDebate;
     if (freshDebate?.protocol_id === 'socratic') return;
 
-    // t/3782: back-compat for the legacy boolean shape (`adaptive_staging = true`)
-    if (freshDebate && (freshDebate.adaptive_staging as unknown) === true) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: freshDebate.id, message: 'adaptive_staging was the legacy boolean form — coercing to {enabled:true, pacing:"moderate"}' });
-      set({ activeDebate: { ...freshDebate, adaptive_staging: { enabled: true, pacing: 'moderate' } } });
-    }
+    coerceLegacyAdaptiveStaging(set, freshDebate);
 
     const resolvedDebate = get().activeDebate;
     const adaptive = resolvedDebate?.adaptive_staging;
     recordAdaptiveConfigAtStart(resolvedDebate, adaptive, initialCrossRespondRounds);
 
-    if (adaptive?.enabled) {
-      await runAdaptiveLoop(get, set, lease, adaptive, resolvedDebate);
-    } else if (initialCrossRespondRounds > 0) {
-      await runWatchOnlyLoop(get, set, lease, initialCrossRespondRounds);
-    }
+    await runChosenCrossRespondLoop(get, set, lease, adaptive, resolvedDebate, initialCrossRespondRounds);
   }
+}
+
+function coerceLegacyAdaptiveStaging(set: (partial: any) => void, freshDebate: DebateSession | null | undefined): void {
+  // t/3782: back-compat for the legacy boolean shape (`adaptive_staging = true`)
+  if (freshDebate && (freshDebate.adaptive_staging as unknown) === true) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: freshDebate.id, message: 'adaptive_staging was the legacy boolean form — coercing to {enabled:true, pacing:"moderate"}' });
+    set({ activeDebate: { ...freshDebate, adaptive_staging: { enabled: true, pacing: 'moderate' } } });
+  }
+}
+
+async function runChosenCrossRespondLoop(get: () => DebateStore, set: (partial: any) => void, lease: RunLease, adaptive: Parameters<typeof runAdaptiveLoop>[3] | undefined, resolvedDebate: DebateSession | null | undefined, initialCrossRespondRounds: number): Promise<void> {
+  if (adaptive?.enabled) await runAdaptiveLoop(get, set, lease, adaptive, resolvedDebate);
+  else if (initialCrossRespondRounds > 0) await runWatchOnlyLoop(get, set, lease, initialCrossRespondRounds);
 }
 
 /** Selects the clarification prompt function appropriate for this debate's source type. */
@@ -295,6 +299,14 @@ function checkClarificationGuards(
   if (debateGenerating) return 'already_generating';
   if (transcript.some(e => e.type === 'clarification')) return 'clarification_exists';
   return null;
+}
+
+function recordSituationEvent(isSituation: boolean, event: any): void {
+  if (isSituation) getGlobalRecorder()?.record(event);
+}
+
+function clarificationPromptWithLineage(activeDebate: DebateSession): string {
+  return selectClarificationPrompt(activeDebate, buildLineageContext() ?? '');
 }
 
 // ── submitAnswersAndSynthesize helpers ────────────────────────────────
@@ -1077,10 +1089,15 @@ async function runWatchOnlyLoop(
     if (get().dailyLimitPaused) break;
     const post = get().activeDebate;
     if (!post || post.transcript.length === preLen) break;
-    const hasStatement = post.transcript.slice(preLen).some(e => e.type === 'statement');
-    const onlySystemEntries = post.transcript.slice(preLen).every(e => e.type === 'system');
-    if (!hasStatement && !onlySystemEntries) break;
+    if (roundIsDeadEnd(post.transcript, preLen)) break;
   }
+}
+
+/** A round whose new entries hold no debater statement and are not all system notes ends the watch-only loop. */
+function roundIsDeadEnd(transcript: TranscriptEntry[], preLen: number): boolean {
+  const hasStatement = transcript.slice(preLen).some(e => e.type === 'statement');
+  const onlySystemEntries = transcript.slice(preLen).every(e => e.type === 'system');
+  return !hasStatement && !onlySystemEntries;
 }
 
 async function runClarificationCore(
@@ -1125,7 +1142,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     // "trigger fired but declined to generate (with reason)" from "never fired".
     const skipReason = checkClarificationGuards(debateGenerating, activeDebate.transcript);
     if (skipReason) {
-      if (isSituation) getGlobalRecorder()?.record({ type: 'situation_debate.generation_skipped', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'situation_debate.generation_skipped', data: { reason: skipReason } });
+      recordSituationEvent(isSituation, { type: 'situation_debate.generation_skipped', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'situation_debate.generation_skipped', data: { reason: skipReason } });
       return;
     }
 
@@ -1134,32 +1151,21 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     const model = getConfiguredModel();
 
     set({ debateGenerating: 'system' as SpeakerId, debateStepStartedAt: Date.now() });
-    const lineageCtx = buildLineageContext() ?? '';
-    const prompt = selectClarificationPrompt(activeDebate, lineageCtx);
+    const prompt = clarificationPromptWithLineage(activeDebate);
     try {
       // t/3032: the clarification trigger point and question generation.
       await runClarificationCore(get, set, activeDebate, addTranscriptEntry, isStillValid, model, prompt, isSituation);
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly, no toast (helper logged info).
       if (isCancellationError(err)) { set({ debateGenerating: null, debateActivity: null }); return; }
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        debate_id: activeDebate?.id,
-        component: 'debate-store',
-        level: 'error',
-        message: 'Failed to generate clarifying questions',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
+      getGlobalRecorder()?.record({ type: 'system.error', debate_id: activeDebate?.id, component: 'debate-store', level: 'error', message: 'Failed to generate clarifying questions',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       // t/3032: dedicated observability marker (greppable by type) so a dump distinguishes
       // trigger-fired-and-failed from trigger-never-fired. The ADR-003 system.error above
       // carries the stack; this marker carries the spec's { debate_id, error.name, error.message }.
-      if (isSituation) getGlobalRecorder()?.record({ type: 'situation_debate.generation_error', component: 'debate-store', level: 'error', debate_id: activeDebate?.id, message: 'situation_debate.generation_error', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-      addTranscriptEntry({
-        type: 'system',
-        speaker: 'system',
-        content: `Failed to generate clarifying questions: ${mapErrorToUserMessage(err, { kind: 'ai' })}`,
-        taxonomy_refs: [],
-      });
+      recordSituationEvent(isSituation, { type: 'situation_debate.generation_error', component: 'debate-store', level: 'error', debate_id: activeDebate?.id, message: 'situation_debate.generation_error', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+      addTranscriptEntry({ type: 'system', speaker: 'system', taxonomy_refs: [],
+        content: `Failed to generate clarifying questions: ${mapErrorToUserMessage(err, { kind: 'ai' })}` });
     }
 
     set({ debateGenerating: null });

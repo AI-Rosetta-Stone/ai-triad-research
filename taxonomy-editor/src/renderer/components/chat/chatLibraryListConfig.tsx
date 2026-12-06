@@ -9,9 +9,8 @@
 import type { LibraryListPageConfig, LibraryVariant, LibraryEditModeAction } from '../shared/LibraryListPage.types';
 import type { ChatSessionSummary, ChatMode } from '../../types/chat';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
-import { CampGlyph, povToCamp } from '../shared/CampGlyph';
-import type { CampKey } from '../shared/CampGlyph';
-import './chatLibraryListConfig.css';
+import { povToCamp } from '../shared/CampGlyph';
+import { OpEdCampTags } from '../opeds/OpEdCampTags';
 
 const MODE_LABELS: Record<ChatMode, string> = {
   brainstorm: 'Brainstorm',
@@ -19,25 +18,14 @@ const MODE_LABELS: Record<ChatMode, string> = {
   decide: 'Decide',
 };
 
-const CAMP_LABEL: Record<CampKey, string> = {
-  acc: 'Accelerationist',
-  saf: 'Safetyist',
-  skp: 'Skeptic',
-};
-
-/** t/4718: a colored camp chip beside the title, both tabs. `pover` lives on
- *  `ChatSessionSummary` (My) and, since t/4721, on `CommunityChat` too — both optional, so a
- *  missing/unresolvable value (old rows) renders no chip rather than an empty one. */
+/** t/4718, t/1307: the camp tag (ACC / SAF / SKP, same component and colours as the Op-Ed Studies table).
+ *  `pover` lives on `ChatSessionSummary` (My) and, since t/4721, on `CommunityChat` too — both optional, so a
+ *  missing/unresolvable value (old rows) renders no tag rather than an empty one. The full camp name stays as the
+ *  tag's title and accessible name (PovShortLabel). */
 export function rowCampChip(row: ChatSessionSummary | CommunityChat, variant: LibraryVariant) {
   const pover = variant === 'my' ? (row as ChatSessionSummary).pover : (row as CommunityChat).pover;
-  const camp = pover ? povToCamp(pover) : undefined;
-  if (!camp) return null;
-  return (
-    <span className="chat-lib-camp-chip" data-camp={camp}>
-      <CampGlyph camp={camp} size={12} className="chat-lib-camp-chip-icon" />
-      {CAMP_LABEL[camp]}
-    </span>
-  );
+  if (!pover || !povToCamp(pover)) return null;
+  return <OpEdCampTags camps={[pover]} />;
 }
 
 /** Spec: "MMM DD, HH:mm" (e.g. "Aug 16, 10:48") — exact format, not locale-dependent. */
@@ -117,7 +105,7 @@ export function buildChatLibraryListConfig(
         // t/4824: moved out of the title line into its own column (was `titleBadge` since t/4718).
         key: 'camp',
         header: 'Camp',
-        width: '160px',
+        width: '90px',
         phone: 'meta',
         render: rowCampChip,
       },

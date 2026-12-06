@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { LibraryListPage } from './LibraryListPage';
+import { LibraryListPage, titleColumnWidth } from './LibraryListPage';
 import type { LibraryListPageConfig } from './LibraryListPage.types';
 import { getLastVariant, __resetLastVariantForTest } from '../../navigation/lastVariant';
 
@@ -1070,7 +1070,7 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     fireEvent.pointerDown(handle, { clientX: 0 });
     fireEvent.pointerMove(window, { clientX: 100 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('500px 110px 150px');
+    expect(gridTemplate(container)).toBe('minmax(min(500px, 60%), 1fr) 110px 150px'); // t/1306: the dragged width is the minimum
     expect(window.localStorage.getItem('lib-col-width:debate:title')).toBe('500');
   });
 });
@@ -1091,5 +1091,17 @@ describe('LibraryListPage — inline rename is My-only (t/4885)', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Community/ }));
     fireEvent.doubleClick(screen.getByText('Community item'));
     expect(setRenamingId).not.toHaveBeenCalled();
+  });
+});
+
+// t/1306: the title (Motion) column is the flexible one; a remembered drag width is only its minimum.
+describe('titleColumnWidth (t/1306)', () => {
+  it('is 1fr with no remembered width', () => {
+    expect(titleColumnWidth(null)).toBe('1fr');
+    expect(titleColumnWidth(undefined)).toBe('1fr');
+  });
+
+  it('uses a remembered width as the minimum, so the column still fills the free width', () => {
+    expect(titleColumnWidth(360)).toBe('minmax(min(360px, 60%), 1fr)'); // the 60% cap keeps a stale wide width from overflowing a narrow screen
   });
 });

@@ -103,4 +103,9 @@
   .anonymous-banner-details {
     padding-left: 0;
   }
+
+  /* t/1294 (Design): on a phone the links read 'GitHub' and 'Google' (the accessible name stays 'Sign in with ...'), so Learn more, GitHub and Google fit one row instead of wrapping to three and making the bar ~190 px tall. */
+  .anonymous-banner-link-lead {
+    display: none;
+  }
 }

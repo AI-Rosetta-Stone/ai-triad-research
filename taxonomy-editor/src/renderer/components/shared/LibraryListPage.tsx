@@ -66,6 +66,13 @@ function resolvedColWidth(px: number | null | undefined, fallback: string): stri
   return px != null ? `${px}px` : fallback;
 }
 
+/** t/1306 (Design, the human): the title column is the flexible one. A remembered drag width is its MINIMUM, so a stored width
+ *  can no longer pin it narrow and leave a blank band between it and the next column. */
+export function titleColumnWidth(px: number | null | undefined): string {
+  // Capped at 60% of the row so a width stored on a wide screen can never push the other columns out on a narrow one (no horizontal scroll).
+  return px != null ? `minmax(min(${px}px, 60%), 1fr)` : '1fr';
+}
+
 /** t/4561 (t/4689: + remembered): extracted so the branching lives in its own function, not
  *  LibraryListPage's — kept the main component's complexity unchanged rather than bumping it
  *  over threshold. `hideMyTab` still wins over a remembered 'my' — an anonymous session with no
@@ -607,7 +614,7 @@ function GridHeaderRow<TMy extends { id: string }, TCommunity extends { id: stri
   registerCell: (id: string) => (el: HTMLElement | null) => void;
   getHandleProps: (id: string, label: string) => ResizeHandleProps;
 }) {
-  const titleWidth = resolvedColWidth(columnWidths.title, '1fr');
+  const titleWidth = titleColumnWidth(columnWidths.title);
   return (
     <div className="lib-row" role="row">
       {editModeActive && <div className="lib-cell lib-header-cell lib-col-cb" role="columnheader" aria-label="Select row" />}
@@ -1137,7 +1144,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
 
   const gridCols = [
     selecting ? CHECKBOX_COL_WIDTH : null,
-    resolvedColWidth(columnWidths.title, '1fr'),
+    titleColumnWidth(columnWidths.title),
     ...config.columns.map(c => resolvedColWidth(columnWidths[c.key], c.width)),
     ACTIONS_COL_WIDTH,
   ].filter(Boolean).join(' ');

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
@@ -61,7 +61,10 @@ vi.mock('../../hooks/useSyncStatus', () => ({
   }),
 }));
 
-vi.mock('../../hooks/useOnlineStatus', () => ({ useOnlineStatus: () => true }));
+let mockViewMode: 'simple' | 'advanced' = 'advanced';
+vi.mock('../../store/preferencesStore', () => ({ usePreferencesStore: (sel: (st: { viewMode: string }) => unknown) => sel({ viewMode: mockViewMode }) }));
+let mockOnline = true;
+vi.mock('../../hooks/useOnlineStatus', () => ({ useOnlineStatus: () => mockOnline }));
 
 const mockResyncTracked = vi.fn();
 vi.mock('../../utils/syncApi', async () => {
@@ -82,6 +85,39 @@ describe('SaveBar admin gate', () => {
     mockUseFlag.mockReturnValue(true);
     const { container } = render(<SaveBar />);
     expect(container.querySelector('.save-bar')).not.toBeNull();
+  });
+});
+
+describe('SaveBar in Simple view (t/1305)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseFlag.mockReturnValue(true);
+    mockStaleBranchHint = null; mockSaveError = null; mockDirty = new Set(); mockOnline = true; mockViewMode = 'simple';
+  });
+  afterEach(() => { mockViewMode = 'advanced'; mockOnline = true; });
+
+  it('renders nothing while everything is saved', () => {
+    const { container } = render(<SaveBar />);
+    expect(container.firstChild).toBeNull();
+    expect(screen.queryByText('All changes saved')).toBeNull();
+  });
+
+  it.each([
+    ['unsaved changes', () => { mockDirty = new Set(['accelerationist']); }, /Unsaved: Accelerationist/],
+    ['a failed save', () => { mockSaveError = 'Save failed: boom'; }, /Save failed: boom/],
+    ['a stale branch', () => { mockSaveError = 'behind main'; mockStaleBranchHint = { sessionBranch: 'f/x', behindBy: 2, untouchedNodeIds: [] }; }, /behind main/],
+    ['being offline', () => { mockOnline = false; }, /Offline/],
+  ])('still shows for %s', (_name, arrange, text) => {
+    arrange();
+    const { container } = render(<SaveBar />);
+    expect(container.querySelector('.save-bar')).not.toBeNull();
+    expect(container.textContent).toMatch(text);
+  });
+
+  it('Advanced view keeps the permanent All changes saved line', () => {
+    mockViewMode = 'advanced';
+    render(<SaveBar />);
+    expect(screen.getByText('All changes saved')).toBeInTheDocument();
   });
 });
 

@@ -100,8 +100,8 @@ export function AnonymousBanner() {
             {FREE_TIER_NOTICE.acknowledge}
           </button>
         )}
-        <a href="/api/auth/fresh-login/github" className="anonymous-banner-link">Sign in with GitHub</a>
-        <a href="/api/auth/fresh-login/google" className="anonymous-banner-link anonymous-banner-link-alt">Sign in with Google</a>
+        <a href="/api/auth/fresh-login/github" className="anonymous-banner-link" aria-label="Sign in with GitHub"><span className="anonymous-banner-link-lead">Sign in with </span>GitHub</a>
+        <a href="/api/auth/fresh-login/google" className="anonymous-banner-link anonymous-banner-link-alt" aria-label="Sign in with Google"><span className="anonymous-banner-link-lead">Sign in with </span>Google</a>
       </span>
       {expanded && (
         <div id={DETAILS_ID} className="anonymous-banner-details">

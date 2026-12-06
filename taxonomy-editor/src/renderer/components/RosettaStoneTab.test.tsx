@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { usePreferencesStore } from '../store/preferencesStore';
 
 const mockSetActiveTab = vi.fn();
@@ -260,6 +262,12 @@ describe('RosettaStoneTab (t/4543)', () => {
       expect(how.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it('groups thousands in the number (t/1303)', async () => {
+      mockCount.mockResolvedValue({ count: 1234 });
+      render(<RosettaStoneTab />);
+      expect(await screen.findByText('1,234 source documents')).toBeInTheDocument();
+    });
+
     it('shows nothing and records nothing when this build has no route (desktop: null)', async () => {
       mockCount.mockResolvedValue(null);
       const { container } = render(<RosettaStoneTab />);
@@ -291,6 +299,12 @@ describe('RosettaStoneTab (t/4543)', () => {
       expect(container.querySelector('.rosetta-tab-corpus-count')).toBeNull();
       expect(mockRecord.mock.calls[0][0]).toMatchObject({ level: 'warn', error: { message: 'Error: boom' } });
     });
+  });
+
+  // t/1295: CSS-only (jsdom loads no stylesheet), so pin the rule in the source.
+  it('drops the card preview images below 500 px (t/1295)', () => {
+    const css = readFileSync(join(__dirname, 'RosettaStoneTab.css'), 'utf8');
+    expect(css).toMatch(/@media \(max-width: 499px\) \{\s*\.rosetta-tab-card-image \{ display: none; \}/);
   });
 
   // t/1283 (PI D-20): Ask a Question never shows in Simple view.

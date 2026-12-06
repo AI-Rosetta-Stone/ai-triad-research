@@ -386,3 +386,17 @@
   .rosetta-tab-how { margin-bottom: 16px; }
   .rosetta-tab-link { min-height: 44px; }
 }
+
+/* t/1293 (Design): the steps stay in one row of equal cards from 900 px up, whatever the pane width leaves (auto-fit wrapped the third card). */
+@media (min-width: 900px) {
+  .rosetta-tab-steps {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+
+/* t/1295 (Design): below 500 px the card preview images are dropped, so a card is not 370-400 px tall and More is not four screens down. */
+@media (max-width: 499px) {
+  .rosetta-tab-card-image { display: none; }
+}
