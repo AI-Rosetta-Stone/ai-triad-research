@@ -5,7 +5,7 @@
 // interstitial). Design's required fixes (review at 2960b996) are pinned here:
 //   1. opening it must not replace the reader's own RUNNING debate (it would discard the run's output);
 //   2. Export is wired to the real export, never a no-op;
-//   3. the community attribution line is shown.
+//   3. no separate attribution line (t/1316: Details carries shared by/on).
 // Scaffold mirrors DebateTab.communityMobile.test.tsx; the debate store is a real zustand store so
 // loadDebateFromData -> re-render behaves like the app.
 
@@ -134,11 +134,10 @@ describe('DebateTab — Community debate opens in place, read-only (t/4899)', ()
     expect(debateStore.getState().loadDebateFromData).toHaveBeenCalledWith(COMMUNITY_SESSION, { readOnly: true });
   });
 
-  it('shows the community attribution line (Design #3)', async () => {
+  it('no longer renders a separate attribution line; shared-by lives in Details (t/1316)', async () => {
     await openTheCommunityDebate();
-    const line = await screen.findByText(/Community debate/);
-    expect(line.textContent).toMatch(/shared by Ada/);
-    expect(line.textContent).toMatch(/read-only/);
+    await screen.findByText(/A community debate/);
+    expect(document.querySelector('.community-debate-attribution')).toBeNull();
   });
 
   it('Export calls the real export with the loaded community debate, not a no-op (Design #2)', async () => {

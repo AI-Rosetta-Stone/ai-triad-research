@@ -140,7 +140,7 @@ describe.each([
 
     // The tapped debate renders, full width, with no empty pane and no stray popstate.
     expect(await screen.findByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
-    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(document.querySelector('.community-debate-in-place')).not.toBeNull();
     expect(screen.queryByText(EMPTY_STATE)).not.toBeInTheDocument();
     expect(popstates).toEqual([]);
     // A real route, pushed (not replaced): Back has somewhere to go.
@@ -176,12 +176,12 @@ describe.each([
     await waitFor(() => expect(screen.queryByTestId('debate-workspace')).not.toBeInTheDocument());
     await user.click(screen.getByText(COMMUNITY_DEBATE.title));
     expect(await screen.findByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
-    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(document.querySelector('.community-debate-in-place')).not.toBeNull();
 
     breakpoint.value = 'tablet'; // 390 -> 844
     rerender(<DebateTab />);
     await act(async () => { await new Promise(r => setTimeout(r, 50)); });
-    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(document.querySelector('.community-debate-in-place')).not.toBeNull();
     expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
   });
 
@@ -203,7 +203,7 @@ describe.each([
 
     expect(container.querySelector('.two-column')).toHaveClass('has-selection');
     expect(screen.getByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
-    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(document.querySelector('.community-debate-in-place')).not.toBeNull();
     expect(location.pathname + location.search).toBe(`/debate/${COMMUNITY_DEBATE.id}?community=1`);
 
     await act(async () => { window.history.back(); });
@@ -267,7 +267,7 @@ describe.each([
 
     expect(container.querySelector('.two-column')).toHaveClass('has-selection');
     expect(screen.getByTestId('debate-workspace')).toHaveTextContent(COMMUNITY_DEBATE.title);
-    expect(screen.getByText(/Community debate/)).toBeInTheDocument();
+    expect(document.querySelector('.community-debate-in-place')).not.toBeNull();
   });
 
   // While the reader's own debate runs, a community debate isn't loaded in place; its "open in a new

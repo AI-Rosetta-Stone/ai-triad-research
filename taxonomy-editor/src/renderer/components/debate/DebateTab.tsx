@@ -1312,13 +1312,7 @@ function CommunityDebateDetail({ debate, onExport, exportStatus }: {
   const meta = debate.community_metadata;
   return (
     <div className="community-debate-in-place">
-      {/* t/4899 (Design #3): keep attribution — readers must see this isn't theirs, and whose it is. */}
-      <p className="community-debate-attribution">
-        Community debate
-        {meta?.submitted_by_display ? <> · shared by {meta.submitted_by_display}</> : null}
-        {meta?.submitted_at ? <> · {formatDateLong(meta.submitted_at)}</> : null}
-        {' · read-only'}
-      </p>
+      {/* t/1316: attribution moved into Details (shared by/on, access). */}
       {/* t/4899 (Design #2): real export of the loaded read-only debate, never a no-op handler. */}
       <DebateWorkspace onExport={onExport} exportStatus={exportStatus} />
     </div>

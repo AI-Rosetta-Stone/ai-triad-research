@@ -6,7 +6,7 @@
 // DebateTab.communityInPlace.test.tsx.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { registerRun, __resetRunningSignalForTest } from '../../navigation/runningSignal';
 
@@ -133,7 +133,7 @@ describe('DebateTab — the Home example bar on the featured community debate (t
   it('shows no bar when the reader opens the same debate from the library (no flag)', async () => {
     window.history.replaceState(null, '', '/debate');
     await open();
-    await screen.findByText(/Community debate/);
+    await waitFor(() => expect(document.querySelector('.community-debate-in-place')).not.toBeNull());
     expect(screen.queryByRole('note')).toBeNull();
   });
 });
