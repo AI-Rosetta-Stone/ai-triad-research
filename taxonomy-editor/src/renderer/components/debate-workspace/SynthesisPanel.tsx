@@ -545,34 +545,98 @@ function argumentLine(a: StrongestArgumentsCamp['items'][number]): string | null
   return a.engages > 0 ? `Engages ${a.engages} other argument${a.engages === 1 ? '' : 's'}` : null;
 }
 
+function ArgumentList({ c }: { c: StrongestArgumentsCamp }) {
+  return (
+    <ol className="syn-arg-list">
+      {c.items.map(a => {
+        const line = argumentLine(a);
+        return (
+          <li key={a.id} className="syn-arg">
+            <p><Hl k={`arg.${c.camp.id}.${a.id}`} text={a.text} /></p>
+            {line && <p className="syn-arg-meta">{line}</p>}
+            <TranscriptLink entryId={a.sourceEntryId} text={a.text} />
+            <DrewOnLink entryId={a.sourceEntryId} camp={c.camp.label} />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The camp whose argument holds find match number `current` (null: the match is elsewhere). Offsets are the start index of each
+ *  keyed text that has matches, in document order, so the key with the greatest offset not above `current` owns it. */
+function campOfFindMatch(find: PanelFind | null): string | null {
+  if (!find?.query || find.current < 0) return null;
+  let owner: string | null = null; let best = -1;
+  for (const [key, start] of find.offsets) if (start <= find.current && start >= best) { best = start; owner = key; }
+  return owner?.startsWith('arg.') ? owner.split('.')[1] : null;
+}
+
+/** t/1370 (Design spec): a camp switch (segmented pills, one per camp that has arguments, in camp order) over one camp's list.
+ *  One camp with arguments: no switch, just its chip and list. Find moves to the camp that holds the current match. */
 function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArguments']; id: string }) {
+  const base = useId();
+  const find = useContext(FindContext);
+  const withItems = camps.filter(c => c.items.length > 0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [seenFind, setSeenFind] = useState('');
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const findKey = find?.query ? `${find.query}#${find.current}` : '';
+  if (findKey !== seenFind) {
+    setSeenFind(findKey);
+    const camp = campOfFindMatch(find);
+    if (camp && withItems.some(c => c.camp.id === camp)) setPicked(camp);
+  }
+  const selected = withItems.find(c => c.camp.id === picked) ?? withItems[0];
+  const select = (idx: number) => { setPicked(withItems[idx].camp.id); tabRefs.current[idx]?.focus(); };
+  const onKey = (e: React.KeyboardEvent, idx: number) => {
+    const n = withItems.length;
+    const next = e.key === 'ArrowRight' ? (idx + 1) % n : e.key === 'ArrowLeft' ? (idx - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    select(next);
+  };
   return (
     <section aria-labelledby={id}>
       <SectionHead id={id} sectionKey="strongest-arguments" text="Strongest arguments" intro="The best-engaged arguments from each camp. Strength is the model's estimate." />
-      <div className="syn-arg-camps">
-        {camps.map(c => (
-          <section key={c.camp.id} className="syn-arg-camp" aria-label={`Strongest arguments: ${c.camp.label}`}>
-            <CampChip camp={c.camp} />
-            {c.items.length === 0 ? (
+      {withItems.length === 0 && (
+        <div className="syn-arg-camps">
+          {camps.map(c => (
+            <section key={c.camp.id} className="syn-arg-camp" aria-label={`Strongest arguments: ${c.camp.label}`}>
+              <CampChip camp={c.camp} />
               <p className="syn-arg-none"><CampText text={`No argument from ${c.camp.label} was supported or challenged by another.`} /></p>
-            ) : (
-              <ol className="syn-arg-list">
-                {c.items.map(a => {
-                  const line = argumentLine(a);
-                  return (
-                    <li key={a.id} className="syn-arg">
-                      <p><Hl k={`arg.${c.camp.id}.${a.id}`} text={a.text} /></p>
-                      {line && <p className="syn-arg-meta">{line}</p>}
-                      <TranscriptLink entryId={a.sourceEntryId} text={a.text} />
-                      <DrewOnLink entryId={a.sourceEntryId} camp={c.camp.label} />
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </section>
-        ))}
-      </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {withItems.length === 1 && selected && (
+        <section className="syn-arg-camp" aria-label={`Strongest arguments: ${selected.camp.label}`}>
+          <CampChip camp={selected.camp} />
+          <ArgumentList c={selected} />
+        </section>
+      )}
+      {withItems.length > 1 && selected && (
+        <>
+          <div role="tablist" aria-label="Strongest arguments by camp" className="debate-mode-group syn-arg-tabs">
+            {withItems.map((c, i) => {
+              const on = c.camp.id === selected.camp.id;
+              return (
+                <button
+                  key={c.camp.id} ref={el => { tabRefs.current[i] = el; }} type="button" role="tab" id={`${base}-tab-${c.camp.id}`}
+                  aria-selected={on} aria-controls={`${base}-panel`} tabIndex={on ? 0 : -1}
+                  className={`debate-mode-seg syn-arg-tab ${campClass(c.camp.id)}${on ? ' debate-mode-seg-active' : ''}`}
+                  onClick={() => setPicked(c.camp.id)} onKeyDown={e => onKey(e, i)}
+                >
+                  <span className="syn-camp-dot" aria-hidden="true" />{c.camp.label} ({c.items.length})
+                </button>
+              );
+            })}
+          </div>
+          <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${selected.camp.id}`} className="syn-arg-camp">
+            <ArgumentList c={selected} />
+          </div>
+        </>
+      )}
     </section>
   );
 }
