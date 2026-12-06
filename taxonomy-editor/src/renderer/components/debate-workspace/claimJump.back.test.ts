@@ -17,7 +17,7 @@ vi.mock('../../navigation', () => ({
   onNavAnchor: (h: (a: string | null) => void) => { nav.handler = h; return () => { if (nav.handler === h) nav.handler = null; }; },
 }));
 
-import { goToClaim, claimAnchor, parseClaimAnchor, resetClaimJumpForTests } from './claimJump';
+import { goToClaim, claimAnchor, parseClaimAnchor, resetClaimJumpForTests, CLAIM_FOCUSED_CLASS } from './claimJump';
 import { setTurnCollapsed } from './turnCollapse';
 
 let rafQueue: FrameRequestCallback[] = [];
@@ -76,6 +76,24 @@ describe('claim jump Back (t/1315, t/1338)', () => {
     nav.handler!(null);
     frame();
     expect(document.activeElement?.id).toBe('sh-claim-AN-1');
+  });
+
+  it('the returned-to card keeps its focus outline after the flash, until it loses focus (Design p/409#18)', () => {
+    vi.useFakeTimers();
+    const link = row('AN-1', true)!;
+    row('AN-31');
+    link.focus();
+    goToClaim({ nodeId: 'AN-31', entryId: 'e10', fromEntryId: 'e9', debateId: 'd1', setEntryDisplayTier: vi.fn() as never });
+    frame();
+    nav.handler!(null);
+    frame();
+    const origin = document.getElementById('sh-claim-AN-1')!;
+    vi.advanceTimersByTime(5000);
+    expect(origin.classList.contains('sh-claim-flash')).toBe(false);
+    expect(origin.classList.contains(CLAIM_FOCUSED_CLASS)).toBe(true);
+    origin.blur();
+    expect(origin.classList.contains(CLAIM_FOCUSED_CLASS)).toBe(false);
+    vi.useRealTimers();
   });
 
   it('Back through a chain of jumps shows each earlier target, then the first origin', () => {

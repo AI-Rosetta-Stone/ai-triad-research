@@ -15,6 +15,9 @@ import { claimCardId } from './StatementHowClaims';
 import type { SetEntryDisplayTier } from './StatementTierPills';
 
 export const CLAIM_FLASH_CLASS = 'sh-claim-flash';
+/** Design (p/409#18): a card reached by a jump or by Back keeps a visible outline until it loses focus,
+ *  because script focus after a mouse click does not match :focus-visible and the flash fades. */
+export const CLAIM_FOCUSED_CLASS = 'sh-claim-focused';
 const FLASH_MS = 2000;
 /** Frames to wait for the opened card to render its How layout before falling back. */
 const MAX_FRAMES = 30;
@@ -24,9 +27,11 @@ function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Scrolls to, focuses and flashes one element. */
+/** Scrolls to, focuses and flashes one element; the focus outline stays until the element loses focus. */
 export function revealClaimCard(el: HTMLElement): void {
   el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  el.classList.add(CLAIM_FOCUSED_CLASS);
+  el.addEventListener('blur', () => el.classList.remove(CLAIM_FOCUSED_CLASS), { once: true });
   el.focus({ preventScroll: true });
   el.classList.add(CLAIM_FLASH_CLASS);
   window.setTimeout(() => el.classList.remove(CLAIM_FLASH_CLASS), FLASH_MS);
