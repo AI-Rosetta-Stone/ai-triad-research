@@ -16,7 +16,7 @@ vi.mock('../security/userContext.js', () => ({ isHostedAnonymousRequest: () => a
 const rateState = vi.hoisted(() => ({ allowed: true, calls: [] as string[] }));
 vi.mock('../security/rateLimiter.js', () => ({ checkRate: (key: string) => { rateState.calls.push(key); return rateState.allowed ? { allowed: true, current: 1, limit: 60 } : { allowed: false, current: 60, limit: 60, retryAfterMs: 12_000 }; } }));
 
-import { registerDocumentEvidenceRoutes, capSpanText, ANON_SPAN_TEXT_MAX_CHARS } from '../routes/documentEvidence.js';
+import { registerDocumentEvidenceRoutes, capSpanText, isValidDocId, ANON_SPAN_TEXT_MAX_CHARS } from '../routes/documentEvidence.js';
 import { clearEvidenceCache } from '../../../../lib/claims/documentEvidence.js';
 import { ANON_GET_ROUTES } from '../security/anonGetAllowlist.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
@@ -212,5 +212,50 @@ describe('anonymous per-address limit and the unknown-document memory (t/1427, S
     throwOn = null;
     Object.assign(files, v2Doc('flaky', 'Alpha beta gamma.', [0, 17]));
     expect((await get('/api/documents/flaky/evidence')).status).toBe(200);
+  });
+});
+
+describe('document id rules and the 500 path (t/1427, Quality p/17#151)', () => {
+  it('isValidDocId: the pattern, the 200-character boundary, and no dot segments', () => {
+    expect(isValidDocId('a'.repeat(200))).toBe(true);
+    expect(isValidDocId('a'.repeat(201))).toBe(false);
+    expect(isValidDocId('.')).toBe(false);
+    expect(isValidDocId('..')).toBe(false);
+    expect(isValidDocId('...')).toBe(true); // three dots is an ordinary name, not a dot segment
+    expect(isValidDocId('a.b-c_d')).toBe(true);
+    expect(isValidDocId('')).toBe(false);
+    expect(isValidDocId('a/b')).toBe(false);
+  });
+
+  it('a raw request path with dot segments never reaches the handler or the reader (the router normalises them away)', async () => {
+    const spy = vi.spyOn(reader, 'readText');
+    const status = await new Promise<number>((resolve, reject) => {
+      const u = new URL(base);
+      const req = http.request({ host: u.hostname, port: u.port, path: '/api/documents/%2e%2e/evidence', method: 'GET' }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      req.on('error', reject); req.end();
+    });
+    expect(status).toBe(404);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('a non-transient reader error is a 500 with a generic message (no internals), and is not remembered as unknown', async () => {
+    throwOn = { path: 'claims/v2/boom-doc/current.json', err: new Error('disk exploded at /secret/path') };
+    const r = await get('/api/documents/boom-doc/evidence');
+    expect(r.status).toBe(500);
+    expect(r.text).not.toContain('/secret/path');
+    throwOn = null;
+    Object.assign(files, v2Doc('boom-doc', 'Alpha beta gamma.', [0, 17]));
+    expect((await get('/api/documents/boom-doc/evidence')).status).toBe(200);
+  });
+
+  it('an ActionableError with httpStatus keeps its status and code on the 500 path', async () => {
+    const { ActionableError } = await import('../../../../lib/debate/errors.js');
+    const err = new ActionableError({ goal: 'g', problem: 'p', location: 'l', nextSteps: ['n'], code: 'SOME_CODE' } as never);
+    err.httpStatus = 409;
+    throwOn = { path: 'claims/v2/coded-doc/current.json', err };
+    const r = await get('/api/documents/coded-doc/evidence');
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ code: 'SOME_CODE' });
   });
 });

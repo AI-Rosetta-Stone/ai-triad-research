@@ -23,6 +23,12 @@ import { log } from '../logger.js';
 const DOC_ID_RE = /^[A-Za-z0-9._-]+$/;
 const MAX_DOC_ID_LENGTH = 200;
 
+/** The id pattern, the length bound, and no dot segments ('.' and '..' match the pattern but are path segments; the hosted
+ *  reader refuses them, and a request path cannot carry them past the URL parser, so this is a second line, not the first). */
+export function isValidDocId(docId: string): boolean {
+  return DOC_ID_RE.test(docId) && docId.length <= MAX_DOC_ID_LENGTH && docId !== '.' && docId !== '..';
+}
+
 /** Security (t/1427#6): a hosted anonymous caller gets at most this many characters of any one evidence span's passage
  *  (offsets are kept; `truncated: true` is added). Evidence items are quotes, not the source text (PI t/574#13). */
 export const ANON_SPAN_TEXT_MAX_CHARS = 2000;
@@ -57,7 +63,7 @@ function readDocId(req: IncomingMessage, res: ServerResponse): string | null {
     error(res, 'Invalid document id', 400, err);
     return null;
   }
-  if (!DOC_ID_RE.test(docId) || docId.length > MAX_DOC_ID_LENGTH) { error(res, 'Invalid document id', 400); return null; }
+  if (!isValidDocId(docId)) { error(res, 'Invalid document id', 400); return null; }
   return docId;
 }
 
