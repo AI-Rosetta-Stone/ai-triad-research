@@ -280,4 +280,6 @@
 /* t/1370: the camp switch over the Strongest arguments list. Segmented pills (the View control's look), wrapping as whole segments. */
 .syn-arg-tabs { display: flex; flex-wrap: wrap; max-width: 100%; margin-bottom: var(--sp-2); }
 .syn-arg-tab { gap: var(--sp-1); min-height: 32px; }
+/* The selected pill is the View control's raised pill; a firmer border so it reads as selected without keyboard focus (Design). */
+.syn-arg-tabs .debate-mode-seg-active { border-color: var(--text-secondary); }
 @media (max-width: 767px) { .syn-arg-tab { min-height: 44px; } }
