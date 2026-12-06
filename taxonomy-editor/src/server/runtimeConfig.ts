@@ -230,7 +230,7 @@ const DEFAULTS: RuntimeConfig = {
     anonOpEdMaxWords: 1_500,
     anonDebateCallCeiling: 200,
     anonDebatesPerDay: 2,
-    anonDebateSaveMaxBytes: 1_572_864,
+    anonDebateSaveMaxBytes: 8_388_608, // t/1331 (D-26): diagnostics are kept; measured Quick Take shaped saves with them reach 6.9 MB, so 1.5 MB (before) refused most
     anonMintPerIpPerHour: 60,
     byokPoolFallbackRpm: 30,
     dailyTokenPerCallCeilingTokens: 128_000,

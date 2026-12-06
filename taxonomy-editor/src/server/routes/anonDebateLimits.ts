@@ -168,13 +168,17 @@ export function refuseAnonLimit(res: ServerResponse, routePattern: string, v: An
   return true;
 }
 
-/** TL rulings p/16#466 and p/16#477 (data minimisation): a hosted anonymous save does not keep `diagnostics` (the raw prompts, raw
- *  responses and taxonomy context of each AI call: developer data that holds more of the visitor's text than the
- *  24-hour promise needs, and about 74 KB per entry). Removed in place from a PUT body (the session) or a PATCH body
- *  (`meta.diagnostics` and `changedFields.diagnostics`) BEFORE the shape check and the write. Logs once per save at
- *  DEBUG with the byte count, never the content. Not stripped: argument_network, topic.suggested_critique (the next
- *  largest fields; the TL decides those). Returns the bytes removed. */
-export function stripAnonDiagnostics(payload: unknown, route: string): number {
+/** Hosted anonymous saves KEEP diagnostics (PI decision D-26, t/1331, reversing TL rulings p/16#466 and p/16#477):
+ *  `diagnostics`, `turn_validations[*].attempts[*].stage_diagnostics` and `dialectical_diagnostics` are stored as sent. What bounds
+ *  them is the save size ceiling (sessions.anonDebateSaveMaxBytes, checked on the whole saved session), the 24-hour
+ *  retention and the owner-only read path; measured sizes are in the t/1331 PR.
+ *
+ *  What is still removed (t/1018, TL p/16#637, Debate Engine t/723#43): the 384-float embeddings on argument-network nodes
+ *  are about 29% of a saved Quick Take (442,654 B of 1.5 MB in staging's 5db14529). `attribution_embedding` has no reader after
+ *  attribution time; `embedding` is read on later turns by four engine signals that all fall back without throwing when it is
+ *  absent, which only matters if an anonymous page is reloaded MID-debate. Nodes only, in a full save and in a PATCH delta's
+ *  changedNodes. Logs once per save at DEBUG with the byte count, never the content. Returns the bytes removed. */
+export function stripAnonEmbeddings(payload: unknown, route: string): number {
   if (!isHostedAnonymousRequest() || !payload || typeof payload !== 'object') return 0;
   const p = payload as Record<string, unknown>;
   let bytes = 0;
@@ -185,39 +189,13 @@ export function stripAnonDiagnostics(payload: unknown, route: string): number {
     bytes += Buffer.byteLength(JSON.stringify(h[key] ?? null));
     delete h[key];
   };
-  const drop = (holder: unknown): void => dropKey(holder, 'diagnostics');
-  const dropStageDiagnostics = (holder: unknown): void => {
-    if (!holder || typeof holder !== 'object') return;
-    const tv = (holder as Record<string, unknown>).turn_validations;
-    if (!tv || typeof tv !== 'object') return;
-    for (const trail of Object.values(tv as Record<string, unknown>)) {
-      const attempts = (trail as { attempts?: unknown } | null)?.attempts;
-      if (!Array.isArray(attempts)) continue;
-      for (const a of attempts) dropKey(a, 'stage_diagnostics');
-    }
-  };
-  drop(p);
-  drop(p.meta);
-  drop(p.changedFields);
-  // TL p/16#477: turn_validations[*].attempts[*].stage_diagnostics is the same developer data per validated statement
-  // (about 305 KB each: prompt and taxonomy context). The trail's verdicts and raw_response summary stay.
-  dropStageDiagnostics(p);
-  dropStageDiagnostics(p.meta);
-  dropStageDiagnostics(p.changedFields);
-  // t/1018 (TL p/16#637, Debate Engine t/723#43): the 384-float embeddings on argument-network nodes are about 29% of a saved
-  // Quick Take (442,654 B of 1.5 MB in staging's 5db14529). `attribution_embedding` has no reader after attribution time;
-  // `embedding` is read on later turns by four engine signals that all fall back without throwing when it is absent, which
-  // only matters if an anonymous page is reloaded MID-debate. Nodes only, in a full save and in a PATCH delta's changedNodes.
   const dropNodeEmbeddings = (nodes: unknown): void => {
     if (!Array.isArray(nodes)) return;
     for (const n of nodes) { dropKey(n, 'embedding'); dropKey(n, 'attribution_embedding'); }
   };
   dropNodeEmbeddings((p.argument_network as { nodes?: unknown } | undefined)?.nodes);
   dropNodeEmbeddings(p.changedNodes);
-  dropKey(p, 'dialectical_diagnostics'); // Security p/93#142: Talmudic per-round records (model prose); a hostile client could send them
-  dropKey(p.meta, 'dialectical_diagnostics');
-  dropKey(p.changedFields, 'dialectical_diagnostics');
-  if (bytes > 0) log.api.debug({ component: 'anon-limits', route, stripped_bytes: bytes }, 'Anonymous debate save: diagnostics stripped (t/723)');
+  if (bytes > 0) log.api.debug({ component: 'anon-limits', route, stripped_bytes: bytes }, 'Anonymous debate save: node embeddings stripped (t/1018)');
   return bytes;
 }
 

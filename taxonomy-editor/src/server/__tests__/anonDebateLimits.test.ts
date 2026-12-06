@@ -16,7 +16,7 @@ import { runWithUser } from '../security/userContext.js';
 import {
   anonDebateShapeViolation, anonDebateMaxDebaterEntries, ANON_DEBATE_MAX_TOTAL_ENTRIES,
   refuseAnonDebateSave, refuseAnonDebatePatch, refuseAnonDebateCall, invalidateAnonDebateShape,
-  _resetAnonDebateShapeCacheForTest, stripAnonDiagnostics,
+  _resetAnonDebateShapeCacheForTest, stripAnonEmbeddings,
 } from '../routes/anonDebateLimits.js';
 import type { DebateDelta } from '../../../../lib/debate/types/session.js';
 
@@ -266,64 +266,34 @@ describe('Security p/93#142: moderator mode and dialectical diagnostics', () => 
     expect(anonDebateShapeViolation(quick({ moderator_mode: 'standard' }))).toBeNull();
     expect(anonDebateShapeViolation(quick())).toBeNull();
   });
-  it('strips dialectical_diagnostics from a PUT, a PATCH meta and a PATCH changedFields', () => {
-    const dd = [{ round: 1, response: { card_id: 'c', limiting_difference: 'PROSE' } }];
-    const put = { id: 'd', dialectical_diagnostics: dd };
-    expect(as(ANON, () => stripAnonDiagnostics(put, 'PUT /api/debates'))).toBe(Buffer.byteLength(JSON.stringify(dd)));
-    expect(put).toEqual({ id: 'd' });
-    const d = { debateId: 'd', baseVersion: 1, meta: { dialectical_diagnostics: dd }, changedFields: { dialectical_diagnostics: dd } };
-    as(ANON, () => stripAnonDiagnostics(d, 'PATCH /api/debates/:id'));
-    expect(d).toEqual({ debateId: 'd', baseVersion: 1, meta: {}, changedFields: {} });
-  });
 });
 
-describe('TL p/16#477: an anonymous save keeps no turn_validations stage_diagnostics', () => {
-  const sd = { prompt: 'SECRET-PROMPT', taxonomy_context: 'SECRET-CONTEXT' };
-  const trails = () => ({ e1: { attempts: [{ attempt: 1, raw_response: 'kept', stage_diagnostics: sd }, { attempt: 2, stage_diagnostics: sd }], final: { outcome: 'pass' } }, e2: { attempts: [] , final: {} } });
-  it('drops stage_diagnostics from every attempt, keeping the rest of the trail, in a PUT, PATCH meta and PATCH changedFields', () => {
-    const put = { id: 'd', turn_validations: trails() };
-    const bytes = as(ANON, () => stripAnonDiagnostics(put, 'PUT /api/debates'));
-    expect(bytes).toBe(2 * Buffer.byteLength(JSON.stringify(sd)));
-    expect(put.turn_validations.e1.attempts).toEqual([{ attempt: 1, raw_response: 'kept' }, { attempt: 2 }]);
-    expect(put.turn_validations.e1.final).toEqual({ outcome: 'pass' });
-    const d = { debateId: 'd', baseVersion: 1, meta: { turn_validations: trails() }, changedFields: { turn_validations: trails() } };
-    as(ANON, () => stripAnonDiagnostics(d, 'PATCH /api/debates/:id'));
-    expect(JSON.stringify(d)).not.toContain('SECRET');
+describe('D-26 (t/1331): an anonymous save KEEPS diagnostics', () => {
+  const diag = { entries: { e1: { prompt: 'P', raw_response: 'R' } }, enabled: true };
+  const dd = [{ round: 1, response: { card_id: 'c', limiting_difference: 'PROSE' } }];
+  const sd = { prompt: 'PROMPT', taxonomy_context: 'CONTEXT' };
+  const trails = () => ({ e1: { attempts: [{ attempt: 1, raw_response: 'kept', stage_diagnostics: sd }], final: { outcome: 'pass' } } });
+  it('leaves diagnostics, stage_diagnostics and dialectical_diagnostics in a PUT body untouched', () => {
+    const put = { id: 'd', diagnostics: diag, dialectical_diagnostics: dd, turn_validations: trails() };
+    const before = JSON.stringify(put);
+    expect(as(ANON, () => stripAnonEmbeddings(put, 'PUT /api/debates'))).toBe(0);
+    expect(JSON.stringify(put)).toBe(before);
   });
-  it('is a no-op for a signed-in save and for malformed trails (no throw)', () => {
-    const put = { id: 'd', turn_validations: trails() };
-    expect(as(SIGNED_IN, () => stripAnonDiagnostics(put, 'PUT /api/debates'))).toBe(0);
-    expect(JSON.stringify(put)).toContain('SECRET');
-    expect(() => as(ANON, () => stripAnonDiagnostics({ turn_validations: { a: null, b: { attempts: 'x' }, c: 5 } }, 'PUT /api/debates'))).not.toThrow();
+  it('leaves them in a PATCH meta and changedFields untouched', () => {
+    const d = { debateId: 'd', baseVersion: 1, meta: { diagnostics: diag, dialectical_diagnostics: dd, turn_validations: trails() }, changedFields: { diagnostics: diag, dialectical_diagnostics: dd, turn_validations: trails() } };
+    const before = JSON.stringify(d);
+    expect(as(ANON, () => stripAnonEmbeddings(d, 'PATCH /api/debates/:id'))).toBe(0);
+    expect(JSON.stringify(d)).toBe(before);
   });
-});
-
-describe('TL p/16#466: an anonymous save keeps no diagnostics', () => {
-  const diag = { entries: { e1: { prompt: 'SECRET-PROMPT', raw_response: 'SECRET-RESPONSE' } }, enabled: true };
-  it('strips diagnostics from a PUT body, a PATCH meta and a PATCH changedFields, and reports the bytes', () => {
-    const put = { id: 'd', diagnostics: diag, topic: { final: 'x' } };
-    const bytes = as(ANON, () => stripAnonDiagnostics(put, 'PUT /api/debates'));
-    expect(bytes).toBe(Buffer.byteLength(JSON.stringify(diag)));
-    expect(put).toEqual({ id: 'd', topic: { final: 'x' } });
-    const d = { debateId: 'd', baseVersion: 1, meta: { title: 't', diagnostics: diag }, changedFields: { diagnostics: diag, convergence_tracker: { a: 1 } } };
-    as(ANON, () => stripAnonDiagnostics(d, 'PATCH /api/debates/:id'));
-    expect(d).toEqual({ debateId: 'd', baseVersion: 1, meta: { title: 't' }, changedFields: { convergence_tracker: { a: 1 } } });
-  });
-  it('leaves a signed-in save and an unrelated field untouched, and does nothing when there is no diagnostics', () => {
-    const put = { id: 'd', diagnostics: diag };
-    expect(as(SIGNED_IN, () => stripAnonDiagnostics(put, 'PUT /api/debates'))).toBe(0);
+  it('still drops node embeddings (t/1018) while keeping the diagnostics next to them', () => {
+    const put = { id: 'd', diagnostics: diag, argument_network: { nodes: [{ id: 'n', embedding: [1, 2], attribution_embedding: [3], text: 't' }] } };
+    expect(as(ANON, () => stripAnonEmbeddings(put, 'PUT /api/debates'))).toBeGreaterThan(0);
+    expect(put.argument_network.nodes[0]).toEqual({ id: 'n', text: 't' });
     expect(put.diagnostics).toBe(diag);
-    const clean = { id: 'd', adaptive_staging_diagnostics: { x: 1 } };
-    expect(as(ANON, () => stripAnonDiagnostics(clean, 'PUT /api/debates'))).toBe(0);
-    expect(clean).toEqual({ id: 'd', adaptive_staging_diagnostics: { x: 1 } });
   });
-  it('never logs the content (DEBUG line carries the byte count only)', async () => {
-    const { log } = await import('../logger.js');
-    const spy = vi.spyOn(log.api, 'debug');
-    as(ANON, () => stripAnonDiagnostics({ id: 'd', diagnostics: diag }, 'PUT /api/debates'));
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(spy.mock.calls)).not.toContain('SECRET');
-    expect(spy.mock.calls[0][0]).toMatchObject({ stripped_bytes: expect.any(Number) });
-    spy.mockRestore();
+  it('is a no-op for a signed-in save', () => {
+    const put = { id: 'd', diagnostics: diag, argument_network: { nodes: [{ id: 'n', embedding: [1] }] } };
+    expect(as(SIGNED_IN, () => stripAnonEmbeddings(put, 'PUT /api/debates'))).toBe(0);
+    expect(put.argument_network.nodes[0]).toHaveProperty('embedding');
   });
 });
