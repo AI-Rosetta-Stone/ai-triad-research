@@ -28,14 +28,16 @@ export const NO_DIAGNOSTICS_TEXT: Record<NoDiagnosticsReasonKind, string> = {
   'missing-entry': 'No diagnostics were saved for this turn.',
 };
 
-/** The overview line (Design, t/1323): only for a community copy that has no diagnostics at all, so an empty-looking
- *  overview explains itself. The generic 'missing-entry' reason stays in the entry pane. */
+/** The overview line (Design, t/1323, t/1332): when the WHOLE debate has no diagnostics (a community copy, or an old
+ *  anonymous save), so an empty-looking overview explains itself and the reader isn't left finding it entry by entry.
+ *  Same rule for both: no captured entry at all, on a debate that has turns. A debate with some captured entries and one
+ *  missing keeps its note in the entry pane only. */
 export function noDiagnosticsOverviewReason(
-  debate: { diagnostics?: { entries?: Record<string, unknown> } },
+  debate: { diagnostics?: { entries?: Record<string, unknown> }; transcript?: ReadonlyArray<unknown> },
 ): NoDiagnosticsReason | null {
   if (Object.keys(debate.diagnostics?.entries ?? {}).length > 0) return null;
-  const reason = noDiagnosticsReason(debate);
-  return reason.kind === 'missing-entry' ? null : reason;
+  if (!debate.transcript || debate.transcript.length === 0) return null;
+  return noDiagnosticsReason(debate);
 }
 
 export function noDiagnosticsReason(debate: object): NoDiagnosticsReason {

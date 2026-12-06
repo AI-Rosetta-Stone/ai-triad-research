@@ -154,14 +154,17 @@ describe('OverviewTabRouter', () => {
       expect(line(container)).toHaveLength(1);
       expect(line(container)[0].textContent).toBe("Diagnostics aren't published with community debates.");
     });
-    it('an old anonymous debate with no diagnostics at all gets no overview line (D-26: its pane says "saved")', () => {
-      const { container } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics: undefined } })} />);
-      expect(line(container)).toHaveLength(0);
+    // t/1332 (Design p/86#21): an old anonymous save has no diagnostics at all; same rule as a community copy.
+    it.each([
+      ['no diagnostics object', undefined],
+      ['an empty diagnostics object', { entries: {} }],
+    ])('an old anonymous debate with %s: one generic line', (_label, diagnostics) => {
+      const { container } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics } })} />);
+      expect(line(container)).toHaveLength(1);
+      expect(line(container)[0].textContent).toBe('No diagnostics were saved for this turn.');
     });
-    it('a debate with captured entries, or only a missing entry, shows no line', () => {
-      const { container, rerender } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics: { entries: { e1: {} } } } })} />);
-      expect(line(container)).toHaveLength(0);
-      rerender(<OverviewTabRouter {...makeProps()} />);
+    it('a debate with captured entries shows no line', () => {
+      const { container } = render(<OverviewTabRouter {...makeProps({ debate: { ...makeDebate(), diagnostics: { entries: { e1: {} } } } })} />);
       expect(line(container)).toHaveLength(0);
     });
   });

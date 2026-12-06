@@ -27,16 +27,25 @@ describe('noDiagnosticsReason (t/1323, t/1332)', () => {
     }
   });
 
-  // Overview line (Design p/86#14): only for a community copy with none at all; the generic case stays in the pane.
+  // Overview line (Design p/86#14, p/86#21): when the WHOLE debate has none: a community copy, or an old anonymous save.
   describe('noDiagnosticsOverviewReason', () => {
+    const turns = [{ id: 'e1' }];
     it('community copy with no diagnostics: the community line', () => {
-      expect(noDiagnosticsOverviewReason({ community_metadata: {} } as never)?.kind).toBe('community');
+      expect(noDiagnosticsOverviewReason({ community_metadata: {}, transcript: turns } as never)?.kind).toBe('community');
+    });
+    it('an old anonymous debate with no diagnostics at all: the generic line', () => {
+      for (const d of [{ transcript: turns }, { diagnostics: { entries: {} }, transcript: turns }]) {
+        const r = noDiagnosticsOverviewReason(d);
+        expect(r?.kind).toBe('missing-entry');
+        expect(r?.text).toBe('No diagnostics were saved for this turn.');
+      }
     });
     it('a debate that has captured entries gets no line, even a community copy', () => {
-      expect(noDiagnosticsOverviewReason({ community_metadata: {}, diagnostics: { entries: { e1: {} } } } as never)).toBeNull();
+      expect(noDiagnosticsOverviewReason({ community_metadata: {}, diagnostics: { entries: { e1: {} } }, transcript: turns } as never)).toBeNull();
+      expect(noDiagnosticsOverviewReason({ diagnostics: { entries: { e1: {} } }, transcript: turns })).toBeNull();
     });
-    it('the generic case never gets an overview line (old anonymous debates, a single missing entry)', () => {
-      expect(noDiagnosticsOverviewReason({ diagnostics: { entries: {} } })).toBeNull();
+    it('a debate with no turns yet gets no line (nothing to explain)', () => {
+      expect(noDiagnosticsOverviewReason({ transcript: [] })).toBeNull();
       expect(noDiagnosticsOverviewReason({})).toBeNull();
     });
   });
