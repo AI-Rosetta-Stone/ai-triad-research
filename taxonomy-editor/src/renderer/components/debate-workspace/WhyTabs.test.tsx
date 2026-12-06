@@ -53,4 +53,11 @@ describe('WhyTabs keyboard', () => {
     fireEvent.click(tab('Vocabulary'));
     expect(onSelect).toHaveBeenCalledWith('terms');
   });
+
+  it('the short Lineage label keeps its count and the accessible name stays the full one (t/1321, Quality #6084)', () => {
+    setup('why', false);
+    const lineage = tab('Intellectual Lineage (2)');
+    expect(lineage.querySelector('.debate-why-tab-short')?.textContent).toBe('Lineage (2)');
+    expect(lineage.querySelector('.debate-why-tab-full')?.textContent).toBe('Intellectual Lineage (2)');
+  });
 });
