@@ -15,7 +15,7 @@ vi.mock('../logger.js', () => {
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { runWithUser } from '../security/userContext.js';
-import { stripAnonDiagnostics, anonDebateShapeViolation } from '../routes/anonDebateLimits.js';
+import { stripAnonEmbeddings, anonDebateShapeViolation } from '../routes/anonDebateLimits.js';
 
 const vec = (n = 384) => Array.from({ length: n }, (_, i) => i / n);
 const node = (id: string) => ({
@@ -39,7 +39,7 @@ describe('t/1018: anonymous saves carry no node embeddings', () => {
   it('a full anonymous save: both embeddings gone from every node, nothing else changed, bytes counted', () => {
     const s = session();
     const before = Buffer.byteLength(JSON.stringify(s));
-    const bytes = as(ANON, () => stripAnonDiagnostics(s, 'PUT /api/debates'));
+    const bytes = as(ANON, () => stripAnonEmbeddings(s, 'PUT /api/debates'));
     for (const n of s.argument_network.nodes as Array<Record<string, unknown>>) {
       expect(n).not.toHaveProperty('embedding');
       expect(n).not.toHaveProperty('attribution_embedding');
@@ -55,7 +55,7 @@ describe('t/1018: anonymous saves carry no node embeddings', () => {
   });
   it('a PATCH delta: changedNodes lose both embeddings', () => {
     const d = delta();
-    as(ANON, () => stripAnonDiagnostics(d, 'PATCH /api/debates/:id'));
+    as(ANON, () => stripAnonEmbeddings(d, 'PATCH /api/debates/:id'));
     expect(d.changedNodes[0]).not.toHaveProperty('embedding');
     expect(d.changedNodes[0]).not.toHaveProperty('attribution_embedding');
     expect(d.changedNodes[0]).toMatchObject({ id: 'an-3', text: 'claim an-3' });
@@ -63,19 +63,19 @@ describe('t/1018: anonymous saves carry no node embeddings', () => {
   it('a signed-in save keeps every embedding (nothing stripped, 0 bytes)', () => {
     const s = session();
     const d = delta();
-    expect(as(SIGNED_IN, () => stripAnonDiagnostics(s, 'PUT /api/debates'))).toBe(0);
-    expect(as(SIGNED_IN, () => stripAnonDiagnostics(d, 'PATCH /api/debates/:id'))).toBe(0);
+    expect(as(SIGNED_IN, () => stripAnonEmbeddings(s, 'PUT /api/debates'))).toBe(0);
+    expect(as(SIGNED_IN, () => stripAnonEmbeddings(d, 'PATCH /api/debates/:id'))).toBe(0);
     for (const n of s.argument_network.nodes) { expect(n.embedding).toHaveLength(384); expect(n.attribution_embedding).toHaveLength(384); }
     expect(d.changedNodes[0].embedding).toHaveLength(384);
   });
   it('odd shapes do not throw: no network, nodes not an array, a null node', () => {
     for (const p of [{ id: 'd' }, { argument_network: {} }, { argument_network: { nodes: 'x' } }, { argument_network: { nodes: [null, 5, 'a'] } }, { changedNodes: null }]) {
-      expect(() => as(ANON, () => stripAnonDiagnostics(p, 'PUT /api/debates'))).not.toThrow();
+      expect(() => as(ANON, () => stripAnonEmbeddings(p, 'PUT /api/debates'))).not.toThrow();
     }
   });
   it('a stripped Quick Take still passes the shape check (the strip cannot make a save refusable)', () => {
     const s = session();
-    as(ANON, () => stripAnonDiagnostics(s, 'PUT /api/debates'));
+    as(ANON, () => stripAnonEmbeddings(s, 'PUT /api/debates'));
     expect(anonDebateShapeViolation({ ...s, adaptive_staging: { enabled: true, step_mode: false, phase_bounds_override: { maxConfrontationRounds: 1, maxArgumentationRounds: 1, maxConcludingRounds: 1 } } })).toBeNull();
   });
 });

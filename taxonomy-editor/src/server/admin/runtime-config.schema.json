@@ -83,7 +83,7 @@
       "properties": {
         "anonymousTtlMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Anonymous session lifetime (ms). Default 14400000 (4h)." },
         "anonymousMaxSessions": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "Max concurrent anonymous sessions. Default 100." },
-        "anonymousMaxSizeBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max bytes stored per anonymous session. Default 10485760 (10 MB)." },
+        "anonymousMaxSizeBytes": { "type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Max bytes stored per anonymous session. Default 20971520 (20 MiB: two anonymous debate saves of the 8 MiB ceiling plus headroom, t/1331)." },
         "tokenFreshnessThresholdMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Age at which a cached token is refreshed (ms). Default 60000." },
         "lockAcquireTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Max wait to acquire a session-branch lock (ms). Default 10000." },
         "lockHoldTtlMs": { "type": "integer", "minimum": 0, "maximum": 86400000, "description": "Auto-release TTL for a held session-branch lock (ms). Default 30000." },
@@ -94,7 +94,7 @@
         "anonOpEdMaxWords": { "type": "integer", "minimum": 100, "maximum": 1500, "description": "t/500: anonymous admission bound, words per voice. Default 1500." },
         "anonDebateCallCeiling": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "t/723: AI calls one anonymous Quick Take debate may make before the server refuses more. Default 200." },
         "anonDebatesPerDay": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "t/723: debates one anonymous visitor (by cookie) may start per day. Default 2." },
-        "anonDebateSaveMaxBytes": { "type": "integer", "minimum": 65536, "maximum": 52428800, "description": "t/723: largest saved anonymous debate, in bytes. Default 1572864." },
+        "anonDebateSaveMaxBytes": { "type": "integer", "minimum": 65536, "maximum": 52428800, "description": "t/723: largest saved anonymous debate, in bytes. Default 8388608 (diagnostics are kept, t/1331)." },
         "anonMintPerIpPerHour": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "t/818: anonymous sessions one IP address may mint per hour. Default 60." },
         "byokPoolFallbackRpm": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "t/915: per-minute AI limit for a signed-in BYOK caller whose call falls back to the shared free pool. Default 30." },
         "dailyTokenPerCallCeilingTokens": { "type": "integer", "minimum": 1000, "maximum": 2000000, "description": "t/746: largest single call, in tokens, the daily allowance will reserve. Default 128000." },

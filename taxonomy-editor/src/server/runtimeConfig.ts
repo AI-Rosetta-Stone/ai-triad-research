@@ -219,7 +219,7 @@ const DEFAULTS: RuntimeConfig = {
   sessions: {
     anonymousTtlMs: 14_400_000,
     anonymousMaxSessions: 100,
-    anonymousMaxSizeBytes: 10_485_760,
+    anonymousMaxSizeBytes: 20_971_520, // t/1331 (TL p/16#783): >= 2 x anonDebateSaveMaxBytes (8 MiB) + 4 MiB headroom; an anonymous visitor may save 2 debates a day
     tokenFreshnessThresholdMs: 60_000,
     lockAcquireTimeoutMs: 10_000,
     lockHoldTtlMs: 30_000,
@@ -230,7 +230,7 @@ const DEFAULTS: RuntimeConfig = {
     anonOpEdMaxWords: 1_500,
     anonDebateCallCeiling: 200,
     anonDebatesPerDay: 2,
-    anonDebateSaveMaxBytes: 1_572_864,
+    anonDebateSaveMaxBytes: 8_388_608, // t/1331 (D-26): diagnostics are kept; measured Quick Take shaped saves with them reach 6.9 MB, so 1.5 MB (before) refused most
     anonMintPerIpPerHour: 60,
     byokPoolFallbackRpm: 30,
     dailyTokenPerCallCeilingTokens: 128_000,
