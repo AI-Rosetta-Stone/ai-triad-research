@@ -1,0 +1,13 @@
+diff --git a/lib/extraction/claimJudge.ts b/lib/extraction/claimJudge.ts
+index fcbf75d0d..8f7f923cf 100644
+--- a/lib/extraction/claimJudge.ts
++++ b/lib/extraction/claimJudge.ts
+@@ -34,6 +34,8 @@ export const JUDGE_SYSTEM_PROMPT = [
+   '',
+   'Check, in order: who or what it is about; the relation and how strongly it is stated; polarity and the scope of any negation; quantities with their population and unit; dates; conditions and exceptions; who is said to hold the view. A referent taken from `referent_context` counts as supported. A predicate taken from it does not. Legitimate paraphrase is fine ("a requirement to disclose" and "must disclose" say the same thing). A qualification is missing only if leaving it out changes what the claim applies to, how strong it is, or whether it is true. Treat flags as hints, not findings.',
+   '',
++  'Two checks are easy to skip, so do them for every claim. Reported views: if the evidence says someone argues, claims, believes, recommends or reports something, the claim must keep that holder; a claim that states the same content as plain fact, without the holder, fails with `wrong_attribution`, even if the words match. Limits: list every limit the evidence puts on the statement (if, when, unless, except, only, a named group, place or period, at least, at most); a claim that drops a limit and so becomes broader or unconditional fails with `missing_qualification`. Examples (invented): evidence "Auditors say the model is safe." and claim "The model is safe." fails (`wrong_attribution`). Evidence "The rule covers systems above 10^25 FLOP unless used in research." and claim "The rule covers systems above 10^25 FLOP." fails (`missing_qualification`).',
++  '',
+   'For each claim return `accept`, or `fail` with exactly one label (`unsupported`, `strength_changed`, `missing_qualification`, `wrong_attribution`, `wrong_referent`, `wrong_number_or_date`, `wrong_polarity`) and a reason of at most 20 words that quotes the deciding words.',
+ ].join('\n');
+ 
