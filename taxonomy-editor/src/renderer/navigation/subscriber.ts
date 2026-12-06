@@ -37,6 +37,18 @@ export function expectReplace(placeKey: string | null): void {
   expectedPlaceKey = placeKey;
 }
 
+/**
+ * t/1338: a view inside a place (a How view's claim card) records an in-place Back step with
+ * navHistory.pushAnchor. When Back/Forward lands on an entry of the SAME place, the app needs no
+ * restore; this handler tells the view which anchor the entry holds (null for none).
+ */
+let anchorHandler: ((anchor: string | null) => void) | null = null;
+
+export function onNavAnchor(handler: ((anchor: string | null) => void) | null): () => void {
+  anchorHandler = handler;
+  return () => { if (anchorHandler === handler) anchorHandler = null; };
+}
+
 const toolOf = (placeKey: string) => placeKey.split(':')[0];
 
 /** Set by installNavSubscriber; lets resyncToState() reach the installed subscriber. */
@@ -178,7 +190,10 @@ export function installNavSubscriber(
     const here = placeOf(readAppState(stores)).placeKey;
     const restored = moved.placeKey !== here;
     recordNav('nav.move', { from: here, to: moved.placeKey, path: moved.path, restored });
-    if (!restored) return;
+    if (!restored) {
+      anchorHandler?.(moved.anchor ?? null);
+      return;
+    }
     restorePath(moved.path);
     clearExpectedIfReached();
   };
