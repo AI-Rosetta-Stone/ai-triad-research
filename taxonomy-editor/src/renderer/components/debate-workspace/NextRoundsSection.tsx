@@ -3,9 +3,11 @@
 
 // t/1378 (Design p/14#347): who takes part in the next rounds. This was the 'Debaters:' toggle row on the debate page; it now lives in
 // the Setup dialog, one checkbox per camp, at least one required. A camp that sits out keeps its 'sitting out' marker on the page,
-// so the marker always has a control to undo it. Not shown to a reader of someone else's debate.
+// so the marker always has a control to undo it. Advanced view only (Design p/14#351): Simple shows the same camps as a read-out with
+// the 'sitting out' marker and no control. Not shown to a reader of someone else's debate.
 
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { usePreferencesStore } from '../../store/preferencesStore';
 import { useShallow } from 'zustand/react/shallow';
 import { POVER_INFO } from '../../types/debate';
 import { AI_POVERS } from '@lib/debate/types';
@@ -15,9 +17,25 @@ export function NextRoundsSection() {
   const { activeDebate, togglePover, debateGenerating, communityReadOnly } = useDebateStore(
     useShallow(s => ({ activeDebate: s.activeDebate, togglePover: s.togglePover, debateGenerating: s.debateGenerating, communityReadOnly: s.communityReadOnly })),
   );
+  const advanced = usePreferencesStore(st => st.viewMode) === 'advanced';
   if (!activeDebate || communityReadOnly) return null;
   const active = AI_POVERS.filter(p => activeDebate.active_povers.includes(p));
   const busy = !!debateGenerating;
+  if (!advanced) {
+    return (
+      <section className="dsd-section">
+        <div className="dsd-section-label">Next rounds: who takes part</div>
+        <ul className="nrs-list nrs-readout">
+          {AI_POVERS.map(p => (
+            <li key={p} className="nrs-option">
+              <span className="nrs-name">{POVER_INFO[p].label}</span>
+              {!active.includes(p) && <span className="nrs-out">sitting out</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   return (
     <section className="dsd-section">
       <fieldset className="nrs-fieldset" disabled={busy}>
@@ -39,6 +57,7 @@ export function NextRoundsSection() {
                 <span className="nrs-name">{info.label}</span>
                 {turns > 0 && <span className="nrs-turns">({turns})</span>}
                 {!checked && <span className="nrs-out">sitting out</span>}
+                {checked && active.length === 1 && <span className="nrs-required">required: at least one camp must take part</span>}
               </label>
             );
           })}

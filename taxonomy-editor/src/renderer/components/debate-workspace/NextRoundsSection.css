@@ -6,3 +6,10 @@
 .nrs-turns { color: var(--text-muted); }
 .nrs-out { color: var(--text-secondary); font-style: italic; }
 .nrs-note { margin: var(--sp-2) 0 0; color: var(--text-secondary); font-size: var(--text-xs); }
+ul.nrs-list { list-style: none; margin: 0; padding: 0; }
+.nrs-required { color: var(--text-secondary); font-size: var(--text-xs); }
+/* Phone: one camp per line, each label a 44px-high row that is clickable all across (Design p/14#351). */
+@media (max-width: 420px) {
+  .nrs-list { flex-direction: column; gap: 0; }
+  .nrs-option { display: flex; min-height: 44px; width: 100%; }
+}
