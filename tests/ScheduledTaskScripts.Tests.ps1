@@ -37,6 +37,10 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
         $r = Invoke-Drift $script:T 'budget-report'
         $r.Exit | Should -Be 0 -Because $r.Out
         $r.Log | Should -Match 'verdict=ok'
+        # second run: the worktree now EXISTS, so the top-level guard runs on a real worktree and must accept it (no false refusal from path spelling)
+        $r2 = Invoke-Drift $script:T 'budget-report'
+        $r2.Exit | Should -Be 0 -Because $r2.Out
+        ([regex]::Matches($r2.Log, 'verdict=ok')).Count | Should -Be 2
         Test-Path (Join-Path $script:T.Repo '.worktrees/budget-report/.git') | Should -BeTrue
         # the shared repo's own HEAD was never moved: a worktree add and the worktree's checkout do not touch the main reflog
         & $script:Reflog $script:T | Should -Be $before
@@ -55,14 +59,27 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
         (Invoke-Git $script:T.Repo @('rev-parse', 'HEAD')) | Should -Be $headBefore
         (Invoke-Git $script:T.Repo @('rev-parse', '--abbrev-ref', 'HEAD')) | Should -Be 'main' -Because 'the shared checkout was not detached'
     }
+
+    It 'refuses a plain dir with an EMPTY .git folder (it is not a worktree; git would walk up to the shared repo): exit 1, reflog and HEAD unchanged' {
+        $plain = Join-Path $script:T.Repo '.worktrees/budget-report'
+        New-Item -ItemType Directory -Path (Join-Path $plain '.git') -Force | Out-Null
+        $before = & $script:Reflog $script:T
+        $headBefore = Invoke-Git $script:T.Repo @('rev-parse', 'HEAD')
+        $r = Invoke-Drift $script:T 'budget-report'
+        $r.Exit | Should -Be 1
+        $r.Log | Should -Match 'not a worktree'
+        & $script:Reflog $script:T | Should -Be $before
+        (Invoke-Git $script:T.Repo @('rev-parse', 'HEAD')) | Should -Be $headBefore
+        (Invoke-Git $script:T.Repo @('rev-parse', '--abbrev-ref', 'HEAD')) | Should -Be 'main'
+    }
 }
 
 Describe 'the other scheduled scripts carry the same worktree guard (t/1383)' {
     It '<_> refuses a worktree path that has no .git of its own' -ForEach 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'shared-checkout-drift' {
         $text = (Get-Content -LiteralPath (Join-Path $script:Dir "$_.ps1") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"   # code only: a comment may mention git -C $wt
-        $text | Should -Match "-not \(Test-Path \(Join-Path \`$wt '\.git'\)\)"
+        $text | Should -Match 'rev-parse --show-toplevel'
         # the guard comes before the first git call on $wt
-        $text.IndexOf("Join-Path `$wt '.git'") | Should -BeLessThan $text.IndexOf('git -C $wt')
+        ([regex]::Match($text, 'git -C \$wt (\S+)').Groups[1].Value) | Should -Be 'rev-parse' -Because 'the guard is the first git call on $wt'
     }
 }
 

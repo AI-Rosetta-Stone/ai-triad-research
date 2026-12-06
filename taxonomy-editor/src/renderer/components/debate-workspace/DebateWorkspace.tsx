@@ -44,7 +44,7 @@ import { useDiagnoseEntry } from './useDiagnoseEntry';
 import { DebateHeader } from './DebateHeader';
 import { DebateSetupDialog, setupNamingFor } from './DebateSetupDialog';
 import { StatementCard, ProbingCard, FactCheckCard, EntryDeleteControls, HighlightedText, PhaseHairline } from './StatementCard';
-import { DebaterToggles, DebateActions } from './DebateActionBar';
+import { DebateActions } from './DebateActionBar';
 import { CoverageBadge } from './TaxonomyRefs';
 import { EXPORT_FORMATS_INLINE } from './ExportMenuButton';
 import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
@@ -301,19 +301,13 @@ function DebateToolbar({
   );
 }
 
-function DebatePhaseHeader({ activeDebate, isDebatePhase, isOpeningPhase }: {
+function DebatePhaseHeader({ activeDebate, isDebatePhase }: {
   activeDebate: ActiveDebateSession;
   isDebatePhase: boolean;
-  isOpeningPhase: boolean;
 }) {
   return (
     <>
       <DebatePhaseIndicators activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
-
-      {/* Debater toggle pills */}
-      {(isDebatePhase || isOpeningPhase) && (
-        <DebaterToggles />
-      )}
 
       {/* Refined topic editor + score comparison (hidden once debate has substantive entries) */}
       {activeDebate.topic.refined && (activeDebate.phase === 'setup' || activeDebate.phase === 'clarification' || activeDebate.phase === 'edit-claims') && !activeDebate.transcript.some(e => e.type === 'opening' || e.type === 'statement') && (
@@ -1150,7 +1144,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
             />
           }
         />
-        <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} isOpeningPhase={isOpeningPhase} />
+        <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
         {synthTop && (
           <SynthesisTop key={activeDebate.id} top={synthTop} debateId={activeDebate.id} transcript={activeDebate.transcript} findQuery={findQuery} findCurrentIndex={findCurrentIndex} onDebateTopic={onDebateTopic} />
         )}

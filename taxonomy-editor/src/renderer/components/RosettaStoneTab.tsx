@@ -13,8 +13,9 @@ import {
 import { useEffect, useState } from 'react';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { goToPath } from '../navigation/restore';
-import { HOME_REPLAY_PATH, markOpenedFromHome } from './homeReplay';
+import { markOpenedFromHome } from './homeReplay';
 import { PerspectiveStrip } from './PerspectiveStrip';
+import { useHomeReplayPath } from './useHomeReplay';
 import { useSettingsDialog } from '../hooks/useSettingsDialog';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { api } from '@bridge';
@@ -23,7 +24,6 @@ import './RosettaStoneTab.css';
 
 // t/1192 (t/1178 Home): the featured closed debate the specimen link opens, a community debate Comp-Linguist picked for an
 // anonymous reader (TL p/10#546, t/1194). One named constant, so the pick changes in one place.
-export { HOME_REPLAY_PATH };
 
 // t/1192: the task cards (the tools), then the quieter 'More' row of the three that are not tasks.
 // t/1283 (PI directive): the task cards in this order; Ask a Question leads the collapsed 'More' group, ahead of the cards that are not tasks.
@@ -136,11 +136,13 @@ export function RosettaStoneTab() {
   ];
 
   // t/1192 (Design p/25#526): a real link, so it can be opened in a new tab or copied; a plain click navigates in the app.
+  const replayPath = useHomeReplayPath();
   const openReplay = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
+    if (!replayPath) return;
     markOpenedFromHome();
-    goToPath(HOME_REPLAY_PATH);
+    goToPath(replayPath);
   };
   const advanced = usePreferencesStore(state => state.viewMode) === 'advanced';
   const cardById = (id: string) => cards.find(c => c.id === id);
@@ -192,7 +194,7 @@ export function RosettaStoneTab() {
             {INTRO_CODA.map((seg, i) => (seg.strong ? <strong key={i}>{seg.text}</strong> : seg.text))}
           </p>
           <p className="rosetta-tab-specimen-links">
-            <a className="rosetta-tab-link" href={HOME_REPLAY_PATH} onClick={openReplay}>{HOME_SPECIMEN_LINK}</a>
+            {replayPath && <a className="rosetta-tab-link" href={replayPath} onClick={openReplay}>{HOME_SPECIMEN_LINK}</a>}
             {advanced
               ? <button type="button" className="rosetta-tab-link" onClick={() => setActiveTab('inquiry')}>{HOME_ASK_YOUR_OWN}</button>
               : <button type="button" className="rosetta-tab-link" onClick={() => setActiveTab('debate')}>{HOME_TRY_DEBATE}</button>}

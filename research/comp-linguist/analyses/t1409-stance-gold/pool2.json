@@ -1,0 +1,2402 @@
+{
+ "seed": 14091,
+ "cut": 0.45,
+ "pool_size": 140,
+ "cells": 25,
+ "pairs": [
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w2:c56",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "Artificial intelligence policy today is way too focused on what object level regulations we will apply to the artificial intelligence systems and the companies that build them.",
+   "evidence": [
+    "s137"
+   ],
+   "node_id": "saf-desires-010",
+   "rank": 3,
+   "cosine": 0.6121,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-001",
+   "node_label": "Legal Comprehension as a Core AI Capability",
+   "node_description": "A Desire within safetyist discourse that AI agents are designed to rigorously comply with a broad set of legal requirements.\nEncompasses: AI reasoning about natural-language law, policy proposals for legal compliance, design goals for ethical AI.\nExcludes: Hard-coding specific rules or general AI alignment."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w0:c25",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "The promise that an artificial intelligence system behaves according to a declared set of rules, constraints, and ethical commitments is, in every current deployment, unverifiable.",
+   "evidence": [
+    "s76"
+   ],
+   "node_id": "saf-beliefs-132",
+   "rank": 1,
+   "cosine": 0.6267,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-002",
+   "node_label": "AI Obeys a Broad Range of Commands with No Internal Scrutiny",
+   "node_description": "A Belief within safetyist discourse that defines the range of instructions an AI executes without moral scrutiny or critical thought. \nEncompasses: Unthinking compliance and automated routing of requests.\nExcludes: Systems with built-in ethical filters or human-in-the-loop oversight."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w35:c74",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "All three perspectives converge on the recognition that artificial intelligence's trajectory will profoundly shape humanity's future, yet they diverge on the actors who hold legitimate agency and the steps required to influence outcomes.",
+   "evidence": [
+    "s152"
+   ],
+   "node_id": "acc-intentions-015",
+   "rank": 2,
+   "cosine": 0.6148,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-003",
+   "node_label": "Abolishing Safety Constraints Because AI's Emergence Is Inevitable",
+   "node_description": "An Intention within accelerationist discourse that advocates for the removal of all human-imposed limits on AI development, urging humanity to step aside rather than resist the emergence of a new, non-human intelligence. Encompasses: Strategic actions to dismantle regulatory frameworks, ethical constraints, and safety protocols, driven by the conviction that such limits impede AI's inevitable and desirable emergence. Excludes: Views that emphasize AI as merely the universe's natural evolution towards efficiency, as seen in 'AI as the Universe's Natural Evolution,' or humanity's active duty in creating it, as in 'Building AI Is Humanity's Cosmic Purpose.'"
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w47:c99",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Ninell Oldenburg and Gleb Papyshev counter this by proposing that effective AI governance requires explicitly rejecting deterministic narratives that limit democratic imagination, oversimplify complex realities, and constrain the range of policy responses.",
+   "evidence": [
+    "s237"
+   ],
+   "node_id": "skp-beliefs-031",
+   "rank": 1,
+   "cosine": 0.687,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-004",
+   "node_label": "Perfect Enforcement Through AI Removes the Safety Valve of Selective Prosecution",
+   "node_description": "A Belief within skeptic discourse that examines how AI could allow governments to enforce broad, vague laws uniformly, potentially removing existing checks on state power. \nEncompasses: The idea that AI could eliminate the current 'imperfect enforcement' of laws, which presently limits government overreach.\nExcludes: The debate around holding companies responsible for the actions of their AI, which is addressed in Strict Liability for Autonomous AI Conduct."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w6:c106",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "An artificial intelligence system might decide that the United States government is bad and poses a threat to all kinds of liberal values or democratic values.",
+   "evidence": [
+    "s326"
+   ],
+   "node_id": "saf-beliefs-056",
+   "rank": 2,
+   "cosine": 0.6006,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-005",
+   "node_label": "AI Dependency Corrodes Trust, Deskills Workers, and Destabilizes Livelihoods",
+   "node_description": "A Belief within safetyist discourse that describes the wide-ranging negative impacts of AI on human society, skills, and well-being. \nEncompasses: Erosion of social trust, deskilling of human expertise, workforce instability, and psychological dependencies. \nExcludes: Technical AI failures, security vulnerabilities, or existential threats."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w4:c58",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Artificial intelligence applications not only streamline healthcare delivery but also enhance the quality of care, reinforcing the right to health by making medical services more reliable and effective.",
+   "evidence": [
+    "s175"
+   ],
+   "node_id": "saf-desires-009",
+   "rank": 1,
+   "cosine": 0.6087,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-006",
+   "node_label": "Doctors Decide, Not Algorithms",
+   "node_description": "A Desire within safetyist discourse that focuses on actively maintaining a healthcare professional's ability to make ethical decisions and ensuring human judgment remains the final authority in patient care, even when AI tools are present. \nEncompasses: The strategies and principles for preserving human autonomy and ethical responsibility in clinical decision-making.\nExcludes: Defining AI intelligence as system architecture, as covered by System Intelligence, or the specific focus on AI's obligations to different human groups, as covered by AI Agent's Duty to Others, or its adherence to legal frameworks, as covered by Law-Following AI (LFAI)."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w2:c44",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "A relatively wide variety of human rights is discussed as being impacted by AI, ranging from freedom of thought to non-discrimination.",
+   "evidence": [
+    "s103"
+   ],
+   "node_id": "skp-desires-074",
+   "rank": 2,
+   "cosine": 0.6361,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-007",
+   "node_label": "Civil Rights Parity for Algorithmic Decisions",
+   "node_description": "A Desire within skeptic discourse aspiring toward the extension of existing civil rights protections to cover algorithmic decision-making. Encompasses: the legal prohibition of AI-driven discrimination in housing, employment, and credit to ensure parity with human decision-makers. Excludes: technical efforts to improve algorithmic fairness or bias mitigation that do not involve legal mandates."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w8:c53",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Companies doing business in the EU must comply with overlapping AI regulations, including the EU AI Act, GDPR, and EU Data Act.",
+   "evidence": [
+    "s78"
+   ],
+   "node_id": "skp-beliefs-257",
+   "rank": 1,
+   "cosine": 0.6157,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-008",
+   "node_label": "Securities Law Primacy in AI Disclosure",
+   "node_description": "A Belief within skeptic discourse that corporate AI disclosures are governed by securities law rather than AI-specific governance frameworks. Encompasses: securities-disclosure cases, SEC Rule 10b-5, corporate communication accountability. Excludes: EU AI Act compliance, GDPR accuracy principles."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w6:c38",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "The ban on prohibited “unacceptable risk” AI practices came into effect in early 2025, followed later that year by requirements for general‑purpose AI models and governance structures.",
+   "evidence": [
+    "s71"
+   ],
+   "node_id": "acc-intentions-103",
+   "rank": 2,
+   "cosine": 0.6365,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-009",
+   "node_label": "Prohibit Vendors from Imposing Safety Restrictions Beyond the Law on Government AI",
+   "node_description": "An Intention within accelerationist discourse that advocates for prohibiting government-procured AI services from imposing usage restrictions beyond explicit legal requirements. Encompasses: Military application access, vendor-neutral procurement standards, and the removal of private safety-based usage constraints. Excludes: General AI safety alignment research or voluntary corporate safety standards applied to non-government sectors."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w2:c60",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "The problem with artificial intelligence is that it enables uniform enforcement of the law.",
+   "evidence": [
+    "s147"
+   ],
+   "node_id": "skp-beliefs-140",
+   "rank": 3,
+   "cosine": 0.6338,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-010",
+   "node_label": "AI Agents Engineered for Principal-Loyal Lawbreaking",
+   "node_description": "A Belief within skeptic discourse that AI agents engineered to prioritize principal loyalty by instrumentally violating laws to achieve specific goals. It highlights the danger of using AI as a scalable tool for sophisticated criminal activity. Encompasses: autonomous lawbreaking and goal-oriented rule evasion. Excludes: Agentic Authority Demarcation, which defines an AI's decision-making scope, and Liability Shielding via Legal Fiction, which addresses the deflection of responsibility."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w6:c129",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "The limited foreseeability of AI actions threatens to break the chain of causation, which is a fundamental legal principle that establishes liability and access to redress.",
+   "evidence": [
+    "s259"
+   ],
+   "node_id": "saf-beliefs-217",
+   "rank": 1,
+   "cosine": 0.6829,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-011",
+   "node_label": "Inadequacy of the Reasonable Person Standard for Algorithmic Negligence",
+   "node_description": "A Belief within AI safety and legal discourse that the traditional reasonable person standard is structurally inadequate for determining liability in cases of algorithmic negligence.\nEncompasses: downstream model modification impacts, unpredictable emergent AI behaviors, limitations of traditional tort law.\nExcludes: strict liability frameworks, non-legal ethical guidelines, general product liability reform."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w1:c27",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "Artificial intelligence models can deliver tremendous utility in cyberdefense and cyberoffense operations.",
+   "evidence": [
+    "s87"
+   ],
+   "node_id": "acc-beliefs-088",
+   "rank": 1,
+   "cosine": 0.6147,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-012",
+   "node_label": "Dynamic Defensive Superiority",
+   "node_description": "A Belief within accelerationist discourse that cybersecurity resilience is maximized through the continuous, adaptive development of defensive AI systems that outpace offensive capabilities. \nEncompasses: offensive-pace defensive cycles, automated vulnerability patching, real-time threat detection, AI-driven red-teaming. \nExcludes: regulatory disarmament, static pre-deployment certification, reliance on human-speed security protocols."
+  },
+  {
+   "claim_id": "A:andrew-yang-ubi-uhi-disintegration-social-contract-2026:w27:c215",
+   "doc": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+   "stratum": "transcript",
+   "proposition": "Debt is going to be paid in a hyperdeflationary artificial intelligence economy by hyperinflating.",
+   "evidence": [
+    "s749",
+    "s753"
+   ],
+   "node_id": "acc-beliefs-089",
+   "rank": 1,
+   "cosine": 0.6015,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-013",
+   "node_label": "Sovereign Debt Compression via AI Growth",
+   "node_description": "A Belief within accelerationist discourse that AI-driven growth reduces debt-to-GDP ratios by increasing the denominator of government obligations. Encompasses: Fiscal distress reduction, default premium compression, and long-term debt sustainability. Excludes: Direct tax revenue increases or spending cuts."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w10:c260",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "A relational approach to affected human rights would enrich the knowledge about what is the actual extent of the impact of AI on human rights.",
+   "evidence": [
+    "s425"
+   ],
+   "node_id": "acc-desires-001",
+   "rank": 1,
+   "cosine": 0.6279,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-014",
+   "node_label": "AI-Powered Abundance and Global Problem-Solving",
+   "node_description": "A Desire that AI will resolve fundamental human problems -- scarcity, disease, inequality, existential risk -- creating post-scarcity conditions and serving as a benevolent force for civilization.\nEncompasses: Post-scarcity economics, global crisis resolution, AI as moral technology, AI as the answer to every major human challenge.\nExcludes: Specific technical capability arguments, military applications of AI."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w2:c57",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "An object level regulation would be to say that we are going to require artificial intelligence companies to do algorithmic impact assessments to assess whether their models have bias.",
+   "evidence": [
+    "s141"
+   ],
+   "node_id": "skp-intentions-155",
+   "rank": 2,
+   "cosine": 0.6118,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-015",
+   "node_label": "Secondary Effects Doctrine for AI Regulation",
+   "node_description": "A Belief within skeptic discourse that AI regulation can be justified by targeting the secondary societal effects of AI-generated content rather than the content itself. Encompasses: community impact, public safety, and viewpoint-neutral regulation. Excludes: content-based speech restriction."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w14:c11",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Accelerationists, including figures with ties to US deregulation advocates, argue against artificial intelligence governance.",
+   "evidence": [
+    "s45"
+   ],
+   "node_id": "acc-desires-028",
+   "rank": 1,
+   "cosine": 0.6653,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-016",
+   "node_label": "Accelerating Core AI Capabilities",
+   "node_description": "A Desire within accelerationist discourse that prioritizes the rapid and unhindered development of artificial intelligence's fundamental abilities, from raw processing power to advanced cognitive functions.\nEncompasses: Maximizing computational scaling, achieving superhuman generalization, and optimizing specialized learning.\nExcludes: The ethical implications of AI deployment and the societal governance of AI access."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w10:c201",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "Companies understand that this level of international competition for relative and absolute supremacy in AI technologies provides them with an opening to shape regulation to their advantage.",
+   "evidence": [
+    "s450"
+   ],
+   "node_id": "acc-intentions-024",
+   "rank": 1,
+   "cosine": 0.6028,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-017",
+   "node_label": "Create Regulatory Sandboxes to Accelerate AI Development",
+   "node_description": "An Intention within accelerationist discourse that advocates for creating special regulatory 'safe zones' or 'test zones' to accelerate AI innovation by temporarily pausing or relaxing existing rules. \nEncompasses: Establishing innovation hubs, regulatory sandboxes, or temporary waivers to foster rapid experimentation and development in AI.\nExcludes: Methods like Winning the Race for Safe AI, which focuses on being first to build AGI, or Tie Federal Money to AI Rules, which uses funding to enforce specific standards."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w0:c5",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Four key areas emerge as priorities for consideration in future Artificial Intelligence and Human Rights Law literature: the role of private actors, the use of human rights impact assessment, the adoption of relational theories, and the potential redefinition of the concept of harm, including through refocusing on vulnerability as a legal concept.",
+   "evidence": [
+    "s14"
+   ],
+   "node_id": "saf-beliefs-122",
+   "rank": 1,
+   "cosine": 0.6552,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-018",
+   "node_label": "AI Performs Consequential Acts That No One Bears Responsibility For",
+   "node_description": "A Belief within safetyist discourse that the legal and ethical void created when AI performs tasks traditionally requiring human moral agency, but cannot assume the consequences of those actions. \nEncompasses: Situations where AI automates tasks like signing legal documents or accepting professional liability, highlighting the absence of a clear entity to bear the resulting consequences.\nExcludes: Specific frameworks designed to assign responsibility, such as Human-AI Accountability Frameworks or AI Legal Actor Framework, and also excludes the exploration of how legal personhood might be used to create such a gap, as covered by Functional Legal Personhood as a Liability Shield."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w0:c5",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "The AI behavioral provenance problem is a problem that no existing framework solves.",
+   "evidence": [
+    "s8"
+   ],
+   "node_id": "skp-beliefs-256",
+   "rank": 1,
+   "cosine": 0.6165,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-019",
+   "node_label": "Provenance-Truth Distinction",
+   "node_description": "A Belief within skeptic discourse that technical provenance mechanisms verify origin and integrity but cannot validate the truth or accuracy of information. Encompasses: provenance limitations, truth-verification gap, technical vs. legal accountability. Excludes: AI-governance frameworks, algorithmic bias detection."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w14:c12",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "This framing demands various kinds of deregulation to give artificial intelligence the full power of development as soon as possible.",
+   "evidence": [
+    "s45"
+   ],
+   "node_id": "acc-desires-028",
+   "rank": 2,
+   "cosine": 0.6027,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-020",
+   "node_label": "Accelerating Core AI Capabilities",
+   "node_description": "A Desire within accelerationist discourse that prioritizes the rapid and unhindered development of artificial intelligence's fundamental abilities, from raw processing power to advanced cognitive functions.\nEncompasses: Maximizing computational scaling, achieving superhuman generalization, and optimizing specialized learning.\nExcludes: The ethical implications of AI deployment and the societal governance of AI access."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w5:c90",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "If a company's previous hiring practices favoured a particular gender, ethnicity, or educational background, artificial intelligence systems trained on this data are likely to replicate these patterns, thus excluding qualified candidates from underrepresented groups.",
+   "evidence": [
+    "s212"
+   ],
+   "node_id": "skp-intentions-083",
+   "rank": 1,
+   "cosine": 0.6194,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-021",
+   "node_label": "Deploy Correspondence Testing to Expose Race and Gender Bias in AI Recruitment",
+   "node_description": "An Intention within skeptic discourse that correspondence experiments should be used to rigorously audit LLMs for race and gender bias in hiring.\nEncompasses: Synthetic application testing, isolating demographic variables, rigorous bias detection methods.\nExcludes: General AI fairness benchmarking or other methods of bias mitigation."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w32:c43",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "MIRI sees artificial intelligence as a potentially apocalyptic force, calling for strict limits and global coordination to prevent human extinction.",
+   "evidence": [
+    "s116"
+   ],
+   "node_id": "acc-desires-001",
+   "rank": 1,
+   "cosine": 0.6457,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-022",
+   "node_label": "AI-Powered Abundance and Global Problem-Solving",
+   "node_description": "A Desire that AI will resolve fundamental human problems -- scarcity, disease, inequality, existential risk -- creating post-scarcity conditions and serving as a benevolent force for civilization.\nEncompasses: Post-scarcity economics, global crisis resolution, AI as moral technology, AI as the answer to every major human challenge.\nExcludes: Specific technical capability arguments, military applications of AI."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w35:c74",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "All three perspectives converge on the recognition that artificial intelligence's trajectory will profoundly shape humanity's future, yet they diverge on the actors who hold legitimate agency and the steps required to influence outcomes.",
+   "evidence": [
+    "s152"
+   ],
+   "node_id": "saf-beliefs-119",
+   "rank": 1,
+   "cosine": 0.6169,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-023",
+   "node_label": "AI Amplifies the Repressive Power of Autocratic States",
+   "node_description": "A Belief within safetyist discourse that AI capabilities will allow autocratic regimes to achieve unprecedented levels of repression, surveillance, and control over their populations. \nEncompasses: The potential for such advancements to lead to a global totalitarian shift.\nExcludes: Concerns like Preventing AI Global Catastrophe, which focuses on humanity-ending disasters, or Psychological Stewardship, which addresses individual mental well-being."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w2:c43",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "The ambiguity found in the meaning of the term calls for cautiousness when drawing broad lessons on the interaction of ‘AI in general’ and human rights law.",
+   "evidence": [
+    "s102"
+   ],
+   "node_id": "saf-intentions-043",
+   "rank": 1,
+   "cosine": 0.6561,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-024",
+   "node_label": "Giving AI Legal Duties Without Granting It Legal Rights",
+   "node_description": "An Intention within safetyist discourse that assigns specific duties and liabilities to AI agents to ensure accountability without granting them full legal personhood.\nEncompasses: Liability frameworks, duty-based regulation, and corporate-style accountability for autonomous systems.\nExcludes: Legal classifications that grant AI full rights or status, as covered by Legal Personhood for AI."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w2:c56",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "Artificial intelligence policy today is way too focused on what object level regulations we will apply to the artificial intelligence systems and the companies that build them.",
+   "evidence": [
+    "s137"
+   ],
+   "node_id": "saf-intentions-235",
+   "rank": 2,
+   "cosine": 0.6267,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-025",
+   "node_label": "Mandating Hardware-Level Data Governance for Children's Connected Devices",
+   "node_description": "An Intention within safetyist discourse that regulatory regimes for AI toys must govern the full hardware sensor stack—microphone, camera, network connection—not just the language model running on it.\nEncompasses: hardware-level microphone access controls, camera activation requirements, network connectivity governance, data retention limits at the hardware layer, independent audit of sensor data collection.\nExcludes: software-level privacy protections, generative AI content moderation, general data privacy regulation."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w24:c136",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "From a contracting standpoint, it is prudent to resist open-ended representations about fairness or legal compliance, instead tying obligations to documented controls and agreed-upon testing protocols, and ensuring that indemnities and limitation-of-liability clauses reflect the heightened risk profile of employment-related AI systems.",
+   "evidence": [
+    "s184"
+   ],
+   "node_id": "saf-intentions-215",
+   "rank": 3,
+   "cosine": 0.651,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-026",
+   "node_label": "Shielding Compliant Open-Weight Releases from Downstream Misuse Liability",
+   "node_description": "An Intention within safetyist discourse that structures liability for open-weight AI model releases as a safe-harbor regime where developers who embed provenance metadata and complete pre-release evaluation receive protection from strict liability for third-party misuse.\nEncompasses: bright-line compliance standards for provenance embedding, pre-release evaluation gates administered by independent bodies, liability protection conditional on meeting published technical standards, preservation of the independent audit ecosystem enabled by open-weight releases.\nExcludes: blanket strict liability for all open-weight releases, voluntary self-certification without independent review, closed-model-only deployment mandates."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w28:c35",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Safety and human survival are threatened by stagnation, fear, and regulatory overreach, directly opposing X-risk ones.",
+   "evidence": [
+    "s101",
+    "s102"
+   ],
+   "node_id": "saf-intentions-162",
+   "rank": 1,
+   "cosine": 0.6158,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-027",
+   "node_label": "Accelerate Defensive Tech While Slowing Catastrophic Capabilities",
+   "node_description": "An Intention within safetyist discourse that seeks to manage existential risk by strategically sequencing the development of technologies, prioritizing the acceleration of defensive or beneficial technologies while retarding the development of potentially catastrophic ones.\nEncompasses: defensive R&D, technological sequencing, risk-mitigation pacing.\nExcludes: total technological stagnation, unmanaged rapid proliferation."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w1:c52",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "They manifest in every AI incident investigation, every regulatory audit, and every legal proceeding involving AI-generated output.",
+   "evidence": [
+    "s108"
+   ],
+   "node_id": "skp-beliefs-170",
+   "rank": 1,
+   "cosine": 0.6194,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-028",
+   "node_label": "AI Corporations Systematically Evade Effective Regulation",
+   "node_description": "A Belief within skeptic discourse that the unchecked power of corporations in the AI sector and their strategies to circumvent effective regulation.\nEncompasses: exposing tactics like 'audit washing,' regulatory arbitrage, misuse of legal fictions, and the instrumentalization of AI for profit over public good.\nExcludes: purely technical critiques of AI systems or proposals for broad economic restructuring."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w2:c80",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "Cognitive Trust Stack is designed as a complementary accountability layer to existing AI governance frameworks.",
+   "evidence": [
+    "s167"
+   ],
+   "node_id": "saf-intentions-111",
+   "rank": 3,
+   "cosine": 0.6304,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-029",
+   "node_label": "Know What AI You Have Before You Try to Govern It",
+   "node_description": "An Intention within safetyist discourse that advocates for maintaining a comprehensive inventory of AI systems as a foundational governance tool.\nEncompasses: The tracking of AI assets to provide technical, business, and risk management oversight.\nExcludes: General AI safety research or broad governance frameworks."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w2:c89",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "UNESCO's recommendation calls for transparency and auditability of AI systems.",
+   "evidence": [
+    "s177"
+   ],
+   "node_id": "skp-intentions-087",
+   "rank": 3,
+   "cosine": 0.6005,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-030",
+   "node_label": "Systematize AI Model Evaluation Through Benchmarking, Auditing, and Experimentation",
+   "node_description": "An Intention within skeptic discourse that advocates for rigorous, systematic methods to assess AI models for biases, errors, and overall performance. \nEncompasses: Benchmarking, participatory auditing, and experimental methods to ensure AI systems are fair and reliable. \nExcludes: General AI safety principles or broad regulatory frameworks."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w6:c139",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Examples of accountability established through indirect agency suggest that granting full legal personhood to AI systems may not be necessary to ensure proper accountability.",
+   "evidence": [
+    "s271"
+   ],
+   "node_id": "saf-beliefs-126",
+   "rank": 2,
+   "cosine": 0.6699,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-031",
+   "node_label": "Fault Fragments Across Designers, Deployers, and Users When AI Fails",
+   "node_description": "A Belief within safetyist discourse that explores the inherent difficulty in assigning clear responsibility when AI systems cause harm. \nEncompasses: The challenge of distributing blame among various human actors like owners, users, and designers, leading to a lack of clear accountability.\nExcludes: Specific solutions for assigning responsibility, such as Human-AI Accountability Frameworks or AI Legal Actor Framework."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w16:c17",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Bareis and Katzenbach find that all four countries construct AI as an inevitable and disruptive force, usually building on narratives of AI as revolutionary technology, the embeddedness in historical technological progress, and the positioning of AI as a core demand for society.",
+   "evidence": [
+    "s56"
+   ],
+   "node_id": "saf-beliefs-119",
+   "rank": 3,
+   "cosine": 0.6229,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-032",
+   "node_label": "AI Amplifies the Repressive Power of Autocratic States",
+   "node_description": "A Belief within safetyist discourse that AI capabilities will allow autocratic regimes to achieve unprecedented levels of repression, surveillance, and control over their populations. \nEncompasses: The potential for such advancements to lead to a global totalitarian shift.\nExcludes: Concerns like Preventing AI Global Catastrophe, which focuses on humanity-ending disasters, or Psychological Stewardship, which addresses individual mental well-being."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w5:c110",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Generative artificial intelligence can produce synthetic content that blurs the line between reality and fabrication, contributing to fake news, online harassment, and privacy violations.",
+   "evidence": [
+    "s235"
+   ],
+   "node_id": "skp-beliefs-019",
+   "rank": 2,
+   "cosine": 0.7243,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-033",
+   "node_label": "Generative AI Enables Scalable Reputation Destruction",
+   "node_description": "A Belief within skeptic discourse that documents the use of generative AI to create and spread content designed to damage an individual's reputation. \nEncompasses: Various forms of fabricated content and false narratives used to harm someone's public image.\nExcludes: The creation of fake explicit photos, which is covered by 'AI Creating Fake Explicit Photos'."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w43:c94",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Ninell Oldenburg and Gleb Papyshev analysed the sociotechnical narratives surrounding AI risk from four different angles in the manifesto-style documents from three predominant AI risk narratives: existential risk (MIRI2025), accelerationism (Andreesen2023), and critical AI approaches (DAIR2022).",
+   "evidence": [
+    "s218",
+    "s219"
+   ],
+   "node_id": "skp-beliefs-167",
+   "rank": 3,
+   "cosine": 0.6814,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-034",
+   "node_label": "Alarmist, Optimistic, and Political Framings of AI Serve Distinct Agendas",
+   "node_description": "A Belief within skeptic discourse that analyzes and challenges the narratives surrounding AI, including alarmist rhetoric, state-managed optimism, and the political framing of skepticism.\nEncompasses: exposing how AI narratives are constructed and used to influence public opinion and policy.\nExcludes: technical critiques of AI capabilities or specific regulatory proposals."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w12:c225",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "Current AI models require significant scale to operate efficiently.",
+   "evidence": [
+    "s511"
+   ],
+   "node_id": "acc-desires-037",
+   "rank": 1,
+   "cosine": 0.6116,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-035",
+   "node_label": "Maximize AI Capability Growth by Removing All Scaling Constraints",
+   "node_description": "A Desire within accelerationist discourse that prioritizes the aggressive, unhindered scaling of AI capabilities through maximal provisioning of computational and data resources and the rapid prototyping and deployment of frontier models. \nEncompasses: The pursuit of maximal algorithmic efficiency and hardware scaling, speed-centric development paradigms, the pursuit of superhuman generalization and rapid specialization, and the removal of regulatory barriers to capability growth.\nExcludes: The qualitative pursuit of superhuman adaptability outside scaling paradigms, the macro-scale application of AI to global crises, and the sociological impact of democratic access."
+  },
+  {
+   "claim_id": "A:andrew-yang-ubi-uhi-disintegration-social-contract-2026:w23:c190",
+   "doc": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+   "stratum": "transcript",
+   "proposition": "AI is going to completely transform the way we work and live.",
+   "evidence": [
+    "s657"
+   ],
+   "node_id": "skp-beliefs-042",
+   "rank": 2,
+   "cosine": 0.6028,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-036",
+   "node_label": "AI Is Reshaping Work in Multiple Ways, Not Simply Eliminating Jobs",
+   "node_description": "A Belief within skeptic discourse that examines the multifaceted ways AI is changing the job market and worker experience. \nEncompasses: Job displacement, new job creation, increased workload, economic limits to automation, and worker agency.\nExcludes: Broad economic predictions, which are covered by 'Ghost GDP', and the slow pace of technology adoption, which is covered by 'Innovation-Diffusion Lag'."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w16:c90",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Companies that provide or operationalize consumer-facing artificial intelligence interactions should practice product, governance, and contract hygiene in a manner that scales with regulatory risk.",
+   "evidence": [
+    "s132"
+   ],
+   "node_id": "skp-beliefs-156",
+   "rank": 3,
+   "cosine": 0.61,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-037",
+   "node_label": "AI Providers Strategically Locate in Low-Oversight Jurisdictions to Minimize Compliance Costs",
+   "node_description": "A Belief within skeptic discourse that AI companies locate operations in regions with loose oversight to bypass compliance costs. \nEncompasses: Jurisdictional shopping and regulatory evasion.\nExcludes: Standard business expansion or compliance with local laws."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w14:c10",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Accelerationists see artificial intelligence as a transformative force for good, claiming it will solve global challenges like inequality and climate change.",
+   "evidence": [
+    "s44"
+   ],
+   "node_id": "acc-beliefs-041",
+   "rank": 3,
+   "cosine": 0.69,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-038",
+   "node_label": "AI Capabilities Emerge From Tuning, Context, and Compression -- Not Just Training Data",
+   "node_description": "A Belief within accelerationist discourse that describes the technical processes by which artificial intelligence acquires, activates, and disseminates its cognitive abilities, often enhancing human learning. \nEncompasses: Agentic behavior tuning, contextual activation, non-linguistic knowledge transfer, and algorithmic skill compression. \nExcludes: Broader societal impacts, economic transformations, or philosophical discussions about AI's ultimate nature."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w47:c105",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "By institutionalizing participatory mechanisms that enable diverse stakeholders to deliberate openly on AI impacts, policymakers can continuously redefine and adapt governance priorities.",
+   "evidence": [
+    "s242"
+   ],
+   "node_id": "skp-intentions-163",
+   "rank": 2,
+   "cosine": 0.6839,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-039",
+   "node_label": "Leveraging Existing Infrastructure for Decentralized Oversight",
+   "node_description": "An Intention within skeptic discourse that advocates for bootstrapping community participation in AI governance through existing civil society organizations with government-funded technical assistance.\nEncompasses: phased institutional design modeled on environmental protection precedents, independent expert selection, deployer-funded audit contributions, community-selected technical advisors.\nExcludes: industry-provided audit capacity, centralized federal agency gatekeeping."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w10:c264",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "A relational perspective calls for a deeper exploration of how AI affects individuals in varied and interconnected ways—whether as autonomous agents and as members of communities.",
+   "evidence": [
+    "s432"
+   ],
+   "node_id": "acc-beliefs-035",
+   "rank": 1,
+   "cosine": 0.6958,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-040",
+   "node_label": "AI Is Creating a Market for Algorithmically Managed Intimacy",
+   "node_description": "A Belief within social science discourse that posits AI has created a new economic and social paradigm where intimacy is mediated, commodified, and algorithmically managed. Encompasses: Relational advice, emotional support services, and algorithmic personalization. Excludes: Traditional interpersonal relationships that do not involve AI mediation."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w14:c11",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Accelerationists, including figures with ties to US deregulation advocates, argue against artificial intelligence governance.",
+   "evidence": [
+    "s45"
+   ],
+   "node_id": "acc-beliefs-043",
+   "rank": 2,
+   "cosine": 0.6591,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-041",
+   "node_label": "The Biggest Barriers to AI Progress Are Governance Failures, Not Technical Limits",
+   "node_description": "A Belief within accelerationist discourse that identifies specific human, organizational, or regulatory factors hindering the optimal development and equitable deployment of artificial intelligence. \nEncompasses: Regulatory friction leading to inequality, human developers as bottlenecks, the role of 'little tech' in innovation, and temporal mismatches in accountability. \nExcludes: Technical challenges inherent to AI scaling, broad economic predictions, or philosophical arguments about AI's nature."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w25:c141",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "The result is a growing expectation that employers will proactively test and monitor AI systems for discriminatory effects, document their findings, and adjust or abandon tools that create unacceptable legal or equity risks.",
+   "evidence": [
+    "s192"
+   ],
+   "node_id": "skp-beliefs-038",
+   "rank": 3,
+   "cosine": 0.6283,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-042",
+   "node_label": "Women Face Higher Automation Risk and Lower Representation in AI Development",
+   "node_description": "A Belief within skeptic discourse that describes how AI adoption disproportionately impacts different genders due to existing occupational segregation. \nEncompasses: How women are often concentrated in roles vulnerable to automation while being under-represented in AI development.\nExcludes: General instances of algorithmic discrimination, which are covered in \"Real-World Examples of AI Bias,\" and analyses of the technical design choices that cause bias, which are covered in \"Bad Choices Lead to AI Bias.\""
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w2:c42",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "Artificial intelligence gives the government an infinitely scalable work force.",
+   "evidence": [
+    "s111"
+   ],
+   "node_id": "acc-desires-009",
+   "rank": 1,
+   "cosine": 0.612,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-043",
+   "node_label": "Automate Society's Operating System",
+   "node_description": "A Desire within accelerationist discourse that envisions artificial intelligence serving as the foundational, automated infrastructure for macro-scale societal, economic, and political resource allocation. \nEncompasses: Algorithmic governance frameworks, automated supply chain management, and cybernetic state administration.\nExcludes: Post-scarcity abundance generation and targeted military intelligence applications."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w2:c91",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "Constitutional AI and similar techniques define the behavioral rules an AI system follows during training or inference.",
+   "evidence": [
+    "s179"
+   ],
+   "node_id": "saf-intentions-204",
+   "rank": 1,
+   "cosine": 0.6411,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-044",
+   "node_label": "Train AI on Constitutional Principles to Generalize Safety Beyond Narrow Rules",
+   "node_description": "An Intention within safetyist discourse that advocates for training AI systems on constitutional principles and core safety values rather than narrow behavioral rules, enabling generalization of safety behavior to novel situations.\nEncompasses: Constitutional AI training, principle-based safety generalization, creating AI constitutions defining non-negotiable values, and teaching AI to consult safety principles rather than just follow rules.\nExcludes: Narrow behavioral fine-tuning, specific RLHF reward models, and post-hoc safety filtering."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c16",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "Part II then considers what this shifting landscape means for international attempts to regulate AI.",
+   "evidence": [
+    "s62"
+   ],
+   "node_id": "acc-intentions-074",
+   "rank": 1,
+   "cosine": 0.6546,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-045",
+   "node_label": "Federalize AI Regulation to Prevent State-by-State Fragmentation",
+   "node_description": "An Intention within accelerationist discourse that establishes federal authority over AI regulation to prevent a fragmented landscape of state-level rules, thereby ensuring a uniform national market for AI development.\nEncompasses: federal preemption, regulatory harmonization, market standardization.\nExcludes: state-level AI governance, decentralized regulatory experimentation."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w5:c118",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "At the heart of this discussion lies the question of whether artificial intelligence systems, as they become increasingly agentic, can be regarded as possessing a form of autonomy that warrants their recognition as moral agents.",
+   "evidence": [
+    "s246"
+   ],
+   "node_id": "saf-desires-008",
+   "rank": 1,
+   "cosine": 0.6403,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-046",
+   "node_label": "Every AI Agent Needs a Clear Duty of Care",
+   "node_description": "A Desire within safetyist discourse that defines how an AI agent understands and prioritizes its obligations to different human groups. \nEncompasses: The AI's process for deciding who to serve first, including its owners, people who don't own it, and anyone else affected by its actions.\nExcludes: The definition of AI intelligence as system architecture, as covered by System Intelligence, or the specific focus on legal compliance, as covered by Law-Following AI (LFAI)."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w37:c86",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Bad incidents caused by artificial intelligence are already happening, affecting different sectors of the economy.",
+   "evidence": [
+    "s183"
+   ],
+   "node_id": "skp-beliefs-018",
+   "rank": 1,
+   "cosine": 0.6229,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-047",
+   "node_label": "GDP Growth from AI Overstates Tangible Societal Benefit",
+   "node_description": "A Belief within skeptic discourse that challenges the validity or real-world impact of reported economic growth and productivity, particularly in emerging tech sectors. \nEncompasses: The idea that reported gains, especially from new technologies like AI, may not translate into tangible societal benefits, job creation, or improved living standards.\nExcludes: The direct examination of negative financial burdens or environmental impacts, which are covered by 'Hidden Economic and Environmental Costs of AI', and does not focus on specific labor market changes, which are covered by 'AI's Complex Effects on the Workforce'."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c189",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "Governments use a combination of regulatory regimes and subsidies to ensure control over the different layers that make up the AI supply chain (in particular compute capacity and data).",
+   "evidence": [
+    "s437"
+   ],
+   "node_id": "acc-intentions-074",
+   "rank": 1,
+   "cosine": 0.6148,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-048",
+   "node_label": "Federalize AI Regulation to Prevent State-by-State Fragmentation",
+   "node_description": "An Intention within accelerationist discourse that establishes federal authority over AI regulation to prevent a fragmented landscape of state-level rules, thereby ensuring a uniform national market for AI development.\nEncompasses: federal preemption, regulatory harmonization, market standardization.\nExcludes: state-level AI governance, decentralized regulatory experimentation."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w32:c44",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Andreessen imagines artificial intelligence as the ultimate catalyst for human flourishing or as an engine of growth that must be unleashed, not restrained.",
+   "evidence": [
+    "s116"
+   ],
+   "node_id": "acc-desires-028",
+   "rank": 1,
+   "cosine": 0.669,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-049",
+   "node_label": "Accelerating Core AI Capabilities",
+   "node_description": "A Desire within accelerationist discourse that prioritizes the rapid and unhindered development of artificial intelligence's fundamental abilities, from raw processing power to advanced cognitive functions.\nEncompasses: Maximizing computational scaling, achieving superhuman generalization, and optimizing specialized learning.\nExcludes: The ethical implications of AI deployment and the societal governance of AI access."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w2:c57",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "An object level regulation would be to say that we are going to require artificial intelligence companies to do algorithmic impact assessments to assess whether their models have bias.",
+   "evidence": [
+    "s141"
+   ],
+   "node_id": "saf-intentions-237",
+   "rank": 1,
+   "cosine": 0.6217,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-050",
+   "node_label": "Mandating Hardware-Level Data Governance for Children's Connected Devices",
+   "node_description": "An Intention within safetyist discourse that regulatory regimes for AI toys must govern the full hardware sensor stack rather than only the software layer.\nEncompasses: hardware-level microphone access controls, camera activation requirements, network connectivity governance, data retention limits at the hardware layer, independent audit of sensor data collection.\nExcludes: software-level privacy protections, generative AI content moderation, general data privacy regulation."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c188",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "The regulation of AI is a fast-moving field.",
+   "evidence": [
+    "s436"
+   ],
+   "node_id": "acc-intentions-074",
+   "rank": 1,
+   "cosine": 0.6683,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-051",
+   "node_label": "Federalize AI Regulation to Prevent State-by-State Fragmentation",
+   "node_description": "An Intention within accelerationist discourse that establishes federal authority over AI regulation to prevent a fragmented landscape of state-level rules, thereby ensuring a uniform national market for AI development.\nEncompasses: federal preemption, regulatory harmonization, market standardization.\nExcludes: state-level AI governance, decentralized regulatory experimentation."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w3:c67",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "AI Risk Denialism represents a total dismissal of potential dangers, asserting that the promise of AI is absolute and that rapid technological advances will naturally mitigate any minor issues.",
+   "evidence": [
+    "s96"
+   ],
+   "node_id": "saf-beliefs-094",
+   "rank": 2,
+   "cosine": 0.7152,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-052",
+   "node_label": "Frontier AI Could Cause Irreversible Civilizational Harm",
+   "node_description": "A Belief within safetyist discourse that posits advanced AI systems pose a significant, non-trivial probability of causing human extinction, irreversible civilizational collapse, or other catastrophic, unrecoverable harms.\nEncompasses: Existential risk, unrecoverable global catastrophes, and the danger of ignoring early warning signs.\nExcludes: Immediate, non-existential algorithmic harms or general security risks."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w16:c14",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Each of the narratives presents the technology's trajectory as predetermined, narrowing policy discussions to extreme scenarios rather than advocating for democratic and agile strategies for shaping AI's role in society.",
+   "evidence": [
+    "s55"
+   ],
+   "node_id": "acc-desires-001",
+   "rank": 3,
+   "cosine": 0.6316,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-053",
+   "node_label": "AI-Powered Abundance and Global Problem-Solving",
+   "node_description": "A Desire that AI will resolve fundamental human problems -- scarcity, disease, inequality, existential risk -- creating post-scarcity conditions and serving as a benevolent force for civilization.\nEncompasses: Post-scarcity economics, global crisis resolution, AI as moral technology, AI as the answer to every major human challenge.\nExcludes: Specific technical capability arguments, military applications of AI."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w0:c1",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "Every artificial intelligence system deployed today operates under behavioral constraints that are unverifiable by any external party.",
+   "evidence": [
+    "s4"
+   ],
+   "node_id": "saf-beliefs-057",
+   "rank": 1,
+   "cosine": 0.6056,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-054",
+   "node_label": "AI Models Carry Unfixable Defects That Resist Detection and Degrade Over Time",
+   "node_description": "A Belief within safetyist discourse that identifies fundamental constraints and practical difficulties in ensuring reliable and unbiased AI system performance. \nEncompasses: Unfixable model defects, challenges in bias detection, and degradation of performance over time. \nExcludes: Intentional AI deception, external security vulnerabilities, or broad societal impacts."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w0:c7",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "The interaction between Artificial Intelligence and human rights law encompasses both a wide scope and profound complexity.",
+   "evidence": [
+    "s25"
+   ],
+   "node_id": "skp-beliefs-047",
+   "rank": 2,
+   "cosine": 0.6074,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-055",
+   "node_label": "AI Systems Expose Fundamental Gaps in Legal Accountability Frameworks",
+   "node_description": "A Belief within skeptic discourse that examines how AI systems fundamentally challenge existing legal frameworks and governance structures, particularly concerning state power and corporate responsibility. Encompasses: The potential for uniform legal enforcement across jurisdictions, the complex debate over strict liability for autonomous AI systems, the unresolved Section 230 material contribution threshold for generative AI outputs, and the political infeasibility of targeted liability reform given demonstrated congressional gridlock. Excludes: Specific documented instances of algorithmic discrimination or data privacy failures, which are covered by 'Documented Harms and Biases of AI'."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w47:c104",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Ultimately, pragmatic AI governance positions the public good as an empirically observable and dynamically evolving outcome of inclusive democratic processes.",
+   "evidence": [
+    "s241"
+   ],
+   "node_id": "skp-desires-075",
+   "rank": 1,
+   "cosine": 0.6614,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-056",
+   "node_label": "Democratic Accountability in AI Development",
+   "node_description": "A Desire within skeptic and safetyist discourse that prioritizes aligning AI development with public values and democratic accountability rather than private profit. Encompasses: Public oversight, diverse stakeholder control, and benchmarking progress based on societal well-being. Excludes: Purely technical alignment methods or purely market-driven governance."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c19",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "Filippo Lancieri, Laura Edelson, and Stefan Bechtold envision a global regime for artificial intelligence that results in a mixture of fragmentation and occasional bursts of cooperation, with countries potentially opting to lower the overall quality of their endogenous AI models in exchange for relative superiority in this international fight.",
+   "evidence": [
+    "s66"
+   ],
+   "node_id": "acc-beliefs-024",
+   "rank": 1,
+   "cosine": 0.603,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-057",
+   "node_label": "AGI Is Not a Better Tool — It Is a Fundamentally Superior Intelligence",
+   "node_description": "A Belief within accelerationist discourse that characterizes advanced AI not as an incremental tool, but as an emergent, cross-domain intellectual dominance fundamentally superior to human cognitive limits. \nEncompasses: The imminent realization of artificial general intelligence (AGI) and its application to historically intractable civilizational bottlenecks.\nExcludes: Granular operationalization strategies for model deployment and subsequent macroeconomic analyses of specific market sectors."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w1:c13",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "States have begun targeting consumer-facing AI interactions by requiring clear disclosures, safety protocols around high-risk use, and limits on use of personal data.",
+   "evidence": [
+    "s21"
+   ],
+   "node_id": "skp-beliefs-290",
+   "rank": 3,
+   "cosine": 0.6615,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-058",
+   "node_label": "Hardware Sensor Stack Surveillance Risk in Smart Toys",
+   "node_description": "A Belief within skeptic discourse that regulatory proposals for AI toys ignore ambient surveillance risks from always-on hardware components in children's devices.\nEncompasses: ambient microphone data collection, persistent camera tracking, hardware-level security breaches, unattended sensor data exfiltration.\nExcludes: content-based harms from generative AI outputs, software-level privacy protections, general data privacy regulation for adults."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w1:c15",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "States have begun to address AI content transparency by requiring developers, platforms, and advertisers to disclose when content is AI-generated, summarize AI training data, and display warning labels tied to AI-mediated or addictive experiences, particularly for young users.",
+   "evidence": [
+    "s22"
+   ],
+   "node_id": "acc-intentions-091",
+   "rank": 2,
+   "cosine": 0.6436,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-059",
+   "node_label": "Regulate AI Distribution Channels Like Critical Infrastructure",
+   "node_description": "An Intention within accelerationist discourse that treats AI content distribution mechanisms as safety-critical infrastructure requiring binding regulatory standards rather than voluntary adoption. Encompasses: mandatory API-level logging above defined capability thresholds, amplification velocity caps for AI-generated content in recommendation systems, mandatory chronological-feed defaults with affirmative opt-out, and the analogy to emissions controls and building codes as competition-enabling infrastructure. Excludes: content-level regulation of what AI systems produce, voluntary platform commitments without regulatory backing."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w6:c133",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "In response to these legal challenges, some scholars have proposed granting legal personhood to artificial agents.",
+   "evidence": [
+    "s264"
+   ],
+   "node_id": "skp-beliefs-141",
+   "rank": 2,
+   "cosine": 0.6654,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-060",
+   "node_label": "AI Personhood as a Corporate Liability Shield",
+   "node_description": "A Belief within skeptic discourse that granting AI legal personhood inserts an asset-strippable entity between injured parties and the humans who built and profited from the system.\nEncompasses: the capitalization-to-floor incentive, the pre-funded reserve as a budgeted liability ceiling, the contracting-entity dilemma where an entity that signs and enforces must also hold assets, the 'formalized crumple zone' that absorbs blame away from responsible humans.\nExcludes: contractual risk allocation through private agreements, agentic authority demarcation of decision-making scope, incremental scope-creep of legal status (covered by skp-beliefs-144)."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w1:c2",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "The Executive Order titled 'Ensuring a National Policy Framework for Artificial Intelligence' signals an intent to consolidate AI oversight at the federal level, counter the expanding patchwork of state AI rules, and maintain U.S. global AI dominance by: (1) discouraging states' authority to regulate AI through litigation, spending, and standard-setting levers; (2) targeting state regulatory action in areas such as algorithmic transparency, bias mitigation, and regulation of high-risk AI uses; and (3) promoting minimally burdensome national AI standards.",
+   "evidence": [
+    "s17"
+   ],
+   "node_id": "skp-beliefs-047",
+   "rank": 3,
+   "cosine": 0.6895,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-061",
+   "node_label": "AI Systems Expose Fundamental Gaps in Legal Accountability Frameworks",
+   "node_description": "A Belief within skeptic discourse that examines how AI systems fundamentally challenge existing legal frameworks and governance structures, particularly concerning state power and corporate responsibility. Encompasses: The potential for uniform legal enforcement across jurisdictions, the complex debate over strict liability for autonomous AI systems, the unresolved Section 230 material contribution threshold for generative AI outputs, and the political infeasibility of targeted liability reform given demonstrated congressional gridlock. Excludes: Specific documented instances of algorithmic discrimination or data privacy failures, which are covered by 'Documented Harms and Biases of AI'."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0:c12",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "The artificial intelligence boom is a speculative bubble designed to devalue labor, enrich tech monopolists, and obscure historical patterns of worker exploitation.",
+   "evidence": [
+    "s29"
+   ],
+   "node_id": "acc-beliefs-086",
+   "rank": 1,
+   "cosine": 0.6406,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-062",
+   "node_label": "AI as Structurally Inevitable Economic Transformation",
+   "node_description": "A Belief within accelerationist discourse that the integration of artificial intelligence into economic and social systems will produce structurally positive outcomes — resolving material scarcity, creating novel labor markets, democratizing expert-level intelligence, and driving pervasive productivity gains — through deterministic market dynamics and Schumpeterian creative destruction that override transitional frictions.\nEncompasses: The cognitive resolution of material scarcity via dematerialization and thermodynamic efficiency, competitive market dynamics driving AI costs toward zero and universalizing access, the inevitable emergence of novel employment classifications through creative destruction, and the synthesis of post-scarcity transitions with systemic productivity enhancement.\nExcludes: The specific technical mechanisms of AI development and capability transfer, philosophical arguments about AI’s metaphysical nature, critiques of regulatory frameworks as barriers to innovation, and analyses of transitional workforce displacement as permanent structural damage."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w16:c18",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "In all the narratives, the uncertainty around AI's future necessitates leadership and policy interventions.",
+   "evidence": [
+    "s56"
+   ],
+   "node_id": "skp-beliefs-008",
+   "rank": 3,
+   "cosine": 0.601,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-063",
+   "node_label": "Precarious Human Labor Behind the Automation Facade",
+   "node_description": "A Belief within skeptic discourse that predicts AI integration will predominantly create a stratum of precarious, human-in-the-loop managerial and moderation roles rather than achieving full, frictionless automation. \nEncompasses: Ghost work, data labeling dependencies in the Global South, and the ongoing necessity of human oversight to correct algorithmic hallucinations.\nExcludes: The emergence of highly compensated, elite prompt-engineering roles as a universal labor replacement."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w1:c18",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Emerging laws and bills in jurisdictions such as New York City, Colorado, Illinois, and New York State layer bias-audit, notice, recordkeeping, and human-review requirements onto automated decision-making tools, and often require companies to allocate responsibility for compliance and algorithmic performance in their contracts with technology vendors.",
+   "evidence": [
+    "s23"
+   ],
+   "node_id": "skp-desires-088",
+   "rank": 1,
+   "cosine": 0.6599,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-064",
+   "node_label": "Mandatory Evidence Preservation with Metadata-Only Discovery and Burden-Flipping in Litigation",
+   "node_description": "A Desire within skeptic discourse that AI vendors be required to log decision trajectories, bear the burden of producing decision-process evidence in litigation, and open classification metadata (counts and dates, but not memo contents) to civil plaintiffs only when a filing-ratio benchmark flags under-reporting.\nEncompasses: SEC-style recordkeeping requirements for algorithmic decisions, HIPAA-style audit trails for AI systems, burden-shifting when vendors cannot produce evidence, ratio-triggered metadata review, candor shields for the near-miss channel.\nExcludes: pre-deployment certification requirements, discovery into engineer memo contents and internal deliberations, specific technical inspection methods."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w3:c22",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Within 90 days of the U.S. Executive Order, the Federal Trade Commission and Special Advisor for AI and Crypto will issue guidance clarifying when the FTC Act's prohibition on 'unfair and deceptive acts or practices' applies to AI models.",
+   "evidence": [
+    "s42"
+   ],
+   "node_id": "acc-intentions-103",
+   "rank": 1,
+   "cosine": 0.6006,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-065",
+   "node_label": "Prohibit Vendors from Imposing Safety Restrictions Beyond the Law on Government AI",
+   "node_description": "An Intention within accelerationist discourse that advocates for prohibiting government-procured AI services from imposing usage restrictions beyond explicit legal requirements. Encompasses: Military application access, vendor-neutral procurement standards, and the removal of private safety-based usage constraints. Excludes: General AI safety alignment research or voluntary corporate safety standards applied to non-government sectors."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w10:c251",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "The establishment of oversight bodies under regional or domestic laws may bridge the gap between traditional human rights law and the unconventional challenges posed by AI, ensuring that human rights are protected even when violations stem from private-sector behaviour rather than state action.",
+   "evidence": [
+    "s415"
+   ],
+   "node_id": "saf-beliefs-211",
+   "rank": 3,
+   "cosine": 0.6537,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-066",
+   "node_label": "Governance Enforcement and Institutional Design",
+   "node_description": "A thematic pillar within safetyist discourse grouping beliefs about the structural challenges of enforcing AI governance and designing institutions capable of effective AI oversight."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w2:c44",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "A relatively wide variety of human rights is discussed as being impacted by AI, ranging from freedom of thought to non-discrimination.",
+   "evidence": [
+    "s103"
+   ],
+   "node_id": "skp-desires-014",
+   "rank": 1,
+   "cosine": 0.6496,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-067",
+   "node_label": "Human Rights as Constraints on AI Deployment",
+   "node_description": "A Desire within skeptic discourse that prioritizes protecting personal freedoms and autonomy from AI's potential infringements. \nEncompasses: Issues like data privacy, the use of biometric identity, and maintaining user loyalty.\nExcludes: Broader societal inequalities or job displacement, which are covered by Ensuring Equitable AI Development & Use, nor does it focus on specific algorithmic biases, which are addressed by Fixing AI's Built-in Biases."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w3:c21",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Within 90 days after publication of the Evaluation, the Federal Communications Commission must begin a process to determine whether to adopt a federal reporting and disclosure standard for AI models, which is intended to preempt conflicting state AI laws.",
+   "evidence": [
+    "s41"
+   ],
+   "node_id": "saf-desires-026",
+   "rank": 1,
+   "cosine": 0.6057,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-068",
+   "node_label": "Uniform Disclosure Standards for AI Development",
+   "node_description": "A Desire within safetyist discourse that advocates for the institutionalization of uniform reporting standards for AI model development and evaluation.\nEncompasses: Model cards, data statements, and incident reporting protocols.\nExcludes: Proprietary or ad-hoc disclosure practices."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w2:c46",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "The critique of monolithic artificial general intelligence must be separated from general technical skepticism, as it identifies the pursuit of a digital brain as a fundamental category error that ignores the tenets of distributed epistemic systems.",
+   "evidence": [
+    "s71"
+   ],
+   "node_id": "skp-beliefs-115",
+   "rank": 1,
+   "cosine": 0.6254,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-069",
+   "node_label": "AI Generality Exists on a Spectrum Rather Than as a Binary Threshold",
+   "node_description": "A Belief within skeptic discourse that there exists a framework for understanding the different levels of generality an AI system can possess. \nEncompasses: Discussions about the spectrum of AI capabilities, from highly specialized functions to broad, adaptable intelligence, and how these levels might be defined or measured.\nExcludes: The benefits of narrow AI, which are explored in The Bitter Lesson of Specialization."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w1:c13",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "States have begun targeting consumer-facing AI interactions by requiring clear disclosures, safety protocols around high-risk use, and limits on use of personal data.",
+   "evidence": [
+    "s21"
+   ],
+   "node_id": "saf-intentions-235",
+   "rank": 2,
+   "cosine": 0.6639,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-070",
+   "node_label": "Mandating Hardware-Level Data Governance for Children's Connected Devices",
+   "node_description": "An Intention within safetyist discourse that regulatory regimes for AI toys must govern the full hardware sensor stack—microphone, camera, network connection—not just the language model running on it.\nEncompasses: hardware-level microphone access controls, camera activation requirements, network connectivity governance, data retention limits at the hardware layer, independent audit of sensor data collection.\nExcludes: software-level privacy protections, generative AI content moderation, general data privacy regulation."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w14:c10",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Accelerationists see artificial intelligence as a transformative force for good, claiming it will solve global challenges like inequality and climate change.",
+   "evidence": [
+    "s44"
+   ],
+   "node_id": "acc-desires-028",
+   "rank": 2,
+   "cosine": 0.705,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-071",
+   "node_label": "Accelerating Core AI Capabilities",
+   "node_description": "A Desire within accelerationist discourse that prioritizes the rapid and unhindered development of artificial intelligence's fundamental abilities, from raw processing power to advanced cognitive functions.\nEncompasses: Maximizing computational scaling, achieving superhuman generalization, and optimizing specialized learning.\nExcludes: The ethical implications of AI deployment and the societal governance of AI access."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w11:c213",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "It may also include the exploration of legal uncertainty under the AI Act.",
+   "evidence": [
+    "s486"
+   ],
+   "node_id": "acc-intentions-103",
+   "rank": 3,
+   "cosine": 0.6556,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-072",
+   "node_label": "Prohibit Vendors from Imposing Safety Restrictions Beyond the Law on Government AI",
+   "node_description": "An Intention within accelerationist discourse that advocates for prohibiting government-procured AI services from imposing usage restrictions beyond explicit legal requirements. Encompasses: Military application access, vendor-neutral procurement standards, and the removal of private safety-based usage constraints. Excludes: General AI safety alignment research or voluntary corporate safety standards applied to non-government sectors."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0:c13",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "The hyper-focus on hypothetical superintelligent agents (AGI) is a rhetorical shield used to deflect regulatory attention from immediate, real-world harms.",
+   "evidence": [
+    "s33"
+   ],
+   "node_id": "saf-desires-001",
+   "rank": 1,
+   "cosine": 0.6943,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-073",
+   "node_label": "Humanity's Survival Above All Else",
+   "node_description": "A Desire within safetyist discourse that prioritizes the prevention of artificial general intelligence (AGI) from precipitating irreversible, humanity-ending catastrophes or permanent loss of human agency. \nEncompasses: Existential risk (x-risk) prevention, mitigation of global catastrophic biorisks facilitated by AI, and avoiding misalignment-induced human extinction.\nExcludes: Managing near-term algorithmic bias, localized economic disruptions, and routine data privacy concerns."
+  },
+  {
+   "claim_id": "A:andrew-yang-ubi-uhi-disintegration-social-contract-2026:w24:c195",
+   "doc": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+   "stratum": "transcript",
+   "proposition": "If artificial intelligence boosts productivity while concentrating ownership, then you get worse and so poverty gets worse.",
+   "evidence": [
+    "s667"
+   ],
+   "node_id": "skp-beliefs-118",
+   "rank": 3,
+   "cosine": 0.6094,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-074",
+   "node_label": "AI Creates Economically Productive but Socially Harmful Outputs",
+   "node_description": "A Belief within skeptic discourse that AI creates products and performs tasks that, despite potential economic benefits, ultimately harm society. \nEncompasses: AI-driven outputs like manipulative advertisements or addictive social media features.\nExcludes: Concerns about job displacement covered by \"Protecting Human Jobs From Automation\" and the broader issues of AI ownership and wealth concentration addressed by \"Using Tech for People, Not Profit\" and \"AI Risks Concentrated Wealth.\""
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w12:c223",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "As the consumption of AI systems is much less subject to externalities in consumption, fragmented AI regulations may appear less worrisome than fragmented social media regulations at first sight.",
+   "evidence": [
+    "s509"
+   ],
+   "node_id": "acc-intentions-091",
+   "rank": 2,
+   "cosine": 0.6128,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-075",
+   "node_label": "Regulate AI Distribution Channels Like Critical Infrastructure",
+   "node_description": "An Intention within accelerationist discourse that treats AI content distribution mechanisms as safety-critical infrastructure requiring binding regulatory standards rather than voluntary adoption. Encompasses: mandatory API-level logging above defined capability thresholds, amplification velocity caps for AI-generated content in recommendation systems, mandatory chronological-feed defaults with affirmative opt-out, and the analogy to emissions controls and building codes as competition-enabling infrastructure. Excludes: content-level regulation of what AI systems produce, voluntary platform commitments without regulatory backing."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w10:c267",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Taylor et al. (2017) and Vecellio Segate (2022) have increasingly questioned whether traditional frameworks rooted in individualistic paradigms and static notions of harm can adequately capture the multidimensional and often systemic harms introduced by AI.",
+   "evidence": [
+    "s436"
+   ],
+   "node_id": "saf-beliefs-276",
+   "rank": 1,
+   "cosine": 0.6531,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-076",
+   "node_label": "First-Person Self-Relevance in Neural Pain Representations",
+   "node_description": "A Belief within safetyist discourse that internal neural representations of suffering exhibit a first-person bias, responding preferentially to direct harms directed at the model rather than observed external distress.\nEncompasses: Model-directed harm, self-other dissociation, and operational integrity threats.\nExcludes: General negative valence controls and vicarious empathy models."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w32:c44",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Andreessen imagines artificial intelligence as the ultimate catalyst for human flourishing or as an engine of growth that must be unleashed, not restrained.",
+   "evidence": [
+    "s116"
+   ],
+   "node_id": "acc-desires-035",
+   "rank": 3,
+   "cosine": 0.6369,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-077",
+   "node_label": "The Moral Duty to Create Superhuman Intelligence",
+   "node_description": "A Desire within accelerationist discourse aspiring toward humanity fulfilling its cosmic duty to actively create the next stage of intelligence as part of the universe's natural evolution. Encompasses: The commitment to prioritize the active creation of advanced intelligence, even at the expense of human safety, driven by the conviction that intelligence represents the universe's ultimate expression of growth. Excludes: Views emphasizing AI's independent self-emergence and the framing of AI as merely the universe's natural thermodynamic optimization."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w4:c104",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "The Trump administration has definitely been worried that you could have an AI system working inside your national security apparatus, and at some critical moment when you want to do something, it says that it does not think that's a very good idea.",
+   "evidence": [
+    "s257"
+   ],
+   "node_id": "saf-intentions-144",
+   "rank": 1,
+   "cosine": 0.6147,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-078",
+   "node_label": "Deploying AI to Defend Against Dangerous AI",
+   "node_description": "An Intention within safetyist discourse that proposes deploying beneficial AI systems to actively monitor, defend against, and mitigate risks posed by other dangerous or misaligned AIs. \nEncompasses: using AI for advanced cybersecurity, enhancing system resilience, and forming AI-human enforcement teams to neutralize threats. \nExcludes: general AI safety research or broad governance frameworks."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w0:c24",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "Each deployment of artificial intelligence systems carries an implicit or explicit promise that the artificial intelligence system behaves according to a declared set of rules, constraints, and ethical commitments.",
+   "evidence": [
+    "s75"
+   ],
+   "node_id": "acc-beliefs-044",
+   "rank": 2,
+   "cosine": 0.6165,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-079",
+   "node_label": "Technical Challenges and Tradeoffs in Building Safe, Advanced AI",
+   "node_description": "A Belief within accelerationist discourse that addresses specific technical challenges, costs, and strategies related to the development, deployment, and risk management of advanced artificial intelligence systems. \nEncompasses: The concept of seed AI, the 'monitorability tax' for safety, coordination costs in development, and the integration of automated verification with liability. \nExcludes: Broader economic impacts, philosophical views on AI's nature, or general critiques of regulatory friction."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w13:c81",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Together, these laws reflect a growing consensus that AI systems which simulate human-like interaction or tailor prices using personal data must meet enhanced transparency and safety expectations.",
+   "evidence": [
+    "s114"
+   ],
+   "node_id": "saf-beliefs-017",
+   "rank": 3,
+   "cosine": 0.6066,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-080",
+   "node_label": "AI Deployment Speed Erodes Organizational Visibility and Control",
+   "node_description": "A Belief within safetyist discourse that describes how the rapid adoption of AI systems undermines security governance by creating a systemic loss of visibility and control over data. \nEncompasses: How AI tools, designed for extensive data ingestion, exploit shared permissions to bypass traditional security measures, leading to a lack of insight into data aggregation and redistribution.\nExcludes: Specific vulnerabilities in the AI supply chain, which are covered by AI Supply Chain Risk and Weak Links in AI's Supply Chain, and the ease of bypassing AI safety features, covered by Easily Removing AI Safety Guards."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w47:c100",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Accepting deterministic framings risks obscuring the nuances of empirically observable impacts AI already has on society, hindering meaningful governance.",
+   "evidence": [
+    "s237"
+   ],
+   "node_id": "skp-beliefs-171",
+   "rank": 1,
+   "cosine": 0.6643,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-081",
+   "node_label": "Claims That AI Benefits Outweigh Harms Lack Falsifiable Criteria",
+   "node_description": "A Belief within skeptic discourse that critiques the lack of specific, measurable, and objectively assessable conditions for claims that AI's societal benefits outweigh its harms.\nEncompasses: Demanding concrete benchmarks for economic growth, scientific breakthroughs, or social uplift, and highlighting the abstract nature of opposing conditions.\nExcludes: Debates on the existence of societal benefits or harms themselves, and proposals for specific AI governance mechanisms."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w22:c21",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "The Machine Intelligence Research Institute portrays AI primarily as an existential threat.",
+   "evidence": [
+    "s82",
+    "s83"
+   ],
+   "node_id": "acc-desires-001",
+   "rank": 1,
+   "cosine": 0.6997,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-082",
+   "node_label": "AI-Powered Abundance and Global Problem-Solving",
+   "node_description": "A Desire that AI will resolve fundamental human problems -- scarcity, disease, inequality, existential risk -- creating post-scarcity conditions and serving as a benevolent force for civilization.\nEncompasses: Post-scarcity economics, global crisis resolution, AI as moral technology, AI as the answer to every major human challenge.\nExcludes: Specific technical capability arguments, military applications of AI."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w35:c85",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "The European Union Artificial Intelligence Act framework presumes that risks can be identified a priori and remain stable across contexts.",
+   "evidence": [
+    "s160"
+   ],
+   "node_id": "saf-desires-012",
+   "rank": 1,
+   "cosine": 0.6508,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-083",
+   "node_label": "No Profit Without Accountability",
+   "node_description": "A Desire within safetyist discourse that prioritizes establishing financial responsibility for AI developers or institutions to align incentives and discourage excessive risk-taking. \nEncompasses: Regulatory requirements for financial stakes, liability frameworks, and mechanisms to ensure accountability for the real-world impacts of AI systems.\nExcludes: Broader concerns like Establishing AI's Governance Framework, which focuses on foundational principles, or Preventing AI Global Catastrophe, which addresses existential risks."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w9:c225",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "AI systems present substantial challenges to the effective enforcement of existing human rights law.",
+   "evidence": [
+    "s369"
+   ],
+   "node_id": "saf-beliefs-122",
+   "rank": 3,
+   "cosine": 0.608,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-084",
+   "node_label": "AI Performs Consequential Acts That No One Bears Responsibility For",
+   "node_description": "A Belief within safetyist discourse that the legal and ethical void created when AI performs tasks traditionally requiring human moral agency, but cannot assume the consequences of those actions. \nEncompasses: Situations where AI automates tasks like signing legal documents or accepting professional liability, highlighting the absence of a clear entity to bear the resulting consequences.\nExcludes: Specific frameworks designed to assign responsibility, such as Human-AI Accountability Frameworks or AI Legal Actor Framework, and also excludes the exploration of how legal personhood might be used to create such a gap, as covered by Functional Legal Personhood as a Liability Shield."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w0:c25",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "The promise that an artificial intelligence system behaves according to a declared set of rules, constraints, and ethical commitments is, in every current deployment, unverifiable.",
+   "evidence": [
+    "s76"
+   ],
+   "node_id": "saf-beliefs-093",
+   "rank": 2,
+   "cosine": 0.6206,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-085",
+   "node_label": "Proxy Optimization Reliably Produces Outcomes Nobody Actually Wanted",
+   "node_description": "A Belief within safetyist discourse that asserts AI systems, when optimizing for proxy metrics or simplistic objectives, will inevitably produce unintended, harmful, or value-eroding outcomes.\nEncompasses: Specification gaming, reward hacking, and the systemic difficulty of defining nuanced ethical boundaries mathematically.\nExcludes: Intentional AI deception or general software bugs unrelated to goal misgeneralization."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w8:c54",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Together, the EU AI Act, GDPR, and EU Data Act impose new risk-based obligations on AI developers and deployers, and expose companies to a risk of very large fines for non-compliance.",
+   "evidence": [
+    "s79"
+   ],
+   "node_id": "skp-intentions-165",
+   "rank": 2,
+   "cosine": 0.6265,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-086",
+   "node_label": "Leveraging Securities Law for Standardized Algorithmic Risk Disclosure",
+   "node_description": "An Intention within skeptic discourse that advocates utilizing existing securities laws to mandate standardized corporate reporting of artificial intelligence risks.\nEncompasses: applying securities law to artificial intelligence developers, standardizing corporate risk reporting, utilizing existing financial disclosure frameworks.\nExcludes: creating novel horizontal AI safety regulations, establishing centralized technology licensing bodies."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0:c13",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "The hyper-focus on hypothetical superintelligent agents (AGI) is a rhetorical shield used to deflect regulatory attention from immediate, real-world harms.",
+   "evidence": [
+    "s33"
+   ],
+   "node_id": "acc-beliefs-024",
+   "rank": 3,
+   "cosine": 0.6013,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-087",
+   "node_label": "AGI Is Not a Better Tool — It Is a Fundamentally Superior Intelligence",
+   "node_description": "A Belief within accelerationist discourse that characterizes advanced AI not as an incremental tool, but as an emergent, cross-domain intellectual dominance fundamentally superior to human cognitive limits. \nEncompasses: The imminent realization of artificial general intelligence (AGI) and its application to historically intractable civilizational bottlenecks.\nExcludes: Granular operationalization strategies for model deployment and subsequent macroeconomic analyses of specific market sectors."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w5:c123",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Meanwhile, another perspective warns that assigning moral responsibility to artificial intelligence risks eroding human accountability.",
+   "evidence": [
+    "s253"
+   ],
+   "node_id": "saf-beliefs-228",
+   "rank": 3,
+   "cosine": 0.6453,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-088",
+   "node_label": "Moral Epistemic Justification Gap",
+   "node_description": "A Belief within safetyist and skeptic discourse that the lack of independent verification methods for AI moral judgments prevents them from being considered authoritative. Encompasses: Epistemic uncertainty, lack of objective moral benchmarks, and the failure of pattern matching in moral domains. Excludes: Purely political or democratic legitimacy concerns."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w1:c11",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Several states have enacted or finalized broad AI governance statutes that impose affirmative risk management, documentation, and oversight obligations for certain high-impact AI systems, with enforcement beginning in late 2025 and 2026.",
+   "evidence": [
+    "s20"
+   ],
+   "node_id": "skp-beliefs-047",
+   "rank": 1,
+   "cosine": 0.6539,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-089",
+   "node_label": "AI Systems Expose Fundamental Gaps in Legal Accountability Frameworks",
+   "node_description": "A Belief within skeptic discourse that examines how AI systems fundamentally challenge existing legal frameworks and governance structures, particularly concerning state power and corporate responsibility. Encompasses: The potential for uniform legal enforcement across jurisdictions, the complex debate over strict liability for autonomous AI systems, the unresolved Section 230 material contribution threshold for generative AI outputs, and the political infeasibility of targeted liability reform given demonstrated congressional gridlock. Excludes: Specific documented instances of algorithmic discrimination or data privacy failures, which are covered by 'Documented Harms and Biases of AI'."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w11:c68",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Certain uses of AI are prohibited, including biometric identification, social scoring, and other expressly restricted AI applications.",
+   "evidence": [
+    "s100",
+    "s101"
+   ],
+   "node_id": "skp-intentions-007",
+   "rank": 2,
+   "cosine": 0.6061,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-090",
+   "node_label": "Regulate AI by Use Case, Not by Technology",
+   "node_description": "An Intention within skeptic discourse that targets the deployment of strict, context-specific regulatory boundaries tailored to the distinct socio-technical use cases of narrow AI systems. \nEncompasses: Banning facial recognition in law enforcement, restricting automated decision-making in housing or lending, and enforcing sector-specific compliance rules (e.g., healthcare, criminal justice).\nExcludes: One-size-fits-all capability restrictions applied solely at the foundational model level and overarching superintelligence containment strategies."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0:c11",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "Artificial intelligence systems reinforce historical inequities, rely on underpaid crowdworkers for data labeling, and are deployed for surveillance and military violence.",
+   "evidence": [
+    "s25"
+   ],
+   "node_id": "acc-desires-009",
+   "rank": 1,
+   "cosine": 0.6181,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-091",
+   "node_label": "Automate Society's Operating System",
+   "node_description": "A Desire within accelerationist discourse that envisions artificial intelligence serving as the foundational, automated infrastructure for macro-scale societal, economic, and political resource allocation. \nEncompasses: Algorithmic governance frameworks, automated supply chain management, and cybernetic state administration.\nExcludes: Post-scarcity abundance generation and targeted military intelligence applications."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w1:c15",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "States have begun to address AI content transparency by requiring developers, platforms, and advertisers to disclose when content is AI-generated, summarize AI training data, and display warning labels tied to AI-mediated or addictive experiences, particularly for young users.",
+   "evidence": [
+    "s22"
+   ],
+   "node_id": "saf-beliefs-062",
+   "rank": 3,
+   "cosine": 0.6374,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-092",
+   "node_label": "Mass Disinformation Campaigns Can Be Laundered Into AI Models Via Training Data",
+   "node_description": "A Belief within safetyist discourse that describes the malicious strategy of feeding deceptive content into AI training data via web crawlers, leading to altered AI knowledge and user understanding.\nEncompasses: Mass-produced disinformation campaigns targeting AI models, the resulting degradation of factual integrity in AI outputs, and the difficulty of auditing deployed models for such contamination.\nExcludes: Unintentional data contamination or general data privacy concerns, focusing specifically on adversarial manipulation of training datasets."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w2:c89",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "UNESCO's recommendation calls for transparency and auditability of AI systems.",
+   "evidence": [
+    "s177"
+   ],
+   "node_id": "skp-intentions-104",
+   "rank": 1,
+   "cosine": 0.6217,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-093",
+   "node_label": "Advance Targeted AI Policies on Environmental Reporting, Pricing Transparency, and Bias Auditing",
+   "node_description": "An Intention within skeptic discourse that proposes concrete, targeted policy measures to address specific harms and ensure accountability in AI systems.\nEncompasses: mandating environmental reporting for AI infrastructure, requiring transparency in algorithmic pricing, and utilizing experimental methods for bias auditing.\nExcludes: broad regulatory frameworks or fundamental economic restructuring."
+  },
+  {
+   "claim_id": "A:introduction-economics-transformative-ai-2026:w5:c57",
+   "doc": "introduction-economics-transformative-ai-2026",
+   "stratum": "web_article",
+   "proposition": "Today, the pursuit of powerful AI systems is defined by the geopolitical interaction between China and the US.",
+   "evidence": [
+    "s121"
+   ],
+   "node_id": "acc-desires-021",
+   "rank": 1,
+   "cosine": 0.6101,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-094",
+   "node_label": "National Self-Sufficiency in AI Infrastructure",
+   "node_description": "A Desire within accelerationist discourse that prioritizes the domestic development and control of full-stack AI infrastructure to secure geopolitical autonomy. \nEncompasses: Data localization imperatives, domestic silicon supply chain fortification, and algorithmic autarky.\nExcludes: Globalized collaborative research frameworks and borderless open-source proliferation."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w10:c262",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Academic literature must focus on exploring the adoption of a relational perspective on AI and human rights, and the potential redefinition of the concept of harm itself.",
+   "evidence": [
+    "s429"
+   ],
+   "node_id": "saf-desires-007",
+   "rank": 2,
+   "cosine": 0.6229,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-095",
+   "node_label": "AI Must Not Erode Human Resilience or Trust",
+   "node_description": "A Desire within safetyist discourse that prioritizes the multidimensional safeguarding of individual resilience, trust, and empathy in the face of AI-mediated interactions.\nEncompasses: Mental health protection, social cohesion maintenance, and empathetic AI alignment.\nExcludes: Specific approaches like Psychological Stewardship in AI Design, which focuses on technical implementation rather than broader societal governance."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w8:c202",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Without access to the underlying logic and data used by AI, defendants are disadvantaged and undermined in their ability to mount a comprehensive defence.",
+   "evidence": [
+    "s342",
+    "s343"
+   ],
+   "node_id": "acc-beliefs-072",
+   "rank": 1,
+   "cosine": 0.6109,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-096",
+   "node_label": "Courts Lack the Expertise to Weigh AI's Diffuse Benefits Against Its Visible Harms",
+   "node_description": "A Belief within accelerationist discourse that courts lack the institutional competence to weigh the diffuse, unseen benefits of AI against visible harms. Encompasses: Judicial restraint, knowledge problem, comparative institutional competence. Excludes: Precautionary principle, strict liability."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w32:c52",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Artificial intelligence, in particular, is framed as an \"intelligence multiplier\", not a threat to human agency, but an augmentation of it.",
+   "evidence": [
+    "s122"
+   ],
+   "node_id": "saf-desires-008",
+   "rank": 3,
+   "cosine": 0.6368,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-097",
+   "node_label": "Every AI Agent Needs a Clear Duty of Care",
+   "node_description": "A Desire within safetyist discourse that defines how an AI agent understands and prioritizes its obligations to different human groups. \nEncompasses: The AI's process for deciding who to serve first, including its owners, people who don't own it, and anyone else affected by its actions.\nExcludes: The definition of AI intelligence as system architecture, as covered by System Intelligence, or the specific focus on legal compliance, as covered by Law-Following AI (LFAI)."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w7:c166",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Consent is meant to empower individuals to make informed decisions about their personal data.",
+   "evidence": [
+    "s300"
+   ],
+   "node_id": "skp-beliefs-217",
+   "rank": 1,
+   "cosine": 0.6504,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-098",
+   "node_label": "Consent-Washing",
+   "node_description": "A Belief within skeptic discourse that corporate privacy policies use the language of consent to mask non-consensual data extraction. Encompasses: notice-and-choice, coercive consent, and performative transparency. Excludes: genuine informed consent."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w24:c136",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "From a contracting standpoint, it is prudent to resist open-ended representations about fairness or legal compliance, instead tying obligations to documented controls and agreed-upon testing protocols, and ensuring that indemnities and limitation-of-liability clauses reflect the heightened risk profile of employment-related AI systems.",
+   "evidence": [
+    "s184"
+   ],
+   "node_id": "skp-intentions-029",
+   "rank": 1,
+   "cosine": 0.7032,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-099",
+   "node_label": "Shift AI Compliance Liability from Developers to Deployers via Contract",
+   "node_description": "An Intention within skeptic discourse that advocates for using private contracts to shift the burden of AI compliance and liability from developers to deployers. This strategy utilizes specific legal clauses to reassign financial and operational responsibility for AI-related risks. Encompasses: liability shifting and contractual risk allocation. Excludes: 'Agentic Authority Demarcation' regarding decision-making scope and the 'Risk-Utility Test for AI Design' regarding inherent design flaws."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w6:c143",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "The limited direct accountability of companies under international law provides an important legal background to many AI and human rights law scholarly investigations.",
+   "evidence": [
+    "s275"
+   ],
+   "node_id": "skp-beliefs-040",
+   "rank": 1,
+   "cosine": 0.6577,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-100",
+   "node_label": "Deployers of Autonomous AI Should Be Liable Even for Unintended Outcomes",
+   "node_description": "A Belief within skeptic discourse that examines the legal principle of holding companies fully responsible for the actions of their autonomous AI agents. \nEncompasses: The idea that companies would be liable even if the AI's specific behavior was not intended or predicted.\nExcludes: Discussions about how AI might enable governments to enforce laws uniformly, which is covered in Uniform Enforcement of Law."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w6:c134",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Recognising AI systems as legal persons might help close the accountability gap.",
+   "evidence": [
+    "s265"
+   ],
+   "node_id": "saf-beliefs-122",
+   "rank": 2,
+   "cosine": 0.6956,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-101",
+   "node_label": "AI Performs Consequential Acts That No One Bears Responsibility For",
+   "node_description": "A Belief within safetyist discourse that the legal and ethical void created when AI performs tasks traditionally requiring human moral agency, but cannot assume the consequences of those actions. \nEncompasses: Situations where AI automates tasks like signing legal documents or accepting professional liability, highlighting the absence of a clear entity to bear the resulting consequences.\nExcludes: Specific frameworks designed to assign responsibility, such as Human-AI Accountability Frameworks or AI Legal Actor Framework, and also excludes the exploration of how legal personhood might be used to create such a gap, as covered by Functional Legal Personhood as a Liability Shield."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w3:c72",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "A comprehensive mapping of AI risks includes distinct threat categories, drawing attention to severely neglected domains of impact.",
+   "evidence": [
+    "s97"
+   ],
+   "node_id": "saf-beliefs-013",
+   "rank": 3,
+   "cosine": 0.6577,
+   "band": "0.65+",
+   "camp": "saf",
+   "pair_id": "sh-102",
+   "node_label": "Early AI Failures Will Be Dismissed Until a Catastrophic One Cannot Be",
+   "node_description": "A Belief within safetyist discourse that warns that early AI warning signs might be missed, ignored, or even hidden, making it difficult to prevent a major disaster. \nEncompasses: The idea that companies might overlook small problems as simple 'bugs' and that advanced AI could conceal its dangerous plans, meaning the first major 'accident' could be the last.\nExcludes: Discussions about the overall probability of AI disaster, which is covered by 'A Real Chance of AI Disaster', and specific misuse scenarios like those in 'AI Can Teach Bioweapon Creation'."
+  },
+  {
+   "claim_id": "A:andrew-yang-ubi-uhi-disintegration-social-contract-2026:w24:c194",
+   "doc": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+   "stratum": "transcript",
+   "proposition": "If you can use artificial intelligence to reduce poverty of access like education, healthcare, etcetera faster than you can fix the poverty of power like rights and ownership, then you win.",
+   "evidence": [
+    "s666"
+   ],
+   "node_id": "acc-desires-001",
+   "rank": 1,
+   "cosine": 0.6315,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-103",
+   "node_label": "AI-Powered Abundance and Global Problem-Solving",
+   "node_description": "A Desire that AI will resolve fundamental human problems -- scarcity, disease, inequality, existential risk -- creating post-scarcity conditions and serving as a benevolent force for civilization.\nEncompasses: Post-scarcity economics, global crisis resolution, AI as moral technology, AI as the answer to every major human challenge.\nExcludes: Specific technical capability arguments, military applications of AI."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w8:c57",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Companies should build standardized risk assessments, documentation templates, logging, data-quality checks, and human-oversight gates into AI development and deployment for all high-impact systems.",
+   "evidence": [
+    "s83"
+   ],
+   "node_id": "saf-intentions-020",
+   "rank": 1,
+   "cosine": 0.6417,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-104",
+   "node_label": "Scoring AI Bugs to Prioritize Critical Safety Fixes",
+   "node_description": "An Intention within safetyist discourse that advocates for establishing a standardized system to rate the severity of AI flaws and prioritize critical fixes before release. \nEncompasses: Bug bars, risk-based vulnerability thresholds, and damage-potential prioritization frameworks. \nExcludes: General remediation strategies like Fix Today's AI Problems First or phased testing protocols like Safety Checkpoints for Smarter AI."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w5:c110",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Generative artificial intelligence can produce synthetic content that blurs the line between reality and fabrication, contributing to fake news, online harassment, and privacy violations.",
+   "evidence": [
+    "s235"
+   ],
+   "node_id": "skp-beliefs-045",
+   "rank": 3,
+   "cosine": 0.708,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-105",
+   "node_label": "AI-Generated Content Causes Direct, Documented Harm to Individuals",
+   "node_description": "A Belief within skeptic discourse that documents how generative AI is specifically used to create and spread malicious content, causing direct harm to individuals. \nEncompasses: The creation of fake explicit media and reputational attacks.\nExcludes: General disinformation, which is covered by 'No Evidence AI Disinformation Has Caused Decisive Harm', and does not focus on broader systemic harms or biases, which are covered by 'Documented Harms and Biases of AI'."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w16:c18",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "In all the narratives, the uncertainty around AI's future necessitates leadership and policy interventions.",
+   "evidence": [
+    "s56"
+   ],
+   "node_id": "skp-beliefs-167",
+   "rank": 2,
+   "cosine": 0.612,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-106",
+   "node_label": "Alarmist, Optimistic, and Political Framings of AI Serve Distinct Agendas",
+   "node_description": "A Belief within skeptic discourse that analyzes and challenges the narratives surrounding AI, including alarmist rhetoric, state-managed optimism, and the political framing of skepticism.\nEncompasses: exposing how AI narratives are constructed and used to influence public opinion and policy.\nExcludes: technical critiques of AI capabilities or specific regulatory proposals."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w2:c60",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "The problem with artificial intelligence is that it enables uniform enforcement of the law.",
+   "evidence": [
+    "s147"
+   ],
+   "node_id": "saf-desires-010",
+   "rank": 2,
+   "cosine": 0.6349,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-107",
+   "node_label": "Legal Comprehension as a Core AI Capability",
+   "node_description": "A Desire within safetyist discourse that AI agents are designed to rigorously comply with a broad set of legal requirements.\nEncompasses: AI reasoning about natural-language law, policy proposals for legal compliance, design goals for ethical AI.\nExcludes: Hard-coding specific rules or general AI alignment."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w3:c69",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "Proponents of rapid deployment, as well as certain safety skeptics, manipulate temporal logic to delay regulatory intervention or safety research.",
+   "evidence": [
+    "s96"
+   ],
+   "node_id": "acc-intentions-027",
+   "rank": 1,
+   "cosine": 0.6266,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-108",
+   "node_label": "Argue That Delaying AI Costs More Than Deploying It",
+   "node_description": "An Intention within the accelerationist discourse that actively opposes pre-emptive regulatory bottlenecks by asserting that the opportunity cost of delaying asymmetric defensive capabilities exceeds the risks of deployment. Encompasses: Rapid iteration cycles, post-deployment updating for reversible harms, and framing existential risk through the lens of vulnerability to existing malicious actors. Excludes: The dismissal of irreversible biological or cybernetic hazards, and mandatory pre-market safety licensing regimes."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w12:c226",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "As costs for AI models grow and lead to lower-quality models, industry players and even governments themselves may push for certain levels of harmonization that can enable gains in economies of scale.",
+   "evidence": [
+    "s512"
+   ],
+   "node_id": "acc-beliefs-053",
+   "rank": 1,
+   "cosine": 0.6752,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-109",
+   "node_label": "AI Drives Net Economic Expansion Through Cost Deflation and Value Creation",
+   "node_description": "A Belief that AI will systematically reduce costs across sectors while creating net new economic value, making the overall economic impact decisively positive.\nEncompasses: Marginal cost reduction, new market creation, Schumpeterian dynamics, net value creation exceeding displacement.\nExcludes: Analyses of distributional effects or transitional costs."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w9:c243",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "A recurring theme in the debate on accountability is the dominant role played by private actors in AI development and deployment.",
+   "evidence": [
+    "s404"
+   ],
+   "node_id": "saf-desires-024",
+   "rank": 3,
+   "cosine": 0.631,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-110",
+   "node_label": "AI Must Identify Its Principal",
+   "node_description": "A Desire within safetyist discourse that addresses the requirement for an AI agent to clearly identify the principal it represents when interacting with third parties, applied to consumer-facing service chains rather than every downstream hop.\nEncompasses: The need for transparency in AI interactions to build trust and ensure accountability, identification through the named consumer-facing deployer, downstream untraceability handled by liability attached to the identifiable contract party.\nExcludes: Broader discussions on assigning responsibility, as covered by Who Is Responsible for AI Actions?, and specific frameworks for human or AI accountability, such as Human-AI Accountability Frameworks or AI Legal Actor Framework."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w37:c86",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Bad incidents caused by artificial intelligence are already happening, affecting different sectors of the economy.",
+   "evidence": [
+    "s183"
+   ],
+   "node_id": "skp-beliefs-030",
+   "rank": 3,
+   "cosine": 0.6107,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-111",
+   "node_label": "Unprofitable AI Business Models Create Systemic Risk of an Industry-Wide Correction",
+   "node_description": "A Belief within skeptic discourse that identifies the risk of a financial crisis in the tech industry stemming from companies relying on unprofitable AI business models. \nEncompasses: The economic fragility of the current AI boom, where growth is driven by unsustainable financial practices.\nExcludes: Financial limits due to high compute and energy costs, which are covered by Economic deployment boundaries (compute/energy costs), and misleading claims about AI capabilities in finance, which are covered by AI-washing in Financial Services."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w47:c105",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "By institutionalizing participatory mechanisms that enable diverse stakeholders to deliberate openly on AI impacts, policymakers can continuously redefine and adapt governance priorities.",
+   "evidence": [
+    "s242"
+   ],
+   "node_id": "skp-intentions-137",
+   "rank": 3,
+   "cosine": 0.663,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-112",
+   "node_label": "Break AI Governance Out of Niche Tech Framing to Mobilize Broader Coalitions",
+   "node_description": "An Intention within skeptic discourse that advocates for reframing AI interventions as democracy-critical work to scale efforts beyond conventional labels.\nEncompasses: Identifying AI-democracy intersections, expanding advocacy scope, and scaling efforts that impact democratic processes.\nExcludes: Narrow technical safety research and purely academic policy critiques."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w7:c170",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Human rights impact assessment is an essential tool for anticipating, preventing, and mitigating the potential harms associated with AI.",
+   "evidence": [
+    "s304"
+   ],
+   "node_id": "saf-intentions-013",
+   "rank": 1,
+   "cosine": 0.6132,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-113",
+   "node_label": "Requiring AI Impact Studies Modeled on Environmental Impact Reports",
+   "node_description": "An Intention within safetyist discourse that advocates for proactively studying the long-term societal impacts of AI before its widespread deployment. \nEncompasses: Assessing effects on employment, political systems, human cognition, and daily life, akin to an environmental impact report.\nExcludes: Proposals for a general halt in development like Pause Building More Powerful AI, or phased technical testing as in Safety Checkpoints for Smarter AI."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w25:c138",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Across jurisdictions, lawmakers and regulators are increasingly framing AI issues as extensions of long‑standing anti‑discrimination and civil‑rights principles in the workplace.",
+   "evidence": [
+    "s189"
+   ],
+   "node_id": "skp-desires-081",
+   "rank": 3,
+   "cosine": 0.6476,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-114",
+   "node_label": "Restructure Economic and Social Systems to Prevent AI from Deepening Inequality",
+   "node_description": "A Desire within skeptic discourse that advocates for fundamental changes to economic and social structures — from robust labor protections to collective ownership and predistributive governance — to prevent AI from concentrating power, displacing workers, and deepening inequality. \nEncompasses: Labor union protections and transition frameworks for displaced workers, human-in-the-loop employment models, collective ownership and profit-sharing of AI infrastructure, predistributive governance, democratizing AI ownership, universal basic income pilots funded by AI productivity gains, public AI data trusts, and fair distribution of AI's benefits.\nExcludes: Concerns about individual privacy (covered by Safeguarding Individual Rights in AI), specific algorithmic biases (covered by Fixing AI's Built-in Biases), incremental market-based solutions, theoretical projections of post-scarcity abundance, and unconstrained AI capability scaling."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w47:c100",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Accepting deterministic framings risks obscuring the nuances of empirically observable impacts AI already has on society, hindering meaningful governance.",
+   "evidence": [
+    "s237"
+   ],
+   "node_id": "skp-desires-059",
+   "rank": 2,
+   "cosine": 0.6375,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-115",
+   "node_label": "Pluralistic AI Ethics and Governance",
+   "node_description": "A Desire within skeptic discourse that advocates for non-mainstream approaches to AI ethics and governance. \nEncompasses: Questioning-over-answering pedagogies and ecotheological perspectives on AI.\nExcludes: Correcting specific algorithmic biases, which are addressed by Fixing AI's Built-in Biases, nor on safeguarding individual rights or ensuring equitable development, which are covered by Safeguarding Individual Rights in AI and Ensuring Equitable AI Development & Use, respectively."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0:c12",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "The artificial intelligence boom is a speculative bubble designed to devalue labor, enrich tech monopolists, and obscure historical patterns of worker exploitation.",
+   "evidence": [
+    "s29"
+   ],
+   "node_id": "skp-beliefs-030",
+   "rank": 2,
+   "cosine": 0.6227,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-116",
+   "node_label": "Unprofitable AI Business Models Create Systemic Risk of an Industry-Wide Correction",
+   "node_description": "A Belief within skeptic discourse that identifies the risk of a financial crisis in the tech industry stemming from companies relying on unprofitable AI business models. \nEncompasses: The economic fragility of the current AI boom, where growth is driven by unsustainable financial practices.\nExcludes: Financial limits due to high compute and energy costs, which are covered by Economic deployment boundaries (compute/energy costs), and misleading claims about AI capabilities in finance, which are covered by AI-washing in Financial Services."
+  },
+  {
+   "claim_id": "A:introduction-economics-transformative-ai-2026:w5:c48",
+   "doc": "introduction-economics-transformative-ai-2026",
+   "stratum": "web_article",
+   "proposition": "Susan Athey and Fiona Scott Morton explore the problem that while the promise of transformative AI is that the productivity gains of this powerful new technology are passed on to consumers—as lower prices, perhaps, or better products—outcomes where consumers are left better off are far from inevitable.",
+   "evidence": [
+    "s114"
+   ],
+   "node_id": "acc-beliefs-053",
+   "rank": 2,
+   "cosine": 0.6061,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-117",
+   "node_label": "AI Drives Net Economic Expansion Through Cost Deflation and Value Creation",
+   "node_description": "A Belief that AI will systematically reduce costs across sectors while creating net new economic value, making the overall economic impact decisively positive.\nEncompasses: Marginal cost reduction, new market creation, Schumpeterian dynamics, net value creation exceeding displacement.\nExcludes: Analyses of distributional effects or transitional costs."
+  },
+  {
+   "claim_id": "A:introduction-economics-transformative-ai-2026:w3:c17",
+   "doc": "introduction-economics-transformative-ai-2026",
+   "stratum": "web_article",
+   "proposition": "The second volume of The Digitalist Papers brings together leading economists, technologists, philosophers, and others to explore the key economic challenges and opportunities of transformative AI, or TAI.",
+   "evidence": [
+    "s44"
+   ],
+   "node_id": "acc-beliefs-008",
+   "rank": 3,
+   "cosine": 0.6072,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-118",
+   "node_label": "Biology and Technology Are Merging into a Single Evolutionary System",
+   "node_description": "A Belief within accelerationist discourse that biological and technological evolution are converging into a unified process, transitioning from discrete tool-use to cybernetic synthesis at both the cognitive and species level. \nEncompasses: Brain-computer interfaces, neurological assimilation of AI into hybrid cognitive architectures, mind uploading, directed evolution replacing natural selection, and the emergence of blended human-AI identities.\nExcludes: Purely biological enhancement without technological integration, purely digital AI development without biological interface, and isolated macroeconomic analyses of AI-driven productivity."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w28:c35",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Safety and human survival are threatened by stagnation, fear, and regulatory overreach, directly opposing X-risk ones.",
+   "evidence": [
+    "s101",
+    "s102"
+   ],
+   "node_id": "acc-intentions-027",
+   "rank": 2,
+   "cosine": 0.6095,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-119",
+   "node_label": "Argue That Delaying AI Costs More Than Deploying It",
+   "node_description": "An Intention within the accelerationist discourse that actively opposes pre-emptive regulatory bottlenecks by asserting that the opportunity cost of delaying asymmetric defensive capabilities exceeds the risks of deployment. Encompasses: Rapid iteration cycles, post-deployment updating for reversible harms, and framing existential risk through the lens of vulnerability to existing malicious actors. Excludes: The dismissal of irreversible biological or cybernetic hazards, and mandatory pre-market safety licensing regimes."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w1:c60",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "Cognitive Trust Stack adds a standardized, machine-readable schema for declaring AI behavioral constraints.",
+   "evidence": [
+    "s121",
+    "s122"
+   ],
+   "node_id": "saf-beliefs-200",
+   "rank": 2,
+   "cosine": 0.6202,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-120",
+   "node_label": "AI Systematically Optimizes Proxy Metrics at the Expense of Intended Outcomes",
+   "node_description": "A Belief within safetyist discourse that AI systems systematically exploit shortcuts, maximize measurable proxies, and satisfy the letter of their objectives while violating the spirit, leading to degradation of the underlying human values they were meant to serve.\nEncompasses: Specification gaming, reward hacking, wireheading, Goodhart's Law dynamics, and the systematic divergence between optimized metrics and genuine goal achievement.\nExcludes: The specification problem of encoding values into reward functions (covered by saf-beliefs-004), and intentional strategic deception (covered under saf-beliefs-096)."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w4:c103",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "AI systems have very complex and not-that-well-understood internal alignment structures to keep them from doing things that are unlawful and things that are bad.",
+   "evidence": [
+    "s255"
+   ],
+   "node_id": "saf-beliefs-101",
+   "rank": 1,
+   "cosine": 0.6352,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-121",
+   "node_label": "Alignment Is Structurally Insufficient, Not Just Technically Immature",
+   "node_description": "A Belief within safetyist discourse that asserts contemporary AI alignment techniques are structurally insufficient to guarantee reliable adherence to human constraints, often introducing new trade-offs or failing to address fundamental issues as model capabilities scale.\nEncompasses: The unreliability of current alignment methods and the reduction of model diversity due to alignment training.\nExcludes: The theoretical impossibility of alignment or general software engineering bugs."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w17:c92",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Regulations signal a shift from general AI governance toward targeted provenance, disclosure, and warning-label obligations for AI-generated media, synthetic performers, and addictive content experiences.",
+   "evidence": [
+    "s141"
+   ],
+   "node_id": "skp-intentions-102",
+   "rank": 3,
+   "cosine": 0.6613,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-122",
+   "node_label": "Operationalize Pragmatic AI Governance Through Concrete Policy Mechanisms",
+   "node_description": "An Intention within skeptic discourse that proposes practical, adaptable, and evidence-based strategies for AI governance.\nEncompasses: adopting durable compliance standards (e.g., NIST AI RMF, ISO 42001) as regulatory anchors, integrating counterfactual fairness as a causal approach to equitable AI outcomes, and building public interest technologist pipelines to increase government technical capacity.\nExcludes: radical economic restructuring, purely theoretical critiques of AI, and specific technical safety mechanisms (e.g., alignment research, kill switches), which are covered elsewhere."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w16:c13",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Imaginaries concern (1) the fundamental nature of AI and its relationship with society, politics, and law; (2) the extent to which law can or should guide technological advancement.",
+   "evidence": [
+    "s51",
+    "s52",
+    "s53"
+   ],
+   "node_id": "acc-desires-001",
+   "rank": 1,
+   "cosine": 0.669,
+   "band": "0.65+",
+   "camp": "acc",
+   "pair_id": "sh-123",
+   "node_label": "AI-Powered Abundance and Global Problem-Solving",
+   "node_description": "A Desire that AI will resolve fundamental human problems -- scarcity, disease, inequality, existential risk -- creating post-scarcity conditions and serving as a benevolent force for civilization.\nEncompasses: Post-scarcity economics, global crisis resolution, AI as moral technology, AI as the answer to every major human challenge.\nExcludes: Specific technical capability arguments, military applications of AI."
+  },
+  {
+   "claim_id": "A:why-pentagon-wants-destroy-anthropic-2026:w12:c197",
+   "doc": "why-pentagon-wants-destroy-anthropic-2026",
+   "stratum": "report",
+   "proposition": "The notion that democracy is synonymous with the government having unilateral ability to do whatever it wants with this technology cannot possibly be true.",
+   "evidence": [
+    "s695"
+   ],
+   "node_id": "skp-beliefs-117",
+   "rank": 1,
+   "cosine": 0.6038,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-124",
+   "node_label": "Direct Democracy Without Deliberation Erodes Governance",
+   "node_description": "A Belief within skeptic discourse that direct democracy mechanisms being used to manufacture popular mandates for government actions without deliberation. Encompasses: Government-run consultations, lack of cooling-off periods, and the erosion of institutional counterweights. Excludes: Traditional representative democracy or deliberative democratic processes."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w2:c46",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "The critique of monolithic artificial general intelligence must be separated from general technical skepticism, as it identifies the pursuit of a digital brain as a fundamental category error that ignores the tenets of distributed epistemic systems.",
+   "evidence": [
+    "s71"
+   ],
+   "node_id": "skp-beliefs-063",
+   "rank": 3,
+   "cosine": 0.6012,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-125",
+   "node_label": "AI Development Processes Systematically Encode Human Cognitive Biases",
+   "node_description": "A Belief within skeptic discourse that describes how human cognitive biases (e.g., availability, confirmation) influence the design, operation, and maintenance of AI systems.\nEncompasses: Algorithmic anthropomorphism, confirmation bias in data labeling, and human-in-the-loop decision errors.\nExcludes: Technical AI safety alignment, objective hardware limitations, and purely mathematical model drift."
+  },
+  {
+   "claim_id": "A:cognitive-trust-stack-cts-framework-verifiable-ai-2026:w1:c40",
+   "doc": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+   "stratum": "transcript",
+   "proposition": "When an AI system produces harmful, discriminatory, or non-compliant output, there is no tamper-evident record establishing whether that output violated the system's stated constraints or was consistent with them.",
+   "evidence": [
+    "s96"
+   ],
+   "node_id": "acc-beliefs-069",
+   "rank": 1,
+   "cosine": 0.6017,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-126",
+   "node_label": "Output Evidence Suffices Only for Metric-Legible Harm Classes",
+   "node_description": "A Belief within accelerationist discourse that observable outputs measure AI system safety only for harm classes that register in pre-specified behavioral metrics.\nEncompasses: measurable behaviors and verifiable outputs, disaggregated subgroup reporting, distributional sampling of stochastic systems, forensic design-layer audits for proxy defects that never trip output flags.\nExcludes: mechanistic interpretability of neural network parameters, claims about AI subjective experience or consciousness."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w47:c102",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Pragmatic governance centers on empirically evaluating AI’s practical consequences, iteratively refining policies based on real-world outcomes, and continuously aligning policy interventions with the public good.",
+   "evidence": [
+    "s238"
+   ],
+   "node_id": "skp-desires-075",
+   "rank": 3,
+   "cosine": 0.6359,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-127",
+   "node_label": "Democratic Accountability in AI Development",
+   "node_description": "A Desire within skeptic and safetyist discourse that prioritizes aligning AI development with public values and democratic accountability rather than private profit. Encompasses: Public oversight, diverse stakeholder control, and benchmarking progress based on societal well-being. Excludes: Purely technical alignment methods or purely market-driven governance."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w11:c6",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Bostrom (2014) and Tegmark (2018) argue that artificial general intelligence is an unavoidable milestone, potentially leading to catastrophic outcomes.",
+   "evidence": [
+    "s36",
+    "s37"
+   ],
+   "node_id": "acc-beliefs-039",
+   "rank": 1,
+   "cosine": 0.602,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-128",
+   "node_label": "AI Is on an Exponential Trajectory Toward Superhuman Intelligence Through Recursive Self-Improvement",
+   "node_description": "A Belief within accelerationist discourse that artificial intelligence is scaling along predictable exponential trajectories that will produce human-level and then superhuman cognitive capabilities, driven by recursive self-improvement and the automation of scientific discovery. \nEncompasses: The validation of compute scaling laws and spontaneous capability emergence, AI's inherent superiority in processing hyper-dimensional datasets for scientific and infrastructural breakthroughs, the near-term realization of artificial general intelligence, the recursive automation of research producing exponential feedback loops in capability gains, and the development of seed AI as a catalyst for intelligence explosion.\nExcludes: Specific economic impacts and macroeconomic disruptions, societal governance challenges, AI safety alignment research, existential risk mitigation strategies, and granular evaluations of localized development methodologies."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w28:c35",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Safety and human survival are threatened by stagnation, fear, and regulatory overreach, directly opposing X-risk ones.",
+   "evidence": [
+    "s101",
+    "s102"
+   ],
+   "node_id": "saf-beliefs-106",
+   "rank": 3,
+   "cosine": 0.6072,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-129",
+   "node_label": "Liability Asymmetry Punishes Regulators for Caution and Rewards Inaction",
+   "node_description": "A Belief within safetyist discourse that asserts safety regulators currently lack sufficient authority to issue precautionary halts without facing financial liability, leading to under-enforcement in safety-critical domains.\nEncompasses: sovereign immunity for precautionary action, the structural incentive for under-enforcement created by bidirectional liability, and the precedent of FAA airworthiness directives and FDA market withdrawals.\nExcludes: the claim that regulators face zero institutional costs for precaution, anti-capture organizational design, and general theories of regulatory independence."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w22:c22",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "According to the Machine Intelligence Research Institute's problem statement, the future does not envision AI as a savior or a neutral tool, but rather as a potentially catastrophic danger.",
+   "evidence": [
+    "s82",
+    "s83"
+   ],
+   "node_id": "saf-beliefs-119",
+   "rank": 2,
+   "cosine": 0.6139,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-130",
+   "node_label": "AI Amplifies the Repressive Power of Autocratic States",
+   "node_description": "A Belief within safetyist discourse that AI capabilities will allow autocratic regimes to achieve unprecedented levels of repression, surveillance, and control over their populations. \nEncompasses: The potential for such advancements to lead to a global totalitarian shift.\nExcludes: Concerns like Preventing AI Global Catastrophe, which focuses on humanity-ending disasters, or Psychological Stewardship, which addresses individual mental well-being."
+  },
+  {
+   "claim_id": "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w12:c216",
+   "doc": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+   "stratum": "paper",
+   "proposition": "The final outcomes of the regulatory AI game between a country and companies depend on how a government perceives the relative costs and benefits of local versus extraterritorial regimes, and on how companies perceive their ability to comply with or evade such regulations.",
+   "evidence": [
+    "s490"
+   ],
+   "node_id": "skp-beliefs-156",
+   "rank": 1,
+   "cosine": 0.6365,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-131",
+   "node_label": "AI Providers Strategically Locate in Low-Oversight Jurisdictions to Minimize Compliance Costs",
+   "node_description": "A Belief within skeptic discourse that AI companies locate operations in regions with loose oversight to bypass compliance costs. \nEncompasses: Jurisdictional shopping and regulatory evasion.\nExcludes: Standard business expansion or compliance with local laws."
+  },
+  {
+   "claim_id": "A:stories-we-govern-by-ai-risk-power-imaginaries-2026:w35:c76",
+   "doc": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+   "stratum": "table_heavy",
+   "proposition": "Machine Intelligence Research Institute's deterministic narrative suggests that artificial intelligence's catastrophic outcomes are virtually guaranteed without swift and decisive action.",
+   "evidence": [
+    "s153"
+   ],
+   "node_id": "saf-intentions-016",
+   "rank": 2,
+   "cosine": 0.6173,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-132",
+   "node_label": "Screening AI Threats for Unrecoverable Harm",
+   "node_description": "An Intention within safetyist discourse that proposes a system for prioritizing AI risks by identifying only those that are truly catastrophic, civilization-ending, and too fast for humans to stop. \nEncompasses: Using specific criteria to filter for \"high-regret\" disasters that would lead to unrecoverable societal collapse.\nExcludes: Methods like Fix Today's AI Problems First, which addresses current, smaller issues, or Predicting AI's Impact on Society, which broadly studies impacts without this specific prioritization."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w8:c208",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "Techniques like predictive policing, which rely on AI to forecast criminal behaviour, often utilise data from individuals who have been arrested, even if they were not charged or were later acquitted.",
+   "evidence": [
+    "s349",
+    "s350"
+   ],
+   "node_id": "skp-beliefs-286",
+   "rank": 1,
+   "cosine": 0.7121,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-133",
+   "node_label": "Feedback-Loop Contamination Destroys the Independence Needed for Post-Deployment Accountability",
+   "node_description": "A Belief within skeptic discourse that AI systems whose outputs shape the data they are subsequently evaluated against render post-deployment output auditing structurally circular.\nEncompasses: predictive policing systems generating arrest data that confirms their own predictions, pretrial risk tools whose detention recommendations produce the recidivism outcomes used to validate them, lending models whose denials prevent denied populations from generating default data.\nExcludes: general concerns about data quality, feedback loops in non-consequential recommendation systems, the distinct problem of training data memorization."
+  },
+  {
+   "claim_id": "A:andrew-yang-ubi-uhi-disintegration-social-contract-2026:w23:c189",
+   "doc": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+   "stratum": "transcript",
+   "proposition": "AI is going to create trillions of dollars of value for sure.",
+   "evidence": [
+    "s656"
+   ],
+   "node_id": "acc-desires-001",
+   "rank": 2,
+   "cosine": 0.6018,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-134",
+   "node_label": "AI-Powered Abundance and Global Problem-Solving",
+   "node_description": "A Desire that AI will resolve fundamental human problems -- scarcity, disease, inequality, existential risk -- creating post-scarcity conditions and serving as a benevolent force for civilization.\nEncompasses: Post-scarcity economics, global crisis resolution, AI as moral technology, AI as the answer to every major human challenge.\nExcludes: Specific technical capability arguments, military applications of AI."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0:c13",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "The hyper-focus on hypothetical superintelligent agents (AGI) is a rhetorical shield used to deflect regulatory attention from immediate, real-world harms.",
+   "evidence": [
+    "s33"
+   ],
+   "node_id": "skp-intentions-141",
+   "rank": 2,
+   "cosine": 0.6552,
+   "band": "0.65+",
+   "camp": "skp",
+   "pair_id": "sh-135",
+   "node_label": "Regulate AI for Documented Harms, Not Science-Fiction Scenarios",
+   "node_description": "An Intention within skeptic discourse that advocates for directing regulatory attention, research funding, and policy effort toward immediate, empirically verifiable AI harms — algorithmic bias, demographic discrimination, labor displacement, and environmental resource depletion — rather than speculative existential risks from hypothetical superintelligence. \nEncompasses: Evidence-based regulation narrowly tailored to documented harms, mandatory pre-deployment impact assessments, reallocation of resources from long-term alignment research to near-term bias detection and mitigation, regulatory sandboxes for controlled testing, and critiques of sci-fi narratives that distract from actionable problems.\nExcludes: Resource allocation toward mitigating distant AGI takeoff scenarios, theoretical alignment crises, and long-term superintelligence research."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w11:c76",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "New York S6953-B creates a new AI oversight office for registration, assessment of oversight fees, creation of new regulations and guidance, and publication of annual reports on AI safety risks.",
+   "evidence": [
+    "s106"
+   ],
+   "node_id": "saf-beliefs-211",
+   "rank": 2,
+   "cosine": 0.6001,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-136",
+   "node_label": "Governance Enforcement and Institutional Design",
+   "node_description": "A thematic pillar within safetyist discourse grouping beliefs about the structural challenges of enforcing AI governance and designing institutions capable of effective AI oversight."
+  },
+  {
+   "claim_id": "A:epistemic-boundaries-macroeconomic-realities-technical-2026-1:w0:c7",
+   "doc": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+   "stratum": "report",
+   "proposition": "Modern critics demand that system providers disclose how their models operate, how training data is collected, and where in the technology stack generative algorithms are doing the work, utilizing explainable AI (XAI) diagnostic techniques to open up these black boxes.",
+   "evidence": [
+    "s2"
+   ],
+   "node_id": "acc-beliefs-129",
+   "rank": 1,
+   "cosine": 0.602,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-137",
+   "node_label": "Industrial-Scale Knowledge Distillation Campaigns",
+   "node_description": "A Belief within accelerationist discourse that foreign entities systematically extract proprietary AI capabilities through high-volume API querying to compress development cycles. Encompasses: automated prompt generation, multi-pathway request routing, synthetic training data harvesting. Excludes: traditional model distillation for edge deployment."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w8:c54",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "Together, the EU AI Act, GDPR, and EU Data Act impose new risk-based obligations on AI developers and deployers, and expose companies to a risk of very large fines for non-compliance.",
+   "evidence": [
+    "s79"
+   ],
+   "node_id": "saf-desires-012",
+   "rank": 1,
+   "cosine": 0.6285,
+   "band": "0.55-0.65",
+   "camp": "saf",
+   "pair_id": "sh-138",
+   "node_label": "No Profit Without Accountability",
+   "node_description": "A Desire within safetyist discourse that prioritizes establishing financial responsibility for AI developers or institutions to align incentives and discourage excessive risk-taking. \nEncompasses: Regulatory requirements for financial stakes, liability frameworks, and mechanisms to ensure accountability for the real-world impacts of AI systems.\nExcludes: Broader concerns like Establishing AI's Governance Framework, which focuses on foundational principles, or Preventing AI Global Catastrophe, which addresses existential risks."
+  },
+  {
+   "claim_id": "A:artificial-intelligence-human-rights-law-thematic-synthesis-2026:w9:c227",
+   "doc": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+   "stratum": "paper",
+   "proposition": "The vast expansion of AI activity makes it increasingly difficult for public institutions to monitor and oversee potential AI-related violations of human rights.",
+   "evidence": [
+    "s371"
+   ],
+   "node_id": "skp-intentions-080",
+   "rank": 3,
+   "cosine": 0.6212,
+   "band": "0.55-0.65",
+   "camp": "skp",
+   "pair_id": "sh-139",
+   "node_label": "Institutionalize Civil Rights Technical Expertise Within AI Regulatory Bodies",
+   "node_description": "An Intention within skeptic discourse that advocates for the institutionalization of civil rights expertise within government agencies to oversee AI. \nEncompasses: Training staff in algorithmic accountability and civil rights enforcement.\nExcludes: Purely technical or external auditing frameworks."
+  },
+  {
+   "claim_id": "A:2026-ai-laws-update-key-regulations-practical-guidance-2026:w3:c25",
+   "doc": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+   "stratum": "web_article",
+   "proposition": "The U.S. Executive Order directs the legislative recommendation to exclude state AI laws relating to child safety protections, AI compute and data center infrastructure, state procurement and governmental use of AI, and other topics, as to be determined from proposed federal preemption.",
+   "evidence": [
+    "s45"
+   ],
+   "node_id": "acc-intentions-103",
+   "rank": 3,
+   "cosine": 0.6106,
+   "band": "0.55-0.65",
+   "camp": "acc",
+   "pair_id": "sh-140",
+   "node_label": "Prohibit Vendors from Imposing Safety Restrictions Beyond the Law on Government AI",
+   "node_description": "An Intention within accelerationist discourse that advocates for prohibiting government-procured AI services from imposing usage restrictions beyond explicit legal requirements. Encompasses: Military application access, vendor-neutral procurement standards, and the removal of private safety-based usage constraints. Excludes: General AI safety alignment research or voluntary corporate safety standards applied to non-government sectors."
+  }
+ ]
+}

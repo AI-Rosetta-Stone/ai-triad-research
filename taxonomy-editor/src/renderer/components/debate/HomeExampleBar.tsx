@@ -2,13 +2,13 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1192 (Design t/1192#2 item 6): a one-line, dismissible bar at the top of the featured debate, shown only when the reader
-// opened it from the Home link (?from=home) and only for that debate: 'You are viewing an example. Now ask your own question'
+// opened it from the Home link (?from=home), for whichever debate that was (t/1382): 'You are viewing an example. Now ask your own question'
 // with a button to Ask a Question. Dismissed for the session.
 
 import { useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { usePreferencesStore } from '../../store/preferencesStore';
-import { HOME_REPLAY_DEBATE_ID, openedFromHome, clearOpenedFromHome } from '../homeReplay';
+import { openedFromHome, clearOpenedFromHome } from '../homeReplay';
 import './HomeExampleBar.css';
 
 export const HOME_EXAMPLE_DISMISSED_KEY = 'aitriad.homeExampleBar.dismissed.v1';
@@ -39,17 +39,15 @@ function writeDismissed(): void {
 }
 
 interface HomeExampleBarProps {
-  /** The community debate being shown. */
-  debateId: string;
   /** window.location.search: the bar shows only when it carries from=home. */
   search: string;
   onAsk: () => void;
 }
 
-export function HomeExampleBar({ debateId, search, onAsk }: HomeExampleBarProps) {
+export function HomeExampleBar({ search, onAsk }: HomeExampleBarProps) {
   const [dismissed, setDismissed] = useState(readDismissed);
   const advanced = usePreferencesStore(state => state.viewMode) === 'advanced'; // t/1283 (D-20): no Ask in Simple view
-  if (dismissed || debateId !== HOME_REPLAY_DEBATE_ID || !openedFromHome(search)) return null;
+  if (dismissed || !openedFromHome(search)) return null;
   return (
     <div className="home-example-bar" role="note">
       <span className="home-example-bar-text">{advanced ? 'You are viewing an example. Now ask your own question.' : 'You are viewing an example. Try another debate, or open Chat, Op-Ed Studies or the Taxonomy.'}</span>

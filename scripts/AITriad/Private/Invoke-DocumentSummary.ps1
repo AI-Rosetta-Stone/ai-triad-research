@@ -188,6 +188,198 @@ function Get-ChunkedSummaryParameters {
     $Params
 }
 
+function Get-ChunkRagQueryBatch {
+    # Splits every chunk into RAG query windows and embeds all windows in one batch call; returns the windows per chunk and the embeddings.
+    param($Chunks, [int]$ChunkCount)
+    # -- Pre-compute all chunk RAG query embeddings in ONE batch subprocess ----
+    # Get-RelevantTaxonomyNodes embeds the query via a cold ~6s model-load per call; batching up front loads the
+    # model once. Each chunk's query covers the WHOLE chunk (t/4468): it is split into <=900-char windows
+    # (back-matter sections dropped) and every window of every chunk is embedded in this one call. Previously the
+    # query was the chunk's first 2000 chars, so candidates reflected only its opening ~3%.
+    $ChunkWindows = [System.Collections.Generic.List[string[]]]::new()
+    $AllWindowTexts = [System.Collections.Generic.List[string]]::new()
+    $WindowsSkippedTotal = 0
+    foreach ($Ck in $Chunks) {
+        $Split = Split-RagQueryWindows -Text $Ck
+        $ChunkWindows.Add([string[]]$Split.Windows)
+        $WindowsSkippedTotal += $Split.SkippedSections
+        foreach ($W in $Split.Windows) { $AllWindowTexts.Add($W) }
+    }
+    if ($WindowsSkippedTotal -gt 0) { Write-Verbose "  RAG query: skipped $WindowsSkippedTotal back-matter section(s) across $ChunkCount chunks" }
+    $ChunkQueryEmb = Invoke-BatchEmbeddings -Texts $AllWindowTexts.ToArray()
+    return [PSCustomObject]@{ ChunkWindows = $ChunkWindows; Embeddings = $ChunkQueryEmb }
+}
+
+function Get-ChunkTaxonomyContext {
+    # The taxonomy context for one chunk: its retrieved nodes, or the compact taxonomy when retrieval fails or returns none.
+    param([string]$ChunkText, [int]$ChunkNum, $Windows, $QueryEmbeddings, $ApiKey, $RagMetrics)
+    # Per-chunk relevance filtering: use chunk text as query for better node selection
+    $ChunkTaxonomy = $null
+    $script:LastRAGMetrics = $null
+    try {
+        # The pre-computed (batched) window vectors for this chunk; when the batch produced none,
+        # Get-RelevantTaxonomyNodes windows and embeds -Query itself (and WARNs if it has to fall back).
+        $ChunkQVecs = [System.Collections.Generic.List[object]]::new()
+        foreach ($W in $Windows) { if ($QueryEmbeddings.ContainsKey($W)) { $ChunkQVecs.Add([double[]]$QueryEmbeddings[$W]) } }
+        if ($ChunkQVecs.Count -lt @($Windows).Count -and $ChunkQVecs.Count -gt 0) {
+            Write-Warning "  Chunk $ChunkNum`: $(@($Windows).Count - $ChunkQVecs.Count) of $(@($Windows).Count) RAG query windows got no embedding; scoring the rest (t/4468)."
+        }
+        $ChunkRelevant = Get-RelevantTaxonomyNodes -Query $ChunkText -QueryVectors $ChunkQVecs.ToArray() `
+            -MaxTotal 150 -TopK 60 -MinPerCategory 2 `
+            -IncludeSituations -Format context -ApiKey $ApiKey
+        if ($ChunkRelevant) {
+            $ChunkTaxonomy = $ChunkRelevant
+            Write-Verbose "  Chunk $ChunkNum`: RAG-filtered to ~40 nodes"
+        }
+    }
+    catch {
+        Write-Verbose "  Chunk $ChunkNum`: RAG fallback — using compact taxonomy"
+    }
+    if ($script:LastRAGMetrics) {
+        $null = $RagMetrics.Add($script:LastRAGMetrics)
+        $script:LastRAGMetrics = $null
+    }
+    if (-not $ChunkTaxonomy) {
+        $ChunkTaxonomy = Build-CompactTaxonomy
+    }
+    return $ChunkTaxonomy
+}
+
+function Add-ChunkExtractionStats {
+    # Counts one parsed chunk's key points, null nodes, claims and concepts into $Stats (mutated in place); returns its key-point count.
+    param($ChunkObj, $Prompt, $Stats, $Context)
+    # Guarded (t/4172): a key point with no taxonomy_node_id field threw here, after the chunk was added.
+    $ChunkKpCounts = Get-SummaryKeyPointNodeCount -SummaryObject $ChunkObj -Context $Context
+    $ChunkPts = $ChunkKpCounts.TotalPoints
+    $ChunkNulls = $ChunkKpCounts.NullNodes
+    $ChunkFacts = if ($ChunkObj.PSObject.Properties['factual_claims'] -and $ChunkObj.factual_claims) { @($ChunkObj.factual_claims).Count } else { 0 }
+    $ChunkUnmapped = if ($ChunkObj.PSObject.Properties['unmapped_concepts'] -and $ChunkObj.unmapped_concepts) { @($ChunkObj.unmapped_concepts).Count } else { 0 }
+    $Stats.TotalPoints += $ChunkPts
+    $Stats.NullNodes += $ChunkNulls
+    $Stats.FactualClaims += $ChunkFacts
+    $Stats.UnmappedConcepts += $ChunkUnmapped
+    $Stats.PromptChars += $Prompt.Length
+    return $ChunkPts
+}
+
+function Write-ChunkPointsLine {
+    # The per-chunk result line: none, sparse or a tick.
+    param([int]$Points)
+    if ($Points -eq 0) {
+        Write-Host " ⚠ 0 points (chunk may be non-substantive or extraction failed silently)" -ForegroundColor Yellow
+    } elseif ($Points -lt 3) {
+        Write-Host " ⚠ $Points points (sparse)" -ForegroundColor Yellow
+    } else {
+        Write-Host " ✓ $Points points" -ForegroundColor Green
+    }
+}
+
+function Invoke-ChunkExtraction {
+    # One chunk's extraction call, parse and bookkeeping; a failed chunk is counted in $State.Failed. Mutates $ChunkResults, $ExtractionStats and $State in place.
+    param($Prompt, $SystemInstruction, $Model, $ApiKey, $Temperature, $MaxTokens, $ThisDocId, [int]$ChunkNum, $SummariesDir, $ChunkResults, $ExtractionStats, $State)
+    try {
+        $__ApiSw = [System.Diagnostics.Stopwatch]::StartNew()
+        $AIResult = Invoke-AIApi `
+            -Prompt     $Prompt `
+            -SystemInstruction $SystemInstruction `
+            -Model      $Model `
+            -ApiKey     $ApiKey `
+            -Temperature $Temperature `
+            -MaxTokens  $MaxTokens `
+            -JsonMode `
+            -TimeoutSec 600 `
+            -MaxRetries 3 `
+            -RetryDelays @(5, 15, 45)
+        $__ApiSw.Stop()
+        Add-StageTiming -Name 'api.extraction (chunk)' -Milliseconds $__ApiSw.Elapsed.TotalMilliseconds
+
+        if ($null -eq $AIResult) {
+            Write-Host " ✗ null response" -ForegroundColor Red
+            $State.Failed++
+            return
+        }
+
+        if ($AIResult.PSObject.Properties['Truncated'] -and $AIResult.Truncated) {
+            Write-Host " ⚠ TRUNCATED — output exceeded model limit, extraction may be incomplete" -ForegroundColor Yellow
+            $State.AnyTruncated = $true
+        }
+        if ($AIResult.PSObject.Properties['Usage'] -and $AIResult.Usage) {
+            $State.OutputTokens += $AIResult.Usage.OutputTokens
+        }
+
+        $ChunkWasRepaired = [ref]$false
+        $ChunkObj = Parse-AIResponse -RawText $AIResult.Text -ThisDocId "$ThisDocId-chunk$ChunkNum" -SummariesDir $SummariesDir -WasRepaired $ChunkWasRepaired
+        if ($ChunkWasRepaired.Value) { $State.JsonRepaired++ }
+        if ($null -eq $ChunkObj) {
+            Write-Host " ✗ bad JSON" -ForegroundColor Red
+            $State.Failed++
+            return
+        }
+
+        $ChunkResults.Add($ChunkObj)
+        $ChunkPts = Add-ChunkExtractionStats -ChunkObj $ChunkObj -Prompt $Prompt -Stats $ExtractionStats `
+            -Context "Invoke-ChunkedSummary ($ThisDocId chunk $ChunkNum)"
+        Write-ChunkPointsLine -Points $ChunkPts
+
+    } catch {
+        Write-Host " ✗ $_" -ForegroundColor Red
+        $State.Failed++
+    }
+}
+
+function Add-ChunkRagStage {
+    # Adds the aggregated per-chunk retrieval metrics as a context-rot stage, when there are any.
+    param($RagMetrics)
+if ($RagMetrics.Count -gt 0) {
+    $TotalIn = 0; $TotalOut = 0; $TotalForced = 0
+    $BeliefsSum = 0; $DesiresSum = 0; $IntentionsSum = 0
+    $MinNodes = [int]::MaxValue; $MaxNodes = 0
+    foreach ($rm in $RagMetrics) {
+        $TotalIn += $rm.in_count; $TotalOut += $rm.out_count
+        $TotalForced += ($rm.flags.below_threshold_forced ?? 0)
+        $BeliefsSum += ($rm.flags.beliefs_selected ?? 0)
+        $DesiresSum += ($rm.flags.desires_selected ?? 0)
+        $IntentionsSum += ($rm.flags.intentions_selected ?? 0)
+        if ($rm.out_count -lt $MinNodes) { $MinNodes = [int]$rm.out_count }
+        if ($rm.out_count -gt $MaxNodes) { $MaxNodes = [int]$rm.out_count }
+    }
+    $script:ContextRotStages += @(New-ContextRotStage `
+        -Stage 'rag_filtering' -InUnits 'nodes' -InCount ([int]($TotalIn / $RagMetrics.Count)) `
+        -OutUnits 'nodes' -OutCount ([int]($TotalOut / $RagMetrics.Count)) `
+        -Flags @{
+            chunk_count            = $RagMetrics.Count
+            avg_nodes_selected     = [Math]::Round($TotalOut / $RagMetrics.Count, 0)
+            min_nodes_selected     = $MinNodes
+            max_nodes_selected     = $MaxNodes
+            total_below_threshold  = $TotalForced
+            avg_beliefs            = [Math]::Round($BeliefsSum / $RagMetrics.Count, 0)
+            avg_desires            = [Math]::Round($DesiresSum / $RagMetrics.Count, 0)
+            avg_intentions         = [Math]::Round($IntentionsSum / $RagMetrics.Count, 0)
+        })
+}
+}
+
+function Add-ChunkExtractionStage {
+    # Adds the extraction metrics as a context-rot stage, when anything was sent or extracted.
+    param($Stats, [int]$ChunkResultCount)
+if ($Stats.TotalPoints -gt 0 -or $Stats.PromptChars -gt 0) {
+    $TotalItems = $Stats.TotalPoints + $Stats.FactualClaims + $Stats.UnmappedConcepts
+    $NullRate = if ($Stats.TotalPoints -gt 0) {
+        [Math]::Round($Stats.NullNodes / $Stats.TotalPoints, 4)
+    } else { 0 }
+    $script:ContextRotStages += @(New-ContextRotStage `
+        -Stage 'extraction' -InUnits 'prompt_chars' -InCount $Stats.PromptChars `
+        -OutUnits 'items' -OutCount $TotalItems `
+        -Flags @{
+            null_node_rate    = $NullRate
+            total_points      = $Stats.TotalPoints
+            factual_claims    = $Stats.FactualClaims
+            unmapped_concepts = $Stats.UnmappedConcepts
+            chunk_count       = $ChunkResultCount
+        })
+}
+}
+
 function Invoke-ChunkedSummary {
     [CmdletBinding()]
     param(
@@ -233,35 +425,19 @@ function Invoke-ChunkedSummary {
     }
     $DocHeader = Build-DocHeader -Doc $Doc -Meta $Meta -ThisDocId $ThisDocId
 
-    # -- Pre-compute all chunk RAG query embeddings in ONE batch subprocess ----
-    # Get-RelevantTaxonomyNodes embeds the query via a cold ~6s model-load per call; batching up front loads the
-    # model once. Each chunk's query covers the WHOLE chunk (t/4468): it is split into <=900-char windows
-    # (back-matter sections dropped) and every window of every chunk is embedded in this one call. Previously the
-    # query was the chunk's first 2000 chars, so candidates reflected only its opening ~3%.
-    $ChunkWindows = [System.Collections.Generic.List[string[]]]::new()
-    $AllWindowTexts = [System.Collections.Generic.List[string]]::new()
-    $WindowsSkippedTotal = 0
-    foreach ($Ck in $Chunks) {
-        $Split = Split-RagQueryWindows -Text $Ck
-        $ChunkWindows.Add([string[]]$Split.Windows)
-        $WindowsSkippedTotal += $Split.SkippedSections
-        foreach ($W in $Split.Windows) { $AllWindowTexts.Add($W) }
-    }
-    if ($WindowsSkippedTotal -gt 0) { Write-Verbose "  RAG query: skipped $WindowsSkippedTotal back-matter section(s) across $ChunkCount chunks" }
-    $ChunkQueryEmb = Invoke-BatchEmbeddings -Texts $AllWindowTexts.ToArray()
+    $RagQuery = Get-ChunkRagQueryBatch -Chunks $Chunks -ChunkCount $ChunkCount
+    $ChunkWindows = $RagQuery.ChunkWindows
+    $ChunkQueryEmb = $RagQuery.Embeddings
 
     # -- Process each chunk sequentially (API rate limits) --------------------
     $StartTime = Get-Date
     $ChunkResults = [System.Collections.Generic.List[object]]::new()
-    $FailedChunks = 0
+    $ChunkState = @{ Failed = 0; AnyTruncated = $false; JsonRepaired = 0; OutputTokens = 0 }
     $ChunkRAGMetrics = [System.Collections.Generic.List[object]]::new()
     $ChunkExtractionStats = @{ TotalPoints = 0; NullNodes = 0; FactualClaims = 0; UnmappedConcepts = 0; PromptChars = 0 }
     $ChunkMaxTokens = 65536   # every chunk's extraction call; recorded as model_info.max_tokens (t/4079)
     # t/4479: aggregated across chunks, forensic/additive, nothing branches on them -- the
     # exemption lapses the moment a consumer branches on json_repaired/truncated/output_tokens.
-    $ChunkJsonRepairedCount = 0
-    $ChunkAnyTruncated = $false
-    $ChunkOutputTokensSum = 0
 
     for ($i = 0; $i -lt $ChunkCount; $i++) {
         $ChunkNum = $i + 1
@@ -270,35 +446,8 @@ function Invoke-ChunkedSummary {
 
         Write-Host "  │  chunk $ChunkNum/$ChunkCount (~$ChunkTokens tokens)..." -ForegroundColor Gray -NoNewline
 
-        # Per-chunk relevance filtering: use chunk text as query for better node selection
-        $ChunkTaxonomy = $null
-        $script:LastRAGMetrics = $null
-        try {
-            # The pre-computed (batched) window vectors for this chunk; when the batch produced none,
-            # Get-RelevantTaxonomyNodes windows and embeds -Query itself (and WARNs if it has to fall back).
-            $ChunkQVecs = [System.Collections.Generic.List[object]]::new()
-            foreach ($W in $ChunkWindows[$i]) { if ($ChunkQueryEmb.ContainsKey($W)) { $ChunkQVecs.Add([double[]]$ChunkQueryEmb[$W]) } }
-            if ($ChunkQVecs.Count -lt @($ChunkWindows[$i]).Count -and $ChunkQVecs.Count -gt 0) {
-                Write-Warning "  Chunk $ChunkNum`: $(@($ChunkWindows[$i]).Count - $ChunkQVecs.Count) of $(@($ChunkWindows[$i]).Count) RAG query windows got no embedding; scoring the rest (t/4468)."
-            }
-            $ChunkRelevant = Get-RelevantTaxonomyNodes -Query $ChunkText -QueryVectors $ChunkQVecs.ToArray() `
-                -MaxTotal 150 -TopK 60 -MinPerCategory 2 `
-                -IncludeSituations -Format context -ApiKey $ApiKey
-            if ($ChunkRelevant) {
-                $ChunkTaxonomy = $ChunkRelevant
-                Write-Verbose "  Chunk $ChunkNum`: RAG-filtered to ~40 nodes"
-            }
-        }
-        catch {
-            Write-Verbose "  Chunk $ChunkNum`: RAG fallback — using compact taxonomy"
-        }
-        if ($script:LastRAGMetrics) {
-            $null = $ChunkRAGMetrics.Add($script:LastRAGMetrics)
-            $script:LastRAGMetrics = $null
-        }
-        if (-not $ChunkTaxonomy) {
-            $ChunkTaxonomy = Build-CompactTaxonomy
-        }
+        $ChunkTaxonomy = Get-ChunkTaxonomyContext -ChunkText $ChunkText -ChunkNum $ChunkNum -Windows $ChunkWindows[$i] `
+            -QueryEmbeddings $ChunkQueryEmb -ApiKey $ApiKey -RagMetrics $ChunkRAGMetrics
 
         $ChunkSysInstruction = @"
 $ChunkSystemPrompt
@@ -317,69 +466,9 @@ $DocHeader
 $ChunkText
 "@
 
-        try {
-            $__ApiSw = [System.Diagnostics.Stopwatch]::StartNew()
-            $AIResult = Invoke-AIApi `
-                -Prompt     $ChunkPrompt `
-                -SystemInstruction $ChunkSysInstruction `
-                -Model      $Model `
-                -ApiKey     $ApiKey `
-                -Temperature $Temperature `
-                -MaxTokens  $ChunkMaxTokens `
-                -JsonMode `
-                -TimeoutSec 600 `
-                -MaxRetries 3 `
-                -RetryDelays @(5, 15, 45)
-            $__ApiSw.Stop()
-            Add-StageTiming -Name 'api.extraction (chunk)' -Milliseconds $__ApiSw.Elapsed.TotalMilliseconds
-
-            if ($null -eq $AIResult) {
-                Write-Host " ✗ null response" -ForegroundColor Red
-                $FailedChunks++
-                continue
-            }
-
-            if ($AIResult.PSObject.Properties['Truncated'] -and $AIResult.Truncated) {
-                Write-Host " ⚠ TRUNCATED — output exceeded model limit, extraction may be incomplete" -ForegroundColor Yellow
-                $ChunkAnyTruncated = $true
-            }
-            if ($AIResult.PSObject.Properties['Usage'] -and $AIResult.Usage) {
-                $ChunkOutputTokensSum += $AIResult.Usage.OutputTokens
-            }
-
-            $ChunkWasRepaired = [ref]$false
-            $ChunkObj = Parse-AIResponse -RawText $AIResult.Text -ThisDocId "$ThisDocId-chunk$ChunkNum" -SummariesDir $SummariesDir -WasRepaired $ChunkWasRepaired
-            if ($ChunkWasRepaired.Value) { $ChunkJsonRepairedCount++ }
-            if ($null -eq $ChunkObj) {
-                Write-Host " ✗ bad JSON" -ForegroundColor Red
-                $FailedChunks++
-                continue
-            }
-
-            $ChunkResults.Add($ChunkObj)
-            # Guarded (t/4172): a key point with no taxonomy_node_id field threw here, after the chunk was added.
-            $ChunkKpCounts = Get-SummaryKeyPointNodeCount -SummaryObject $ChunkObj -Context "Invoke-ChunkedSummary ($ThisDocId chunk $ChunkNum)"
-            $ChunkPts = $ChunkKpCounts.TotalPoints
-            $ChunkNulls = $ChunkKpCounts.NullNodes
-            $ChunkFacts = if ($ChunkObj.PSObject.Properties['factual_claims'] -and $ChunkObj.factual_claims) { @($ChunkObj.factual_claims).Count } else { 0 }
-            $ChunkUnmapped = if ($ChunkObj.PSObject.Properties['unmapped_concepts'] -and $ChunkObj.unmapped_concepts) { @($ChunkObj.unmapped_concepts).Count } else { 0 }
-            $ChunkExtractionStats.TotalPoints += $ChunkPts
-            $ChunkExtractionStats.NullNodes += $ChunkNulls
-            $ChunkExtractionStats.FactualClaims += $ChunkFacts
-            $ChunkExtractionStats.UnmappedConcepts += $ChunkUnmapped
-            $ChunkExtractionStats.PromptChars += $ChunkPrompt.Length
-            if ($ChunkPts -eq 0) {
-                Write-Host " ⚠ 0 points (chunk may be non-substantive or extraction failed silently)" -ForegroundColor Yellow
-            } elseif ($ChunkPts -lt 3) {
-                Write-Host " ⚠ $ChunkPts points (sparse)" -ForegroundColor Yellow
-            } else {
-                Write-Host " ✓ $ChunkPts points" -ForegroundColor Green
-            }
-
-        } catch {
-            Write-Host " ✗ $_" -ForegroundColor Red
-            $FailedChunks++
-        }
+        Invoke-ChunkExtraction -Prompt $ChunkPrompt -SystemInstruction $ChunkSysInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature `
+            -MaxTokens $ChunkMaxTokens -ThisDocId $ThisDocId -ChunkNum $ChunkNum -SummariesDir $SummariesDir `
+            -ChunkResults $ChunkResults -ExtractionStats $ChunkExtractionStats -State $ChunkState
     }
 
     $Elapsed = (Get-Date) - $StartTime
@@ -389,54 +478,13 @@ $ChunkText
         return @{ Success = $false; DocId = $ThisDocId; Error = "All $ChunkCount chunks failed" }
     }
 
-    if ($FailedChunks -gt 0) {
-        Write-Host "  │  ⚠ $FailedChunks/$ChunkCount chunks failed (proceeding with $($ChunkResults.Count) successful)" -ForegroundColor Yellow
+    if ($ChunkState.Failed -gt 0) {
+        Write-Host "  │  ⚠ $($ChunkState.Failed)/$ChunkCount chunks failed (proceeding with $($ChunkResults.Count) successful)" -ForegroundColor Yellow
     }
 
     # -- Context-rot: aggregated per-chunk RAG + extraction metrics -----------
-    if ($ChunkRAGMetrics.Count -gt 0) {
-        $TotalIn = 0; $TotalOut = 0; $TotalForced = 0
-        $BeliefsSum = 0; $DesiresSum = 0; $IntentionsSum = 0
-        $MinNodes = [int]::MaxValue; $MaxNodes = 0
-        foreach ($rm in $ChunkRAGMetrics) {
-            $TotalIn += $rm.in_count; $TotalOut += $rm.out_count
-            $TotalForced += ($rm.flags.below_threshold_forced ?? 0)
-            $BeliefsSum += ($rm.flags.beliefs_selected ?? 0)
-            $DesiresSum += ($rm.flags.desires_selected ?? 0)
-            $IntentionsSum += ($rm.flags.intentions_selected ?? 0)
-            if ($rm.out_count -lt $MinNodes) { $MinNodes = [int]$rm.out_count }
-            if ($rm.out_count -gt $MaxNodes) { $MaxNodes = [int]$rm.out_count }
-        }
-        $script:ContextRotStages += @(New-ContextRotStage `
-            -Stage 'rag_filtering' -InUnits 'nodes' -InCount ([int]($TotalIn / $ChunkRAGMetrics.Count)) `
-            -OutUnits 'nodes' -OutCount ([int]($TotalOut / $ChunkRAGMetrics.Count)) `
-            -Flags @{
-                chunk_count            = $ChunkRAGMetrics.Count
-                avg_nodes_selected     = [Math]::Round($TotalOut / $ChunkRAGMetrics.Count, 0)
-                min_nodes_selected     = $MinNodes
-                max_nodes_selected     = $MaxNodes
-                total_below_threshold  = $TotalForced
-                avg_beliefs            = [Math]::Round($BeliefsSum / $ChunkRAGMetrics.Count, 0)
-                avg_desires            = [Math]::Round($DesiresSum / $ChunkRAGMetrics.Count, 0)
-                avg_intentions         = [Math]::Round($IntentionsSum / $ChunkRAGMetrics.Count, 0)
-            })
-    }
-    if ($ChunkExtractionStats.TotalPoints -gt 0 -or $ChunkExtractionStats.PromptChars -gt 0) {
-        $TotalItems = $ChunkExtractionStats.TotalPoints + $ChunkExtractionStats.FactualClaims + $ChunkExtractionStats.UnmappedConcepts
-        $NullRate = if ($ChunkExtractionStats.TotalPoints -gt 0) {
-            [Math]::Round($ChunkExtractionStats.NullNodes / $ChunkExtractionStats.TotalPoints, 4)
-        } else { 0 }
-        $script:ContextRotStages += @(New-ContextRotStage `
-            -Stage 'extraction' -InUnits 'prompt_chars' -InCount $ChunkExtractionStats.PromptChars `
-            -OutUnits 'items' -OutCount $TotalItems `
-            -Flags @{
-                null_node_rate    = $NullRate
-                total_points      = $ChunkExtractionStats.TotalPoints
-                factual_claims    = $ChunkExtractionStats.FactualClaims
-                unmapped_concepts = $ChunkExtractionStats.UnmappedConcepts
-                chunk_count       = $ChunkResults.Count
-            })
-    }
+    Add-ChunkRagStage -RagMetrics $ChunkRAGMetrics
+    Add-ChunkExtractionStage -Stats $ChunkExtractionStats -ChunkResultCount $ChunkResults.Count
 
     # -- Merge chunk results --------------------------------------------------
     Write-Host "  │  merging $($ChunkResults.Count) chunk results..." -ForegroundColor Cyan
@@ -470,7 +518,7 @@ $ChunkText
         -TaxonomyVersion $TaxonomyVersion -Model $Model -Temperature $Temperature `
         -Now $Now -SummariesDir $SummariesDir -Doc $Doc -Elapsed $Elapsed -ChunkCount $ChunkCount `
         -TaxonomyJson $TaxonomyJson -MaxTokens $ChunkMaxTokens -EnablePolarityGate $EnablePolarityGate -SnapshotText $SnapshotText `
-        -JsonRepaired $ChunkJsonRepairedCount -Truncated $ChunkAnyTruncated -OutputTokens $ChunkOutputTokensSum
+        -JsonRepaired $ChunkState.JsonRepaired -Truncated $ChunkState.AnyTruncated -OutputTokens $ChunkState.OutputTokens
 }
 
 # ============================================================================
@@ -683,6 +731,89 @@ function Resolve-Stance {
     return 'neutral'
 }
 
+function Get-FinalizeSnapshotText {
+    # The snapshot text for the grounding guards: the one passed, else the document's snapshot file when it can be read (with a WARN), else as passed.
+    param([string]$SnapshotText, $Doc, [string]$ThisDocId)
+    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
+        $SnapFile = Get-SummaryField $Doc 'SnapshotFile'
+        if ($SnapFile -and (Test-Path -LiteralPath $SnapFile)) {
+            Write-Warning "Finalize-Summary: $ThisDocId : no -SnapshotText passed; reading $SnapFile for the numeric-grounding guard (t/375)"
+            $SnapshotText = Read-SnapshotForModel -Path $SnapFile -CallerName 'Finalize-Summary'
+        }
+    }
+    return $SnapshotText
+}
+
+function Invoke-FinalizeNumericGrounding {
+    # Drops the factual claims that cite numbers the source text does not contain; returns the drop count, or $null when the guard cannot run.
+    param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId)
+    $NumericUngroundedDropped = $null
+    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
+        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; numeric-grounding guard skipped (t/375)"
+    } else {
+        $NumericUngroundedDropped = Remove-NumericallyUngroundedClaims -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+        if ($NumericUngroundedDropped -gt 0) {
+            Write-Host "  │  numeric-grounding: $NumericUngroundedDropped factual claim(s) dropped" -ForegroundColor DarkYellow
+        }
+    }
+    return $NumericUngroundedDropped
+}
+
+function Invoke-FinalizeVerbatimGrounding {
+    # Keeps each key_point quote that is in the source text and drops the rest; returns Snapped, Dropped, Interleaved and Quotes (all $null when the guard cannot run).
+    param($SummaryObject, [string]$SnapshotText, [string]$ThisDocId)
+    $VerbatimSnapped = $null
+    $VerbatimDropped = $null
+    $VerbatimInterleaved = $null
+    $VerbatimQuotes = $null
+    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
+        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; verbatim-grounding guard skipped (t/389)"
+    } else {
+        $VerbatimResult = Repair-SummaryKeyPointVerbatim -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+        $VerbatimSnapped = $VerbatimResult.Snapped
+        $VerbatimDropped = $VerbatimResult.Dropped
+        $VerbatimInterleaved = $VerbatimResult.Interleaved
+        $VerbatimQuotes = $VerbatimResult.Quotes
+        if ($VerbatimSnapped -gt 0 -or $VerbatimDropped -gt 0 -or $VerbatimInterleaved -gt 0) {
+            Write-Host "  │  verbatim-grounding: $VerbatimSnapped snapped, $VerbatimDropped dropped, $VerbatimInterleaved kept as written (interleaved layout)" -ForegroundColor DarkYellow
+        }
+        # t/1146: observation only (WARN per key_point and one line per run); nothing is dropped, edited or stored.
+        $S1Result = Measure-SummarySentenceOneNumber -SummaryObject $SummaryObject -ThisDocId $ThisDocId
+        if ($S1Result.Flagged -gt 0) {
+            Write-Host "  │  s1_number_not_in_quote: $($S1Result.Flagged) of $($S1Result.Checked) key_points (sentence 1 has a number its quote lacks; observation only)" -ForegroundColor DarkYellow
+        }
+    }
+    return [PSCustomObject]@{ Snapped = $VerbatimSnapped; Dropped = $VerbatimDropped; Interleaved = $VerbatimInterleaved; Quotes = $VerbatimQuotes }
+}
+
+function Get-FinalizeClaimsAndConcepts {
+    # The summary's factual claims and unmapped concepts, each @() when absent or null.
+    param($SummaryObject)
+    $SoProps = $SummaryObject.PSObject.Properties
+    if ($SoProps['factual_claims'] -and $null -ne $SummaryObject.factual_claims) { $FactualClaims = $SummaryObject.factual_claims } else { $FactualClaims = @() }
+    if ($SoProps['unmapped_concepts'] -and $null -ne $SummaryObject.unmapped_concepts) { $UnmappedConcs = $SummaryObject.unmapped_concepts } else { $UnmappedConcs = @() }
+    return [PSCustomObject]@{ FactualClaims = $FactualClaims; UnmappedConcs = $UnmappedConcs }
+}
+
+function Get-FinalizeZeroKeyPointNote {
+    # The warning note when no camp has any key point (t/1076), or $null; the WARN is written here.
+    param($SummaryObject, $DocPovTags, [string]$ThisDocId)
+    $ZeroKpNote = $null
+    # Not wrapped in @(): the helper returns the array with a unary comma, so @() would count 1.
+    $FinalKeyPoints = Get-SummaryCampKeyPoints -SummaryObject $SummaryObject
+    if ($FinalKeyPoints.Count -eq 0) {
+        $TagList = @($DocPovTags) -join ', '
+        $KnownCamps = @($DocPovTags | Where-Object { $_ -in $script:AITriadPovCamps })
+        if ($KnownCamps.Count -eq 0) {
+            $ZeroKpNote = "0 key_points: all camps untagged (pov_tags: $TagList)"
+        } else {
+            $ZeroKpNote = "0 key_points (pov_tags: $TagList)"
+        }
+        Write-Warning "Finalize-Summary: $ThisDocId : $ZeroKpNote"
+    }
+    return $ZeroKpNote
+}
+
 function Finalize-Summary {
     param(
         [object]$SummaryObject,
@@ -758,50 +889,20 @@ function Finalize-Summary {
     # -- Numeric grounding (t/375): drop factual claims citing numbers the source text doesn't contain --
     # Every path (single-shot, FIRE, chunked) reaches here. With no snapshot text the guard can't run;
     # that is a fallback, so it WARNs and records null rather than a misleading 0.
-    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
-        $SnapFile = Get-SummaryField $Doc 'SnapshotFile'
-        if ($SnapFile -and (Test-Path -LiteralPath $SnapFile)) {
-            Write-Warning "Finalize-Summary: $ThisDocId : no -SnapshotText passed; reading $SnapFile for the numeric-grounding guard (t/375)"
-            $SnapshotText = Read-SnapshotForModel -Path $SnapFile -CallerName 'Finalize-Summary'
-        }
-    }
-    $NumericUngroundedDropped = $null
-    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
-        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; numeric-grounding guard skipped (t/375)"
-    } else {
-        $NumericUngroundedDropped = Remove-NumericallyUngroundedClaims -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
-        if ($NumericUngroundedDropped -gt 0) {
-            Write-Host "  │  numeric-grounding: $NumericUngroundedDropped factual claim(s) dropped" -ForegroundColor DarkYellow
-        }
-    }
+    $SnapshotText = Get-FinalizeSnapshotText -SnapshotText $SnapshotText -Doc $Doc -ThisDocId $ThisDocId
+    $NumericUngroundedDropped = Invoke-FinalizeNumericGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
 
     # -- Verbatim grounding (t/389): keep each key_point quote that is in the source text, as the model wrote it; drop the rest --
     # Same fallback as the numeric guard: no snapshot text means no guard, and the counts stay null.
-    $VerbatimSnapped = $null
-    $VerbatimDropped = $null
-    $VerbatimInterleaved = $null
-    $VerbatimQuotes = $null
-    if ([string]::IsNullOrWhiteSpace($SnapshotText)) {
-        Write-Warning "Finalize-Summary: $ThisDocId : no snapshot text available; verbatim-grounding guard skipped (t/389)"
-    } else {
-        $VerbatimResult = Repair-SummaryKeyPointVerbatim -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
-        $VerbatimSnapped = $VerbatimResult.Snapped
-        $VerbatimDropped = $VerbatimResult.Dropped
-        $VerbatimInterleaved = $VerbatimResult.Interleaved
-        $VerbatimQuotes = $VerbatimResult.Quotes
-        if ($VerbatimSnapped -gt 0 -or $VerbatimDropped -gt 0 -or $VerbatimInterleaved -gt 0) {
-            Write-Host "  │  verbatim-grounding: $VerbatimSnapped snapped, $VerbatimDropped dropped, $VerbatimInterleaved kept as written (interleaved layout)" -ForegroundColor DarkYellow
-        }
-        # t/1146: observation only (WARN per key_point and one line per run); nothing is dropped, edited or stored.
-        $S1Result = Measure-SummarySentenceOneNumber -SummaryObject $SummaryObject -ThisDocId $ThisDocId
-        if ($S1Result.Flagged -gt 0) {
-            Write-Host "  │  s1_number_not_in_quote: $($S1Result.Flagged) of $($S1Result.Checked) key_points (sentence 1 has a number its quote lacks; observation only)" -ForegroundColor DarkYellow
-        }
-    }
+    $VerbatimGrounding = Invoke-FinalizeVerbatimGrounding -SummaryObject $SummaryObject -SnapshotText $SnapshotText -ThisDocId $ThisDocId
+    $VerbatimSnapped = $VerbatimGrounding.Snapped
+    $VerbatimDropped = $VerbatimGrounding.Dropped
+    $VerbatimInterleaved = $VerbatimGrounding.Interleaved
+    $VerbatimQuotes = $VerbatimGrounding.Quotes
 
-    $SoProps = $SummaryObject.PSObject.Properties
-    if ($SoProps['factual_claims'] -and $null -ne $SummaryObject.factual_claims) { $FactualClaims = $SummaryObject.factual_claims } else { $FactualClaims = @() }
-    if ($SoProps['unmapped_concepts'] -and $null -ne $SummaryObject.unmapped_concepts) { $UnmappedConcs = $SummaryObject.unmapped_concepts } else { $UnmappedConcs = @() }
+    $ClaimsAndConcepts = Get-FinalizeClaimsAndConcepts -SummaryObject $SummaryObject
+    $FactualClaims = $ClaimsAndConcepts.FactualClaims
+    $UnmappedConcs = $ClaimsAndConcepts.UnmappedConcs
     $FactualCount   = @($FactualClaims).Count
     $UnmappedCount  = @($UnmappedConcs).Count
     # empty_cells (t/4473/t/4519): forensic/additive, default [] — point-of-use exemption, lib/ai-client/types.ts model.
@@ -846,19 +947,7 @@ function Finalize-Summary {
     # Counted after every drop above, from what was written. Nothing on disk changes: the summary is
     # still saved, but the outcome says so instead of reporting a silent success. A doc with no camp
     # tag (none of accelerationist/safetyist/skeptic) can legitimately end here.
-    $ZeroKpNote = $null
-    # Not wrapped in @(): the helper returns the array with a unary comma, so @() would count 1.
-    $FinalKeyPoints = Get-SummaryCampKeyPoints -SummaryObject $SummaryObject
-    if ($FinalKeyPoints.Count -eq 0) {
-        $TagList = @($DocPovTags) -join ', '
-        $KnownCamps = @($DocPovTags | Where-Object { $_ -in $script:AITriadPovCamps })
-        if ($KnownCamps.Count -eq 0) {
-            $ZeroKpNote = "0 key_points: all camps untagged (pov_tags: $TagList)"
-        } else {
-            $ZeroKpNote = "0 key_points (pov_tags: $TagList)"
-        }
-        Write-Warning "Finalize-Summary: $ThisDocId : $ZeroKpNote"
-    }
+    $ZeroKpNote = Get-FinalizeZeroKeyPointNote -SummaryObject $SummaryObject -DocPovTags $DocPovTags -ThisDocId $ThisDocId
 
     Write-Host "  └─ ✓ Done: summaries/$ThisDocId.json" -ForegroundColor Green
 

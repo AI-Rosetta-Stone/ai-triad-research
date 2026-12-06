@@ -31,7 +31,7 @@ describe('Home copy (t/1193): matches the approved text', () => {
   });
 
   it('the specimen link text and the call to action are the approved strings', () => {
-    expect(HOME_SPECIMEN_LINK).toBe('See how three perspectives argued a similar question');
+    expect(HOME_SPECIMEN_LINK).toBe('See a real debate between the three perspectives');
     expect(HOME_ASK_YOUR_OWN).toBe('Now ask your own question');
   });
 

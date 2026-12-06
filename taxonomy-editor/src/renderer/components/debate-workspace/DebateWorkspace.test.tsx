@@ -207,7 +207,6 @@ vi.mock('./DebateActionBar', () => ({
     <div data-testid="unified-phase-indicator" data-has-adaptive={adaptive ? 'yes' : 'no'} />
   ),
   ProgressIndicator: () => <div data-testid="progress-indicator" />,
-  DebaterToggles: () => <div data-testid="debater-toggles" />,
   // Renders real toggle buttons (wired to the setters it's actually given) so tests
   // can drive showEvaluation/showParamHistory without reimplementing the Tools menu.
   DebateActions: ({ showEvaluation, setShowEvaluation, showParamHistory, setShowParamHistory }: any) => (
@@ -433,6 +432,8 @@ describe('toolbar', () => {
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Statement', 'Why', 'How']);
     // each segment explains itself in a tooltip (human request, d8)
     expect(screen.getAllByRole('radio').map((r) => r.getAttribute('title'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
+    // Keyboard and touch readers get the same one-liner as the description (Design t/1380).
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-description'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
     const group = screen.getByRole('group', { name: 'Statement length' });
     expect(Array.from(group.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Brief', 'Full']);
     expect(container.querySelector('select.debate-value-dropdown')).toBeNull();
@@ -769,22 +770,42 @@ describe('phase routing', () => {
     expect(screen.getByTestId('debate-actions')).toBeInTheDocument();
   });
 
-  it('renders DebaterToggles in debate phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'debate' });
-    render(<DebateWorkspace />);
-    expect(screen.getByTestId('debater-toggles')).toBeInTheDocument();
+  it('a camp that already spoke but is out of the rounds stays in the Debaters band, marked sitting out (t/1378)', () => {
+    mockStore.activeDebate = makeDebate({
+      active_povers: ['accelerationist', 'skeptic'],
+      transcript: [
+        { id: 'e1', type: 'statement', speaker: 'safetyist', content: 'x', taxonomy_refs: [] },
+        { id: 'e2', type: 'statement', speaker: 'safetyist', content: 'y', taxonomy_refs: [] },
+        { id: 'e3', type: 'statement', speaker: 'skeptic', content: 'z', taxonomy_refs: [] },
+      ],
+    });
+    const { container } = render(<DebateWorkspace />);
+    const cells = Array.from(container.querySelectorAll('.debate-hdr-pov-cell'));
+    expect(cells.map(c => c.querySelector('.debate-hdr-pov-name')?.textContent)).toEqual(['Accelerationist', 'Safetyist', 'Skeptic']);
+    expect(cells.map(c => c.querySelector('.debate-hdr-pov-turns')?.textContent)).toEqual(['0 turns', '2 turns, sitting out', '1 turn']);
+    expect(container.querySelector('.debate-hdr-debaters-count')?.textContent).toBe('2 positions'); // the active camps
   });
 
-  it('renders DebaterToggles in opening phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'opening' });
-    render(<DebateWorkspace />);
-    expect(screen.getByTestId('debater-toggles')).toBeInTheDocument();
+  it('an inactive camp that never spoke is NOT in the Debaters band (t/1378, Quality survivor)', () => {
+    mockStore.activeDebate = makeDebate({
+      active_povers: ['accelerationist', 'skeptic'],
+      transcript: [{ id: 'e1', type: 'statement', speaker: 'skeptic', content: 'z', taxonomy_refs: [] }],
+    });
+    const { container } = render(<DebateWorkspace />);
+    const names = Array.from(container.querySelectorAll('.debate-hdr-pov-cell .debate-hdr-pov-name')).map(n => n.textContent);
+    expect(names).toEqual(['Accelerationist', 'Skeptic']); // Safetyist is out and has no turns: absent
+    expect(container.querySelector('.debate-hdr-pov-out')).toBeNull();
+    expect(container.querySelector('.debate-hdr-pov-cell-out')).toBeNull();
   });
 
-  it('does not render DebaterToggles in clarification phase', () => {
-    mockStore.activeDebate = makeDebate({ phase: 'clarification' });
-    render(<DebateWorkspace />);
-    expect(screen.queryByTestId('debater-toggles')).toBeNull();
+  it('has no Debaters toggle row in any phase (t/1378: the remove-a-camp-from-next-rounds control is gone)', () => {
+    for (const phase of ['opening', 'debate', 'clarification']) {
+      mockStore.activeDebate = makeDebate({ phase });
+      const { container, unmount } = render(<DebateWorkspace />);
+      expect(container.querySelector('.debate-debater-toggles')).toBeNull();
+      expect(screen.queryByText('Debaters:')).toBeNull();
+      unmount();
+    }
   });
 
   it('does not render ClarificationActions or OpeningActions in debate phase', () => {

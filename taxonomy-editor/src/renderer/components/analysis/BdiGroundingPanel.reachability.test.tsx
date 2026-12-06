@@ -39,7 +39,6 @@ vi.mock('./LineagePanel', () => ({ LineagePanel: () => null }));
 vi.mock('../chat/PromptsPanel', () => ({ PromptsPanel: () => null }));
 vi.mock('./FallacyPanel', () => ({ FallacyPanel: () => null }));
 vi.mock('../edge-browser/EdgeBrowser', () => ({ EdgeBrowser: () => null }));
-vi.mock('./PolicyAlignmentPanel', () => ({ PolicyAlignmentPanel: () => null }));
 vi.mock('./PolicyDashboard', () => ({ PolicyDashboard: () => null }));
 vi.mock('../shared/VocabularyPanel', () => ({ VocabularyPanel: () => null }));
 vi.mock('../shared/EntityBrowserPanel', () => ({ EntityBrowserPanel: () => null }));

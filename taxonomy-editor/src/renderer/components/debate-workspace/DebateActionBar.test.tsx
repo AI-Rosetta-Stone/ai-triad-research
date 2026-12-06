@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { useRef } from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
-import { ProgressIndicator, PhaseProgressBar, DebaterToggles, TokenBudgetIndicator, DebateActions } from './DebateActionBar';
+import { ProgressIndicator, PhaseProgressBar, TokenBudgetIndicator, DebateActions } from './DebateActionBar';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -201,84 +201,6 @@ describe('PhaseProgressBar', () => {
       />
     );
     expect(screen.getByText('Arguments are converging')).toBeInTheDocument();
-  });
-});
-
-// ── DebaterToggles ──────────────────────────────────────────
-
-describe('DebaterToggles', () => {
-  it('renders nothing when no active debate', () => {
-    mockStore.activeDebate = null;
-    const { container } = render(<DebaterToggles />);
-    expect(container.innerHTML).toBe('');
-  });
-
-  it('renders toggle pills for all AI povers', () => {
-    mockStore.activeDebate = {
-      active_povers: ['accelerationist', 'safetyist'],
-      transcript: [],
-    };
-    mockStore.debateGenerating = null;
-    render(<DebaterToggles />);
-    expect(screen.getByText(/Accelerationist/)).toBeInTheDocument();
-    expect(screen.getByText(/Safetyist/)).toBeInTheDocument();
-    expect(screen.getByText(/Skeptic/)).toBeInTheDocument();
-  });
-
-  it('shows active styling for included povers', () => {
-    mockStore.activeDebate = {
-      active_povers: ['accelerationist', 'safetyist'],
-      transcript: [],
-    };
-    mockStore.debateGenerating = null;
-    const { container } = render(<DebaterToggles />);
-    const pills = container.querySelectorAll('.debate-debater-pill');
-    const accPill = Array.from(pills).find(p => p.textContent?.includes('Accelerationist'));
-    const skpPill = Array.from(pills).find(p => p.textContent?.includes('Skeptic'));
-    expect(accPill?.classList.contains('debate-debater-pill-active')).toBe(true);
-    expect(skpPill?.classList.contains('debate-debater-pill-inactive')).toBe(true);
-  });
-
-  it('labels a sat-out debater as sitting out, not as hidden (t/4748)', () => {
-    mockStore.activeDebate = {
-      active_povers: ['safetyist', 'skeptic'],
-      transcript: [],
-    };
-    mockStore.debateGenerating = null;
-    render(<DebaterToggles />);
-    const accPill = screen.getByRole('button', { name: /Accelerationist/ });
-    const safPill = screen.getByRole('button', { name: /Safetyist/ });
-
-    expect(accPill).toHaveAttribute('aria-pressed', 'false');
-    expect(accPill).toHaveTextContent('sitting out');
-    expect(accPill).toHaveAttribute('title', 'Add Accelerationist back to the next rounds.');
-
-    expect(safPill).toHaveAttribute('aria-pressed', 'true');
-    expect(safPill).not.toHaveTextContent('sitting out');
-    expect(safPill.getAttribute('title')).toContain('Their turns so far stay in the transcript.');
-  });
-
-  it('disables pills when generating', () => {
-    mockStore.activeDebate = {
-      active_povers: ['accelerationist'],
-      transcript: [],
-    };
-    mockStore.debateGenerating = 'accelerationist';
-    const { container } = render(<DebaterToggles />);
-    const buttons = container.querySelectorAll('button');
-    buttons.forEach(btn => expect(btn.disabled).toBe(true));
-  });
-
-  it('renders nothing for a read-only community debate (t/4905)', () => {
-    mockStore.activeDebate = { active_povers: ['accelerationist', 'safetyist'], transcript: [] };
-    mockStore.debateGenerating = null;
-    mockStore.communityReadOnly = true;
-    try {
-      const { container } = render(<DebaterToggles />);
-      expect(container.innerHTML).toBe('');
-    } finally {
-      mockStore.communityReadOnly = false;
-    }
   });
 });
 

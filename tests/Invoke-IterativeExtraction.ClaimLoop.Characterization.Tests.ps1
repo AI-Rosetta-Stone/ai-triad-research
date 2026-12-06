@@ -225,6 +225,24 @@ Describe 'Invoke-FireClaimRefinementLoop' {
         $r.Ctx.TotalApiCalls | Should -Be 2
     }
 
+    It 'puts the tick on an iteration that lands exactly on the threshold' {
+        Mock Update-FireClaimFromRefinement { script:Upd 0.8 'the claim' }
+        $r = script:Loop -Confidence 0.4 -Threshold 0.8 -MaxIter 3
+        $r.Verbose | Should -Be @('  iter 1/3: 0.4 → 0.8 ✓')
+    }
+
+    It 'lists a single change tag, in brackets after two spaces' {
+        Mock Update-FireClaimFromRefinement { script:Upd 0.5 'the claim' -Changes @('only-one') }
+        $r = script:Loop -Confidence 0.4 -Threshold 0.8 -MaxIter 1
+        $r.Verbose | Should -Be @('  iter 1/1: 0.4 → 0.5  (only-one)')
+    }
+
+    It 'rounds both confidences to 2 places on the tick line' {
+        Mock Update-FireClaimFromRefinement { script:Upd 0.8123 'the claim' }
+        $r = script:Loop -Confidence 0.4567 -Threshold 0.8 -MaxIter 1
+        $r.Verbose | Should -Be @('  iter 1/1: 0.46 → 0.81 ✓')
+    }
+
     It 'passes the claim, parsed response and running state to the update step and takes its confidence and text' {
         Mock Update-FireClaimFromRefinement { script:Upd 0.6 'rewritten' }
         $r = script:Loop -Confidence 0.4 -Threshold 0.8 -MaxIter 1

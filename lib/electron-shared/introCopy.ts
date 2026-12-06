@@ -95,5 +95,5 @@ export const HOME_HOW_IT_WORKS: readonly HomeStep[] = [
 ];
 
 /** Specimen link text, then the call to action shown after it. */
-export const HOME_SPECIMEN_LINK = 'See how three perspectives argued a similar question';
+export const HOME_SPECIMEN_LINK = 'See a real debate between the three perspectives';
 export const HOME_ASK_YOUR_OWN = 'Now ask your own question';

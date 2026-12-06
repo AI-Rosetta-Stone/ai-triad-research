@@ -14,7 +14,12 @@ $tl = 'ad4e628f-977f-474e-ae78-f0600f1b1066'       # Tech Lead
 function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
 try {
     Log '--- start'
-    if ((Test-Path $wt) -and -not (Test-Path (Join-Path $wt '.git'))) { throw "WARN-fatal: $wt exists but is not a worktree (no .git of its own); refusing to run git there (it would act on the repo above it)" }
+    # t/1396: a .git entry alone proves nothing (an empty .git folder makes git walk UP to the repo above); git must say THIS dir is its own top level.
+    if (Test-Path $wt) {
+        $top = (& git -C $wt rev-parse --show-toplevel 2>$null | Out-String).Trim()
+        $norm = { param([string]$p) [IO.Path]::GetFullPath($p).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) }
+        if (-not $top -or (& $norm $top) -ine (& $norm $wt)) { throw "WARN-fatal: $wt is not a worktree (git says its top level is '$top'); refusing to run git there (it would act on the repo above it)" }
+    }
     if (-not (Test-Path $wt)) {
         & git -C $repo fetch -q origin 2>&1 | Out-Null
         & git -C $repo worktree add -q --detach $wt origin/main 2>&1 | ForEach-Object { Log "worktree: $_" }

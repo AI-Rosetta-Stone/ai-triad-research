@@ -795,11 +795,14 @@ function DebateTableDetail({
       {lastOpenedVariant === 'community' && selectedCommunityDebate ? (
         <>
           {/* t/1192: table mode is every non-phone layout without a side panel, so the example bar has to live here too (it was only in DebateDetailPane, the side-panel layout, and never showed on desktop). */}
-          <HomeExampleBar debateId={selectedCommunityDebate.id} search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+          <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
           <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
         </>
       ) : activeDebate ? (
-        <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
+        <>
+          <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+          <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
+        </>
       ) : null}
     </div>
   );
@@ -888,13 +891,15 @@ function DebateDetailPane(props: DebateRightPaneProps) {
       <div className="detail-panel">
         {lastOpenedVariant === 'community' && selectedCommunityDebate ? (
           <>
-            <HomeExampleBar debateId={selectedCommunityDebate.id} search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
+            <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
             <CommunityDebateDetail debate={selectedCommunityDebate} onExport={handleExport} exportStatus={exportStatus} />
           </>
         ) : activeDebate ? (
           isPhone ? (
-            <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
+            <><HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} /><DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} /></>
           ) : (
+            <>
+            <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
             <DebateDetailSummary
               debate={activeDebate}
               onOpenWindow={() => api.openDebateWindow(activeDebate.id).catch((err) => {
@@ -909,6 +914,7 @@ function DebateDetailPane(props: DebateRightPaneProps) {
               onExport={handleExport}
               exportStatus={exportStatus}
             />
+            </>
           )
         ) : (
           <div className="debate-empty-state">

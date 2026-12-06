@@ -245,6 +245,8 @@ export async function commentLines(repoRoot, file, text, opts = {}, range = null
 
 const PS_COMMENTS_SCRIPT = String.raw`
 param([string]$File)
+# t/1357: pwsh writes stdout in the console code page (Windows: a non-ASCII char in a comment came out as 0x1A and JSON.parse threw); UTF-8, no BOM.
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $tokens = $null; $errs = $null
 $null = [System.Management.Automation.Language.Parser]::ParseFile($File, [ref]$tokens, [ref]$errs)
 $out = foreach ($t in $tokens) {

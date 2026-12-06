@@ -275,7 +275,9 @@ export interface TaxonomyDataSlice {
   /** Reverse of navigateToNode: switch to the Conflicts view and select a conflict by its claim_id. */
   navigateToConflict: (claimId: string) => void;
 
-  loadAll: (force?: boolean) => Promise<void>;
+  /** `quiet` (t/1374): a forced re-read while data is already shown does not raise `loading`, so App does not swap the whole
+   *  tree for the loading screen (which unmounted the Reflections panel after every Accept). */
+  loadAll: (force?: boolean, options?: { quiet?: boolean }) => Promise<void>;
   save: () => Promise<void>;
   dismissSaveError: () => void;
   /** t/4439: re-read the branch and merge, keeping every unsaved edit (for the save-bar Resync). Never throws. */
@@ -666,7 +668,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     getGlobalRecorder()?.record({ type: 'ui.navigate', component: 'tab-bar', level: 'info', message: 'conflict.navigate', data: { from: prev, to: 'conflicts', claimId } });
   },
 
-  loadAll: async (force = false) => {
+  loadAll: async (force = false, options) => {
     const state = get();
     if (state.loading) return;
     if (!force && state.accelerationist) return;
@@ -674,7 +676,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       'Accelerationist', 'Safetyist', 'Skeptic', 'Situations',
       'Policy Registry',
     ];
-    set({ loading: true, backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
+    set({ loading: !(options?.quiet && state.accelerationist), backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
 
     const track = makeLoadTracker(set);
 
