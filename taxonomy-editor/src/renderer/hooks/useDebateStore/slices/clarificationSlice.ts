@@ -417,6 +417,45 @@ async function embedTopicResolution(
   }
 }
 
+function userSeedQaPairs(clarifications: { speaker: string; questions: string[]; answers: string }[]): string {
+  let qaPairsForClaims = '';
+  for (const c of clarifications) {
+    qaPairsForClaims += `\nQuestions:\n`;
+    for (const q of c.questions) qaPairsForClaims += `  - ${q}\n`;
+    qaPairsForClaims += `User answered: ${c.answers}\n`;
+  }
+  return qaPairsForClaims;
+}
+
+function buildUserSeedNodes(claims: { claim: string; bdi_category?: string }[], sourceEntryId: string): ArgumentNetworkNode[] {
+  return claims.slice(0, 5).map((c, i) => ({
+    id: `user-seed-${String(i + 1).padStart(3, '0')}`, text: c.claim, speaker: 'user' as ArgumentNetworkNode['speaker'], source_entry_id: sourceEntryId,
+    taxonomy_refs: [], turn_number: 0, base_strength: 0.5,
+    bdi_category: (['belief', 'desire', 'intention'].includes(c.bdi_category ?? '') ? c.bdi_category : undefined) as ArgumentNetworkNode['bdi_category'],
+  }));
+}
+
+function userSeedTranscriptContent(seedNodes: ArgumentNetworkNode[]): string {
+  return `Extracted ${seedNodes.length} user position${seedNodes.length > 1 ? 's' : ''} into the argument network:\n${seedNodes.map(n => `- [${n.id}] ${n.text}`).join('\n')}`;
+}
+
+function storeUserSeedClaims(
+  claims: { claim: string; bdi_category?: string }[], set: (partial: any) => void, get: () => DebateStore,
+  addTranscriptEntry: Parameters<typeof extractAndStoreUserSeedClaims>[7],
+): void {
+  const debate = get().activeDebate!;
+  const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
+  const sourceEntryId = debate.transcript.find(e => e.type === 'answer')?.id ?? '';
+  const seedNodes = buildUserSeedNodes(claims, sourceEntryId);
+  set({ activeDebate: { ...debate, argument_network: { nodes: [...existingAN.nodes, ...seedNodes], edges: [...existingAN.edges] } } });
+  addTranscriptEntry({
+    type: 'system', speaker: 'system',
+    content: userSeedTranscriptContent(seedNodes),
+    taxonomy_refs: [],
+    metadata: { user_seed_claims: seedNodes.map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category })) },
+  });
+}
+
 async function extractAndStoreUserSeedClaims(
   model: string,
   refinedTopic: string,
@@ -428,37 +467,13 @@ async function extractAndStoreUserSeedClaims(
   addTranscriptEntry: (entry: Omit<TranscriptEntry, 'id' | 'timestamp'>) => string,
 ): Promise<void> {
   try {
-    let qaPairsForClaims = '';
-    for (const c of clarifications) {
-      qaPairsForClaims += `\nQuestions:\n`;
-      for (const q of c.questions) qaPairsForClaims += `  - ${q}\n`;
-      qaPairsForClaims += `User answered: ${c.answers}\n`;
-    }
+    const qaPairsForClaims = userSeedQaPairs(clarifications);
     const seedPrompt = userSeedClaimsPrompt(refinedTopic, qaPairsForClaims, activeDebate.audience);
     const { text: seedText } = await generateTextWithProgress(seedPrompt, model, `Extracting user positions (${model})`, set);
     if (!isStillValid()) return;
     const seedParsed = parseAIJson<{ claims?: { claim: string; bdi_category?: string }[] }>(seedText);
     if (seedParsed?.claims && seedParsed.claims.length > 0) {
-      const debate = get().activeDebate!;
-      const existingAN = debate.argument_network ?? { nodes: [], edges: [] };
-      const sourceEntryId = debate.transcript.find(e => e.type === 'answer')?.id ?? '';
-      const seedNodes: ArgumentNetworkNode[] = seedParsed.claims.slice(0, 5).map((c, i) => ({
-        id: `user-seed-${String(i + 1).padStart(3, '0')}`,
-        text: c.claim,
-        speaker: 'user' as ArgumentNetworkNode['speaker'],
-        source_entry_id: sourceEntryId,
-        taxonomy_refs: [],
-        turn_number: 0,
-        bdi_category: (['belief', 'desire', 'intention'].includes(c.bdi_category ?? '') ? c.bdi_category : undefined) as ArgumentNetworkNode['bdi_category'],
-        base_strength: 0.5,
-      }));
-      set({ activeDebate: { ...debate, argument_network: { nodes: [...existingAN.nodes, ...seedNodes], edges: [...existingAN.edges] } } });
-      addTranscriptEntry({
-        type: 'system', speaker: 'system',
-        content: `Extracted ${seedNodes.length} user position${seedNodes.length > 1 ? 's' : ''} into the argument network:\n${seedNodes.map(n => `- [${n.id}] ${n.text}`).join('\n')}`,
-        taxonomy_refs: [],
-        metadata: { user_seed_claims: seedNodes.map(n => ({ id: n.id, text: n.text, bdi_category: n.bdi_category })) },
-      });
+      storeUserSeedClaims(seedParsed.claims, set, get, addTranscriptEntry);
     }
   } catch (seedErr) {
     getGlobalRecorder()?.record({
