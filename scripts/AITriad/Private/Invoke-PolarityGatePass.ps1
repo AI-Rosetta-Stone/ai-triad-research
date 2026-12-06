@@ -69,6 +69,19 @@ function Select-PolarityGatedKeyPoints {
     return ,$gated   # comma prevents pipeline unrolling of an empty/single-item List
 }
 
+# One claim representation's text for a key_point, or $null when the rep is absent, null or blank.
+function Get-PolarityRepText {
+    param($Kp, [string]$Rep)
+    Set-StrictMode -Version Latest
+    if (-not $Kp.PSObject.Properties[$Rep]) { return $null }
+    $raw = $Kp.$Rep
+    if ($null -eq $raw) { return $null }
+    # verbatim may be a single string OR an array of 2-4 non-contiguous spans.
+    $text = if ($raw -is [System.Array]) { (@($raw) -join ' ') } else { [string]$raw }
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return $text
+}
+
 # Build directional pairs: one per available claim REP per gated key_point —
 # opposes-if-any over {verbatim, canonical_proposition, attribution_text}. One
 # pair→one verdict in the engine; the OR aggregation lives in the consumer.
@@ -88,12 +101,8 @@ function Build-PolarityDirectionalPairs {
         $claimPov = [string]$Gated[$i].POV
 
         foreach ($rep in $RepNames) {
-            if (-not $kp.PSObject.Properties[$rep]) { continue }
-            $raw = $kp.$rep
-            if ($null -eq $raw) { continue }
-            # verbatim may be a single string OR an array of 2-4 non-contiguous spans.
-            $text = if ($raw -is [System.Array]) { (@($raw) -join ' ') } else { [string]$raw }
-            if ([string]::IsNullOrWhiteSpace($text)) { continue }
+            $text = Get-PolarityRepText -Kp $kp -Rep $rep
+            if ($null -eq $text) { continue }
 
             $pairs.Add([PSCustomObject]@{
                 Id = $pairs.Count; ClaimProp = $text; NodeProp = $nodeText; ClaimPov = $claimPov; NodePov = $nodePov
