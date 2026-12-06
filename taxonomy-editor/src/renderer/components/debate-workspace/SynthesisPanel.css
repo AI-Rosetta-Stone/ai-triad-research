@@ -122,8 +122,15 @@
 .syn-cruxes { display: flex; flex-direction: column; gap: var(--sp-2); }
 .syn-crux { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: var(--text-md); }
 .syn-crux-n { font-family: var(--font-mono, monospace); font-weight: 600; }
-.syn-crux .syn-type-chip { justify-self: start; }
+.syn-crux-label { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-2); }
 .syn-crux p { grid-column: 1 / -1; }
+/* t/1366: the label row is the expand control: caret + id + type as one button, 32px on desktop and 44px on a phone. */
+.syn-crux-toggle { width: 100%; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.syn-crux-toggle:hover .syn-crux-n { text-decoration: underline; text-underline-offset: 3px; }
+.syn-crux-caret { display: inline-block; color: var(--text-secondary); transition: transform 0.15s; }
+.syn-crux-toggle[aria-expanded="true"] .syn-crux-caret { transform: rotate(90deg); }
+@media (max-width: 767px) { .syn-crux-toggle { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .syn-crux-caret { transition: none; } }
 
 /* Open questions */
 .syn-questions { display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -142,7 +149,7 @@
 .syn-question label { flex: 1 1 14rem; }
 .syn-crux .syn-crux-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .syn-crux .syn-debate { margin-left: 0; }
-.syn-crux-details { flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); color: var(--text-secondary); }
+.syn-crux-details { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); color: var(--text-secondary); }
 .syn-crux-details strong { color: var(--text-primary); }
 .syn-crux-details p { margin: 0; }
 /* t/825 (§13.3): strongest arguments, one card per camp; a 3-up grid at >=1024px container width. */

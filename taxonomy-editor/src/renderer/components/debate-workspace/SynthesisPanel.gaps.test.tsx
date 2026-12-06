@@ -54,7 +54,7 @@ describe('find matches the crux If yes / If no text', () => {
   it('opens the Details for a match in If yes and highlights it', () => {
     const { offsets } = synthesisFindOffsets(view, 'safetyist position');
     render(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'safetyist position', current: 0, offsets }} />);
-    expect(screen.getByRole('button', { name: /^Details/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: / details$/ }).getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelectorAll('mark[data-find-index]')).toHaveLength(1);
   });
 });
