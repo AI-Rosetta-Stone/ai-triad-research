@@ -7,12 +7,14 @@
 // Read-only. Same anonymous class as /api/summaries/:docId (shared: summaries, quotes and passages stay anonymous, PI t/574#13);
 // the full snapshot text is not served here, only the spans and passages the evidence items carry.
 
+import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, query, statusForError, codeForError } from '../httpKit.js';
+import { json, error, param, query, statusForError, codeForError, limiterKeyIp } from '../httpKit.js';
+import { checkRate } from '../security/rateLimiter.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
-import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
+import type { DocumentEvidence, EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
 import { createHostedEvidenceReader } from '../storage/hostedEvidenceReader.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
 import { log } from '../logger.js';
@@ -21,54 +23,113 @@ import { log } from '../logger.js';
 const DOC_ID_RE = /^[A-Za-z0-9._-]+$/;
 const MAX_DOC_ID_LENGTH = 200;
 
+/** Security (t/1427#6): a hosted anonymous caller gets at most this many characters of any one evidence span's passage
+ *  (offsets are kept; `truncated: true` is added). Evidence items are quotes, not the source text (PI t/574#13). */
+export const ANON_SPAN_TEXT_MAX_CHARS = 2000;
+/** Security (t/1427#6): every request reads current.json live (uncached by design), so an anonymous caller is limited per
+ *  address, and a document that was just found unknown is remembered briefly instead of asking GitHub again. */
+export const ANON_EVIDENCE_PER_IP_PER_MINUTE = 60;
+export const NEGATIVE_CACHE_TTL_MS = 60_000;
+const NEGATIVE_CACHE_MAX = 2000;
+const MINUTE_MS = 60_000;
+
+/** Caps span passages for an anonymous response; returns a copy and leaves `evidence` untouched. */
+export function capSpanText(evidence: DocumentEvidence, max = ANON_SPAN_TEXT_MAX_CHARS): DocumentEvidence {
+  return {
+    ...evidence,
+    items: evidence.items.map((item) => ({
+      ...item,
+      spans: item.spans.map((sp) => (sp.text.length > max ? { ...sp, text: sp.text.slice(0, max), truncated: true } : sp)),
+    })),
+  };
+}
+
 export interface DocumentEvidenceRouteDeps {
   /** Tests inject a reader; production builds the hosted one per call (it reads the backend at call time). */
   reader?: () => EvidenceReader;
 }
 
+/** The validated document id, or null after the 400 has been written. */
+function readDocId(req: IncomingMessage, res: ServerResponse): string | null {
+  let docId: string;
+  try { docId = param(req, 'docId', '/api/documents/:docId/evidence'); } catch (err) {
+    log.api.warn({ component: 'document-evidence', reason: 'bad_escape' }, 'GET /api/documents/:docId/evidence: malformed percent escape in the document id; 400');
+    error(res, 'Invalid document id', 400, err);
+    return null;
+  }
+  if (!DOC_ID_RE.test(docId) || docId.length > MAX_DOC_ID_LENGTH) { error(res, 'Invalid document id', 400); return null; }
+  return docId;
+}
+
+/** True when the request may go on; a hosted anonymous caller over the per-address limit gets the 429 here. */
+function admitAnonymous(req: IncomingMessage, res: ServerResponse): boolean {
+  const rate = checkRate(`doc-evidence:${limiterKeyIp(req)}`, ANON_EVIDENCE_PER_IP_PER_MINUTE, MINUTE_MS);
+  if (rate.allowed) return true;
+  const retryAfter = Math.max(1, Math.ceil((rate.retryAfterMs ?? MINUTE_MS) / 1000));
+  log.api.warn({ component: 'document-evidence', reason: 'anon_rate_limited', limit: rate.limit }, 'GET /api/documents/:docId/evidence: anonymous per-address limit; 429');
+  res.setHeader('Retry-After', String(retryAfter));
+  error(res, 'Too many requests. Try again shortly.', 429, undefined, { code: 'RATE_LIMITED', retryAfter });
+  return false;
+}
+
+/** Documents just found unknown, remembered for NEGATIVE_CACHE_TTL_MS (bounded, oldest out first). */
+function createUnknownMemory(): { has(id: string): boolean; add(id: string): void } {
+  const until = new Map<string, number>();
+  return {
+    has(id) {
+      const expiry = until.get(id);
+      if (expiry === undefined) return false;
+      if (expiry > Date.now()) return true;
+      until.delete(id);
+      return false;
+    },
+    add(id) {
+      if (until.size >= NEGATIVE_CACHE_MAX) { const oldest = until.keys().next().value; if (oldest !== undefined) until.delete(oldest); }
+      until.set(id, Date.now() + NEGATIVE_CACHE_TTL_MS);
+    },
+  };
+}
+
+const isTransient = (err: unknown): boolean => (err as { kind?: unknown })?.kind === 'transient';
+
+function respondFailure(res: ServerResponse, err: unknown): void {
+  // A degraded storage read throws a transient ActionableError (t/1428): retryable, and never an absent document.
+  if (isTransient(err)) {
+    log.api.warn({ component: 'document-evidence', reason: 'transient_read' }, 'GET /api/documents/:docId/evidence: storage read degraded; 503');
+    res.setHeader('Retry-After', '10');
+    error(res, 'Evidence is temporarily unavailable. Retry in a moment.', 503, err, { code: 'EVIDENCE_UNAVAILABLE' });
+    return;
+  }
+  error(res, 'Failed to read document evidence', statusForError(err, 500), err, codeForError(err));
+}
+
 export function registerDocumentEvidenceRoutes(r: Router, _ctx: ServerCtx, deps: DocumentEvidenceRouteDeps = {}): void {
   const { get } = r;
   const makeReader = deps.reader ?? createHostedEvidenceReader;
+  const unknown = createUnknownMemory();
 
   get('/api/documents/:docId/evidence', async (req, res) => {
-    let docId: string;
-    try { docId = param(req, 'docId', '/api/documents/:docId/evidence'); } catch (err) {
-      log.api.warn({ component: 'document-evidence', reason: 'bad_escape' }, 'GET /api/documents/:docId/evidence: malformed percent escape in the document id; 400');
-      error(res, 'Invalid document id', 400, err);
-      return;
-    }
-    if (!DOC_ID_RE.test(docId) || docId.length > MAX_DOC_ID_LENGTH) { error(res, 'Invalid document id', 400); return; }
-
-    // includeRejected is the diagnostics view (rejected and unresolved claims). A hosted anonymous caller gets the default
-    // view whatever the query says: the diagnostics tab is for signed-in users.
-    const wantsRejected = query(req, 'includeRejected') === '1';
-    const includeRejected = wantsRejected && !isHostedAnonymousRequest();
-
+    const docId = readDocId(req, res);
+    if (docId === null) return;
+    const anonymous = isHostedAnonymousRequest();
+    if (anonymous && !admitAnonymous(req, res)) return;
+    if (unknown.has(docId)) { error(res, 'Document not found', 404); return; }
+    // includeRejected is the diagnostics view (rejected and unresolved claims); a hosted anonymous caller gets the default
+    // view whatever the query says.
+    const includeRejected = query(req, 'includeRejected') === '1' && !anonymous;
     try {
       const evidence = await getDocumentEvidence(docId, makeReader(), { includeRejected });
       // The read layer reports an unknown document as legacy with no items and fallback 'no_evidence' (and logs a WARN).
-      if (evidence.fallback?.reason === 'no_evidence') { error(res, 'Document not found', 404); return; }
+      if (evidence.fallback?.reason === 'no_evidence') { unknown.add(docId); error(res, 'Document not found', 404); return; }
       res.setHeader('Cache-Control', 'no-store'); // current.json is re-read on every call so a new run takes effect at once
-      json(res, evidence);
+      json(res, anonymous ? capSpanText(evidence) : evidence);
     } catch (err) {
-      // A degraded storage read throws a transient ActionableError (t/1428): retryable, and never an absent document.
-      if ((err as { kind?: unknown })?.kind === 'transient') {
-        log.api.warn({ component: 'document-evidence', reason: 'transient_read' }, 'GET /api/documents/:docId/evidence: storage read degraded; 503');
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'document-evidence', level: 'warn',
-          message: 'Document evidence read degraded; answered 503',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        res.setHeader('Retry-After', '10');
-        error(res, 'Evidence is temporarily unavailable. Retry in a moment.', 503, err, { code: 'EVIDENCE_UNAVAILABLE' });
-        return;
-      }
       getGlobalRecorder()?.record({
-        type: 'system.error', component: 'document-evidence', level: 'error',
-        message: 'Failed to read document evidence',
+        type: 'system.error', component: 'document-evidence', level: isTransient(err) ? 'warn' : 'error',
+        message: isTransient(err) ? 'Document evidence read degraded; answered 503' : 'Failed to read document evidence',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, 'Failed to read document evidence', statusForError(err, 500), err, codeForError(err));
+      respondFailure(res, err);
     }
   });
 }
