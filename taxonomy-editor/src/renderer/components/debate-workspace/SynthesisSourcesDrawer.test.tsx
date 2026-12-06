@@ -16,7 +16,13 @@ const labelFor = vi.fn((id: string) => (id === 'n2' ? 'Taxonomy label two' : '')
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel({ getLabelForId: labelFor }) }));
 const record = vi.fn();
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
-vi.mock('../policy/SourcesPanel', () => ({ SourcesPanel: ({ nodeId }: { nodeId: string }) => <div data-testid={`sp-${nodeId}`}>sources panel {nodeId}</div> }));
+const panelProps = vi.fn();
+vi.mock('../policy/SourcesPanel', () => ({
+  SourcesPanel: (p: { nodeId: string; sources?: unknown; hideSummary?: boolean }) => {
+    panelProps(p);
+    return <div data-testid={`sp-${p.nodeId}`}>sources panel {p.nodeId}</div>;
+  },
+}));
 
 import { SynthesisPanelView } from './SynthesisPanel';
 import * as T from './synthesisSourcesText';
@@ -64,6 +70,17 @@ describe('the link', () => {
 });
 
 describe('the drawer', () => {
+  it('t/1377: hands SourcesPanel the response it fetched, with hideSummary, so each node is fetched once', async () => {
+    const res = docs(2);
+    getNodeSources.mockResolvedValue(res);
+    mount(refsOf(1));
+    fireEvent.click(openLink());
+    await screen.findByTestId('sp-n1');
+    const last = panelProps.mock.calls.at(-1)?.[0];
+    expect(last).toMatchObject({ nodeId: 'n1', hideSummary: true });
+    expect(last.sources).toEqual(res);
+    expect(getNodeSources).toHaveBeenCalledTimes(1);
+  });
   it('is a labelled modal dialog with the agreed title and explanation, and no word of a quote', async () => {
     getNodeSources.mockResolvedValue(docs(2));
     mount(refsOf(2));
