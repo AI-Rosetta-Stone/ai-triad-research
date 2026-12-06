@@ -20,18 +20,22 @@
 // UNKNOWN (exit 2), never a guessed percentage (Lead, t/1095#3); (2) the minimum is Quality's 5, not the 3 in the Lead's note (Quality's wins);
 // (3) a packet whose characterizationTest does not exist yet has no defending test by definition: `mutation=n/a`, FAIL (the driver says
 // UNDEFENDED); it gets past by the owner or TL writing the test and regenerating the packet, never by the model judging its own test.
+// t/1304: a .ps1 packet gets the same nine operators, with sites and the INVALID (does not parse) check taken from PowerShell's own parser (mutation-ps.mjs,
+// ps-mutants.ps1); `&&` and `||` are never sites there. Everything after site generation (sampling, scoring, restore) is shared and unchanged.
 // Read-only otherwise: it writes only the packet file in the packet's own worktree, and puts it back.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { actionableError, isTsFile, parseTs } from './measure.mjs';
+import { actionableError, isPsFile, isTsFile, parseTs } from './measure.mjs';
+import { psSites, psParseErrorCounts } from './mutation-ps.mjs';
 
 export const MIN_VALID_MUTANTS = 5;
 export const KILL_BAR = 0.8;
 export const MAX_MUTANTS = 20;
 export const DEFAULT_CAP_MIN = 10;
+export const DEFAULT_PS_CAP_MIN = 15;   // t/1304 (TL p/9#1413): a Pester file runs a whole file per mutant; the one real run took 386 s of 600
 export const BANDS = 4;   // t/1144: the line bands a capped sample is stratified over
 export const OPERATORS = Object.freeze(['S1', 'S2', 'C1', 'C2', 'B1', 'T1', 'R1', 'E1', 'O1']);
 
@@ -135,6 +139,14 @@ export function generateMutants(ast, source, { startLine, endLine }, cap = MAX_M
     for (const c of childNodes(n)) { c.parent = n; visit(c, n); }
   };
   visit(ast, null);
+  return finishSites(all, source, { startLine, endLine }, cap);
+}
+
+/**
+ * PURE. The language-independent tail of site generation (t/1304: shared by the TS and PowerShell generators): sort by line, drop duplicate
+ * sites, draw the stratified sample, number the mutants, and list the operators that had no site.
+ */
+export function finishSites(all, source, { startLine, endLine }, cap = MAX_MUTANTS) {
   all.sort((a, b) => a.line - b.line || a.start - b.start || a.op.localeCompare(b.op) || a.replacement.localeCompare(b.replacement));
   const seen = new Set();
   const unique = all.filter((m) => { const k = `${m.start}:${m.end}:${m.replacement}`; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -214,10 +226,12 @@ export function firstFailingTest(out) {
  * { pass, unknown, line, detail[] }: pass false with unknown false is UNDEFENDED; unknown true means the run ran out of time (no percentage guessed).
  * Throws an actionable error when the check cannot run at all (the file differs from HEAD, the unmutated tests fail, the command cannot start).
  */
-export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs = DEFAULT_CAP_MIN * 60000, measureOpts = {}, assertFits = () => {}, now = Date.now }) {
+export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now }) {
   const here = `Run the mutation check for packet ${packet.id}`;
-  if (!isTsFile(packet.file)) {
-    throw actionableError({ goal: here, problem: `${packet.file} is not a TS/JS file; the fault set is for TS/JS`, location: packet.file, nextSteps: ['Mutation checks apply to TypeScript/JavaScript packets only'] });
+  const ps = isPsFile(packet.file);
+  capMs ??= (ps ? DEFAULT_PS_CAP_MIN : DEFAULT_CAP_MIN) * 60000;   // an explicit --mutation-cap-min wins for both languages   // t/1304: PowerShell packets get the same operators from the PowerShell parser (mutation-ps.mjs)
+  if (!ps && !isTsFile(packet.file)) {
+    throw actionableError({ goal: here, problem: `${packet.file} is not a TS/JS or PowerShell file; the fault set is for TS/JS and PowerShell`, location: packet.file, nextSteps: ['Mutation checks apply to TypeScript/JavaScript and PowerShell packets only'] });
   }
   if (!Number.isInteger(packet.startLine) || !Number.isInteger(packet.endLine)) {
     throw actionableError({ goal: here, problem: 'the packet has no integer startLine and endLine', location: packet.id, nextSteps: ['Regenerate the packet with packets.mjs'] });
@@ -243,15 +257,20 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs = DE
   if (base.timedOut || base.spawnError || base.status !== 0) {
     throw actionableError({ goal: here, problem: `the packet's tests do not pass on the unmutated original (${base.timedOut ? 'timeout' : base.spawnError ? `cannot start: ${base.spawnError.message}` : `exit ${base.status}`}), so a kill rate would mean nothing`, location: packet.testCommand, nextSteps: ['Fix the environment or the failing test first (verify --baseline)'] });
   }
-  const { mutants, totalSites, skipped, bands } = generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet);
+  const { mutants, totalSites, skipped, bands } = ps
+    ? finishSites(psSites(source, packet, measureOpts), source, packet)
+    : generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet);
+  // PowerShell: ONE pwsh run judges every mutant with the real parser (a pwsh start per mutant would dominate the run); TS parses per mutant below.
+  const psErrors = ps ? psParseErrorCounts(mutants.map((m) => applyMutant(source, m)), measureOpts) : null;
   const results = [];
   const started = now();
   let unknownAfter = null;
-  for (const m of mutants) {
+  for (const [mi, m] of mutants.entries()) {
     if (now() - started > capMs) { unknownAfter = results.length; break; }
     const mutated = applyMutant(source, m);
     let parses = true;
-    try { await parseTs(repoRoot, packet.file, mutated, measureOpts); } catch { parses = false; }
+    if (ps) parses = psErrors[mi] === 0;
+    else { try { await parseTs(repoRoot, packet.file, mutated, measureOpts); } catch { parses = false; } }
     if (!parses) { results.push({ ...m, status: 'INVALID', first: null }); continue; }
     let r;
     try {
@@ -272,6 +291,7 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs = DE
   }
   const detail = results.map((r) => `  #${r.id} ${r.op} line ${r.line} ${r.status}${r.first ? ` (${r.first})` : ''}`);
   if (unknownAfter !== null) {
+    if (ps) return { pass: false, unknown: true, line: `TIMEOUT after ${Math.round((now() - started) / 1000)} s: mutation=timeout (${unknownAfter} of ${mutants.length} mutants run inside the ${Math.round(capMs / 1000)} s cap; the Pester run is slow, this says nothing about the mutation score; no percentage is guessed)`, detail };
     return { pass: false, unknown: true, line: `UNKNOWN mutation=timeout (${unknownAfter} of ${mutants.length} mutants run inside the ${Math.round(capMs / 60000)} minute cap; no percentage is guessed)`, detail };
   }
   const s = scoreMutants(results);

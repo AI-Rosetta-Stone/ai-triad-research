@@ -393,7 +393,7 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
 }
 
 export function parseArgs(argv) {
-  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false, mutation: false, mutationCapMin: DEFAULT_CAP_MIN };
+  const a = { packet: null, repo: null, timeoutMin: DEFAULT_TIMEOUT_MIN, baseline: false, mutation: false, mutationCapMin: null };   // null = the language's default (10 min TS, 15 min PowerShell, t/1304)
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--repo') a.repo = argv[++i];
@@ -406,7 +406,7 @@ export function parseArgs(argv) {
     else throw actionableError({ goal: 'Read the arguments', problem: `a second packet path: ${k}`, location: 'verify.mjs', nextSteps: ['Verify one packet at a time'] });
   }
   if (!a.packet) throw actionableError({ goal: 'Read the arguments', problem: 'no packet path given', location: 'verify.mjs', nextSteps: ['node operations/devops/refactorer/verify.mjs <packet.json>'] });
-  if (!Number.isFinite(a.mutationCapMin) || a.mutationCapMin <= 0) throw actionableError({ goal: 'Read the arguments', problem: `--mutation-cap-min ${a.mutationCapMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
+  if (a.mutationCapMin !== null && (!Number.isFinite(a.mutationCapMin) || a.mutationCapMin <= 0)) throw actionableError({ goal: 'Read the arguments', problem: `--mutation-cap-min ${a.mutationCapMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
   if (!Number.isFinite(a.timeoutMin) || a.timeoutMin <= 0) throw actionableError({ goal: 'Read the arguments', problem: `--timeout-min ${a.timeoutMin} is not a positive number`, location: 'verify.mjs', nextSteps: ['Pass minutes, e.g. 10'] });
   return a;
 }
@@ -418,7 +418,7 @@ export async function main(argv, { log = console.log, env = process.env } = {}) 
   const toolsRoot = env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot;
   if (a.mutation) {
     const timeoutMs = a.timeoutMin * 60000;
-    const m = await runMutation(packet, { repoRoot, run: runShell, timeoutMs, capMs: a.mutationCapMin * 60000, measureOpts: { toolsRoot }, assertFits: (c) => assertCommandFits(c, packet, defaultMaxCommandChars()) });
+    const m = await runMutation(packet, { repoRoot, run: runShell, timeoutMs, capMs: a.mutationCapMin === null ? undefined : a.mutationCapMin * 60000, measureOpts: { toolsRoot }, assertFits: (c) => assertCommandFits(c, packet, defaultMaxCommandChars()) });
     log(m.line);
     for (const l of m.detail) log(l);
     return m.unknown ? 2 : m.pass ? 0 : 1;
