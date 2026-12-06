@@ -780,6 +780,8 @@ const rawApi: AppAPI = {
   buildNodeSourceIndex: () => get('/api/node-source-index'),
   buildPolicySourceIndex: () => get('/api/policy-source-index'),
   getNodeSources: (nodeId) => get(`/api/node-source-index/${encodeURIComponent(nodeId)}`),
+  // t/1423: REST route owned by TaxonomyServer (t/1427). GET, so the resilient reader retries it.
+  getDocumentEvidence: (docId, opts) => get(`/api/documents/${encodeURIComponent(docId)}/evidence${opts?.includeRejected ? '?includeRejected=1' : ''}`),
   getCorpusSourceCount: () => get('/api/corpus/source-count'), // t/1217: anonymous-readable
 
   // Conflict CRUD

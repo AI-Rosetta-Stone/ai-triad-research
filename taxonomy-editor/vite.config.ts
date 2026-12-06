@@ -212,6 +212,7 @@ export default defineConfig({
       '@lib/entities': path.resolve(import.meta.dirname, '../lib/entities'),
       '@lib/policy': path.resolve(import.meta.dirname, '../lib/policy'),
       '@lib/sourceIndex': path.resolve(import.meta.dirname, '../lib/sourceIndex'),
+      '@lib/claims': path.resolve(import.meta.dirname, '../lib/claims'),
       '@lib/oped': path.resolve(import.meta.dirname, '../lib/oped'),
       '@lib/schema': path.resolve(import.meta.dirname, '../lib/schema'), // t/3955: validatePovTags for the renderer save schema
       '@lib/userPreferencesSchema': path.resolve(import.meta.dirname, '../lib/userPreferencesSchema.ts'),
@@ -260,6 +261,7 @@ export default defineConfig({
       '../../../lib/search/**/*.test.ts',
       '../../../lib/entities/**/*.test.ts',
       '../../../lib/sanitize/**/*.test.ts',
+      '../../../lib/claims/**/*.test.ts', // t/1423 — document-evidence read layer (hermetic fixtures)
       '../../../lib/flight-recorder/**/*.test.ts', // t/418 — dump redaction (shared, moved from renderer)
       '../../../lib/extraction/**/*.test.ts', // t/273 — document extraction (TL-authorized one-line include)
       // t/720 consolidation: the shared SSRF-guarded fetcher backs POST /api/fetch-url,

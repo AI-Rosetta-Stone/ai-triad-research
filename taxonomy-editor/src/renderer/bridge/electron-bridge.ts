@@ -158,6 +158,16 @@ export const api: AppAPI = {
       nextSteps: ['Update to a desktop build that includes the node-source-index IPC handler (t/4342).'],
     })),
 
+  // t/1423: ElectronMain's IPC handler and preload entry are t/1426. Reject loudly until installed, as for getNodeSources.
+  getDocumentEvidence: (docId, opts) => window.electronAPI.getDocumentEvidence
+    ? window.electronAPI.getDocumentEvidence(docId, opts)
+    : Promise.reject(new ActionableError({
+      goal: 'Load the evidence for this document',
+      problem: 'The desktop IPC handler for getDocumentEvidence is not installed in this build (t/1426).',
+      location: 'electron-bridge.getDocumentEvidence',
+      nextSteps: ['Update to a desktop build that includes the document-evidence IPC handler (t/1426).'],
+    })),
+
   // t/1217: the live source count is a hosted route; the desktop app has none, and Home shows no count then (not a failure).
   getCorpusSourceCount: () => Promise.resolve(null),
 

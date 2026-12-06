@@ -10,6 +10,7 @@ import type { BriefArtifactName } from '../../../../lib/brief/types';
 import type { StopReason } from '@lib/ai-client/types';
 import type { OpEdSet, OpEdSetSummary } from '@lib/oped/types';
 import type { SourceReference, SourceCardMeta } from '@lib/sourceIndex/types';
+import type { DocumentEvidence, EvidenceOptions } from '@lib/claims/documentEvidenceTypes';
 
 export interface ElectronAPI {
   // Inquiry — desktop parity (t/3579). idempotencyKey accepted for signature parity with the
@@ -96,6 +97,7 @@ export interface ElectronAPI {
   // t/4335: optional — ElectronMain's IPC handler (main/ipc/taxonomyHandlers.ts + preload.cts)
   // hasn't landed yet (child ticket filed); electron-bridge.ts falls back when absent.
   getNodeSources?: (nodeId: string) => Promise<{ sources: SourceReference[]; cards: Record<string, SourceCardMeta>; indexVersion: number }>;
+  getDocumentEvidence?: (docId: string, opts?: Pick<EvidenceOptions, 'includeRejected'>) => Promise<DocumentEvidence>; // t/1423, preload t/1426
 
   // Conflict CRUD
   loadConflictFiles: () => Promise<unknown[]>;
