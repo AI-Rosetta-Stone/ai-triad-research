@@ -25,18 +25,23 @@ export interface WhyNodeCardModel {
 const CATEGORY_LABEL: Record<string, string> = { Beliefs: 'Belief', Desires: 'Desire', Intentions: 'Intention' };
 const CAMP_OF_POV: Record<string, WhyCamp> = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' };
 
+/** The popup is for readers, so it shows the plain-language description; the formal one only where no plain text exists. */
+function readerDescription(node: { description?: string | null; plain_description?: string | null }): string {
+  return node.plain_description || node.description || '';
+}
+
 export function whyNodeCardModel(nodeId: string, data: PinnedData | null | undefined): WhyNodeCardModel {
   if (data?.type === 'pov') {
     const camp = CAMP_OF_POV[data.pov] ?? null;
     return {
       id: nodeId, title: data.node.label, camp, category: CATEGORY_LABEL[data.node.category] ?? null,
-      description: data.node.description ?? '', taxonomyPath: camp ? `/taxonomy/${camp}?node=${encodeURIComponent(nodeId)}` : null, missing: false,
+      description: readerDescription(data.node), taxonomyPath: camp ? `/taxonomy/${camp}?node=${encodeURIComponent(nodeId)}` : null, missing: false,
     };
   }
   if (data?.type === 'situations') {
     return {
       id: nodeId, title: data.node.label, camp: null, category: 'Situation',
-      description: data.node.description ?? '', taxonomyPath: `/taxonomy/sit?node=${encodeURIComponent(nodeId)}`, missing: false,
+      description: readerDescription(data.node), taxonomyPath: `/taxonomy/sit?node=${encodeURIComponent(nodeId)}`, missing: false,
     };
   }
   if (data?.type === 'policy') {
