@@ -108,13 +108,18 @@
 
 .debate-statement-collapsed-claim {
   min-width: 0;
+  max-width: 72ch; /* t/1447 (Design t/1447#2): a readable measure at 1280; the row stays full width, 390 uses all of it */
   font-family: var(--font-prose);
   font-size: var(--text-md);
+  line-height: 1.45;
   color: var(--text-primary);
+}
+/* No clamp: the whole 2-3 sentence brief shows. A brief over about 60 words is cut at 5 lines; the row's own toggle opens it. */
+.debate-statement-collapsed-claim.is-long {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
   overflow: hidden;
 }
 

@@ -6,10 +6,10 @@
 //   §1 StructuredBrief: one bold claim plus 2 or 3 support bullets.
 //   §3 ReadMoreLink:    `Read full statement (≈N words)` / `Show brief`.
 //   §6 HeaderTurnSymbols: the model-chosen emoji, small, in the header, as decoration.
-//   §8 collapsedClaimOf: the one line a collapsed turn shows.
+//   §8 collapsedClaimOf: the 2-3 sentences a collapsed turn shows (t/1447).
 
 import type { TranscriptEntry } from '../../types/debate';
-import { firstSentence, roundedWordCount, splitTagline } from './utils';
+import { leadSentences, roundedWordCount, splitTagline } from './utils';
 import './StatementBrief.css';
 
 /** The structured Brief fields t/700 adds to `entry.summaries`. Optional: debates generated
@@ -32,10 +32,12 @@ export function structuredBriefText(brief: { claim: string; points: string[] }):
   return [brief.claim, ...brief.points].join('\n');
 }
 
-/** §8: the claim a collapsed turn shows: `brief_claim`, or the first sentence of the `brief`
- *  string for an old debate, or of the statement itself when it was never summarized. */
+/** §8, t/1447 (PI: one sentence was too concise): what a collapsed turn shows is 2 or 3 sentences. The stored `brief` summary
+ *  (2-3 sentences, the speaker's own voice) when there is one; for a turn that was never summarized, the lead of the statement:
+ *  whole sentences until there are at least 2 and about 30 words, at most 3. `brief_claim` is the expanded Brief's claim, not this. */
 export function collapsedClaimOf(entry: TranscriptEntry): string {
-  return structuredBriefOf(entry)?.claim ?? firstSentence(splitTagline(entry.summaries?.brief ?? '').body || entry.content);
+  const brief = splitTagline(entry.summaries?.brief ?? '').body.trim();
+  return brief || leadSentences(entry.content, { min: 2, max: 3, minWords: 30 });
 }
 
 export function StructuredBrief({ claim, points }: { claim: string; points: string[] }) {
