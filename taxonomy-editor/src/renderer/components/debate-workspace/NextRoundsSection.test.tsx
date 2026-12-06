@@ -37,7 +37,9 @@ describe('NextRoundsSection (t/1378)', () => {
   it('the last remaining camp cannot be unchecked', () => {
     setup(['safetyist']);
     render(<NextRoundsSection />);
-    expect((screen.getByRole('checkbox', { name: /Safetyist/ }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole('checkbox', { name: /Safetyist/ }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Safetyist/ }));
+    expect(togglePover).not.toHaveBeenCalled();
     expect(screen.getByText(/required: at least one camp must take part/)).toBeTruthy();
     expect((screen.getByRole('checkbox', { name: /Skeptic/ }) as HTMLInputElement).disabled).toBe(false);
   });

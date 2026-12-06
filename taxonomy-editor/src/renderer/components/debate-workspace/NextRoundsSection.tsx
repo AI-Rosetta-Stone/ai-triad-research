@@ -24,7 +24,7 @@ export function NextRoundsSection() {
   if (!advanced) {
     return (
       <section className="dsd-section">
-        <div className="dsd-section-label">Next rounds: who takes part</div>
+        <div className="dsd-section-label">Taking part in next rounds</div>
         <ul className="nrs-list nrs-readout">
           {AI_POVERS.map(p => (
             <li key={p} className="nrs-option">
@@ -44,20 +44,22 @@ export function NextRoundsSection() {
           {AI_POVERS.map(p => {
             const info = POVER_INFO[p];
             const checked = active.includes(p);
+            const locked = checked && active.length === 1;
             const turns = activeDebate.transcript.filter(e => e.speaker === p && (e.type === 'statement' || e.type === 'opening')).length;
             return (
               <label key={p} className="nrs-option">
                 <input
                   type="checkbox"
                   checked={checked}
-                  // The last remaining camp cannot be unchecked: at least one must take part (the store enforces it too).
-                  disabled={checked && active.length === 1}
-                  onChange={() => { void togglePover(p); }}
+                  // The last remaining camp cannot be unchecked: at least one must take part (the store enforces it too). It is
+                  // aria-disabled, not disabled, so the box keeps its full-contrast border (Design p/14#356); the reason is in text.
+                  aria-disabled={locked || undefined}
+                  onChange={() => { if (!locked) void togglePover(p); }}
                 />
                 <span className="nrs-name">{info.label}</span>
                 {turns > 0 && <span className="nrs-turns">({turns})</span>}
                 {!checked && <span className="nrs-out">sitting out</span>}
-                {checked && active.length === 1 && <span className="nrs-required">required: at least one camp must take part</span>}
+                {locked && <span className="nrs-required">required: at least one camp must take part</span>}
               </label>
             );
           })}
