@@ -190,9 +190,14 @@ def measures(arm, A, docs, doc_set, clusters, which=MAIN):
     }
     return m
 
-def build(pilot):
+def build(pilot, subset_docs=None):
+    """subset_docs: the common documents (t/1269#13). When given, a 'subset' section is added: the headline four-arm
+    comparison on those documents only, with document-clustered intervals (subset.py). Everything else is unchanged."""
     docs, arms = load(pilot)
     clusters, pool_rule = pool_clusters(arms, pilot)
+    if subset_docs is not None:
+        unknown = sorted(set(subset_docs) - set(docs))
+        if unknown: raise SystemExit(f'--docs names documents not in docs.json: {unknown}')
     strata = sorted({d['stratum'] for d in docs.values()})
     res = {'pool_rule': pool_rule, 'strata': strata, 'arms': {}}
     for arm, A in arms.items():
@@ -205,6 +210,9 @@ def build(pilot):
             res['arms'][arm]['by_type'][s] = measures(arm, A, docs, ds, clusters)
             if 'factual_claims' in res['arms'][arm]:
                 res['arms'][arm]['factual_claims'][s] = measures(arm, A, docs, ds, clusters, FACT)
+    if subset_docs is not None:
+        import subset
+        res['subset'] = subset.build(arms, clusters, subset_docs, MAIN, pilot)
     return res
 
 def fmt(r, digits=3, money=False):
@@ -261,13 +269,29 @@ def markdown(res):
         L.append(f"- **{arm}**: " + '; '.join(f"{l} {fmt(r)}" for l, r in m['judge_failure_rate_by_label'].items())
                  + f"; errors {m['judge_errors']}" + (f"; UNKNOWN labels {m['judge_unknown_labels']}" if m['judge_unknown_labels'] else ''))
     L += ['', 'Per-type breakdowns of checks, flags and labels are in pilot-report.json.']
+    if 'subset' in res:
+        import subset
+        L.append(subset.markdown(res['subset']))
     return '\n'.join(L) + '\n'
 
+def main(argv):
+    import argparse
+    ap = argparse.ArgumentParser(description='r5 pilot report (spec 7.3)')
+    ap.add_argument('pilot'); ap.add_argument('out')
+    ap.add_argument('--docs', help='common documents for the subset comparison: id,id,... or @file (one id per line)')
+    a = ap.parse_args(argv)
+    sub = None
+    if a.docs:
+        if a.docs.startswith('@'):
+            with open(a.docs[1:], encoding='utf-8') as f: sub = [l.strip() for l in f if l.strip()]
+        else:
+            sub = [d.strip() for d in a.docs.split(',') if d.strip()]
+    res = build(a.pilot, sub)
+    os.makedirs(a.out, exist_ok=True)
+    with open(os.path.join(a.out, 'pilot-report.json'), 'w', encoding='utf-8') as f: json.dump(res, f, indent=1)
+    with open(os.path.join(a.out, 'pilot-report.md'), 'w', encoding='utf-8', newline='\n') as f: f.write(markdown(res))
+    print(f"arms {list(res['arms'])}, types {res['strata']}" + (f", subset of {len(sub)} documents" if sub else '') + f" -> {a.out}")
+
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
-        print('usage: python -X utf8 -I report.py <pilot-dir> <out-dir>', file=sys.stderr); sys.exit(2)
-    res = build(sys.argv[1])
-    os.makedirs(sys.argv[2], exist_ok=True)
-    with open(os.path.join(sys.argv[2], 'pilot-report.json'), 'w', encoding='utf-8') as f: json.dump(res, f, indent=1)
-    with open(os.path.join(sys.argv[2], 'pilot-report.md'), 'w', encoding='utf-8', newline='\n') as f: f.write(markdown(res))
-    print(f"arms {list(res['arms'])}, types {res['strata']} -> {sys.argv[2]}")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I: subset.py sits next to this file
+    main(sys.argv[1:])
