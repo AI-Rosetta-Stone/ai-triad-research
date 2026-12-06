@@ -126,8 +126,8 @@ function Get-R5PilotPlan {
     }
     if ($armRows.Count -eq 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Plan the r5 pilot' -Problem "No arm matches $($ArmNames -join ', ')." -Location 'PilotRunner.ps1 Get-R5PilotPlan' -NextSteps @('Use baseline, A, B or C')) }
     $known = @($armRows | Where-Object { $null -ne $_.Calls })
-    $basis = if ($Ratios) { "calibrated on arm $($Ratios.Arm)'s measured tokens over $(@($Ratios.Docs).Count) completed document(s): output = $($Ratios.OutputPerOwnedToken) x owned tokens, input = $($Ratios.InputRatio) x planned input, no token reserve; calls +5% for repair/retry; judge not included" }
-             else { 'stipulated: input = system prompt + window + context + 120 overhead, +5%; output = 0.15 x owned tokens, +5%; calls +5% for repair/retry; judge not included' }
+    $basis = if ($Ratios) { "calibrated on arm $($Ratios.Arm)'s measured tokens over $(@($Ratios.Docs).Count) completed document(s): output = $($Ratios.OutputPerOwnedToken) x owned tokens, input = $($Ratios.InputRatio) x planned input, no token reserve; calls +5% for repair/retry; the retry of unresolved claims (-RetryUnresolved) adds calls this plan does not count; judge not included" }
+             else { 'stipulated: input = system prompt + window + context + 120 overhead, +5%; output = 0.15 x owned tokens, +5%; calls +5% for repair/retry; the retry of unresolved claims (-RetryUnresolved) adds calls this plan does not count; judge not included' }
     [pscustomobject]@{ Arms = @($armRows); TotalCalls = ($known | Measure-Object Calls -Sum).Sum; TotalUsd = [math]::Round((($known | Measure-Object Usd -Sum).Sum), 4); Basis = $basis }
 }
 
@@ -229,6 +229,52 @@ function Get-R5TemperatureSent {
     if (& $ai { param($id) $script:ClaudeSamplingRejected.Contains($id) } $Model) { 'omitted' } else { 0 }
 }
 
+function Get-R5WiderContext {
+    <#
+    .SYNOPSIS
+        The extra context for spec step 4's retry of an unresolved claim: the section's opening paragraph and the preceding window's closing
+        segments, as "(context)" lines the model may read but not cite as evidence (owned segments alone are evidence). The full definitions
+        list is added by Invoke-ClaimWindowExtraction itself. Pure: no model call. Each part is capped in tokens so a retry stays small.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)]$Window, $PreviousWindow, [Parameter(Mandatory)][object[]]$Segments, [int]$SectionCapTokens = 200, [int]$PrecedingCapTokens = 600)
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $ownedHere = @($Window.owned)
+    $hp = [string]$Window.heading_path
+    if ($hp) {
+        $first = @($Segments | Where-Object { [string](Get-CwField $_ 'heading_path') -eq $hp } | Select-Object -First 1)
+        if ($first.Count -eq 1) {
+            $blk = Get-CwField $first[0] 'block'
+            $para = @($Segments | Where-Object { [string](Get-CwField $_ 'heading_path') -eq $hp -and (Get-CwField $_ 'block') -eq $blk })
+            $used = 0
+            foreach ($sg in $para) {
+                $id = [string](Get-CwField $sg 'id'); $tx = [string](Get-CwField $sg 'text')
+                if ($id -in $ownedHere) { continue }
+                $used += Get-ClaimTokenEstimate $tx
+                if ($used -gt $SectionCapTokens -and $lines.Count -gt 0) { break }
+                $lines.Add("[$id] (context) $tx")
+            }
+        }
+        if ($lines.Count -gt 0) { $lines.Insert(0, "Opening of the section '$hp':") }
+    }
+    if ($PreviousWindow) {
+        $byId = @{}; foreach ($sg in $Segments) { $byId[[string](Get-CwField $sg 'id')] = $sg }
+        $prev = [System.Collections.Generic.List[string]]::new(); $used = 0
+        $po = @($PreviousWindow.owned)
+        for ($i = $po.Count - 1; $i -ge 0; $i--) {
+            $id = $po[$i]
+            if ($id -in $ownedHere -or -not $byId.ContainsKey([string]$id)) { continue }
+            $tx = [string](Get-CwField $byId[[string]$id] 'text')
+            $used += Get-ClaimTokenEstimate $tx
+            if ($used -gt $PrecedingCapTokens -and $prev.Count -gt 0) { break }
+            $prev.Insert(0, "[$id] (context) $tx")
+        }
+        if ($prev.Count -gt 0) { $lines.Add('Preceding window:'); foreach ($l in $prev) { $lines.Add($l) } }
+    }
+    $lines -join "`n"
+}
+
 function Invoke-R5PilotArm {
     <#
     .SYNOPSIS
@@ -238,9 +284,12 @@ function Invoke-R5PilotArm {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$ArmName, [Parameter(Mandatory)][object[]]$Documents, [Parameter(Mandatory)][int]$Window,
-        [Parameter(Mandatory)]$Budget, [string]$SourcesDir, [hashtable]$StoreCache = @{}
+        [Parameter(Mandatory)]$Budget, [string]$SourcesDir, [hashtable]$StoreCache = @{},
+        # spec step 4: give a claim with unresolved expressions one retry with wider context (off by default: arm A of the t/1269 pilot ran without it)
+        [switch]$RetryUnresolved
     )
     $claims = [System.Collections.Generic.List[object]]::new(); $perDoc = [ordered]@{}; $aborted = ''; $log = [System.Collections.Generic.List[string]]::new()
+    $retryCalls = @{ n = 0 }; $retryCore = { param($w, $prev, $segs) Get-R5WiderContext -Window $w -PreviousWindow $prev -Segments $segs }   # module-bound: a GetNewClosure block cannot see private functions
     $kinds = [ordered]@{}   # per window kind (the first owned segment's kind): windows, claims kept, claims dropped for citing no owned segment
     $kindRow = { param($k) if (-not $kinds.Contains($k)) { $kinds[$k] = [ordered]@{ windows = 0; claims_kept = 0; dropped_no_owned_evidence = 0 } }; $kinds[$k] }.GetNewClosure()
     foreach ($d in $Documents) {
@@ -248,6 +297,7 @@ function Invoke-R5PilotArm {
         $store = $StoreCache[$d.doc]
         $aw = Get-R5ArmWindows -Store $store -Window $Window
         $defs = @(Find-ClaimDefinitions -Segments $aw.Segments)
+        $retry0 = $retryCalls.n
         $t0 = [pscustomobject]@{ In = $Budget.Tally.InputTokens; Out = $Budget.Tally.OutputTokens; Usd = $Budget.Tally.Usd }
         $docClaims = [System.Collections.Generic.List[object]]::new()
         try {
@@ -255,7 +305,13 @@ function Invoke-R5PilotArm {
                 $queue = [System.Collections.Generic.Queue[object]]::new(); $queue.Enqueue($w)
                 while ($queue.Count -gt 0) {
                     $cur = $queue.Dequeue()
-                    $res = Invoke-ClaimWindowExtraction -Window $cur -Segments $aw.Segments -Metadata $store.document -Definitions $defs -Invoke $Budget.Invoke
+                    $wider = $null
+                    if ($RetryUnresolved) {
+                        $prevW = @($aw.Windows | Where-Object { $_.index -eq ($w.index - 1) } | Select-Object -First 1)
+                        $pw = if ($prevW.Count -eq 1) { $prevW[0] } else { $null }; $segsNow = $aw.Segments; $curNow = $cur
+                        $wider = { param($claim) $retryCalls.n++; & $retryCore $curNow $pw $segsNow }.GetNewClosure()
+                    }
+                    $res = Invoke-ClaimWindowExtraction -Window $cur -Segments $aw.Segments -Metadata $store.document -Definitions $defs -Invoke $Budget.Invoke -WiderContext $wider
                     $segById = @{}; foreach ($sg in $aw.Segments) { $segById[[string]$sg.id] = $sg }
                     $kind = if (@($cur.owned).Count -gt 0 -and $segById.ContainsKey([string]$cur.owned[0])) { [string](Get-CwField $segById[[string]$cur.owned[0]] 'kind') } else { 'unknown' }
                     $kr = & $kindRow $kind
@@ -282,10 +338,10 @@ function Invoke-R5PilotArm {
             $c | Add-Member -NotePropertyName traceable -NotePropertyValue $true -Force
             $claims.Add($c)
         }
-        $perDoc[$d.doc] = [ordered]@{ input_tokens = [long]($Budget.Tally.InputTokens - $t0.In); output_tokens = [long]($Budget.Tally.OutputTokens - $t0.Out); extract_cost_usd = [math]::Round($Budget.Tally.Usd - $t0.Usd, 6); judge_cost_usd = 0.0 }
+        $perDoc[$d.doc] = [ordered]@{ retry_calls = [int]($retryCalls.n - $retry0); input_tokens = [long]($Budget.Tally.InputTokens - $t0.In); output_tokens = [long]($Budget.Tally.OutputTokens - $t0.Out); extract_cost_usd = [math]::Round($Budget.Tally.Usd - $t0.Usd, 6); judge_cost_usd = 0.0 }
         if ($aborted) { break }
     }
-    [pscustomobject]@{ Claims = @($claims); PerDoc = $perDoc; Aborted = $aborted; Log = @($log); WindowKinds = $kinds }
+    [pscustomobject]@{ Claims = @($claims); PerDoc = $perDoc; Aborted = $aborted; Log = @($log); WindowKinds = $kinds; RetryCalls = $retryCalls.n }
 }
 
 function Get-R5StageTotalUsd {
@@ -343,6 +399,10 @@ function Write-R5PilotArmFiles {
     if ([string]$old.model -ne [string]$Run['model']) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Write the pilot arm files' -Problem "Arm $ArmName was run with model $($old.model), this run used $($Run['model']); one arm is one model." -Location 'PilotRunner.ps1 Write-R5PilotArmFiles' -NextSteps @('Use the arm''s original model'))
     }
+    $oldRetry = [bool]($old.PSObject.Properties['retry_unresolved'] -and $old.retry_unresolved)
+    if ($Run.Contains('retry_unresolved') -and $oldRetry -ne [bool]$Run['retry_unresolved']) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Write the pilot arm files' -Problem "Arm $ArmName was run with retry_unresolved=$oldRetry, this run used $([bool]$Run['retry_unresolved']); one arm is one configuration." -Location 'PilotRunner.ps1 Write-R5PilotArmFiles' -NextSteps @('Use the same -RetryUnresolved setting as the arm was started with', 'Or use a new -OutDir'))
+    }
     # claims: old lines of kept documents untouched (raw text), the replaced documents' lines dropped, new lines appended
     $keptLines = @([System.IO.File]::ReadAllText($cp) -split "`n" | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_.Trim() } | Where-Object { ($_ | ConvertFrom-Json).doc -notin $Replace })
     # run.json
@@ -355,7 +415,7 @@ function Write-R5PilotArmFiles {
     $sum = { param($n) $a = if ($ot.PSObject.Properties[$n]) { [double]$ot.$n } else { 0.0 }; $b = if ($nt.Contains($n) -and $null -ne $nt[$n]) { [double]$nt[$n] } else { 0.0 }; $a + $b }
     $tot = [ordered]@{}; foreach ($pr in $ot.PSObject.Properties) { $tot[$pr.Name] = $pr.Value }
     $tot['claims'] = $keptLines.Count + $newLines.Count
-    foreach ($n in 'calls', 'input_tokens', 'output_tokens') { $tot[$n] = [long](& $sum $n) }
+    foreach ($n in 'calls', 'retry_calls', 'input_tokens', 'output_tokens') { $tot[$n] = [long](& $sum $n) }
     $tot['usd'] = [math]::Round((& $sum 'usd'), 6)
     $out['docs'] = $docsOut; $out['totals'] = $tot
     $out['aborted'] = $Run['aborted']; $out['commit'] = $Run['commit']
@@ -383,7 +443,9 @@ function Invoke-R5PilotRun {
         [Parameter(Mandatory)][ValidateRange(1, 100000)][int]$MaxCalls, [Parameter(Mandatory)][ValidateRange(0.0001, 1000)][double]$MaxUsd,
         [double]$SoftStopUsd = 3.90, [switch]$ContinueAfterSoftStop, [hashtable]$PriceTable, [scriptblock]$ModelCaller,
         # a subset of the frozen documents (the sample hash is checked on the whole file by the caller); refused if an id is not in it
-        [string[]]$DocumentIds, [switch]$Merge, [string[]]$Replace = @()
+        [string[]]$DocumentIds, [switch]$Merge, [string[]]$Replace = @(),
+        # spec step 4's retry of unresolved claims with wider context (t/1329); recorded in run.json; one arm is one configuration, so a merge must match
+        [switch]$RetryUnresolved
     )
     if ($DocumentIds) {
         $unknown = @($DocumentIds | Where-Object { $_ -notin @($Documents | ForEach-Object { $_.doc }) })
@@ -447,12 +509,12 @@ function Invoke-R5PilotRun {
         $soft = if ($SoftStopUsd -gt 0) { [math]::Max(0.0001, $SoftStopUsd - $stageBefore) } else { 0 }
         $budget = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls $MaxCalls -CapUsd $MaxUsd -Model $model -PriceTable $PriceTable `
             -SoftStopUsd $soft -ContinueAfterSoftStop:$ContinueAfterSoftStop -MaxOutputTokensPerCall 4096
-        $res = Invoke-R5PilotArm -ArmName $armName -Documents $Documents -Window $arm.Window -Budget $budget -SourcesDir $SourcesDir -StoreCache $stores
+        $res = Invoke-R5PilotArm -ArmName $armName -Documents $Documents -Window $arm.Window -Budget $budget -SourcesDir $SourcesDir -StoreCache $stores -RetryUnresolved:$RetryUnresolved
         $spent += $budget.Tally.Usd; $callsDone += $budget.Tally.Calls
         $run = [ordered]@{ model = $model; model_requested = $model; model_resolved = $model; temperature_requested = 0; temperature_sent = (Get-R5TemperatureSent -Model $model); resolved_basis = 'registry apiModelId (Invoke-AIApi does not expose the response modelVersion)'; window = $arm.Window
             prices_used = [ordered]@{ input_per_million = $p.InputPer1M; output_per_million = $p.OutputPer1M; cached_input_per_million = $p.CachedInputPer1M; source = 'ai-models.json pricing' }
-            docs = $res.PerDoc; totals = [ordered]@{ claims = @($res.Claims).Count; calls = $budget.Tally.Calls; input_tokens = $budget.Tally.InputTokens; output_tokens = $budget.Tally.OutputTokens; usd = [math]::Round($budget.Tally.Usd, 6) }
-            aborted = $res.Aborted; window_kinds = $res.WindowKinds; limitations = @('spec step 4 retry of unresolved claims is not run: no wider context is passed to Invoke-ClaimWindowExtraction (t/1329); unresolved claims keep status unresolved and the log says unresolved_no_wider_context'); commit = $commit; config_hash = (Get-R5ConfigHash -Config @{ arm = $armName; model = $model; window = $arm.Window; prompt = (Get-Prompt -Name 'claim-extract-r5') }); log = $res.Log }
+            docs = $res.PerDoc; totals = [ordered]@{ claims = @($res.Claims).Count; calls = $budget.Tally.Calls; retry_calls = $res.RetryCalls; input_tokens = $budget.Tally.InputTokens; output_tokens = $budget.Tally.OutputTokens; usd = [math]::Round($budget.Tally.Usd, 6) }
+            aborted = $res.Aborted; window_kinds = $res.WindowKinds; retry_unresolved = [bool]$RetryUnresolved; limitations = @(if ($RetryUnresolved) { 'spec step 4 retry of unresolved claims runs once per unresolved claim with the section opening, the preceding window and the full definitions list (t/1329); retry calls are in totals.calls and totals.retry_calls' } else { 'spec step 4 retry of unresolved claims is not run: no wider context is passed to Invoke-ClaimWindowExtraction (t/1329); unresolved claims keep status unresolved and the log says unresolved_no_wider_context' }); commit = $commit; config_hash = (Get-R5ConfigHash -Config @{ arm = $armName; model = $model; window = $arm.Window; prompt = (Get-Prompt -Name 'claim-extract-r5') }); log = $res.Log }
         Write-R5PilotArmFiles -OutDir $OutDir -ArmName $armName -Run $run -Claims $res.Claims -Merge:$Merge -Replace $Replace
         # the cumulative stage total after this arm, recorded in the arm's run.json so the next cap can be computed from it
         $stage = Get-R5StageTotalUsd -OutDir $OutDir
