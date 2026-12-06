@@ -154,6 +154,50 @@ function Test-RemoteCheckSuccess {
     return $Success
 }
 
+function Get-RemoteCheckErrorContentType {
+    # The media type of an error response, '' when it names none or cannot be read.
+    param($Response)
+    $ContentType = ''
+    # Best-effort content-type extraction from the error-response headers
+    # (used by the persona-endpoint 401/403 classifier — non-200 with HTML
+    # body is a real signal for auth-shell distinguisher).
+    try {
+        if ($Response.Content -and $Response.Content.Headers.ContentType) {
+            $ContentType = $Response.Content.Headers.ContentType.MediaType
+        }
+    } catch { }
+    return $ContentType
+}
+
+function Get-RemoteCheckErrorRawBody {
+    # The error body text (ErrorDetails.Message), cut to its first 400 characters; '' when there is none.
+    param([System.Management.Automation.ErrorRecord]$ErrorRecord)
+    $RawBody = ''
+    try {
+        $ErrResp = $ErrorRecord.ErrorDetails
+        if ($ErrResp -and $ErrResp.Message) {
+            $ErrText = [string]$ErrResp.Message
+            $RawBody = if ($ErrText.Length -gt 400) { $ErrText.Substring(0, 400) } else { $ErrText }
+        }
+    } catch { }
+    return $RawBody
+}
+
+function Get-RemoteCheckErrorAuthReason {
+    # The first X-Auth-Reason header value of an error response; '' when absent or unreadable.
+    param($Response)
+    $AuthReason = ''
+    # t/737: the server names why it refused a request in X-Auth-Reason (authGates.ts:
+    # anon_route_blocked, no_session, ...). Best-effort, like the fields above.
+    try {
+        $Values = $null
+        if ($Response.Headers.TryGetValues('X-Auth-Reason', [ref]$Values)) {
+            $AuthReason = [string](@($Values)[0])
+        }
+    } catch { }
+    return $AuthReason
+}
+
 function New-RemoteCheckErrorResult {
     # Builds the failure result object from a caught exception: best-effort status
     # code, content-type, and truncated error body. Behavior-preserving extraction
@@ -169,29 +213,9 @@ function New-RemoteCheckErrorResult {
     $AuthReason = ''
     if ($ErrorRecord.Exception.PSObject.Properties['Response'] -and $ErrorRecord.Exception.Response) {
         $StatusCode = [int]$ErrorRecord.Exception.Response.StatusCode
-        # Best-effort content-type extraction from the error-response headers
-        # (used by the persona-endpoint 401/403 classifier — non-200 with HTML
-        # body is a real signal for auth-shell distinguisher).
-        try {
-            if ($ErrorRecord.Exception.Response.Content -and $ErrorRecord.Exception.Response.Content.Headers.ContentType) {
-                $ContentType = $ErrorRecord.Exception.Response.Content.Headers.ContentType.MediaType
-            }
-        } catch { }
-        try {
-            $ErrResp = $ErrorRecord.ErrorDetails
-            if ($ErrResp -and $ErrResp.Message) {
-                $ErrText = [string]$ErrResp.Message
-                $RawBody = if ($ErrText.Length -gt 400) { $ErrText.Substring(0, 400) } else { $ErrText }
-            }
-        } catch { }
-        # t/737: the server names why it refused a request in X-Auth-Reason (authGates.ts:
-        # anon_route_blocked, no_session, ...). Best-effort, like the fields above.
-        try {
-            $Values = $null
-            if ($ErrorRecord.Exception.Response.Headers.TryGetValues('X-Auth-Reason', [ref]$Values)) {
-                $AuthReason = [string](@($Values)[0])
-            }
-        } catch { }
+        $ContentType = Get-RemoteCheckErrorContentType -Response $ErrorRecord.Exception.Response
+        $RawBody = Get-RemoteCheckErrorRawBody -ErrorRecord $ErrorRecord
+        $AuthReason = Get-RemoteCheckErrorAuthReason -Response $ErrorRecord.Exception.Response
     }
     [PSCustomObject]@{
         Success     = $false
