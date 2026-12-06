@@ -45,6 +45,9 @@ BeforeAll {
             & $Cmd -Run $run -Ledger $led -Caller $Caller -Model $Model -PriceTable $Price
         } @($script:Root, $Cmd, $script:Caller, $script:Model, $script:Price, $script:LedgerPath, $CapUsd, $CapCalls)
     }
+    function script:Analyse { script:M { param($Root, $Caller, $Model, $Price, $LedgerPath, $Meta) $run = Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a'
+            $led = New-ClaimLedger -Path $LedgerPath -RunId 'run-1' -CapUsd 100 -CapCalls 100
+            Invoke-ClaimDocAnalysisPass -Run $run -Ledger $led -Caller $Caller -Model $Model -PriceTable $Price -Metadata $Meta } @($script:Root, $script:Caller, $script:Model, $script:Price, $script:LedgerPath, $script:Meta) }
 }
 
 Describe 'Enrichment passes over a stored run' {
@@ -132,6 +135,37 @@ Describe 'E8 key-point view' {
     }
     It 'needs the stance pass first' {
         { script:M { param($Root) Get-ClaimKeyPointView -Run (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a') } @($script:Root) } | Should -Throw '*stance pass*'
+    }
+}
+
+Describe 'E6 document analysis' {
+    BeforeEach {
+        $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":["Clinic Access Group"]}'
+        [void](script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null)
+        $script:Called.Clear(); Remove-Item -Recurse -Force (Join-Path $script:Root 'ledger')
+        $script:Meta = [pscustomobject]@{ title = 'Reminders'; author = 'CAG'; date = '2024'; type = 'report' }
+    }
+    It 'sends labels not ids, maps labels back, drops a label it was not given, and fills cited works from E3 in code' {
+        $script:Reply = '{"thesis":"Reminders work.","argument_structure":[{"conclusion":["c2"],"premises":["c1","c9"]}],"counterarguments_addressed":[],"concessions":["c3"],"perspective_stance":{"accelerationist":{"stance":"supports","basis":["c1"]},"safetyist":{"stance":"opposes","basis":[]},"skeptic":{"stance":"not_addressed","basis":[]}},"schools_of_thought":["behavioural economics"]}'
+        $res = script:Analyse 3>$null
+        $script:Called.Count | Should -Be 1
+        $script:Called[0] | Should -Match '\[c1\] The trial cut missed visits\. \(document\)'
+        $script:Called[0] | Should -Match '\[c2\] Reminders work\. \(reported view; the document endorses it\)'
+        $script:Called[0] | Should -Not -Match 'doc-a@'
+        $r = $res.Rows[0]
+        @($r.argument_structure[0].premises) | Should -Be @('doc-a@a#0')
+        @($r.argument_structure[0].conclusion) | Should -Be @('doc-a@b#0')
+        @($r.concessions) | Should -Be @('doc-a@c#0')
+        @($res.Dropped.value) | Should -Be @('c9')
+        $r.perspective_stance.accelerationist.stance | Should -Be 'supports'
+        $r.perspective_stance.safetyist | Should -BeNullOrEmpty
+        $res.Warnings.perspective_stance_without_basis | Should -Be 1
+        @($r.cited_works) | Should -Be @('Clinic Access Group')
+        @($r.pol_actions).Count | Should -Be 0
+    }
+    It 'needs the E3 pass first' {
+        Remove-Item -Recurse -Force (Join-Path $script:RunDir 'enrich'); script:M { param($Root) $m = Join-Path (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a').RunDir 'manifest.json'; [System.IO.File]::WriteAllText($m, '{"run_id":"run-1","doc_id":"doc-a","enrich_current":{}}') } @($script:Root)
+        { script:Analyse } | Should -Throw '*evidence profile*'
     }
 }
 }

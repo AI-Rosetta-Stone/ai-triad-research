@@ -253,3 +253,64 @@ function Get-ClaimKeyPointView {
     $f = Write-ClaimEnrichFile -Run $Run -Pass 'keypoints' -ConfigSha256 $cfg -Ext 'json' -Text ($view | ConvertTo-Json -Depth 12) -Key 'keypoints'
     [pscustomobject]@{ File = $f.File; View = $view; ConfigSha256 = $cfg }
 }
+
+$script:ClaimDocAnalysisSchema = '{"type":"object","properties":{"thesis":{"type":"string"},"argument_structure":{"type":"array","items":{"type":"object","properties":{"conclusion":{"type":"array","items":{"type":"string"}},"premises":{"type":"array","items":{"type":"string"}}},"required":["conclusion","premises"]}},"counterarguments_addressed":{"type":"array","items":{"type":"object","properties":{"objection":{"type":"array","items":{"type":"string"}},"response":{"type":"array","items":{"type":"string"}}},"required":["objection","response"]}},"concessions":{"type":"array","items":{"type":"string"}},"perspective_stance":{"type":"object","properties":{"accelerationist":{"$ref":"#/$defs/ps"},"safetyist":{"$ref":"#/$defs/ps"},"skeptic":{"$ref":"#/$defs/ps"}},"required":["accelerationist","safetyist","skeptic"]},"schools_of_thought":{"type":"array","items":{"type":"string"}}},"required":["thesis","argument_structure","counterarguments_addressed","concessions","perspective_stance","schools_of_thought"],"$defs":{"ps":{"type":"object","properties":{"stance":{"type":"string","enum":["supports","opposes","mixed","not_addressed"]},"basis":{"type":"array","items":{"type":"string"}}},"required":["stance","basis"]}}}'
+
+function Invoke-ClaimDocAnalysisPass {
+    <#
+    .SYNOPSIS
+        E6: one call per document over its stored claims. The model sees "[c1] text (attribution)" lines and cites only those labels; the code maps
+        them back to claim ids and DROPS (and logs) any label it was not given. Not asked of the model: cited_works (the union of the E3 named_sources, in
+        code; needs the E3 pass) and pol_actions (left empty with pol_actions_note until a stance-to-pol-* rule exists). A perspective stance of supports,
+        opposes or mixed with no valid basis label is stored as null, not defaulted. Writes the one analysis as a single row of enrich/doc_analysis.<cfg12>.jsonl.
+    .PARAMETER Metadata
+        { title; author; date; type } of the document; when omitted it is read from the segment store (-SourcesDir).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)]$Ledger, [Parameter(Mandatory)][scriptblock]$Caller, [Parameter(Mandatory)][string]$Model, $Metadata, [string]$SourcesDir, [string]$PromptFile, [hashtable]$PriceTable, [int]$MaxOutputTokensPerCall = 0)
+    Set-StrictMode -Version Latest
+    $cur = $Run.Manifest.enrich_current
+    if ($null -eq $cur -or -not $cur.PSObject.Properties['evidence_profile']) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the document analysis (E6)' -Problem "Run $($Run.RunId) has no evidence profile (E3); cited works come from it." -Location 'ClaimEnrichmentPasses.ps1: Invoke-ClaimDocAnalysisPass' -NextSteps @('Run Invoke-ClaimEvidenceProfilePass first')) }
+    if ($null -eq $Metadata) { $Metadata = (Get-ClaimSegmentStoreForDoc -DocId $Run.DocId -SourcesDir $SourcesDir 3>$null).document }
+    $pr = Get-ClaimEnrichPrompt -Name 'claim-doc-analysis-v2a' -PromptFile $PromptFile
+    $schema = $script:ClaimDocAnalysisSchema | ConvertFrom-Json -AsHashtable
+    $profFile = Join-Path $Run.RunDir $cur.evidence_profile
+    $cfg = Get-ClaimSha256Hex -Text (@('doc_analysis', $pr.Sha256, $Model, $script:ClaimDocAnalysisSchema, (Get-FileHash -LiteralPath $profFile -Algorithm SHA256).Hash) -join '|')
+    $attr = @{ document = 'document'; reported_endorsed = 'reported view; the document endorses it'; reported_disputed = 'reported view; the document disputes it'; reported_neutral = 'reported view; the document is neutral on it' }
+    $label = @{}; $lines = [System.Collections.Generic.List[string]]::new(); $n = 0
+    foreach ($c in @($Run.Claims)) {
+        if (@('accepted', 'unjudged') -cnotcontains [string]$c.status) { continue }
+        $n++; $label["c$n"] = [string]$c.claim_id
+        $a = if ($attr.ContainsKey([string]$c.attribution)) { $attr[[string]$c.attribution] } else { [string]$c.attribution }
+        $lines.Add("[c$n] $($c.proposition) ($a)")
+    }
+    $g = { param($o, $k) if ($null -ne $o -and $o.PSObject.Properties[$k]) { [string]$o.$k } else { '' } }
+    $user = "Title: $(& $g $Metadata 'title')`nAuthor: $(& $g $Metadata 'author')`nDate: $(& $g $Metadata 'date')`nType: $(& $g $Metadata 'type')`n`nClaims:`n" + ($lines -join "`n")
+    $sources = [System.Collections.Generic.List[string]]::new()
+    foreach ($l in @(Get-Content -LiteralPath $profFile -Encoding utf8 | Where-Object { $_.Trim() })) { foreach ($s in @(($l | ConvertFrom-Json).named_sources)) { if ($s -and -not $sources.Contains([string]$s)) { $sources.Add([string]$s) } } }
+    $units = @([pscustomobject]@{ Key = 'document'; User = $(if ($n -eq 0) { $null } else { $user }); SkipWarn = 'no_claims'; Meta = @{ label = $label; doc_id = $Run.DocId; run_id = $Run.RunId; cited = @($sources); cfg = $cfg } })
+    $parse = {
+        param($Unit, $Text, $CallId)
+        $o = $null; try { $o = $Text | ConvertFrom-Json -ErrorAction Stop } catch { return $null }
+        foreach ($f in 'thesis', 'argument_structure', 'counterarguments_addressed', 'concessions', 'perspective_stance', 'schools_of_thought') { if ($null -eq $o -or -not $o.PSObject.Properties[$f]) { return $null } }
+        $map = $Unit.Meta.label; $drop = [System.Collections.Generic.List[object]]::new()
+        $ids = { param($where, $labels) $out = [System.Collections.Generic.List[string]]::new()
+            foreach ($l in @($labels)) { if ($map.ContainsKey([string]$l)) { if (-not $out.Contains($map[[string]$l])) { $out.Add($map[[string]$l]) } } else { $drop.Add([ordered]@{ field = $where; value = [string]$l; reason = 'label not given'; call_id = $CallId }) } }
+            , @($out) }
+        $arg = @(foreach ($a in @($o.argument_structure)) { [ordered]@{ conclusion = (& $ids 'argument_structure.conclusion' $a.conclusion); premises = (& $ids 'argument_structure.premises' $a.premises) } })
+        $ctr = @(foreach ($a in @($o.counterarguments_addressed)) { [ordered]@{ objection = (& $ids 'counterarguments.objection' $a.objection); response = (& $ids 'counterarguments.response' $a.response) } })
+        $ps = [ordered]@{}; $warn = [System.Collections.Generic.List[string]]::new()
+        foreach ($k in 'accelerationist', 'safetyist', 'skeptic') {
+            $p = $o.perspective_stance.$k; $basis = if ($null -ne $p) { & $ids "perspective_stance.$k" $p.basis } else { @() }
+            $st = if ($null -ne $p) { [string]$p.stance } else { '' }
+            if (@('supports', 'opposes', 'mixed', 'not_addressed') -cnotcontains $st) { $ps[$k] = $null; $warn.Add('bad_perspective_stance') }
+            elseif ($st -cne 'not_addressed' -and @($basis).Count -eq 0) { $ps[$k] = $null; $warn.Add('perspective_stance_without_basis') }
+            else { $ps[$k] = [ordered]@{ stance = $st; basis = @($basis) } }
+        }
+        $row = [ordered]@{ doc_id = $Unit.Meta.doc_id; run_id = $Unit.Meta.run_id; call_id = $CallId; thesis = [string]$o.thesis; argument_structure = $arg; counterarguments_addressed = $ctr
+            concessions = (& $ids 'concessions' $o.concessions); perspective_stance = $ps; schools_of_thought = @($o.schools_of_thought | ForEach-Object { [string]$_ })
+            pol_actions = @(); pol_actions_note = 'not derived: no stance-to-pol-* rule yet (t/1453)'; cited_works = @($Unit.Meta.cited); doc_analysis_config_sha256 = $Unit.Meta.cfg }
+        @{ Rows = @($row); Dropped = @($drop); Warn = @($warn) }
+    }
+    Invoke-ClaimEnrichUnits -Run $Run -Pass 'doc_analysis' -Prefix 'e6' -ConfigSha256 $cfg -Units $units -System $pr.Text -Schema $schema -PromptSha256 $pr.Sha256 -Parse $parse -Ledger $Ledger -Caller $Caller -Model $Model -PriceTable $PriceTable -MaxOutputTokensPerCall $MaxOutputTokensPerCall
+}
