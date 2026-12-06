@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { VIEW_MODE_HINTS } from './viewModeHints';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { DebateWorkspace, computeSelectionAnchor } from './DebateWorkspace';
@@ -416,7 +417,7 @@ describe('toolbar', () => {
 
   it('renders the three-mode control: Text | Why | How (t/4625)', () => {
     render(<DebateWorkspace />);
-    expect(screen.getByText('Text')).toBeInTheDocument();
+    expect(screen.getByText('Statement')).toBeInTheDocument();
     expect(screen.getByText('Why')).toBeInTheDocument();
     expect(screen.getByText('How')).toBeInTheDocument();
     expect(screen.queryByText('Analysis')).not.toBeInTheDocument();
@@ -429,7 +430,9 @@ describe('toolbar', () => {
 
   it('on Text: 3 mode segments + a Brief | Full toggle in place of the length dropdown (t/701 §2)', () => {
     const { container } = render(<DebateWorkspace />);
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Text', 'Why', 'How']);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Statement', 'Why', 'How']);
+    // each segment explains itself in a tooltip (human request, d8)
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('title'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
     const group = screen.getByRole('group', { name: 'Statement length' });
     expect(Array.from(group.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Brief', 'Full']);
     expect(container.querySelector('select.debate-value-dropdown')).toBeNull();
@@ -438,7 +441,7 @@ describe('toolbar', () => {
   it('t/701 §2: a stored medium shows as Brief, a stored detailed as Full', () => {
     mockStore.defaultDisplayTier = 'medium';
     const first = render(<DebateWorkspace />);
-    expect(screen.getByRole('radio', { name: 'Text' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Statement' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Full' })).toHaveAttribute('aria-pressed', 'false');
     first.unmount();

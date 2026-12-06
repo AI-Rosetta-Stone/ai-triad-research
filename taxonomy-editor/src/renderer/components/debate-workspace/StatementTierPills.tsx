@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TranscriptEntry } from '../../types/debate';
 import type { useDebateStore } from '../../hooks/useDebateStore';
 import { modeOfTier, type DisplayMode } from './utils';
+import { VIEW_MODE_HINTS } from './viewModeHints';
 import './StatementBrief.css';
 
 export type SetEntryDisplayTier = ReturnType<typeof useDebateStore.getState>['setEntryDisplayTier'];
@@ -83,6 +84,7 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, why
             type="button"
             role="radio"
             aria-checked={activeMode === id}
+            title={VIEW_MODE_HINTS[id]}
             // t/1368: one form at every width, 'Why (N)'; the name adds 'sources' and still contains the visible text (WCAG 2.5.3).
             aria-label={id === 'why' && whySourceCount > 0 ? `Why (${whySourceCount}) ${whySourceCount === 1 ? 'source' : 'sources'}` : undefined}
             tabIndex={activeMode === id ? 0 : -1}

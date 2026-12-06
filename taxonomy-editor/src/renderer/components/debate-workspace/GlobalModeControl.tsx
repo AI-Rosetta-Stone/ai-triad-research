@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { useDebateStore } from '../../hooks/useDebateStore';
 import { TIER_LABELS, lengthTier, modeOfTier, shownTier, type DisplayMode } from './utils';
 import { useTurnCollapseControls } from './turnCollapse';
+import { VIEW_MODE_HINTS } from './viewModeHints';
 import './StatementBrief.css';
 import './DebateMoreMenu.css';
 
@@ -28,8 +29,8 @@ const GLOBAL_TIER_TITLES: Record<string, string> = {
   claims: 'Show argument network claims',
   why: "Show every turn's BDI grounding",
 };
-// t/4625: Text | Why | How. `analysis` id unchanged (label-only rename: Analysis → How).
-const GLOBAL_MODE_IDS = [{ id: 'text', label: 'Text' }, { id: 'why', label: 'Why' }, { id: 'analysis', label: 'How' }] as const;
+// t/4625: Text | Why | How (the first is labelled Statement, as on each card's own switch). `analysis` id unchanged (label-only rename: Analysis → How).
+const GLOBAL_MODE_IDS = [{ id: 'text', label: 'Statement' }, { id: 'why', label: 'Why' }, { id: 'analysis', label: 'How' }] as const;
 
 /** t/701 §8: the toolbar's turn-collapse control. Renders nothing until the debate has enough
  *  turns for any to collapse. Text, not an icon, so the state reads without colour. */
@@ -114,6 +115,7 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
             role="radio"
             aria-checked={activeMode === id}
             tabIndex={activeMode === id ? 0 : -1}
+            title={VIEW_MODE_HINTS[id]}
             className={`debate-mode-seg${activeMode === id ? ' debate-mode-seg-active' : ''}`}
             onClick={() => handleModeSelect(id)}
             onKeyDown={(e) => handleModeKey(e, i)}
