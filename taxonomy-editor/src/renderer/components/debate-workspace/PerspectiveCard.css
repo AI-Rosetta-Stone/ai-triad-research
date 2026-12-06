@@ -18,6 +18,15 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+/* t/1450: a camp tag that opens the profile directly; the host's own tag look, plus the dotted cue, a pointer and 24 px. */
+.perspective-profile-button {
+  min-height: 24px;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.perspective-profile-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .perspective-chip-sr {
   position: absolute;
   width: 1px;

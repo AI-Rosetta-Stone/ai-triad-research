@@ -13,6 +13,8 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TaxonomyRef } from '@lib/debate/types';
 import { SourcesPanel, type NodeSources } from '../policy/SourcesPanel';
+import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
+import { PerspectiveProfileButton } from './PerspectiveCard';
 import type { StatementRefs } from './synthesisSourceRefs';
 import * as T from './synthesisSourcesText';
 import { useDrawerWidth } from './useDrawerWidth';
@@ -82,7 +84,9 @@ function WhyCited({ text }: { text: string }) {
 
 /** One position (t/1365 spec item 2): camp chip with the camp's name, then the title (wraps); the id in a mono tag; why
  *  the debater cited it (AI); then 'Sources for this position' with the counts in words and the document list. */
-function NodeRow({ r, state, onRetry }: { r: TaxonomyRef; state: NodeState; onRetry: () => void }) {
+function NodeRow({ r, state, onRetry, onCloseForProfile }: {
+  r: TaxonomyRef; state: NodeState; onRetry: () => void; onCloseForProfile?: () => void;
+}) {
   const headingId = useId();
   const getLabelForId = useTaxonomyStore(s => s.getLabelForId);
   // The label the taxonomy knows (Design t/1201: a bare id is no use to a reader); the id alone only when nothing resolves.
@@ -92,7 +96,17 @@ function NodeRow({ r, state, onRetry }: { r: TaxonomyRef; state: NodeState; onRe
   return (
     <li className="syn-drew-row" data-node-id={r.node_id}>
       <div className="syn-drew-node">
-        {camp && (
+        {/* t/1450 (Design p/409#53, A): the camp chip closes the drawer and opens the profile; no card inside this modal. */}
+        {camp && onCloseForProfile && (
+          <PerspectiveProfileButton
+            camp={camp as PerspectiveCamp}
+            className={`syn-drew-camp-chip ${campClassOf(camp)}`}
+            beforeOpen={onCloseForProfile}
+          >
+            <span className={`syn-camp-dot syn-drew-dot ${campClassOf(camp)}`} aria-hidden="true" />{campName(camp)}
+          </PerspectiveProfileButton>
+        )}
+        {camp && !onCloseForProfile && (
           <span className={`syn-drew-camp-chip ${campClassOf(camp)}`}>
             <span className={`syn-camp-dot syn-drew-dot ${campClassOf(camp)}`} aria-hidden="true" />{campName(camp)}
           </span>
@@ -137,7 +151,11 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter(el => !el.closest('[hidden]'));
 }
 
-export function SynthesisSourcesDrawer({ refs, onClose }: { refs: StatementRefs; onClose: () => void }) {
+/** `onCloseForProfile` (t/1450): closes the drawer and puts focus on its opener at once (not on the next frame), so the
+ *  profile dialog that opens next returns focus there. Without it the camp chips stay plain. */
+export function SynthesisSourcesDrawer({ refs, onClose, onCloseForProfile }: {
+  refs: StatementRefs; onClose: () => void; onCloseForProfile?: () => void;
+}) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [extra, setExtra] = useState(false);
@@ -157,7 +175,7 @@ export function SynthesisSourcesDrawer({ refs, onClose }: { refs: StatementRefs;
   const allFailed = all.length > 0 && all.every(r => stateOf(r.node_id).status === 'failed');
   const headings = settled && sourced.length > 0 && none.length > 0;
 
-  const row = (r: TaxonomyRef) => <NodeRow key={r.node_id} r={r} state={stateOf(r.node_id)} onRetry={() => retry(r.node_id)} />;
+  const row = (r: TaxonomyRef) => <NodeRow key={r.node_id} r={r} state={stateOf(r.node_id)} onRetry={() => retry(r.node_id)} onCloseForProfile={onCloseForProfile} />;
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }

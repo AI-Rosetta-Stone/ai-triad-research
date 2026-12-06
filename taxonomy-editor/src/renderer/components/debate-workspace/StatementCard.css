@@ -243,6 +243,17 @@
 .concluding-camp-chip-skeptic {
   color: var(--color-skp);
 }
+/* t/1449: as a PerspectiveChip (a button) the chip keeps its own size and colour over .perspective-chip's inherit, and is 24 px tall. */
+.concluding-camp-chip.perspective-chip {
+  align-items: center;
+  min-height: 24px;
+  font-size: var(--text-xs);
+  background: transparent;
+  border: 1px solid currentColor;
+}
+.concluding-camp-chip-accelerationist.perspective-chip { color: var(--color-acc); }
+.concluding-camp-chip-safetyist.perspective-chip { color: var(--color-saf); }
+.concluding-camp-chip-skeptic.perspective-chip { color: var(--color-skp); }
 .concluding-camp-chip-all {
   color: var(--text-secondary);
 }
