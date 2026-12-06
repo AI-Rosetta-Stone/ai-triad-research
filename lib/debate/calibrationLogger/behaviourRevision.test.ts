@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computeBehaviourRevision, normalizeSource, normalizeJson } from './genBehaviourRevision.js';
@@ -97,20 +98,37 @@ describe('behaviour files include the runtime soul JSON (t/1419)', () => {
     expect(files.some(f => f.endsWith('/soul-docs/pov-tags.json'))).toBe(true);
     expect(files.some(f => f.endsWith('.soul.md'))).toBe(false);
   });
-  it('editing a soul JSON value moves the revision; reformatting it does not', () => {
-    const soul = getBehaviourFiles().find(f => slash(f).endsWith('/soul-docs/safetyist.soul.json'))!;
-    const original = readFileSync(soul, 'utf-8');
-    const base = computeBehaviourRevision(getBehaviourFiles());
+  it('the soul-docs entries are exactly the *.soul.json files plus pov-tags.json (no other .json)', () => {
+    const dir = path.resolve(thisDir, '..', 'soul-docs');
+    const expected = readdirSync(dir)
+      .filter(f => f.endsWith('.soul.json') || f === 'pov-tags.json')
+      .sort();
+    const listed = getBehaviourFiles()
+      .filter(f => slash(f).includes('/soul-docs/'))
+      .map(f => path.basename(f))
+      .sort();
+    expect(expected.length).toBeGreaterThanOrEqual(6); // 5 souls plus pov-tags.json
+    expect(listed).toEqual(expected);
+  });
+  it('editing a soul JSON value moves the revision; reformatting it does not (temp copy, real file untouched)', () => {
+    const real = getBehaviourFiles().find(f => slash(f).endsWith('/soul-docs/safetyist.soul.json'))!;
+    const original = readFileSync(real, 'utf-8');
+    const tmpDir = mkdtempSync(path.join(tmpdir(), 'behaviour-rev-'));
+    const copy = path.join(tmpDir, 'safetyist.soul.json');
     try {
-      writeFileSync(soul, JSON.stringify(JSON.parse(original)), 'utf-8'); // minified: same content
-      expect(computeBehaviourRevision(getBehaviourFiles())).toBe(base);
+      const withCopy = () => getBehaviourFiles().map(f => (f === real ? copy : f));
+      writeFileSync(copy, original, 'utf-8');
+      const base = computeBehaviourRevision(withCopy());
+      writeFileSync(copy, JSON.stringify(JSON.parse(original)), 'utf-8'); // minified: same content
+      expect(computeBehaviourRevision(withCopy())).toBe(base);
       const edited = JSON.parse(original);
       edited.epistemic_stance.push('A new instruction.');
-      writeFileSync(soul, JSON.stringify(edited, null, 2), 'utf-8');
-      expect(computeBehaviourRevision(getBehaviourFiles())).not.toBe(base);
+      writeFileSync(copy, JSON.stringify(edited, null, 2), 'utf-8');
+      expect(computeBehaviourRevision(withCopy())).not.toBe(base);
     } finally {
-      writeFileSync(soul, original, 'utf-8');
+      rmSync(tmpDir, { recursive: true, force: true });
     }
+    expect(readFileSync(real, 'utf-8')).toBe(original);
   });
 });
 
