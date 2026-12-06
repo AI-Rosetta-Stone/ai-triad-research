@@ -389,3 +389,112 @@ Describe 'Per-arm caps and the cumulative stage total (TL p/37#689)' -Tag 'inges
         $r.StoppedBecause | Should -Match 'soft stop'
     }
 }
+
+Describe 'Spend-control pins (Quality p/43#380: mutants that passed 27/27)' -Tag 'ingestion' {
+    BeforeAll {
+        function script:RunP([string]$Out, [string[]]$Arms, [double]$MaxUsd, [hashtable]$Extra = @{}) {
+            $a = @{ Documents = $script:Docs; OutDir = $Out; SourcesDir = $script:Src; SummariesDir = $script:Sum; SmallModel = $script:Small; StrongModel = $script:Strong; PriceTable = $script:Prices
+                MaxCalls = 1000; MaxUsd = $MaxUsd; ModelCaller = $script:Mock; Arms = $Arms }
+            foreach ($k in $Extra.Keys) { $a[$k] = $Extra[$k] }
+            In { param($a) Invoke-R5PilotRun @a } @($a)
+        }
+        function script:RunJson([string]$Out, [string]$Arm) { Get-Content -Raw -LiteralPath (Join-Path $Out "arms/$Arm/run.json") | ConvertFrom-Json }
+        function script:StageOf([string]$Out) { In { param($o) Get-R5StageTotalUsd -OutDir $o } @($Out) }
+    }
+    It 'gives each arm its own -MaxUsd allowance (not cumulative) and enforces that allowance (not double)' {
+        # input-priced table: a call's projected cost (cap check) is close to its real cost, so the allowance can be tight
+        $px = @{ PriceTable = @{ $script:Small = @{ inputPer1M = 1000; outputPer1M = 1 }; $script:Strong = @{ inputPer1M = 1000; outputPer1M = 1 } } }
+        $sA = (RunP (Join-Path $TestDrive 'pin-a') @('A') 50 $px).Results['A'].Usd
+        $sB = (RunP (Join-Path $TestDrive 'pin-b') @('B') 50 $px).Results['B'].Usd
+        $mx = [math]::Max($sA, $sB)
+        $sA | Should -BeGreaterThan (0.6 * $mx); $sB | Should -BeGreaterThan (0.6 * $mx)   # both arms spend about the same, so A+B would cross 1.5 x max
+        $both = RunP (Join-Path $TestDrive 'pin-ab') @('A', 'B') (1.5 * $mx) $px
+        $both.StoppedBecause | Should -BeNullOrEmpty
+        $both.Results['A'].Aborted | Should -BeNullOrEmpty
+        $both.Results['B'].Aborted | Should -BeNullOrEmpty
+        $tight = RunP (Join-Path $TestDrive 'pin-tight') @('A') (0.75 * $sA) $px
+        $tight.Results['A'].Aborted | Should -Not -BeNullOrEmpty
+        $tight.Results['A'].Usd | Should -BeLessOrEqual (0.75 * $sA)
+    }
+    It 'the soft stop counts the stage total already on disk (a later arm stops at the remainder, not at the whole figure)' {
+        $out = Join-Path $TestDrive 'pin-soft'
+        RunP $out @('C') 50 | Out-Null
+        $stage = (StageOf $out).TotalUsd
+        $stage | Should -BeGreaterThan 0
+        # the whole figure (0.5 x stage) is far above what arm A spends, so only the on-disk stage total can stop it
+        $r = RunP $out @('A') 50 @{ SoftStopUsd = 0.5 * $stage }
+        $r.StoppedBecause | Should -Match 'soft stop'
+        # with room above the stage total the same arm runs to the end
+        $out2 = Join-Path $TestDrive 'pin-soft2'
+        RunP $out2 @('C') 50 | Out-Null
+        (RunP $out2 @('A') 50 @{ SoftStopUsd = (StageOf $out2).TotalUsd + 5 }).StoppedBecause | Should -BeNullOrEmpty
+    }
+    It 'the stage total includes judge_usd and is zero on an empty directory' {
+        $out = Join-Path $TestDrive 'pin-judge'
+        (StageOf $out).TotalUsd | Should -Be 0
+        RunP $out @('A') 50 | Out-Null
+        $rp = Join-Path $out 'arms/A/run.json'
+        $j = Get-Content -Raw -LiteralPath $rp | ConvertFrom-Json
+        $j.totals | Add-Member -NotePropertyName judge_usd -NotePropertyValue 0.25 -Force
+        [System.IO.File]::WriteAllText($rp, ($j | ConvertTo-Json -Depth 8))
+        $st = StageOf $out
+        $st.JudgeUsd | Should -Be 0.25
+        $st.TotalUsd | Should -Be ([math]::Round([double]$j.totals.usd + 0.25, 6))
+    }
+    It 'sums totals.usd on a merge, as it does tokens and calls' {
+        $out = Join-Path $TestDrive 'pin-usd'
+        RunP $out @('A') 50 @{ DocumentIds = @('doc-a') } | Out-Null
+        $before = RunJson $out 'A'
+        $r2 = RunP $out @('A') 50 @{ DocumentIds = @('doc-b'); Merge = $true }
+        $after = RunJson $out 'A'
+        $after.totals.usd | Should -Be ([math]::Round([double]$before.totals.usd + $r2.Results['A'].Usd, 6))
+        $after.totals.usd | Should -BeGreaterThan $before.totals.usd
+        $after.totals.input_tokens | Should -BeGreaterThan $before.totals.input_tokens
+        (StageOf $out).ExtractionUsd | Should -Be $after.totals.usd   # the stage total is built from it
+    }
+    It 'calibration figures: measured over the completed documents only, applied without a token reserve, calls keep the 5% reserve' {
+        $out = Join-Path $TestDrive 'pin-cal'
+        RunP $out @('A') 50 | Out-Null
+        $run = RunJson $out 'A'
+        $rt = In { param($o, $s) Get-R5MeasuredRatios -PilotDir $o -Arm 'A' -SourcesDir $s } @($out, $script:Src)
+        $rt.MeasuredOutput | Should -Be (@($run.docs.PSObject.Properties | ForEach-Object { [long]$_.Value.output_tokens } | Measure-Object -Sum).Sum)
+        $rt.MeasuredInput | Should -Be (@($run.docs.PSObject.Properties | ForEach-Object { [long]$_.Value.input_tokens } | Measure-Object -Sum).Sum)
+        $rt.OutputPerOwnedToken | Should -Be ([math]::Round($rt.MeasuredOutput / $rt.OwnedTokens, 4))
+        $rt.InputRatio | Should -Be ([math]::Round($rt.MeasuredInput / $rt.PlannedInput, 4))
+        # the calibrated plan: output = ceil(owned x ratio), input = ceil(planned x ratio), no 5% token reserve; calls keep it
+        $plan = In { param($d, $s, $sm, $st, $pt, $r) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -ArmNames @('A') -Ratios $r } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices, $rt)
+        $stip = In { param($d, $s, $sm, $st, $pt) Get-R5PilotPlan -Documents $d -SourcesDir $s -SmallModel $sm -StrongModel $st -PriceTable $pt -ArmNames @('A') } @($script:Docs, $script:Src, $script:Small, $script:Strong, $script:Prices)
+        $a = $plan.Arms[0]
+        $a.OutputTokens | Should -Be ([long][math]::Ceiling($rt.OwnedTokens * $rt.OutputPerOwnedToken))
+        $a.InputTokens | Should -Be ([long][math]::Ceiling($rt.PlannedInput * $rt.InputRatio))
+        $a.Calls | Should -Be $stip.Arms[0].Calls
+        $a.Calls | Should -Be ([int][math]::Ceiling($a.Windows * 1.05))
+        # an unfinished document (no output tokens) is left out of every sum
+        $rp = Join-Path $out 'arms/A/run.json'
+        $j = Get-Content -Raw -LiteralPath $rp | ConvertFrom-Json
+        $j.docs.'doc-b'.output_tokens = 0
+        [System.IO.File]::WriteAllText($rp, ($j | ConvertTo-Json -Depth 8))
+        $rt1 = In { param($o, $s) Get-R5MeasuredRatios -PilotDir $o -Arm 'A' -SourcesDir $s } @($out, $script:Src)
+        @($rt1.Docs) | Should -Be @('doc-a')
+        $rt1.MeasuredOutput | Should -Be ([long]$run.docs.'doc-a'.output_tokens)
+        $rt1.MeasuredInput | Should -Be ([long]$run.docs.'doc-a'.input_tokens)
+        $rt1.OwnedTokens | Should -BeLessThan $rt.OwnedTokens
+    }
+    It 'replace drops the old claims lines of the replaced document, keeps every earlier replaced row, and a refused run makes no model call' {
+        $out = Join-Path $TestDrive 'pin-rep'
+        RunP $out @('A') 50 | Out-Null
+        $lines0 = @(Get-Content -LiteralPath (Join-Path $out 'arms/A/claims.jsonl') | Where-Object { $_.Trim() })
+        RunP $out @('A') 50 @{ DocumentIds = @('doc-a'); Merge = $true; Replace = @('doc-a') } | Out-Null
+        RunP $out @('A') 50 @{ DocumentIds = @('doc-a'); Merge = $true; Replace = @('doc-a') } | Out-Null
+        $lines2 = @(Get-Content -LiteralPath (Join-Path $out 'arms/A/claims.jsonl') | Where-Object { $_.Trim() })
+        $lines2.Count | Should -Be $lines0.Count        # the old doc-a lines are gone, not left beside the new ones
+        @($lines2 | ForEach-Object { ($_ | ConvertFrom-Json).id } | Select-Object -Unique).Count | Should -Be $lines2.Count
+        @((RunJson $out 'A').replaced).Count | Should -Be 2
+        # refusals come before any call: no -Merge on an existing arm, a repeated document without -Replace
+        $cnt = @{ n = 0 }; $mock = $script:Mock
+        $counting = { param($p, $s, $sc) $cnt.n++; & $mock $p $s $sc }.GetNewClosure()
+        { RunP $out @('A') 50 @{ ModelCaller = $counting; DocumentIds = @('doc-a'); Replace = @('doc-a') } } | Should -Throw '*-Merge was not given*'
+        { RunP $out @('A') 50 @{ ModelCaller = $counting; DocumentIds = @('doc-a'); Merge = $true } } | Should -Throw '*not overwritten without -Replace*'
+        $cnt.n | Should -Be 0
+    }
+}
