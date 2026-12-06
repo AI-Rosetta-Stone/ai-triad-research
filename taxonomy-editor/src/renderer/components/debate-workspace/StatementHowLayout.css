@@ -129,7 +129,8 @@
 }
 
 /* The claim card a link lands on: focus ring while focused, and a 2 s outline flash (an outline, not a colour change). */
-.claim-map-claim-card:focus-visible {
+.claim-map-claim-card:focus-visible,
+.claim-map-claim-card.sh-claim-focused {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
