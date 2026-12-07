@@ -9,7 +9,7 @@ import type { FlightRecorder } from '../flight-recorder/index.js';
 import { clearDynamicModels, dynamicModelId, getDynamicModels, registerDynamicModels, resolveBackend, resolveModel } from './registry.js';
 import type { ModelRegistry } from './registry.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl, ollamaHostHash } from './ollamaUrl.js';
-import { generateViaOllama } from './providers/ollama.js';
+import { generateViaOllama, isOllamaAvailable } from './providers/ollama.js';
 import { createAIClient } from './client.js';
 import { discoverOllamaModels, listOllamaModels } from '../electron-shared/modelDiscovery.js';
 import { validateUserPreferencesOrDefault } from '../userPreferencesSchema.js';
@@ -178,6 +178,52 @@ describe('listOllamaModels and discoverOllamaModels', () => {
     expect(entries.map((e) => e.label)).toEqual(['llama3:8b (8B) Q4_0', 'tiny:1b']);
     expect(resolveModel(registry, entries[0].id)).toMatchObject({ apiModelId: 'llama3:8b', baseUrl: REMOTE });
     expect(entries[0].contextWindow).toBe(8192);
+  });
+});
+
+describe('listOllamaModels limits and isOllamaAvailable (Quality surviving mutants, p/8#365)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const okJson = (body: unknown): Response => ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
+
+  it('gives the list call an 8 s timeout and each /api/show call a 3 s timeout', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout');
+    const f: FetchFn = async (url) => okJson(String(url).endsWith('/api/tags') ? { models: [{ name: 'a:1b', size: 1 }] } : {});
+    await listOllamaModels(REMOTE, f);
+    expect(spy.mock.calls.map((c) => c[0])).toEqual([8000, 3000]);
+  });
+  it('asks /api/show about at most 50 models; the rest are kept with no capabilities known', async () => {
+    const names = Array.from({ length: 60 }, (_, i) => `m${i}:1b`);
+    let shows = 0;
+    const f: FetchFn = async (url) => {
+      if (String(url).endsWith('/api/tags')) return okJson({ models: names.map((name) => ({ name, size: 1 })) });
+      shows++;
+      return okJson({ capabilities: ['completion'] });
+    };
+    const models = await listOllamaModels(REMOTE, f);
+    expect(shows).toBe(50);
+    expect(models).toHaveLength(60);
+  });
+  it("keeps a model only when its capabilities include exactly 'completion'", async () => {
+    const caps: Record<string, string[]> = { 'a:1b': ['completion'], 'b:1b': ['chat'], 'c:1b': ['Completion'], 'd:1b': [] };
+    const f: FetchFn = async (url, init) => {
+      if (String(url).endsWith('/api/tags')) return okJson({ models: Object.keys(caps).map((name) => ({ name, size: 1 })) });
+      return okJson({ capabilities: caps[JSON.parse(String((init as RequestInit).body)).model as string] });
+    };
+    expect((await listOllamaModels(REMOTE, f)).map((m) => m.name)).toEqual(['a:1b']);
+  });
+  it('isOllamaAvailable probes the baseUrl it is given (normalized), and the localhost default only when none is given', async () => {
+    const urls: string[] = [];
+    const f: FetchFn = async (url) => { urls.push(String(url)); return okJson({}); };
+    expect(await isOllamaAvailable(f, `${REMOTE}/`)).toBe(true);
+    expect(await isOllamaAvailable(f)).toBe(true);
+    expect(urls).toEqual([`${REMOTE}/api/tags`, `${OLLAMA_DEFAULT_BASE_URL}/api/tags`]);
+  });
+  it('isOllamaAvailable gives its probe a 3 s timeout and answers false on a non-2xx or a thrown fetch', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout');
+    await isOllamaAvailable(async () => okJson({}), REMOTE);
+    expect(spy.mock.calls[0][0]).toBe(3000);
+    expect(await isOllamaAvailable(async () => ({ ok: false, status: 500 }) as Response, REMOTE)).toBe(false);
+    expect(await isOllamaAvailable(async () => { throw new Error('down'); }, REMOTE)).toBe(false);
   });
 });
 
