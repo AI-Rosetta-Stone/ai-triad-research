@@ -4,7 +4,7 @@
 // AI backend, model types, and dynamic model catalog — mirrors taxonomy-editor pattern.
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
-export type AIBackend = 'gemini' | 'claude' | 'groq' | 'openai';
+export type AIBackend = 'gemini' | 'claude' | 'groq' | 'openai' | 'ollama';
 export type AIModel = string;
 
 export interface AIModelEntry { value: AIModel; label: string }
@@ -14,6 +14,7 @@ export const AI_BACKENDS: { value: AIBackend; label: string }[] = [
   { value: 'claude', label: 'Anthropic Claude' },
   { value: 'groq', label: 'Groq' },
   { value: 'openai', label: 'OpenAI' },
+  { value: 'ollama', label: 'Ollama' },
 ];
 
 export const MODELS_BY_BACKEND: Record<AIBackend, AIModelEntry[]> = {
@@ -34,6 +35,10 @@ export const MODELS_BY_BACKEND: Record<AIBackend, AIModelEntry[]> = {
     { value: 'openai-gpt-5.5', label: 'GPT-5.5' },
     { value: 'openai-gpt-5.5-pro', label: 'GPT-5.5 Pro' },
   ],
+  // t/1517: the registry's own ollama default; models found live on the user's server come from ollamaModels.ts.
+  ollama: [
+    { value: 'ollama-gemma4-e4b-it-q4-k-m', label: 'gemma4:e4b-it-q4_K_M (8.0B) Q4_K_M' },
+  ],
 };
 
 export const DEFAULT_MODELS: Record<AIBackend, AIModel> = {
@@ -41,6 +46,7 @@ export const DEFAULT_MODELS: Record<AIBackend, AIModel> = {
   claude: 'claude-sonnet-4-6',
   groq: 'groq-openai-gpt-oss-120b',
   openai: 'openai-gpt-5.5',
+  ollama: 'ollama-gemma4-e4b-it-q4-k-m',
 };
 
 const STORAGE_KEY_BACKEND = 'summaryviewer-ai-backend';
@@ -49,7 +55,7 @@ const STORAGE_KEY_MODEL = 'summaryviewer-ai-model';
 export function getStoredBackend(): AIBackend {
   try {
     const stored = localStorage.getItem(STORAGE_KEY_BACKEND);
-    if (stored === 'gemini' || stored === 'claude' || stored === 'groq' || stored === 'openai') return stored;
+    if (stored === 'gemini' || stored === 'claude' || stored === 'groq' || stored === 'openai' || stored === 'ollama') return stored;
   } catch { /* telemetry — silent by design */ }
   return 'gemini';
 }
@@ -79,12 +85,22 @@ export function resolveStoredModel(
   storedId: string | null,
   backend: AIBackend,
   defaultModels: Record<AIBackend, AIModel>,
-  knownIds: ReadonlySet<string>,
+  knownIds: { has(id: string): boolean },
   globalDefault: AIModel,
 ): AIModel {
   if (storedId && knownIds.has(storedId)) return storedId;
   const fallback = defaultModels[backend];
   return knownIds.has(fallback) ? fallback : globalDefault;
+}
+
+/**
+ * t/1517: a model found live on an Ollama server has the overlay id 'ollama:<host hash>:<name>'. It is in no
+ * registry file, and the overlay is in memory, so a saved one is unknown at every start until the first listing has
+ * run. It is kept, never swapped for the default: sending an undiscovered overlay id fails closed in main with a clear
+ * error, while a silent fallback would answer from a different model than the one the user picked.
+ */
+export function isOllamaOverlayId(id: string): boolean {
+  return id.startsWith('ollama:');
 }
 
 const reportedThisSession = new Set<string>();
@@ -110,7 +126,8 @@ export function getStoredModel(): AIModel {
   // Before the catalog settles, the built-in list can't judge a registry-only id: return the saved
   // choice provisionally. App re-resolves through here once initAIModels() settles.
   if (!catalogSettled) return stored || DEFAULT_MODELS[getStoredBackend()];
-  const model = resolveStoredModel(stored, getStoredBackend(), DEFAULT_MODELS, KNOWN_MODEL_IDS, GLOBAL_DEFAULT_MODEL);
+  const known = { has: (id: string) => KNOWN_MODEL_IDS.has(id) || isOllamaOverlayId(id) };
+  const model = resolveStoredModel(stored, getStoredBackend(), DEFAULT_MODELS, known, GLOBAL_DEFAULT_MODEL);
   if (stored && model !== stored) reportRetiredModel(stored, model);
   return model;
 }

@@ -27,6 +27,7 @@ import {
   withRetry,
   CLI_RETRY_CONFIG,
   resolveModel,
+  withOverlayBaseUrl,
   getDefaultTimeout,
   resolveTimeout,
   getModelMinTimeout,
@@ -334,7 +335,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
   async function doGenerateText(prompt: string, model: string, options?: GenerateOptions): Promise<string> {
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
-    const { apiModelId, backend, fixedTemperature } = resolveModel(registry, model);
+    const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
     // Use registry-driven timeout (tiered default + minTimeoutMs floor from ai-models.json — t/3518 Phase 2).
     // Floor applies even when caller passes an explicit timeout so slow-flagship models can't be
@@ -342,7 +343,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     const baseTimeoutMs = options?.timeoutMs ?? getDefaultTimeout(model, registry);
     const floorMs = getModelMinTimeout(model, registry);
     const timeoutMs = Math.max(baseTimeoutMs, floorMs);
-    const opts = { ...options, timeoutMs, fixedTemperature, requestedModelId: model, identityRegistry: registry }; // t/3677/t/3731
+    const opts = withOverlayBaseUrl({ ...options, timeoutMs, fixedTemperature, requestedModelId: model, identityRegistry: registry }, baseUrl); // overlay server (t/1512) // t/3677/t/3731
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({
@@ -469,9 +470,9 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
   async function doGenerate(request: GenerateRequest): Promise<GenerateResponse> {
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
-    const { apiModelId, backend, fixedTemperature } = resolveModel(registry, request.model);
+    const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, request.model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
-    const resolvedReq = { ...request, model: apiModelId, options: { ...request.options, fixedTemperature } };
+    const resolvedReq = { ...request, model: apiModelId, options: withOverlayBaseUrl({ ...request.options, fixedTemperature }, baseUrl) };
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({

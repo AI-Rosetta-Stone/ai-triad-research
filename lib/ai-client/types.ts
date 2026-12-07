@@ -21,6 +21,8 @@ export interface ToolResult {
 }
 
 export interface GenerateOptions {
+  /** Ollama only: the server's base URL (t/1512). For an overlay model the caller fills it from resolveModel; a value the caller sets wins. Absent: the default localhost URL, with a WARN. */
+  baseUrl?: string;
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;

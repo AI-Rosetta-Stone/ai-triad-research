@@ -46,6 +46,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   refreshAIModels: (): Promise<unknown> =>
     ipcRenderer.invoke('refresh-ai-models'),
 
+  getOllamaBaseUrl: (): Promise<string> =>
+    ipcRenderer.invoke('get-ollama-base-url'),
+
+  setOllamaBaseUrl: (url: string): Promise<string> =>
+    ipcRenderer.invoke('set-ollama-base-url', url),
+
+  listOllamaModels: (url?: string): Promise<unknown> =>
+    ipcRenderer.invoke('list-ollama-models', ...(url === undefined ? [] : [url])),
+
   loadEmbeddings: (): Promise<Record<string, number[]> | null> =>
     ipcRenderer.invoke('load-embeddings'),
 

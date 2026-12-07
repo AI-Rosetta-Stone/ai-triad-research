@@ -84,9 +84,24 @@ describe('t/785 saved model validated against ai-models.json', () => {
     expect(builtIns).not.toContain('claude-sonnet-4-5');
   });
 
+  it('a saved Ollama overlay id is kept, with no WARN, whether or not the server has been listed (t/1517)', async () => {
+    const id = 'ollama:bd38822b:llama3.1:8b';
+    const mod = await loadModule({ backend: 'ollama', model: id });
+    expect(mod.getStoredModel()).toBe(id);
+    expect(warnSpy).not.toHaveBeenCalled();
+    expect(mod.isOllamaOverlayId(id)).toBe(true);
+    expect(mod.isOllamaOverlayId('gemini-3.6-flash')).toBe(false);
+  });
+
+  it('a retired id on the Ollama backend still falls back, so only overlay ids get the pass (t/1517)', async () => {
+    const mod = await loadModule({ backend: 'ollama', model: 'gemini-2.5-flash' });
+    expect(mod.getStoredModel()).toBe(realRegistry.defaults.ollama);
+    expect(warned('gemini-2.5-flash')).toBe(true);
+  });
+
   it('resolveStoredModel falls to the global default when the backend default is unknown', async () => {
     const mod = await loadModule({});
     const ids = new Set(['g']);
-    expect(mod.resolveStoredModel('x', 'claude', { gemini: 'g', claude: 'c', groq: 'q', openai: 'o' }, ids, 'g')).toBe('g');
+    expect(mod.resolveStoredModel('x', 'claude', { gemini: 'g', claude: 'c', groq: 'q', openai: 'o', ollama: 'l' }, ids, 'g')).toBe('g');
   });
 });

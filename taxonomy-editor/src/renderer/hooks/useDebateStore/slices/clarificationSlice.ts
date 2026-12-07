@@ -41,6 +41,7 @@ import { loadProvisionalWeights, effectiveRoundCap, maxTurnCeiling } from '@lib/
 import type { PhaseTransitionConfig } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
+import { stopLineOr } from '../shared/structuredStop';
 import { isLineageDataLoaded } from '../../../data/lineageCategories';
 import { getConfiguredModel, getSpeakerModel, resolveBriefModel } from '../shared/modelConfig';
 import { generateTextWithProgress, summarizeTranscriptEntry, makeStageGenerate, servedTurnRecorder } from '../shared/generation';
@@ -759,7 +760,7 @@ function settleOpeningFailure(
 ): OpeningResult {
   get().updateTranscriptEntry(slotId, isRetryable
     ? { status: 'retrying', errorMessage: `${label} ${retryReasonLabel(retryReason)} — retrying automatically…` }
-    : { status: 'error', errorMessage: mapErrorToUserMessage(err, { kind: 'ai' }) });
+    : { status: 'error', errorMessage: stopLineOr(err, 'opening statement', mapErrorToUserMessage(err, { kind: 'ai' })) }); // t/1514
   if (isRetryable) {
     const backoffMs = retryReason === 'rate_limit' ? (retryInMs ?? 5000) : Math.min(5000 * 2 ** openingRetryPass, 30_000);
     return { kind: 'retryable', label, reason: retryReasonLabel(retryReason), backoffMs };
@@ -1010,7 +1011,7 @@ function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): 
     set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
     return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
   }
-  set({ debateError: `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}` });
+  set({ debateError: stopLineOr(loopErr, 'cross-response', `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}`) }); // t/1514
   return { result: { kind: 'break', reason: 'crossRespond_error' }, loopExitReason: 'crossRespond_error' };
 }
 
@@ -1268,7 +1269,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
         message: 'Topic synthesis failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      set({ debateError: `Topic synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}` });
+      set({ debateError: stopLineOr(err, 'topic synthesis', `Topic synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`) });
     } finally {
       set({ debateGenerating: null });
       await saveDebate('submitAnswersAndSynthesize:finally');

@@ -1,6 +1,9 @@
 import fs from 'fs';
 import path from 'path';
-import { ActionableError } from '../debate/errors.js';
+import { ActionableError, errorMessage } from '../debate/errors.js';
+import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ai-client/ollamaUrl.js';
+import { registerDynamicModels, type DynamicModelEntry } from '../ai-client/registry.js';
+import type { FetchFn } from '../ai-client/types.js';
 import { assertKeyForBackend, isKeyRoutingRefusal, listingNotConfiguredHint, LISTING_WARN } from '../ai-client/apiKeyFallback.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { findDanglingRefs, findChainlessDefaults, KNOWN_VERBATIM } from '../ai-config/validate.js';
@@ -460,44 +463,128 @@ export async function discoverDeepSeekModels(apiKey: string, rawIds?: Set<string
 
 // ── Ollama: GET /api/tags ──────────────────────────────────────────────────────
 
-interface OllamaModelInfo {
+interface OllamaTagsEntry {
   name: string;
-  model: string;
-  size: number;
-  details: {
-    family: string;
-    parameter_size: string;
-    quantization_level: string;
-  };
+  model?: string;
+  size?: number;
+  details?: { family?: string; parameter_size?: string; quantization_level?: string };
 }
 
-export async function discoverOllamaModels(): Promise<ModelEntry[]> {
-  const resp = await fetch('http://localhost:11434/api/tags', {
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!resp.ok) {
+/** A model on an Ollama server, as /api/tags reports it (t/1512). */
+export interface OllamaModel {
+  name: string;
+  size: number;
+  family?: string;
+  parameter_size?: string;
+  quantization?: string;
+  /** The model's context length from /api/show, when the server reported it. */
+  num_ctx?: number;
+}
+
+const OLLAMA_LIST_TIMEOUT_MS = 8000;
+const OLLAMA_SHOW_TIMEOUT_MS = 3000;
+const OLLAMA_SHOW_MAX_MODELS = 50;
+
+/** What /api/show reports for one model: its context length and its `capabilities` array (absent on older Ollama). */
+interface OllamaShowInfo { numCtx?: number; capabilities?: string[] }
+
+/** /api/show for `name`. A failure is a per-model gap, not an error: the model keeps the default window and, with no
+ *  capabilities known, is kept (see listOllamaModels). */
+async function ollamaShow(base: string, name: string, fetchFn: FetchFn): Promise<OllamaShowInfo> {
+  try {
+    const res = await fetchFn(`${base}/api/show`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: name }),
+      signal: AbortSignal.timeout(OLLAMA_SHOW_TIMEOUT_MS),
+    });
+    if (!res.ok) return {};
+    const body = await res.json() as { model_info?: Record<string, unknown>; capabilities?: unknown };
+    const info = body.model_info ?? {};
+    const key = Object.keys(info).find((k) => k.endsWith('.context_length'));
+    const n = key === undefined ? undefined : info[key];
+    const caps = Array.isArray(body.capabilities) && body.capabilities.every((c) => typeof c === 'string') ? body.capabilities as string[] : undefined;
+    return { ...(typeof n === 'number' && n > 0 ? { numCtx: n } : {}), ...(caps ? { capabilities: caps } : {}) };
+  } catch (e) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'model-discovery', level: 'warn', message: `Ollama /api/show failed for ${name} at ${base}: ${errorMessage(e)}; the model keeps the default context window` });
+    return {};
+  }
+}
+
+/**
+ * The models on the Ollama server at `baseUrl`: GET {baseUrl}/api/tags, plus num_ctx and `capabilities` from /api/show for each (up to
+ * 50 models). Models that report capabilities without 'completion' (embedding-only) are left out. THROWS an ActionableError naming the URL when the server is unreachable or answers badly. Never writes
+ * ai-models.json (t/1512). A reply that is not an Ollama model list (non-JSON, or JSON with no `models` array) throws a plain SyntaxError.
+ */
+export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch): Promise<OllamaModel[]> {
+  const base = normalizeOllamaBaseUrl(baseUrl);
+  let resp: Response;
+  try {
+    resp = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(OLLAMA_LIST_TIMEOUT_MS) });
+  } catch (e) {
     throw new ActionableError({
-      goal: 'Discover available Ollama models',
-      problem: `Ollama /api/tags returned HTTP ${resp.status}`,
-      location: 'modelDiscovery.discoverOllamaModels',
-      nextSteps: ['Verify Ollama is running: ollama serve', 'Check Ollama version'],
+      goal: 'List the models on an Ollama server',
+      problem: `Can't reach Ollama at ${base}: ${errorMessage(e)}`,
+      location: 'modelDiscovery.listOllamaModels',
+      nextSteps: ['Check the server is running (ollama serve) and the URL is right', 'For another machine, start Ollama with OLLAMA_HOST=0.0.0.0 and allow the port through its firewall'],
     });
   }
-  const json = await resp.json() as { models: OllamaModelInfo[] };
+  if (!resp.ok) {
+    throw new ActionableError({
+      goal: 'List the models on an Ollama server',
+      problem: `Ollama at ${base} answered /api/tags with HTTP ${resp.status}`,
+      location: 'modelDiscovery.listOllamaModels',
+      nextSteps: ['Verify the URL points at an Ollama server', 'Check the Ollama version'],
+    });
+  }
+  const json = await resp.json() as { models?: unknown };
+  // A reply without a models array is not an Ollama server (`models: []` is a valid empty server). Thrown as a plain SyntaxError, the
+  // same class a non-JSON body already surfaces as, so a caller can tell "answered but not Ollama" from "unreachable" (t/1512).
+  if (json === null || typeof json !== 'object' || !Array.isArray(json.models)) {
+    throw new SyntaxError(`${base}/api/tags answered JSON without a models array: this does not look like an Ollama server`);
+  }
+  const tags = json.models as OllamaTagsEntry[];
+  const shown = await Promise.all(tags.map((m, i) => (i < OLLAMA_SHOW_MAX_MODELS ? ollamaShow(base, m.name, fetchFn) : Promise.resolve<OllamaShowInfo>({}))));
+  // A model whose capabilities are reported and do not include 'completion' (an embedding-only model) cannot chat: leave it out.
+  // Where the server does not report capabilities (older Ollama) the model is KEPT, never guessed from its name, and one WARN says so.
+  const unknownCaps = tags.filter((_, i) => shown[i].capabilities === undefined).map((m) => m.name);
+  if (unknownCaps.length > 0) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'model-discovery', level: 'warn', message: `Ollama at ${base} reported no capabilities for ${unknownCaps.length} model(s) (${unknownCaps.slice(0, 5).join(', ')}${unknownCaps.length > 5 ? ', ...' : ''}); kept in the list, so an embedding-only model among them would be offered` });
+  }
+  const chat = tags.map((m, i) => ({ m, i })).filter(({ i }) => shown[i].capabilities === undefined || shown[i].capabilities!.includes('completion'));
+  return chat.map(({ m, i }): OllamaModel => ({
+    name: m.name,
+    size: m.size ?? 0,
+    ...(m.details?.family ? { family: m.details.family } : {}),
+    ...(m.details?.parameter_size ? { parameter_size: m.details.parameter_size } : {}),
+    ...(m.details?.quantization_level ? { quantization: m.details.quantization_level } : {}),
+    ...(shown[i].numCtx !== undefined ? { num_ctx: shown[i].numCtx } : {}),
+  }));
+}
 
-  return (json.models ?? []).map(m => {
+/** List the models at `baseUrl`, register them in this process's overlay, and return the entries (t/1512). */
+export async function discoverOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch): Promise<DynamicModelEntry[]> {
+  const models = await listOllamaModels(baseUrl, fetchFn);
+  const entries = registerDynamicModels('ollama', models, { baseUrl });
+  // The picker label carries the size info the old registry-entry path showed.
+  return entries.map((e, i) => {
+    const m = models[i];
+    const label = `${m.name}${m.parameter_size ? ` (${m.parameter_size})` : ''}${m.quantization ? ` ${m.quantization}` : ''}`;
+    return { ...e, label };
+  });
+}
+
+/** The legacy local-server listing as ai-models.json-shaped entries, for the refresh orchestrator below (default URL only). */
+export async function discoverOllamaRegistryEntries(): Promise<ModelEntry[]> {
+  const models = await listOllamaModels(OLLAMA_DEFAULT_BASE_URL);
+  return models.map(m => {
     const friendlyId = 'ollama-' + m.name
       .replace(/:/g, '-')
       .replace(/[^a-z0-9.-]/gi, '-')
       .toLowerCase();
-    const sizeInfo = m.details?.parameter_size ? ` (${m.details.parameter_size})` : '';
-    const quantInfo = m.details?.quantization_level ? ` ${m.details.quantization_level}` : '';
-    return {
-      id: friendlyId,
-      apiModelId: m.name,
-      label: `${m.name}${sizeInfo}${quantInfo}`,
-      backend: 'ollama',
-    };
+    const sizeInfo = m.parameter_size ? ` (${m.parameter_size})` : '';
+    const quantInfo = m.quantization ? ` ${m.quantization}` : '';
+    return { id: friendlyId, apiModelId: m.name, label: `${m.name}${sizeInfo}${quantInfo}`, backend: 'ollama' };
   });
 }
 
@@ -530,7 +617,7 @@ async function discoverBackend(
   const existing = () => config.models.filter(m => m.backend === backendId);
   if (backendId === 'ollama') {
     try {
-      const models = await discoverOllamaModels();
+      const models = await discoverOllamaRegistryEntries();
       console.log(`[ModelDiscovery] Ollama: discovered ${models.length} local models`);
       return { models, result: { ok: true, count: models.length }, source: 'catalog' };
     } catch (err) {

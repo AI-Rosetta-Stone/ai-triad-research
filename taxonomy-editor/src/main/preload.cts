@@ -212,6 +212,11 @@ function buildElectronApi() {
   getDocumentEvidence: (docId: string, opts?: { includeRejected?: boolean }): Promise<import('../../../lib/claims/documentEvidenceTypes.js').DocumentEvidence> =>
     ipcRenderer.invoke('get-document-evidence', docId, opts),
 
+  // t/1513 (t/1511 B): live-list the models on an Ollama server (default: the saved ollamaBaseUrl). Never rejects for an
+  // unreachable host: the error text is in `error`.
+  listOllamaModels: (baseUrl?: string): Promise<{ models: import('../../../lib/ai-client/index.js').DynamicModelEntry[]; error?: string }> =>
+    ipcRenderer.invoke('list-ollama-models', baseUrl),
+
   resolveSourceDocument: (docId: string): Promise<{ available: boolean; type: 'pdf' | 'markdown' | null; content?: string; path?: string }> =>
     ipcRenderer.invoke('source-documents:resolve', docId),
 

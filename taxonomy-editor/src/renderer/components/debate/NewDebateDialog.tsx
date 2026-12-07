@@ -24,6 +24,7 @@ import { useGeminiOnboarding } from '../../hooks/useGeminiOnboarding';
 import { useAuthStatus, useUserProfile } from '../../hooks/useAuthStatus';
 import { useDialog } from '../shared/useDialog'; // t/4909
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { SettingsToggleRow } from './SettingsToggleRow';
@@ -35,7 +36,8 @@ import { debateGenerateText } from '../../hooks/useDebateStore/shared/rateLimitR
 
 // t/4773: matches ModelPicker's own "Default 0.8." hint, so the slider's stated default is true.
 const DEFAULT_DEBATE_TEMPERATURE = 0.8;
-const DEBATE_EXCLUDED_BACKENDS = new Set(['ollama']); // can't reliably produce structured JSON for debates — capability gap, not an oversight
+// t/1514 (PI D-71 (a)): Ollama is allowed in debates. A local model that fails a structured step stops the debate with a clear error;
+// ModelPicker shows the one-line note on selection.
 
 const LS_LAST_AUDIENCE = 'taxonomy-editor-last-debate-audience';
 const LS_TOPIC_QUEUE   = 'taxonomy-editor-topic-queue';
@@ -99,8 +101,9 @@ function computeCanStart(
   selectedSize: number,
   activeModelHasKey: boolean,
   seatTagIssue: unknown,
+  modelMissing = false,
 ): boolean {
-  return hasSource && selectedSize >= 1 && activeModelHasKey && !seatTagIssue;
+  return hasSource && selectedSize >= 1 && activeModelHasKey && !seatTagIssue && !modelMissing;
 }
 
 function renderSeatTagIssueBanner(
@@ -135,8 +138,8 @@ function computeActiveModel(freeTier: boolean, tierInfo: TierInfo | null, useCus
   return freeTier && tierInfo?.pinnedModel ? tierInfo.pinnedModel : (useCustomModel ? customModel : globalModel);
 }
 
-function computeActiveModelHasKey(activeModelExcluded: boolean, hasApiKey: Record<string, boolean>, activeModelBackend: string, freeTier: boolean, tierInfo: TierInfo | null): boolean {
-  return !activeModelExcluded && (hasApiKey[activeModelBackend] !== false || (freeTier && tierInfo!.allowedBackends.includes(activeModelBackend)));
+function computeActiveModelHasKey(hasApiKey: Record<string, boolean>, activeModelBackend: string, freeTier: boolean, tierInfo: TierInfo | null): boolean {
+  return activeModelBackend === 'ollama' || hasApiKey[activeModelBackend] !== false || (freeTier && tierInfo!.allowedBackends.includes(activeModelBackend)); // Ollama needs no key
 }
 
 // ── Preset system (Screen A — t/2199) ────────────────────────────────────────
@@ -542,6 +545,7 @@ function ModelProvidersSection({ localCustomFamily, setLocalCustomFamily, localC
         onModelChange={setLocalCustomModel}
         defaultModelId={globalModel}
         temperature={{ value: localTemperature, onChange: setLocalTemperature }}
+        structuredNote="debate"
       />
     </>
   );
@@ -957,13 +961,8 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
   );
 }
 
-interface DebateStartHintProps {
-  activeModelExcluded: boolean;
-}
-function DebateStartHint({ activeModelExcluded }: DebateStartHintProps) {
-  if (activeModelExcluded) {
-    return <p className="ndd-start-hint" role="status">This model is not supported for debates — pick a different model.</p>;
-  }
+function DebateStartHint({ modelMissingLine }: { modelMissingLine?: string }) {
+  if (modelMissingLine) return <p className="ndd-start-hint" role="status">{modelMissingLine}</p>;
   return <p className="ndd-start-hint" role="status">No API key for this model — <button type="button" className="ndd-start-hint-link" onClick={() => useSettingsDialog.getState().open('apiKeys')}>add one in Settings</button></p>;
 }
 
@@ -1059,8 +1058,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   const activeModel = computeActiveModel(freeTier, tierInfo, useCustomModel, customModel, globalModel);
   const activeModelBackend = backendForModelWithFallback(activeModel);
-  const activeModelExcluded = DEBATE_EXCLUDED_BACKENDS.has(activeModelBackend);
-  const activeModelHasKey = computeActiveModelHasKey(activeModelExcluded, hasApiKey, activeModelBackend, freeTier, tierInfo);
+  const activeModelHasKey = computeActiveModelHasKey(hasApiKey, activeModelBackend, freeTier, tierInfo);
+  const ollamaGate = useSelectedModelMissing(activeModel); // t/1514: a saved Ollama model that is not on the server blocks Start
 
   // fallbackWarnings — computed but consumed by Screen B (t/2201); suppress lint
   const fallbackWarnings = useMemo(() => {
@@ -1081,7 +1080,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   }, [activeAdder, sourceType, sourceContent, sourceRef, topic]);
 
   const seatTagIssue = AI_POVERS.map(id => seatTagRefusal(useTaxonomyStore.getState()[id]?.nodes ?? [], seatTags[id])).find(Boolean);
-  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey, seatTagIssue);
+  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey, seatTagIssue, ollamaGate.missing);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
     setBasePreset(id);
@@ -1300,7 +1299,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
                   disabled={!canStart || creating || anonDebatesOff}
-                  title={!hasSource ? 'Enter a topic to start' : activeModelExcluded ? 'This model is not supported for debates' : !activeModelHasKey ? 'No API key configured' : undefined}
+                  title={!hasSource ? 'Enter a topic to start' : ollamaGate.missing ? ollamaGate.line : !activeModelHasKey ? 'No API key configured' : undefined}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
                 </button>
@@ -1331,7 +1330,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
             </div>
           </div>
           {!canStart && !creating && hasSource && selected.size >= 1 && (
-            <DebateStartHint activeModelExcluded={activeModelExcluded} />
+            <DebateStartHint modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} />
           )}
         </div>
       </div>

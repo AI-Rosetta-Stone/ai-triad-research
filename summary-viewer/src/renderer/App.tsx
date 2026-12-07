@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useResizablePanes } from './hooks/useResizablePanes';
 import { useStore } from './store/useStore';
-import { initAIModels } from './store/aiModels';
+import { initAIModels, isOllamaOverlayId } from './store/aiModels';
+import { useOllamaModels } from './store/ollamaModels';
 import ResizeHandle from './components/ResizeHandle';
 import SourcesPane from './components/SourcesPane';
 import KeyPointsPane from './components/KeyPointsPane';
@@ -47,7 +48,12 @@ export default function App() {
 
   useEffect(() => {
     // t/785: once the catalog settles, a saved retired/unknown model falls back to the default.
-    void initAIModels().then(() => useStore.getState().revalidateAIModel());
+    void initAIModels().then(() => useStore.getState().revalidateAIModel()).then(() => {
+      // t/1517: generation runs in main, whose overlay is empty at start. A saved Ollama model only resolves once
+      // main has listed that server, so list it now (no network call unless Ollama is in use).
+      const s = useStore.getState();
+      if (s.aiBackend === 'ollama' || isOllamaOverlayId(s.aiModel)) void useOllamaModels.getState().ensureLoaded();
+    });
   }, []);
 
   useEffect(() => {

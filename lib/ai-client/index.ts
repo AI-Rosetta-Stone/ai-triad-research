@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 export type { GenerateOptions, ProviderResult, ProviderCallDiagnostics, StopReason, TokenUsage, RateLimitType, RateLimitHeaders, RetryProgress, BackendId, ApiKeyBackend, FetchFn, ToolDefinition, ToolCall, ToolResult, ModelCapabilities, UrlContextEntry, UrlContextMetadata, GeminiContentPart, GeminiContent } from './types.js';
-export type { ModelEntry, ModelRegistry, ModelPricing } from './registry.js';
+export type { ModelEntry, ModelRegistry, ModelPricing, DynamicModelEntry } from './registry.js';
+export { registerDynamicModels, withOverlayBaseUrl, getDynamicModels, clearDynamicModels, dynamicModelId, DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW } from './registry.js';
+export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl, ollamaHostHash } from './ollamaUrl.js';
 export { ALL_API_KEY_BACKENDS } from './types.js';
 export { resolveBackend, resolveModel, buildModelIdMap, buildModelEntryMap, getApiModelId, getDefaultTimeout, getModelMinTimeout, resolveTimeout, getModelCapabilities, filterByCapabilities, estimateCost, resolvePricingKey } from './registry.js';
 export { withTimeout, withRetry, retryableFetch, parseRateLimitType, parseRateLimitHeaders, CLI_RETRY_CONFIG, SERVER_RETRY_CONFIG } from './retry.js';

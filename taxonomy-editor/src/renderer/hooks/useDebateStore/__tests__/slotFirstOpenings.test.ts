@@ -5,6 +5,7 @@
 // card that mutates generating→retrying→done/error in place, instead of appending a
 // new card + a `type:'system'` retry toast per attempt. Harness FIRST so its hoisted
 // mocks (runOpeningPipelineWithRepair, assembleOpeningPipelineResult, …) register before the store.
+import { ActionableError } from '@lib/debate/errors';
 import { describe, it, expect, vi } from 'vitest';
 import { makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
@@ -100,6 +101,26 @@ describe('runOpeningStatements slot-first integration (t/2907)', () => {
     expect(transcript().some(e => e.type === 'system' && /failed to deliver/i.test(e.content))).toBe(false);
     // Run-level banner still summarizes the partial failure.
     expect(useDebateStore.getState().debateError).toBeTruthy();
+  });
+
+  it('a model that answers in prose settles the slot with the plain stop line, not the scaffolded parse error (t/1514, D-71)', async () => {
+    vi.mocked(getOpeningRepairHints).mockReturnValue([]);
+    const proseError = new ActionableError({
+      goal: 'Run the brief stage',
+      problem: 'Brief stage failed to parse after 4 attempt(s) — downstream stages would operate on empty context. brief stage parse error: Goal: Parse a JSON object from an AI model response Error: Cannot parse JSON after all repair attempts (strip fences). Input preview: Sure! Here are my thoughts in plain prose',
+      location: 'opening.ts', nextSteps: ['Retry'],
+    });
+    vi.mocked(runOpeningPipelineWithRepair).mockRejectedValue(proseError);
+    useDebateStore.setState({ debateModel: 'ollama:ab12cd34:prose-model:7b' } as never);
+    setActive(makeSession({ active_povers: ['skeptic'], phase: 'opening' }));
+
+    await useDebateStore.getState().runOpeningStatements();
+
+    const card = transcript().find(e => e.type === 'opening' && e.speaker === 'skeptic')!;
+    expect(card.status).toBe('error');
+    expect(card.errorMessage).toBe('Debate stopped: prose-model:7b did not return a valid opening statement. Try a larger model or another family.');
+    expect(card.errorMessage).not.toMatch(/Goal:|Location:|Resolve:|Input preview/);
+    useDebateStore.setState({ debateModel: null } as never);
   });
 
   it('passes priorSpeakerLabels for a non-first speaker (t/3757, guards t/3755\'s fix)', async () => {
