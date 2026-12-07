@@ -3,6 +3,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   JUDGE_PROMPT,
   JUDGE_PROMPT_HASH,
@@ -168,6 +171,21 @@ describe('parseJudgeResponse: where the JSON ends (t/1474 scanner)', () => {
     const out = await judgeClaims([claim('A.'), claim('B.')], { model: 'm', call: async () => raw, warn: vi.fn(), onUnusable });
     expect(out[0]).toMatchObject({ verdict: 'accept' });
     expect(onUnusable).toHaveBeenCalledWith({ raw, count: 2, usable: 1, model: 'm' });
+  });
+});
+
+describe('a REAL reply from the pilot that went unusable (t/1474)', () => {
+  // Saved verbatim from the re-run of the 120 unjudged items (gemini-3.1-pro-preview, frozen prompt). It is a well-formed
+  // {"verdicts": [...]} that STOPS mid-entry at n=11 of 20: the model's output was cut off, so no parser can read 20 verdicts
+  // from it. The cause was the 8192 output ceiling (thinking included), not the parser.
+  const real = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 't1474-truncated-reply.txt'), 'utf8');
+  it('is cut off mid-JSON: it ends inside entry 11 and is not valid JSON', () => {
+    expect(real.trimStart().startsWith('{')).toBe(true);
+    expect(() => JSON.parse(real)).toThrow();
+    expect(real.trimEnd().endsWith('"n": 11')).toBe(true);
+  });
+  it('yields no verdicts (a partial reply is never read), so the batch is re-asked rather than half-trusted', () => {
+    expect(parseJudgeResponse(real, 20).size).toBe(0);
   });
 });
 

@@ -217,6 +217,46 @@ describe('translation bridge: camp default and the offered senses (PowerShell p/
   });
 });
 
+describe('translation bridge: the offered senses (Quality p/40#112)', () => {
+  /** 'risk' with FOUR senses whose embeddings sit at known angles to a context embedding of [1, 0]. */
+  function fourSenseDictionary(): { dir: string; embeddings: Map<string, { hash: string; embedding: number[] }> } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'translation-four-'));
+    dirs.push(dir);
+    write(path.join(dir, 'schema', 'version.json'), { schema_version: '1.0.0', created_at: 'x', updated_at: 'x' });
+    // deliberately NOT in score order, so a missing sort or a reversed one shows
+    const vec: Record<string, number[]> = { risk_c: [0.6, 0.8], risk_a: [1, 0], risk_d: [0, 1], risk_b: [0.8, 0.6] };
+    for (const name of Object.keys(vec)) write(path.join(dir, 'standardized', `${name}.json`), sense(name, [`${name} phrase`]));
+    write(path.join(dir, 'colloquial', 'risk.json'), {
+      $schema_version: '1.0.0', colloquial_term: 'risk', status: 'do_not_use_bare', translation_required: true,
+      resolves_to: Object.keys(vec).map((n) => ({ standardized_term: n, when: 'x', default_for_camp: n })), entries: {},
+    });
+    write(path.join(dir, 'sense_embeddings.json'), { $schema_version: '1.0.0', model: 'fixture-model', dimensions: 2, entries: Object.fromEntries(Object.entries(vec).map(([n, v]) => [n, { hash: n, embedding: v }])) });
+    return { dir, embeddings: new Map(Object.entries(vec).map(([n, v]) => [n, { hash: n, embedding: v }])) };
+  }
+
+  it('lists the TOP 3 of 4 senses, best local score first (a missing slice or a reversed sort fails here)', async () => {
+    const { dir, embeddings } = fourSenseDictionary();
+    const b = createTranslationBridge({ loader: createLoader(dir), senseEmbeddings: embeddings, embedContext: async () => [1, 0], embeddingModelId: 'fixture-model', configHash: 'dict:test', warn: vi.fn() });
+    const r = await ask(b, { id: 'p', op: 'prompt', term: 'risk', context: 'plain words' });
+    expect(r.senses).toEqual(['risk_a', 'risk_b', 'risk_c']); // cosines 1.0, 0.8, 0.6; risk_d (0) is left out
+    for (const s of r.senses) expect(r.prompt).toContain(`### ${s} `);
+    expect(r.prompt).not.toContain('### risk_d ');
+  });
+
+  it('with the embedder reversed the order reverses with it, so the list follows the scores and not the dictionary order', async () => {
+    const { dir, embeddings } = fourSenseDictionary();
+    const b = createTranslationBridge({ loader: createLoader(dir), senseEmbeddings: embeddings, embedContext: async () => [0, 1], embeddingModelId: 'fixture-model', configHash: 'dict:test', warn: vi.fn() });
+    expect((await ask(b, { id: 'q', op: 'prompt', term: 'risk', context: 'plain words' })).senses).toEqual(['risk_d', 'risk_c', 'risk_b']);
+  });
+
+  it("an empty camp string is no camp, and context_chars 5000 is accepted while 5001 is refused", async () => {
+    const b = bridgeOver(fixtureDictionary(), null);
+    expect((await ask(b, { id: 'c', term: 'risk', context: 'x', camp: '' })).camp_default_sense).toBeNull();
+    expect((await ask(b, { id: 'l1', op: 'locate', text: 'the risk', context_chars: 5000 })).error).toBeUndefined();
+    expect(await ask(b, { id: 'l2', op: 'locate', text: 'the risk', context_chars: 5001 })).toMatchObject({ error: { code: 'invalid_request' } });
+  });
+});
+
 describe('the model-stage prompt template', () => {
   it('has exactly the three placeholders, and rendering substitutes each once without re-expanding values', () => {
     const tpl = fallbackPromptTemplate();

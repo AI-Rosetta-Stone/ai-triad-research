@@ -5,12 +5,16 @@
  * CLI for the judge gate (t/1267, t/1282): items.json -> verdicts.json + verdicts-detail.json, with the REAL model call.
  *
  *   npx tsx lib/extraction/claimJudgeCli.ts --items <items.json> --out-dir <dir> [--model gemini-3.1-pro-preview]
- *        [--cache <cache.json>] [--repo-root <dir>] --max-usd <n> --confirm-spend
+ *        [--cache <cache.json>] [--repo-root <dir>] [--max-output-tokens <n>] --max-usd <n> --confirm-spend
  *
  * --confirm-spend REQUIRES --max-usd (exit 2 otherwise): a real run always has a cap. The cost so far is checked before
  * every batch; the run stops at the cap, still writes what it judged, and exits 3. A capped run is refused when the
  * model has no price in ai-models.json (unpriced calls cannot be capped). The cache file is saved after every batch,
  * so a stop or crash keeps paid results; its keys include the judge prompt's hash, so a changed prompt misses.
+ *
+ * --max-output-tokens (default 32768) is the model's output ceiling INCLUDING its thinking tokens. At 8192 the pilot's gemini
+ * replies were cut off mid-JSON (t/1474: 120 claims in 7 windows, identical on retry); a reply that stops at the ceiling is
+ * reported as truncated and never parsed (the ai-client rule for stopReason 'max_tokens'). It is part of the cache key.
  *
  * A real run spends money and needs the TL's go (t/1269). Without --confirm-spend the CLI only validates the file and
  * prints how many calls it would make: no client is created and no output directory is written.
@@ -29,7 +33,7 @@ import { gateItemsOf, judgeGateItems } from './claimJudgeGate.js';
 
 const DEFAULT_MODEL = 'gemini-3.1-pro-preview';
 const ENV_KEYS: Record<string, string> = { gemini: 'GEMINI_API_KEY', claude: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY' };
-const USAGE = '--items <items.json> --out-dir <dir> [--model m] [--cache f] [--repo-root d] --max-usd <n> --confirm-spend';
+const USAGE = '--items <items.json> --out-dir <dir> [--model m] [--cache f] [--repo-root d] [--max-output-tokens n] --max-usd <n> --confirm-spend';
 
 type Env = Record<string, string | undefined>;
 
@@ -82,6 +86,17 @@ function spendCap(argv: readonly string[], registry: ModelRegistry, model: strin
   return n;
 }
 
+const DEFAULT_OUTPUT_TOKENS = 32768;
+
+/** The output ceiling, thinking tokens included. */
+function outputCeiling(argv: readonly string[]): number {
+  const raw = argOf(argv, 'max-output-tokens');
+  if (raw === undefined) return DEFAULT_OUTPUT_TOKENS;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1024 || n > 65536) throw refuse(`--max-output-tokens must be an integer from 1024 to 65536, got ${raw}`, ['Pass for example --max-output-tokens 32768']);
+  return n;
+}
+
 function readItems(itemsPath: string): ReturnType<typeof gateItemsOf> {
   try {
     return gateItemsOf(JSON.parse(fs.readFileSync(itemsPath, 'utf8')));
@@ -107,13 +122,16 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
     return 0;
   }
 
+  const maxTokens = outputCeiling(argv); // refused before any registry, key or client is touched
   const registry = loadModelRegistry(path.resolve(argOf(argv, 'repo-root') ?? process.cwd()));
   const maxUsd = spendCap(argv, registry, model);
   const key = apiKeyFor(registry, model, env);
   const client = (deps.createClient ?? defaultClient)(registry, key);
-  const callParams = { temperature: 0, jsonMode: true, maxTokens: 8192 };
+  const callParams = { temperature: 0, jsonMode: true, maxTokens };
   const call: JudgeCall = async (req) => {
     const r = await client.generateText(req.user, req.model, { ...callParams, systemMessage: req.system, maxCostUsd: maxUsd });
+    // a reply cut at the output ceiling is incomplete by definition: say so (the caller WARNs and re-asks), never parse it
+    if (r.stopReason === 'max_tokens') throw new Error(`reply truncated at the output ceiling (maxTokens ${maxTokens}, thinking included); raise --max-output-tokens`);
     return r.text;
   };
 

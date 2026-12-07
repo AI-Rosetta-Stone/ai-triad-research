@@ -1,0 +1,48 @@
+{
+  "verdicts": [
+    {
+      "n": 1,
+      "v": "fail",
+      "label": "wrong_referent",
+      "reason": "The evidence refers to \"the Commission\" but does not specify the \"Federal Trade Commission\"."
+    },
+    {
+      "n": 2,
+      "v": "accept"
+    },
+    {
+      "n": 3,
+      "v": "accept"
+    },
+    {
+      "n": 4,
+      "v": "fail",
+      "label": "wrong_referent",
+      "reason": "The evidence mentions \"Dreyfus\" but does not specify the first name \"Hubert\"."
+    },
+    {
+      "n": 5,
+      "v": "accept"
+    },
+    {
+      "n": 6,
+      "v": "accept"
+    },
+    {
+      "n": 7,
+      "v": "accept"
+    },
+    {
+      "n": 8,
+      "v": "accept"
+    },
+    {
+      "n": 9,
+      "v": "accept"
+    },
+    {
+      "n": 10,
+      "v": "accept"
+    },
+    {
+      "n": 11

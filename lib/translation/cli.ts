@@ -127,7 +127,7 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
       largerContext: `${o.contextBefore} ${o.term} ${o.contextAfter}`.trim(),
     });
     // the sense ids the prompt offers (buildFallbackPrompt: top PROMPT_MAX_SENSES by local score): a model answer outside them is rejected by the caller
-    const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical).filter((c) => senses.some((x) => x.canonical_form === c));
+    const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical); // the signals are built from this term's own senses only
     return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
   };
 

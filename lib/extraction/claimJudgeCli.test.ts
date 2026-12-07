@@ -107,7 +107,7 @@ describe('runCli (t/1282)', () => {
     expect(JSON.parse(fs.readFileSync(path.join(out, 'cost.json'), 'utf8'))).toEqual({ usd: 0.01, unpriced_calls: 0, priced_calls: 1, model: 'gemini-3.1-pro-preview', max_usd: 3.9, judged: 2, errors: 0, stopped: 0, items: 2 });
   });
 
-  it('the cache file is keyed with the real call parameters (temperature 0, jsonMode, maxTokens 8192)', async () => {
+  it('the cache file is keyed with the real call parameters (temperature 0, jsonMode, maxTokens 32768)', async () => {
     const { items, out, dir } = setup();
     const cacheFile = path.join(dir, 'cache.json');
     const generateText = vi.fn(async () => ({ text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }, { n: 2, v: 'accept' }] }) }));
@@ -115,9 +115,9 @@ describe('runCli (t/1282)', () => {
     const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--cache', cacheFile, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
     expect(code).toBe(0);
     // The options the model call actually received match the keyed parameters (not only the key).
-    expect(generateText).toHaveBeenCalledWith(expect.any(String), 'gemini-3.1-pro-preview', expect.objectContaining({ temperature: 0, jsonMode: true, maxTokens: 8192 }));
+    expect(generateText).toHaveBeenCalledWith(expect.any(String), 'gemini-3.1-pro-preview', expect.objectContaining({ temperature: 0, jsonMode: true, maxTokens: 32768 }));
     const keys = Object.keys(JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as Record<string, unknown>);
-    const params = { temperature: 0, jsonMode: true, maxTokens: 8192 };
+    const params = { temperature: 0, jsonMode: true, maxTokens: 32768 };
     const mk = (c: string): JudgeClaim => ({ proposition: c, windowId: 'w', evidence: [{ id: 's1', text: 'x' }] });
     const want = ['c1', 'c2'].map((c) => cacheKey(claimHash(mk(c)), 'gemini-3.1-pro-preview', JUDGE_PROMPT_HASH, keyVariant(mk(c), params)));
     expect(keys.sort()).toEqual(want.sort());
@@ -136,6 +136,26 @@ describe('runCli (t/1282)', () => {
     expect(files.length).toBeGreaterThanOrEqual(1);
     expect(files[0]).toMatch(/^reply-001-1of2\.txt$/);
     expect(fs.readFileSync(path.join(dir, files[0]), 'utf8')).toBe(raw);
+  });
+
+  it('a reply the client reports as cut at the output ceiling is not parsed: the items error with the truncation reason, and the ceiling flag is honoured', async () => {
+    const { items, out } = setup();
+    const generateText = vi.fn(async () => ({ text: '{"verdicts": [{"n": 1, "v": "accept"}', stopReason: 'max_tokens' }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
+    const e = io();
+    await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--max-output-tokens', '16384', '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...e });
+    expect(generateText).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ maxTokens: 16384 }));
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'verdicts.json'), 'utf8'))).toEqual({}); // the partial "accept" was NOT taken
+    expect(e.error).toHaveBeenCalledWith(expect.stringContaining('truncated at the output ceiling (maxTokens 16384'));
+  });
+
+  it('refuses a bad --max-output-tokens with exit 2', async () => {
+    const { items, out } = setup();
+    const createClient = vi.fn();
+    for (const bad of ['10', 'abc', '70000']) {
+      expect(await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--max-output-tokens', bad, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() })).toBe(2);
+    }
+    expect(createClient).not.toHaveBeenCalled();
   });
 
   it('stops at the cap: writes what it has and exits 3', async () => {
