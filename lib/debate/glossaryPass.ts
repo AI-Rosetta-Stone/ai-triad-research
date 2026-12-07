@@ -14,7 +14,7 @@ import {
   glossaryEntryId, validateDebateGlossary,
   type DebateGlossary, type DebateGlossaryEntry,
 } from './debateGlossary.js';
-import { glossaryPrompt, GLOSSARY_PROMPT_VERSION, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
+import { glossaryPrompt, glossaryTermDraftPrompt, GLOSSARY_PROMPT_VERSION, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
 import { parseJsonRobust } from './helpers.js';
 import { ActionableError } from './errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
@@ -175,6 +175,63 @@ export async function runGlossaryPass(input: GlossaryPassInput): Promise<DebateG
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: input.debateId, message: 'Glossary pass failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     warn('Glossary pass', err, 'Non-critical — the synthesis is unaffected and the debate has no generated glossary');
+    return undefined;
+  }
+}
+
+export interface DraftGlossaryTermInput {
+  /** The whole transcript; turn numbers in the result index into it. */
+  transcript: readonly TranscriptEntry[];
+  /** The synthesis text the term may have been selected from (may be empty). */
+  synthesis?: string;
+  /** The term as the admin selected it. */
+  term: string;
+  /** Turns the admin pointed at (optional). */
+  turnHint?: readonly number[];
+  topic?: string;
+  model: string;
+  /** One model call: prompt in, raw text out. */
+  generate: (prompt: string) => Promise<string>;
+  warn: (operation: string, error: unknown, recovery: string) => void;
+}
+
+export interface DraftGlossaryTermResult {
+  definition: string;
+  source_turns: number[];
+  model: string;
+  prompt_version: string;
+}
+
+/**
+ * Draft a definition for ONE term (HLD §3.5 step 3). The one draft implementation for the desktop and the
+ * server: same usage id (synthesis.glossary), same grounding rules, same validator. Returns undefined, with
+ * a WARN, when the term is not in the transcript or synthesis, the model call or JSON fails, the model says it
+ * cannot define it, or the draft fails validation (definition at most 60 plain words, source_turns integers
+ * inside the transcript, at least one). Never throws.
+ */
+export async function draftGlossaryTerm(input: DraftGlossaryTermInput): Promise<DraftGlossaryTermResult | undefined> {
+  const { transcript, warn } = input;
+  const term = input.term.trim();
+  const fail = (why: string): undefined => { warn('Glossary draft', `"${term}": ${why}`, 'No draft; the admin can write the definition'); return undefined; };
+  if (term === '' || transcript.length === 0) return fail('no term or no transcript');
+  const turns = transcript.map(e => squash(String(e.content ?? '')));
+  const inSynthesis = appearsIn(term, squash(input.synthesis ?? ''));
+  if (!inSynthesis && !turns.some(t => appearsIn(term, t))) return fail('the term does not appear in any turn or in the synthesis');
+  try {
+    const prompt = glossaryTermDraftPrompt(term, numberTranscript(transcript), transcript.length - 1, input.synthesis ?? '', input.turnHint ?? []);
+    const parsed = parseJsonRobust(await input.generate(prompt)) as { definition?: unknown; source_turns?: unknown } | null;
+    const definition = typeof parsed?.definition === 'string' ? parsed.definition.trim() : '';
+    if (definition === '') return fail('the model could not define it from the debate');
+    const source_turns = Array.isArray(parsed?.source_turns) ? (parsed!.source_turns as number[]) : [];
+    const probe = validateDebateGlossary({
+      schema_version: 1, debate_id: 'draft',
+      entries: [{ id: glossaryEntryId(term), term, aliases: [], kind: 'text', definition, origin: 'admin', drafted_by_ai: true, source_turns, updated_at: new Date().toISOString() }],
+    }, { transcriptLength: transcript.length });
+    if (!probe.ok) return fail(`the draft failed validation: ${probe.issues.map(i => `${i.field}: ${i.message}`).join('; ')}`);
+    if (source_turns.length === 0) return fail('the draft cites no turn');
+    return { definition, source_turns, model: input.model, prompt_version: GLOSSARY_PROMPT_VERSION };
+  } catch (err) {
+    warn('Glossary draft', err, 'No draft; the admin can write the definition');
     return undefined;
   }
 }
