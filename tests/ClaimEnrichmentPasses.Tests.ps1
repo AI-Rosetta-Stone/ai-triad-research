@@ -190,6 +190,22 @@ Describe 'E6 document analysis' {
         @($r.cited_works) | Should -Be @('Clinic Access Group')
         @($r.pol_actions).Count | Should -Be 0
     }
+    It 'a reply that leaves fields out (no basis, a missing camp, no premises, no response) does not halt: the missing parts are empty, a stance without a basis is null, nothing is dropped as a bad label (t/1271 batch 4)' {
+        $script:Reply = '{"thesis":"Reminders work.","argument_structure":[{"conclusion":["c2"]}],"counterarguments_addressed":[{"objection":["c1"]}],"concessions":[],"perspective_stance":{"accelerationist":{"stance":"supports"},"safetyist":{"stance":"not_addressed"}},"schools_of_thought":[]}'
+        $res = script:Analyse 3>$null
+        $r = $res.Rows[0]
+        $r.thesis | Should -Be 'Reminders work.'
+        @($r.argument_structure[0].conclusion) | Should -Be @('doc-a@b#0')
+        @($r.argument_structure[0].premises).Count | Should -Be 0
+        @($r.counterarguments_addressed[0].response).Count | Should -Be 0
+        @($r.concessions).Count | Should -Be 0
+        $r.perspective_stance.accelerationist | Should -BeNullOrEmpty
+        $r.perspective_stance.safetyist.stance | Should -Be 'not_addressed'
+        $r.perspective_stance.skeptic | Should -BeNullOrEmpty
+        $res.Warnings.perspective_stance_without_basis | Should -Be 1
+        $res.Warnings.bad_perspective_stance | Should -Be 1
+        @($res.Dropped).Count | Should -Be 0
+    }
     It 'needs the E3 pass first' {
         Remove-Item -Recurse -Force (Join-Path $script:RunDir 'enrich'); script:M { param($Root) $m = Join-Path (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a').RunDir 'manifest.json'; [System.IO.File]::WriteAllText($m, '{"run_id":"run-1","doc_id":"doc-a","enrich_current":{}}') } @($script:Root)
         { script:Analyse } | Should -Throw '*evidence profile*'
