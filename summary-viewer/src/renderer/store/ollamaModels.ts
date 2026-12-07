@@ -35,6 +35,8 @@ export const useOllamaModels = create<OllamaModelsState>()((set, get) => ({
     const seq = ++requestSeq;
     set({ status: 'loading', error: null });
     try {
+      // So the Loading line can name the server before it has answered (Design: "Reading models from <host:port>…").
+      void window.electronAPI.getOllamaBaseUrl().then((url) => { if (seq === requestSeq && get().status === 'loading') set({ baseUrl: url }); }).catch(() => { /* the answer below carries the URL; only the Loading line loses the host */ });
       const result = await window.electronAPI.listOllamaModels();
       if (seq !== requestSeq) return;
       if (result.error !== undefined) {

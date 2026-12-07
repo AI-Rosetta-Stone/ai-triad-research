@@ -12,11 +12,13 @@ import { useOllamaModels } from './ollamaModels';
 const BASE = 'http://192.168.1.20:11434';
 const model = (n: string) => ({ id: `ollama:aaaaaaaa:${n}`, apiModelId: n, label: n });
 let list: ReturnType<typeof vi.fn>;
+let getUrl: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   useOllamaModels.setState({ status: 'idle', baseUrl: '', models: [], error: null });
   list = vi.fn();
-  vi.stubGlobal('window', { electronAPI: { listOllamaModels: list } });
+  getUrl = vi.fn().mockResolvedValue(BASE);
+  vi.stubGlobal('window', { electronAPI: { listOllamaModels: list, getOllamaBaseUrl: getUrl } });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -29,6 +31,16 @@ describe('useOllamaModels', () => {
     resolve({ baseUrl: BASE, models: [model('qwen3:8b')] });
     await p;
     expect(useOllamaModels.getState()).toMatchObject({ status: 'loaded', baseUrl: BASE, error: null, models: [model('qwen3:8b')] });
+  });
+
+  it('the Loading state already names the server, before the list has answered', async () => {
+    let resolve!: (r: OllamaListResult) => void;
+    list.mockReturnValue(new Promise<OllamaListResult>((r) => { resolve = r; }));
+    const p = useOllamaModels.getState().refresh();
+    await Promise.resolve(); await Promise.resolve();
+    expect(useOllamaModels.getState()).toMatchObject({ status: 'loading', baseUrl: BASE });
+    resolve({ baseUrl: BASE, models: [] });
+    await p;
   });
 
   it('an empty list is the empty state, not loaded', async () => {

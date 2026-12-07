@@ -73,6 +73,9 @@ describe('ollamaPickerView (Design §2)', () => {
       expect(v).toMatchObject({ disabled: true, options: [{ value: '', label: 'Loading models…' }], line: { text: 'Reading models from 192.168.1.20:11434…', role: 'status' }, offerSetUrl: false });
     }
   });
+  it('Loading before any answer has no URL yet, and says "the Ollama server" instead of a blank host', () => {
+    expect(ollamaPickerView({ ...base, status: 'loading', baseUrl: '' }).line?.text).toBe('Reading models from the Ollama server…');
+  });
   it('Error: disabled, alert line with the reason, offers Set the server URL', () => {
     const v = ollamaPickerView({ ...base, status: 'error', error: `Can't reach Ollama at ${HOST}: connection refused` });
     expect(v).toMatchObject({ disabled: true, options: [{ value: '', label: "Ollama isn't reachable" }], offerSetUrl: true, line: { text: "Can't reach Ollama at 192.168.1.20:11434: connection refused.", role: 'alert' } });

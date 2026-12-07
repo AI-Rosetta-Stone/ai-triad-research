@@ -79,7 +79,7 @@ export interface PickerInput {
 
 export function ollamaPickerView(input: PickerInput): PickerView {
   const { status, baseUrl, live, error, staticModels, current } = input;
-  const host = hostPort(baseUrl);
+  const host = baseUrl === '' ? 'the Ollama server' : hostPort(baseUrl);
   const none = (label: string, line: PickerView['line'], offerSetUrl = false): PickerView => ({
     options: [{ value: '', label }], disabled: true, line, offerSetUrl, value: '',
   });
