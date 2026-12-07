@@ -1,7 +1,7 @@
 # Design System — Taxonomy Editor
 
 **Author:** Design (Orca)
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-07
 **Status:** Living document — update as patterns evolve
 
 ## Themes
@@ -32,6 +32,8 @@ All colors are CSS custom properties on `:root` scoped by `data-theme`.
 | `--color-acc-bg` / `-saf-bg` / `-skp-bg` | see `semantic-tint-tokens.md` | | | | Tint behind camp-coloured text (chips, badges). The camp colour on its own tint is ≥ 4.6:1. Use it instead of `color-mix(camp n%)` (t/124) |
 | `--color-sit` | #7c3aed | #9b59b6 | #09465b | #5B2C87 | Situations |
 | `--color-conflicts` | #64748b | #95a5a6 | #7a6a82 | #6B705C | Conflicts |
+
+**Home-only camp label tokens (t/1491).** `--home-camp-label-acc`, `--home-camp-label-saf` and `--home-camp-label-skp` are defined on `.rosetta-tab` in `components/RosettaStoneTab.css`, each `color-mix(in srgb, var(--color-<camp>) 70%, var(--text-primary))`. Reason (Rosetta Stone's measurement): the bare camp tokens measured 4.40-4.42:1 on their tints in light and bkc; the mix is 5.8:1 or higher in all four themes. They are derived, not theme-level tokens, and are for the Meet the perspectives cards on Home only. Elsewhere, use the camp token as the table above says.
 
 **Source of truth:** POV values above are transcribed from `taxonomy-editor/src/renderer/styles.css` (`:root` = light, then `[data-theme="dark"|"bkc"|"harvard"]`). The POV palette was revamped from the original green/red/gold to orange/blue/purple; this table was corrected to match on 2026-08-08 (t/2293 review, verified live + against source). If you change a POV token, update this row in the same PR.
 
