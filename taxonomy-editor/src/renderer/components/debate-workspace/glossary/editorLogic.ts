@@ -6,14 +6,18 @@
 import { countWords, GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { normTerm } from './matcher';
 
-/** Turn numbers as a short string: runs collapse ('22-30'). */
+/** The on-screen label of a transcript entry: the statement header shows `S${index + 1}` (DebateWorkspace statementId), so a
+ *  stored 0-based index is always shown as S{index+1}, never raw (TL t/1532, p/11#250). */
+export const turnLabel = (index: number): string => `S${index + 1}`;
+
+/** Turn indexes as a short string of on-screen labels: runs collapse ('S23-S31'). */
 export function formatTurns(turns: readonly number[]): string {
   const t = [...new Set(turns)].sort((a, b) => a - b);
   const out: string[] = [];
   for (let i = 0; i < t.length;) {
     let j = i;
     while (j + 1 < t.length && t[j + 1] === t[j] + 1) j++;
-    out.push(j - i >= 2 ? `${t[i]}-${t[j]}` : t.slice(i, j + 1).join(', '));
+    out.push(j - i >= 2 ? `${turnLabel(t[i])}-${turnLabel(t[j])}` : t.slice(i, j + 1).map(turnLabel).join(', '));
     i = j + 1;
   }
   return out.join(', ');
@@ -29,8 +33,8 @@ export function fromTurnsParts(turns: readonly number[]): { shown: number[]; mor
 export function appearsInLine(turns: readonly number[]): string {
   const t = [...new Set(turns)].sort((a, b) => a - b);
   if (t.length === 0) return '';
-  if (t.length <= 2) return `Appears in turn${t.length > 1 ? 's' : ''} ${t.join(' and ')}.`;
-  return `Appears in turns ${t[0]}, ${t[1]} and ${t.length - 2} more.`;
+  if (t.length <= 2) return `Appears in turn${t.length > 1 ? 's' : ''} ${t.map(turnLabel).join(' and ')}.`;
+  return `Appears in turns ${turnLabel(t[0])}, ${turnLabel(t[1])} and ${t.length - 2} more.`;
 }
 
 export type WordTone = 'muted' | 'warn' | 'danger';

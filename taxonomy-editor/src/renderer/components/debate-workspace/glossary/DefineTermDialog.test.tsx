@@ -44,9 +44,9 @@ function open(initialTerm: string, over: { existing?: DebateGlossaryEntry; gener
 
 describe('editorLogic', () => {
   it('collapses runs of turns and words the Appears-in line', () => {
-    expect(formatTurns([22, 23, 24, 25, 30])).toBe('22-25, 30');
-    expect(formatTurns([22, 25])).toBe('22, 25');
-    expect(appearsInLine([30, 35, 40, 41, 42, 43])).toBe('Appears in turns 30, 35 and 4 more.');
+    expect(formatTurns([22, 23, 24, 25, 30])).toBe('S23-S26, S31');
+    expect(formatTurns([22, 25])).toBe('S23, S26');
+    expect(appearsInLine([30, 35, 40, 41, 42, 43])).toBe('Appears in turns S31, S36 and 4 more.');
     expect(appearsInLine([])).toBe('');
   });
   it('validates term length, entity choice and the 60-word limit', () => {
@@ -104,7 +104,7 @@ describe('DefineTermDialog', () => {
     const { onClose } = open('the merged design');
     expect(await screen.findByText('No similar entity found.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Write a definition instead' }));
-    expect(screen.getByText('Appears in turns 30 and 35.')).toBeInTheDocument();
+    expect(screen.getByText('Appears in turns S31 and S36.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Draft with AI' }));
     await waitFor(() => expect(screen.getByLabelText('Definition')).toHaveValue('A shared plan.'));
     expect(screen.getByText('AI draft: read it and edit before saving.')).toBeInTheDocument();
