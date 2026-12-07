@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ providerCalls: 0, sessions: new Map<string, Map<string, Record<string, unknown>>>() }));
+const h = vi.hoisted(() => ({ free: false, providerCalls: 0, sessions: new Map<string, Map<string, Record<string, unknown>>>() }));
 
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
@@ -42,7 +42,7 @@ vi.mock('../ai/proxyTiers.js', () => ({
 vi.mock('../routes/generationContext.js', () => ({
   resolveGenerationContext: () => ({
     tier: { level: 'platform', allowedBackends: ['gemini'], limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 } },
-    isFree: false, limitKey: 'k', effectiveModel: 'gemini-flash', backend: 'gemini',
+    get isFree() { return h.free; }, limitKey: 'k', effectiveModel: 'gemini-flash', backend: 'gemini',
   }),
   enforceBackendAllowed: () => false,
   enforceAnonDebateGate: () => false,
@@ -74,7 +74,7 @@ vi.mock('../storage/fileIO.js', async () => {
 import { registerAiRoutes } from '../routes/ai.js';
 import { registerDebatesRoutes } from '../routes/debates.js';
 import { runWithUser } from '../security/userContext.js';
-import { setAnonDebateCounterStore } from '../storage/anonDebateCounter.js';
+import { setAnonDebateCounterStore, setAnonDebateIpCounterStore } from '../storage/anonDebateCounter.js';
 import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
 import { _resetAnonDebateShapeCacheForTest } from '../routes/anonDebateLimits.js';
 
@@ -113,10 +113,10 @@ function makeRes() {
   } as unknown as ServerResponse;
   return { res, out };
 }
-async function callGenerate(who: object, debateId: string | undefined): Promise<{ status: number; code?: string; reason?: string }> {
+async function callGenerate(who: object, debateId: string | undefined, extra: Record<string, unknown> = {}): Promise<{ status: number; code?: string; reason?: string }> {
   const { res, out } = makeRes();
   const req = { url: '/api/ai/generate', method: 'POST', headers: {}, socket: { remoteAddress: '203.0.113.9' }, on: vi.fn() } as unknown as IncomingMessage;
-  await runWithUser(who as never, () => generate(req, res, { prompt: 'hello', model: 'gemini-flash', ...(debateId ? { debateId } : {}) }));
+  await runWithUser(who as never, () => generate(req, res, { prompt: 'hello', model: 'gemini-flash', ...(debateId ? { debateId } : {}), ...extra }));
   const body = out.body ? JSON.parse(out.body) as { code?: string; reason?: string } : {};
   return { status: out.status, code: body.code, reason: body.reason };
 }
@@ -136,9 +136,10 @@ const savedEnv: Record<string, string | undefined> = {};
 beforeEach(() => {
   for (const n of ['AUTH_DISABLED', 'AUTH_OPTIONAL']) { savedEnv[n] = process.env[n]; delete process.env[n]; }
   process.env.AUTH_OPTIONAL = '1'; // hosted: sign-in optional, so a visitor with no principal is a hosted anonymous request
-  h.providerCalls = 0; h.sessions.clear();
+  h.providerCalls = 0; h.free = false; h.sessions.clear();
   _resetAnonDebateShapeCacheForTest();
   setAnonDebateCounterStore(new InMemoryJsonDocStore({ prefix: 'anon-debate-counter' }));
+  setAnonDebateIpCounterStore(new InMemoryJsonDocStore({ prefix: 'anon-debate-ip-counter' }));
 });
 afterEach(() => { for (const [n, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[n]; else process.env[n] = v; } });
 
@@ -186,6 +187,34 @@ describe('t/723 wiring: POST /api/ai/generate refuses what an anonymous visitor 
     const r = await callGenerate(ANON, undefined);
     expect(r.status).toBe(200);
     expect(h.providerCalls).toBe(1);
+  });
+});
+
+describe('t/1496 wiring: the per-address debate cap and the free-pool search block, in the real POST /api/ai/generate', () => {
+  const guestN = (n: number) => { const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`; return { ...ANON, storageUserId: `anon-${id}`, anonymousSessionId: id }; };
+
+  it('guests sharing one address: the 7th new debate is refused 403 anon_debate_daily with zero provider calls (the real handler passes the address key)', async () => {
+    for (let g = 1; g <= 3; g++) for (let d = 1; d <= 2; d++) { saveFor(guestN(g), quickTake(`g${g}d${d}`)); expect((await callGenerate(guestN(g), `g${g}d${d}`)).status).toBe(200); }
+    expect(h.providerCalls).toBe(6);
+    saveFor(guestN(4), quickTake('g4d1'));
+    const r = await callGenerate(guestN(4), 'g4d1');
+    expect(r).toMatchObject({ status: 403, reason: 'anon_limit', code: 'anon_debate_daily' });
+    expect(h.providerCalls).toBe(6);
+  });
+
+  it('a free-pool debate call with search:true is refused 403 free_pool_search_blocked with zero provider calls; the same debate without search passes', async () => {
+    h.free = true;
+    saveFor(ANON, quickTake('qt'));
+    expect(await callGenerate(ANON, 'qt', { search: true })).toMatchObject({ status: 403, reason: 'free_pool_search_blocked' });
+    expect(h.providerCalls).toBe(0);
+    expect((await callGenerate(ANON, 'qt')).status).toBe(200);
+    expect(h.providerCalls).toBe(1);
+  });
+
+  it('a search call without a debate id is not a debate call: the block does not apply', async () => {
+    h.free = true;
+    // (The harness stubs only the plain provider call, so the search path itself answers 500 here; the point is that the block did not answer.)
+    expect((await callGenerate(ANON, undefined, { search: true })).reason).not.toBe('free_pool_search_blocked');
   });
 });
 

@@ -85,6 +85,8 @@ export interface RuntimeConfig {
     anonDebateCallCeiling: number;
     /** t/811 check C: debates (distinct ids) one anonymous visitor may run per UTC day (PI: 2). */
     anonDebatesPerDay: number;
+    /** t/1496 (t/1494): debates ONE client address may start per UTC day across all its guest sessions (a cookie is free to mint, so the per-cookie limit alone is not a bound). A shared address (an office) shares it. */
+    anonDebatesPerIpPerDay: number;
     /** t/811 check C: the largest anonymous debate save, in bytes, after the server's strips (measured about 1.18 MB for a finished Quick Take, plus 25%). */
     anonDebateSaveMaxBytes: number;
     /** t/818: how many anonymous sessions ONE IP address may mint per hour (a request with a valid cookie is not a mint). */
@@ -242,6 +244,7 @@ const DEFAULTS: RuntimeConfig = {
     anonOpEdMaxWords: 1_500,
     anonDebateCallCeiling: 200,
     anonDebatesPerDay: 2,
+    anonDebatesPerIpPerDay: 6, // t/1496: TL default
     anonDebateSaveMaxBytes: 8_388_608, // t/1331 (D-26): diagnostics are kept; measured Quick Take shaped saves with them reach 6.9 MB, so 1.5 MB (before) refused most
     anonMintPerIpPerHour: 60,
     byokPoolFallbackRpm: 30,
@@ -524,6 +527,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
       anonOpEdMaxWords: vNum(sess.anonOpEdMaxWords, defaults.sessions.anonOpEdMaxWords, { min: 100, max: 1_500, integer: true }, 'sessions.anonOpEdMaxWords', errors),
       anonDebateCallCeiling: vNum(sess.anonDebateCallCeiling, defaults.sessions.anonDebateCallCeiling, { min: 1, max: 100_000, integer: true }, 'sessions.anonDebateCallCeiling', errors),
       anonDebatesPerDay: vNum(sess.anonDebatesPerDay, defaults.sessions.anonDebatesPerDay, { min: 1, max: 1_000, integer: true }, 'sessions.anonDebatesPerDay', errors),
+      anonDebatesPerIpPerDay: vNum(sess.anonDebatesPerIpPerDay, defaults.sessions.anonDebatesPerIpPerDay, { min: 1, max: 10_000, integer: true }, 'sessions.anonDebatesPerIpPerDay', errors),
       anonDebateSaveMaxBytes: vNum(sess.anonDebateSaveMaxBytes, defaults.sessions.anonDebateSaveMaxBytes, { min: 65_536, max: 52_428_800, integer: true }, 'sessions.anonDebateSaveMaxBytes', errors),
       anonMintPerIpPerHour: vNum(sess.anonMintPerIpPerHour, defaults.sessions.anonMintPerIpPerHour, { min: 1, max: 100_000, integer: true }, 'sessions.anonMintPerIpPerHour', errors),
       byokPoolFallbackRpm: vNum(sess.byokPoolFallbackRpm, defaults.sessions.byokPoolFallbackRpm, { min: 1, max: RPM_MAX, integer: true }, 'sessions.byokPoolFallbackRpm', errors),
