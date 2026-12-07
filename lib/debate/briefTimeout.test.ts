@@ -3,6 +3,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { runOpeningPipeline } from './turnPipeline.js';
+import { briefTimeoutForAttempt } from './turnPipeline/opening.js';
+import { getGlobalRecorder, setGlobalRecorder, FlightRecorder } from '../flight-recorder/index.js';
 import type { OpeningPipelineInput, BriefEventFn } from './turnPipeline.js';
 import type { StageGenerateFn } from './turnPipeline/types.js';
 import { POVER_INFO } from './types.js';
@@ -117,5 +119,47 @@ describe('runOpeningPipeline — brief timeout events', () => {
     await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 5_000 }, generate, undefined, undefined);
 
     expect(seenTimeouts[0]).toBe(5_000);
+  });
+});
+
+describe('brief timeout grows on retry and is logged (t/1525)', () => {
+  it('briefTimeoutForAttempt grows 1.5x per retry and is capped', () => {
+    expect([0, 1, 2, 3].map(n => briefTimeoutForAttempt(120_000, n))).toEqual([120_000, 180_000, 270_000, 405_000]);
+    expect(briefTimeoutForAttempt(120_000, 10)).toBe(600_000);
+    expect(briefTimeoutForAttempt(900_000, 3)).toBe(900_000); // a base above the cap is never cut
+  });
+
+  it('passes the grown timeout to each brief attempt', async () => {
+    const seen: number[] = [];
+    let n = 0;
+    const generate: StageGenerateFn = async (_p, _m, opts, label) => {
+      if (label.includes('brief')) {
+        seen.push(opts?.timeoutMs as number);
+        if (++n < 3) throw new DOMException('The operation was aborted', 'AbortError');
+      }
+      return STAGE_RESPONSES[stageKey(label)];
+    };
+    await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 1000, briefMaxRetries: 3 }, generate);
+    expect(seen).toEqual([1000, 1500, 2250]);
+  });
+
+  it('a brief timeout records the budget, prompt size and next timeout', async () => {
+    const prev = getGlobalRecorder();
+    const recorder = new FlightRecorder({ capacity: 100, dumpOnError: false });
+    setGlobalRecorder(recorder);
+    try {
+      let n = 0;
+      const generate: StageGenerateFn = async (_p, _m, _o, label) => {
+        if (label.includes('brief') && ++n === 1) throw new DOMException('The operation was aborted', 'AbortError');
+        return STAGE_RESPONSES[stageKey(label)];
+      };
+      await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 1000 }, generate);
+      const ev = JSON.stringify(recorder.snapshot().events.filter(e => String(e.message).includes('Opening brief timed out')));
+      expect(ev).toContain('"timeoutMs":1000');
+      expect(ev).toContain('"nextTimeoutMs":1500');
+      expect(ev).toMatch(/"promptBytes":[0-9]+/);
+    } finally {
+      if (prev) setGlobalRecorder(prev);
+    }
   });
 });
