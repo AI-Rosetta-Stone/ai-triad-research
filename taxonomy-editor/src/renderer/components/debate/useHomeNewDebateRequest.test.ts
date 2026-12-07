@@ -8,28 +8,29 @@ beforeEach(() => { useDebateStore.setState({ pendingNewDebate: null }); });
 
 describe('useHomeNewDebateRequest', () => {
   it('does nothing without a request', () => {
-    const open = vi.fn();
-    renderHook(() => useHomeNewDebateRequest(() => Promise.resolve(true), open));
-    expect(open).not.toHaveBeenCalled();
+    const setPrefill = vi.fn(); const setShow = vi.fn();
+    renderHook(() => useHomeNewDebateRequest(() => Promise.resolve(true), setPrefill, setShow));
+    expect(setShow).not.toHaveBeenCalled();
   });
 
   it('opens the dialog with the request after the quota check, and clears the signal (fires once)', async () => {
-    const open = vi.fn();
+    const setPrefill = vi.fn(); const setShow = vi.fn();
     const quota = vi.fn().mockResolvedValue(true);
-    const { rerender } = renderHook(() => useHomeNewDebateRequest(quota, open));
+    const { rerender } = renderHook(() => useHomeNewDebateRequest(quota, setPrefill, setShow));
     act(() => { useDebateStore.getState().requestNewDebate({ topic: 'T', sourceType: 'url' }); });
-    await waitFor(() => expect(open).toHaveBeenCalledWith({ topic: 'T', sourceType: 'url' }));
+    await waitFor(() => expect(setShow).toHaveBeenCalledWith(true));
+    expect(setPrefill).toHaveBeenCalledWith({ topic: 'T', sourceType: 'url' });
     expect(useDebateStore.getState().pendingNewDebate).toBeNull();
     rerender();
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(setShow).toHaveBeenCalledTimes(1);
     expect(quota).toHaveBeenCalledTimes(1);
   });
 
   it('a quota refusal does not open the dialog but still clears the signal', async () => {
-    const open = vi.fn();
-    renderHook(() => useHomeNewDebateRequest(() => Promise.resolve(false), open));
+    const setPrefill = vi.fn(); const setShow = vi.fn();
+    renderHook(() => useHomeNewDebateRequest(() => Promise.resolve(false), setPrefill, setShow));
     act(() => { useDebateStore.getState().requestNewDebate({ topic: 'T' }); });
     await waitFor(() => expect(useDebateStore.getState().pendingNewDebate).toBeNull());
-    expect(open).not.toHaveBeenCalled();
+    expect(setShow).not.toHaveBeenCalled();
   });
 });

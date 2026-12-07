@@ -235,12 +235,7 @@ export function DebateTab() {
     void handlePickDebateStarter(topic, undefined, useDebateStore.getState().activeDebate?.audience);
   }, [handlePickDebateStarter]);
 
-  // t/1491: Home's New Debate request (topic and/or source adder), after the same quota pre-check.
-  useHomeNewDebateRequest(checkDebateQuota, useCallback((req) => {
-    setDebatePrefill({ topic: req.topic ?? '', sourceType: req.sourceType });
-    setShowNewDialog(true);
-  }, []));
-
+  useHomeNewDebateRequest(checkDebateQuota, setDebatePrefill, setShowNewDialog); // t/1491: Home's New Debate request
   const closeNewDebateDialog = useCallback(() => {
     setShowNewDialog(false);
     setDebatePrefill(null);

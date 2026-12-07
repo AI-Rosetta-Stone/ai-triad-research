@@ -3,7 +3,7 @@
 
 import { useEffect, useState, Suspense, type ReactNode } from 'react';
 import './App.css';
-import { HOME_UPDATE_SLOT_ID } from './components/home/homeSlots';
+import { HideOnHome } from './components/home/HideOnHome';
 import { api } from '@bridge';
 import { useAppZoom } from './hooks/useAppZoom';
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
@@ -397,8 +397,6 @@ function MainApp() {
   const [pulling, setPulling] = useState(false);
   const [pullResult, setPullResult] = useState<string | null>(null);
   const activePov = ['accelerationist', 'safetyist', 'skeptic'].includes(activeTab) ? activeTab : undefined;
-  // t/1491 (t/1487): Home's status strip replaces the stacked guest and free-tier notices, and carries the update chip; WhatsNewToast waits until the visitor leaves Home.
-  const onHome = activeTab === 'rosetta-stone';
   const { progress: precacheProgress, cancel: cancelPrecache, dismiss: dismissPrecache } = usePrecache(activePov);
   const [changedFiles, setChangedFiles] = useState<{ path: string; status: string }[] | null>(null);
   const [showFiles, setShowFiles] = useState(false);
@@ -708,13 +706,13 @@ function MainApp() {
         </div>
       )}
       <GitProgressBanner />
-      {!onHome && <AnonymousBanner />}
+      <HideOnHome><AnonymousBanner /></HideOnHome>
       <ResilienceBanner />
       <QuotaBanner />
       <EmbeddingsStaleBanner />
       <OrphanedTagsBanner />
       <RetiredModelBanner />
-      {!onHome && <FreeTierDisclosure />}
+      <HideOnHome><FreeTierDisclosure /></HideOnHome>
       {/* Data update banner */}
       {dataUpdate && (
         <div
@@ -828,11 +826,11 @@ function MainApp() {
       <PolicyRecountNotice />
       <BottomNav onOpenMore={() => setHamburgerOpen(true)} />
       {isMobile && <HamburgerMenu isOpen={hamburgerOpen} onClose={() => setHamburgerOpen(false)} />}
-      {UpdatePrompt && !loading && <Suspense fallback={null}><UpdatePrompt slotId={onHome ? HOME_UPDATE_SLOT_ID : undefined} /></Suspense>}
+      {UpdatePrompt && !loading && <Suspense fallback={null}><UpdatePrompt /></Suspense>}
       <PrecacheToast progress={precacheProgress} onCancel={cancelPrecache} onDismiss={dismissPrecache} />
       <RunToastHost />
       <PerspectiveProfileHost />
-      {!onHome && <WhatsNewToast onOpenChangelog={() => setShowChangelogHelp(true)} />}
+      <HideOnHome><WhatsNewToast onOpenChangelog={() => setShowChangelogHelp(true)} /></HideOnHome>
       {showChangelogHelp && <HelpDialog onClose={() => setShowChangelogHelp(false)} initialTab="changelog" />}
       {isMobile && <DiagnosticsDrawer />}
     </div>
