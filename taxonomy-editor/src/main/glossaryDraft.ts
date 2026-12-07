@@ -68,6 +68,8 @@ function parseDraft(text: string, turnIndexes: Set<number>): { definition: strin
   return { definition, source_turns: cited.length ? [...new Set(cited)].sort((a, b) => a - b) : [...turnIndexes].sort((a, b) => a - b) };
 }
 
+// TODO(t/1527): the draft runs on the default model. Switch to the glossary usage id from ai-models.json
+// (and Debate Engine's one-term prompt) when t/1527 lands.
 export async function draftGlossaryTerm(
   transcript: TranscriptEntry[],
   req: GlossaryDraftRequest,
