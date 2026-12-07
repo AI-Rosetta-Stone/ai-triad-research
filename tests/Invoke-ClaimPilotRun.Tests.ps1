@@ -83,6 +83,38 @@ Describe 'Invoke-ClaimPilotRun' -Tag 'ingestion' {
         $res.Calls | Should -Be $fullCalls
         ($done + (@($script:Kinds).Count - $done)) | Should -Be $fullCalls
     }
+    It 'a rerun over finished runs extracts nothing and sends nothing (already_done), and a document whose run failed its checks gets no pass' {
+        $first = script:Pilot @{}
+        $calls1 = $script:Kinds.Count
+        $second = script:Pilot @{}
+        $script:Kinds.Count | Should -Be $calls1 -Because 'every extraction and pass unit is finished'
+        @($second.Documents | ForEach-Object extraction | Select-Object -Unique) | Should -Be @('already_done')
+        # a failed-checks run on disk (no cap-halt fault): no pass, no call
+        $rd = Join-Path $script:Store 'doc-c/runs/20261206T120000Z-aaaaaa'; New-Item -ItemType Directory -Force -Path $rd | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $rd 'manifest.json'), '{"run_id":"20261206T120000Z-aaaaaa","doc_id":"doc-c","checks":{"passed":false,"traceable_rate":0.5},"faults":["canonical_sha256 hash check failed"],"enrich_current":{}}')
+        $before = $script:Kinds.Count
+        $third = script:Pilot @{ DocIds = @('doc-c') }
+        $third.Documents[0].checks_passed | Should -BeFalse
+        @($third.Documents[0].passes.Keys).Count | Should -Be 0
+        $script:Kinds.Count | Should -Be $before
+        Test-Path (Join-Path $rd 'enrich') | Should -BeFalse
+    }
+
+    It 'a halt inside a pass of document 1 stops the run: its later passes and document 2 are untouched' {
+        # probe: how many calls document 1's extraction makes (no passes), in a separate store and ledger
+        $probeRoot = $script:Root; $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $script:Store = Join-Path $script:Root 'claims-v2'; $script:Src = $probeRoot + '/sources'
+        $script:Kinds.Clear(); [void](script:Pilot @{ DocIds = @('doc-a'); Passes = @(); LedgerPath = (Join-Path $script:Root 'probe/ledger.jsonl') })
+        $extractCalls = $script:Kinds.Count
+        $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $script:Store = Join-Path $script:Root 'claims-v2'; $script:Kinds.Clear()
+        $r = script:Pilot @{ CapCalls = ($extractCalls + 1) }
+        $r.Halted | Should -Not -BeNullOrEmpty
+        @($r.Documents).Count | Should -Be 1
+        $r.Documents[0].doc_id | Should -Be 'doc-a'
+        @($r.Documents[0].passes.Keys) | Should -Be @('embeddings', 'stance') -Because 'the stance pass halted; evidence_profile and later passes did not run'
+        Test-Path (Join-Path $script:Store 'doc-b') | Should -BeFalse
+        @($script:Kinds | Where-Object { $_ -in @('evidence', 'relations', 'analysis') }).Count | Should -Be 0
+    }
+
     It 'refuses a duplicate document id and a model alias before any call' {
         { script:Pilot @{ DocIds = @('doc-a', 'doc-a') } } | Should -Throw '*duplicate*'
         { script:Pilot @{ Model = 'gemini-latest' } } | Should -Throw   # model-lint:allow-nonselect an alias must be refused

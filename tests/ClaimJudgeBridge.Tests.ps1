@@ -15,7 +15,7 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     function script:M([scriptblock]$Block, [object[]]$Args2 = @()) { & (Get-Module AITriad) $Block @Args2 }
     # A hand-built run: 30 claims of one type and attribution (so one stratum with k = ceil(3.0) = 3), claim 30 with an unplaced span.
-    function script:NewRun([string]$Root, [double]$Rate) {
+    function script:NewRun([string]$Root, [double]$Rate, [switch]$AllPlaced) {
         $d = Join-Path $Root 'doc-a'; $r = Join-Path $d 'runs/run-1'; New-Item -ItemType Directory -Force -Path $r | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $d 'current.json'), '{"run_id":"run-1"}')
         $sents = 1..30 | ForEach-Object { "Sentence number $_ says that item $_ matters." }; $canon = $sents -join ' '
@@ -23,7 +23,7 @@ BeforeAll {
         $pos = 0; $claims = [System.Collections.Generic.List[object]]::new()
         for ($i = 1; $i -le 30; $i++) {
             $s = $sents[$i - 1]; $start = $pos; $end = $pos + $s.Length; $pos = $end + 1
-            $ev = if ($i -eq 30) { @(@{ segment_id = 's30'; start = $null; end = $null; text_sha256 = $null }) } else { @(@{ segment_id = "s$i"; start = $start; end = $end; text_sha256 = 'x' }) }
+            $ev = if ($i -eq 30 -and -not $AllPlaced) { @(@{ segment_id = 's30'; start = $null; end = $null; text_sha256 = $null }) } else { @(@{ segment_id = "s$i"; start = $start; end = $end; text_sha256 = 'x' }) }
             $claims.Add(@{ claim_id = ("doc-a@s{0}#0" -f $i); doc_id = 'doc-a'; proposition = "Item $i matters."; evidence = $ev; type = 'empirical'; attribution = 'document'; status = 'unjudged'; judge = $null
                 provenance = @{ run_id = 'run-1'; window_id = "w$([int][Math]::Ceiling($i / 10))" } })
         }
@@ -36,12 +36,13 @@ BeforeAll {
     function script:Export([string]$Out, [switch]$Remaining) {
         script:M { param($Root, $Out, $Rem) Export-ClaimJudgeItems -Documents @([pscustomobject]@{ doc_id = 'doc-a'; run_id = 'run-1' }) -StoreRoot $Root -OutFile $Out -Remaining:$Rem -WarningAction SilentlyContinue 3>$null } @($script:Root, $Out, [bool]$Remaining)
     }
-    function script:WriteVerdicts([string]$Dir, [string[]]$Ids, [string]$Verdict = 'accept', [string[]]$Absent = @()) {
+    function script:WriteVerdicts([string]$Dir, [string[]]$Ids, [string]$Verdict = 'accept', [string[]]$Absent = @(), [string[]]$FailIds = @()) {
         New-Item -ItemType Directory -Force -Path $Dir | Out-Null
         $v = [ordered]@{}; $dt = [ordered]@{}
         foreach ($id in $Ids) {
             if ($Absent -contains $id) { $dt[$id] = @{ verdict = 'error'; reason = 'x' }; continue }
-            $v[$id] = $Verdict; $dt[$id] = if ($Verdict -eq 'fail') { @{ verdict = 'fail'; label = 'unsupported'; reason = 'r'; cached = $false } } else { @{ verdict = 'accept'; cached = $false } }
+            $vv = if ($FailIds -contains $id) { 'fail' } else { $Verdict }
+            $v[$id] = $vv; $dt[$id] = if ($vv -eq 'fail') { @{ verdict = 'fail'; label = 'unsupported'; reason = 'r'; cached = $false } } else { @{ verdict = 'accept'; cached = $false } }
         }
         [System.IO.File]::WriteAllText((Join-Path $Dir 'verdicts.json'), ($v | ConvertTo-Json)); [System.IO.File]::WriteAllText((Join-Path $Dir 'verdicts-detail.json'), ($dt | ConvertTo-Json -Depth 5))
     }
@@ -94,6 +95,32 @@ Describe 'Claim judge bridge' -Tag 'ingestion' {
         @(script:Claims | Where-Object { $_.judge -and -not $_.judge.sampled }).Count | Should -Be 26
         (script:Claims | Where-Object claim_id -eq 'doc-a@s30#0').status | Should -Be 'unjudged'
         (Get-Content -Raw (Join-Path $script:RunDir 'manifest.json') | ConvertFrom-Json).audit.passed | Should -BeTrue
+    }
+
+    It 'audit gate: 28 of 30 accepted (Wilson lower 0.787) fails at 0.80 and, with every claim judged, is NOT sent to the full judge; 29 of 30 (0.833) passes' {
+        foreach ($case in @(@{ Fails = 2; Passed = $false }, @{ Fails = 1; Passed = $true })) {
+            $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $script:RunDir = script:NewRun $script:Root 0.10 -AllPlaced
+            $e1 = script:Export (Join-Path $script:Root 'out/items.json'); $ids1 = @((Get-Content -Raw $e1.File | ConvertFrom-Json).paraphrases.id)
+            script:WriteVerdicts (Join-Path $script:Root 'v1') $ids1
+            [void](script:Import (Join-Path $script:Root 'v1'))
+            $e2 = script:Export (Join-Path $script:Root 'out/rest.json') -Remaining; $ids2 = @((Get-Content -Raw $e2.File | ConvertFrom-Json).paraphrases.id)
+            $e2.Items | Should -Be 27
+            script:WriteVerdicts (Join-Path $script:Root 'v2') $ids2 'accept' @() @($ids2 | Select-Object -First $case.Fails)
+            $r = script:Import (Join-Path $script:Root 'v2')
+            $r.Documents[0].audit.n | Should -Be 30
+            $r.Documents[0].audit.accepted | Should -Be (30 - $case.Fails)
+            $r.Documents[0].audit.passed | Should -Be $case.Passed
+            @($r.NeedsFullJudge).Count | Should -Be 0 -Because 'every claim is already judged; a full judge would judge nothing new'
+            @(script:Claims | Where-Object { $_.status -eq 'rejected' }).Count | Should -Be $case.Fails
+        }
+    }
+
+    It 'Export refuses when the redrawn sample size differs from the one the run recorded' {
+        $m = Join-Path $script:RunDir 'manifest.json'
+        $j = Get-Content -Raw $m | ConvertFrom-Json -AsHashtable; $j['judge_plan']['sampled'] = 99
+        [System.IO.File]::WriteAllText($m, ($j | ConvertTo-Json -Depth 8))
+        { script:Export (Join-Path $script:Root 'out/items.json') } | Should -Throw '*manifest recorded 99*'
+        Test-Path (Join-Path $script:Root 'out/items.json') | Should -BeFalse
     }
 
     It 'a fail verdict sets status rejected and keeps the label as reason_code; an item the judge errored on stays unjudged' {
