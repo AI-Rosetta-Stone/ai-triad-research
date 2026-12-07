@@ -4,6 +4,7 @@
 // t/1532 (docs/ux/debate-glossary.md §3.1, §5): the pure parts of the Define-this-term editor and the Terms list.
 
 import { countWords, GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
+import { glossaryEntryId } from '@lib/debate/debateGlossary';
 import { normTerm } from './matcher';
 
 /** The on-screen label of a transcript entry: the statement header shows `S${index + 1}` (DebateWorkspace statementId), so a
@@ -55,9 +56,9 @@ export function sourceLabel(e: DebateGlossaryEntry): string {
 }
 
 export function entryId(term: string, taken: ReadonlySet<string>): string {
-  const slug = normTerm(term).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'term';
-  let id = `g-${slug}`;
-  for (let n = 2; taken.has(id); n++) id = `g-${slug}-${n}`;
+  const base = glossaryEntryId(term);
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
   return id;
 }
 
