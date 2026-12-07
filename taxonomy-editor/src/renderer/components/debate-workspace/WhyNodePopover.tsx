@@ -51,6 +51,7 @@ export function WhyNodePopover({ nodeId, anchor, onClose }: { nodeId: string; an
         </div>
       )}
       {model.missing && <p className="why-node-card-text">No longer in the taxonomy.</p>}
+      {model.aphorism && <p className="why-node-card-aphorism">&ldquo;{model.aphorism}&rdquo;</p>}
       {model.description && <p className="why-node-card-text">{model.description}</p>}
       {model.taxonomyPath && (
         <button type="button" className="why-node-card-link" onClick={openInTaxonomy}>Open in Taxonomy</button>
