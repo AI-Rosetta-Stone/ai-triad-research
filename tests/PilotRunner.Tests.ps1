@@ -691,7 +691,7 @@ Describe 'Lever-validation runner changes (t/1270): thinking and cached tokens, 
         $sha = [System.Security.Cryptography.SHA256]::Create()
         $hashes = @($seen | ForEach-Object { ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($_)) | ForEach-Object { $_.ToString('x2') }) -join '' })
         $hashes[0] | Should -Be 'bd219f0995860d308a963e8e3a71cc6329148fbf999d14571b38ece16b5a8d11'   # measured on main before the change
-        $hashes[1] | Should -Be 'b6505b9c16dd84bc53bbe09e032e87e58a89fd99a859b6d2daa57f584b0f4072'
+        $hashes[1] | Should -Be 'e1bcccc7220ba4e24f73962142294c12e38b5e8b73effe869b881e5b23ffaa5a'   # system prompt = production claim-extract-r5 with the v5 rule 4 (t/1477, D-60); was b6505b9c... with the old rule 4
     }
     It '-PromptFile with the control copy sends the same system text as the default; a variant sends its own text' {
         $segs = @([pscustomobject]@{ id = 's1'; kind = 'sentence'; text = 'One sentence.'; heading_path = 'H'; eligible = $true })
