@@ -67,6 +67,14 @@ describe('rankSimilarEntities', () => {
     expect(close.preselect).toBe(false);
   });
 
+  it('does not preselect when 2+ entities share the alias (collision)', () => {
+    const a = ent('ent-001', 'CPPA One', ['CPPA']);
+    const b = ent('ent-002', 'CPPA Two', ['CPPA']);
+    const r = rankSimilarEntities('cppa', Q, [a, b], vecs({ 'ent-001': V_HIGH, 'ent-002': V_LOW }), fresh([a, b]), sha256Hex);
+    expect(r.candidates.map((c) => c.via)).toEqual(['alias', 'alias']);
+    expect(r.preselect).toBe(false);
+  });
+
   it('preselects a lone cosine hit', () => {
     const a = ent('ent-001', 'A');
     const r = rankSimilarEntities('zzz', Q, [a], vecs({ 'ent-001': V_MID }), fresh([a]), sha256Hex);

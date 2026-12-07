@@ -38,7 +38,7 @@ export interface SimilarEntityCandidate {
 
 export interface SimilarEntityRanking {
   candidates: SimilarEntityCandidate[];
-  /** True when the top candidate is an alias hit, or is a cosine hit beating the runner-up by `margin`. */
+  /** True when the top candidate is the ONLY alias hit, or is a cosine hit beating the runner-up by `margin`. */
   preselect: boolean;
 }
 
@@ -87,7 +87,8 @@ function warnSkipped(skipped: { stale: number; unhashed: number }): void {
 function shouldPreselect(candidates: SimilarEntityCandidate[], margin: number): boolean {
   const top = candidates[0];
   if (!top) return false;
-  if (top.via === 'alias') return true;
+  // 2+ alias hits is a collision (e.g. 'CPPA', t/1521): the admin picks, never a guess.
+  if (top.via === 'alias') return candidates[1]?.via !== 'alias';
   const runnerUp = candidates[1]?.score;
   return runnerUp === undefined || (top.score as number) - runnerUp >= margin;
 }
