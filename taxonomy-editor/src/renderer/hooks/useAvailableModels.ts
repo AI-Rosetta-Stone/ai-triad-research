@@ -50,6 +50,25 @@ export function stripCredentials(text: string): string {
   return text.replace(/(\bhttps?:\/\/)[^\s/@]*@/gi, '$1');
 }
 
+const NET_CAUSES: Readonly<Record<string, string>> = {
+  ERR_CONNECTION_REFUSED: 'connection refused', ERR_CONNECTION_TIMED_OUT: 'timed out', ERR_TIMED_OUT: 'timed out',
+  ERR_NAME_NOT_RESOLVED: 'not found', ERR_ADDRESS_UNREACHABLE: 'unreachable', ERR_CONNECTION_RESET: 'connection reset',
+  ERR_UNSAFE_PORT: 'that port is blocked', ERR_CERT_AUTHORITY_INVALID: 'certificate error', ERR_CERT_COMMON_NAME_INVALID: 'certificate error',
+};
+
+/** One plain line from the bridge's error. The bridge hands over an ActionableError's whole message ("Goal: … Error: … Location: …
+ *  Resolve: …"); the user sees only its Error part, credentials stripped, and a Chromium code ("net::ERR_CONNECTION_REFUSED") as the
+ *  short cause Design's spec names (Design t/1518 §1: never a stack or raw text). */
+export function plainOllamaError(raw: string): string {
+  const text = stripCredentials(raw);
+  const firstLine = text.split(/\r?\n/)[0];
+  const core = (/Error:\s*(.+?)(?=\s+Location:|\s+Resolve:|\r?\n|$)/s.exec(text)?.[1] ?? firstLine).trim();
+  const unreachable = /^(Can't reach Ollama at \S+?): (.+)$/.exec(core);
+  if (!unreachable) return core.replace(/\.?$/, '.');
+  const code = unreachable[2].replace(/^net::/, '').replace(/\.$/, '');
+  return `${unreachable[1]}: ${NET_CAUSES[code] ?? code.replace(/^ERR_/, '').toLowerCase().replace(/_/g, ' ')}.`;
+}
+
 function sizeHint(name: string): string | undefined {
   const m = /:(\d+(?:\.\d+)?b)\b/i.exec(name);
   return m ? m[1].toUpperCase() : undefined;
@@ -76,7 +95,7 @@ async function readSavedUrl(): Promise<string> {
 async function readLive(host: string): Promise<Cached> {
   try {
     const res = await api.listOllamaModels();
-    if (res.error) return { entries: [], error: stripCredentials(res.error), host: hostOf(host) };
+    if (res.error) return { entries: [], error: plainOllamaError(res.error), host: hostOf(host) };
     const base = res.models[0]?.baseUrl ?? host;
     registerDynamicModels('ollama', res.models.map((m) => ({ name: m.apiModelId, num_ctx: m.contextWindow })), { baseUrl: base });
     return { entries: res.models, host: hostOf(base) };

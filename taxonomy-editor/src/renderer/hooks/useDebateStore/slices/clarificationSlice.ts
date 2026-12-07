@@ -760,7 +760,7 @@ function settleOpeningFailure(
 ): OpeningResult {
   get().updateTranscriptEntry(slotId, isRetryable
     ? { status: 'retrying', errorMessage: `${label} ${retryReasonLabel(retryReason)} — retrying automatically…` }
-    : { status: 'error', errorMessage: mapErrorToUserMessage(err, { kind: 'ai' }) });
+    : { status: 'error', errorMessage: stopLineOr(err, 'opening statement', mapErrorToUserMessage(err, { kind: 'ai' })) }); // t/1514
   if (isRetryable) {
     const backoffMs = retryReason === 'rate_limit' ? (retryInMs ?? 5000) : Math.min(5000 * 2 ** openingRetryPass, 30_000);
     return { kind: 'retryable', label, reason: retryReasonLabel(retryReason), backoffMs };

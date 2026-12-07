@@ -9,7 +9,7 @@ import { useEffect, useId, useState } from 'react';
 import { api } from '@bridge';
 import { OLLAMA_DEFAULT_BASE_URL } from '@lib/ai-client/ollamaUrl';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { clearOllamaModelsCache, stripCredentials } from '../../hooks/useAvailableModels';
+import { clearOllamaModelsCache, plainOllamaError, stripCredentials } from '../../hooks/useAvailableModels';
 import './OllamaServerRow.css';
 
 type Result = { tone: 'muted' | 'success' | 'warning' | 'danger'; text: string } | null;
@@ -72,8 +72,8 @@ export function OllamaServerRow() {
     try {
       const res = await api.listOllamaModels(parsed || undefined);
       if (res.error) {
-        const text = stripCredentials(res.error);
-        setResult({ tone: 'danger', text: /^Can't reach/i.test(text) ? `${text.replace(/\.?$/, '.')}${UNREACHABLE_HELP}` : text });
+        const text = plainOllamaError(res.error);
+        setResult({ tone: 'danger', text: /^Can't reach/i.test(text) ? `${text}${UNREACHABLE_HELP}` : text });
       } else if (res.models.length === 0) {
         setResult({ tone: 'warning', text: 'Connected, but no models are installed on this server.' });
       } else {
