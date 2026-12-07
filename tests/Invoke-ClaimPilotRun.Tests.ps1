@@ -115,6 +115,24 @@ Describe 'Invoke-ClaimPilotRun' -Tag 'ingestion' {
         @($script:Kinds | Where-Object { $_ -in @('evidence', 'relations', 'analysis') }).Count | Should -Be 0
     }
 
+    It 'a bridge that dies on every call fails the entities pass for each document with a WARN and the run goes on (no throw, no halt)' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
+        $env:MOCK_MODE = 'die_always'
+        try { $r = script:Pilot @{ EntitiesFile = 'x.json'; Passes = @('entities'); EntityBridgeLaunch = @{ FilePath = (Get-Command node).Source; ArgumentList = @($mock) } } }
+        finally { Remove-Item Env:MOCK_MODE -ErrorAction SilentlyContinue }
+        @($r.Documents).Count | Should -Be 2
+        foreach ($d in $r.Documents) { $d.passes['entities'].warnings.failed | Should -Match 'failed twice'; $d.passes['entities'].file | Should -BeNullOrEmpty }
+        $r.Halted | Should -BeNullOrEmpty
+    }
+
+    It 'with an explicit -Passes entities and a -DictionaryDir the vocabulary pass and its bridge are not started' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
+        $env:MOCK_MODE = 'entity'
+        try { $r = script:Pilot @{ EntitiesFile = 'x.json'; Passes = @('entities'); DictionaryDir = 'not-started'; EntityBridgeLaunch = @{ FilePath = (Get-Command node).Source; ArgumentList = @($mock) } } }
+        finally { Remove-Item Env:MOCK_MODE -ErrorAction SilentlyContinue }
+        foreach ($d in $r.Documents) { @($d.passes.Keys) | Should -Be @('entities') }
+    }
+
     It 'with -EntitiesFile the entities pass runs for each document over ONE bridge process, and the process is stopped afterwards' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
         $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
         $env:MOCK_MODE = 'entity'

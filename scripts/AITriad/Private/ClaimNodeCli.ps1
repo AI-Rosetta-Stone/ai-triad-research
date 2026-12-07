@@ -27,7 +27,7 @@ function Start-ClaimNodeCli {
         if ($found.Count -eq 0) { throw (New-ActionableError -AsErrorRecord -Goal 'Start a bridge process' -Problem "'$FilePath' is not on PATH." -Location 'ClaimNodeCli.ps1: Start-ClaimNodeCli' -NextSteps @('Install Node.js, or pass a full path')) }
         $FilePath = $found[0].Source
     }
-    $session = [pscustomobject]@{ Process = $null; Spec = @{ FilePath = $FilePath; ArgumentList = @($ArgumentList); WorkingDirectory = $WorkingDirectory }; Restarts = 0; StderrBuf = [System.IO.MemoryStream]::new(); StderrPump = $null; TimeoutSeconds = $TimeoutSeconds }
+    $session = [pscustomobject]@{ Process = $null; Spec = @{ FilePath = $FilePath; ArgumentList = @($ArgumentList); WorkingDirectory = $WorkingDirectory }; Restarts = 0; SliceSize = 8; StderrBuf = [System.IO.MemoryStream]::new(); StderrPump = $null; TimeoutSeconds = $TimeoutSeconds }
     Start-ClaimNodeProcess -Session $session
     $session
 }
@@ -77,23 +77,31 @@ function Invoke-ClaimNodeCli {
         try {
             $p = $Session.Process
             if ($p.HasExited) { throw 'the child process has exited' }
-            foreach ($id in $pending) { $p.StandardInput.WriteLine($byId[$id]) }
-            $p.StandardInput.Flush()
-            while ($got.Count -lt $ids.Count) {
-                $task = $p.StandardOutput.ReadLineAsync()
-                if (-not $task.Wait([TimeSpan]::FromSeconds($Session.TimeoutSeconds))) { throw "no reply within $($Session.TimeoutSeconds) s" }
-                $line = $task.Result
-                if ($null -eq $line) { throw 'the child closed its output (EOF)' }
-                if (-not $line.Trim()) { continue }
-                if (-not $line.TrimStart().StartsWith('{')) {
-                    # The real translation CLI's onnxruntime native code writes warnings to stdout; a reply is always a JSON object line.
-                    Write-Warning "Invoke-ClaimNodeCli: skipped a non-JSON stdout line from the bridge: $($line.Substring(0, [Math]::Min(120, $line.Length)))"
-                    continue
+            # The write runs as an ASYNC task while this thread reads replies: a child that writes a reply synchronously (a Windows pipe in node) stops reading
+            # stdin until its reply is taken, so writing the whole batch first and reading afterwards deadlocks once replies and requests outgrow the pipe
+            # buffers (t/1412 pilot hang). Slices keep one batch from queueing unbounded. A write that never completes is bounded by the timeout.
+            for ($off = 0; $off -lt $pending.Count; $off += $Session.SliceSize) {
+                $slice = @($pending[$off..([Math]::Min($off + $Session.SliceSize, $pending.Count) - 1)])
+                $wtask = $p.StandardInput.WriteAsync((($slice | ForEach-Object { $byId[$_] + "`n" }) -join ''))
+                $left = @($slice | Where-Object { -not $got.ContainsKey($_) })
+                while ($left.Count -gt 0) {
+                    $task = $p.StandardOutput.ReadLineAsync()
+                    if (-not $task.Wait([TimeSpan]::FromSeconds($Session.TimeoutSeconds))) { throw "no reply within $($Session.TimeoutSeconds) s" }
+                    $line = $task.Result
+                    if ($null -eq $line) { throw 'the child closed its output (EOF)' }
+                    if (-not $line.Trim()) { continue }
+                    if (-not $line.TrimStart().StartsWith('{')) {
+                        # A reply is always a JSON object line; anything else is console noise from the child's native code.
+                        Write-Warning "Invoke-ClaimNodeCli: skipped a non-JSON stdout line from the bridge: $($line.Substring(0, [Math]::Min(120, $line.Length)))"
+                        continue
+                    }
+                    $o = $line | ConvertFrom-Json
+                    $rid = if ($o.PSObject.Properties['id']) { [string]$o.id } else { '' }
+                    if (-not $byId.ContainsKey($rid)) { throw (New-ActionableError -AsErrorRecord -Goal 'Read a bridge reply' -Problem "A reply carries id '$rid', which no pending request has: $($line.Substring(0, [Math]::Min(200, $line.Length)))" -Location 'ClaimNodeCli.ps1: Invoke-ClaimNodeCli' -NextSteps @('This is a protocol fault in the bridge; do not retry')) }
+                    $got[$rid] = $o
+                    $left = @($slice | Where-Object { -not $got.ContainsKey($_) })
                 }
-                $o = $line | ConvertFrom-Json
-                $rid = if ($o.PSObject.Properties['id']) { [string]$o.id } else { '' }
-                if (-not $byId.ContainsKey($rid)) { throw (New-ActionableError -AsErrorRecord -Goal 'Read a bridge reply' -Problem "A reply carries id '$rid', which no pending request has: $($line.Substring(0, [Math]::Min(200, $line.Length)))" -Location 'ClaimNodeCli.ps1: Invoke-ClaimNodeCli' -NextSteps @('This is a protocol fault in the bridge; do not retry')) }
-                $got[$rid] = $o
+                if (-not $wtask.Wait([TimeSpan]::FromSeconds($Session.TimeoutSeconds))) { throw "the bridge did not take the request within $($Session.TimeoutSeconds) s" }
             }
         }
         catch {
@@ -102,6 +110,11 @@ function Invoke-ClaimNodeCli {
         }
         if ($failure) {
             $err = Get-ClaimNodeCliStderrTail -Session $Session
+            # Diagnostics for a dying bridge (Shared Lib, p/95#78): was the child already gone before this call wrote (exited_before_write), its exit code
+            # (-1073741819 = 0xC0000005, a native crash), and the FULL stderr in a file, not only its tail.
+            $exitInfo = try { $pp = $Session.Process; if ($pp.WaitForExit(2000)) { "exit code $($pp.ExitCode)" } else { 'child still running' } } catch { 'exit code unknown' }
+            $errFile = try { $ef = Join-Path ([System.IO.Path]::GetTempPath()) ("claim-bridge-stderr-$([guid]::NewGuid().ToString('N')).log"); [System.IO.File]::WriteAllBytes($ef, $Session.StderrBuf.ToArray()); $ef } catch { '' }
+            $err = "$err [$exitInfo; full stderr: $errFile]"
             if ($restarted) {
                 throw (New-ActionableError -AsErrorRecord -Goal 'Run a bridge pass' -Problem "The bridge failed twice ($failure). Last stderr: $err" -Location 'ClaimNodeCli.ps1: Invoke-ClaimNodeCli' -NextSteps @('Fix the cause and rerun the pass with the same ledger: finished units are checkpointed and are not sent again'))
             }
