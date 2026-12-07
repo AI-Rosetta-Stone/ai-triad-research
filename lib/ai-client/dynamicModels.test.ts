@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearGlobalRecorder, setGlobalRecorder } from '../flight-recorder/index.js';
 import type { FlightRecorder } from '../flight-recorder/index.js';
-import { clearDynamicModels, dynamicModelId, getDynamicModels, registerDynamicModels, resolveBackend, resolveModel } from './registry.js';
+import { DYNAMIC_MODEL_MIN_TIMEOUT_MS, getModelMinTimeout, resolveTimeout, clearDynamicModels, dynamicModelId, getDynamicModels, registerDynamicModels, resolveBackend, resolveModel } from './registry.js';
 import type { ModelRegistry } from './registry.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl, ollamaHostHash } from './ollamaUrl.js';
 import { generateViaOllama, isOllamaAvailable } from './providers/ollama.js';
@@ -224,6 +224,28 @@ describe('listOllamaModels limits and isOllamaAvailable (Quality surviving mutan
     expect(spy.mock.calls[0][0]).toBe(3000);
     expect(await isOllamaAvailable(async () => ({ ok: false, status: 500 }) as Response, REMOTE)).toBe(false);
     expect(await isOllamaAvailable(async () => { throw new Error('down'); }, REMOTE)).toBe(false);
+  });
+});
+
+describe('timeout floor for discovered models (t/1512, the PI hit a 120 s timeout)', () => {
+  afterEach(() => { clearGlobalRecorder(); });
+  it('an overlay entry carries minTimeoutMs 300000', () => {
+    const [e] = registerDynamicModels('ollama', [{ name: 'big:120b' }], { baseUrl: REMOTE });
+    expect(e.minTimeoutMs).toBe(300_000);
+    expect(DYNAMIC_MODEL_MIN_TIMEOUT_MS).toBe(300_000);
+  });
+  it('resolveTimeout for a discovered model is at least 300000, with or without a shorter caller timeoutMs, and does not WARN', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as unknown as FlightRecorder);
+    const [e] = registerDynamicModels('ollama', [{ name: 'big:120b' }], { baseUrl: REMOTE });
+    expect(getModelMinTimeout(e.id, registry)).toBe(300_000);
+    expect(resolveTimeout(undefined, e.id, registry)).toBeGreaterThanOrEqual(300_000);
+    expect(resolveTimeout(60_000, e.id, registry)).toBe(300_000);
+    expect(resolveTimeout(900_000, e.id, registry)).toBe(900_000);
+    expect(record).not.toHaveBeenCalled();
+  });
+  it('an undiscovered ollama: id gets no overlay floor', () => {
+    expect(getModelMinTimeout('ollama:deadbeef:x', registry)).toBe(0);
   });
 });
 

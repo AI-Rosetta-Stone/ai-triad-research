@@ -79,10 +79,14 @@ export interface DynamicModelEntry {
   label: string;
   supportsTools: false;
   contextWindow: number;
+  /** Timeout floor: inference speed depends on the user's hardware, so no overlay model gets less than this. */
+  minTimeoutMs: number;
 }
 
 /** Context window assumed for a discovered model when the server did not report one. */
 export const DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW = 4096;
+/** Timeout floor for a discovered model: the same reviewed floor as the curated ollama-gemma4 entry (t/1512). */
+export const DYNAMIC_MODEL_MIN_TIMEOUT_MS = 300_000;
 const DYNAMIC_ID_PREFIX = 'ollama:';
 const dynamicModels = new Map<string, DynamicModelEntry>();
 
@@ -107,6 +111,7 @@ export function registerDynamicModels(
     baseUrl,
     label: m.name,
     supportsTools: false,
+    minTimeoutMs: DYNAMIC_MODEL_MIN_TIMEOUT_MS,
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
   }));
   for (const e of entries) dynamicModels.set(e.id, e);
@@ -246,6 +251,9 @@ function baseTimeout(backend: string): number {
  * Such sites must floor themselves: `Math.max(explicitTimeout, getModelMinTimeout(model, registry))`.
  */
 export function getModelMinTimeout(model: string, registry: ModelRegistry): number {
+  // A discovered Ollama model is not in `registry`, so read its floor from the overlay: no not-found WARN (t/1512).
+  const dynamic = dynamicModels.get(model);
+  if (dynamic) return dynamic.minTimeoutMs;
   // `registry` is REQUIRED (t/3614) — a call site can no longer silently omit it and disable the floor.
   // The guard below is a runtime backstop for any untyped/JS caller that still passes null/undefined.
   if (!registry) {
