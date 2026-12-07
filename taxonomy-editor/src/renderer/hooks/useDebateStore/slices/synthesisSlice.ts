@@ -39,6 +39,7 @@ import { computeTreePriority } from '@lib/debate/desirePriority';
 import { computeOperationality } from '@lib/debate/intentionOperationality';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
+import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, isDailyLimitError, DAILY_LIMIT_MESSAGE, isCancellationError } from '../shared/guards';
@@ -1063,7 +1064,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       if (isDailyLimitError(err)) {
         set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
       } else {
-        set({ debateError: `Synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, debateRetryAction: 'synthesis' });
+        set({ debateError: stopLineOr(err, 'synthesis', `Synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'synthesis' });
       }
     } finally {
       set({ debateGenerating: null });
@@ -1144,7 +1145,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       if (isDailyLimitError(err)) {
         set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
       } else {
-        set({ debateError: `Probing questions failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, debateRetryAction: 'probing' });
+        set({ debateError: stopLineOr(err, 'set of probing questions', `Probing questions failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'probing' });
       }
     } finally {
       set({ debateGenerating: null });
@@ -1220,7 +1221,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       if (isDailyLimitError(err)) {
         set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
       } else {
-        set({ debateError: `Fact check failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, debateRetryAction: 'factCheck' });
+        set({ debateError: stopLineOr(err, 'fact check', `Fact check failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'factCheck' });
       }
     } finally {
       set({ debateGenerating: null });

@@ -85,6 +85,7 @@ import { computeOperationality } from '@lib/debate/intentionOperationality';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { usePromptConfigStore } from '../../usePromptConfigStore';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
+import { stopLineOr } from '../shared/structuredStop';
 import { classifyAiRetry, parseRetryAfterMs } from '../../../utils/retryClassifier';
 import { cosineSimilarity, scoreNodesLexical } from '../../../utils/taxonomyRelevance';
 import { getConfiguredModel, getSpeakerModel } from '../shared/modelConfig';
@@ -1278,7 +1279,7 @@ function handleModeratorTerminalError(err: unknown, activeDebate: DebateSession,
     set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true, debateGenerating: null });
     getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'debate.paused', data: { reason: 'daily_token_limit' } });
   } else {
-    set({ debateError: `Cross-respond selection failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, debateRetryAction: 'crossRespond', debateGenerating: null });
+    set({ debateError: stopLineOr(err, 'choice of who responds', `Cross-respond selection failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'crossRespond', debateGenerating: null });
     getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'debate.ended', data: { reason: 'error', error: String(err) } });
   }
   return null;

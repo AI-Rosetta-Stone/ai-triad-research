@@ -25,6 +25,8 @@ import {
 import { useTierInfo, isFreeTier, type TierInfo } from '../../hooks/useTierInfo';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { ModelPicker } from '../shared/ModelPicker';
+import { isStructuredOutputFailure, structuredStepStopLine } from '../../utils/structuredStepFailure';
+import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { OpEdTagPicker, opEdTagBlocksStart, opEdTagSelection, type OpEdTagChoice } from './OpEdTagPicker';
 import { registryOrNull } from '../debate/SeatTagPicker';
 import type { PovNode } from '@lib/debate/taxonomyTypes';
@@ -95,6 +97,16 @@ function AutoGrowTextarea({
 
 function computeActiveModel(freeTier: boolean, tierInfo: TierInfo | null, model: string): string {
   return freeTier && tierInfo?.pinnedModel ? tierInfo.pinnedModel : model;
+}
+
+/** t/1514: a saved Ollama model that is not on the server blocks Start, with Design's line as the reason (when nothing else is). */
+function withModelGate(canStart: boolean, reason: string | undefined, gate: { missing: boolean; line: string }): { canStart: boolean; startReason: string | undefined } {
+  return { canStart: canStart && !gate.missing, startReason: reason ?? (gate.missing ? gate.line : undefined) };
+}
+
+/** t/1514 (PI D-71 (a)): a model whose reply had no usable JSON stops the draft with a line naming the model and the step. */
+function opedStartFailure(err: unknown, model: string): ActionableShape {
+  return isStructuredOutputFailure(err) ? { problem: structuredStepStopLine(model, 'voice', 'draft'), nextSteps: [] } : toActionable(err);
 }
 
 function computeModelHasKey(hasApiKey: Record<string, boolean>, backend: string, freeTier: boolean, tierInfo: TierInfo | null): boolean {
@@ -747,8 +759,12 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
 
   const hasSource = hasSourceFor(sourceMode, topic, url, docState, docFile);
   // t/3992: a tag below its minimum refuses at setup (TL t/3957#7 B(a)), never mid-generation.
-  const canStart = hasSource && orderedVoices.length >= 1 && modelHasKey && !opEdTagBlocksStart(tagChoice, orderedVoices, nodesFor);
-  const startReason = sourceStartReason(sourceMode, docState, hasSource, orderedVoices.length, modelHasKey, docError, isAnonymous);
+  const ollamaGate = useSelectedModelMissing(activeModel); // t/1514: a saved Ollama model that is not on the server blocks Start
+  const { canStart, startReason } = withModelGate(
+    hasSource && orderedVoices.length >= 1 && modelHasKey && !opEdTagBlocksStart(tagChoice, orderedVoices, nodesFor),
+    sourceStartReason(sourceMode, docState, hasSource, orderedVoices.length, modelHasKey, docError, isAnonymous),
+    ollamaGate,
+  );
 
   // A URL pasted into the topic box → FromTopic → no source brief → no claims, silently (t/2899).
   // Detect it so we can steer the user to the web-page path (desktop only; web has no URL path).
@@ -850,7 +866,7 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
       // is checked first so the line says what was really saved (t/467#77).
       const refusal = freePoolRefusalOf(err);
       const partial = refusal?.midStream ? await partialStateFor(refusal.setId, api.loadOpEdSet) : 'unknown';
-      setStartError(refusal ? { problem: refusalLine(refusal, isAnonymous, partial), nextSteps: [] } : toActionable(err));
+      setStartError(refusal ? { problem: refusalLine(refusal, isAnonymous, partial), nextSteps: [] } : opedStartFailure(err, activeModel));
       setCreating(false);
     } finally {
       unsub();

@@ -121,3 +121,13 @@ export function useAvailableModels(family: AIBackend): AvailableModelsResult {
     refresh: load,
   };
 }
+
+/** t/1514 (Design t/1518 §2): a saved Ollama model that is not on the server. The owning dialog blocks Start and shows `line`.
+ *  Only an answered list counts ('loaded', or 'empty'): while loading or when the server is unreachable nothing is claimed. */
+export function useSelectedModelMissing(model: string): { missing: boolean; line: string } {
+  const isOllama = model.startsWith('ollama');
+  const avail = useAvailableModels(isOllama ? 'ollama' : 'gemini'); // 'idle' (no call) for any other family
+  const answered = avail.status === 'loaded' || avail.status === 'empty';
+  const missing = isOllama && answered && !avail.models.some((m) => m.value === model);
+  return { missing, line: `That model isn't on ${avail.host}. Pick another.` };
+}

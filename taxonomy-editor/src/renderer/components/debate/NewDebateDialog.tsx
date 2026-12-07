@@ -24,6 +24,7 @@ import { useGeminiOnboarding } from '../../hooks/useGeminiOnboarding';
 import { useAuthStatus, useUserProfile } from '../../hooks/useAuthStatus';
 import { useDialog } from '../shared/useDialog'; // t/4909
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { SettingsToggleRow } from './SettingsToggleRow';
@@ -100,8 +101,9 @@ function computeCanStart(
   selectedSize: number,
   activeModelHasKey: boolean,
   seatTagIssue: unknown,
+  modelMissing = false,
 ): boolean {
-  return hasSource && selectedSize >= 1 && activeModelHasKey && !seatTagIssue;
+  return hasSource && selectedSize >= 1 && activeModelHasKey && !seatTagIssue && !modelMissing;
 }
 
 function renderSeatTagIssueBanner(
@@ -959,7 +961,8 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
   );
 }
 
-function DebateStartHint() {
+function DebateStartHint({ modelMissingLine }: { modelMissingLine?: string }) {
+  if (modelMissingLine) return <p className="ndd-start-hint" role="status">{modelMissingLine}</p>;
   return <p className="ndd-start-hint" role="status">No API key for this model — <button type="button" className="ndd-start-hint-link" onClick={() => useSettingsDialog.getState().open('apiKeys')}>add one in Settings</button></p>;
 }
 
@@ -1056,6 +1059,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const activeModel = computeActiveModel(freeTier, tierInfo, useCustomModel, customModel, globalModel);
   const activeModelBackend = backendForModelWithFallback(activeModel);
   const activeModelHasKey = computeActiveModelHasKey(hasApiKey, activeModelBackend, freeTier, tierInfo);
+  const ollamaGate = useSelectedModelMissing(activeModel); // t/1514: a saved Ollama model that is not on the server blocks Start
 
   // fallbackWarnings — computed but consumed by Screen B (t/2201); suppress lint
   const fallbackWarnings = useMemo(() => {
@@ -1076,7 +1080,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   }, [activeAdder, sourceType, sourceContent, sourceRef, topic]);
 
   const seatTagIssue = AI_POVERS.map(id => seatTagRefusal(useTaxonomyStore.getState()[id]?.nodes ?? [], seatTags[id])).find(Boolean);
-  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey, seatTagIssue);
+  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey, seatTagIssue, ollamaGate.missing);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
     setBasePreset(id);
@@ -1295,7 +1299,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
                   disabled={!canStart || creating || anonDebatesOff}
-                  title={!hasSource ? 'Enter a topic to start' : !activeModelHasKey ? 'No API key configured' : undefined}
+                  title={!hasSource ? 'Enter a topic to start' : ollamaGate.missing ? ollamaGate.line : !activeModelHasKey ? 'No API key configured' : undefined}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
                 </button>
@@ -1326,7 +1330,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
             </div>
           </div>
           {!canStart && !creating && hasSource && selected.size >= 1 && (
-            <DebateStartHint />
+            <DebateStartHint modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} />
           )}
         </div>
       </div>
