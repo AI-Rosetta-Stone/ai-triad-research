@@ -14,6 +14,8 @@ import { ActionableError } from '../../../lib/debate/errors.js';
 import { campsFromTranscript, type DebateCamp } from '../../../lib/debate/debateCamps.js';
 import { normalizeDebateOrigin } from '../../../lib/debate/types/session.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { loadGlossaryFile, saveGlossaryFile } from './debateGlossaryIO.js';
+import type { LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes.js';
 
 const DEBATES_DIR = resolveDataPath('debates');
 const INDEX_PATH = path.join(DEBATES_DIR, '.debate-index.json');
@@ -203,8 +205,9 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
   const summaries: DebateSessionSummary[] = [];
   let indexDirty = false;
 
+  // Sidecar files (comments, glossary) share the debate- prefix but are not debates.
   const files = fs.readdirSync(DEBATES_DIR).filter(f =>
-    f.endsWith('.json') && f.startsWith('debate-')
+    f.endsWith('.json') && f.startsWith('debate-') && !f.endsWith('-comments.json') && !f.endsWith('-glossary.json')
   );
 
   const readQueue: Array<{ filename: string; filePath: string }> = [];
@@ -418,4 +421,19 @@ export function saveDebateComments(debateId: string, data: unknown): void {
   const tmpPath = filePath + '.tmp';
   fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
   renameSyncWithRetry(tmpPath, filePath);
+}
+
+// ── Debate glossary (admin layer, t/1530) ──────────────────
+
+export function loadDebateGlossary(debateId: string): LoadedDebateGlossary {
+  ensureDebatesDir();
+  return loadGlossaryFile(DEBATES_DIR, debateId);
+}
+
+/** The debate must exist: source_turns are checked against its transcript. */
+export async function saveDebateGlossary(debateId: string, glossary: unknown, baseVersion: string): Promise<SavedDebateGlossary> {
+  ensureDebatesDir();
+  const session = await loadDebateSession(debateId) as { transcript?: unknown[] };
+  const transcriptLength = Array.isArray(session.transcript) ? session.transcript.length : 0;
+  return saveGlossaryFile(DEBATES_DIR, debateId, glossary, baseVersion, transcriptLength);
 }

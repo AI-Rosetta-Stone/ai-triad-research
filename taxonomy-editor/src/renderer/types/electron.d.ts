@@ -212,6 +212,11 @@ export interface ElectronAPI {
   printBriefToPdf: (html: string) => Promise<{ cancelled: boolean; filePath?: string }>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
+  // Debate glossary, admin layer (t/1530). Rosetta Stone (t/1528) sharpens `glossary` to DebateGlossary.
+  loadDebateGlossary: (debateId: string) => Promise<{ glossary: unknown; version: string }>;
+  saveDebateGlossary: (debateId: string, glossary: unknown, baseVersion: string) => Promise<{ version: string }>;
+  draftGlossaryTerm: (req: { debateId: string; term: string; turns?: number[]; model?: string }) => Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string }>;
+  findSimilarEntities: (term: string) => Promise<{ candidates: Array<{ ref: string; via: 'alias' | 'embedding'; score?: number; name: string; entity_type: string; description: string }>; preselect: boolean }>;
   generateNewsReport: (debateId: string) => Promise<{ article: string }>;
 
   // Chat sessions

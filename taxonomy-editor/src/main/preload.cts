@@ -710,6 +710,19 @@ function buildElectronApi() {
   saveDebateComments: (debateId: string, data: unknown): Promise<void> =>
     ipcRenderer.invoke('save-debate-comments', debateId, data),
 
+  // Debate glossary, admin layer (t/1530). `version` from load goes back as `baseVersion` on save.
+  loadDebateGlossary: (debateId: string): Promise<{ glossary: unknown; version: string }> =>
+    ipcRenderer.invoke('load-debate-glossary', debateId),
+
+  saveDebateGlossary: (debateId: string, glossary: unknown, baseVersion: string): Promise<{ version: string }> =>
+    ipcRenderer.invoke('save-debate-glossary', debateId, glossary, baseVersion),
+
+  draftGlossaryTerm: (req: { debateId: string; term: string; turns?: number[]; model?: string }): Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string }> =>
+    ipcRenderer.invoke('draft-glossary-term', req),
+
+  findSimilarEntities: (term: string): Promise<{ candidates: Array<{ ref: string; via: 'alias' | 'embedding'; score?: number; name: string; entity_type: string; description: string }>; preselect: boolean }> =>
+    ipcRenderer.invoke('find-similar-entities', term),
+
   generateNewsReport: (debateId: string): Promise<{ article: string }> =>
     ipcRenderer.invoke('generate-news-report', debateId),
 
