@@ -11,22 +11,27 @@ import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { validateUserPreferencesOrDefault } from '../../../lib/userPreferencesSchema.js';
 import { prefsFilePath } from './ipc/prefsHandlers.js';
 
-/** The saved Ollama server URL, or the local default when none is saved. A missing preferences file is the normal
- *  first-run case; an unreadable one falls back to the default with a WARN naming why. */
-export async function readOllamaBaseUrl(): Promise<string> {
+/** The saved Ollama server URL, or undefined when none is saved (no file, or no valid value). An unreadable file is
+ *  undefined with a WARN naming why. */
+export async function readSavedOllamaBaseUrl(): Promise<string | undefined> {
   try {
     const parsed = JSON.parse(await fsp.readFile(prefsFilePath(), 'utf-8')) as unknown;
-    return validateUserPreferencesOrDefault(parsed, 'ollamaSettings').ollamaBaseUrl ?? OLLAMA_DEFAULT_BASE_URL;
+    return validateUserPreferencesOrDefault(parsed, 'ollamaSettings').ollamaBaseUrl;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'ollamaSettings', level: 'warn',
-        message: `readOllamaBaseUrl: preferences.json unreadable, using ${OLLAMA_DEFAULT_BASE_URL} (${(err as Error).message})`,
+        message: `readSavedOllamaBaseUrl: preferences.json unreadable, so no saved Ollama URL (${(err as Error).message})`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
     }
-    return OLLAMA_DEFAULT_BASE_URL;
+    return undefined;
   }
+}
+
+/** The saved URL, or the local default (used where a URL is needed outright, e.g. listing). */
+export async function readOllamaBaseUrl(): Promise<string> {
+  return (await readSavedOllamaBaseUrl()) ?? OLLAMA_DEFAULT_BASE_URL;
 }
 
 /** Where a generation call goes: the wire model name and, for the ollama backend, the server. An overlay model
@@ -38,6 +43,7 @@ export async function resolveOllamaTarget(
   const dynamic = getDynamicModels('ollama').find(e => e.id === friendlyModel);
   return {
     resolvedModel: registryApiModelId ?? dynamic?.apiModelId ?? friendlyModel,
-    baseUrl: dynamic?.baseUrl ?? await readOllamaBaseUrl(),
+    // No saved URL: baseUrl stays undefined so the provider takes its default and records its fallback WARN.
+    baseUrl: dynamic?.baseUrl ?? await readSavedOllamaBaseUrl(),
   };
 }

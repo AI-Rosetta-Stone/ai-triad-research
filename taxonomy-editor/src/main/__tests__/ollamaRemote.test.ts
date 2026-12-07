@@ -114,6 +114,10 @@ describe('resolveOllamaTarget: what generation uses (t/1513)', () => {
     expect(await resolveOllamaTarget(models[0].id, 'ollama', undefined)).toEqual({ resolvedModel: 'llama3:8b', baseUrl: serverUrl });
   });
 
+  it('with no saved URL a registry ollama model gets no base URL (the provider then falls back with a WARN)', async () => {
+    expect(await resolveOllamaTarget('ollama-llama3', 'ollama', 'llama3:latest')).toEqual({ resolvedModel: 'llama3:latest', baseUrl: undefined });
+  });
+
   it('another backend gets no base URL and keeps the registry wire name', async () => {
     expect(await resolveOllamaTarget('gemini-x', 'gemini', 'gemini-x-api')).toEqual({ resolvedModel: 'gemini-x-api' });
   });
