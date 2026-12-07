@@ -30,8 +30,11 @@ BeforeAll {
         (& $mk 'acc-beliefs-005' '[DEPRECATED] Old' $Long $null)
         (& $mk 'acc-beliefs-006' 'Dep in desc' "[DEPRECATED] $Long" $null)
         (& $mk 'acc-beliefs-007' 'Short' 'too short' $null)
+        ([PSCustomObject]@{ id = 'acc-beliefs-008'; category = 'Beliefs'; label = 'Superseded'; description = $Long; superseded_by = 'acc-beliefs-001' })
     ) }
     $saf = @{ nodes = @( (& $mk 'saf-beliefs-001' 'Missing too' $Long $null) ) }
+    $skp = @{ nodes = @( (& $mk 'skp-beliefs-001' 'Skeptic missing' $Long $null) ) }
+    $skp | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:Dir 'skeptic.json') -Encoding UTF8
     $acc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:Dir 'accelerationist.json') -Encoding UTF8
     $saf | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:Dir 'safetyist.json') -Encoding UTF8
 }
@@ -39,14 +42,18 @@ BeforeAll {
 AfterAll { Remove-Item -LiteralPath $script:Dir -Recurse -Force -ErrorAction SilentlyContinue }
 
 Describe 'Get-AphorismGap' {
-    It 'lists exactly the eligible nodes with a missing or blank aphorism' {
+    It 'lists exactly the eligible nodes with a missing or blank aphorism, across all three POV files; a superseded node is not listed' {
         $r = InModuleScope AITriad -Parameters @{ D = $script:Dir } { param($D) Get-AphorismGap -TaxonomyPath $D }
-        @($r | ForEach-Object Id) | Should -Be @('acc-beliefs-002', 'acc-beliefs-003', 'saf-beliefs-001')
+        @($r | ForEach-Object Id) | Should -Be @('acc-beliefs-002', 'acc-beliefs-003', 'saf-beliefs-001', 'skp-beliefs-001')
         @($r | Where-Object Id -eq 'saf-beliefs-001').Pov | Should -Be 'safetyist'
+        @($r | Where-Object Id -eq 'skp-beliefs-001').Pov | Should -Be 'skeptic'
     }
-    It 'tolerates a missing POV file' {
-        $r = InModuleScope AITriad -Parameters @{ D = $script:Dir } { param($D) Get-AphorismGap -TaxonomyPath $D }
-        @($r).Count | Should -Be 3
+    It 'tolerates missing POV files (an empty directory has no gap, one file is enough)' {
+        $empty = Join-Path $script:Dir 'empty'; $null = New-Item -ItemType Directory -Path $empty -Force
+        @(InModuleScope AITriad -Parameters @{ D = $empty } { param($D) Get-AphorismGap -TaxonomyPath $D -ErrorAction Stop }).Count | Should -Be 0
+        $one = Join-Path $script:Dir 'one'; $null = New-Item -ItemType Directory -Path $one -Force
+        Copy-Item (Join-Path $script:Dir 'safetyist.json') $one
+        @(InModuleScope AITriad -Parameters @{ D = $one } { param($D) Get-AphorismGap -TaxonomyPath $D }).Count | Should -Be 1
     }
 }
 
@@ -71,6 +78,13 @@ Describe 'New-TaxonomyParentNode aphorism (t/1484)' {
         $r.Node.PSObject.Properties['graph_attributes'] | Should -BeNullOrEmpty
         $r.Warn | Should -Match 'New-NodeAphorism failed for acc-beliefs-901'
     }
+    It 'passes the Pov and the hierarchy-new-parent reason to Set-NodeAphorism' {
+        InModuleScope AITriad {
+            Mock Set-NodeAphorism { }
+            $null = New-TaxonomyParentNode -IsCrossCutting $false -Id 'saf-beliefs-904' -Label 'P' -Description 'A parent description long enough to qualify.' -Category 'Beliefs' -Pov 'safetyist'
+            Should -Invoke Set-NodeAphorism -Times 1 -ParameterFilter { $Pov -eq 'safetyist' -and $Reason -eq 'hierarchy-new-parent' -and $Node.id -eq 'saf-beliefs-904' }
+        }
+    }
     It 'makes no AI call without -Pov' {
         InModuleScope AITriad {
             Mock Invoke-AIByUsage { [pscustomobject]@{ Text = 'x' } }
@@ -85,5 +99,39 @@ Describe 'New-TaxonomyParentNode aphorism (t/1484)' {
             $n.PSObject.Properties['graph_attributes'] | Should -BeNullOrEmpty
             Should -Invoke Invoke-AIByUsage -Times 0
         }
+    }
+}
+
+Describe 'Callers of the aphorism path (t/1484)' {
+    It 'Set-TaxonomyHierarchy passes the bucket POV to New-TaxonomyParentNode' {
+        $tax = Join-Path $script:Dir 'hier'; $null = New-Item -ItemType Directory -Path $tax -Force
+        $n = [ordered]@{ id = 'skp-beliefs-001'; category = 'Beliefs'; label = 'Child'; description = 'A child description that is long enough to qualify.'; parent_id = $null; children = @(); situation_refs = @() }
+        @{ nodes = @([PSCustomObject]$n) } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $tax 'skeptic.json') -Encoding UTF8
+        $prop = Join-Path $script:Dir 'proposal.json'
+        @{ buckets = @(@{ pov = 'skeptic'; category = 'Beliefs'; parents = @(@{ promoted_from = ''; label = 'New parent'; description = 'A parent description long enough to qualify.'; children = @(@{ node_id = 'skp-beliefs-001' }) }) }) } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $prop -Encoding UTF8
+        InModuleScope AITriad -Parameters @{ T = $tax; P = $prop } {
+            param($T, $P)
+            Mock Get-TaxonomyDir { $T }
+            Mock New-TaxonomyParentNode { [PSCustomObject]@{ id = $Id; category = $Category; label = $Label; description = $Description; parent_id = $null; children = @(); situation_refs = @() } }
+            try { Set-TaxonomyHierarchy -ProposalFile $P -DryRun 6>$null | Out-Null } catch { }
+            Should -Invoke New-TaxonomyParentNode -Times 1 -ParameterFilter { $Pov -eq 'skeptic' -and $IsCrossCutting -eq $false }
+        }
+    }
+    It 'Get-TaxonomyHealth runs the gap check and WARNs with the count and the first ids' {
+        $r = InModuleScope AITriad {
+            Mock Get-TaxonomyHealthData {
+                [PSCustomObject]@{
+                    SummaryCount = 0; TaxonomyVersion = '1'; CoverageBalance = @{ accelerationist = @{ Beliefs = 1; Desires = 1; Intentions = 1 }; safetyist = @{ Beliefs = 1; Desires = 1; Intentions = 1 }; skeptic = @{ Beliefs = 1; Desires = 1; Intentions = 1 } }; MostCited = @(); OrphanNodes = @([PSCustomObject]@{ POV = 'skeptic'; Id = 'skp-beliefs-009'; Label = 'o' }, [PSCustomObject]@{ POV = 'skeptic'; Id = 'skp-beliefs-010'; Label = 'o' })
+                    SummaryStats = [PSCustomObject]@{ AvgKeyPoints = 0; MaxKeyPointsDoc = ''; MinKeyPointsDoc = ''; TotalClaims = 0; TotalKeyPoints = 0; TotalUnmapped = 0 }
+                }
+            }
+            Mock Get-AphorismGap { @([PSCustomObject]@{ Pov = 'skeptic'; Id = 'skp-beliefs-001' }, [PSCustomObject]@{ Pov = 'safetyist'; Id = 'saf-beliefs-001' }) }
+            $script:ApWarns = [System.Collections.Generic.List[string]]::new()
+            Mock Write-Warn { param([string]$M) $script:ApWarns.Add($M) }
+            try { Get-TaxonomyHealth 6>$null | Out-Null } catch { }
+            Should -Invoke Get-AphorismGap -Times 1
+            $script:ApWarns
+        }
+        @($r | Where-Object { $_ -like '2 eligible POV node(s) have no aphorism*skp-beliefs-001, saf-beliefs-001*' }).Count | Should -Be 1
     }
 }

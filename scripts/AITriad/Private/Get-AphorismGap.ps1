@@ -7,7 +7,7 @@ function Get-AphorismGap {
         POV nodes that should carry an aphorism but have none (t/1484).
     .DESCRIPTION
         Applies the same eligibility rule as New-NodeAphorism / Invoke-AphorismBatch: a node is
-        eligible unless its description is empty or under 20 characters, begins 'A thematic
+        eligible unless it is superseded, its description is empty or under 20 characters, begins 'A thematic
         pillar', or the label or description begins '[DEPRECATED]'. Returns the eligible nodes
         whose graph_attributes.aphorism is missing or blank, so a node-creating path that skips
         Set-NodeAphorism is seen (Get-TaxonomyHealth WARNs on a non-empty result).
@@ -29,7 +29,7 @@ function Get-AphorismGap {
         if (-not (Test-Path -LiteralPath $File)) { continue }
         $Doc = Get-Content -LiteralPath $File -Raw -Encoding UTF8 | ConvertFrom-Json
         if (-not $Doc.PSObject.Properties['nodes']) { continue }
-        foreach ($Node in @($Doc.nodes)) {
+        foreach ($Node in @(Select-SelectableTaxonomyNode -Nodes @($Doc.nodes))) {   # a superseded node is left empty on purpose
             $Desc  = if ($Node.PSObject.Properties['description']) { [string]$Node.description } else { '' }
             $Label = if ($Node.PSObject.Properties['label']) { [string]$Node.label } else { '' }
             if ([string]::IsNullOrWhiteSpace($Desc) -or $Desc.Length -lt 20) { continue }
