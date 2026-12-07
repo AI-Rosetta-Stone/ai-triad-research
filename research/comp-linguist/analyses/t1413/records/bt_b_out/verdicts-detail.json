@@ -1,0 +1,422 @@
+{
+ "A:algorithmic-accountability-act-2022-2026:w5:c45": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w5:c46": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w5:c47": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w5:c48": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w5:c49": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w5:c50": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w5:c51": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c52": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c53": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c54": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c55": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c56": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c57": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c58": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c59": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c60": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c61": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c62": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c63": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c64": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c65": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c66": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c67": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c68": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c69": {
+  "verdict": "fail",
+  "label": "unsupported",
+  "reason": "The evidence does not state that the civil action is \"brought by the attorney general of a State\".",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c70": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c71": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c72": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c73": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c74": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c75": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:algorithmic-accountability-act-2022-2026:w7:c76": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:dreyfus-revisited-third-wave-artificial-intelligence-2026:w20:c8": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:dreyfus-revisited-third-wave-artificial-intelligence-2026:w20:c9": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:dreyfus-revisited-third-wave-artificial-intelligence-2026:w20:c10": {
+  "verdict": "fail",
+  "label": "unsupported",
+  "reason": "The evidence does not mention \"common sense and contextual awareness\".",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w0:c1": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w0:c2": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w0:c3": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w0:c4": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w0:c5": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w0:c6": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w0:c7": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c8": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c9": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c10": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c11": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c12": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c13": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c14": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c15": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c16": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c17": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c18": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c19": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c20": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c21": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c22": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c23": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c24": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c25": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c26": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c27": {
+  "verdict": "error",
+  "reason": "no usable verdict after one re-ask"
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c28": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c29": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c30": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c31": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c32": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c33": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c34": {
+  "verdict": "fail",
+  "label": "strength_changed",
+  "reason": "The evidence presents this as a hypothetical scenario with \"Imagine that\", not a factual statement.",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c35": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c36": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w1:c37": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c165": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c166": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c167": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c168": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c169": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c170": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c171": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c172": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c173": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c174": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c175": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c176": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c177": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c178": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c179": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c180": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c181": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c182": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c183": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c184": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c185": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c186": {
+  "verdict": "fail",
+  "label": "wrong_referent",
+  "reason": "\"this number\" refers to \"tens of thousands of companies\", not \"fine-tuned models\"",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c187": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c188": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c189": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w9:c190": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w13:c233": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w13:c234": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w13:c235": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w13:c236": {
+  "verdict": "accept",
+  "cached": false
+ },
+ "A:ai-regulation-competition-arbitrage-regulatory-capture-2026:w13:c237": {
+  "verdict": "accept",
+  "cached": false
+ }
+}

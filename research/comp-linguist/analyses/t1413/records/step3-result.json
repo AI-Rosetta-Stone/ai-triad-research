@@ -1,0 +1,308 @@
+{
+  "RunId": "20261207T020000Z-c1a413",
+  "Documents": [
+    {
+      "doc_id": "copyright-labeling-ethical-ai-reporting-act-clear-act-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\copyright-labeling-ethical-ai-reporting-act-clear-act-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.c7f2fa17e67a.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 42,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 0,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\copyright-labeling-ethical-ai-reporting-act-clear-act-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.d39593e41f07.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "algorithmic-accountability-act-2022-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\algorithmic-accountability-act-2022-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.9e92c0528d4a.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 252,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 1,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\algorithmic-accountability-act-2022-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.cd5c68073cdb.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\stories-we-govern-by-ai-risk-power-imaginaries-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.27160eb8b9f6.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 393,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 1,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\stories-we-govern-by-ai-risk-power-imaginaries-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.c6ed0474b543.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "dreyfus-revisited-third-wave-artificial-intelligence-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\dreyfus-revisited-third-wave-artificial-intelligence-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.ff363e7cefb6.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 123,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 0,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\dreyfus-revisited-third-wave-artificial-intelligence-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.b04369091663.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\artificial-intelligence-human-rights-law-thematic-synthesis-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.b741dd1d5d50.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 837,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 7,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\artificial-intelligence-human-rights-law-thematic-synthesis-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.e00775b3b5b3.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\ai-regulation-competition-arbitrage-regulatory-capture-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.9f83b1af8ffe.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 771,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 3,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\ai-regulation-competition-arbitrage-regulatory-capture-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.e82262c1d33e.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "why-pentagon-wants-destroy-anthropic-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\why-pentagon-wants-destroy-anthropic-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.da14af1e4c1e.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 804,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 1,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\why-pentagon-wants-destroy-anthropic-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.ed63d491e32f.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\epistemic-boundaries-macroeconomic-realities-technical-2026-1\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.0aec75689842.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 210,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 1,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\epistemic-boundaries-macroeconomic-realities-technical-2026-1\\runs\\20261207T020000Z-c1a413\\enrich\\stance.ef6241f1e004.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\2026-ai-laws-update-key-regulations-practical-guidance-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.b762f14199ea.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 510,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 3,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\2026-ai-laws-update-key-regulations-practical-guidance-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.4d3c0c73efa7.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "introduction-economics-transformative-ai-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\introduction-economics-transformative-ai-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.f917d9fe34c9.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 294,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 0,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\introduction-economics-transformative-ai-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.693915fde020.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\andrew-yang-ubi-uhi-disintegration-social-contract-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.c60c37f243f5.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 921,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 2,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\andrew-yang-ubi-uhi-disintegration-social-contract-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.593c7ed0063c.jsonl"
+        }
+      }
+    },
+    {
+      "doc_id": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "already_done",
+      "checks_passed": true,
+      "passes": {
+        "embeddings": {
+          "halted": "",
+          "rows": 1,
+          "warnings": {},
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\cognitive-trust-stack-cts-framework-verifiable-ai-2026\\runs\\20261207T020000Z-c1a413\\enrich\\embeddings.a6ebe7126120.npy"
+        },
+        "stance": {
+          "halted": "",
+          "rows": 693,
+          "warnings": {
+            "unparsed": 0,
+            "bad_label": 0,
+            "reason_trimmed": 5,
+            "no_vector": 0
+          },
+          "file": "C:\\tmp\\r5-pilot2\\claims-v2\\cognitive-trust-stack-cts-framework-verifiable-ai-2026\\runs\\20261207T020000Z-c1a413\\enrich\\stance.97e8ad086e7c.jsonl"
+        }
+      }
+    }
+  ],
+  "Halted": "",
+  "SpendUsd": 2.351794,
+  "Calls": 3268
+}
