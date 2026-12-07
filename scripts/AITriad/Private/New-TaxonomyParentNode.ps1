@@ -25,6 +25,10 @@ function New-TaxonomyParentNode {
         The parent's description.
     .PARAMETER Category
         The parent's category (ignored when IsCrossCutting).
+    .PARAMETER Pov
+        The POV key of the node's file. A regular POV parent gets an aphorism through
+        Set-NodeAphorism (t/1484; fail-open: a failed generation WARNs and the node is still
+        returned). Pillar-shaped descriptions are skipped by the helper.
     .OUTPUTS
         [PSCustomObject] the minted node, or $null if the BDI gate rejected it
         (a warning has already been written in that case).
@@ -43,7 +47,9 @@ function New-TaxonomyParentNode {
 
         [string]$Description = '',
 
-        [string]$Category
+        [string]$Category,
+
+        [string]$Pov
     )
 
     Set-StrictMode -Version Latest
@@ -58,7 +64,7 @@ function New-TaxonomyParentNode {
         }
     }
 
-    return [PSCustomObject][ordered]@{
+    $Node = [PSCustomObject][ordered]@{
         id                 = $Id
         category           = $Category
         label              = $Label
@@ -67,4 +73,7 @@ function New-TaxonomyParentNode {
         children           = @()
         situation_refs = @()
     }
+    # t/1484: aphorism on create. Fail-open (New-NodeAphorism warns and returns $null on failure).
+    if ($Pov) { Set-NodeAphorism -Node $Node -Pov $Pov -Reason 'hierarchy-new-parent' }
+    return $Node
 }
