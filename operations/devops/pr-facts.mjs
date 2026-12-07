@@ -1,0 +1,253 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1497 (PR doctor 1/3, design t/1495#2): the fact fetch behind classifyBlocker, OUTSIDE Actions, with `gh` instead of octokit.
+// It builds the SAME `pr` facts object that the github-script step "Stuck-PR SLA + sweep-signature alert" in
+// .github/workflows/pr-triage.yml builds (lines ~609-869 at the time of writing), so the PR doctor classifies exactly as the
+// workflow does. pr-triage.yml is NOT edited (a workflow is a gate file); extracting the step into this module is a later ticket.
+//
+// FIELD SEMANTICS copied from the workflow: runs (newest run per watched workflow PATH, pull_request-event runs for THIS PR
+// preferred, any event only as a fallback, t/4322), mergeableState (re-read once when null/'unknown'), mergeableStateRecheck
+// (re-read after 5 s when armed-but-blocked looks likely), isConflicting (mergeable === false OR state 'dirty'), autoMergeEnabled /
+// autoMergeEnabledAt / inMergeQueue / mergeQueueEnqueuedAt (GraphQL, t/4660, t/4730), labels, lastActivityAt (newest of the head commit
+// date and the latest NON-bot comment or review), consultHoldAppliedAt (FIRST `labeled` consult-hold event, fetched only when the label
+// is present), soClearanceDetected, hasApproval (any review in state APPROVED), roleReview (reviews + comments in role-review-verdicts
+// shape, reviewer App login, lastPushAt), body, isDependabotAuthor, mergeRefusalText (derived, as in the workflow), and `files` only
+// when the first classification is approved-not-armed (the Design-gate re-classify, t/535).
+//
+// WHERE THIS DIFFERS FROM THE WORKFLOW (named, not hidden):
+//  1. FAIL CLOSED PER PR. The workflow tolerates a failed read of the runs list, the head commit date, the issue events, the merge-queue
+//     GraphQL and the changed-files list (it falls back to [] / null / "not queued" and goes on). Here ANY failed read makes the PR
+//     `facts-failed` with the reason; it is never classified from partial facts (Lead, t/1497#1).
+//  2. Drafts are skipped when listing (as the workflow's filter does) and `isDraft` is also carried in the facts.
+//  3. Comments and reviews are read as ONE page of 100, exactly like the workflow (no pagination); a PR with more is truncated the same
+//     way. Events and files are paginated, as in the workflow.
+//  4. The 5 s and 3 s re-read waits go through an injectable `sleep` (tests pass a no-op).
+//  5. No stuck-pr-alert comments or labels are read or written here; that is the doctor sweep's job (t/1498), not the fact fetch's.
+// The GitHub App token to use is the caller's business (pass a `gh` that carries it).
+//
+// Tests: pr-facts.test.mjs with fixtures under operations/devops/fixtures/pr-facts/ (stub gh, no network).
+// Run: node --test operations/devops/pr-facts.test.mjs
+
+import { execFileSync } from 'node:child_process';
+import {
+  classifyBlocker, classifyHealLiveness, HEAL_WORKFLOW_PATH, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS,
+} from './stuck-pr-classifier.mjs';
+import { SO_CLEARED_RE, soRepliedAtHead } from './fleet-delivery-metrics.mjs';
+
+export const DEFAULT_REPO = 'AI-Rosetta-Stone/ai-triad-research';
+export const REVIEWER_APP_LOGIN = 'ai-triad-reviewer-jpsnover[bot]';
+const LOCATION = 'operations/devops/pr-facts.mjs';
+
+const MERGE_QUEUE_QUERY = `query($owner:String!,$repo:String!,$number:Int!){
+  repository(owner:$owner,name:$repo){ pullRequest(number:$number){
+    isInMergeQueue mergeQueueEntry { state position enqueuedAt }
+    autoMergeRequest { enabledAt } } } }`;
+
+export function actionableError({ goal, problem, location = LOCATION, nextSteps }) {
+  const err = new Error(`  Goal:       ${goal}\n  Problem:    ${problem}\n  Location:   ${location}\n  Next Steps: ${nextSteps.map((s, i) => `${i + 1}. ${s}`).join(' ')}`);
+  return Object.assign(err, { name: 'ActionableError', goal, problem, location, nextSteps });
+}
+
+/** The default `gh`: runs the CLI and returns stdout. Tests inject their own. */
+export function defaultGh(args) {
+  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
+const ticketHintFromBranch = (ref) => { const m = (ref || '').match(/t(\d{3,5})/i); return m ? `t/${m[1]}` : null; };
+
+/** Counts every gh call, so a sweep can report calls per PR (t/563 spend accounting). */
+function makeClient(gh, repo) {
+  const [owner, name] = repo.split('/');
+  const state = { calls: 0 };
+  const run = (args) => { state.calls += 1; return gh(args); };
+  const json = (args) => JSON.parse(run(args));
+  return {
+    state,
+    owner,
+    name,
+    get: (path) => json(['api', `repos/${repo}/${path}`]),
+    // --paginate --slurp wraps the pages in an array; flatten them.
+    paginate: (path) => json(['api', '--paginate', '--slurp', `repos/${repo}/${path}`]).flat(),
+    graphql: (number) => json(['api', 'graphql', '-f', `query=${MERGE_QUEUE_QUERY}`, '-F', `owner=${owner}`, '-F', `repo=${name}`, '-F', `number=${number}`]),
+  };
+}
+
+/** Open, non-draft PR numbers with their heads (one paginated call). */
+export function listOpenPrs(repo, { gh = defaultGh } = {}) {
+  const c = makeClient(gh, repo);
+  const all = c.paginate('pulls?state=open&per_page=100');
+  return { prs: all.filter((p) => !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref })), calls: c.state.calls };
+}
+
+/**
+ * Reads every fact classifyBlocker needs for ONE PR. Returns
+ *   { ok: true, number, facts, meta: { headSha, headRef, baseRef, ticketHint, authorLogin, labels, createdAt, calls } }
+ *   { ok: false, number, status: 'facts-failed', reason, calls }
+ * and never throws for a failed read (a failed read IS the facts-failed result).
+ */
+export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleepReal, now = Date.now } = {}) {
+  const c = makeClient(gh, repo);
+  let step = 'start';
+  try {
+    step = `pulls/${number}`;
+    const full = c.get(`pulls/${number}`);
+    const sha = full.head?.sha;
+    if (!sha) throw new Error('the PR has no head sha');
+
+    step = 'merge queue (graphql)';
+    const gq = c.graphql(number);
+    const gqPr = gq?.data?.repository?.pullRequest ?? gq?.repository?.pullRequest ?? { isInMergeQueue: false, mergeQueueEntry: null };
+    const mergeQueue = { isInMergeQueue: gqPr.isInMergeQueue, mergeQueueEntry: gqPr.mergeQueueEntry };
+    const autoMergeEnabledAt = gqPr.autoMergeRequest?.enabledAt ?? null;
+
+    step = 'workflow runs for the head';
+    const runsResp = c.get(`actions/runs?head_sha=${sha}&per_page=100`);
+
+    // Newest run per watched workflow PATH on this head; pull_request-event runs for THIS PR win, any event only as a fallback (t/4322).
+    const watchedPaths = new Set([...Object.values(REQUIRED_CONTEXT_PATHS), HEAL_WORKFLOW_PATH]);
+    const isPrEventRunForThisPr = (run) => run.event === 'pull_request' && (run.pull_requests ?? []).some((p) => p.number === number);
+    const byPath = new Map();
+    const byPathAnyEvent = new Map();
+    for (const run of runsResp.workflow_runs ?? []) {
+      if (!watchedPaths.has(run.path)) continue;
+      const entry = { path: run.path, status: run.status, conclusion: run.conclusion, createdAt: run.created_at, startedAt: run.run_started_at, runAttempt: run.run_attempt, id: run.id };
+      const prevAny = byPathAnyEvent.get(run.path);
+      if (!prevAny || new Date(run.created_at) > new Date(prevAny.createdAt)) byPathAnyEvent.set(run.path, entry);
+      if (!isPrEventRunForThisPr(run)) continue;
+      const prev = byPath.get(run.path);
+      if (!prev || new Date(run.created_at) > new Date(prev.createdAt)) byPath.set(run.path, entry);
+    }
+    for (const [p, entry] of byPathAnyEvent) if (!byPath.has(p)) byPath.set(p, entry);
+
+    const looksArmedButBlocked = (!!full.auto_merge || mergeQueue.isInMergeQueue) && full.mergeable_state === 'blocked'
+      && REQUIRED_CONTEXTS.every((n) => {
+        const run = byPath.get(REQUIRED_CONTEXT_PATHS[n]);
+        return run && run.status === 'completed' && run.conclusion === 'success';
+      });
+    let mergeableStateRecheck;
+    if (looksArmedButBlocked) {
+      step = `pulls/${number} (armed-but-blocked re-read)`;
+      await sleep(5000);
+      mergeableStateRecheck = c.get(`pulls/${number}`).mergeable_state;
+    }
+    let effectiveMergeableState = full.mergeable_state;
+    if (effectiveMergeableState == null || effectiveMergeableState === 'unknown') {
+      step = `pulls/${number} (unknown mergeability re-read)`;
+      await sleep(3000);
+      effectiveMergeableState = c.get(`pulls/${number}`).mergeable_state;
+    }
+
+    const labels = (full.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
+
+    step = 'comments and reviews';
+    const comments = c.get(`issues/${number}/comments?per_page=100`);
+    const reviews = c.get(`pulls/${number}/reviews?per_page=100`);
+    step = 'head commit';
+    const headCommit = c.get(`git/commits/${sha}`);
+    const headCommitAt = headCommit.committer?.date ?? headCommit.author?.date ?? null;
+
+    const times = [];
+    let soClearanceDetected = soRepliedAtHead(comments, sha);
+    for (const cm of comments) {
+      if (SO_CLEARED_RE.test(cm.body ?? '')) soClearanceDetected = true;
+      if (cm.user?.type === 'Bot') continue;
+      times.push(cm.created_at);
+    }
+    let hasApproval = false;
+    for (const r of reviews) {
+      if (r.state === 'APPROVED') hasApproval = true;
+      if (r.user?.type === 'Bot') continue;
+      times.push(r.submitted_at);
+    }
+    times.push(headCommitAt ?? full.created_at);
+    const roleReview = {
+      reviewerAppLogin: REVIEWER_APP_LOGIN,
+      headSha: sha,
+      lastPushAt: headCommitAt,
+      reviews: reviews.map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state })),
+      comments: comments.map((cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at })),
+    };
+    const lastActivityAt = times.filter(Boolean).sort().at(-1);
+
+    let consultHoldAppliedAt = null;
+    if (labels.includes('consult-hold')) {
+      step = 'issue events (consult-hold)';
+      const events = c.paginate(`issues/${number}/events?per_page=100`);
+      consultHoldAppliedAt = events.find((e) => e.event === 'labeled' && e.label?.name === 'consult-hold')?.created_at ?? null;
+    }
+
+    const facts = {
+      isDraft: !!full.draft,
+      mergeableState: effectiveMergeableState,
+      mergeableStateRecheck,
+      isConflicting: full.mergeable === false || effectiveMergeableState === 'dirty',
+      autoMergeEnabled: !!full.auto_merge,
+      autoMergeEnabledAt,
+      inMergeQueue: !!mergeQueue.isInMergeQueue,
+      mergeQueueEnqueuedAt: mergeQueue.mergeQueueEntry?.enqueuedAt ?? null,
+      labels,
+      runs: [...byPath.values()],
+      mergeRefusalText: effectiveMergeableState === 'blocked'
+        ? `Derived (not a live REST attempt): mergeable_state=blocked with required contexts ${JSON.stringify([...byPath.entries()].map(([p, r]) => `${p}:${r.status}/${r.conclusion}`))}`
+        : null,
+      lastActivityAt,
+      consultHoldAppliedAt,
+      soClearanceDetected,
+      hasApproval,
+      roleReview,
+      body: full.body,
+      isDependabotAuthor: /dependabot/i.test(full.user?.login ?? ''),
+    };
+    return {
+      ok: true,
+      number,
+      facts,
+      meta: { headSha: sha, headRef: full.head?.ref, baseRef: full.base?.ref, ticketHint: ticketHintFromBranch(full.head?.ref), authorLogin: full.user?.login ?? null, labels, createdAt: full.created_at, calls: c.state.calls },
+    };
+  } catch (e) {
+    return { ok: false, number, status: 'facts-failed', reason: `${step}: ${String(e.message).split('\n')[0].slice(0, 300)}`, calls: c.state.calls };
+  }
+}
+
+/**
+ * Facts, then classifyBlocker, as the workflow does. Only an approved-not-armed first result reads the changed files once and
+ * re-classifies (the Design gate, t/535); a failure of that read is `facts-failed` here (the workflow only warned).
+ * Returns { ok: true, number, blocker, healFinding, facts, meta } or the facts-failed result.
+ */
+export async function classifyPr(repo, number, opts = {}) {
+  const { gh = defaultGh, now = Date.now } = opts;
+  const r = await fetchPrFacts(repo, number, opts);
+  if (!r.ok) return r;
+  const nowMs = now();
+  let blocker = classifyBlocker(r.facts, nowMs);
+  let calls = r.meta.calls;
+  if (blocker?.class === 'approved-not-armed') {
+    try {
+      const c = makeClient(gh, repo);
+      const files = c.paginate(`pulls/${number}/files?per_page=100`);
+      calls += c.state.calls;
+      r.facts.files = files.map((f) => f.filename);
+      blocker = classifyBlocker(r.facts, nowMs);
+    } catch (e) {
+      return { ok: false, number, status: 'facts-failed', reason: `changed files (Design-gate check): ${String(e.message).split('\n')[0].slice(0, 300)}`, calls: calls + 1 };
+    }
+  }
+  const healFinding = classifyHealLiveness(r.facts);
+  return { ok: true, number, blocker, healFinding, facts: r.facts, meta: { ...r.meta, calls } };
+}
+
+/**
+ * Every open, non-draft PR: classify each, report facts-failed ones with the reason. Calls per PR are recorded.
+ * `budget` (optional async function (need) => void) is called once with the estimated call count and may throw to refuse.
+ */
+export async function sweepFacts(repo, opts = {}) {
+  const { gh = defaultGh, budget = null, estimatePerPr = 12 } = opts;
+  const listed = listOpenPrs(repo, { gh });
+  if (budget) await budget(listed.calls + listed.prs.length * estimatePerPr);
+  const results = [];
+  for (const p of listed.prs) results.push(await classifyPr(repo, p.number, opts));
+  const total = results.reduce((a, r) => a + (r.ok ? r.meta.calls : r.calls), listed.calls);
+  return { results, calls: { list: listed.calls, perPr: Object.fromEntries(results.map((r) => [r.number, r.ok ? r.meta.calls : r.calls])), total } };
+}
