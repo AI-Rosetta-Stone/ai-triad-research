@@ -25,7 +25,7 @@ vi.mock('../storage/fileIO.js', () => ({
 vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
-import { approveSubmission } from '../community/community.js';
+import { approveSubmission, listCommunityDebates } from '../community/community.js';
 import { loadCommunityGlossary } from '../community/communityGlossary.js';
 import { projectGlossaryEntries, projectSessionGlossary } from '../community/argumentNetworkProjection.js';
 
@@ -78,13 +78,45 @@ describe('glossary projection (t/1534)', () => {
     const dir = key.slice(0, key.lastIndexOf('/'));
     files.set(`${dir}/debate-${communityId}-glossary.json`, JSON.stringify({
       schema_version: 1, debate_id: communityId, _saveVersion: 3, updated_by: 'admin-stable-id',
-      entries: [{ ...ENTRY, id: 'g-admin', origin: 'admin', ...PRIVATE }],
+      entries: [{ ...ENTRY, id: 'g-admin', term: 'rung', origin: 'admin', ...PRIVATE }],
     }));
     const out = await loadCommunityGlossary(communityId);
     expect(out!.version).toBe(3);
     expect(out!.generated).toEqual([ENTRY]);
-    expect(out!.admin).toEqual([{ ...ENTRY, id: 'g-admin', origin: 'admin' }]);
+    expect(out!.admin).toEqual([{ ...ENTRY, id: 'g-admin', term: 'rung', origin: 'admin' }]);
     expect(JSON.stringify(out)).not.toContain('admin-stable-id');
+  });
+
+  it('applies an admin suppression and a replacement server-side, serving a reduced marker for the suppressed term', async () => {
+    const other = { ...ENTRY, id: 'g-other', term: 'Other Term' };
+    const third = { ...ENTRY, id: 'g-third', term: 'third' };
+    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY, other, third] } });
+    const { communityId } = await approveSubmission('deb-gl');
+    const key = publishedKey(communityId);
+    files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({
+      schema_version: 1, debate_id: communityId, _saveVersion: 1,
+      entries: [
+        { ...ENTRY, id: 'g-sup', term: ' LADDER ', suppressed: true, definition: 'hidden text', ...PRIVATE },
+        { ...ENTRY, id: 'g-rep', term: 'other  term', origin: 'admin', definition: 'replacement' },
+      ],
+    }));
+    const out = await loadCommunityGlossary(communityId);
+    expect((out!.generated as { id: string }[]).map(e => e.id)).toEqual(['g-third']);
+    const admin = out!.admin as Record<string, unknown>[];
+    expect(admin.find(e => e.id === 'g-rep')!.definition).toBe('replacement');
+    expect(admin.find(e => e.id === 'g-sup')).toEqual({ id: 'g-sup', term: ' LADDER ', aliases: ['the ladder'], suppressed: true });
+    expect(JSON.stringify(out)).not.toContain('hidden text');
+    expect(JSON.stringify(out)).not.toContain('admin-stable-id');
+  });
+
+  it('the admin glossary file beside the items is not listed as a debate (Security t/1534)', async () => {
+    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY] } });
+    const { communityId } = await approveSubmission('deb-gl');
+    const key = publishedKey(communityId);
+    files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: communityId, entries: [] }));
+    const rows = await listCommunityDebates() as { id?: string }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(communityId);
   });
 
   it('returns null for an unknown debate and an empty admin layer when there is no file', async () => {

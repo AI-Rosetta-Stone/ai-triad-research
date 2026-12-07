@@ -10,7 +10,23 @@ import { projectSessionGlossary, projectGlossaryEntries } from './argumentNetwor
 /** t/1534: the public glossary for a community debate: the generated layer (`glossary` in the stored community copy,
  *  already projected) and the admin layer (`debate-<id>-glossary.json` in the community debates dir), both narrowed to
  *  the public entry keys here, so an admin stable id (`approved_by`) is never served whatever the file holds. The reader
- *  merges the layers (suppress and replace key on the normalised term). Null when the debate is not in the community. */
+ *  Suppress and replace are applied here, on the normalised term (SO t/1534): a generated entry whose term an admin entry
+ *  also carries is dropped, and a suppressed admin entry is served as a reduced marker { id, term, aliases, suppressed }
+ *  (no definition, no entity_ref) so a reader can tell the term was hidden on purpose. Null when the debate is not in the community. */
+function normTerm(t: unknown): string {
+  return typeof t === 'string' ? t.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
+/** The admin layer as served: public entries, plus a reduced marker for each suppressed entry. */
+function projectAdminLayer(entries: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(entries)) return [];
+  const markers = entries
+    .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && (e as Record<string, unknown>).suppressed === true)
+    .filter(e => typeof e.id === 'string' && typeof e.term === 'string')
+    .map(e => ({ id: e.id, term: e.term, aliases: projectGlossaryEntries([{ id: 'x', term: 'x', aliases: e.aliases }])?.[0]?.aliases ?? [], suppressed: true }));
+  return [...(projectGlossaryEntries(entries) ?? []), ...markers];
+}
+
 export async function loadCommunityGlossary(id: string): Promise<{ debate_id: string; version: number; generated: unknown[]; admin: unknown[] } | null> {
   assertSafeId(id, 'debate id');
   const item = await loadCommunityItem('debates', id) as Record<string, unknown> | null;
@@ -23,10 +39,13 @@ export async function loadCommunityGlossary(id: string): Promise<{ debate_id: st
       log.server.warn({ err, debateId: id }, 'Community glossary file is not valid JSON; serving the generated layer only (t/1534)');
     }
   }
+  const admin = projectAdminLayer(file.entries);
+  const claimed = new Set(admin.map(e => normTerm(e.term)));
+  const generated = (projectSessionGlossary(item.glossary)?.entries ?? []).filter(e => !claimed.has(normTerm(e.term)));
   return {
     debate_id: id,
     version: typeof file._saveVersion === 'number' ? file._saveVersion : 0,
-    generated: projectSessionGlossary(item.glossary)?.entries ?? [],
-    admin: projectGlossaryEntries(file.entries) ?? [],
+    generated,
+    admin,
   };
 }
