@@ -181,3 +181,11 @@
 .data-update-diff-content .diff-add { color: var(--success-text); background: var(--success-bg); } /* t/198: themed, was light-only */
 .data-update-diff-content .diff-del { color: var(--error-text); background: var(--error-bg); }
 .data-update-diff-content .diff-hunk { color: #6f42c1; }
+
+/* t/1448 (Design, t/1447): at phone width the page gutters give content columns back about 32 px. Consumers read these with the old values as fallbacks, so nothing changes at 481 px and above. */
+@media (max-width: 480px) {
+  :root {
+    --detail-gutter: 8px;
+    --scroll-gutter: 8px;
+  }
+}
