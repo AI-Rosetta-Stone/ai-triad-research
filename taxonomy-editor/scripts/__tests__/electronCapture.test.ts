@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error -- plain .mjs script without types
-import { allowlistedEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp } from '../electron-capture/capture.mjs';
+import { allowlistedEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS } from '../electron-capture/capture.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'capture-guard-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -205,5 +205,24 @@ describe('electron-capture launch preflight (t/1373)', () => {
     const broken = { process: () => ({ pid: 7 }), close: () => Promise.reject(new Error('gone')) };
     expect(await closeLaunchedApp(broken, { graceMs: 30, kill })).toBe('killed');
     expect(kill).toHaveBeenCalledWith(7);
+  });
+});
+
+describe('--app-dir (t/1541)', () => {
+  const root = join(scratch, 'checkout');
+  const te = join(root, 'taxonomy-editor');
+  it('defaults to taxonomy-editor and its port (nothing changes for existing callers)', () => {
+    expect(resolveAppDir(undefined, root, te)).toEqual({ dir: te, port: 5173 });
+  });
+  it('accepts summary-viewer by name or by its path in this checkout, with its own Vite port', () => {
+    const sv = join(root, 'summary-viewer');
+    expect(resolveAppDir('summary-viewer', root, te)).toEqual({ dir: sv, port: 5175 });
+    expect(resolveAppDir(sv, root, te)).toEqual({ dir: sv, port: 5175 });
+    expect(CAPTURE_APPS['summary-viewer'].port).toBe(5175);
+  });
+  it('refuses any other folder, so the harness never runs code outside the named apps of this checkout', () => {
+    expect(resolveAppDir('poviewer', root, te).problem).toMatch(/not one of taxonomy-editor, summary-viewer/);
+    expect(resolveAppDir(join(scratch, 'elsewhere', 'summary-viewer'), root, te).problem).toMatch(/not one of/);
+    expect(resolveAppDir('..', root, te).problem).toMatch(/not one of/);
   });
 });

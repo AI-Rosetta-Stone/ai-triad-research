@@ -40,6 +40,7 @@ CAPTURE_FIXTURES=/c/tmp/capture-fixtures \
 ```
 
 - `--exe <path>`: launch a specific packed exe. The default is `release/win-unpacked/*.exe`.
+- `--app-dir <taxonomy-editor|summary-viewer>` (with `--dev` only; t/1541): drive that app of this checkout instead of taxonomy-editor. Only these two names are accepted (the harness runs the app's own code), each with the Vite port its main process hardcodes (5173, 5175); the same port check, isolated profile, data-root guard and env allowlist apply. Build and start that app's own `build:main` and `dev:vite` first.
 - `--dev`: launch the dev build (`electron .`). **Build first**: run `npm run build:main` in the same tree
   (without `dist/`, Electron would show an "Error launching app" dialog; the harness now refuses with exit 2 and starts
   nothing). The app loads http://localhost:5173 (hardcoded), so run `npm run dev:vite` in the same tree. The harness

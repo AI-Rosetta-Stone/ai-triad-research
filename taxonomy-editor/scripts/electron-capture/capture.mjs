@@ -35,6 +35,18 @@ import { request } from 'node:http';
 const teDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const repoRoot = resolve(teDir, '..');
 
+/** t/1541: the apps --dev may drive, by folder name under the repo root, each with the Vite port its main process hardcodes. An allowlist, not a
+ *  free path: the harness runs the app's own code, so it only launches a folder of THIS checkout that is named here. */
+export const CAPTURE_APPS = { 'taxonomy-editor': { port: 5173 }, 'summary-viewer': { port: 5175 } };
+
+/** `--app-dir` (a name in CAPTURE_APPS, or the path of that folder in this checkout) to { dir, port }, or { problem }. */
+export function resolveAppDir(value, root = repoRoot, defaultDir = teDir) {
+  if (value === undefined) return { dir: defaultDir, port: CAPTURE_APPS['taxonomy-editor'].port };
+  const name = Object.keys(CAPTURE_APPS).find((n) => value === n || resolve(value) === resolve(root, n));
+  if (!name) return { problem: `--app-dir ${value} is not one of ${Object.keys(CAPTURE_APPS).join(', ')} in this checkout (${root})` };
+  return { dir: resolve(root, name), port: CAPTURE_APPS[name].port };
+}
+
 /** Environment variables the launched app may see. Everything else (API keys, tokens) is withheld. */
 export const ENV_ALLOWLIST = [
   'SystemRoot', 'SYSTEMROOT', 'windir', 'WINDIR', 'SystemDrive', 'ComSpec', 'COMSPEC', 'PATH', 'Path', 'PATHEXT',
@@ -115,15 +127,18 @@ function main() {
   const { values: args } = parseArgs({
     options: {
       scenario: { type: 'string' }, out: { type: 'string' }, exe: { type: 'string' },
-      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' },
+      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' },
     },
   });
   const usage = (why) => {
     if (why) console.error(`capture: ${why}`);
-    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> [--exe <path> | --dev]');
+    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]]');
     process.exit(2);
   };
   if (!args.scenario || !args.out || !args['data-root']) usage('--scenario, --out and --data-root are required');
+  if (args['app-dir'] !== undefined && !args.dev) usage('--app-dir only applies with --dev (a packed app is chosen with --exe)');
+  const app = resolveAppDir(args['app-dir']);
+  if (app.problem) usage(app.problem);
   const out = resolve(args.out);
   const repo = enclosingRepo(out);
   if (repo) usage(`--out ${out} is inside the git checkout ${repo}; write shots outside any repo`);
@@ -131,7 +146,7 @@ function main() {
   if (dataProblem) usage(dataProblem);
   const timeoutMs = args['timeout-ms'] === undefined ? 300_000 : Number(args['timeout-ms']);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) usage('--timeout-ms must be a positive number');
-  return { args, out, dataRoot: real(args['data-root']), timeoutMs };
+  return { args, out, dataRoot: real(args['data-root']), timeoutMs, app };
 }
 
 /** t/1373: the file package.json's "main" names must exist before Electron starts, or Electron shows its own
@@ -226,9 +241,9 @@ function defaultExe() {
   return join(dir, exe);
 }
 
-async function run({ args, out, dataRoot, timeoutMs }) {
+async function run({ args, out, dataRoot, timeoutMs, app: appInfo }) {
   // t/1373: refuse before anything is launched, so no Electron window can appear for an unlaunchable request.
-  const preflight = args.dev ? (unbuiltProblem(teDir) ?? await devServerProblem(teDir)) : (args.exe ? null : unbuiltPackProblem());
+  const preflight = args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
   if (preflight) { console.error(`capture: ${preflight}`); process.exit(2); }
   mkdirSync(out, { recursive: true });
   const { _electron: electron } = createRequire(join(teDir, 'package.json'))('@playwright/test');
@@ -240,7 +255,7 @@ async function run({ args, out, dataRoot, timeoutMs }) {
   const env = { ...allowlistedEnv(process.env), AI_TRIAD_DATA_ROOT: dataRoot };
   const appArgs = [`--user-data-dir=${userDataDir}`];
   const launch = args.dev
-    ? { args: [teDir, ...appArgs], cwd: teDir, env }
+    ? { args: [appInfo.dir, ...appArgs], cwd: appInfo.dir, env }
     : { executablePath: args.exe ? resolve(args.exe) : defaultExe(), args: appArgs, env };
   note(`launching ${args.dev ? 'dev build' : launch.executablePath}; data root ${dataRoot}; profile ${userDataDir}; env ${Object.keys(env).length} allowlisted vars`);
 
