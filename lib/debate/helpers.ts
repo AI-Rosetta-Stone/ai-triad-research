@@ -527,12 +527,37 @@ export interface PoverResponseMeta {
   talmudic_reference_response?: import('./types.js').TalmudicReferenceResponse;
 }
 
+/**
+ * A key that lost its opening quote (`prevails": "C3"`), which flash-class models emit now and then (t/1544:
+ * 2 of 15 Phase 3 syntheses, both at the same spot). Only a key right after `{` or `,` is touched, and this
+ * only runs once a plain parse has already failed, so valid JSON is never rewritten.
+ */
+export function fixKeysMissingOpenQuote(text: string): string {
+  // Lower-case snake_case only: an identifier with a stray capital or digit in front (\`Noriginal_disagreement"\`) is a
+  // different glitch that the partial-JSON salvage handles and WARNs about (t/774), so it is left alone here.
+  return text.replace(/([{,]\s*)([a-z_][a-z0-9_]*)"(\s*:)/g, '$1"$2"$3');
+}
+
 /** Try to parse JSON, with repair fallback for LLM formatting issues */
 export function parseJsonRobust(text: string): unknown {
   const stripped = stripCodeFences(text);
   try {
     return JSON.parse(stripped);
   } catch {
+    // A key that lost its opening quote: fix just that, then parse (t/1544).
+    const keyFixed = fixKeysMissingOpenQuote(stripped);
+    if (keyFixed !== stripped) {
+      try {
+        const parsed = JSON.parse(keyFixed);
+        // Fallback taken: say so (AGENTS: log every fallback with a WARN).
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'parseJsonRobust', level: 'warn',
+          message: 'parseJsonRobust restored the opening quote of a key (t/1544)',
+          data: { recovery_strategy: 'key-missing-open-quote', payload_length: text.length },
+        });
+        return parsed;
+      } catch { /* fall through to the general repair */ }
+    }
     // Try with repair (bare newlines, unescaped quotes, trailing commas)
     try {
       return JSON.parse(repairJson(stripped));
