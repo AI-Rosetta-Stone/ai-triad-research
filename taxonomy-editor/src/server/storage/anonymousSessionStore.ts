@@ -47,7 +47,7 @@ interface AnonymousSessionStoreOptions {
 const DEFAULT_CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 const SHARED_MOUNT = '/mnt/shared';
-type Kind = 'chats' | 'debates' | 'comments';
+type Kind = 'chats' | 'debates' | 'comments' | 'glossary';
 
 // Module-level singleton for the tmpdir fallback path. mkdtempSync creates a
 // private (mode 0700) directory with an unpredictable name, eliminating the
@@ -212,7 +212,7 @@ export class AnonymousSessionStore {
   /** Sum of all file sizes under a session directory. */
   private async sessionSize(sessionId: string): Promise<number> {
     let total = 0;
-    for (const kind of ['chats', 'debates', 'comments'] as Kind[]) {
+    for (const kind of ['chats', 'debates', 'comments', 'glossary'] as Kind[]) {
       const dir = this.kindDir(sessionId, kind);
       let files: string[];
       try { files = await fsp.readdir(dir); } catch (err) {
@@ -481,8 +481,9 @@ export class AnonymousSessionStore {
 
   async deleteDebate(sessionId: string, debateId: string): Promise<void> {
     await fsp.rm(this.itemPath(sessionId, 'debates', debateId), { force: true });
-    // Also clean up comments
+    // Also clean up comments and the glossary (t/1528)
     await fsp.rm(this.itemPath(sessionId, 'comments', debateId), { force: true });
+    await fsp.rm(this.itemPath(sessionId, 'glossary', debateId), { force: true });
     await this.touch(sessionId);
   }
 
@@ -497,6 +498,19 @@ export class AnonymousSessionStore {
 
   async saveDebateComments(sessionId: string, debateId: string, data: unknown): Promise<void> {
     await this.writeItem(sessionId, 'comments', debateId, data);
+  }
+
+  // ── Debate glossary (t/1528): the admin layer file, one per debate, same shape as comments ──
+
+  async loadDebateGlossary(sessionId: string, debateId: string): Promise<unknown | null> {
+    if (await this.refuseIfExpired(sessionId)) return null;
+    const data = await this.readJson(this.itemPath(sessionId, 'glossary', debateId));
+    if (data !== null) await this.touch(sessionId);
+    return data;
+  }
+
+  async saveDebateGlossary(sessionId: string, debateId: string, data: unknown): Promise<void> {
+    await this.writeItem(sessionId, 'glossary', debateId, data);
   }
 
   // ── Lifecycle ──
