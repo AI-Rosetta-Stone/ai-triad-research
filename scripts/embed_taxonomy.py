@@ -950,6 +950,7 @@ def cmd_update(args):
         return
     out = dict(existing)
     out["nodes"] = patched
+    out["node_count"] = len(patched)      # the envelope count generate writes (len(nodes_dict)); cmd_query compares it to the corpus
     out["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     emb_path.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     changed = [i for i in targets if patched[i] is not old_nodes.get(i)]

@@ -164,7 +164,23 @@ def test_a_node_that_left_the_taxonomy_is_removed_and_nothing_else_moves():
         e.update(["acc-b-002"])
         after = e.emb()
         assert "acc-b-002" not in after["nodes"]
+        assert after["node_count"] == len(after["nodes"]) == before["node_count"] - 1
         assert {k: v for k, v in after["nodes"].items()} == {k: v for k, v in before["nodes"].items() if k != "acc-b-002"}
+
+
+def test_a_new_id_raises_node_count_and_it_matches_a_full_generate():
+    with _Env() as e:
+        e.generate()
+        data = json.loads((e.tax / "skeptic.json").read_text(encoding="utf-8"))
+        data["nodes"].append(_node("skp-b-002", "Epsilon belief about regulation."))
+        (e.tax / "skeptic.json").write_text(json.dumps(data), encoding="utf-8")
+        before = e.emb()
+        e.update(["skp-b-002"])
+        after = e.emb()
+        assert after["node_count"] == len(after["nodes"]) == before["node_count"] + 1
+        full = e.tmp / "full.json"
+        e.generate(output=full)
+        assert e.emb(full)["node_count"] == after["node_count"]
 
 
 def test_ids_from_file_with_comments():
