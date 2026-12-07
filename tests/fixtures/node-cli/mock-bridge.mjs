@@ -37,7 +37,7 @@ rl.on('line', (line) => {
     if (req.op === 'prompt') { console.log(JSON.stringify({ ...common, prompt: `Which sense of "${req.term}"? ${req.context_before} [${req.term}] ${req.context_after}`, prompt_sha256: 'p'.repeat(64), prompt_path: 'lib/translation/fallbackPrompt.md', senses: [req.term + '-a', req.term + '-b'] })); return; }
     const stages = { alignment: ['phrase', 'alignment-a', 0.99], reward: ['ensemble', 'reward-a', 0.7], bias: ['leftover', null, 0.2] };
     const [stage, sense, score] = stages[req.term] ?? ['leftover', null, 0];
-    console.log(JSON.stringify({ ...common, stage, sense_id: sense, top_sense: sense, score, margin: 0.1, camp_default_sense: req.term + '-default' }));
+    console.log(JSON.stringify({ ...common, stage, sense_id: sense, top_sense: sense, score, margin: 0.1, camp_default_sense: process.env.MOCK_NO_DEFAULT === '1' ? null : req.term + '-default' }));
     return;
   }
   const reply = { id: req.id, text_length: typeof req.text === 'string' ? req.text.length : null, echo: req.text ?? null, pid: process.pid };

@@ -68,6 +68,13 @@ Describe 'E5 vocabulary pass' -Tag 'ingestion' -Skip:(-not (Get-Command node -Er
             $res.CampDefaults | Should -Be 1
         }
     }
+    It 'a term with no stage answer and no camp default gets sense null and method unresolved' {
+        $env:MOCK_NO_DEFAULT = '1'
+        $script:Reply = '{"resolved_to":null,"confidence":"ambiguous","rationale":"r"}'
+        try { $res = script:Vocab } finally { Remove-Item Env:MOCK_NO_DEFAULT -ErrorAction SilentlyContinue }
+        $b = @($res.Rows | Where-Object term -eq 'bias')[0]
+        $b.method | Should -Be 'unresolved'; $b.sense | Should -BeNullOrEmpty
+    }
     It 'a cap halt in the model stage writes nothing; a resume does not resend the finished unit' {
         # two leftover occurrences (a second claim with bias): cap 1 call
         $r = Join-Path $script:Root 'doc-a/runs/run-1'; $s1len = ('Alignment is hard ' + [char]::ConvertFromUtf32(0x1F600) + ' and bias matters.').Length

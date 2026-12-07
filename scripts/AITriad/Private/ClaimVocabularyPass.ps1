@@ -5,7 +5,7 @@
 # canonical.txt (UTF-16 offsets), `resolve` runs phrase containment and then the embedding ensemble per occurrence. An occurrence the stages leave
 # unresolved (stage 'leftover') goes to the MODEL stage here, through the spend ledger, with the prompt the bridge renders from its own file
 # (lib/translation/fallbackPrompt.md; never copied; prompt_sha256 recorded). A model answer that is not one of the offered senses is rejected, and the
-# fallback is the camp default, logged. Rows: { claim_id, term, sense, method: phrase|embedding|model|camp_default, confidence, start, end,
+# fallback is the camp default, logged. Rows: { claim_id, term, sense, method: phrase|embedding|model|camp_default|unresolved (no stage and no camp default: sense null), confidence, start, end,
 # dictionary_version, resolver_version, prompt_sha256, call_id }.
 
 function Invoke-ClaimVocabularyPass {
@@ -84,7 +84,7 @@ function Invoke-ClaimVocabularyPass {
         elseif ($byKey.ContainsKey($k) -and $null -ne $byKey[$k].sense) { $sense = [string]$byKey[$k].sense; $method = 'model'; $conf = $byKey[$k].confidence; $callId = $byKey[$k].call_id }
         else {
             $fallbacks++; $sense = if ($rr.PSObject.Properties['camp_default_sense'] -and $rr.camp_default_sense) { [string]$rr.camp_default_sense } else { $null }
-            $method = 'camp_default'; $conf = $null; $callId = $null
+            $method = if ($sense) { 'camp_default' } else { 'unresolved' }; $conf = $null; $callId = $null
             Write-Warning "Invoke-ClaimVocabularyPass: '$($o.term)' at $k in $docId resolved by no stage; camp_default ($(if ($sense) { $sense } else { 'none available' }))."
         }
         foreach ($cid in $claimsOf[$k]) {
