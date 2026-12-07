@@ -476,7 +476,13 @@ function createChatGuard(get: () => { activeChatId: string | null }): () => bool
 
 // ── Store interface ──────────────────────────────────────
 
+/** t/1490 (t/1487 C): Home asks the chat tab to open New Chat with a camp preselected; ChatTab consumes and clears it. */
+export interface PendingNewChat { camp: 'accelerationist' | 'safetyist' | 'skeptic'; mode?: ChatMode; topic?: string }
+
 interface ChatStore {
+  pendingNewChat: PendingNewChat | null;
+  requestNewChat: (req: PendingNewChat) => void;
+  clearPendingNewChat: () => void;
   sessions: ChatSessionSummary[];
   sessionsLoading: boolean;
 
@@ -510,6 +516,9 @@ interface ChatStore {
 }
 
 export const useChatStore = create<ChatStore>((set, get) => ({
+  pendingNewChat: null,
+  requestNewChat: (req) => set({ pendingNewChat: req }),
+  clearPendingNewChat: () => set({ pendingNewChat: null }),
   sessions: [],
   sessionsLoading: false,
   activeChatId: null,
