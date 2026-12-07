@@ -180,10 +180,28 @@ param anonOpEdLifecycleAgeDays int = 2
 param anonDebateCounterLifecyclePrefix string = 'anon-debate-counter/'
 @description('Apply the anonymous debate counter delete rule to staging-user-content. Staging first.')
 param anonDebateCounterLifecycleStagingEnabled bool = true
-@description('Apply the anonymous debate counter delete rule to user-content (prod). Off until staging has been seen deleting a record and SO clears it.')
-param anonDebateCounterLifecycleProdEnabled bool = false
+@description('Apply the anonymous debate counter delete rule to user-content (prod). Armed in t/1501 (TL p/45#838): the live prod policy lacked it, and anonymous debates return before the prod flip (t/1494).')
+param anonDebateCounterLifecycleProdEnabled bool = true
 @description('Age in days after last modification before a counter record is deleted. Two days: a record is useless after its UTC day, and the policy runs daily.')
 param anonDebateCounterLifecycleAgeDays int = 2
+
+// ── Anonymous debate PER-IP counter retention backstop (t/1501, TL p/45#836/#838; t/1494 guest debates) ──
+// The per-IP counter writes small records under anon-debate-ip-counter/ in the user-content container (staging's own container on
+// staging), same lifecycle as anon-debate-counter/ above: useless after their UTC day, so deleted 2 days after last modification.
+// Same safety: a literal top-level prefix ending in '/' (so anon-debate-ip-counter-x/ and anon-debate-counter/ never match), and the
+// container name in front. Soft delete (30 days) and versioning apply to what it deletes. Appended AFTER the existing rules so their
+// array positions don't move. Staging's rule is applied only by the prod apply (the staging auto-deploy applies no Bicep).
+@description('Blob name prefix (inside the container) for the anonymous debate per-IP counter records (t/1501). Must end in a slash.')
+@allowed([
+  'anon-debate-ip-counter/'
+])
+param anonDebateIpCounterLifecyclePrefix string = 'anon-debate-ip-counter/'
+@description('Apply the per-IP counter delete rule to staging-user-content (t/1501).')
+param anonDebateIpCounterLifecycleStagingEnabled bool = true
+@description('Apply the per-IP counter delete rule to user-content (prod) (t/1501, before the prod flip of anon-debates).')
+param anonDebateIpCounterLifecycleProdEnabled bool = true
+@description('Age in days after last modification before a per-IP counter record is deleted (t/1501). Two days, as the per-visitor counter.')
+param anonDebateIpCounterLifecycleAgeDays int = 2
 
 // t/838 (PI decision 2026-11-30, t/838#11; Security's proposal t/838#3): expire NON-CURRENT blob versions.
 // Current blobs are never touched by these rules (no baseBlob action). Staging first with the same rules.
@@ -813,6 +831,49 @@ var anonDebateCounterLifecycleRules = concat(
     : []
 )
 
+// t/1501: same fail-safe as anonDebateCounterPrefixSafe.
+var anonDebateIpCounterPrefixSafe = !empty(anonDebateIpCounterLifecyclePrefix) && !startsWith(anonDebateIpCounterLifecyclePrefix, 'users/') && endsWith(anonDebateIpCounterLifecyclePrefix, '/')
+var anonDebateIpCounterLifecycleRules = concat(
+  (anonDebateIpCounterLifecycleStagingEnabled && anonDebateIpCounterPrefixSafe)
+    ? [
+        {
+          name: 'delete-anon-debate-ip-counter-staging'
+          enabled: true
+          type: 'Lifecycle'
+          definition: {
+            actions: {
+              baseBlob: { delete: { daysAfterModificationGreaterThan: anonDebateIpCounterLifecycleAgeDays } }
+              version: { delete: { daysAfterCreationGreaterThan: anonDebateIpCounterLifecycleAgeDays } }
+            }
+            filters: {
+              blobTypes: ['blockBlob']
+              prefixMatch: ['${azureUserContentContainerStaging}/${anonDebateIpCounterLifecyclePrefix}']
+            }
+          }
+        }
+      ]
+    : [],
+  (anonDebateIpCounterLifecycleProdEnabled && anonDebateIpCounterPrefixSafe)
+    ? [
+        {
+          name: 'delete-anon-debate-ip-counter-prod'
+          enabled: true
+          type: 'Lifecycle'
+          definition: {
+            actions: {
+              baseBlob: { delete: { daysAfterModificationGreaterThan: anonDebateIpCounterLifecycleAgeDays } }
+              version: { delete: { daysAfterCreationGreaterThan: anonDebateIpCounterLifecycleAgeDays } }
+            }
+            filters: {
+              blobTypes: ['blockBlob']
+              prefixMatch: ['user-content/${anonDebateIpCounterLifecyclePrefix}']
+            }
+          }
+        }
+      ]
+    : []
+)
+
 // t/838: non-current version retention (PI 2026-11-30, t/838#11). Versions only: no baseBlob action, so a current
 // blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
 // versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
@@ -904,7 +965,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules)
     }
   }
 }

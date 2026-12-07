@@ -1,0 +1,248 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1498 (PR doctor 2/3, design t/1495#2, Security t/1495#5): the runner. Reads every open PR (pr-facts.mjs), decides (pr-doctor-decide.mjs, pure),
+// and carries out only what the mode allows. The 30-minute Windows task that runs it is t/1499 and is NOT registered by this change.
+//
+//   node operations/devops/pr-doctor-sweep.mjs [--dry-run] [--send-pings] [--act-classes=enqueue,rerun] [--repo owner/repo]
+//        [--ledger <path>] [--log <path>] [--init-ledger] [--app-token-env NAME] [--daemon http://127.0.0.1:7420]
+//
+// MODES. Default (no flag) is a dry run: nothing is sent, commented or changed; every would-be action is logged. `--send-pings` sends the ping
+// classes (d, e, f) through the local Interweave chat. An ACTING class (`enqueue`, `rerun`) runs ONLY when named in `--act-classes` (the TL's go,
+// per class); otherwise it is logged as `would act`. `--dry-run` overrides both flags (nothing happens).
+// TOKENS (Security (1)): reads and comments use the reviewer-App token named by `--app-token-env` (the env var must be set by the caller; this file
+// never reads or prints its value). Only `gh run rerun --failed` and enqueue-pr.mjs use the signed-in user's gh. With no App token the sweep falls
+// back to the user's gh for reads and comments and WARNs in the log (the fallback Security accepted). The log says which token each kind used.
+// LEDGER (Security (5)): %LOCALAPPDATA%/aitriad/pr-doctor.json, keyed (PR, head, class, action); a failed send or action is not recorded. It is
+// NOT trusted input: missing (without --init-ledger), unparsable or the wrong shape makes the sweep act on NOTHING and ping the DevOps Lead.
+// LOG: every run appends one summary line to %LOCALAPPDATA%/aitriad/pr-doctor.log (counts and PR numbers only; never a token or PR text).
+// Exit: 0 clean; 1 an action, send or fact read failed (see the log); 2 usage; 3 refused (untrusted ledger, or the API budget).
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { checkBudget, readRateLimit, refusalError } from './gh-budget.mjs';
+import { sweepFacts, DEFAULT_REPO } from './pr-facts.mjs';
+import { isGateFile } from './gate-file-change.mjs';
+import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
+import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD } from './stuck-pr-ping.mjs';
+import {
+  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+} from './pr-doctor-decide.mjs';
+import { createWriter } from './pr-doctor-gh-write.mjs';
+
+const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
+export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
+export const DEFAULT_LOG = () => path.join(appData(), 'pr-doctor.log');
+
+export function parseArgs(argv) {
+  const o = { dryRun: false, sendPings: false, actClasses: new Set(), repo: DEFAULT_REPO, ledger: DEFAULT_LEDGER(), log: DEFAULT_LOG(), initLedger: false, appTokenEnv: null, daemon: 'http://127.0.0.1:7420' };
+  const bad = [];
+  for (const a of argv) {
+    let m;
+    if (a === '--dry-run') o.dryRun = true;
+    else if (a === '--send-pings') o.sendPings = true;
+    else if (a === '--init-ledger') o.initLedger = true;
+    else if ((m = /^--act-classes=(.*)$/.exec(a))) {
+      for (const c of m[1].split(',').map((s) => s.trim()).filter(Boolean)) { if (ACTING_CLASSES.includes(c)) o.actClasses.add(c); else bad.push(`--act-classes: unknown class ${JSON.stringify(c)} (acting classes: ${ACTING_CLASSES.join(', ')})`); }
+    } else if ((m = /^--repo=([\w.-]+\/[\w.-]+)$/.exec(a))) o.repo = m[1];
+    else if ((m = /^--ledger=(.+)$/.exec(a))) o.ledger = m[1];
+    else if ((m = /^--log=(.+)$/.exec(a))) o.log = m[1];
+    else if ((m = /^--app-token-env=([A-Z][A-Z0-9_]*)$/.exec(a))) o.appTokenEnv = m[1];
+    else if ((m = /^--daemon=(http:\/\/127\.0\.0\.1:\d+)$/.exec(a))) o.daemon = m[1];
+    else bad.push(`unknown argument ${JSON.stringify(a)}`);
+  }
+  return { o, bad };
+}
+
+/** `gh` as a function; with `tokenEnv` set (and present in the environment) its calls carry that token as GH_TOKEN. The value is never read into a log. */
+export function makeGh(tokenEnv, env = process.env) {
+  const token = tokenEnv ? env[tokenEnv] : null;
+  return Object.assign(
+    (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env }),
+    { usesApp: !!token },
+  );
+}
+
+/** Reads the ledger. Returns { ledger, problem }: a missing file is a problem unless `init`, an unparsable or malformed one always is. */
+export function loadLedger(file, { init = false, fsx = fs } = {}) {
+  if (!fsx.existsSync(file)) return init ? { ledger: { version: 1, keys: {}, episodes: {}, days: {} }, problem: null, created: true } : { ledger: null, problem: 'missing (first run? start it with --init-ledger)' };
+  let parsed;
+  try { parsed = JSON.parse(fsx.readFileSync(file, 'utf8')); } catch { return { ledger: null, problem: 'not valid JSON' }; }
+  const problem = ledgerProblem(parsed);
+  return problem ? { ledger: null, problem } : { ledger: { episodes: {}, days: {}, ...parsed }, problem: null };
+}
+
+/** Atomic write: temp file in the same folder, then rename. */
+export function saveLedger(file, ledger, fsx = fs) {
+  fsx.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fsx.writeFileSync(tmp, `${JSON.stringify(ledger, null, 2)}\n`);
+  fsx.renameSync(tmp, file);
+}
+
+/** Does the failed run's log carry an infra / platform / rate-limit signature (infra-rearm-sweep's own predicate)? A log that cannot be read is NOT infra. */
+export function infraSignatureOf(runId, ghRead) {
+  try {
+    const text = String(ghRead(['run', 'view', String(runId), '--log-failed'])).split('\n').slice(-400).join('\n');
+    return PLATFORM_RE.test(text);
+  } catch { return false; }
+}
+
+const LOG_CLASS_RE = /^[a-z-]+$/;
+/** PURE. The one-line summary of a run for the log: counts and PR numbers only. */
+export function summaryLine({ nowMs, mode, scanned, classes, wanted, taken, errors, calls, tokens, valve, ledgerNote }) {
+  const cls = Object.entries(classes).map(([c, n]) => `${LOG_CLASS_RE.test(c) ? c : 'other'}:${n}`).join(',') || 'none';
+  return `${new Date(nowMs).toISOString()} mode=${mode} scanned=${scanned} classes=${cls} wanted=${wanted} taken=${taken} errors=${errors} calls=${calls} tokens=[reads=${tokens.reads} comment=${tokens.comment} rerun=${tokens.rerun} enqueue=${tokens.enqueue}]${valve ? ` valve=HIT(${valve})` : ''}${ledgerNote ? ` ledger=${ledgerNote}` : ''}`;
+}
+
+/**
+ * The run. `deps` (all optional, for tests): { ghRead, ghApp, ghUser, writer, appRun, facts, ownerOf, infraOf, dequeueReasonOf, now, budget, fsx, out }.
+ * Returns the exit code.
+ */
+export async function run(o, deps = {}) {
+  const out = deps.out ?? ((l) => console.log(l));
+  const fsx = deps.fsx ?? fs;
+  const nowMs = (deps.now ?? Date.now)();
+  const appGh = deps.ghApp ?? makeGh(o.appTokenEnv);
+  const userGh = deps.ghUser ?? makeGh(null);
+  const appIsUser = !appGh.usesApp;
+  const ghRead = deps.ghRead ?? (appIsUser ? userGh : appGh);
+  const writer = deps.writer ?? createWriter({ repo: o.repo, by: DEVOPS_LEAD, ghApp: appIsUser ? userGh : appGh, ghUser: userGh, appIsUser });
+  const appRun = deps.appRun ?? makeAppRun(o.daemon);
+  const mode = o.dryRun ? 'dry-run' : `${o.sendPings ? 'pings' : 'no-pings'}+act[${[...o.actClasses].join(',') || 'none'}]`;
+  const logLines = [];
+  const append = (line) => { logLines.push(line); out(line); };
+  const flushLog = () => { try { fsx.mkdirSync(path.dirname(o.log), { recursive: true }); fsx.appendFileSync(o.log, `${logLines.join('\n')}\n`); } catch (e) { out(`WARN: could not append to ${o.log} (${String(e.message).split('\n')[0]})`); } };
+  const tokens = { ...(writer.tokens ?? { reads: appIsUser ? 'user' : 'app', comment: appIsUser ? 'user' : 'app', rerun: 'user', enqueue: 'user' }) };
+  if (appIsUser) append(`${new Date(nowMs).toISOString()} WARN: no reviewer-App token (${o.appTokenEnv ? `env ${o.appTokenEnv} is unset` : 'no --app-token-env'}); reads and comments use the user's gh (the fallback Security accepted, t/1495#5).`);
+
+  const ping = async (to, template, a) => {
+    if (o.dryRun || !o.sendPings) { append(`WOULD ping ${to} (${template}): #${a.pr ?? '-'} ${a.class ?? ''}`.trim()); return { ok: true, sent: false }; }
+    if (to === SENDER) { append(`skip ping to the sender itself (${template}); chat refuses a send to yourself`); return { ok: true, sent: false }; }
+    try { await appRun('chat', 'send', { sender: SENDER, to, body: TEMPLATES[template](a) }); return { ok: true, sent: true }; }
+    catch (e) { append(`WARN: ping to ${to} failed (${String(e.message).split('\n')[0].slice(0, 160)}); not recorded, the next run retries.`); return { ok: false }; }
+  };
+
+  // ---- the ledger is untrusted input ----
+  const { ledger, problem, created } = loadLedger(o.ledger, { init: o.initLedger, fsx });
+  if (problem) {
+    append(summaryLine({ nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: `UNTRUSTED(${problem})` }));
+    await ping(COLLABORATORS['DevOps Lead'], 'ping-ledger', { need: problem });
+    flushLog();
+    return 3;
+  }
+  if (created) append(`${new Date(nowMs).toISOString()} note: --init-ledger: starting a new empty ledger at ${o.ledger}`);
+
+  // ---- facts (budget-checked, fail closed per PR) ----
+  const budget = deps.budget ?? (async (need) => { const r = checkBudget({ need, rateLimitJson: await readRateLimit() }); if (!r.ok) throw refusalError(r); });
+  let sweep;
+  try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget }); }
+  catch (e) {
+    append(summaryLine({ nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: 'ok' }) + ` REFUSED: ${String(e.message).split('\n')[0].slice(0, 200)}`);
+    flushLog();
+    return 3;
+  }
+  const items = sweep.results.map((r) => ({ ...r }));
+  let errors = items.filter((i) => !i.ok).length;
+  for (const i of items.filter((x) => !x.ok)) append(`WARN: #${i.number} facts-failed (${String(i.reason).slice(0, 160)})`);
+
+  // ---- enrich what only the impure side can know ----
+  const infraOf = deps.infraOf ?? ((id) => infraSignatureOf(id, ghRead));
+  const knownRef = { set: null };
+  const ownerOf = deps.ownerOf ?? (async (it) => {
+    try {
+      knownRef.set ??= await liveCollaborators(appRun);
+      const cache = new Map();
+      const ticketAssignee = (t) => cache.get(t);
+      for (const t of [...citedTickets({ title: '', body: it.facts.body, branch: it.meta.headRef }).primary, ...citedTickets({ title: '', body: it.facts.body, branch: it.meta.headRef }).body]) {
+        try { const tk = await appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, tk.assignee ? { id: tk.assignee.id, kind: tk.assignee.kind } : null); } catch { /* missing: undefined */ }
+      }
+      return resolveOwner({ number: it.number, title: '', body: it.facts.body, branch: it.meta.headRef, author: it.meta.authorLogin ?? '', labels: it.facts.labels }, { ticketAssignee, fileOwners: null, known: knownRef.set });
+    } catch { return { to: DEVOPS_LEAD, why: 'owner lookup failed', fallback: true }; }
+  });
+  const dequeueReasonOf = deps.dequeueReasonOf ?? ((n) => readDequeueReason(n, o.repo, ghRead));
+  for (const it of items.filter((x) => x.ok)) {
+    const cls = it.blocker?.class;
+    if (['merge-conflict', 'required-check-failed', 'changes-requested-stale', 'approved-not-armed', 'armed-not-queued'].includes(cls)) it.owner = await ownerOf(it);
+    if (cls === 'required-check-failed') {
+      const run1 = (it.facts.runs ?? []).find((r) => r.status === 'completed' && r.conclusion === 'failure');
+      it.infra = run1 ? { [run1.id]: await infraOf(run1.id) } : {};
+    }
+    if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && it.facts.files) it.gateFile = it.facts.files.some((f) => isGateFile(f));
+    if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && ledger.keys[keyOf(it.number, it.meta.headSha, cls, 'enqueue')]) it.dequeueReason = await dequeueReasonOf(it.number);
+  }
+
+  // ---- decide, cap, carry out ----
+  const { actions, skipped } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun });
+  for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
+  const { run: toRun, dropped, hit } = applyValve(actions, ledger, nowMs);
+  const done = [];
+  const attempted = [];
+  for (const a of toRun) {
+    const tag = `#${a.pr} ${a.class} ${a.action}`;
+    if (a.action === 'ping') {
+      const r = await ping(a.to, a.template, a);
+      if (!r.ok) errors += 1; else if (r.sent) { done.push(a); append(`pinged ${a.to} (${a.template}): ${tag}`); }
+      continue;
+    }
+    if (a.mode !== 'act') { append(`WOULD ${a.action} ${tag} (${a.reason}) [would act: ${o.dryRun ? 'dry-run' : `${a.action} is not in --act-classes`}] token=${tokens[a.action]}`); continue; }
+    const call = a.action === 'enqueue' ? { kind: 'enqueue', pr: a.pr, expectedHead: a.head } : { kind: 'rerun', runId: a.runIds[0], path: (items.find((i) => i.number === a.pr).facts.runs.find((r) => r.id === a.runIds[0]) ?? {}).path };
+    let r;
+    try { r = writer.write(call); } catch (e) { r = { ok: false, reason: `NOT ALLOWED: ${e.message}` }; }
+    if (!r.ok) { errors += 1; if (a.action === 'rerun') attempted.push(a); append(`WARN: ${tag} failed (${String(r.reason).slice(0, 200)})${r.headMoved ? '' : r.refused ? ' [enqueue-pr refused: final, not retried this head]' : ''}`); if (r.refused) done.push({ ...a, key: a.key }); continue; }
+    done.push(a);
+    append(`ACTED ${a.action} ${tag} token=${tokens[a.action]}`);
+    const body = TEMPLATES[`comment-${a.action}`](a);
+    try { writer.write({ kind: 'comment', pr: a.pr, body }); } catch (e) { append(`WARN: the comment for ${tag} failed (${String(e.message).split('\n')[0].slice(0, 160)}); the action itself was taken.`); }
+  }
+  for (const d of dropped) append(`valve: dropped ${d.action} #${d.pr} ${d.class}`);
+  if (hit) {
+    append(`valve HIT: ${hit}`);
+    await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need: hit });
+    await ping(COLLABORATORS.Security, 'ping-valve', { need: hit });
+  }
+
+  // ---- record only what happened; first-seen episodes always ----
+  if (!o.dryRun) {
+    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items) }, nowMs), fsx); }
+    catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
+  }
+  const classes = {};
+  for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;
+  append(summaryLine({ nowMs, mode, scanned: items.length, classes, wanted: actions.length, taken: done.length, errors, calls: sweep.calls?.total ?? 0, tokens, valve: hit, ledgerNote: 'ok' }));
+  flushLog();
+  return errors ? 1 : 0;
+}
+
+/** The live collaborators of the sender's local team, as stuck-pr-ping does. */
+async function liveCollaborators(appRun) {
+  const teams = await appRun('org-chart', 'collaborators', {});
+  for (const t of teams.localTeams ?? []) {
+    if (t.archived) continue;
+    const r = await appRun('org-chart', 'collaborators', { localTeamId: t.id });
+    const members = r.collaborators ?? [];
+    if (members.some((c) => c.id === SENDER)) return new Set(members.filter((c) => !c.archived).map((c) => c.id));
+  }
+  throw new Error('the sender is in no local team');
+}
+
+/** GitHub's own reason for the last removal from the merge queue (an enum such as MERGE_CONFLICT), or undefined. Only an upper-case enum is returned, never free text. */
+export function readDequeueReason(number, repo, ghRead) {
+  try {
+    const [owner, name] = repo.split('/');
+    const q = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){timelineItems(last:5,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{reason}}}}}}';
+    const r = JSON.parse(ghRead(['api', 'graphql', '-f', `query=${q}`, '-F', `owner=${owner}`, '-F', `repo=${name}`, '-F', `number=${number}`]));
+    const reason = r?.data?.repository?.pullRequest?.timelineItems?.nodes?.filter(Boolean).at(-1)?.reason;
+    return /^[A-Z_]{2,40}$/.test(String(reason ?? '')) ? reason : undefined;
+  } catch { return undefined; }
+}
+
+const isCliEntry = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+if (isCliEntry) {
+  const { o, bad } = parseArgs(process.argv.slice(2));
+  if (bad.length) { console.error(`pr-doctor-sweep: ${bad.join('; ')}`); process.exitCode = 2; }
+  else run(o).then((c) => { process.exitCode = c; }, (e) => { console.error(String(e?.message ?? e)); process.exitCode = 1; });
+}

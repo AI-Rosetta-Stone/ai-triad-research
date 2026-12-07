@@ -1,0 +1,294 @@
+{
+  "meta": {
+    "case": "pr-6205-waiting-on-review",
+    "pr": 6205,
+    "asOf": "2026-12-07T12:17:50Z",
+    "expectedClass": "idle",
+    "why": "green at its head since 11:18, no review yet (the approval lands at 12:18:52, after this asOf), no activity for over an hour",
+    "recordedAt": "2026-12-07T12:32:16.027Z",
+    "source": "live API data for #6205 (stripped), cut at asOf",
+    "derived": [
+      "pull.mergeable_state clean is the real value; graphql not queued (real: queued only at 12:24, after asOf)"
+    ]
+  },
+  "api": {
+    "pull": {
+      "number": 6205,
+      "draft": false,
+      "state": "open",
+      "labels": [],
+      "mergeable": true,
+      "mergeable_state": "clean",
+      "auto_merge": null,
+      "body": "Tier: T1\n\nt/1412 pilot hang (Comp-Linguist p/70#433, TL t/1413#20): E4/E5 stalled on 7 of 12 documents with the driver and both bridges idle.",
+      "user": {
+        "login": "jpsnover",
+        "type": "User"
+      },
+      "head": {
+        "sha": "0acfc4b20a747c0bf9d6b41d5ff8b2d5131b61d2",
+        "ref": "train/powershell-20261207k"
+      },
+      "base": {
+        "ref": "main"
+      },
+      "created_at": "2026-12-07T11:09:15Z"
+    },
+    "runs": [
+      {
+        "id": 47808788096,
+        "path": ".github/workflows/dependabot-lockfile-heal.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "skipped",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788107,
+        "path": ".github/workflows/cl-path-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788127,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788168,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788106,
+        "path": ".github/workflows/stray-file-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788310,
+        "path": ".github/workflows/foreign-commit-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788174,
+        "path": ".github/workflows/cancel-superseded-runs.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788215,
+        "path": ".github/workflows/ci.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808788092,
+        "path": ".github/workflows/codeql.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:34Z",
+        "run_started_at": "2026-12-07T11:18:34Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808782794,
+        "path": ".github/workflows/t1-approval-guard.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:33Z",
+        "run_started_at": "2026-12-07T11:18:33Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808782841,
+        "path": ".github/workflows/merge-approval.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:33Z",
+        "run_started_at": "2026-12-07T11:18:33Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      },
+      {
+        "id": 47808782734,
+        "path": ".github/workflows/tier-check.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T11:18:33Z",
+        "run_started_at": "2026-12-07T11:18:33Z",
+        "run_attempt": 1,
+        "pull_requests": [
+          {
+            "number": 6205
+          }
+        ]
+      }
+    ],
+    "comments": [
+      {
+        "body": "<!-- tier-check:verdict -->\n**tier-check (advisory)** — declared tier: `T1`\n\n\nNeeds: an `Approved (<role>):` approval at the current head from a role other than this PR's owner. Use a reviewer-App review (`docs/agent-pr-approval.md`); a comment is accepted during the transition. Enforced by `t1-approval-guard`. Arm auto-merge only after it. See [https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07](https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07).\n\n_This check is advisory and never blocks a merge. See t/4103._",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T11:09:32Z",
+        "updated_at": "2026-12-07T12:19:27Z"
+      },
+      {
+        "body": "<!-- t1-approval-guard:verdict -->\nt1-approval-guard: OK — approved after the latest push.",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T11:09:34Z",
+        "updated_at": "2026-12-07T12:19:23Z"
+      },
+      {
+        "body": "Mutant evidence (TL p/37#790): the mock's `heavy` mode writes each reply (200 KB, over the pipe buffer) with a SYNCHRONOUS `fs.writeSync` plus 100 KB of stderr per request, so the child stops reading stdin while a reply is pending, like the real bridge. The test sends 40 requests of 60 KB with a 20 s bridge timeout.\n\n- Fixed client (async write while reading): the 40-request batch completes in 0.2 s; `tests/ClaimNodeCli.Tests.ps1` 19/19.\n- Mutant (the write must complete before any reply is read, which is the old write-all-then-read, with the timeout raising): `The bridge failed twice (write blocked ...)`, the heavy-batch test FAILS, 18/19.\n\nAn earlier mutant of mine swallowed the write timeout, so it only slowed down and passed; that was my mistake, the raising form above is the honest one.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+        "user": {
+          "login": "jpsnover",
+          "type": "User"
+        },
+        "created_at": "2026-12-07T11:16:39Z",
+        "updated_at": "2026-12-07T11:16:39Z"
+      }
+    ],
+    "reviews": [],
+    "commit": {
+      "committer": {
+        "date": "2026-12-07T11:17:39Z"
+      },
+      "author": {
+        "date": "2026-12-07T11:17:39Z"
+      }
+    },
+    "events": [
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T11:09:20Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T11:16:43Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T11:18:33Z"
+      }
+    ],
+    "files": [
+      {
+        "filename": "scripts/AITriad/Private/ClaimNodeCli.ps1"
+      },
+      {
+        "filename": "scripts/AITriad/Public/Invoke-ClaimPilotRun.ps1"
+      },
+      {
+        "filename": "tests/ClaimNodeCli.Tests.ps1"
+      },
+      {
+        "filename": "tests/Invoke-ClaimPilotRun.Tests.ps1"
+      },
+      {
+        "filename": "tests/fixtures/node-cli/mock-bridge.mjs"
+      }
+    ],
+    "graphql": {
+      "isInMergeQueue": false,
+      "mergeQueueEntry": null,
+      "autoMergeRequest": null
+    }
+  }
+}

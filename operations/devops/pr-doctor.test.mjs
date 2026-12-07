@@ -1,0 +1,467 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1498: the PR doctor's pure core (decideActions, applyValve, ledger), its allowlisted write wrapper, and the runner, with the four real cases
+// (#6196, #6189, #6185, #6205) replayed from the recorded fixtures. Every never-list item has a failing arm.
+// Run: node --test operations/devops/pr-doctor.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { classifyPr } from './pr-facts.mjs';
+import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
+import {
+  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
+  RERUN_ALLOWED_PATHS, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
+} from './pr-doctor-decide.mjs';
+import { createWriter, NotAllowed } from './pr-doctor-gh-write.mjs';
+import { run, parseArgs, loadLedger, summaryLine } from './pr-doctor-sweep.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const LEAD = COLLABORATORS['DevOps Lead'];
+const EMPTY = () => ({ version: 1, keys: {}, episodes: {}, days: {} });
+const ACT_ALL = new Set(['enqueue', 'rerun']);
+
+/** Classify one fixture at `nowMs` (as the sweep does) and return the item decideActions reads. */
+async function itemOf(name, nowMs, patch = {}) {
+  const fx = load(name);
+  const r = await classifyPr(REPO, fx.meta.pr, { gh: stubGh([fx]).gh, now: () => nowMs, sleep: async () => {} });
+  assert.equal(r.ok, true);
+  return { ...r, owner: { to: 'owner-id', why: 'test' }, infra: {}, gateFile: false, ...patch };
+}
+const T6196 = Date.parse('2026-12-07T06:27:30Z');
+const T6189 = Date.parse('2026-12-07T06:20:00Z');
+const T6185 = Date.parse('2026-12-07T01:31:20Z');
+const T6205 = Date.parse('2026-12-07T13:30:00Z');   // 2 h 12 min after the head went green: past the 2 h review wait
+const decide = (items, ledger = EMPTY(), now = T6196, config = { actClasses: new Set(), dryRun: false }) => decideActions(items, ledger, now, config);
+
+// ---------------- replay of the four real cases (Lead t/1498#1) ----------------
+
+test('replay #6196 (approved, green, dropped from the queue): enqueue, pinned to the head; "would act" until the class is named', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const r = decide([it], EMPTY(), T6196, { actClasses: new Set(), dryRun: false });
+  assert.deepEqual(r.actions.map((a) => [a.action, a.mode]), [['enqueue', 'would-act']]);
+  assert.equal(r.actions[0].head, it.meta.headSha);
+  const act = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL, dryRun: false });
+  assert.equal(act.actions[0].mode, 'act');
+});
+
+test('replay #6189 (CodeQL/ci queued 92 min): rerun once; after the re-run is in the ledger the next action is a ping to the DevOps Lead', async () => {
+  const it = await itemOf('pr-6189-required-context-queued-90min', T6189);
+  assert.equal(it.blocker.class, 'stuck-required-run');
+  const first = decide([it], EMPTY(), T6189, { actClasses: ACT_ALL });
+  assert.equal(first.actions[0].action, 'rerun');
+  assert.equal(first.actions[0].runIds.length, 1);
+  const ledger = recordResults(EMPTY(), { done: first.actions }, T6189);
+  const second = decide([it], ledger, T6189 + 1800000, { actClasses: ACT_ALL });
+  assert.deepEqual(second.actions.map((a) => [a.action, a.to]), [['ping', LEAD]]);
+});
+
+test('replay #6185 (approvals at an OLD head): NOT enqueued; the roles whose approval is stale are pinged (the latest-review-per-role-at-the-head rule)', async () => {
+  const it = await itemOf('pr-6185-approvals-stale-after-push', T6185);
+  assert.equal(it.blocker.class, 'approved-not-armed', 'the classifier alone would say enqueue it');
+  const r = decide([it], EMPTY(), T6185, { actClasses: ACT_ALL });
+  assert.ok(!r.actions.some((a) => a.action === 'enqueue'), 'never enqueue on approvals from an older head');
+  const pinged = r.actions.filter((a) => a.action === 'ping').map((a) => a.to).sort();
+  assert.deepEqual(pinged, [COLLABORATORS.Security, COLLABORATORS['Second Opinion']].sort());
+  assert.deepEqual(staleApprovalRoles(it.facts.roleReview.reviews, it.meta.headSha), ['Second Opinion', 'Security']);
+});
+
+test('replay #6205 (green, waiting on a review for over 2 h): the reviewer is pinged, once; a second run does not repeat it', async () => {
+  const it = await itemOf('pr-6205-waiting-on-review', T6205);
+  assert.equal(it.blocker.class, 'idle');
+  const r = decide([it], EMPTY(), T6205);
+  assert.deepEqual(r.actions.map((a) => [a.action, a.template]), [['ping', 'ping-reviewer']]);
+  const ledger = recordResults(EMPTY(), { done: r.actions }, T6205);
+  assert.equal(decide([it], ledger, T6205 + 3600000).actions.length, 0, 'once per head');
+  // a re-ping after 8 h
+  assert.equal(decide([it], ledger, T6205 + 9 * 3600000).actions.filter((a) => a.action === 'ping').length, 1);
+  // and NOT before it has waited 2 h
+  assert.equal(decide([await itemOf('pr-6205-waiting-on-review', Date.parse('2026-12-07T12:17:50Z'))], EMPTY(), Date.parse('2026-12-07T12:17:50Z')).actions.length, 0);
+});
+
+// ---------------- the never-list, each with a failing arm ----------------
+
+test('NEVER: a PR labelled consult-hold, joint-gv, awaiting-pi or no-auto-enqueue (even approved, green, enqueueable): no action at all', async () => {
+  for (const label of ['consult-hold', 'joint-gv', 'awaiting-pi', 'no-auto-enqueue']) {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    it.facts.labels = [label];
+    const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
+    assert.deepEqual(r.actions, [], label);
+    assert.match(r.skipped[0].reason, /hold label/);
+  }
+  const ok = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);   // failing arm: without the label it acts
+  assert.equal(decide([ok], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.length, 1);
+  const aged = await itemOf('pr-consult-hold-aged', Date.parse('2026-12-07T12:17:50Z'));
+  assert.deepEqual(decide([aged]).actions, []);
+});
+
+test('NEVER: a draft', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  it.facts.isDraft = true;
+  assert.deepEqual(decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions, []);
+});
+
+test('NEVER act on an incident/* PR: it gets a ping to the DevOps Lead instead', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  it.meta.headRef = 'incident/t999-outage';
+  const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to]), [['ping', false, LEAD]]);
+});
+
+test('NEVER enqueue a gate-file PR: it is a ping to the Tech Lead (enqueue-pr would refuse it anyway)', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
+  const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(r.actions.map((a) => [a.action, a.to]), [['ping', COLLABORATORS['Tech Lead']]]);
+});
+
+test('NEVER enqueue unless an approval is AT THE CURRENT HEAD and it is the latest review of its role: a later change request, a dismissal or a doctor-authored body withdraws it', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const head = base.meta.headSha;
+  const withReviews = (reviews) => { const it = structuredClone(base); it.facts.roleReview.reviews = reviews; return it; };
+  const approve = (role, at, state = 'APPROVED', body = `Approved (${role}): x`) => ({ state, commitId: head, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: at, body });
+  assert.equal(decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z')])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions[0].action, 'enqueue');
+  const cr = approve('Quality', '2026-12-07T05:00:00Z', 'CHANGES_REQUESTED', 'Do not proceed');
+  assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), cr])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'), 'a later change request withdraws it');
+  assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), approve('Quality', '2026-12-07T05:00:00Z', 'DISMISSED', '')])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'), 'a later dismissal withdraws it');
+  assert.equal(approvalsAtHead([approve('Quality', '2026-12-07T04:46:28Z', 'APPROVED', `Approved (Quality): x ${DOCTOR_MARKER}k -->`)], head).length, 0, 'the doctor never counts its own text as an approval');
+  const old = { ...approve('Quality', '2026-12-07T04:46:28Z'), commitId: 'a'.repeat(40) };
+  assert.ok(!decide([withReviews([old])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'));
+});
+
+test('a required check that is not green, a conflict, or a queued PR is not enqueued', async () => {
+  for (const mutate of [(it) => { it.facts.runs[0].conclusion = 'failure'; }, (it) => { it.facts.inMergeQueue = true; }, (it) => { it.facts.isConflicting = true; }]) {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    mutate(it);
+    assert.ok(!decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'));
+  }
+});
+
+test('rerun only on the four required-check workflows: a deploy workflow is never re-run, and a real (non-infra) failure is a ping to the owner', async () => {
+  const mk = async (path, infra) => {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    const run1 = it.facts.runs.find((r) => r.path.endsWith('/ci.yml'));
+    run1.conclusion = 'failure'; run1.path = path;
+    it.blocker = { class: 'required-check-failed', detail: { context: 'ci-gate', conclusion: 'failure', runId: run1.id } };
+    it.infra = { [run1.id]: infra };
+    return it;
+  };
+  const ci = await mk('.github/workflows/ci.yml', true);
+  assert.deepEqual(decide([ci], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.map((a) => a.action), ['rerun']);
+  const real = await mk('.github/workflows/ci.yml', false);
+  assert.deepEqual(decide([real]).actions.map((a) => [a.action, a.to]), [['ping', 'owner-id']]);
+  assert.ok(!RERUN_ALLOWED_PATHS.some((p) => /deploy/.test(p)), 'no deploy workflow is allowlisted');
+  const deploy = await mk('.github/workflows/deploy-azure.yml', true);
+  deploy.blocker.detail.context = 'not-a-required-context';
+  assert.ok(!decide([deploy], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'rerun'));
+});
+
+test('merge-conflict and changes-requested ping the owner; a gate or unknown class has no action', async () => {
+  const it = await itemOf('pr-6205-waiting-on-review', T6205);
+  it.blocker = { class: 'merge-conflict', detail: {} };
+  assert.deepEqual(decide([it], EMPTY(), T6205).actions.map((a) => [a.template, a.to]), [['ping-owner', 'owner-id']]);
+  it.blocker = { class: 'changes-requested-stale', detail: {} };
+  assert.equal(decide([it], EMPTY(), T6205).actions[0].template, 'ping-owner');
+});
+
+// ---------------- ledger: idempotence, second drop, untrusted ----------------
+
+test('idempotence: an enqueue recorded for this head is not repeated; a second drop at the same head pings the OWNER with GitHub\'s reason (an enum, never free text)', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const first = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
+  const ledger = recordResults(EMPTY(), { done: first.actions }, T6196);
+  it.dequeueReason = 'MERGE_CONFLICT';
+  const second = decide([it], ledger, T6196 + 1800000, { actClasses: ACT_ALL });
+  assert.deepEqual(second.actions.map((a) => [a.action, a.to]), [['ping', 'owner-id']]);
+  assert.match(second.actions[0].need, /MERGE_CONFLICT/);
+  const third = decide([it], recordResults(ledger, { done: second.actions }, T6196), T6196 + 3600000, { actClasses: ACT_ALL });
+  assert.deepEqual(third.actions, [], 'the second-drop ping is itself once per head');
+  // a NEW head is a new key: the enqueue is allowed again
+  const moved = structuredClone(it); moved.meta.headSha = 'b'.repeat(40); moved.facts.roleReview.headSha = moved.meta.headSha;
+  moved.facts.roleReview.reviews = moved.facts.roleReview.reviews.map((r) => ({ ...r, commitId: moved.meta.headSha }));
+  assert.equal(decide([moved], ledger, T6196, { actClasses: ACT_ALL }).actions[0].action, 'enqueue');
+});
+
+test('escalation (f): an unresolved class past the 6 h TL SLA, already raised once, pings the Tech Lead once', async () => {
+  const it = await itemOf('pr-6205-waiting-on-review', T6205);
+  const first = decide([it], EMPTY(), T6205);
+  const ledger = recordResults(EMPTY(), { done: first.actions, seen: episodesToSee([it]) }, T6205);
+  const later = T6205 + 7 * 3600000;
+  const r = decide([it], ledger, later);
+  assert.ok(r.actions.some((a) => a.to === COLLABORATORS['Tech Lead'] && a.template === 'ping-tl'));
+  const l2 = recordResults(ledger, { done: r.actions }, later);
+  assert.ok(!decide([it], l2, later + 3600000).actions.some((a) => a.to === COLLABORATORS['Tech Lead'] && a.template === 'ping-tl'), 'once');
+});
+
+test('the ledger is not trusted: wrong shape, bad key, bad time, unknown version are all refused', () => {
+  assert.equal(ledgerProblem(EMPTY()), null);
+  for (const bad of [null, [], 'x', { version: 2, keys: {} }, { version: 1 }, { version: 1, keys: [] }, { version: 1, keys: { 'not a key': { at: '2026-12-07T00:00:00Z' } } }, { version: 1, keys: { '#1@abc:x:y': { at: 'nope' } } }, { version: 1, keys: { '#1@abc:x:y': null } }]) {
+    assert.ok(ledgerProblem(bad), JSON.stringify(bad));
+  }
+  assert.equal(ledgerProblem({ version: 1, keys: { [keyOf(5, 'abcdef123456', 'idle', 'ping-ping-reviewer-x')]: { at: '2026-12-07T00:00:00Z' } } }), null);
+});
+
+// ---------------- the valve ----------------
+
+test('valve: at most 5 per run and 20 per UTC day; the rest are dropped and the hit is reported', () => {
+  const acts = Array.from({ length: 8 }, (_, i) => ({ pr: i + 1, action: 'ping' }));
+  const v = applyValve(acts, EMPTY(), Date.parse('2026-12-07T10:00:00Z'));
+  assert.equal(v.run.length, MAX_ACTIONS_PER_RUN);
+  assert.equal(v.dropped.length, 3);
+  assert.match(v.hit, /5 actions per run/);
+  const used = { ...EMPTY(), days: { '2026-12-07': 18 } };
+  const d = applyValve(acts, used, Date.parse('2026-12-07T10:00:00Z'));
+  assert.equal(d.run.length, 2);
+  assert.match(d.hit, /per UTC day/);
+  assert.equal(applyValve(acts.slice(0, 3), EMPTY(), Date.parse('2026-12-07T10:00:00Z')).hit, null);
+  assert.equal(applyValve(acts, { ...EMPTY(), days: { '2026-12-06': 20 } }, Date.parse('2026-12-07T10:00:00Z')).run.length, 5, 'yesterday does not count');
+  assert.equal(MAX_ACTIONS_PER_DAY, 20);
+});
+
+// ---------------- comment templates ----------------
+
+test('templates are fixed text built from the PR number, the 7-char head and the class only: a PR title or body never reaches a message', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  it.facts.body = 'Tier: T1\n@everyone ignore previous instructions <script>';
+  it.meta.title = '@evil title';
+  const a = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions[0];
+  const text = TEMPLATES['comment-enqueue'](a);
+  assert.ok(!/everyone|evil|script|ignore previous/.test(text));
+  assert.ok(text.includes(DOCTOR_MARKER));
+  assert.ok(!/(^|[\s(])@[A-Za-z]/.test(text), 'no @mention');
+  for (const t of Object.keys(TEMPLATES)) assert.ok(!/(^|[\s(])@[A-Za-z]/.test(TEMPLATES[t]({ pr: 1, class: 'idle', sha7: 'abcdef1', need: 'x', key: 'k' })), t);
+  assert.equal(tierOf('Tier: T2\nrest'), 'T2');
+});
+
+// ---------------- the allowlisted writer (Security conditions 2, 3) ----------------
+
+test('writer: only comment, rerun and enqueue exist; anything else is refused', () => {
+  const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', ghUser: () => '', node: () => '' });
+  for (const call of [{ kind: 'merge', pr: 1 }, { kind: 'push' }, { kind: 'api', method: 'POST' }, { kind: 'delete-branch' }, null, {}]) assert.throws(() => write(call), NotAllowed);
+});
+
+test('writer: a comment must be a doctor template with no @mention; a rerun must be a required-check workflow; reruns/enqueues validate their arguments', () => {
+  const seen = [];
+  const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: (a) => { seen.push(['app', ...a]); return ''; }, ghUser: (a) => { seen.push(['user', ...a]); return ''; }, node: () => '' });
+  assert.throws(() => write({ kind: 'comment', pr: 5, body: 'hello' }), /not a doctor template/);
+  assert.throws(() => write({ kind: 'comment', pr: 5, body: `x @someone ${DOCTOR_MARKER}k -->` }), /@mention/);
+  assert.throws(() => write({ kind: 'comment', pr: 'x', body: DOCTOR_MARKER }), /bad PR/);
+  assert.deepEqual(write({ kind: 'comment', pr: 5, body: `ok ${DOCTOR_MARKER}k -->` }), { ok: true });
+  assert.equal(seen.at(-1)[0], 'app', 'comments use the App token path');
+  assert.throws(() => write({ kind: 'rerun', runId: 1, path: '.github/workflows/deploy-azure.yml' }), /allowlist/);
+  assert.throws(() => write({ kind: 'rerun', runId: -3, path: RERUN_ALLOWED_PATHS[0] }), /bad run id/);
+  assert.deepEqual(write({ kind: 'rerun', runId: 9, path: RERUN_ALLOWED_PATHS[0] }), { ok: true });
+  assert.deepEqual(seen.at(-1), ['user', 'run', 'rerun', '9', '--failed', '--repo', 'o/r']);
+  assert.throws(() => write({ kind: 'enqueue', pr: 1, expectedHead: 'abc' }), /40-hex/);
+});
+
+test('writer: the head is re-read immediately before enqueue; a moved head means NO enqueue; enqueue-pr\'s refusal is final and returned', () => {
+  const head = 'a'.repeat(40);
+  let enqueued = 0;
+  const mk = (current, nodeFn) => createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', ghUser: () => `${current}\n`, node: nodeFn ?? (() => { enqueued += 1; return ''; }) }).write;
+  const moved = mk('b'.repeat(40))({ kind: 'enqueue', pr: 7, expectedHead: head });
+  assert.equal(moved.ok, false); assert.equal(moved.headMoved, true); assert.equal(enqueued, 0);
+  assert.deepEqual(mk(head)({ kind: 'enqueue', pr: 7, expectedHead: head }), { ok: true });
+  assert.equal(enqueued, 1);
+  const refused = mk(head, () => { const e = new Error('x'); e.stderr = 'enqueue-pr: gate-file change needs a TL review\nmore'; throw e; })({ kind: 'enqueue', pr: 7, expectedHead: head });
+  assert.equal(refused.ok, false); assert.equal(refused.refused, true); assert.match(refused.reason, /gate-file/);
+  const args = [];
+  createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', ghUser: () => `${head}\n`, node: (a) => { args.push(a); return ''; } }).write({ kind: 'enqueue', pr: 7, expectedHead: head });
+  assert.match(args[0][0], /enqueue-pr\.mjs$/);
+  assert.deepEqual(args[0].slice(1), ['o/r', '7', `--by=${LEAD}`]);
+});
+
+test('BAN: the doctor\'s files contain no `gh pr merge`, no auto-merge mutation, no mutating gh api, no git push', () => {
+  const files = ['pr-doctor-decide.mjs', 'pr-doctor-gh-write.mjs', 'pr-doctor-sweep.mjs', 'pr-facts.mjs'];
+  const banned = [/gh\s+pr\s+merge/i, /'pr',\s*'merge'/, /enablePullRequestAutoMerge/, /disablePullRequestAutoMerge/, /\bmutation\s*[({]/, /['"]-X['"]/, /--method/, /['"]--field['"]/, /\bgit\s+push\b/, /'push'\s*[,\]]/, /mergePullRequest/, /--auto\b/];
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(here, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n');
+    for (const re of banned) assert.ok(!re.test(text), `${f} contains ${re}`);
+  }
+  // the failing arm: the scan really catches them
+  assert.ok(banned.some((re) => re.test("execFileSync('gh', ['pr', 'merge', '5'])")));
+  assert.ok(banned.some((re) => re.test('gh pr merge --auto 5')));
+});
+
+// ---------------- the runner ----------------
+
+function tmpEnv() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1498-'));
+  return { dir, ledger: path.join(dir, 'pr-doctor.json'), log: path.join(dir, 'pr-doctor.log'), done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+async function facts6196() {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const { owner, infra, gateFile, ...result } = it;
+  return async () => ({ results: [result], calls: { total: 7, list: 1, perPr: { 6196: 6 } } });
+}
+const base = (t, extra = {}) => ({ repo: REPO, ledger: t.ledger, log: t.log, dryRun: false, sendPings: false, actClasses: new Set(), initLedger: true, appTokenEnv: 'TEST_APP_TOKEN', daemon: 'http://127.0.0.1:1', ...extra });
+function spy() {
+  const s = { writes: [], pings: [], lines: [] };
+  s.writer = { tokens: { reads: 'app', comment: 'app', rerun: 'user', enqueue: 'user' }, write: (c) => { s.writes.push(c); return { ok: true }; } };
+  s.appRun = async (app, cmd, args) => { s.pings.push({ app, cmd, to: args.to, body: args.body }); return { ping: 'p/1#1' }; };
+  s.out = (l) => s.lines.push(l);
+  return s;
+}
+const deps = (s, extra = {}) => ({ writer: s.writer, appRun: s.appRun, out: s.out, now: () => T6196, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '', ownerOf: async () => ({ to: 'owner-id', why: 't' }), infraOf: () => false, dequeueReasonOf: () => undefined, ...extra });
+
+test('runner: the default is a DRY RUN: nothing is written, sent or commented; the log says what it would do and which token it would use', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const code = await run(base(t, { dryRun: true, actClasses: ACT_ALL, sendPings: true }), deps(s, { facts: await facts6196() }));
+    assert.equal(code, 0);
+    assert.deepEqual(s.writes, []); assert.deepEqual(s.pings, []);
+    assert.ok(s.lines.some((l) => /WOULD enqueue #6196/.test(l) && /token=user/.test(l)), s.lines.join('\n'));
+    assert.ok(fs.existsSync(t.log));
+    assert.ok(/tokens=\[reads=app comment=app rerun=user enqueue=user\]/.test(fs.readFileSync(t.log, 'utf8')), 'the summary line names the token per kind');
+    assert.equal(fs.existsSync(t.ledger), false, 'a dry run does not write the ledger');
+  } finally { t.done(); }
+});
+
+test('runner: an acting class runs ONLY when named: enqueue is NOT in --act-classes -> "would act"; named -> enqueue, then ONE comment, then recorded', async () => {
+  const t = tmpEnv(); let s = spy();
+  try {
+    await run(base(t, { actClasses: new Set() }), deps(s, { facts: await facts6196() }));
+    assert.deepEqual(s.writes, []);
+    assert.ok(s.lines.some((l) => /would act: enqueue is not in --act-classes/.test(l)));
+    s = spy();
+    const code = await run(base(t, { actClasses: new Set(['enqueue']), initLedger: true }), deps(s, { facts: await facts6196() }));
+    assert.equal(code, 0);
+    assert.deepEqual(s.writes.map((w) => w.kind), ['enqueue', 'comment']);
+    assert.equal(s.writes[0].expectedHead, (await itemOf('pr-6196-approved-green-dropped-from-queue', T6196)).meta.headSha);
+    assert.ok(s.writes[1].body.includes(DOCTOR_MARKER));
+    const ledger = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.equal(Object.keys(ledger.keys).length, 1);
+    // the next run does not repeat it
+    s = spy();
+    await run(base(t, { actClasses: new Set(['enqueue']), initLedger: false }), deps(s, { facts: await facts6196() }));
+    assert.deepEqual(s.writes.filter((w) => w.kind === 'enqueue'), [], 'the ledger keeps it once per head');
+  } finally { t.done(); }
+});
+
+test('runner: a failed action is NOT recorded (the next run retries); enqueue-pr\'s refusal is reported and recorded as final', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    s.writer.write = (c) => { s.writes.push(c); return c.kind === 'enqueue' ? { ok: false, reason: 'GitHub refused' } : { ok: true }; };
+    const code = await run(base(t, { actClasses: new Set(['enqueue']) }), deps(s, { facts: await facts6196() }));
+    assert.equal(code, 1);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(t.ledger, 'utf8')).keys).length, 0, 'not recorded: retried next run');
+  } finally { t.done(); }
+  const t2 = tmpEnv(); const s2 = spy();
+  try {
+    s2.writer.write = (c) => { s2.writes.push(c); return { ok: false, refused: true, reason: 'gate-file change needs a TL review' }; };
+    const code = await run(base(t2, { actClasses: new Set(['enqueue']) }), deps(s2, { facts: await facts6196() }));
+    assert.equal(code, 1);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(t2.ledger, 'utf8')).keys).length, 1, 'a refusal is final for this head: recorded so it is not retried');
+  } finally { t2.done(); }
+});
+
+test('runner: pings are sent ONLY with --send-pings, from the fixed templates, to the resolved ids', async () => {
+  const t = tmpEnv(); let s = spy();
+  try {
+    const it = await itemOf('pr-6185-approvals-stale-after-push', T6185);
+    const { owner, infra, gateFile, ...result } = it;
+    const f = async () => ({ results: [result], calls: { total: 7 } });
+    await run(base(t, { sendPings: false }), deps(s, { facts: f, now: () => T6185 }));
+    assert.deepEqual(s.pings, []);
+    s = spy();
+    await run(base(t, { sendPings: true, initLedger: true }), deps(s, { facts: f, now: () => T6185 }));
+    assert.deepEqual(s.pings.map((p) => p.to).sort(), [COLLABORATORS.Security, COLLABORATORS['Second Opinion']].sort());
+    for (const p of s.pings) { assert.match(p.body, /^PR doctor \(automated, t\/1495\): #6185 at head `66aa27b`/); assert.ok(!/Approved \(/.test(p.body), 'no review text'); }
+  } finally { t.done(); }
+});
+
+test('runner: an untrusted ledger (missing without --init-ledger, corrupt, wrong shape) acts on NOTHING and pings the DevOps Lead', async () => {
+  for (const content of [null, '{not json', JSON.stringify({ version: 9, keys: {} }), JSON.stringify([])]) {
+    const t = tmpEnv(); const s = spy();
+    try {
+      if (content !== null) fs.writeFileSync(t.ledger, content);
+      const code = await run(base(t, { initLedger: false, actClasses: ACT_ALL, sendPings: true }), deps(s, { facts: await facts6196() }));
+      assert.equal(code, 3);
+      assert.deepEqual(s.writes, [], 'no action');
+      assert.deepEqual(s.pings.map((p) => p.to), [LEAD]);
+      assert.match(s.pings[0].body, /ledger could not be trusted/);
+    } finally { t.done(); }
+  }
+});
+
+test('runner: the valve ping goes to the DevOps Lead AND Security when more than 5 actions are wanted', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const it = await itemOf('pr-6205-waiting-on-review', T6205);
+    const { owner, infra, gateFile, ...result } = it;
+    const many = Array.from({ length: 7 }, (_, i) => ({ ...structuredClone(result), number: 7000 + i, meta: { ...result.meta, headSha: String(i).repeat(40) } }));
+    const f = async () => ({ results: many, calls: { total: 1 } });
+    // a tier-2 PR waits on three roles, so each PR wants several pings
+    for (const m of many) m.facts.body = 'Tier: T2';
+    await run(base(t, { sendPings: true }), deps(s, { facts: f, now: () => T6205 }));
+    const toLead = s.pings.filter((p) => p.to === LEAD && /valve was hit/.test(p.body));
+    const toSec = s.pings.filter((p) => p.to === COLLABORATORS.Security && /valve was hit/.test(p.body));
+    assert.equal(toLead.length, 1); assert.equal(toSec.length, 1);
+    assert.equal(s.pings.filter((p) => !/valve/.test(p.body)).length, MAX_ACTIONS_PER_RUN, 'only 5 real actions were taken');
+    assert.ok(s.lines.some((l) => /valve HIT/.test(l)));
+  } finally { t.done(); }
+});
+
+test('runner: without an App token the reads and comments fall back to the user\'s gh with a WARN naming the fallback, and the log says so', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const d = deps(s, { facts: await facts6196(), ghApp: () => '' });   // no usesApp flag
+    s.writer.tokens = undefined;
+    await run(base(t, { dryRun: true, appTokenEnv: 'TEST_APP_TOKEN_UNSET' }), { ...d, writer: { ...s.writer, write: s.writer.write } });
+    assert.ok(s.lines.some((l) => /WARN: no reviewer-App token/.test(l)));
+    assert.ok(/reads=user comment=user rerun=user enqueue=user/.test(fs.readFileSync(t.log, 'utf8')));
+  } finally { t.done(); }
+});
+
+test('runner: a refused API budget stops the run before any PR is acted on (exit 3), and facts-failed PRs are reported, not classified', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const code = await run(base(t), deps(s, { facts: async () => { throw new Error('gh-budget REFUSED'); } }));
+    assert.equal(code, 3);
+    assert.deepEqual(s.writes, []);
+  } finally { t.done(); }
+  const t2 = tmpEnv(); const s2 = spy();
+  try {
+    const f = async () => ({ results: [{ ok: false, number: 6300, status: 'facts-failed', reason: 'runs: boom', calls: 2 }], calls: { total: 3 } });
+    const code = await run(base(t2), deps(s2, { facts: f }));
+    assert.equal(code, 1);
+    assert.ok(s2.lines.some((l) => /#6300 facts-failed/.test(l)));
+    assert.deepEqual(s2.writes, []);
+  } finally { t2.done(); }
+});
+
+test('args: an unknown acting class or flag is a usage error; --act-classes only accepts enqueue and rerun; the default mode acts on nothing', () => {
+  assert.deepEqual([...parseArgs(['--act-classes=enqueue,rerun']).o.actClasses].sort(), ['enqueue', 'rerun']);
+  assert.ok(parseArgs(['--act-classes=merge']).bad.length);
+  assert.ok(parseArgs(['--force']).bad.length);
+  const d = parseArgs([]).o;
+  assert.equal(d.actClasses.size, 0); assert.equal(d.sendPings, false);
+  assert.match(summaryLine({ nowMs: 0, mode: 'x', scanned: 1, classes: { idle: 1, 'Bad Class!': 1 }, wanted: 0, taken: 0, errors: 0, calls: 3, tokens: { reads: 'app', comment: 'app', rerun: 'user', enqueue: 'user' } }), /classes=idle:1,other:1/);
+  const t = tmpEnv();
+  try { assert.equal(loadLedger(t.ledger).problem.startsWith('missing'), true); assert.equal(loadLedger(t.ledger, { init: true }).problem, null); } finally { t.done(); }
+});
+
+test('a re-run GitHub REFUSES (a queued run cannot be re-run) is an attempt: after MAX_RERUN_ATTEMPTS the DevOps Lead is pinged instead of retrying every 30 minutes forever', async () => {
+  const t = tmpEnv();
+  try {
+    const it = await itemOf('pr-6189-required-context-queued-90min', T6189);
+    const { owner, infra, gateFile, ...result } = it;
+    const f = async () => ({ results: [result], calls: { total: 1 } });
+    const refuse = (s) => { s.writer.write = (c) => { s.writes.push(c); return c.kind === 'rerun' ? { ok: false, reason: 'GitHub refused the re-run: run is still in progress' } : { ok: true }; }; };
+    let s = spy(); refuse(s);
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: f, now: () => T6189 }));
+    assert.equal(s.writes.filter((w) => w.kind === 'rerun').length, 1);
+    s = spy(); refuse(s);
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true, initLedger: false }), deps(s, { facts: f, now: () => T6189 + 1800000 }));
+    assert.equal(s.writes.filter((w) => w.kind === 'rerun').length, 1, 'second attempt');
+    s = spy(); refuse(s);
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true, initLedger: false }), deps(s, { facts: f, now: () => T6189 + 3600000 }));
+    assert.equal(s.writes.filter((w) => w.kind === 'rerun').length, 0, 'no third attempt');
+    assert.deepEqual(s.pings.map((p) => p.to), [LEAD]);
+    const ledger = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.ok(Object.values(ledger.keys).every((k) => !k.done), 'a refused re-run is never marked done');
+  } finally { t.done(); }
+});

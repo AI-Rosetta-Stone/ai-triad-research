@@ -16,6 +16,8 @@ export interface WhyNodeCardModel {
   /** Belief / Desire / Intention, Situation, or Policy action. */
   category: string | null;
   description: string;
+  /** The node's aphorism (graph_attributes.aphorism), the one-line saying that sums it up; '' when it has none. */
+  aphorism: string;
   /** In-app route for 'Open in Taxonomy'; null where there is no taxonomy page (policy actions, unresolved ids). */
   taxonomyPath: string | null;
   /** True when the taxonomy no longer holds the id (the card says so instead of showing a blank). */
@@ -30,22 +32,28 @@ function readerDescription(node: { description?: string | null; plain_descriptio
   return node.plain_description?.trim() ? node.plain_description : node.description || '';
 }
 
+/** The node's aphorism, trimmed; '' when there is none. */
+function aphorismOf(node: { graph_attributes?: { aphorism?: unknown } | null }): string {
+  const a = node.graph_attributes?.aphorism;
+  return typeof a === 'string' ? a.trim() : '';
+}
+
 export function whyNodeCardModel(nodeId: string, data: PinnedData | null | undefined): WhyNodeCardModel {
   if (data?.type === 'pov') {
     const camp = CAMP_OF_POV[data.pov] ?? null;
     return {
       id: nodeId, title: data.node.label, camp, category: CATEGORY_LABEL[data.node.category] ?? null,
-      description: readerDescription(data.node), taxonomyPath: camp ? `/taxonomy/${camp}?node=${encodeURIComponent(nodeId)}` : null, missing: false,
+      description: readerDescription(data.node), aphorism: aphorismOf(data.node), taxonomyPath: camp ? `/taxonomy/${camp}?node=${encodeURIComponent(nodeId)}` : null, missing: false,
     };
   }
   if (data?.type === 'situations') {
     return {
       id: nodeId, title: data.node.label, camp: null, category: 'Situation',
-      description: readerDescription(data.node), taxonomyPath: `/taxonomy/sit?node=${encodeURIComponent(nodeId)}`, missing: false,
+      description: readerDescription(data.node), aphorism: aphorismOf(data.node), taxonomyPath: `/taxonomy/sit?node=${encodeURIComponent(nodeId)}`, missing: false,
     };
   }
   if (data?.type === 'policy') {
-    return { id: nodeId, title: data.policy.action, camp: null, category: 'Policy action', description: data.policy.description ?? '', taxonomyPath: null, missing: false };
+    return { id: nodeId, title: data.policy.action, camp: null, category: 'Policy action', description: data.policy.description ?? '', aphorism: '', taxonomyPath: null, missing: false };
   }
-  return { id: nodeId, title: nodeId, camp: null, category: null, description: '', taxonomyPath: null, missing: true };
+  return { id: nodeId, title: nodeId, camp: null, category: null, description: '', aphorism: '', taxonomyPath: null, missing: true };
 }

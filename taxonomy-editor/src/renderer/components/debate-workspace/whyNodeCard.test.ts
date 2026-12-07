@@ -82,3 +82,18 @@ describe('whyNodeCardModel shows the plain description (reader-facing popup)', (
     expect(m.description).toBe('Plain.');
   });
 });
+
+describe('whyNodeCardModel carries the aphorism', () => {
+  const withAph = (graph_attributes: unknown) => ({ type: 'pov', pov: 'safetyist', node: { id: 'saf-beliefs-001', label: 'L', category: 'Beliefs', description: 'D', graph_attributes } }) as never;
+  it('a BDI node gives its graph_attributes.aphorism, trimmed', () => {
+    expect(whyNodeCardModel('saf-beliefs-001', withAph({ aphorism: '  Trust, but verify.  ' })).aphorism).toBe('Trust, but verify.');
+  });
+  it('a node without one, with a blank or non-string one, gives an empty string', () => {
+    for (const ga of [undefined, null, {}, { aphorism: '   ' }, { aphorism: 7 }]) expect(whyNodeCardModel('saf-beliefs-001', withAph(ga)).aphorism).toBe('');
+  });
+  it('a situation can carry one; a policy action and a missing node have none', () => {
+    expect(whyNodeCardModel('sit-003', { type: 'situations', node: { id: 'sit-003', label: 'S', description: 'SD', graph_attributes: { aphorism: 'Speed kills.' } } } as never).aphorism).toBe('Speed kills.');
+    expect(whyNodeCardModel('pol-001', { type: 'policy', policy: { id: 'pol-001', action: 'A', description: 'd', source_povs: [], member_count: 1 }, referencingNodes: [] } as never).aphorism).toBe('');
+    expect(whyNodeCardModel('x', null).aphorism).toBe('');
+  });
+});

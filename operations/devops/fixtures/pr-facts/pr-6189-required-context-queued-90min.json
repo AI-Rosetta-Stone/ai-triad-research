@@ -1,0 +1,566 @@
+{
+  "meta": {
+    "case": "pr-6189-required-context-queued-90min",
+    "pr": 6189,
+    "asOf": "2026-12-07T06:20:00Z",
+    "expectedClass": "stuck-required-run",
+    "why": "a required context (ci-gate) queued for 92 minutes",
+    "recordedAt": "2026-12-07T12:31:12.425Z",
+    "source": "live API data for #6189 (stripped), cut at asOf",
+    "derived": [
+      "runs: the real ci.yml run (completed success at 04:48:00Z) is replaced by status queued, conclusion null with the same created_at, because the live data no longer shows the queued state",
+      "pull.* and graphql as for #6196"
+    ]
+  },
+  "api": {
+    "pull": {
+      "number": 6189,
+      "draft": false,
+      "state": "open",
+      "labels": [],
+      "mergeable": true,
+      "mergeable_state": "clean",
+      "auto_merge": null,
+      "body": "Tier: T1\n\nt/1453 E4 (entities) and E5 (vocabulary) passes for the claim pilot driver, over the JSON-lines node bridges.",
+      "user": {
+        "login": "jpsnover",
+        "type": "User"
+      },
+      "head": {
+        "sha": "ec9a0c498ff4fb71208f4da55e3dce9666fc87a2",
+        "ref": "train/powershell-20261207h"
+      },
+      "base": {
+        "ref": "main"
+      },
+      "created_at": "2026-12-07T03:00:05Z"
+    },
+    "runs": [
+      {
+        "id": 47759437235,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:51:57Z",
+        "run_started_at": "2026-12-07T05:51:57Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47759422435,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:51:50Z",
+        "run_started_at": "2026-12-07T05:51:50Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47758163856,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:41:28Z",
+        "run_started_at": "2026-12-07T05:41:28Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47758150085,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:41:21Z",
+        "run_started_at": "2026-12-07T05:41:21Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47756671408,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:29:35Z",
+        "run_started_at": "2026-12-07T05:29:35Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47756658642,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:29:29Z",
+        "run_started_at": "2026-12-07T05:29:29Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755538332,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:20:22Z",
+        "run_started_at": "2026-12-07T05:20:22Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755523543,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:20:16Z",
+        "run_started_at": "2026-12-07T05:20:16Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755444902,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:19:38Z",
+        "run_started_at": "2026-12-07T05:19:38Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755430984,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:19:31Z",
+        "run_started_at": "2026-12-07T05:19:31Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755346619,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:18:49Z",
+        "run_started_at": "2026-12-07T05:18:49Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755333537,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:18:43Z",
+        "run_started_at": "2026-12-07T05:18:43Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755164849,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:17:20Z",
+        "run_started_at": "2026-12-07T05:17:20Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47755147360,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:17:13Z",
+        "run_started_at": "2026-12-07T05:17:13Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47753469994,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:03:14Z",
+        "run_started_at": "2026-12-07T05:03:14Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47753457104,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:03:08Z",
+        "run_started_at": "2026-12-07T05:03:08Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47753373421,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:02:23Z",
+        "run_started_at": "2026-12-07T05:02:23Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47753340013,
+        "path": ".github/workflows/t1-approval-review-relay.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:02:05Z",
+        "run_started_at": "2026-12-07T05:02:05Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47753340094,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:02:05Z",
+        "run_started_at": "2026-12-07T05:02:05Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47753340010,
+        "path": ".github/workflows/merge-approval-review-relay.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T05:02:05Z",
+        "run_started_at": "2026-12-07T05:02:05Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751776100,
+        "path": ".github/workflows/ci.yml",
+        "event": "pull_request",
+        "status": "queued",
+        "conclusion": null,
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751776116,
+        "path": ".github/workflows/codeql.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751775918,
+        "path": ".github/workflows/cl-path-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751775857,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751775921,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751775951,
+        "path": ".github/workflows/dependabot-lockfile-heal.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "skipped",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751775886,
+        "path": ".github/workflows/foreign-commit-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751775897,
+        "path": ".github/workflows/cancel-superseded-runs.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751776121,
+        "path": ".github/workflows/stray-file-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:48:00Z",
+        "run_started_at": "2026-12-07T04:48:00Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751771422,
+        "path": ".github/workflows/merge-approval.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:47:58Z",
+        "run_started_at": "2026-12-07T04:47:58Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751771296,
+        "path": ".github/workflows/tier-check.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:47:58Z",
+        "run_started_at": "2026-12-07T04:47:58Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751771353,
+        "path": ".github/workflows/t1-approval-guard.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:47:58Z",
+        "run_started_at": "2026-12-07T04:47:58Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      }
+    ],
+    "comments": [
+      {
+        "body": "<!-- t1-approval-guard:verdict -->\nt1-approval-guard: OK — approved after the latest push.",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T03:00:20Z",
+        "updated_at": "2026-12-07T05:02:33Z"
+      },
+      {
+        "body": "<!-- tier-check:verdict -->\n**tier-check (advisory)** — declared tier: `T1`\n\n\nNeeds: an `Approved (<role>):` approval at the current head from a role other than this PR's owner. Use a reviewer-App review (`docs/agent-pr-approval.md`); a comment is accepted during the transition. Enforced by `t1-approval-guard`. Arm auto-merge only after it. See [https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07](https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07).\n\n_This check is advisory and never blocks a merge. See t/4103._",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T03:00:23Z",
+        "updated_at": "2026-12-07T05:02:30Z"
+      }
+    ],
+    "reviews": [
+      {
+        "body": "",
+        "user": {
+          "login": "github-advanced-security[bot]",
+          "type": "Bot"
+        },
+        "commit_id": "97f67b6a7b3e15754c627766b3ad9bb8e101e34f",
+        "submitted_at": "2026-12-07T03:04:21Z",
+        "state": "COMMENTED"
+      },
+      {
+        "body": "Approved (Quality): #6189 at ec9a0c498\n\nClaimNodeCli, ClaimVocabularyPass, GeminiSchema and Invoke-ClaimPilotRun tests: 34/34 in a clean worktree. The must-fix mutants from d55605c49 are now killed: E4 per-line error stop (1 fail), E4 offset contract (1), E5 offset contract (1), E5 no-occurrences guard (1), E5 info-fields guard (1), camp on the resolve request (2), CampByDoc reaching the pass (1). The earlier 28 stay killed. Survivor, equivalent: E4's hits/resolver_version/config_hash shape guard: with it removed the pass still throws, because StrictMode refuses the missing property (only the message differs). Still open for the next train: killing the old bridge process on restart, the two 'needs -EntitiesFile/-DictionaryDir' throws, and the E2/E8/E6 filter survivors listed on t/1453#9. Not checked: the real bridges (author ran them by hand), real model calls, CI.\r\n",
+        "user": {
+          "login": "ai-triad-reviewer-jpsnover[bot]",
+          "type": "Bot"
+        },
+        "commit_id": "ec9a0c498ff4fb71208f4da55e3dce9666fc87a2",
+        "submitted_at": "2026-12-07T05:02:02Z",
+        "state": "APPROVED"
+      }
+    ],
+    "commit": {
+      "committer": {
+        "date": "2026-12-07T04:47:05Z"
+      },
+      "author": {
+        "date": "2026-12-07T04:47:05Z"
+      }
+    },
+    "events": [
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T03:00:09Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T03:01:25Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T03:04:31Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T04:47:59Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:02:21Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:03:06Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:03:13Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:17:10Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:17:18Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:18:40Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:18:47Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:19:28Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:19:36Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:20:14Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:20:20Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:29:26Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:29:33Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:41:19Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:41:26Z"
+      },
+      {
+        "event": "auto_merge_disabled",
+        "created_at": "2026-12-07T05:51:47Z"
+      },
+      {
+        "event": "auto_merge_enabled",
+        "created_at": "2026-12-07T05:51:55Z"
+      }
+    ],
+    "files": [
+      {
+        "filename": "scripts/AIEnrich.psm1"
+      },
+      {
+        "filename": "scripts/AITriad/Private/ClaimEntityPass.ps1"
+      },
+      {
+        "filename": "scripts/AITriad/Private/ClaimNodeCli.ps1"
+      },
+      {
+        "filename": "scripts/AITriad/Private/ClaimVocabularyPass.ps1"
+      },
+      {
+        "filename": "scripts/AITriad/Public/Invoke-ClaimPilotRun.ps1"
+      },
+      {
+        "filename": "tests/ClaimNodeCli.Tests.ps1"
+      },
+      {
+        "filename": "tests/ClaimVocabularyPass.Tests.ps1"
+      },
+      {
+        "filename": "tests/GeminiSchema.Tests.ps1"
+      },
+      {
+        "filename": "tests/Invoke-ClaimPilotRun.Tests.ps1"
+      },
+      {
+        "filename": "tests/fixtures/node-cli/mock-bridge.mjs"
+      }
+    ],
+    "graphql": {
+      "isInMergeQueue": false,
+      "mergeQueueEntry": null,
+      "autoMergeRequest": null
+    }
+  }
+}

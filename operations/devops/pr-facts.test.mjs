@@ -1,0 +1,265 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1497: pr-facts.mjs produces the facts classifyBlocker needs, from a stub `gh` (no network), for the cases the TL named.
+// Fixtures: operations/devops/fixtures/pr-facts/*.json (recorded from live data, stripped, cut at an asOf; see each meta.derived).
+// Run: node --test operations/devops/pr-facts.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { classifyBlocker } from './stuck-pr-classifier.mjs';
+import { soRepliedAtHead } from './fleet-delivery-metrics.mjs';
+import { classifyPr, fetchPrFacts, listOpenPrs, sweepFacts } from './pr-facts.mjs';
+import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
+
+
+const CASES = [
+  'pr-6196-approved-green-dropped-from-queue',
+  'pr-6189-required-context-queued-90min',
+  'pr-6185-approvals-stale-after-push',
+  'pr-6205-waiting-on-review',
+  'pr-consult-hold-aged',
+];
+
+for (const name of CASES) {
+  test(`${name}: the facts classifyBlocker needs are produced, and it names the expected class`, async () => {
+    const fx = load(name);
+    const { gh } = stubGh([fx]);
+    const asOfMs = Date.parse(fx.meta.asOf);
+    const r = await classifyPr(REPO, fx.meta.pr, { gh, now: () => asOfMs, sleep: async () => {} });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.blocker?.class, fx.meta.expectedClass, `${fx.meta.why}\n${JSON.stringify(r.blocker)}`);
+    // The facts object carries every field the classifier and the sweep read.
+    for (const k of ['isDraft', 'mergeableState', 'isConflicting', 'autoMergeEnabled', 'inMergeQueue', 'labels', 'runs', 'lastActivityAt', 'consultHoldAppliedAt', 'soClearanceDetected', 'hasApproval', 'roleReview', 'body', 'isDependabotAuthor']) {
+      assert.ok(k in r.facts, `facts.${k} present`);
+    }
+    assert.equal(r.facts.roleReview.headSha, fx.api.pull.head.sha);
+    assert.equal(r.facts.roleReview.reviewerAppLogin, 'ai-triad-reviewer-jpsnover[bot]');
+    // Same facts, classified directly, give the same class (the module adds nothing the classifier does not see).
+    assert.equal(classifyBlocker(r.facts, asOfMs)?.class, r.blocker?.class);
+    assert.ok(r.meta.calls >= 6 && r.meta.calls <= 10, `calls recorded per PR: ${r.meta.calls}`);
+  });
+}
+
+test('field semantics: the 6196 facts (required runs, approval, no queue, activity from the newest non-bot comment, review or the head commit)', async () => {
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  const r = await fetchPrFacts(REPO, 6196, { gh: stubGh([fx]).gh, sleep: async () => {} });
+  const f = r.facts;
+  assert.equal(f.hasApproval, true);
+  assert.equal(f.inMergeQueue, false);
+  assert.equal(f.autoMergeEnabled, false);
+  assert.equal(f.isConflicting, false);
+  assert.equal(f.mergeableState, 'clean');
+  assert.deepEqual(f.runs.map((x) => x.path.split('/').pop()).sort(), ['ci.yml', 'codeql.yml', 'consult-hold-guard.yml', 'dependabot-lockfile-heal.yml', 'joint-gv-guard.yml']);   // the heal workflow is watched too (t/4137)
+  assert.ok(f.runs.filter((x) => !x.path.includes('heal')).every((x) => x.status === 'completed' && x.conclusion === 'success'));   // the (non-required) heal run is watched too and may be skipped
+  // bot comments/reviews are excluded from activity: the newest NON-bot item is the human comment at 06:14:xx.
+  assert.match(f.lastActivityAt, /^2026-12-07T06:14/);
+  assert.equal(r.meta.headSha, fx.api.pull.head.sha);
+  assert.equal(r.meta.ticketHint, null);
+});
+
+test('field semantics: a pull_request-event run for THIS PR beats a newer run of another event on the same path (t/4322); any event is only the fallback', async () => {
+  const fx = load('pr-6205-waiting-on-review');
+  const sha = fx.api.pull.head.sha;
+  const mutate = (m) => {
+    const a = m.get(6205);
+    const ci = a.runs.find((x) => x.path.endsWith('/ci.yml'));
+    a.runs.push({ ...ci, id: 99001, event: 'workflow_dispatch', conclusion: 'failure', created_at: '2026-12-07T11:30:00Z', pull_requests: [] });
+  };
+  const r = await fetchPrFacts(REPO, 6205, { gh: stubGh([fx], { mutate }).gh, sleep: async () => {} });
+  const ci = r.facts.runs.find((x) => x.path.endsWith('/ci.yml'));
+  assert.equal(ci.conclusion, 'success');
+  assert.notEqual(ci.id, 99001);
+  // With NO pull_request-event run for the path, the newest of any event is used.
+  const mutate2 = (m) => { const a = m.get(6205); a.runs = a.runs.filter((x) => !(x.path.endsWith('/ci.yml') && x.event === 'pull_request')); a.runs.push({ id: 99002, path: '.github/workflows/ci.yml', event: 'workflow_dispatch', status: 'completed', conclusion: 'failure', created_at: '2026-12-07T11:30:00Z', pull_requests: [] }); };
+  const r2 = await fetchPrFacts(REPO, 6205, { gh: stubGh([fx], { mutate: mutate2 }).gh, sleep: async () => {} });
+  assert.equal(r2.facts.runs.find((x) => x.path.endsWith('/ci.yml')).id, 99002);
+});
+
+test('field semantics: unknown mergeability is re-read once after a wait; dirty means conflicting', async () => {
+  const fx = load('pr-6205-waiting-on-review');
+  let reads = 0;
+  const mutate = (m) => { m.get(6205).pull.mergeable_state = 'unknown'; m.get(6205).pull.mergeable = null; };
+  const { gh, calls } = stubGh([fx], { mutate });
+  const waits = [];
+  const wrapped = (args) => { if (args.join(' ').endsWith('pulls/6205')) { reads += 1; if (reads === 2) return JSON.stringify({ ...JSON.parse(gh(args)), mergeable_state: 'dirty', mergeable: false }); } return gh(args); };
+  const r = await fetchPrFacts(REPO, 6205, { gh: wrapped, sleep: async (ms) => { waits.push(ms); } });
+  assert.deepEqual(waits, [3000]);
+  assert.equal(r.facts.mergeableState, 'dirty');
+  assert.equal(r.facts.isConflicting, true);
+  assert.equal(calls.filter((c) => c.endsWith('pulls/6205')).length, 2);
+});
+
+test('field semantics: the consult-hold timeline is read only when the label is present, and the FIRST labeled event wins', async () => {
+  const none = stubGh([load('pr-6205-waiting-on-review')]);
+  await fetchPrFacts(REPO, 6205, { gh: none.gh, sleep: async () => {} });
+  assert.ok(!none.calls.some((c) => c.includes('/events')), 'no events call without the label');
+  const fx = load('pr-consult-hold-aged');
+  const mutate = (m) => m.get(6205).events.push({ event: 'labeled', created_at: '2026-12-07T11:00:00Z', label: { name: 'consult-hold' } });
+  const hold = stubGh([fx], { mutate });
+  const r = await fetchPrFacts(REPO, 6205, { gh: hold.gh, sleep: async () => {} });
+  assert.ok(hold.calls.some((c) => c.includes('/events')));
+  assert.equal(r.facts.consultHoldAppliedAt, '2026-12-07T09:17:50Z', 'the first labeled event, not the later re-application');
+});
+
+test('the Design-gate files are read only for an approved-not-armed first result', async () => {
+  const idle = stubGh([load('pr-6205-waiting-on-review')]);
+  await classifyPr(REPO, 6205, { gh: idle.gh, now: () => Date.parse('2026-12-07T12:17:50Z'), sleep: async () => {} });
+  assert.ok(!idle.calls.some((c) => c.includes('/files')));
+  const anr = stubGh([load('pr-6196-approved-green-dropped-from-queue')]);
+  const r = await classifyPr(REPO, 6196, { gh: anr.gh, now: () => Date.parse('2026-12-07T06:27:30Z'), sleep: async () => {} });
+  assert.ok(anr.calls.some((c) => c.includes('/files')));
+  assert.ok(Array.isArray(r.facts.files) && r.facts.files.length > 0);
+});
+
+test('FAIL CLOSED per PR: a failed read of each source is facts-failed with the reason, never a classification from partial facts', async () => {
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  for (const [fail, label] of [['actions/runs', 'workflow runs'], ['git/commits', 'head commit'], ['graphql', 'merge queue'], ['/comments', 'comments'], ['/reviews', 'comments and reviews'], ['pulls/6196', 'pulls/6196']]) {
+    const r = await classifyPr(REPO, 6196, { gh: stubGh([fx], { fail }).gh, now: () => Date.parse(fx.meta.asOf), sleep: async () => {} });
+    assert.equal(r.ok, false, `${fail} must fail the PR`);
+    assert.equal(r.status, 'facts-failed');
+    assert.match(r.reason, new RegExp(label.split(' ')[0], 'i'), r.reason);
+    assert.equal(r.blocker, undefined);
+  }
+  const ev = await fetchPrFacts(REPO, 6205, { gh: stubGh([load('pr-consult-hold-aged')], { fail: '/events' }).gh, sleep: async () => {} });
+  assert.equal(ev.status, 'facts-failed');
+  assert.match(ev.reason, /events/);
+  const files = await classifyPr(REPO, 6196, { gh: stubGh([fx], { fail: '/files' }).gh, now: () => Date.parse(fx.meta.asOf), sleep: async () => {} });
+  assert.equal(files.status, 'facts-failed');
+  assert.match(files.reason, /changed files/);
+});
+
+test('one PR failing does not stop the sweep: the others are classified, the failed one is facts-failed, and calls are recorded per PR', async () => {
+  const a = load('pr-6196-approved-green-dropped-from-queue');
+  const b = load('pr-6205-waiting-on-review');
+  // Both fixtures share nothing; fail only PR 6205's runs by making the stub throw for its head sha.
+  const sha = b.api.pull.head.sha;
+  const { gh } = stubGh([a, b], { fail: `head_sha=${sha}` });
+  const budgets = [];
+  const out = await sweepFacts(REPO, { gh, now: () => Date.parse('2026-12-07T12:17:50Z'), sleep: async () => {}, budget: async (n) => { budgets.push(n); } });
+  const by = Object.fromEntries(out.results.map((r) => [r.number, r]));
+  assert.equal(by[6196].ok, true);
+  assert.equal(by[6205].ok, false);
+  assert.equal(by[6205].status, 'facts-failed');
+  assert.deepEqual(Object.keys(out.calls.perPr).sort(), ['6196', '6205']);
+  assert.equal(out.calls.total, out.calls.list + out.calls.perPr[6196] + out.calls.perPr[6205]);
+  assert.equal(budgets.length, 1, 'the budget check ran once, before the PR reads');
+  assert.ok(budgets[0] >= 12);
+});
+
+test('a refused budget stops the sweep before any PR is read', async () => {
+  const fx = load('pr-6205-waiting-on-review');
+  const { gh, calls } = stubGh([fx]);
+  await assert.rejects(() => sweepFacts(REPO, { gh, budget: async () => { throw new Error('gh-budget REFUSED'); } }), /REFUSED/);
+  assert.ok(!calls.some((c) => c.includes('actions/runs')), 'no PR was read');
+});
+
+test('listOpenPrs skips drafts', () => {
+  const a = load('pr-6205-waiting-on-review');
+  const d = structuredClone(a); d.meta.pr = 7000; d.api.pull.number = 7000; d.api.pull.draft = true; d.api.pull.head = { sha: 'd'.repeat(40), ref: 'x' };
+  const r = listOpenPrs(REPO, { gh: stubGh([a, d]).gh });
+  assert.deepEqual(r.prs.map((p) => p.number), [6205]);
+  assert.equal(r.calls, 1);
+});
+
+// ---- Quality's missing arms (p/119#229, Lead p/233#684) ----
+
+const fx6205 = () => load('pr-6205-waiting-on-review');
+const facts6205 = async (mutate, opts = {}) => (await fetchPrFacts(REPO, 6205, { gh: stubGh([fx6205()], { mutate: mutate ? (m) => mutate(m.get(6205)) : null }).gh, sleep: opts.sleep ?? (async () => {}) }));
+
+test('the changed-files read failing is facts-failed, and NO class is produced for that PR (fail closed, not "stays approved-not-armed")', async () => {
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  const r = await classifyPr(REPO, 6196, { gh: stubGh([fx], { fail: '/files' }).gh, now: () => Date.parse(fx.meta.asOf), sleep: async () => {} });
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 'facts-failed');
+  assert.match(r.reason, /changed files/);
+  assert.equal(r.blocker, undefined, 'never classified from partial facts');
+  assert.equal(r.facts, undefined);
+});
+
+test('armed-but-blocked: when armed, blocked and every required context green, the PR is re-read ONCE after 5 s and the second state is carried as mergeableStateRecheck', async () => {
+  const waits = [];
+  let reads = 0;
+  const fx = fx6205();
+  const base = stubGh([fx], { mutate: (m) => { const a = m.get(6205); a.pull.auto_merge = { enabled: true }; a.pull.mergeable_state = 'blocked'; } });
+  const gh = (args) => { if (args.join(' ').endsWith('pulls/6205')) { reads += 1; if (reads === 2) return JSON.stringify({ ...JSON.parse(base.gh(args)), mergeable_state: 'clean' }); } return base.gh(args); };
+  const r = await fetchPrFacts(REPO, 6205, { gh, sleep: async (ms) => { waits.push(ms); } });
+  assert.deepEqual(waits, [5000]);
+  assert.equal(reads, 2);
+  assert.equal(r.facts.autoMergeEnabled, true);
+  assert.equal(r.facts.mergeableState, 'blocked');
+  assert.equal(r.facts.mergeableStateRecheck, 'clean');
+  assert.match(r.facts.mergeRefusalText, /mergeable_state=blocked/);
+  // not armed: no re-read, no wait
+  const w2 = [];
+  const quiet = await fetchPrFacts(REPO, 6205, { gh: stubGh([fx], { mutate: (m) => { m.get(6205).pull.mergeable_state = 'blocked'; } }).gh, sleep: async (ms) => { w2.push(ms); } });
+  assert.deepEqual(w2, []);
+  assert.equal(quiet.facts.mergeableStateRecheck, undefined);
+});
+
+test('bot reviews and comments are excluded from lastActivityAt, a later human one counts, and the head commit counts as activity', async () => {
+  const fx = fx6205();
+  const head = Date.parse(fx.api.commit.committer.date);
+  const later = (min) => new Date(head + min * 60000).toISOString();
+  const botReview = { body: 'x', user: { login: 'ai-triad-reviewer-jpsnover[bot]', type: 'Bot' }, commit_id: fx.api.pull.head.sha, submitted_at: later(500), state: 'COMMENTED' };
+  const r1 = await facts6205((a) => { a.reviews.push(botReview); a.comments = []; });
+  assert.equal(r1.facts.lastActivityAt, fx.api.commit.committer.date, 'a bot review, however late, is not activity');
+  const r2 = await facts6205((a) => { a.reviews.push({ ...botReview, user: { login: 'someone', type: 'User' } }); a.comments = []; });
+  assert.equal(r2.facts.lastActivityAt, later(500), 'a human review is');
+  const r3 = await facts6205((a) => { a.comments = [{ body: 'bot says', user: { login: 'github-actions[bot]', type: 'Bot' }, created_at: later(900), updated_at: later(900) }]; a.reviews = []; });
+  assert.equal(r3.facts.lastActivityAt, fx.api.commit.committer.date);
+});
+
+test('head-commit date: roleReview.lastPushAt is the committer date, the author date when there is none, and created_at is only the last resort for activity', async () => {
+  const fx = fx6205();
+  const r = await facts6205();
+  assert.equal(r.facts.roleReview.lastPushAt, fx.api.commit.committer.date);
+  const r2 = await facts6205((a) => { a.commit = { committer: {}, author: { date: '2026-12-07T10:00:00Z' } }; a.comments = []; a.reviews = []; });
+  assert.equal(r2.facts.roleReview.lastPushAt, '2026-12-07T10:00:00Z');
+  const r3 = await facts6205((a) => { a.commit = { committer: {}, author: {} }; a.comments = []; a.reviews = []; });
+  assert.equal(r3.facts.roleReview.lastPushAt, null);
+  assert.equal(r3.facts.lastActivityAt, fx.api.pull.created_at);
+});
+
+test('SO clearance: "SO cleared / did not review / clearing" sets soClearanceDetected, an unrelated comment does not, and a verdict reply counts only at the CURRENT head', async () => {
+  const none = await facts6205((a) => { a.comments = [{ body: 'looks fine to me', user: { login: 'u', type: 'User' }, created_at: '2026-12-07T11:30:00Z' }]; });
+  assert.equal(none.facts.soClearanceDetected, false);
+  for (const body of ['SO cleared this', 'SO did not review', 'SO clearing now']) {
+    const r = await facts6205((a) => { a.comments = [{ body, user: { login: 'u', type: 'User' }, created_at: '2026-12-07T11:30:00Z' }]; });
+    assert.equal(r.facts.soClearanceDetected, true, body);
+  }
+  const sha = fx6205().api.pull.head.sha;
+  const verdict = (at) => `Second Opinion verdict: proceed with conditions at ${at}`;
+  const atHead = await facts6205((a) => { a.comments = [{ body: verdict(sha), user: { login: 'u', type: 'Bot' }, created_at: '2026-12-07T11:30:00Z' }]; });
+  const older = await facts6205((a) => { a.comments = [{ body: verdict('c'.repeat(40)), user: { login: 'u', type: 'Bot' }, created_at: '2026-12-07T11:30:00Z' }]; });
+  assert.equal(older.facts.soClearanceDetected, false, 'a reply for a superseded head does not count');
+  assert.equal(atHead.facts.soClearanceDetected, soRepliedAtHead([{ body: verdict(sha), user: { type: 'Bot' }, created_at: '2026-12-07T11:30:00Z' }], sha), 'the same helper the workflow uses decides');
+});
+
+test('dependabot: an author login containing dependabot sets isDependabotAuthor, and a failed heal run then classifies heal-failed', async () => {
+  const fx = fx6205();
+  const plain = await facts6205();
+  assert.equal(plain.facts.isDependabotAuthor, false);
+  const mutate = (a) => {
+    a.pull.user = { login: 'dependabot[bot]', type: 'Bot' };
+    a.runs.push({ id: 91001, path: '.github/workflows/dependabot-lockfile-heal.yml', event: 'pull_request', status: 'completed', conclusion: 'failure', created_at: '2026-12-07T11:40:00Z', run_started_at: '2026-12-07T11:40:00Z', run_attempt: 1, pull_requests: [{ number: 6205 }] });
+  };
+  const r = await classifyPr(REPO, 6205, { gh: stubGh([fx], { mutate: (m) => mutate(m.get(6205)) }).gh, now: () => Date.parse('2026-12-07T12:17:50Z'), sleep: async () => {} });
+  assert.equal(r.facts.isDependabotAuthor, true);
+  assert.equal(r.healFinding?.class, 'heal-failed');
+});
+
+test('queue and auto-merge timestamps come from the GraphQL read: enqueuedAt, autoMergeRequest.enabledAt, and the not-queued defaults', async () => {
+  const q = await facts6205((a) => { a.graphql = { isInMergeQueue: true, mergeQueueEntry: { state: 'QUEUED', position: 1, enqueuedAt: '2026-12-07T12:24:00Z' }, autoMergeRequest: { enabledAt: '2026-12-07T12:23:00Z' } }; });
+  assert.equal(q.facts.inMergeQueue, true);
+  assert.equal(q.facts.mergeQueueEnqueuedAt, '2026-12-07T12:24:00Z');
+  assert.equal(q.facts.autoMergeEnabledAt, '2026-12-07T12:23:00Z');
+  const none = await facts6205();
+  assert.equal(none.facts.inMergeQueue, false);
+  assert.equal(none.facts.mergeQueueEnqueuedAt, null);
+  assert.equal(none.facts.autoMergeEnabledAt, null);
+  const armed = await facts6205((a) => { a.graphql = { isInMergeQueue: false, mergeQueueEntry: null, autoMergeRequest: { enabledAt: '2026-12-07T12:00:00Z' } }; a.pull.auto_merge = { enabled: true }; });
+  assert.equal(armed.facts.autoMergeEnabled, true);
+  assert.equal(armed.facts.autoMergeEnabledAt, '2026-12-07T12:00:00Z');
+  assert.equal(armed.facts.inMergeQueue, false);
+});

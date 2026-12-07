@@ -1,0 +1,373 @@
+{
+  "meta": {
+    "case": "pr-6196-approved-green-dropped-from-queue",
+    "pr": 6196,
+    "asOf": "2026-12-07T06:27:30Z",
+    "expectedClass": "approved-not-armed",
+    "why": "approved (two APPROVED reviews at the head), every required context green, removed from the merge queue at 06:26 and not re-armed",
+    "recordedAt": "2026-12-07T12:31:01.077Z",
+    "source": "live API data for #6196 (stripped), cut at asOf",
+    "derived": [
+      "pull.state/mergeable/mergeable_state/auto_merge: a merged PR no longer shows them; set to open, true, clean, null",
+      "graphql: not in the merge queue (the real removed_from_merge_queue event is at 06:26:xxZ in events)"
+    ]
+  },
+  "api": {
+    "pull": {
+      "number": 6196,
+      "draft": false,
+      "state": "open",
+      "labels": [],
+      "mergeable": true,
+      "mergeable_state": "clean",
+      "auto_merge": null,
+      "body": "Tier: T1\n\n- t/1451 (Design, TL): camp tag accessible name keeps the visible short code (\"Skp Skeptic\", label in name); Op-Ed camp tag button gets a 24 px minimum height (was 49x19). Caller tests updated; CSS pin test.",
+      "user": {
+        "login": "jpsnover",
+        "type": "User"
+      },
+      "head": {
+        "sha": "1f0e4c332cf8a53872a17a5d1a6ab444a91c4320",
+        "ref": "train/renderer-20261207p"
+      },
+      "base": {
+        "ref": "main"
+      },
+      "created_at": "2026-12-07T04:19:52Z"
+    },
+    "runs": [
+      {
+        "id": 47763817533,
+        "path": ".github/workflows/merge-queue-dequeue-alert.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T06:26:53Z",
+        "run_started_at": "2026-12-07T06:26:53Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47762226149,
+        "path": ".github/workflows/merge-approval-review-relay.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T06:14:34Z",
+        "run_started_at": "2026-12-07T06:14:34Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47762225959,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T06:14:33Z",
+        "run_started_at": "2026-12-07T06:14:33Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47762225966,
+        "path": ".github/workflows/t1-approval-review-relay.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T06:14:33Z",
+        "run_started_at": "2026-12-07T06:14:33Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751615159,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:46:31Z",
+        "run_started_at": "2026-12-07T04:46:31Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751615175,
+        "path": ".github/workflows/merge-approval-review-relay.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:46:31Z",
+        "run_started_at": "2026-12-07T04:46:31Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47751615184,
+        "path": ".github/workflows/t1-approval-review-relay.yml",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:46:31Z",
+        "run_started_at": "2026-12-07T04:46:31Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089116,
+        "path": ".github/workflows/ci.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089012,
+        "path": ".github/workflows/cl-path-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089129,
+        "path": ".github/workflows/dependabot-lockfile-heal.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "skipped",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089072,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089156,
+        "path": ".github/workflows/cancel-superseded-runs.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089071,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089088,
+        "path": ".github/workflows/foreign-commit-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749089079,
+        "path": ".github/workflows/stray-file-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:48Z",
+        "run_started_at": "2026-12-07T04:24:48Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749088984,
+        "path": ".github/workflows/codeql.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:47Z",
+        "run_started_at": "2026-12-07T04:24:47Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749086479,
+        "path": ".github/workflows/merge-approval.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:46Z",
+        "run_started_at": "2026-12-07T04:24:46Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749086508,
+        "path": ".github/workflows/t1-approval-guard.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:46Z",
+        "run_started_at": "2026-12-07T04:24:46Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47749086550,
+        "path": ".github/workflows/tier-check.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T04:24:46Z",
+        "run_started_at": "2026-12-07T04:24:46Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      }
+    ],
+    "comments": [
+      {
+        "body": "<!-- t1-approval-guard:verdict -->\nt1-approval-guard: OK — approved after the latest push.",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T04:20:08Z",
+        "updated_at": "2026-12-07T06:14:58Z"
+      },
+      {
+        "body": "<!-- tier-check:verdict -->\n**tier-check (advisory)** — declared tier: `T1`\n\n\nNeeds: an `Approved (<role>):` approval at the current head from a role other than this PR's owner. Use a reviewer-App review (`docs/agent-pr-approval.md`); a comment is accepted during the transition. Enforced by `t1-approval-guard`. Arm auto-merge only after it. See [https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07](https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07).\n\n_This check is advisory and never blocks a merge. See t/4103._",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T04:20:09Z",
+        "updated_at": "2026-12-07T06:14:57Z"
+      },
+      {
+        "body": "Approved (Design): #6196 at 1f0e4c332\n\nDesign-visible items: (1) t/1451 the camp tag accessible name now contains the visible short code ('Skp Skeptic about this perspective') and the Op-Ed tag button has min-height 24 px (it was 49x19 on prod); seen in RS's static-page shot at 390 (t1451-390.png): tag box 43.1 x 24 px; RS notes the page does not reproduce prod's 19 px, so the rule is what guarantees 24 whatever the host's line-height. (2) t/1448 phone-width gutters: the detail panel's side padding goes from 24 px to 8 px at 480 px and below, and the debate scroll content gets the same 8 px via --scroll-gutter (DW's one line); 481 px and above is unchanged. Computed by RS at width 390: a paragraph in the detail panel goes from 342 to 374 px wide. Quality stamped this head first.\n\nWhat I did NOT see: any render by me from this head; the Debate and Chat pages at 390 with the new gutters (I will confirm on the deployed build); that no control is clipped at the 8 px edge; the themes. I will check these on a deployed build (t/1448, t/1451).\n",
+        "user": {
+          "login": "jpsnover",
+          "type": "User"
+        },
+        "created_at": "2026-12-07T06:14:31Z",
+        "updated_at": "2026-12-07T06:14:31Z"
+      },
+      {
+        "body": "<!-- infra-rearm-notinfra head=1f0e4c332cf8a53872a17a5d1a6ab444a91c4320 at=1796624811000 -->\n**Merge queue ejection, not re-armed (t/387):** the merge-group run https://github.com/AI-Rosetta-Stone/ai-triad-research/actions/runs/47762310386 failed for a reason that is not infra: test-electron-vitest (1): test/check failure in step: Test shard 1/3 (coverage collected; thresholds enforced after the merge); test-electron-coverage: test/check failure in step: Merge shard reports and enforce coverage thresholds. Fix it and re-arm with `node operations/devops/enqueue-pr.mjs AI-Rosetta-Stone/ai-triad-research 6196`.",
+        "user": {
+          "login": "ai-triad-dependabot-merge[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T06:27:04Z",
+        "updated_at": "2026-12-07T06:27:04Z"
+      }
+    ],
+    "reviews": [
+      {
+        "body": "Approved (Quality): #6196 at 1f0e4c332\n\nTouched and related folders (shared, opeds, chat, debate-workspace, debate, perspectiveProfile) plus pageGutters.test.ts: 2925 passed, 8 skipped, in a clean worktree. Mutants killed: the 8px detail gutter and scroll gutter values, the 480px media query, the detail-panel var and fallback, the 24px camp-tag min-height, the short label in the accessible name, its separating space and the full name (9 to 11 tests each). Survivors (open, minor): the debate-scroll-content line (padding: 16px var(--scroll-gutter, 16px)) is not pinned: replacing it with a plain 16px, or changing its fallback, passes; pageGutters.test.ts pins App.css and styles.css only. Behaviour note for Design: a camp tag's accessible name now includes the short form ('Skp Skeptic about this perspective'), by the t/1451 label-in-name decision. Not checked: the rendered gutters at 390 and 480, the 24px target, other themes; Design's stamp for the visible change.\r\n",
+        "user": {
+          "login": "ai-triad-reviewer-jpsnover[bot]",
+          "type": "Bot"
+        },
+        "commit_id": "1f0e4c332cf8a53872a17a5d1a6ab444a91c4320",
+        "submitted_at": "2026-12-07T04:46:28Z",
+        "state": "APPROVED"
+      },
+      {
+        "body": "Approved (Design): #6196 at 1f0e4c332\n\nDesign-visible items: (1) t/1451 the camp tag accessible name now contains the visible short code ('Skp Skeptic about this perspective') and the Op-Ed tag button has min-height 24 px (it was 49x19 on prod); seen in RS's static-page shot at 390 (t1451-390.png): tag box 43.1 x 24 px; RS notes the page does not reproduce prod's 19 px, so the rule is what guarantees 24 whatever the host's line-height. (2) t/1448 phone-width gutters: the detail panel's side padding goes from 24 px to 8 px at 480 px and below, and the debate scroll content gets the same 8 px via --scroll-gutter (DW's one line); 481 px and above is unchanged. Computed by RS at width 390: a paragraph in the detail panel goes from 342 to 374 px wide. Quality stamped this head first.\n\nWhat I did NOT see: any render by me from this head; the Debate and Chat pages at 390 with the new gutters (I will confirm on the deployed build); that no control is clipped at the 8 px edge; the themes. I will check these on a deployed build (t/1448, t/1451).\n",
+        "user": {
+          "login": "ai-triad-reviewer-jpsnover[bot]",
+          "type": "Bot"
+        },
+        "commit_id": "1f0e4c332cf8a53872a17a5d1a6ab444a91c4320",
+        "submitted_at": "2026-12-07T06:14:30Z",
+        "state": "APPROVED"
+      }
+    ],
+    "commit": {
+      "committer": {
+        "date": "2026-12-07T04:21:24Z"
+      },
+      "author": {
+        "date": "2026-12-07T04:20:23Z"
+      }
+    },
+    "events": [
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T04:19:55Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T04:24:47Z"
+      },
+      {
+        "event": "added_to_merge_queue",
+        "created_at": "2026-12-07T06:14:55Z"
+      },
+      {
+        "event": "removed_from_merge_queue",
+        "created_at": "2026-12-07T06:26:51Z"
+      }
+    ],
+    "files": [
+      {
+        "filename": "taxonomy-editor/src/renderer/App.css"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/components/chat/chatLibraryListConfig.test.tsx"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.css"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/components/opeds/OpEdCampTags.css"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/components/opeds/OpEdCampTags.test.tsx"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/components/opeds/OpEdTab.campsColumn.test.tsx"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/components/shared/PovShortLabel.test.tsx"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/components/shared/PovShortLabel.tsx"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/pageGutters.test.ts"
+      },
+      {
+        "filename": "taxonomy-editor/src/renderer/styles.css"
+      }
+    ],
+    "graphql": {
+      "isInMergeQueue": false,
+      "mergeQueueEntry": null,
+      "autoMergeRequest": null
+    }
+  }
+}
