@@ -6,6 +6,7 @@
 //   rerun    `gh run rerun <id> --failed` with the USER's gh, only for a run of a required-check workflow (never a deploy or a writer)
 //   enqueue  `node enqueue-pr.mjs <repo> <pr> --by=<id>` with the USER's gh; the head is RE-READ immediately before and must equal the head the
 //            approval was read at (a moved head means no action); enqueue-pr's own refusals are final and returned, never retried
+// enqueue-pr.mjs is called WITHOUT an expected head: acceptable, because its own head read and approval-at-head check close that gap (Quality t/1503#4 (7)).
 // Anything else throws NotAllowed. There is no `gh pr merge`, no auto-merge mutation, no mutating `gh api`, no `git push` in the doctor's files:
 // pr-doctor.test.mjs greps for them and fails the build. Nothing here reads or prints a token.
 
@@ -47,7 +48,13 @@ export function createWriter({ repo, by, ghApp = defaultGh, ghUser = defaultGh, 
     }
     if (call.kind === 'rerun') {
       if (!Number.isInteger(call.runId) || call.runId <= 0) throw new NotAllowed('rerun: bad run id');
-      if (!RERUN_ALLOWED_PATHS.includes(call.path)) throw new NotAllowed(`rerun: workflow ${JSON.stringify(call.path)} is not on the re-run allowlist (the four required checks only)`);
+      // Security t/1503 (A): the caller's `call.path` is a claim, not evidence. Read the run's real workflow path from GitHub right before the
+      // re-run (read-only, user gh) and check THAT. A failed or empty read means no re-run.
+      let realPath;
+      try { realPath = String(ghUser(['api', `repos/${repo}/actions/runs/${call.runId}`, '--jq', '.path'])).trim(); }
+      catch (e) { return { ok: false, reason: `could not read the run's workflow path before the re-run: ${String(e.message).split('\n')[0].slice(0, 160)}` }; }
+      if (!realPath) return { ok: false, reason: 'could not read the run\'s workflow path before the re-run (empty answer); no re-run' };
+      if (!RERUN_ALLOWED_PATHS.includes(realPath)) throw new NotAllowed(`rerun: run ${call.runId} is workflow ${JSON.stringify(realPath)} (read from GitHub), which is not on the re-run allowlist (the four required checks only)`);
       try {
         ghUser(['run', 'rerun', String(call.runId), '--failed', '--repo', repo]);
         return { ok: true };
@@ -55,7 +62,8 @@ export function createWriter({ repo, by, ghApp = defaultGh, ghUser = defaultGh, 
         return { ok: false, reason: `GitHub refused the re-run: ${String(e.stderr ?? e.message).split('\n')[0].slice(0, 200)}` };
       }
     }
-    // enqueue
+    // enqueue: tested explicitly, never reached by fall-through, so a weakened ALLOWED_KINDS check above cannot turn an unknown kind into an enqueue (Quality t/1503#4 (4)).
+    if (call.kind !== 'enqueue') throw new NotAllowed(`call kind ${JSON.stringify(call.kind)} has no handler`);
     if (!isPr(call.pr) || !/^[0-9a-f]{40}$/.test(call.expectedHead ?? '')) throw new NotAllowed('enqueue: needs a PR number and the full 40-hex head the approval was read at');
     let head;
     try { head = String(ghUser(['api', `repos/${repo}/pulls/${call.pr}`, '--jq', '.head.sha'])).trim(); }
