@@ -168,6 +168,11 @@
   word-break: break-word;
 }
 
+/* t/1486 (PI, Design): on the Taxonomy node page the title is --text-lg, not --text-xl. Scoped to the node page (not .sit-detail): the Situation and taxonomy-ref pages reuse .nd-header-label and keep --text-xl. */
+.node-detail-tabbed:not(.sit-detail) .nd-header-label {
+  font-size: var(--text-lg);
+}
+
 .nd-header-label-editable {
   background: transparent;
   border: 1px solid transparent;
@@ -823,7 +828,7 @@
 
 .nd-aphorism {
   font-style: italic;
-  font-size: 1.0625rem;
+  font-size: var(--text-prose); /* t/1486: was 1.0625rem; the description's size, distinct by italic and --text-secondary */
   color: var(--text-secondary);
   margin: 2px 0 var(--sp-2);
   line-height: 1.4;
