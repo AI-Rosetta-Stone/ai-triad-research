@@ -355,3 +355,37 @@ describe('NewChatDialog About triggers (t/1399)', () => {
     expect(trigger).toHaveFocus();
   });
 });
+
+// t/1490: Home's 'Chat with this camp' opens New Chat with the camp preselected.
+describe('NewChatDialog initialCamp (t/1490)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTier = null;
+    mockIsFree = false;
+    mockApi.hasApiKey.mockResolvedValue(false);
+    mockApi.getAvailableBackends.mockResolvedValue([]);
+    mockRegistry.povs = {};
+    mockCreateChat.mockResolvedValue('chat-1');
+  });
+
+  const checked = () => (screen.getAllByRole('radio') as HTMLInputElement[]).filter(r => r.checked).map(r => r.closest('label')?.textContent ?? '');
+
+  it('selects the given camp', () => {
+    render(<NewChatDialog onClose={vi.fn()} initialCamp="safetyist" />);
+    expect(checked()).toHaveLength(1);
+    expect(checked()[0]).toMatch(/^Safetyist/);
+  });
+
+  it('keeps Accelerationist when no camp is given', () => {
+    render(<NewChatDialog onClose={vi.fn()} />);
+    expect(checked()[0]).toMatch(/^Accelerationist/);
+  });
+
+  it('the chat is created with that camp', async () => {
+    const user = userEvent.setup();
+    render(<NewChatDialog onClose={vi.fn()} onCreated={vi.fn()} initialCamp="skeptic" />);
+    await user.type(screen.getByPlaceholderText('What do you want to explore?'), 'A question');
+    await user.click(screen.getByRole('button', { name: 'Start Chat' }));
+    expect(mockCreateChat).toHaveBeenCalledWith('brainstorm', 'skeptic', 'A question', undefined, undefined, expect.any(Number));
+  });
+});

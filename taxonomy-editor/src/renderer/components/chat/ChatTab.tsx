@@ -562,13 +562,26 @@ function RightPane({
 // ChatTab's own complexity doesn't absorb the chip-prefill branching (complexity-budget).
 // Starter chips prefill the dialog's mode + topic rather than a composer, since none exists
 // before a chat is created.
+/** What the dialog opens with: a starter chip gives mode and topic, Home gives a camp (and maybe both). */
+type NewChatPrefill = { mode?: ChatMode; topic?: string; camp?: 'accelerationist' | 'safetyist' | 'skeptic' };
+
 function useNewChatDialog() {
   const [show, setShow] = useState(false);
-  const [prefill, setPrefill] = useState<{ mode: ChatMode; topic: string } | null>(null);
+  const [prefill, setPrefill] = useState<NewChatPrefill | null>(null);
   const pickStarter = useCallback((mode: ChatMode, topic: string) => {
     setPrefill({ mode, topic });
     setShow(true);
   }, []);
+  // t/1490: Home's 'Chat with this camp' asks for New Chat with a camp (and optionally a mode and topic) through the
+  // store. Open the dialog with it, then clear the request at once so a later visit to /chat doesn't reopen it. Runs
+  // on mount (Home navigates to /chat) and while mounted.
+  const { pendingNewChat, clearPendingNewChat } = useChatStore();
+  useEffect(() => {
+    if (!pendingNewChat) return;
+    setPrefill({ camp: pendingNewChat.camp, mode: pendingNewChat.mode, topic: pendingNewChat.topic });
+    setShow(true);
+    clearPendingNewChat();
+  }, [pendingNewChat, clearPendingNewChat]);
   const openUnprefilled = useCallback(() => {
     setPrefill(null);
     setShow(true);
@@ -980,10 +993,10 @@ function ChatBulkDeleteDialog({
 // Thin host so the chatPrefill?.mode / chatPrefill?.topic optional-chains live in their own
 // function scope, not ChatTab's own complexity count (local/complexity-budget).
 function NewChatDialogHost({ prefill, onClose }: {
-  prefill: { mode: ChatMode; topic: string } | null;
+  prefill: NewChatPrefill | null;
   onClose: () => void;
 }) {
-  return <NewChatDialog initialMode={prefill?.mode} initialTopic={prefill?.topic} onClose={onClose} />;
+  return <NewChatDialog initialMode={prefill?.mode} initialTopic={prefill?.topic} initialCamp={prefill?.camp} onClose={onClose} />;
 }
 
 // ── Community Chat Detail ──
