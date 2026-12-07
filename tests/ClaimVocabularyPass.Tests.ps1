@@ -75,6 +75,20 @@ Describe 'E5 vocabulary pass' -Tag 'ingestion' -Skip:(-not (Get-Command node -Er
         $b = @($res.Rows | Where-Object term -eq 'bias')[0]
         $b.method | Should -Be 'unresolved'; $b.sense | Should -BeNullOrEmpty
     }
+    It 'throws when the occurrence quote is not canonical.txt at [start, end), when locate has no occurrences array, and when info lacks its fields' {
+        foreach ($case in @(@('badoffset', '*not canonical.txt at those offsets*'), @('noocc', '*no occurrences array*'), @('noinfo', '*info reply has no*'))) {
+            $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $script:Canon = script:NewRun $script:Root; $script:LedgerPath = Join-Path $script:Root 'ledger/ledger.jsonl'
+            $env:MOCK_FAULT = $case[0]
+            try { { script:Vocab } | Should -Throw $case[1] } finally { Remove-Item Env:MOCK_FAULT -ErrorAction SilentlyContinue }
+        }
+    }
+    It 'sends the camp with every resolve request when -Camp is set' {
+        $script:ReqLog = Join-Path $script:Root 'req.log'; $env:MOCK_REQLOG = $script:ReqLog
+        try { $null = script:Vocab } finally { Remove-Item Env:MOCK_REQLOG -ErrorAction SilentlyContinue }
+        $resolves = @(Get-Content $script:ReqLog | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.PSObject.Properties['term'] -and -not $_.PSObject.Properties['op'] })
+        $resolves.Count | Should -BeGreaterThan 0
+        foreach ($q in $resolves) { $q.camp | Should -Be 'saf' }
+    }
     It 'a cap halt in the model stage writes nothing; a resume does not resend the finished unit' {
         # two leftover occurrences (a second claim with bias): cap 1 call
         $r = Join-Path $script:Root 'doc-a/runs/run-1'; $s1len = ('Alignment is hard ' + [char]::ConvertFromUtf32(0x1F600) + ' and bias matters.').Length

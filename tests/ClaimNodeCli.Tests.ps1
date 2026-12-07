@@ -23,6 +23,10 @@ BeforeAll {
         }
         finally { Remove-Item Env:MOCK_MODE, Env:MOCK_NFC -ErrorAction SilentlyContinue }
     }
+    function script:EntityFault([string]$Fault) {
+        $env:MOCK_FAULT = $Fault
+        try { script:EntityPass } finally { Remove-Item Env:MOCK_FAULT -ErrorAction SilentlyContinue }
+    }
     function script:Run([string]$Mode, [object[]]$Reqs, [int]$Timeout = 20, [string]$Marker = '') {
         $env:MOCK_MODE = $Mode; $env:MOCK_MARKER = $Marker
         try {
@@ -117,6 +121,17 @@ Describe 'E4 entity pass over the bridge' -Tag 'ingestion' -Skip:(-not (Get-Comm
         $res.Rows[0].method | Should -Be 'alias'; $res.Rows[0].candidate | Should -BeFalse; $res.Rows[0].resolver_version | Should -Be 'alias:test1'
         $res.Rows[0].entity_type | Should -Be 'organization'
         (Get-Content -Raw (Join-Path $script:Root 'doc-a/runs/run-1/manifest.json') | ConvertFrom-Json).enrich_current.entities | Should -Match '^enrich/entities\.[0-9a-f]{12}\.jsonl$'
+    }
+    It 'stops on a per-line error reply from the bridge and writes no entities file' {
+        { script:EntityFault 'error' } | Should -Throw '*mock refusal*'
+        @(Get-ChildItem (Join-Path $script:Root 'doc-a/runs/run-1') -Recurse -Filter 'entities*' -ErrorAction SilentlyContinue).Count | Should -Be 0
+    }
+    It 'throws when a reply has hits but no resolver_version or config_hash' {
+        { script:EntityFault 'nofields' } | Should -Throw '*resolver_version*'
+    }
+    It 'throws when a hit''s quote is not canonical.txt at [start, end) (the offset contract) and writes nothing' {
+        { script:EntityFault 'badoffset' } | Should -Throw '*not canonical.txt at those offsets*'
+        @(Get-ChildItem (Join-Path $script:Root 'doc-a/runs/run-1') -Recurse -Filter 'entities*' -ErrorAction SilentlyContinue).Count | Should -Be 0
     }
     It 'refuses a reply marked nfc_changed (the offsets would be into another string)' {
         { script:EntityPass 'entity' '1' } | Should -Throw '*not NFC*'
