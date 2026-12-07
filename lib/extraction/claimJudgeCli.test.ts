@@ -138,6 +138,33 @@ describe('runCli (t/1282)', () => {
     expect(fs.readFileSync(path.join(dir, files[0]), 'utf8')).toBe(raw);
   });
 
+  it('records stop reason, token counts (thinking derived), claims and cost for EVERY call in calls.json, and logs the peak', async () => {
+    const { items, out } = setup();
+    let spent = 0;
+    const generateText = vi.fn(async () => {
+      spent += 0.01;
+      return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'unsupported', reason: 'r' }, { n: 2, v: 'accept' }] }), stopReason: 'stop', rawStopReason: 'STOP', usage: { promptTokens: 1000, completionTokens: 300, totalTokens: 5300 } };
+    });
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: spent, pricedCalls: 1, unpricedCalls: 0 }) }));
+    const e = io();
+    await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...e });
+    const calls = JSON.parse(fs.readFileSync(path.join(out, 'calls.json'), 'utf8'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({
+      call: 1, claims: 2, stop_reason: 'stop', raw_stop_reason: 'STOP', max_tokens: 32768, prompt_tokens: 1000, completion_tokens: 300, total_tokens: 5300,
+      thinking_tokens_derived: 4000, output_tokens_incl_thinking: 4300, reply_chars: expect.any(Number), cost_usd: 0.01,
+    });
+    expect(e.log).toHaveBeenCalledWith(expect.stringContaining('peak output tokens (thinking included) 4300 of 32768'));
+  });
+
+  it('records null, not a guess, when the provider reports no usage or stop reason', async () => {
+    const { items, out } = setup();
+    const generateText = vi.fn(async () => ({ text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }, { n: 2, v: 'accept' }] }) }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, pricedCalls: 0, unpricedCalls: 1 }) }));
+    await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'calls.json'), 'utf8'))[0]).toMatchObject({ stop_reason: null, raw_stop_reason: null, prompt_tokens: null, thinking_tokens_derived: null, output_tokens_incl_thinking: null });
+  });
+
   it('a reply the client reports as cut at the output ceiling is not parsed: the items error with the truncation reason, and the ceiling flag is honoured', async () => {
     const { items, out } = setup();
     const generateText = vi.fn(async () => ({ text: '{"verdicts": [{"n": 1, "v": "accept"}', stopReason: 'max_tokens' }));

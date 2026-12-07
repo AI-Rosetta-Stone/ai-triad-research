@@ -128,8 +128,28 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   const key = apiKeyFor(registry, model, env);
   const client = (deps.createClient ?? defaultClient)(registry, key);
   const callParams = { temperature: 0, jsonMode: true, maxTokens };
+  // One record per model call, for EVERY call (t/1474, TL p/35#317): truncation is measured, never inferred. Gemini reports
+  // candidatesTokenCount WITHOUT its thinking tokens, so thinking is derived as total - prompt - completion and labelled so.
+  const calls: Record<string, unknown>[] = [];
   const call: JudgeCall = async (req) => {
+    const costBefore = client.getCostSummary().accumulatedCostUsd;
     const r = await client.generateText(req.user, req.model, { ...callParams, systemMessage: req.system, maxCostUsd: maxUsd });
+    const u = r.usage;
+    const thinking = u?.totalTokens !== undefined && u.promptTokens !== undefined && u.completionTokens !== undefined ? Math.max(0, u.totalTokens - u.promptTokens - u.completionTokens) : null;
+    calls.push({
+      call: calls.length + 1,
+      claims: (req.user.match(/^Claim \d+:/gm) ?? []).length,
+      stop_reason: r.stopReason ?? null,
+      raw_stop_reason: r.rawStopReason ?? null,
+      max_tokens: maxTokens,
+      prompt_tokens: u?.promptTokens ?? null,
+      completion_tokens: u?.completionTokens ?? null,
+      total_tokens: u?.totalTokens ?? null,
+      thinking_tokens_derived: thinking,
+      output_tokens_incl_thinking: u?.completionTokens !== undefined ? u.completionTokens + (thinking ?? 0) : null,
+      reply_chars: r.text.length,
+      cost_usd: Number((client.getCostSummary().accumulatedCostUsd - costBefore).toFixed(6)),
+    });
     // a reply cut at the output ceiling is incomplete by definition: say so (the caller WARNs and re-asks), never parse it
     if (r.stopReason === 'max_tokens') throw new Error(`reply truncated at the output ceiling (maxTokens ${maxTokens}, thinking included); raise --max-output-tokens`);
     return r.text;
@@ -156,6 +176,9 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'verdicts.json'), JSON.stringify(result.verdicts, null, 1));
   fs.writeFileSync(path.join(outDir, 'verdicts-detail.json'), JSON.stringify(result.detail, null, 1));
+  fs.writeFileSync(path.join(outDir, 'calls.json'), JSON.stringify(calls, null, 1));
+  const peak = Math.max(0, ...calls.map((c) => Number(c.output_tokens_incl_thinking ?? 0)));
+  log(`claimJudgeCli: ${calls.length} model calls; stop reasons ${JSON.stringify(Object.fromEntries([...new Set(calls.map((c) => String(c.stop_reason)))].map((k) => [k, calls.filter((c) => String(c.stop_reason) === k).length])))}; peak output tokens (thinking included) ${peak} of ${maxTokens}`);
   const cost = client.getCostSummary();
   // The machine-readable record of the spend (t/1460): the stdout line is not the only place the cost is written.
   fs.writeFileSync(path.join(outDir, 'cost.json'), JSON.stringify({ usd: cost.accumulatedCostUsd, unpriced_calls: cost.unpricedCalls, priced_calls: cost.pricedCalls, model, max_usd: maxUsd, judged: Object.keys(result.verdicts).length, errors: result.errors, stopped, items: items.length }, null, 1));
