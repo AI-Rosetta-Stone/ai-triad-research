@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { setSessionAnonymous } from './bridge/sessionAnonymity';
 import { useEffect, useState, Suspense, type ReactNode } from 'react';
 import './App.css';
 import { HideOnHome } from './components/home/HideOnHome';
@@ -194,6 +195,7 @@ function FileViewerApp() {
  *  four `initAIModels().then(...)` call sites so none of them can drift from the others. */
 async function bootstrapAfterModelsLoaded(loadAllFn: () => void | Promise<void>): Promise<void> {
   const isAnonymous = await api.checkAnonymousSession();
+  setSessionAnonymous(isAnonymous); // t/1510: the free-pool refusal lines differ for a guest and a signed-in visitor
   useTaxonomyStore.getState().applyAnonymousSessionDefaults(isAnonymous);
   void loadAllFn();
   initAnalyticsSession();

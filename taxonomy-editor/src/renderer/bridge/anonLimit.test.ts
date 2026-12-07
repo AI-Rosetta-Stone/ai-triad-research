@@ -6,9 +6,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   anonRefusalFromBody, anonRefusalOf, anonRefusalLine, refusalOffersSignIn, isRetryableFailure, RETRYABLE_FAILURE_LINE,
-  FREE_POOL_DEBATE_LINES,
+  FREE_POOL_DEBATE_LINES, FREE_POOL_DEBATE_LINES_SIGNED_IN,
   type AnonLimitCode,
 } from './anonLimit';
+import { setSessionAnonymous } from './sessionAnonymity';
 import { preStreamFreePoolCode } from './opedFreePool';
 import { ActionableError } from '@lib/debate/errors';
 
@@ -195,7 +196,7 @@ describe('free-pool debate refusals (t/1510)', () => {
     for (const [status, body, code] of [[429, LIMIT, 'free_pool_debate_limit'], [429, EXHAUSTED, 'free_pool_exhausted'], [503, UNAVAILABLE, 'free_pool_unavailable']] as const) {
       const r = anonRefusalOf(bridgeError(status, body));
       expect(r).toEqual({ kind: 'free_pool', code });
-      const line = anonRefusalLine(r!);
+      const line = anonRefusalLine(r!, true);
       expect(line).toBe(FREE_POOL_DEBATE_LINES[code]);
       expect(line).not.toMatch(/API Keys|Settings/);
     }
@@ -203,9 +204,28 @@ describe('free-pool debate refusals (t/1510)', () => {
 
   it('the debate-limit and budget lines point a guest to sign in or wait; an outage line does not ask for a sign-in', () => {
     expect(FREE_POOL_DEBATE_LINES.free_pool_debate_limit).toBe('Two guest debates are already running from your network. Wait for one to finish, or sign in to run more.');
-    expect(FREE_POOL_DEBATE_LINES.free_pool_exhausted).toBe('Free debates are used up for today. Sign in with your own AI key, or try again tomorrow.');
+    expect(FREE_POOL_DEBATE_LINES.free_pool_exhausted).toBe('Free debates are used up for today. Sign in, or try again tomorrow.');
     expect(refusalOffersSignIn({ kind: 'free_pool', code: 'free_pool_debate_limit' })).toBe(true);
     expect(refusalOffersSignIn({ kind: 'free_pool', code: 'free_pool_exhausted' })).toBe(true);
     expect(refusalOffersSignIn({ kind: 'free_pool', code: 'free_pool_unavailable' })).toBe(false);
+  });
+
+  it('a signed-in visitor gets the key wording and no sign-in offer', () => {
+    expect(FREE_POOL_DEBATE_LINES_SIGNED_IN.free_pool_debate_limit).toBe('Two free debates are already running from your network. Wait for one to finish, or add your own AI key in Settings > API Keys.');
+    expect(FREE_POOL_DEBATE_LINES_SIGNED_IN.free_pool_exhausted).toBe('Free AI access is used up for today. Add your own AI key in Settings > API Keys, or try again tomorrow.');
+    for (const code of ['free_pool_debate_limit', 'free_pool_exhausted', 'free_pool_unavailable'] as const) {
+      expect(anonRefusalLine({ kind: 'free_pool', code }, false)).toBe(FREE_POOL_DEBATE_LINES_SIGNED_IN[code]);
+      expect(anonRefusalLine({ kind: 'free_pool', code }, false)).not.toMatch(/guest|[Ss]ign in/);
+      expect(refusalOffersSignIn({ kind: 'free_pool', code }, false)).toBe(false);
+    }
+  });
+
+  it('the default follows the session: a guest until the bootstrap says otherwise', () => {
+    const r = { kind: 'free_pool', code: 'free_pool_debate_limit' } as const;
+    try {
+      expect(anonRefusalLine(r)).toBe(FREE_POOL_DEBATE_LINES.free_pool_debate_limit);
+      setSessionAnonymous(false);
+      expect(anonRefusalLine(r)).toBe(FREE_POOL_DEBATE_LINES_SIGNED_IN.free_pool_debate_limit);
+    } finally { setSessionAnonymous(true); }
   });
 });
