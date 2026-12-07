@@ -102,7 +102,7 @@ Describe 'non-current version retention rules (t/838)' {
     }
 
     It 'the rules are appended after the existing rules, so existing rule positions do not move' {
-        $script:Bicep | Should -Match '\], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd\)'
+        $script:Bicep | Should -Match '\], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd(, anonDebateIpCounterLifecycleRules)?\)'
     }
 
     Context 'failing arm: the checks catch a wrong rule' {
