@@ -31,6 +31,7 @@ export const BRIEF_TIMEOUT_GROWTH = 1.5;
 /** t/1525: ceiling for the grown brief timeout (ms), unless the starting budget is already higher. */
 export const BRIEF_TIMEOUT_CAP_MS = 600_000;
 
+// TextEncoder, not Buffer: this runs in the renderer, which has no Buffer global (t/1525, Quality).
 /** Brief timeout (ms) for retry number `tout` (0 = first try): the base grown by BRIEF_TIMEOUT_GROWTH per retry, capped. */
 export function briefTimeoutForAttempt(baseMs: number, tout: number): number {
   return Math.min(Math.round(baseMs * BRIEF_TIMEOUT_GROWTH ** tout), Math.max(baseMs, BRIEF_TIMEOUT_CAP_MS));
@@ -195,7 +196,7 @@ export async function runOpeningPipeline(
           getGlobalRecorder()?.record({
             type: 'ai.error', component: 'turn-pipeline', level: 'warn', speaker: input.label,
             message: `Opening brief timed out after ${Math.round(elapsedMs / 1000)}s (attempt ${tout + 1}/${briefMaxRetries + 1})`,
-            data: { ...evData, model: oBriefModel, timeoutMs: attemptTimeoutMs, promptBytes: Buffer.byteLength(briefPrompt, 'utf8'), nextTimeoutMs: tout < briefMaxRetries ? briefTimeoutForAttempt(briefTimeoutMs, tout + 1) : undefined },
+            data: { ...evData, model: oBriefModel, timeoutMs: attemptTimeoutMs, promptBytes: new TextEncoder().encode(briefPrompt).length, nextTimeoutMs: tout < briefMaxRetries ? briefTimeoutForAttempt(briefTimeoutMs, tout + 1) : undefined },
           });
           if (tout < briefMaxRetries) {
             onBriefEvent?.('brief.retrying', { ...evData, attempt: tout + 1 });

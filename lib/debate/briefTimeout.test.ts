@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { runOpeningPipeline } from './turnPipeline.js';
 import { briefTimeoutForAttempt } from './turnPipeline/opening.js';
 import { getGlobalRecorder, setGlobalRecorder, FlightRecorder } from '../flight-recorder/index.js';
@@ -141,6 +141,25 @@ describe('brief timeout grows on retry and is logged (t/1525)', () => {
     };
     await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 1000, briefMaxRetries: 3 }, generate);
     expect(seen).toEqual([1000, 1500, 2250]);
+  });
+
+  it('a brief timeout still retries where there is no Buffer global (renderer)', async () => {
+    vi.stubGlobal('Buffer', undefined);
+    try {
+      const seen: number[] = [];
+      let n = 0;
+      const generate: StageGenerateFn = async (_p, _m, opts, label) => {
+        if (label.includes('brief')) {
+          seen.push(opts?.timeoutMs as number);
+          if (++n === 1) throw new DOMException('The operation was aborted', 'AbortError');
+        }
+        return STAGE_RESPONSES[stageKey(label)];
+      };
+      await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 1000 }, generate);
+      expect(seen).toEqual([1000, 1500]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('a brief timeout records the budget, prompt size and next timeout', async () => {
