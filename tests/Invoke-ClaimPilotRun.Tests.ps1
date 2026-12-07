@@ -115,6 +115,37 @@ Describe 'Invoke-ClaimPilotRun' -Tag 'ingestion' {
         @($script:Kinds | Where-Object { $_ -in @('evidence', 'relations', 'analysis') }).Count | Should -Be 0
     }
 
+    It 'with -EntitiesFile the entities pass runs for each document over ONE bridge process, and the process is stopped afterwards' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
+        $env:MOCK_MODE = 'entity'
+        try {
+            $r = script:Pilot @{ EntitiesFile = 'ignored-by-the-mock.json'; EntityBridgeLaunch = @{ FilePath = (Get-Command node).Source; ArgumentList = @($mock) } }
+        }
+        finally { Remove-Item Env:MOCK_MODE -ErrorAction SilentlyContinue }
+        foreach ($d in $r.Documents) {
+            $d.passes.Keys | Should -Contain 'entities'
+            $m = Get-Content -Raw (Join-Path $script:Store "$($d.doc_id)/runs/20261206T120000Z-aaaaaa/manifest.json") | ConvertFrom-Json
+            $m.enrich_current.entities | Should -Match '^enrich/entities\.'
+        }
+        @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*mock-bridge.mjs*' }).Count | Should -Be 0
+    }
+
+    It 'with -DictionaryDir the vocabulary pass runs for each document over ONE translation bridge process, with the camp from -CampByDoc' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
+        $env:MOCK_MODE = 'translation'; $reqLog = Join-Path $TestDrive 'camp-req.log'; $env:MOCK_REQLOG = $reqLog; $env:MOCK_FORCE_OCC = '1'
+        try {
+            $r = script:Pilot @{ DictionaryDir = 'ignored-by-the-mock'; VocabularyBridgeLaunch = @{ FilePath = (Get-Command node).Source; ArgumentList = @($mock) }; CampByDoc = @{ 'doc-a' = 'safetyist' } }
+        }
+        finally { Remove-Item Env:MOCK_MODE, Env:MOCK_REQLOG, Env:MOCK_FORCE_OCC -ErrorAction SilentlyContinue }
+        $resolves = @(Get-Content $reqLog | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.PSObject.Properties['term'] -and -not $_.PSObject.Properties['op'] -and $_.id -like 'doc-a*' })
+        $resolves.Count | Should -BeGreaterThan 0
+        foreach ($q in $resolves) { $q.camp | Should -Be 'safetyist' }
+        foreach ($d in $r.Documents) {
+            $d.passes.Keys | Should -Contain 'vocabulary'
+            (Get-Content -Raw (Join-Path $script:Store "$($d.doc_id)/runs/20261206T120000Z-aaaaaa/manifest.json") | ConvertFrom-Json).enrich_current.vocabulary | Should -Match '^enrich/vocabulary\.'
+        }
+    }
+
     It 'refuses a duplicate document id and a model alias before any call' {
         { script:Pilot @{ DocIds = @('doc-a', 'doc-a') } } | Should -Throw '*duplicate*'
         { script:Pilot @{ Model = 'gemini-latest' } } | Should -Throw   # model-lint:allow-nonselect an alias must be refused

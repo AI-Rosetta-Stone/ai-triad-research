@@ -528,7 +528,16 @@ function ConvertTo-GeminiSchema {
     }
     $result = @{}
     if ($Schema.ContainsKey('type')) {
-        $result['type'] = $TypeMap[$Schema['type']] ?? $Schema['type'].ToString().ToUpper()
+        $t = $Schema['type']
+        # JSON-Schema type lists (['string','null']) are not Gemini's dialect (HTTP 400 'Proto field is not repeating', t/1412): the one non-null type plus nullable.
+        if ($t -is [System.Collections.IEnumerable] -and $t -isnot [string]) {
+            $types = @($t | ForEach-Object { [string]$_ })
+            if ($types -contains 'null') { $result['nullable'] = $true }
+            $nonNull = @($types | Where-Object { $_ -ne 'null' })
+            if ($nonNull.Count -ne 1) { throw "ConvertTo-GeminiSchema: a type list must hold exactly one non-null type, got: $($types -join ', ')" }
+            $t = $nonNull[0]
+        }
+        $result['type'] = $TypeMap[$t] ?? $t.ToString().ToUpper()
     }
     if ($Schema.ContainsKey('description')) { $result['description'] = $Schema['description'] }
     if ($Schema.ContainsKey('enum')) { $result['enum'] = $Schema['enum'] }
