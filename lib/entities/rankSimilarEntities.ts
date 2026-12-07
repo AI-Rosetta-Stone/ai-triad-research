@@ -57,6 +57,41 @@ function byScoreDesc(a: SimilarEntityCandidate, b: SimilarEntityCandidate): numb
   return (b.score ?? -Infinity) - (a.score ?? -Infinity);
 }
 
+function classify(
+  e: RankableEntityView,
+  q: string,
+  queryVector: number[] | undefined,
+  getVector: (id: string) => EntityVectorStored | undefined,
+  getSrcHash: (id: string) => string | undefined,
+  digest: (utf8Bytes: Uint8Array) => string,
+  onSkip: (id: string, reason: 'stale' | 'unhashed') => void,
+  minCosine: number,
+): SimilarEntityCandidate | undefined {
+  if (!isListable(e)) return undefined;
+  const ref = parseEntityRef(e.id);
+  if (!ref) return undefined;
+  const vec = queryVector?.length ? usableNameVector(e, getVector, getSrcHash, digest, { onStaleVectorSkipped: onSkip }) : undefined;
+  const score = vec && queryVector ? cosineSimilarity(queryVector, vec) : undefined;
+  if (q !== '' && matchesName(e, q)) return { ref, via: 'alias', score };
+  return score !== undefined && score >= minCosine ? { ref, via: 'embedding', score } : undefined;
+}
+
+function warnSkipped(skipped: { stale: number; unhashed: number }): void {
+  if (skipped.stale + skipped.unhashed === 0) return;
+  console.warn(
+    `[rankSimilarEntities] WARN skipped ${skipped.stale} stale and ${skipped.unhashed} unhashed entity vector(s); ` +
+      'those entities can only be suggested by alias until re-embedded',
+  );
+}
+
+function shouldPreselect(candidates: SimilarEntityCandidate[], margin: number): boolean {
+  const top = candidates[0];
+  if (!top) return false;
+  if (top.via === 'alias') return true;
+  const runnerUp = candidates[1]?.score;
+  return runnerUp === undefined || (top.score as number) - runnerUp >= margin;
+}
+
 /**
  * Rank approved entities against a term. Alias/name hits come first (ordered by cosine when
  * a trusted vector exists, else input order), then cosine hits >= `minCosine`, at most `k`.
@@ -91,31 +126,16 @@ export function rankSimilarEntities(
   const aliasHits: SimilarEntityCandidate[] = [];
   const cosineHits: SimilarEntityCandidate[] = [];
   for (const e of approved) {
-    if (!isListable(e)) continue;
-    const ref = parseEntityRef(e.id);
-    if (!ref) continue;
-    const isAlias = q !== '' && matchesName(e, q);
-    const hasQv = !!queryVector && queryVector.length > 0;
-    const vec = hasQv ? usableNameVector(e, getVector, getSrcHash, digest, { onStaleVectorSkipped: onSkip }) : undefined;
-    const score = vec && queryVector ? cosineSimilarity(queryVector, vec) : undefined;
-    if (isAlias) aliasHits.push({ ref, via: 'alias', score });
-    else if (score !== undefined && score >= minCosine) cosineHits.push({ ref, via: 'embedding', score });
+    const hit = classify(e, q, queryVector, getVector, getSrcHash, digest, onSkip, minCosine);
+    if (hit?.via === 'alias') aliasHits.push(hit);
+    else if (hit) cosineHits.push(hit);
   }
-
-  if (skipped.stale + skipped.unhashed > 0) {
-    console.warn(
-      `[rankSimilarEntities] WARN skipped ${skipped.stale} stale and ${skipped.unhashed} unhashed entity vector(s); ` +
-        'those entities can only be suggested by alias until re-embedded',
-    );
-  }
+  warnSkipped(skipped);
 
   aliasHits.sort(byScoreDesc); // stable: ties and unscored keep input order
   cosineHits.sort(byScoreDesc);
   const candidates = [...aliasHits, ...cosineHits].slice(0, k);
   if (candidates.length === 0) return { candidates, preselect: false };
 
-  const top = candidates[0];
-  if (top.via === 'alias') return { candidates, preselect: true };
-  const runnerUp = candidates[1]?.score;
-  return { candidates, preselect: runnerUp === undefined || (top.score as number) - runnerUp >= margin };
+  return { candidates, preselect: shouldPreselect(candidates, margin) };
 }
