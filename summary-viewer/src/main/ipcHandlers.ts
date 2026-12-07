@@ -3,7 +3,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { ipcMain, clipboard } from 'electron';
+import { app, ipcMain, clipboard } from 'electron';
 import { z } from 'zod';
 import { ActionableError } from '../../../lib/debate/errors';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
@@ -28,6 +28,8 @@ import { loadEmbeddings, computeEmbeddings, computeQueryEmbedding } from './embe
 import { generateContent } from './generateContent';
 import { storeApiKey, hasApiKey } from './apiKeyStore';
 import { refreshAIModels } from './modelDiscovery';
+import { SETTINGS_FILE_NAME, readOllamaBaseUrl, writeOllamaBaseUrl } from './ollamaSettings';
+import { listOllamaForUi } from './ollamaModels';
 import { diagnosePythonEmbeddings } from './diagnosePython';
 import {
   validatedHandle,
@@ -72,6 +74,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('refresh-ai-models', async () => refreshAIModels());
   ipcMain.handle('load-embeddings', () => loadEmbeddings());
 
+  // t/1517: the Ollama server URL and its live model list.
+  const settingsFile = () => path.join(app.getPath('userData'), SETTINGS_FILE_NAME);
+  ipcMain.handle('get-ollama-base-url', () => readOllamaBaseUrl(settingsFile()));
+
   ipcMain.handle('load-ai-models', () => {
     try {
       const configPath = path.join(PROJECT_ROOT, 'ai-models.json');
@@ -84,6 +90,11 @@ export function registerIpcHandlers(): void {
   });
 
   // === Single string arg ===
+
+  validatedHandle('set-ollama-base-url', oneString, (_event, url) => writeOllamaBaseUrl(settingsFile(), url));
+
+  // The argument is a URL typed in Settings and not saved yet (Test); without one, the saved URL.
+  validatedHandle('list-ollama-models', optionalString, (_event, url) => listOllamaForUi(url && url.trim() !== '' ? url : readOllamaBaseUrl(settingsFile())));
 
   validatedHandle('set-taxonomy-dir', oneString, (_event, dirName) => {
     setActiveTaxonomyDir(dirName);

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { OllamaListResult } from './ollama';
+
 export interface AddTaxonomyNodeRequest {
   pov: string;
   category: string;
@@ -36,6 +38,9 @@ export interface ElectronAPI {
   hasApiKey: (backend?: string) => Promise<boolean>;
   loadAIModels: () => Promise<unknown>;
   refreshAIModels: () => Promise<unknown>;
+  getOllamaBaseUrl: () => Promise<string>;
+  setOllamaBaseUrl: (url: string) => Promise<string>;
+  listOllamaModels: (url?: string) => Promise<OllamaListResult>;
   loadEmbeddings: () => Promise<Record<string, number[]> | null>;
   computeEmbeddings: (texts: string[]) => Promise<number[][]>;
   computeQueryEmbedding: (text: string) => Promise<number[]>;

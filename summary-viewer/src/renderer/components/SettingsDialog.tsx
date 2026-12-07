@@ -5,7 +5,10 @@ import { useState, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useStore } from '../store/useStore';
 import type { AIBackend, AIModel } from '../store/aiModels';
-import { AI_BACKENDS, MODELS_BY_BACKEND, initAIModels } from '../store/aiModels';
+import { AI_BACKENDS, initAIModels } from '../store/aiModels';
+import { useOllamaModels } from '../store/ollamaModels';
+import OllamaServerSection from './OllamaServerSection';
+import SettingsModelRow from './SettingsModelRow';
 import type { Theme } from '../types/types';
 import type { RefreshResult } from '@lib/electron-shared/modelDiscovery';
 
@@ -25,13 +28,14 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [, forceUpdate] = useState(0);
 
-  const models = MODELS_BY_BACKEND[aiBackend] || [];
+  const isOllama = aiBackend === 'ollama';
 
   useEffect(() => {
     Promise.all(
       AI_BACKENDS.map(async (b) => {
         const has = await window.electronAPI.hasApiKey(b.value);
-        return [b.value, has] as [string, boolean];
+        // Ollama needs no key, so it never reads "(no key)".
+        return [b.value, b.value === 'ollama' ? true : has] as [string, boolean];
       }),
     ).then((results) => setHasKey(Object.fromEntries(results)));
   }, [keySuccess]);
@@ -60,6 +64,8 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
   };
 
   const handleRefresh = async () => {
+    // Ollama's list is the server's own: re-list it live instead of querying the provider APIs.
+    if (isOllama) { await useOllamaModels.getState().refresh(); return; }
     setRefreshing(true);
     setRefreshResult(null);
     setRefreshError(null);
@@ -88,6 +94,7 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
     claude: 'sk-ant-...',
     groq: 'gsk_...',
     openai: 'sk-...',
+    ollama: '',
   };
 
   return (
@@ -110,28 +117,13 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
           </select>
         </div>
 
-        <div className="settings-row">
-          <label className="settings-label">Model</label>
-          <div className="settings-model-row">
-            <select
-              className="settings-select"
-              value={aiModel}
-              onChange={(e) => setAIModel(e.target.value as AIModel)}
-            >
-              {models.map((m) => (
-                <option key={m.value} value={m.value}>{m.label}</option>
-              ))}
-            </select>
-            <button
-              className="btn btn-sm settings-refresh-btn"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              title="Query provider APIs for available models and update ai-models.json"
-            >
-              {refreshing ? 'Refreshing...' : 'Refresh Models'}
-            </button>
-          </div>
-        </div>
+        <SettingsModelRow
+          aiBackend={aiBackend}
+          aiModel={aiModel}
+          onModelChange={setAIModel}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+        />
 
         {refreshResult && (
           <div className="settings-refresh-result">
@@ -153,6 +145,11 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
 
         <div className="settings-divider" />
 
+        {isOllama ? (
+          <div id="ollama-server-section">
+            <OllamaServerSection onSaved={() => { void useOllamaModels.getState().refresh(); }} />
+          </div>
+        ) : (
         <div className="settings-key-section">
           <label className="settings-label">
             {AI_BACKENDS.find(b => b.value === aiBackend)?.label} API Key
@@ -177,6 +174,7 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
           {keyError && <div className="settings-key-error">{keyError}</div>}
           {keySuccess && <div className="settings-key-success">{keySuccess}</div>}
         </div>
+        )}
 
         <div className="settings-divider" />
 
