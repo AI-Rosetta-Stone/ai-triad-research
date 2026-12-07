@@ -5,7 +5,7 @@
  * Electron bridge — delegates every AppAPI method to window.electronAPI (IPC).
  * Used when the app runs inside Electron (desktop mode).
  */
-import type { AppAPI, UserPreferences } from './types';
+import type { AppAPI, UserPreferences, LoadedDebateGlossary } from './types';
 import { makeCancellationError } from './cancellation';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ALL_API_KEY_BACKENDS } from '@lib/ai-client/types';
@@ -351,6 +351,11 @@ export const api: AppAPI = {
   exportDebateToFile: (s, format, exportOptions) => window.electronAPI.exportDebateToFile(s, format, exportOptions),
   loadDebateComments: (id) => window.electronAPI.loadDebateComments(id),
   saveDebateComments: (id, data) => window.electronAPI.saveDebateComments(id, data),
+  // t/1531: the desktop is its own admin and has no community read (community debates load through loadCommunityDebateSession).
+  loadDebateGlossary: async (id) => (await window.electronAPI.loadDebateGlossary(id)) as LoadedDebateGlossary,
+  saveDebateGlossary: (id, glossary, baseVersion) => window.electronAPI.saveDebateGlossary(id, glossary, baseVersion),
+  draftGlossaryTerm: (req) => window.electronAPI.draftGlossaryTerm(req),
+  findSimilarEntities: (term) => window.electronAPI.findSimilarEntities(term),
 
   // Inquiry (t/3582/t/3579) — desktop IPC handler landed (ElectronMain, PR #2345).
   startInquiry: (request, idempotencyKey) => window.electronAPI.startInquiry(request, idempotencyKey),
