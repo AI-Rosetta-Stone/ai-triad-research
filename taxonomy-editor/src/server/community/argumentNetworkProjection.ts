@@ -4,6 +4,8 @@
 // t/196 (Security p/102#112): structural projection of argument_network and topic for the community
 // copy. Used by the debate branch of projectAllowedValue in community.ts.
 
+import { GLOSSARY_PUBLIC_ENTRY_FIELDS, GLOSSARY_MAX_ENTRIES } from '../../../../lib/debate/debateGlossary.js';
+
 /** Argument-network node keys the community renderer reads. Excluded as owner-only: embedding and
  *  attribution_embedding (384-dim vectors, as Crux.embedding), verification_evidence (no community reader),
  *  and the item text and source_doc_id inside evidence_graph (projectArgumentNode keeps scores, ids,
@@ -160,4 +162,44 @@ export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefin
   const synthesis = projectSynthesis(meta.synthesis);
   if (synthesis !== undefined) out.synthesis = synthesis;
   return out;
+}
+
+/** Entry fields served publicly: the shared list in lib/debate/debateGlossary.ts (HLD t/1524 §4a, SO t/1526#2 condition 1).
+ *  `approved_by` is an admin stable id and is not in it; `suppressed`, `model` and `prompt_version` have no public reader. */
+const COMMUNITY_GLOSSARY_ENTRY_KEYS: ReadonlySet<string> = new Set<string>(GLOSSARY_PUBLIC_ENTRY_FIELDS);
+
+/** One glossary entry narrowed to the public keys, as plain JSON. An entry without a string `id` and `term` is dropped. */
+function projectGlossaryEntry(e: unknown): Record<string, unknown> | undefined {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return undefined;
+  const r = e as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.term !== 'string') return undefined;
+  if (r.suppressed === true) return undefined; // a suppressed entry is hidden from readers
+  const out: Record<string, unknown> = {};
+  for (const k of COMMUNITY_GLOSSARY_ENTRY_KEYS) {
+    if (!Object.hasOwn(r, k)) continue;
+    const c = plainJson(r[k], 2);
+    if (c !== undefined) out[k] = c;
+  }
+  return out;
+}
+
+/** Structural projection of a glossary entry list (the generated `session.glossary` and the admin file's entries):
+ *  the allowlisted entry keys only, suppressed entries dropped, bounded in count. Anything that is not an array
+ *  yields undefined. */
+export function projectGlossaryEntries(value: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, GLOSSARY_MAX_ENTRIES).map(projectGlossaryEntry).filter((e): e is Record<string, unknown> => e !== undefined);
+}
+
+/** `session.glossary` (generated layer) as the community copy carries it. Accepts either the entry list or an
+ *  object with `entries`; the output is the same `{ entries }` shape with no file-level audit keys. */
+export function projectSessionGlossary(value: unknown): { entries: Record<string, unknown>[] } | undefined {
+  const list = Array.isArray(value) ? value : (value && typeof value === 'object' ? (value as Record<string, unknown>).entries : undefined);
+  const entries = projectGlossaryEntries(list);
+  return entries ? { entries } : undefined;
+}
+
+/** Per-key value projection for the debate keys that need one beyond the common ones (keeps projectAllowedValue small). */
+export function projectDebateExtraKey(key: 'context_summaries' | 'glossary', value: unknown): unknown {
+  return key === 'glossary' ? projectSessionGlossary(value) : projectContextSummaries(value);
 }

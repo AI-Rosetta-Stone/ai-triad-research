@@ -3,34 +3,12 @@
 
 // Debate glossary types for the desktop side (t/1530, parent t/1524).
 //
-// INTERFACE-FIRST STUB (t/1524#4): these mirror HLD §3.2 exactly. Debate Engine owns the real
-// export in lib/debate/types (t/1527). When that lands, delete the two interfaces below and
-// re-export them from there; nothing else in this scope needs to change. The result shapes at
-// the bottom (version, similar-entity, draft) are the desktop transport's own.
+// DebateGlossary and DebateGlossaryEntry come from Debate Engine's lib/debate/debateGlossary.ts
+// (t/1527). The result shapes below (version, similar-entity, draft) are the desktop transport's own.
 
-export interface DebateGlossaryEntry {
-  id: string;
-  term: string;
-  aliases: string[];
-  kind: 'text' | 'entity';
-  definition?: string;
-  entity_ref?: string;
-  origin: 'ai' | 'admin';
-  drafted_by_ai?: boolean;
-  source_turns: number[];
-  first_turn?: number;
-  suppressed?: boolean;
-  model?: string;
-  prompt_version?: string;
-  approved_by?: string;
-  updated_at: string;
-}
+import type { DebateGlossary } from '../../../lib/debate/debateGlossary.js';
 
-export interface DebateGlossary {
-  schema_version: 1;
-  debate_id: string;
-  entries: DebateGlossaryEntry[];
-}
+export type { DebateGlossary, DebateGlossaryEntry } from '../../../lib/debate/debateGlossary.js';
 
 /** load-debate-glossary result. `version` is the sha256 of the file text ('' when no file yet);
  *  pass it back as `baseVersion` on save so a stale writer is refused (HLD §4a condition 8). */

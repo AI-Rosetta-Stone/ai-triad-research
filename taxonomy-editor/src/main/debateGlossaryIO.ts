@@ -6,9 +6,8 @@
 // pattern as `debate-<id>-comments.json`. No Electron imports, so it is unit-testable; debateIO.ts
 // supplies the directory and the transcript length.
 //
-// The validator below is a STAND-IN for Debate Engine's lib validator (t/1527, HLD §3.2). It
-// enforces the same rules, including the §4a condition 2 bounds. Swap to the lib export when it
-// lands; the messages name the failing field either way.
+// Validation is Debate Engine's one lib validator (t/1527, lib/debate/debateGlossary.ts), shared with
+// the server and the renderer, so the rules and the §4a condition 2 bounds cannot drift.
 
 import crypto from 'crypto';
 import fs from 'fs';
@@ -18,14 +17,8 @@ import { ActionableError, errorMessage } from '../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { renameSyncWithRetry } from '../../../lib/debate/persistence.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
-import { parseEntityRef } from '../../../lib/entities/types.js';
-import type { DebateGlossary, DebateGlossaryEntry, LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes.js';
-
-export const GLOSSARY_MAX_ENTRIES = 200;
-export const GLOSSARY_MAX_FILE_BYTES = 512 * 1024;
-export const GLOSSARY_MAX_TERM_CHARS = 80;
-export const GLOSSARY_MAX_ALIASES = 10;
-export const GLOSSARY_MAX_DEFINITION_WORDS = 60;
+import { validateDebateGlossary } from '../../../lib/debate/debateGlossary.js';
+import type { DebateGlossary, LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes.js';
 
 const LOCATION = 'debateGlossaryIO';
 
@@ -42,72 +35,18 @@ function versionOf(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-function isPlainText(s: string): boolean {
-  // Definitions render as text: no HTML, no Markdown links (HLD §4a condition 6).
-  return !/[<>]/.test(s) && !/\]\(/.test(s) && !/\[[^\]]*\]\[/.test(s);
-}
-
-function checkString(field: string, value: unknown, max: number): string {
-  if (typeof value !== 'string' || value.trim().length === 0 || value.length > max) {
-    refuse(`${field} must be a string of 1-${max} characters`, [`Correct ${field} and save again`]);
+/** Validate through the lib validator. Returns the cleaned glossary (unknown keys dropped); throws an
+ *  ActionableError naming every failing field. `transcriptLength` bounds source_turns and first_turn. */
+export function checkDebateGlossary(g: unknown, debateId: string, transcriptLength: number): DebateGlossary {
+  const result = validateDebateGlossary(g, { transcriptLength });
+  if (!result.ok) {
+    const list = result.issues.map((i) => (i.field ? `${i.field} ${i.message}` : i.message)).join('; ');
+    refuse(`the glossary is invalid: ${list}`, ['Correct the named fields and save again']);
   }
-  return value;
-}
-
-function checkTurns(field: string, value: unknown, transcriptLength: number): void {
-  if (!Array.isArray(value)) refuse(`${field} must be an array of transcript indexes`, [`Correct ${field} and save again`]);
-  for (const n of value as unknown[]) {
-    if (!Number.isInteger(n) || (n as number) < 0 || (n as number) >= transcriptLength) {
-      refuse(`${field} has ${String(n)}, which is not a transcript index in 0-${transcriptLength - 1}`, [`Use only turns that exist in this debate`]);
-    }
+  if (result.glossary.debate_id !== debateId) {
+    refuse(`debate_id "${result.glossary.debate_id}" does not match the debate "${debateId}"`, ['Save the glossary under its own debate']);
   }
-}
-
-function checkDefinition(at: string, e: DebateGlossaryEntry): void {
-  const hasDef = e.definition !== undefined;
-  const hasRef = e.entity_ref !== undefined;
-  if (e.kind === 'text') {
-    if (!hasDef || hasRef) refuse(`${at}: a text entry needs a definition and no entity_ref`, ['Set definition, or change kind to entity']);
-    if (typeof e.definition !== 'string') refuse(`${at}.definition must be text`, ['Write a definition']);
-    const words = e.definition.trim().split(/\s+/).filter(Boolean).length;
-    if (words === 0) refuse(`${at}.definition must be non-empty text`, ['Write a definition']);
-    if (words > GLOSSARY_MAX_DEFINITION_WORDS) refuse(`${at}.definition is ${words} words; the limit is ${GLOSSARY_MAX_DEFINITION_WORDS}`, ['Shorten the definition']);
-    if (!isPlainText(e.definition as string)) refuse(`${at}.definition must be plain text: no HTML, Markdown links or angle brackets`, ['Remove the markup']);
-  } else {
-    if (!hasRef || hasDef) refuse(`${at}: an entity entry needs an entity_ref and no definition`, ['Set entity_ref, or change kind to text']);
-    if (typeof e.entity_ref !== 'string' || parseEntityRef(e.entity_ref)?.kind !== 'entity') refuse(`${at}.entity_ref must be an entity reference like ent-467`, ['Pick an entity from the suggestions']);
-  }
-}
-
-function checkEntry(raw: unknown, i: number, transcriptLength: number, seen: Set<string>): void {
-  const at = `entries[${i}]`;
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) refuse(`${at} must be an object`, ['Correct the entry']);
-  const e = raw as DebateGlossaryEntry;
-  const id = checkString(`${at}.id`, e.id, 120);
-  if (!id.startsWith('g-')) refuse(`${at}.id must start with "g-"`, ['Use g-<slug of term>']);
-  if (seen.has(id)) refuse(`${at}.id "${id}" is used twice`, ['Make entry ids unique']);
-  seen.add(id);
-  checkString(`${at}.term`, e.term, GLOSSARY_MAX_TERM_CHARS);
-  if (!Array.isArray(e.aliases) || e.aliases.length > GLOSSARY_MAX_ALIASES) refuse(`${at}.aliases must be an array of at most ${GLOSSARY_MAX_ALIASES}`, ['Remove aliases']);
-  e.aliases.forEach((a, j) => checkString(`${at}.aliases[${j}]`, a, GLOSSARY_MAX_TERM_CHARS));
-  if (e.kind !== 'text' && e.kind !== 'entity') refuse(`${at}.kind must be "text" or "entity"`, ['Correct kind']);
-  if (e.origin !== 'ai' && e.origin !== 'admin') refuse(`${at}.origin must be "ai" or "admin"`, ['Correct origin']);
-  checkDefinition(at, e);
-  checkTurns(`${at}.source_turns`, e.source_turns, transcriptLength);
-  if (e.first_turn !== undefined) checkTurns(`${at}.first_turn`, [e.first_turn], transcriptLength);
-  if (typeof e.updated_at !== 'string' || Number.isNaN(Date.parse(e.updated_at))) refuse(`${at}.updated_at must be an ISO date`, ['Set updated_at']);
-}
-
-/** Throws ActionableError naming the first invalid field. `transcriptLength` bounds source_turns. */
-export function validateDebateGlossary(g: unknown, debateId: string, transcriptLength: number): asserts g is DebateGlossary {
-  if (typeof g !== 'object' || g === null) refuse('the glossary must be an object', ['Send {schema_version, debate_id, entries}']);
-  const d = g as DebateGlossary;
-  if (d.schema_version !== 1) refuse('schema_version must be 1', ['Set schema_version to 1']);
-  if (d.debate_id !== debateId) refuse(`debate_id "${String(d.debate_id)}" does not match the debate "${debateId}"`, ['Save the glossary under its own debate']);
-  if (!Array.isArray(d.entries)) refuse('entries must be an array', ['Set entries']);
-  if (d.entries.length > GLOSSARY_MAX_ENTRIES) refuse(`entries has ${d.entries.length}; the limit is ${GLOSSARY_MAX_ENTRIES}`, ['Remove entries']);
-  const seen = new Set<string>();
-  d.entries.forEach((e, i) => checkEntry(e, i, transcriptLength, seen));
+  return result.glossary;
 }
 
 export function emptyDebateGlossary(debateId: string): DebateGlossary {
@@ -146,11 +85,8 @@ export function saveGlossaryFile(
   transcriptLength: number,
 ): SavedDebateGlossary {
   const fileName = glossaryFileName(debateId);
-  validateDebateGlossary(glossary, debateId, transcriptLength);
-  const text = JSON.stringify(glossary, null, 2);
-  if (Buffer.byteLength(text, 'utf8') > GLOSSARY_MAX_FILE_BYTES) {
-    refuse(`the glossary file would be over ${GLOSSARY_MAX_FILE_BYTES} bytes`, ['Shorten definitions or remove entries']);
-  }
+  const clean = checkDebateGlossary(glossary, debateId, transcriptLength);
+  const text = JSON.stringify(clean, null, 2);
   const filePath = path.join(dir, fileName);
   const current = fs.existsSync(filePath) ? versionOf(fs.readFileSync(filePath, 'utf-8')) : '';
   if (current !== baseVersion) {

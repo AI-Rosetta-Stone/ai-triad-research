@@ -47,7 +47,7 @@ describe('debateIO glossary (t/1530)', () => {
     fs.writeFileSync(path.join(dir, 'debate-g1-comments.json'), JSON.stringify({ comments: [] }));
 
     expect(loadDebateGlossary('g1').version).toBe('');
-    await expect(saveDebateGlossary('g1', glossary([3]), '')).rejects.toThrow(/source_turns has 3/);
+    await expect(saveDebateGlossary('g1', glossary([3]), '')).rejects.toThrow(/source_turns\[0\] must be an integer in 0\.\.2/);
     const saved = await saveDebateGlossary('g1', glossary([0, 2]), '');
 
     expect(fs.existsSync(path.join(dir, 'debate-g1-glossary.json'))).toBe(true);

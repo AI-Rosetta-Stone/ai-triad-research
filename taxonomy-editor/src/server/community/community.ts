@@ -15,7 +15,7 @@ import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
 import { assertNotDuplicateSubmission } from './duplicateSubmission.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
-import { projectArgumentNetwork, projectContextSummaries, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
+import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
@@ -201,7 +201,7 @@ interface ListingIndex<T> {
 async function listIndexedFiles(dir: string, prefix: string): Promise<string[]> {
   const backend = getUserContentBackend();
   return (await backend.listDirectory(dir))
-    .filter(f => f.startsWith(prefix) && f.endsWith('.json'));
+    .filter(f => f.startsWith(prefix) && f.endsWith('.json') && !f.endsWith('-glossary.json')); // t/1534: the admin glossary file sits beside the item files and is not an item
 }
 
 /** Full scan: read every item file, build the lean index, persist it (best-effort). */
@@ -442,7 +442,7 @@ export type CommunityType = 'chats' | 'debates' | 'opeds' | 'inquiries';
  * exhaustive switch with an `assertNever` default converts that into a compile error. No behavior
  * change — same dir/prefix per type, just a structure the compiler can verify.
  */
-function communityDirAndPrefix(type: CommunityType): { dir: string; prefix: string } {
+export function communityDirAndPrefix(type: CommunityType): { dir: string; prefix: string } {
   switch (type) {
     case 'chats': return { dir: communityChatsDir(), prefix: 'chat-' };
     case 'debates': return { dir: communityDebatesDir(), prefix: 'debate-' };
@@ -858,7 +858,8 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
   // community_metadata is set server-side after projection, so it is not listed here.
   debate: new Set([
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
-    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries'
+    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries',
+    'glossary' // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
   ]),
   oped: new Set(['id', 'topic', 'params', 'opeds', 'camps', 'voice_count', 'outlet', 'tag', 'created_at', 'updated_at', 'community_metadata', 'set_id', 'schema_version']),
   inquiry: new Set(), // inquiry handled separately via fieldClassification
@@ -867,18 +868,22 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
 /** Per-key value projection for an allowlisted key. Returns undefined to omit the key. Structural
  *  projections (transcript entries, neutral_evaluations, adaptive_staging) run here; all other values
  *  pass through unchanged. */
+function projectDebateValue(key: string, value: unknown): unknown {
+  if (key === 'transcript') return Array.isArray(value) ? value.map(e => projectTranscriptEntry(e)).filter((e): e is Record<string, unknown> => e !== undefined) : undefined;
+  if (key === 'neutral_evaluations' && Array.isArray(value)) return value.map(e => projectNeutralEvaluation(e)).filter((e): e is Record<string, unknown> => e !== undefined);
+  if (key === 'adaptive_staging') return projectAdaptiveStaging(value);
+  if (key === 'argument_network') return projectArgumentNetwork(value);
+  if (key === 'context_summaries' || key === 'glossary') return projectDebateExtraKey(key, value);
+  return key === 'topic' ? projectTopic(value) : value;
+}
+
 function projectAllowedValue(type: Submission['type'], key: string, value: unknown): unknown {
-  if (key === 'transcript' && Array.isArray(value)) {
-    if (type === 'chat') return value.map(e => projectChatEntry(e)).filter((e): e is Record<string, unknown> => e !== undefined);
-    if (type === 'debate') return value.map(e => projectTranscriptEntry(e)).filter((e): e is Record<string, unknown> => e !== undefined);
-    return undefined;
+  if (type === 'debate') return projectDebateValue(key, value);
+  if (key === 'transcript') {
+    return type === 'chat' && Array.isArray(value)
+      ? value.map(e => projectChatEntry(e)).filter((e): e is Record<string, unknown> => e !== undefined)
+      : undefined;
   }
-  if (type === 'debate' && key === 'neutral_evaluations' && Array.isArray(value)) {
-    return value.map(e => projectNeutralEvaluation(e)).filter((e): e is Record<string, unknown> => e !== undefined);
-  }
-  if (type === 'debate' && key === 'adaptive_staging') return projectAdaptiveStaging(value);
-  if (type === 'debate' && key === 'argument_network') return projectArgumentNetwork(value);
-  if (type === 'debate' && key === 'context_summaries') return projectContextSummaries(value);
   if (key === 'topic') return projectTopic(value);
   return value;
 }

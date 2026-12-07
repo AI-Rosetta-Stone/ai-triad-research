@@ -7,7 +7,7 @@
 
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
-import { GLOSSARY_MAX_DEFINITION_WORDS } from './debateGlossaryIO.js';
+import { GLOSSARY_MAX_DEFINITION_WORDS, validateDebateGlossary } from '../../../lib/debate/debateGlossary.js';
 import { buildGlossaryDraftPrompt, GLOSSARY_DRAFT_PROMPT_VERSION, type DraftTurn } from './glossaryDraftPrompt.js';
 import type { GlossaryDraftRequest, GlossaryDraftResult } from './debateGlossaryTypes.js';
 
@@ -61,15 +61,18 @@ function parseDraft(text: string, turnIndexes: Set<number>): { definition: strin
   }
   const definition = typeof obj.definition === 'string' ? obj.definition.trim() : '';
   if (!definition) fail('the model returned an empty definition', ['Try again, or write the definition by hand']);
-  const words = definition.split(/\s+/).length;
-  if (words > GLOSSARY_MAX_DEFINITION_WORDS) fail(`the model's definition was ${words} words; the limit is ${GLOSSARY_MAX_DEFINITION_WORDS}`, ['Try again, or write it by hand']);
-  if (/[<>]/.test(definition) || /\]\(/.test(definition)) fail('the model returned markup; definitions are plain text', ['Try again, or write the definition by hand']);
+  // The lib validator is the one rule set for definitions (length, plain text); probe it with a one-entry glossary.
+  const probe = validateDebateGlossary({
+    schema_version: 1, debate_id: 'probe',
+    entries: [{ id: 'g-probe', term: 'probe', aliases: [], kind: 'text', definition, origin: 'admin', source_turns: [], updated_at: new Date().toISOString() }],
+  });
+  if (!probe.ok) fail(`the model's definition is not acceptable: ${probe.issues.map((i) => i.message).join('; ')}`, ['Try again, or write the definition by hand']);
   const cited = Array.isArray(obj.source_turns) ? obj.source_turns.filter((n): n is number => Number.isInteger(n) && turnIndexes.has(n as number)) : [];
   return { definition, source_turns: cited.length ? [...new Set(cited)].sort((a, b) => a - b) : [...turnIndexes].sort((a, b) => a - b) };
 }
 
-// TODO(t/1527): the draft runs on the default model. Switch to the glossary usage id from ai-models.json
-// (and Debate Engine's one-term prompt) when t/1527 lands.
+// TODO(t/1527): the draft runs on the default model with this module's own one-term prompt. t/1527 landed
+// the full-debate runGlossaryPass but no one-term variant; switch to its usage id and prompt when it has one.
 export async function draftGlossaryTerm(
   transcript: TranscriptEntry[],
   req: GlossaryDraftRequest,
