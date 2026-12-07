@@ -299,20 +299,22 @@ function Invoke-ClaimDocAnalysisPass {
         foreach ($f in 'thesis', 'argument_structure', 'counterarguments_addressed', 'concessions', 'perspective_stance', 'schools_of_thought') { if ($null -eq $o -or -not $o.PSObject.Properties[$f]) { return $null } }
         $map = $Unit.Meta.label; $drop = [System.Collections.Generic.List[object]]::new()
         $ids = { param($where, $labels) $out = [System.Collections.Generic.List[string]]::new()
-            foreach ($l in @($labels)) { if ($map.ContainsKey([string]$l)) { if (-not $out.Contains($map[[string]$l])) { $out.Add($map[[string]$l]) } } else { $drop.Add([ordered]@{ field = $where; value = [string]$l; reason = 'label not given'; call_id = $CallId }) } }
+            foreach ($l in @($labels | Where-Object { $null -ne $_ })) { if ($map.ContainsKey([string]$l)) { if (-not $out.Contains($map[[string]$l])) { $out.Add($map[[string]$l]) } } else { $drop.Add([ordered]@{ field = $where; value = [string]$l; reason = 'label not given'; call_id = $CallId }) } }
             , @($out) }
-        $arg = @(foreach ($a in @($o.argument_structure)) { [ordered]@{ conclusion = (& $ids 'argument_structure.conclusion' $a.conclusion); premises = (& $ids 'argument_structure.premises' $a.premises) } })
-        $ctr = @(foreach ($a in @($o.counterarguments_addressed)) { [ordered]@{ objection = (& $ids 'counterarguments.objection' $a.objection); response = (& $ids 'counterarguments.response' $a.response) } })
+        # a model reply may leave a field out (the schema marks them required, the model does not always obey): read every field strict-mode safe, so a missing one is empty, not a halt of the whole run (t/1271 batch 4: 'basis')
+        $gp = { param($obj, $name) if ($null -ne $obj -and $obj.PSObject.Properties[$name]) { $obj.$name } else { $null } }
+        $arg = @(foreach ($a in @($o.argument_structure)) { [ordered]@{ conclusion = (& $ids 'argument_structure.conclusion' (& $gp $a 'conclusion')); premises = (& $ids 'argument_structure.premises' (& $gp $a 'premises')) } })
+        $ctr = @(foreach ($a in @($o.counterarguments_addressed)) { [ordered]@{ objection = (& $ids 'counterarguments.objection' (& $gp $a 'objection')); response = (& $ids 'counterarguments.response' (& $gp $a 'response')) } })
         $ps = [ordered]@{}; $warn = [System.Collections.Generic.List[string]]::new()
         foreach ($k in 'accelerationist', 'safetyist', 'skeptic') {
-            $p = $o.perspective_stance.$k; $basis = if ($null -ne $p) { & $ids "perspective_stance.$k" $p.basis } else { @() }
-            $st = if ($null -ne $p) { [string]$p.stance } else { '' }
+            $p = & $gp (& $gp $o 'perspective_stance') $k; $basis = if ($null -ne $p) { & $ids "perspective_stance.$k" (& $gp $p 'basis') } else { @() }
+            $st = if ($null -ne $p) { [string](& $gp $p 'stance') } else { '' }
             if (@('supports', 'opposes', 'mixed', 'not_addressed') -cnotcontains $st) { $ps[$k] = $null; $warn.Add('bad_perspective_stance') }
             elseif ($st -cne 'not_addressed' -and @($basis).Count -eq 0) { $ps[$k] = $null; $warn.Add('perspective_stance_without_basis') }
             else { $ps[$k] = [ordered]@{ stance = $st; basis = @($basis) } }
         }
         $row = [ordered]@{ doc_id = $Unit.Meta.doc_id; run_id = $Unit.Meta.run_id; call_id = $CallId; thesis = [string]$o.thesis; argument_structure = $arg; counterarguments_addressed = $ctr
-            concessions = (& $ids 'concessions' $o.concessions); perspective_stance = $ps; schools_of_thought = @($o.schools_of_thought | ForEach-Object { [string]$_ })
+            concessions = (& $ids 'concessions' (& $gp $o 'concessions')); perspective_stance = $ps; schools_of_thought = @($o.schools_of_thought | ForEach-Object { [string]$_ })
             pol_actions = @(); pol_actions_note = 'not derived: no stance-to-pol-* rule yet (t/1453)'; cited_works = @($Unit.Meta.cited); doc_analysis_config_sha256 = $Unit.Meta.cfg }
         @{ Rows = @($row); Dropped = @($drop); Warn = @($warn) }
     }
