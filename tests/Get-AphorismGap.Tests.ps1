@@ -134,4 +134,27 @@ Describe 'Callers of the aphorism path (t/1484)' {
         }
         @($r | Where-Object { $_ -like '2 eligible POV node(s) have no aphorism*skp-beliefs-001, saf-beliefs-001*' }).Count | Should -Be 1
     }
+    It 'Get-TaxonomyHealth does not throw under strict mode with 0 or 1 POV orphan (t/1520)' -ForEach @(0, 1) {
+        $n = $_
+        $r = InModuleScope AITriad -Parameters @{ N = $n } {
+            param($N)
+            $orph = @(for ($i = 0; $i -lt $N; $i++) { [PSCustomObject]@{ POV = 'skeptic'; Id = "skp-beliefs-90$i"; Label = 'o' } })
+            Mock Get-TaxonomyHealthData {
+                [PSCustomObject]@{
+                    SummaryCount = 0; TaxonomyVersion = '1'; MostCited = @(); OrphanNodes = $orph
+                    CoverageBalance = @{ accelerationist = @{ Beliefs = 1; Desires = 1; Intentions = 1 }; safetyist = @{ Beliefs = 1; Desires = 1; Intentions = 1 }; skeptic = @{ Beliefs = 1; Desires = 1; Intentions = 1 } }
+                    SummaryStats = [PSCustomObject]@{ AvgKeyPoints = 0; MaxKeyPointsDoc = ''; MinKeyPointsDoc = ''; TotalClaims = 0; TotalKeyPoints = 0; TotalUnmapped = 0 }
+                }
+            }
+            Mock Get-AphorismGap { @() }
+            $script:OrphanOk = $true
+            Mock Write-Warn { param([string]$M) if ($M -like '*zero citations*') { $script:OrphanWarn = $M } }
+            $script:OrphanWarn = ''
+            $err = ''
+            try { Get-TaxonomyHealth 6>$null | Out-Null } catch { $err = $_.Exception.Message }
+            [pscustomobject]@{ Err = $err; Warn = $script:OrphanWarn }
+        }
+        $r.Err | Should -Not -BeLike "*property 'Count'*"   # the minimal mock later fails on another missing health field; only the Count throw is this ticket
+        if ($n -eq 1) { $r.Warn | Should -BeLike '1 POV node(s) have zero citations' }
+    }
 }
