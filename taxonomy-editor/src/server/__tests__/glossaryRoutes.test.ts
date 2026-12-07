@@ -383,10 +383,10 @@ describe('GET /api/entities/similar', () => {
 });
 
 describe('routes whose collaborators are not wired yet answer 503, not a fake success', () => {
-  it('the default store, draft pass and ranker are "not available yet" (GLOSSARY_UNAVAILABLE)', async () => {
+  it('a collaborator that reports itself unavailable answers 503 (GLOSSARY_UNAVAILABLE)', async () => {
     const bare: Handler[] = [];
     const bareRouter = { get: (_p: string, fn: Handler) => bare.push(fn), put: (_p: string, fn: Handler) => bare.push(fn), post: (_p: string, fn: Handler) => bare.push(fn), patch: vi.fn(), del: vi.fn() };
-    registerGlossaryRoutes(bareRouter as never, {} as ServerCtx, { transcriptLength: async () => TURNS });
+    registerGlossaryRoutes(bareRouter as never, {} as ServerCtx, { transcriptLength: async () => TURNS, store: { read: async () => { throw Object.assign(new Error('x'), { glossaryUnavailable: 'The glossary store' }); }, write: async () => ({ ok: false, reason: 'conflict' }) } });
     const mkRes = () => { const out = { status: 0, body: '' }; const res = { writeHead: (s: number) => { out.status = s; }, end: (b?: string) => { out.body = b ?? ''; }, setHeader: vi.fn() } as unknown as http.ServerResponse; return { res, out }; };
     const req = { url: '/api/debates/d1/glossary', method: 'GET', headers: {}, socket: {} } as unknown as http.IncomingMessage;
     const { res, out } = mkRes();

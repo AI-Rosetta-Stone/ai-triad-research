@@ -26,6 +26,7 @@ import { glossaryPriceFrom, productionPriceSources, type GlossaryPrice, type Glo
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { log } from '../logger.js';
+import { debateStoreGlossary } from './glossaryStoreAdapter.js';
 import * as fileIO from '../storage/fileIO.js';
 import {
   validateGlossaryEntries, publicGlossaryEntry, definitionProblem, termProblem, GLOSSARY_MAX_BODY_BYTES, GLOSSARY_MAX_SOURCE_TURNS,
@@ -36,8 +37,8 @@ const DEBATE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 /** What ServerStorage's (dir, id) glossary helper (t/1528) must offer; `version` is the opaque value baseVersion carries. */
 export interface GlossaryStore {
-  read(debateId: string): Promise<{ glossary: DebateGlossary; version: string } | null>;
-  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null): Promise<{ ok: true; version: string } | { ok: false; reason: 'conflict' }>;
+  read(debateId: string, forAdmin: boolean): Promise<{ glossary: DebateGlossary; version: string } | null>;
+  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number): Promise<{ ok: true; version: string } | { ok: false; reason: 'conflict' }>;
 }
 
 export interface GlossaryDraftArgs { debateId: string; term: string; turns: number[]; apiKey?: string }
@@ -97,6 +98,7 @@ function respondFailure(res: ServerResponse, op: string, err: unknown): void {
     error(res, `${what} is not available yet`, 503, undefined, { code: 'GLOSSARY_UNAVAILABLE' });
     return;
   }
+  if ((err as { code?: string }).code === 'invalid_glossary') { error(res, String((err as Error).message), 400, undefined, { code: 'invalid_glossary' }); return; }
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'glossary', level: 'error', message: `Glossary ${op} failed`,
     error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
@@ -155,7 +157,7 @@ type Deps = Required<GlossaryRouteDeps>;
 
 function resolveDeps(deps: GlossaryRouteDeps): Deps {
   return {
-    store: deps.store ?? { read: unavailable('The glossary store'), write: unavailable('The glossary store') },
+    store: deps.store ?? debateStoreGlossary,
     transcriptLength: deps.transcriptLength ?? defaultTranscriptLength,
     entityState: deps.entityState ?? defaultEntityState,
     draftTerm: deps.draftTerm ?? unavailable('The glossary draft pass'),
@@ -199,7 +201,7 @@ async function putGlossary(d: Deps, req: IncomingMessage, res: ServerResponse, b
   try {
     const entries = await checkedEntries(res, d, id, payload);
     if (entries === null) return;
-    const existing = await d.store.read(id);
+    const existing = await d.store.read(id, true);
     const { stamped, added, changed, removed } = stampEntries(entries, existing?.glossary.entries ?? [], adminId(), d.now().toISOString());
     const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries: stamped }, payload.baseVersion);
     if (!written.ok) { error(res, 'The glossary changed since you loaded it; reload and apply your edit again', 409, undefined, { code: 'version_conflict' }); return; }
@@ -216,9 +218,9 @@ async function getGlossary(d: Deps, req: IncomingMessage, res: ServerResponse): 
   if (id === null) return;
   try {
     if (await d.transcriptLength(id) === null) { error(res, 'Debate not found', 404); return; }
-    const stored = await d.store.read(id);
-    res.setHeader('Cache-Control', 'no-store');
     const admin = isAuthDisabledMode() || isAdmin();
+    const stored = await d.store.read(id, admin);
+    res.setHeader('Cache-Control', 'no-store');
     json(res, stored ? { glossary: projectFor(stored.glossary, admin), version: stored.version } : { glossary: null, version: null });
   } catch (err) {
     log.api.warn({ component: 'glossary', op: 'get', err: String(err).slice(0, 200) }, 'Glossary read failed');
