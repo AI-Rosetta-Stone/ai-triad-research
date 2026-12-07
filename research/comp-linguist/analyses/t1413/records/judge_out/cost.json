@@ -1,0 +1,11 @@
+{
+ "usd": 1.2136079999999998,
+ "unpriced_calls": 0,
+ "priced_calls": 117,
+ "model": "gemini-3.1-pro-preview",
+ "max_usd": 1.5,
+ "judged": 1830,
+ "errors": 120,
+ "stopped": 0,
+ "items": 1950
+}

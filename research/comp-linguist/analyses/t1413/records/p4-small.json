@@ -1,0 +1,609 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "usd": 0.01751,
+  "calls": 100,
+  "in_tokens": 28245,
+  "out_tokens": 3616,
+  "rows": [
+    {
+      "item": 1,
+      "pair_id": "sh-127",
+      "gold": "mentions",
+      "pred": "supports"
+    },
+    {
+      "item": 2,
+      "pair_id": "sg-124",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 3,
+      "pair_id": "sg-078",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 4,
+      "pair_id": "sg-170",
+      "gold": "mentions",
+      "pred": "supports"
+    },
+    {
+      "item": 5,
+      "pair_id": "sh-070",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 6,
+      "pair_id": "sh-001",
+      "gold": "mentions",
+      "pred": "none"
+    },
+    {
+      "item": 7,
+      "pair_id": "sh-123",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 8,
+      "pair_id": "sh-138",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 9,
+      "pair_id": "sg-068",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 10,
+      "pair_id": "sg-132",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 11,
+      "pair_id": "sh-066",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 12,
+      "pair_id": "sh-116",
+      "gold": "supports",
+      "pred": "mentions"
+    },
+    {
+      "item": 13,
+      "pair_id": "sg-218",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 14,
+      "pair_id": "sg-088",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 15,
+      "pair_id": "sg-203",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 16,
+      "pair_id": "sh-087",
+      "gold": "disputes",
+      "pred": "mentions"
+    },
+    {
+      "item": 17,
+      "pair_id": "sh-081",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 18,
+      "pair_id": "sh-108",
+      "gold": "mentions",
+      "pred": "disputes"
+    },
+    {
+      "item": 19,
+      "pair_id": "sh-086",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 20,
+      "pair_id": "sg-134",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 21,
+      "pair_id": "sh-102",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 22,
+      "pair_id": "sh-027",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 23,
+      "pair_id": "sg-108",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 24,
+      "pair_id": "sh-051",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 25,
+      "pair_id": "sg-097",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 26,
+      "pair_id": "sh-062",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 27,
+      "pair_id": "sh-078",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 28,
+      "pair_id": "sg-010",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 29,
+      "pair_id": "sg-032",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 30,
+      "pair_id": "sh-073",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 31,
+      "pair_id": "sg-044",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 32,
+      "pair_id": "sg-096",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 33,
+      "pair_id": "sh-080",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 34,
+      "pair_id": "sg-225",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 35,
+      "pair_id": "sh-117",
+      "gold": "qualifies",
+      "pred": "qualifies"
+    },
+    {
+      "item": 36,
+      "pair_id": "sg-034",
+      "gold": "mentions",
+      "pred": "none"
+    },
+    {
+      "item": 37,
+      "pair_id": "sh-135",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 38,
+      "pair_id": "sg-142",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 39,
+      "pair_id": "sg-060",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 40,
+      "pair_id": "sh-022",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 41,
+      "pair_id": "sg-237",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 42,
+      "pair_id": "sg-035",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 43,
+      "pair_id": "sg-131",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 44,
+      "pair_id": "sg-071",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 45,
+      "pair_id": "sg-055",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 46,
+      "pair_id": "sg-086",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 47,
+      "pair_id": "sg-072",
+      "gold": "qualifies",
+      "pred": "qualifies"
+    },
+    {
+      "item": 48,
+      "pair_id": "sg-095",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 49,
+      "pair_id": "sg-211",
+      "gold": "mentions",
+      "pred": "none"
+    },
+    {
+      "item": 50,
+      "pair_id": "sg-216",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 51,
+      "pair_id": "sh-122",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 52,
+      "pair_id": "sh-106",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 53,
+      "pair_id": "sh-013",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 54,
+      "pair_id": "sg-164",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 55,
+      "pair_id": "sh-074",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 56,
+      "pair_id": "sg-053",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 57,
+      "pair_id": "sg-133",
+      "gold": "mentions",
+      "pred": "qualifies"
+    },
+    {
+      "item": 58,
+      "pair_id": "sh-011",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 59,
+      "pair_id": "sh-113",
+      "gold": "supports",
+      "pred": "mentions"
+    },
+    {
+      "item": 60,
+      "pair_id": "sg-154",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 61,
+      "pair_id": "sg-123",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 62,
+      "pair_id": "sh-129",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 63,
+      "pair_id": "sg-163",
+      "gold": "supports",
+      "pred": "mentions"
+    },
+    {
+      "item": 64,
+      "pair_id": "sh-072",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 65,
+      "pair_id": "sh-114",
+      "gold": "mentions",
+      "pred": "none"
+    },
+    {
+      "item": 66,
+      "pair_id": "sg-182",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 67,
+      "pair_id": "sg-220",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 68,
+      "pair_id": "sg-056",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 69,
+      "pair_id": "sg-027",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 70,
+      "pair_id": "sg-213",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 71,
+      "pair_id": "sh-119",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 72,
+      "pair_id": "sh-046",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 73,
+      "pair_id": "sg-122",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 74,
+      "pair_id": "sg-141",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 75,
+      "pair_id": "sg-062",
+      "gold": "mentions",
+      "pred": "disputes"
+    },
+    {
+      "item": 76,
+      "pair_id": "sh-020",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 77,
+      "pair_id": "sh-093",
+      "gold": "mentions",
+      "pred": "supports"
+    },
+    {
+      "item": 78,
+      "pair_id": "sg-172",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 79,
+      "pair_id": "sh-054",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 80,
+      "pair_id": "sg-093",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 81,
+      "pair_id": "sg-223",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 82,
+      "pair_id": "sg-197",
+      "gold": "disputes",
+      "pred": "disputes"
+    },
+    {
+      "item": 83,
+      "pair_id": "sg-169",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 84,
+      "pair_id": "sg-136",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 85,
+      "pair_id": "sh-128",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 86,
+      "pair_id": "sg-089",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 87,
+      "pair_id": "sg-166",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 88,
+      "pair_id": "sg-162",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 89,
+      "pair_id": "sg-160",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 90,
+      "pair_id": "sg-099",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 91,
+      "pair_id": "sg-143",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 92,
+      "pair_id": "sh-105",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 93,
+      "pair_id": "sh-033",
+      "gold": "supports",
+      "pred": "supports"
+    },
+    {
+      "item": 94,
+      "pair_id": "sg-073",
+      "gold": "mentions",
+      "pred": "supports"
+    },
+    {
+      "item": 95,
+      "pair_id": "sh-103",
+      "gold": "qualifies",
+      "pred": "supports"
+    },
+    {
+      "item": 96,
+      "pair_id": "sh-089",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 97,
+      "pair_id": "sg-017",
+      "gold": "none",
+      "pred": "none"
+    },
+    {
+      "item": 98,
+      "pair_id": "sh-104",
+      "gold": "mentions",
+      "pred": "mentions"
+    },
+    {
+      "item": 99,
+      "pair_id": "sg-001",
+      "gold": "none",
+      "pred": "mentions"
+    },
+    {
+      "item": 100,
+      "pair_id": "sg-024",
+      "gold": "none",
+      "pred": "mentions"
+    }
+  ]
+}

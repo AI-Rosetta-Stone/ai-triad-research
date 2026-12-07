@@ -1,0 +1,92 @@
+{
+  "RunId": "20261207T020000Z-c1a413",
+  "Documents": [
+    {
+      "doc_id": "copyright-labeling-ethical-ai-reporting-act-clear-act-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "algorithmic-accountability-act-2022-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "stories-we-govern-by-ai-risk-power-imaginaries-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "dreyfus-revisited-third-wave-artificial-intelligence-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "artificial-intelligence-human-rights-law-thematic-synthesis-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "ai-regulation-competition-arbitrage-regulatory-capture-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "why-pentagon-wants-destroy-anthropic-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "epistemic-boundaries-macroeconomic-realities-technical-2026-1",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "2026-ai-laws-update-key-regulations-practical-guidance-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "introduction-economics-transformative-ai-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "andrew-yang-ubi-uhi-disintegration-social-contract-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    },
+    {
+      "doc_id": "cognitive-trust-stack-cts-framework-verifiable-ai-2026",
+      "run_id": "20261207T020000Z-c1a413",
+      "extraction": "done",
+      "checks_passed": true,
+      "passes": {}
+    }
+  ],
+  "Halted": "",
+  "SpendUsd": 0.550854,
+  "Calls": 329
+}
