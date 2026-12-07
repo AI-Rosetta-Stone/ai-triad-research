@@ -55,9 +55,9 @@ describe('OpEdTab Camps column (t/1394)', () => {
     const camps = capturedColumns.find(c => c.key === 'camps')!;
     expect(camps).toBeTruthy();
     render(<div>{camps.render({ camps: ['accelerationist', 'skeptic'] }, 'my')}</div>, { container: document.body.appendChild(document.createElement('div')) });
-    const acc = screen.getByRole('button', { name: 'Accelerationist about this perspective' });
+    const acc = screen.getByRole('button', { name: 'Acc Accelerationist about this perspective' });
     expect(acc.className).toContain('perspective-chip');
-    expect(screen.getByRole('button', { name: 'Skeptic about this perspective' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skp Skeptic about this perspective' })).toBeInTheDocument();
     await userEvent.click(acc);
     expect(within(screen.getByRole('dialog', { name: 'About this perspective' })).getByText('Accelerationist')).toBeInTheDocument();
   });
