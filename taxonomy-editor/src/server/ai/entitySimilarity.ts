@@ -1,0 +1,88 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1529 (t/1524 C, HLD §3.5 step 2): the server side of GET /api/entities/similar. lib/entities/rankSimilarEntities (t/1537, Shared
+// Lib) is the pure ranking; this module loads what it needs: the entity registry, the vectors in taxonomy/Origin/entity_embeddings.json
+// (envelope { vectors, _src_hashes }, 456 entities, 6.7 MB), and the query vector from the local ONNX model (no key, no cost).
+// Degradation is logged, never silent: with no usable vectors, or no query embedding, the answer is alias/name hits only plus a WARN.
+
+import { createHash } from 'crypto';
+import path from 'path';
+import { log } from '../logger.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { rankSimilarEntities, type RankableEntityView } from '../../../../lib/entities/rankSimilarEntities.js';
+import type { EntityVectorStored } from '../../../../lib/entities/entityVectors.js';
+import type { Entity } from '../../../../lib/entities/types.js';
+import type { SimilarEntity } from '../routes/glossary.js';
+
+const VECTORS_REL_PATH = path.join('taxonomy', 'Origin', 'entity_embeddings.json');
+const VECTORS_TTL_MS = 5 * 60_000;
+
+export interface EntityVectorEnvelope { vectors: Record<string, EntityVectorStored>; _src_hashes: Record<string, string> }
+
+export interface SimilarityDeps {
+  readRegistry(): Promise<Map<string, Entity> | null>;
+  readVectors(): Promise<EntityVectorEnvelope | null>;
+  embedQuery(text: string): Promise<number[]>;
+}
+
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+
+function record(message: string, err?: unknown): void {
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'entity-similarity', level: 'warn', message,
+    ...(err ? { error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } } : {}),
+  });
+}
+
+function approvedViews(registry: Map<string, Entity>): RankableEntityView[] {
+  return [...registry.values()].map((e) => ({
+    id: e.id, name: e.name, aliases: Array.isArray(e.aliases) ? e.aliases.filter((a) => typeof a === 'string') : [],
+    description: typeof (e as { description?: unknown }).description === 'string' ? (e as { description: string }).description : '',
+    status: e.status, merged_into: (e as { merged_into?: string | null }).merged_into ?? null,
+  }));
+}
+
+/** The up-to-3 entities a term most likely names, alias/name hits first, then by cosine (min 0.60); `preselect` on the top one only. */
+export async function rankEntitiesForTerm(q: string, deps: SimilarityDeps): Promise<SimilarEntity[]> {
+  const registry = await deps.readRegistry();
+  if (!registry) return [];
+  let envelope: EntityVectorEnvelope | null = null;
+  try { envelope = await deps.readVectors(); } catch (err) {
+    log.api.warn({ component: 'entity-similarity', reason: 'vectors_unreadable', err: String(err).slice(0, 200) }, 'Entity similarity: the vectors file could not be read; answering alias hits only');
+    record('Entity similarity: vectors unreadable; alias hits only', err);
+  }
+  let queryVector: number[] | undefined;
+  if (envelope) {
+    try { queryVector = await deps.embedQuery(q); } catch (err) {
+      log.api.warn({ component: 'entity-similarity', reason: 'embed_failed', err: String(err).slice(0, 200) }, 'Entity similarity: the query could not be embedded; answering alias hits only');
+      record('Entity similarity: query embedding failed; alias hits only', err);
+    }
+  }
+  const ranking = rankSimilarEntities(q, queryVector, approvedViews(registry), (id) => envelope?.vectors?.[id], (id) => envelope?._src_hashes?.[id], sha256);
+  return ranking.candidates.map((c, i) => ({
+    ref: c.ref.id, name: registry.get(c.ref.id)?.name ?? c.ref.id, score: c.score ?? 0, via: c.via, preselect: ranking.preselect && i === 0,
+  }));
+}
+
+let cached: { at: number; envelope: EntityVectorEnvelope } | null = null;
+
+/** The production dependencies. The heavy imports are lazy so loading the routes does not load the storage layer or the model. */
+export function productionSimilarityDeps(): SimilarityDeps {
+  return {
+    readRegistry: async () => (await import('../storage/fileIO.js')).readEntityRegistry(),
+    readVectors: async () => {
+      if (cached && Date.now() - cached.at < VECTORS_TTL_MS) return cached.envelope;
+      const { readDataFile } = await import('../storage/readDataFile.js');
+      const buf = await readDataFile(VECTORS_REL_PATH, { largeFile: true });
+      const parsed = JSON.parse(buf.toString('utf-8')) as Partial<EntityVectorEnvelope>;
+      if (!parsed.vectors || typeof parsed.vectors !== 'object') return null;
+      cached = { at: Date.now(), envelope: { vectors: parsed.vectors, _src_hashes: parsed._src_hashes ?? {} } };
+      return cached.envelope;
+    },
+    embedQuery: async (text) => (await import('./aiBackends.js')).computeQueryEmbedding(text),
+  };
+}
+
+/** Test seam: forget the cached vectors. */
+export function _resetEntityVectorCacheForTest(): void { cached = null; }

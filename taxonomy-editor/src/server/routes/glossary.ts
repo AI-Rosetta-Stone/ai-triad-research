@@ -21,6 +21,7 @@ import { isHostedAnonymousRequest, isAuthDisabledMode, getStableId } from '../se
 import { isAdmin } from '../community/community.js';
 import { getConfig } from '../runtimeConfig.js';
 import { admitGlossaryDraft, settleGlossaryDraft } from '../ai/glossaryDraftBudget.js';
+import { rankEntitiesForTerm, productionSimilarityDeps } from '../ai/entitySimilarity.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { log } from '../logger.js';
@@ -152,7 +153,7 @@ function resolveDeps(deps: GlossaryRouteDeps): Deps {
     transcriptLength: deps.transcriptLength ?? defaultTranscriptLength,
     entityState: deps.entityState ?? defaultEntityState,
     draftTerm: deps.draftTerm ?? unavailable('The glossary draft pass'),
-    rankSimilar: deps.rankSimilar ?? unavailable('Entity similarity search'),
+    rankSimilar: deps.rankSimilar ?? ((q: string) => rankEntitiesForTerm(q, productionSimilarityDeps())), // t/1537's ranker over the registry and entity_embeddings.json
     now: deps.now ?? (() => new Date()),
   };
 }
