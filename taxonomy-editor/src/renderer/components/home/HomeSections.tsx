@@ -46,7 +46,7 @@ export function HomePerspectives() {
           const short = CAMP_SHORT[pov as CampKey];
           return (
             <li key={pov} className="home-voice" style={{ borderLeftColor: CAMP_VARS[short].color, background: CAMP_VARS[short].tint }}>
-              <span className="home-voice-name" style={{ color: CAMP_VARS[short].color }}>{meta.label}</span>
+              <span className="home-voice-name" data-camp={short}>{meta.label}</span>
               <span className="home-voice-line">{line}</span>
               <span className="home-voice-links">
                 <AppLink path="/chat" onGo={() => useChatStore.getState().requestNewChat({ camp: pov as CampKey })}>Chat with this camp</AppLink>

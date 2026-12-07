@@ -38,4 +38,9 @@
   .home-strip { padding: 4px 16px; gap: 0 12px; }
   .home-strip-link, .home-btn-primary, .home-strip-menu-item { min-height: 44px; }
   .home-strip-right { margin-left: 0; width: 100%; justify-content: space-between; }
+  .home-strip-name { font-size: var(--text-prose); }
+  .home-strip-chip { font-size: var(--text-xs); }
+  .home-strip-signin-btn { padding: 0 10px; white-space: nowrap; }
+  .home-strip-nav { flex-basis: 100%; gap: 0; }
+  .home-strip-link { padding: 0 8px; }
 }
