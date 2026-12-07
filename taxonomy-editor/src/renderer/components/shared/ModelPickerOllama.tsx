@@ -17,19 +17,24 @@ export function isOptionOnly(avail: AvailableModelsResult): boolean {
   return avail.status !== 'loaded' && avail.models.length === 0;
 }
 
+/** Design (#6221): in a dialog with a sticky footer the state line sits under the select, cut off by the footer. The error and empty lines (the states the
+ *  user must see) bring themselves into view when they mount, i.e. when the status turns to error or empty; scroll-margin-bottom in the CSS clears the footer.
+ *  A stable callback ref, not a hook: OllamaStateLine is called as a function by its pickers, so it can hold no hooks. */
+function scrollLineIntoView(el: HTMLElement | null): void { el?.scrollIntoView?.({ block: 'nearest' }); }
+
 export function OllamaStateLine({ id, avail, listed, model, onSetServer }: {
   id: string; avail: AvailableModelsResult; listed: boolean; model: string; onSetServer: () => void;
 }): ReactNode {
   if (avail.status === 'loading') return <p id={id} className="model-picker-hint" role="status">Reading models from {avail.host}…</p>;
   if (avail.status === 'error') {
     return (
-      <p id={id} className="model-picker-hint model-picker-state-error" role="alert">
+      <p ref={scrollLineIntoView} id={id} className="model-picker-hint model-picker-state-error" role="alert">
         {avail.error ?? `Can't reach Ollama at ${avail.host}.`}{' '}
         <button type="button" className="model-picker-link-btn" onClick={onSetServer}>Set the server URL</button>
       </p>
     );
   }
-  if (avail.status === 'empty') return <p id={id} className="model-picker-hint" role="status">No models on {avail.host}. Pull one with “ollama pull &lt;name&gt;” on that machine, then refresh.</p>;
+  if (avail.status === 'empty') return <p ref={scrollLineIntoView} id={id} className="model-picker-hint" role="status">No models on {avail.host}. Pull one with “ollama pull &lt;name&gt;” on that machine, then refresh.</p>;
   if (avail.status === 'loaded' && !listed && model) return <p id={id} className="model-picker-hint" role="status">That model isn't on {avail.host}. Pick another.</p>;
   return null;
 }
