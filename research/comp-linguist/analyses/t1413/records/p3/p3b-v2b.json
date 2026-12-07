@@ -1,0 +1,486 @@
+{
+  "usd": 0.0238,
+  "calls": 120,
+  "rows": [
+    {
+      "pair_id": "p3-001",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-002",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-003",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-004",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-005",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-006",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-007",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-008",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-009",
+      "v2b": "none"
+    },
+    {
+      "pair_id": "p3-010",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-011",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-012",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-013",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-014",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-015",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-016",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-017",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-018",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-019",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-020",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-021",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-022",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-023",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-024",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-025",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-026",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-027",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-028",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-029",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-030",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-031",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-032",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-033",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-034",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-035",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-036",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-037",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-038",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-039",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-040",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-041",
+      "v2b": "none"
+    },
+    {
+      "pair_id": "p3-042",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-043",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-044",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-045",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-046",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-047",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-048",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-049",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-050",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-051",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-052",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-053",
+      "v2b": "none"
+    },
+    {
+      "pair_id": "p3-054",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-055",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-056",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-057",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-058",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-059",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-060",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-061",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-062",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-063",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-064",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-065",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-066",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-067",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-068",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-069",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-070",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-071",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-072",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-073",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-074",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-075",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-076",
+      "v2b": "none"
+    },
+    {
+      "pair_id": "p3-077",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-078",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-079",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-080",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-081",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-082",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-083",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-084",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-085",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-086",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-087",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-088",
+      "v2b": "none"
+    },
+    {
+      "pair_id": "p3-089",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-090",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-091",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-092",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-093",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-094",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-095",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-096",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-097",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-098",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-099",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-100",
+      "v2b": "none"
+    },
+    {
+      "pair_id": "p3-101",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-102",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-103",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-104",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-105",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-106",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-107",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-108",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-109",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-110",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-111",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-112",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-113",
+      "v2b": "mentions"
+    },
+    {
+      "pair_id": "p3-114",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-115",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-116",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-117",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-118",
+      "v2b": "disputes"
+    },
+    {
+      "pair_id": "p3-119",
+      "v2b": "supports"
+    },
+    {
+      "pair_id": "p3-120",
+      "v2b": "supports"
+    }
+  ]
+}
