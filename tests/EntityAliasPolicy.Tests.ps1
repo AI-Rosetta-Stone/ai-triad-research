@@ -67,6 +67,34 @@ Describe 'Entity alias policy (t/1411)' -Tag 'ingestion' {
         @($refs) | Should -Be $want
     }
 
+    It 'a stop-listed surface gets no alias entry and no hit in the indexer, and no entry or link in the claim resolver (the other surface of the entity still matches)' {
+        $res = script:M {
+            $path = Join-Path (Join-Path (Join-Path $script:RepoRoot 'lib') 'entities') 'aliasPolicy.json'
+            # the policy cache is keyed by path and file time: seed it with a policy whose stop list holds 'Noise Word'
+            $script:EntityAliasPolicyCache = @{ Path = $path; Stamp = (Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks
+                Policy = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @(); Stop = @('Noise Word') } }
+            try {
+                $ents = @([pscustomobject]@{ id = 'ent-s'; name = 'Real Name'; aliases = @('Noise Word'); status = 'approved' })
+                $text = 'The Real Name and the Noise Word both appear; noise word again.'
+                $aliases = [System.Collections.Generic.List[object]]::new()
+                Add-EmiAliasEntries -Entities $ents -Status @('approved') -AliasEntries $aliases
+                $scan = Get-EmiContainerScan -Containers ([ordered]@{ c1 = $text }) -AliasEntries $aliases
+                $acc = [System.Collections.Generic.List[object]]::new(); Add-EmiNonOverlappingCandidates -Candidates $scan['c1'].Candidates -Accepted $acc
+                $entries = @(Get-EntityAliasEntry -Entities $ents -Status @('approved'))
+                $links = @(Resolve-ClaimEntityRef -Text 'Only the Noise Word appears here.' -AliasEntries $entries)
+                $linksReal = @(Resolve-ClaimEntityRef -Text 'The Real Name appears here.' -AliasEntries $entries)
+                [pscustomobject]@{ IndexerEntries = $aliases.Count; IndexerQuotes = @($acc | ForEach-Object Quote); ResolverEntries = $entries.Count; ResolverSurfaces = @($entries | ForEach-Object Surface); StopLinks = $links.Count; RealLinks = $linksReal.Count }
+            }
+            finally { $script:EntityAliasPolicyCache = $null }
+        }
+        $res.IndexerEntries | Should -Be 1 -Because 'only Real Name gets an entry'
+        @($res.IndexerQuotes) | Should -Be @('Real Name')
+        $res.ResolverEntries | Should -Be 1
+        @($res.ResolverSurfaces) | Should -Be @('Real Name')
+        $res.StopLinks | Should -Be 0
+        $res.RealLinks | Should -Be 1
+    }
+
     It 'a missing policy file is an error, not a silent all-insensitive default' {
         { script:M { Get-EntityAliasPolicy -Path (Join-Path ([System.IO.Path]::GetTempPath()) 'no-such-aliasPolicy.json') } } | Should -Throw '*No alias policy file*'
     }
