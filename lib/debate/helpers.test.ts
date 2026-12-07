@@ -9,6 +9,7 @@ import {
   extractArraysFromPartialJson,
   parsePoverResponse,
   parseJsonRobust,
+  fixKeysMissingOpenQuote,
   looksTruncated,
   wordOverlap,
   hashString,
@@ -947,5 +948,30 @@ describe('sanitizeTurnSymbols', () => {
 
   it('handles empty array', () => {
     expect(sanitizeTurnSymbols([])).toEqual([]);
+  });
+});
+
+// ── a key that lost its opening quote (t/1544) ───────────
+describe('parseJsonRobust: key missing its opening quote', () => {
+  const broken = '{"preferences": [{"conflict": "a", "claim_ids": ["C1", "C2"],\n      prevails": "C3",\n      criterion": "scope",\n      "rationale": "r"}]}';
+
+  it('recovers the exact Phase 3 failure shape (both keys, mid-object)', () => {
+    expect(() => JSON.parse(broken)).toThrow();
+    expect(parseJsonRobust(broken)).toEqual({ preferences: [{ conflict: 'a', claim_ids: ['C1', 'C2'], prevails: 'C3', criterion: 'scope', rationale: 'r' }] });
+  });
+
+  it('also fixes the first key after an opening brace', () => {
+    expect(parseJsonRobust('{ topic": "x", "b": 1}')).toEqual({ topic: 'x', b: 1 });
+  });
+
+  it('never rewrites valid JSON: a string that looks like the broken pattern is left alone', () => {
+    const valid = '{"note": "he said, ok\\": nothing", "k": 1}';
+    expect(JSON.parse(valid)).toEqual({ note: 'he said, ok": nothing', k: 1 });
+    expect(parseJsonRobust(valid)).toEqual({ note: 'he said, ok": nothing', k: 1 });
+  });
+
+  it('fixKeysMissingOpenQuote only touches an identifier right after { or ,', () => {
+    expect(fixKeysMissingOpenQuote('{a": 1, b": 2}')).toBe('{"a": 1, "b": 2}');
+    expect(fixKeysMissingOpenQuote('{"a": "x b": 2}')).toBe('{"a": "x b": 2}');
   });
 });

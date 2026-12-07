@@ -527,12 +527,25 @@ export interface PoverResponseMeta {
   talmudic_reference_response?: import('./types.js').TalmudicReferenceResponse;
 }
 
+/**
+ * A key that lost its opening quote (`prevails": "C3"`), which flash-class models emit now and then (t/1544:
+ * 2 of 15 Phase 3 syntheses, both at the same spot). Only a key right after `{` or `,` is touched, and this
+ * only runs once a plain parse has already failed, so valid JSON is never rewritten.
+ */
+export function fixKeysMissingOpenQuote(text: string): string {
+  return text.replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)"(\s*:)/g, '$1"$2"$3');
+}
+
 /** Try to parse JSON, with repair fallback for LLM formatting issues */
 export function parseJsonRobust(text: string): unknown {
   const stripped = stripCodeFences(text);
   try {
     return JSON.parse(stripped);
   } catch {
+    // A key that lost its opening quote: fix just that, then parse (t/1544).
+    try {
+      return JSON.parse(fixKeysMissingOpenQuote(stripped));
+    } catch { /* fall through to the general repair */ }
     // Try with repair (bare newlines, unescaped quotes, trailing commas)
     try {
       return JSON.parse(repairJson(stripped));
