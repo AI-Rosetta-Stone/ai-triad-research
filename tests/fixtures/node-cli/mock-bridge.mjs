@@ -24,6 +24,21 @@ rl.on('line', (line) => {
     console.log(JSON.stringify({ id: req.id, resolver_version: 'alias:test1', config_hash: 'cfg123', nfc_changed: process.env.MOCK_NFC === '1', hits }));
     return;
   }
+  if (mode === 'translation') {
+    // mimics lib/translation/cli.ts (E5): locate / resolve / prompt / info. Terms: alignment (phrase stage), bias (leftover), reward (ensemble).
+    const common = { id: req.id, resolver_version: 'tr:test1+onnx:abc', config_hash: 'dict123' };
+    if (req.op === 'info') { console.log(JSON.stringify({ ...common, prompt_path: 'lib/translation/fallbackPrompt.md', prompt_sha256: 'p'.repeat(64) })); return; }
+    if (req.op === 'locate') {
+      const occ = []; const re = /\b(alignment|bias|reward)\b/gi; let m;
+      while ((m = re.exec(req.text)) !== null) occ.push({ term: m[1].toLowerCase(), start: m.index, end: m.index + m[0].length, quote: m[0], context_before: req.text.slice(Math.max(0, m.index - 30), m.index), context_after: req.text.slice(m.index + m[0].length, m.index + m[0].length + 30) });
+      console.log(JSON.stringify({ ...common, occurrences: occ, ...(process.env.MOCK_LOWER === '1' ? { lowercase_length_changed: true } : {}) })); return;
+    }
+    if (req.op === 'prompt') { console.log(JSON.stringify({ ...common, prompt: `Which sense of "${req.term}"? ${req.context_before} [${req.term}] ${req.context_after}`, prompt_sha256: 'p'.repeat(64), prompt_path: 'lib/translation/fallbackPrompt.md', senses: [req.term + '-a', req.term + '-b'] })); return; }
+    const stages = { alignment: ['phrase', 'alignment-a', 0.99], reward: ['ensemble', 'reward-a', 0.7], bias: ['leftover', null, 0.2] };
+    const [stage, sense, score] = stages[req.term] ?? ['leftover', null, 0];
+    console.log(JSON.stringify({ ...common, stage, sense_id: sense, top_sense: sense, score, margin: 0.1, camp_default_sense: req.term + '-default' }));
+    return;
+  }
   const reply = { id: req.id, text_length: typeof req.text === 'string' ? req.text.length : null, echo: req.text ?? null, pid: process.pid };
   if (mode === 'reverse') { batch.unshift(reply); if (batch.length === Number(process.env.MOCK_BATCH ?? 2)) { for (const r of batch.splice(0)) console.log(JSON.stringify(r)); } return; }
   console.log(JSON.stringify(reply));

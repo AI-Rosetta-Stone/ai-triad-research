@@ -130,6 +130,19 @@ Describe 'Invoke-ClaimPilotRun' -Tag 'ingestion' {
         @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*mock-bridge.mjs*' }).Count | Should -Be 0
     }
 
+    It 'with -DictionaryDir the vocabulary pass runs for each document over ONE translation bridge process, with the camp from -CampByDoc' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
+        $env:MOCK_MODE = 'translation'
+        try {
+            $r = script:Pilot @{ DictionaryDir = 'ignored-by-the-mock'; VocabularyBridgeLaunch = @{ FilePath = (Get-Command node).Source; ArgumentList = @($mock) }; CampByDoc = @{ 'doc-a' = 'safetyist' } }
+        }
+        finally { Remove-Item Env:MOCK_MODE -ErrorAction SilentlyContinue }
+        foreach ($d in $r.Documents) {
+            $d.passes.Keys | Should -Contain 'vocabulary'
+            (Get-Content -Raw (Join-Path $script:Store "$($d.doc_id)/runs/20261206T120000Z-aaaaaa/manifest.json") | ConvertFrom-Json).enrich_current.vocabulary | Should -Match '^enrich/vocabulary\.'
+        }
+    }
+
     It 'refuses a duplicate document id and a model alias before any call' {
         { script:Pilot @{ DocIds = @('doc-a', 'doc-a') } } | Should -Throw '*duplicate*'
         { script:Pilot @{ Model = 'gemini-latest' } } | Should -Throw   # model-lint:allow-nonselect an alias must be refused

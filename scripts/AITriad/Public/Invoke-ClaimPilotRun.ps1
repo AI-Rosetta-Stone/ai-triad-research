@@ -25,6 +25,12 @@ function Invoke-ClaimPilotRun {
     .PARAMETER Passes
         Which enrichment passes to run, in the fixed order above. Default: the six model-and-view passes. 'entities' (E4) is added when -EntitiesFile (the entity registry json) is given:
         it starts Shared Lib's lib/entities/cli.ts once for the whole run and costs $0.
+    .PARAMETER DictionaryDir
+        The dictionary directory for E5 (vocabulary); makes 'vocabulary' part of the run: it starts Shared Lib's lib/translation/cli.ts once for the run. Leftover terms go to the model under the ledger.
+    .PARAMETER CampByDoc
+        doc_id -> camp name (for example 'safetyist') passed to resolve for the camp default; a document not listed gets no camp (camp_default is then null).
+    .PARAMETER VocabularyBridgeLaunch
+        Overrides the translation bridge command; tests pass a mock.
     .PARAMETER EntityBridgeLaunch
         Overrides the bridge command ({ FilePath; ArgumentList; WorkingDirectory }); tests pass a mock. Default: Shared Lib's lib/entities/cli.ts.
     .PARAMETER EntitiesFile
@@ -52,8 +58,11 @@ function Invoke-ClaimPilotRun {
         [string]$ArchiveRoot,
         [string]$EntitiesFile,
         [hashtable]$EntityBridgeLaunch,
+        [string]$DictionaryDir,
+        [hashtable]$CampByDoc = @{},
+        [hashtable]$VocabularyBridgeLaunch,
         [scriptblock]$Embedder,
-        [ValidateSet('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints', 'entities')][string[]]$Passes = @('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints'),
+        [ValidateSet('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints', 'entities', 'vocabulary')][string[]]$Passes = @('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints'),
         [int]$WindowTokens = 1500,
         [string]$TaxonomyVersion = '',
         [string]$RunnerCommit = '',
@@ -70,7 +79,8 @@ function Invoke-ClaimPilotRun {
     $ledger = New-ClaimLedger -Path $LedgerPath -RunId $RunId -CapUsd $CapUsd -CapCalls $CapCalls
     $order = @('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints')
     if ($EntitiesFile -and $Passes -notcontains 'entities') { $Passes = @($Passes) + 'entities' }
-    $order += 'entities'
+    if ($DictionaryDir -and $Passes -notcontains 'vocabulary') { $Passes = @($Passes) + 'vocabulary' }
+    $order += 'entities'; $order += 'vocabulary'
     $want = @($order | Where-Object { $Passes -contains $_ })
     $entitySession = $null
     if ($want -contains 'entities') {
@@ -80,6 +90,12 @@ function Invoke-ClaimPilotRun {
     }
     $docs = [System.Collections.Generic.List[object]]::new(); $halted = ''
 
+    $vocabSession = $null
+    if ($want -contains 'vocabulary') {
+        if (-not $DictionaryDir) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the claim pilot' -Problem "Pass 'vocabulary' needs -DictionaryDir." -Location 'Invoke-ClaimPilotRun.ps1' -NextSteps @('Pass -DictionaryDir <dictionary dir>')) }
+        $vlaunch = if ($VocabularyBridgeLaunch) { $VocabularyBridgeLaunch } else { & $mod { param($f) Get-ClaimBridgeLaunch -Bridge translation -DataPath $f } $DictionaryDir }
+        $vocabSession = & $mod { param($l) Start-ClaimNodeCli @l } $vlaunch
+    }
     try {
         foreach ($doc in $DocIds) {
             $rec = [ordered]@{ doc_id = $doc; run_id = ''; extraction = ''; checks_passed = $false; passes = [ordered]@{} }
@@ -108,7 +124,7 @@ function Invoke-ClaimPilotRun {
             if (-not $rec.checks_passed) { Write-Warning "Invoke-ClaimPilotRun: $doc extraction failed its checks (traceable_rate $($mf.checks.traceable_rate)); no enrichment for it."; $docs.Add([pscustomobject]$rec); continue }
 
             foreach ($pass in $want) {
-                $args2 = @{ Doc = $doc; Pass = $pass; Store = $StoreRoot; RunId = $docRun; Ledger = $ledger; Caller = $Caller; Model = $EnrichModel; Nodes = $Nodes; NodeVectors = $NodeVectors; Embedder = $Embedder; EntitySession = $entitySession; Price = $PriceTable; MaxOut = $MaxOutputTokensPerCall; Sources = $SourcesDir }
+                $args2 = @{ Doc = $doc; Pass = $pass; Store = $StoreRoot; RunId = $docRun; Ledger = $ledger; Caller = $Caller; Model = $EnrichModel; Nodes = $Nodes; NodeVectors = $NodeVectors; Embedder = $Embedder; EntitySession = $entitySession; VocabSession = $vocabSession; Camp = $(if ($CampByDoc.ContainsKey($doc)) { [string]$CampByDoc[$doc] } else { '' }); Price = $PriceTable; MaxOut = $MaxOutputTokensPerCall; Sources = $SourcesDir }
                 $r = & $mod {
                     param($a)
                     $run = Get-ClaimEnrichRun -StoreRoot $a.Store -DocId $a.Doc -RunId $a.RunId
@@ -120,6 +136,7 @@ function Invoke-ClaimPilotRun {
                         'relations' { Invoke-ClaimRelationPass @common }
                         'doc_analysis' { Invoke-ClaimDocAnalysisPass @common -SourcesDir $a.Sources }
                         'entities' { Invoke-ClaimEntityPass -Run $run -Session $a.EntitySession }
+                    'vocabulary' { Invoke-ClaimVocabularyPass -Run $run -Session $a.VocabSession -Ledger $a.Ledger -Caller $a.Caller -Model $a.Model -Camp $a.Camp -PriceTable $a.Price -MaxOutputTokensPerCall $a.MaxOut }
                         'keypoints' { $o = Get-ClaimKeyPointView -Run $run; [pscustomobject]@{ Halted = ''; Rows = @($o.View.groups).Count; Warnings = @{}; File = $o.File } }
                     }
                 } $args2
@@ -130,7 +147,9 @@ function Invoke-ClaimPilotRun {
             if ($halted) { break }
         }
     }
-    finally { if ($entitySession) { & $mod { param($x) Stop-ClaimNodeCli -Session $x } $entitySession } }
+    finally {
+        foreach ($sess in @($entitySession, $vocabSession)) { if ($sess) { & $mod { param($x) Stop-ClaimNodeCli -Session $x } $sess } }
+    }
     if ($halted) { Write-Warning "Invoke-ClaimPilotRun: halted ($halted). Rerun with the same -LedgerPath and -RunId to resume; nothing finished is charged again." }
     [pscustomobject]@{ RunId = $RunId; Documents = @($docs); Halted = $halted; SpendUsd = [Math]::Round([double]$ledger.Spent, 6); Calls = $ledger.Calls }
 }
