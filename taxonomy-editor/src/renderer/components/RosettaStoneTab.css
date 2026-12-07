@@ -8,10 +8,15 @@
 .home-voices { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .home-voice { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; border-left: 4px solid; border-radius: var(--radius-md); }
 .home-voice-name { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
-/* The camp colour mixed toward the text colour: the bare token measured 4.40-4.42:1 on the tint in light and bkc (t/1491 check); the mix is at least 4.5:1 in all four themes. */
-.home-voice-name[data-camp='acc'] { color: color-mix(in srgb, var(--color-acc) 70%, var(--text-primary)); }
-.home-voice-name[data-camp='saf'] { color: color-mix(in srgb, var(--color-saf) 70%, var(--text-primary)); }
-.home-voice-name[data-camp='skp'] { color: color-mix(in srgb, var(--color-skp) 70%, var(--text-primary)); }
+/* Derived, Home-only values (Design t/1491): the camp colour mixed 70/30 toward the text colour. The bare camp tokens measured 4.40-4.42:1 on the tint in light and bkc; these are at least 4.5:1 in all four themes. Defined once here, used by .home-voice-name. */
+.rosetta-tab {
+  --home-camp-label-acc: color-mix(in srgb, var(--color-acc) 70%, var(--text-primary));
+  --home-camp-label-saf: color-mix(in srgb, var(--color-saf) 70%, var(--text-primary));
+  --home-camp-label-skp: color-mix(in srgb, var(--color-skp) 70%, var(--text-primary));
+}
+.home-voice-name[data-camp='acc'] { color: var(--home-camp-label-acc); }
+.home-voice-name[data-camp='saf'] { color: var(--home-camp-label-saf); }
+.home-voice-name[data-camp='skp'] { color: var(--home-camp-label-skp); }
 .home-voice-line { font-family: var(--font-prose); font-size: var(--text-lg); color: var(--text-primary); }
 .home-voice-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: auto; }
 .home-coda { margin: 0; max-width: 72ch; font-size: var(--text-prose); color: var(--text-secondary); line-height: 1.5; }

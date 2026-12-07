@@ -1,8 +1,8 @@
 /* t/1491: Home hero. App tokens (Design t/1492#2): H1 clamped for phones, textarea border >= 3:1, placeholder --text-muted, chips 44 px. */
-.home-hero-title { font-family: var(--font-prose); font-weight: 600; line-height: 1.15; margin: 0 0 12px; color: var(--text-primary); font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem); }
+.home-hero-title { font-family: var(--font-prose); font-weight: 600; line-height: 1.15; margin: 0 0 12px; color: var(--text-primary); font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem); text-wrap: balance; }
 .home-hero-body { max-width: 62ch; margin: 0 0 20px; font-size: var(--text-prose); color: var(--text-secondary); line-height: 1.5; }
 .home-hero-card { background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
-.home-hero-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: var(--text-muted); }
+.home-hero-label { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); } /* a question the user answers: sentence case, not a section label (Design) */
 .home-hero-topic {
   width: 100%; box-sizing: border-box; min-height: 4.5em; resize: vertical; padding: 10px 12px; font: inherit; font-size: var(--text-prose);
   color: var(--text-primary); background: var(--bg-input); border: 1px solid var(--text-muted); border-radius: var(--radius-md);
