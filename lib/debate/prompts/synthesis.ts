@@ -10,11 +10,11 @@ import { getReadingLevel } from './shared-helpers.js';
 import { truncationNotice } from './shared-instructions.js';
 
 /**
- * t/1524: debaters coin names for what they build together ("the merged design"). A synthesis section is often
+ * t/1524: debaters coin names for what they build together (for example, "the bridge compromise"). A synthesis section is often
  * read alone, so a coined name must be spelled out where it first appears in that section.
  */
 export const SELF_CONTAINED_NAMES_RULE = `=== NAMES COINED IN THE DEBATE ===
-Sometimes the debaters coin a name for something they built or agreed together. Illustrations only (do not look for these): "the merged design", "the twelve-month test". A reader may open any one section on its own. In every section that can be read alone ("where_it_landed", each disagreement, each crux), the first time a coined name appears in that section, say in at most 15 words what it refers to, then use the name.
+Sometimes the debaters coin a name for something they built or agreed together. Invented illustrations: "the bridge compromise", "the two-key rule". A reader may open any one section on its own. In every section that can be read alone ("where_it_landed", each disagreement, each crux), the first time a coined name appears in that section, say in at most 15 words what it refers to, then use the name.
 Only do this for a name that has no meaning outside this debate. Do NOT explain general vocabulary, technical terms, acronyms, the names of the perspectives, or real organizations, laws, people, products, datasets or standards.`;
 
 // ── Multi-phase synthesis prompts (PQ-5) ────────────────

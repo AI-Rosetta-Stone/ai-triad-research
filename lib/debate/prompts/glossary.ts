@@ -25,7 +25,7 @@ ${topic}
 ${numberedTranscript}
 === END OF TRANSCRIPT ===
 
-Task: find the names, labels and short phrases the DEBATERS COINED during this debate for something they built, proposed or agreed together (illustrations only, do not look for these: "the merged design", "the twelve-month test"). Include a name only if its meaning depends on this debate: it first appears here and a reader could not understand it without the debate. Do NOT include:
+Task: find the names, labels and short phrases the DEBATERS COINED during this debate for something they built, proposed or agreed together (invented illustrations: "the bridge compromise", "the two-key rule"). Include a name only if its meaning depends on this debate: it first appears here and a reader could not understand it without the debate. Do NOT include:
 - general vocabulary, technical terms or acronyms that exist outside this debate
 - real organizations, laws, people, products, models, datasets or standards (for example the EU AI Act, Anthropic, GPT-4, ImageNet, ISO 27001), even if the debaters use them heavily
 - the names of the three perspectives or of the debaters
@@ -35,7 +35,7 @@ For each coined name give:
 - "term": the name as it is first used, 1 to 80 characters
 - "aliases": up to 5 other surface forms the debaters used for the same thing (can be empty)
 - "definition": at most ${GLOSSARY_MAX_DEFINITION_WORDS} words of PLAIN TEXT saying what it refers to, based only on what the cited turns say. No Markdown, no HTML, no links, no quotation of whole sentences.
-- "source_turns": the turn numbers the definition is based on, integers from 0 to ${maxTurnIndex}, at least one
+- "source_turns": the turns where the CONTENT of the definition comes from: where the parts of the thing were proposed, explained or agreed, not only the turns where the name is used. Integers from 0 to ${maxTurnIndex}, at least one. A reader will check the definition against these turns
 - "first_turn": the turn number where the name first appears
 
 Return at most ${GLOSSARY_PASS_MAX_TERMS} names, most important first. If the debate coined none, return an empty list.
