@@ -578,3 +578,20 @@ test('t/1503 (5c): the stuck boundary is OVER 90 minutes: 90 is skipped, 91 is r
   assert.deepEqual((await at(90)).actions, []);
   assert.deepEqual((await at(91)).actions.map((a) => a.action), ['rerun']);
 });
+
+test('t/1505: the App gh passes the token as GH_TOKEN in the env of EACH call; the user gh passes none (and no copy under the source name)', () => {
+  const NAME = 'PR_DOCTOR_APP_TOKEN_TEST1505';
+  const env = { PATH: 'p', [NAME]: 'sentinel-not-a-secret', GH_TOKEN: 'user-token-sentinel' };
+  const seen = [];
+  const exec = (cmd, args, opts) => { seen.push({ cmd, args, env: opts.env }); return 'ok'; };
+  const app = makeGh(NAME, env, exec);
+  const user = makeGh(null, env, exec);
+  assert.equal(app.usesApp, true);
+  app(['pr', 'list']); user(['pr', 'list']);
+  assert.equal(seen[0].cmd, 'gh');
+  assert.equal(seen[0].env.GH_TOKEN, 'sentinel-not-a-secret', 'App gh runs as the App: GH_TOKEN is the App token, replacing the user\'s');
+  assert.equal(seen[0].env[NAME], undefined, 'and the source variable is not in the env');
+  assert.equal(seen[1].env.GH_TOKEN, 'user-token-sentinel', 'user gh keeps the user\'s own environment');
+  assert.notEqual(seen[1].env.GH_TOKEN, 'sentinel-not-a-secret', 'the user gh never carries the App token');
+  assert.equal(seen[1].env[NAME], undefined);
+});
