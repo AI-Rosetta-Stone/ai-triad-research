@@ -2,7 +2,15 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+
+const { aph } = vi.hoisted(() => ({ aph: { 'saf-belief-014': 'Trust, but verify.', 'acc-belief-001': 'Build it.' } as Record<string, string> }));
+vi.mock('../../hooks/useTaxonomyStore', () => ({
+  useTaxonomyStore: (sel: (s: Record<string, unknown>) => unknown) => sel({
+    lookupPinnedData: (id: string) => ({ type: 'pov', pov: id.startsWith('acc') ? 'accelerationist' : 'safetyist', node: { id, label: 'Title ' + id, category: 'Beliefs', description: 'Desc ' + id, graph_attributes: { aphorism: aph[id] } } }),
+  }),
+}));
+vi.mock('../../navigation/restore', () => ({ goToPath: vi.fn() }));
 import { OpEdReader } from './OpEdReader';
 import type { OpEdSet, OpEdMember } from '../../../../../lib/oped/types';
 
@@ -60,14 +68,11 @@ describe('OpEdReader — single voice', () => {
       grounding: [{ node_id: 'saf-belief-014', label: 'A belief', category: 'Belief', pov: 'safetyist', relevance: '0.82', how_reflected: 'Grounds the claim' }],
     })])} />);
     expect(screen.queryByText(/Written from voice alone/i)).toBeNull();
-    // t/4634: the ID button moved to its own column (visible text is the node_id now); its
-    // accessible name is `Show ${label}` per Design's spec.
+    // t/1539: the id and the label are one popup trigger (accessible name `Show ${label}`).
     const btn = screen.getByRole('button', { name: 'Show A belief' });
-    expect(btn).toBeTruthy();
-    expect(btn.textContent).toBe('saf-belief-014');
+    expect(btn.textContent).toBe('saf-belief-014 A belief');
     expect(btn.getAttribute('title')).toBe('saf-belief-014');
-    // Element is now plain text, not a button.
-    expect(screen.getByText('A belief')).toBeTruthy();
+    expect(btn.getAttribute('aria-haspopup')).toBe('dialog');
     expect(screen.getByText('Grounds the claim')).toBeTruthy();
   });
 
@@ -78,10 +83,10 @@ describe('OpEdReader — single voice', () => {
         { node_id: 'saf-belief-014', label: 'Used', category: 'Belief', pov: 'safetyist', relevance: '0.82', how_reflected: 'Grounds the claim' },
       ],
     })])} />);
-    // t/4634: columns are now ID / Element / Reflected in the op-ed only.
+    // t/1539: columns are Element (id and label together) / Reflected in the op-ed only.
     expect(screen.queryByRole('columnheader', { name: 'Type' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Relevance' })).toBeNull();
-    expect(screen.getByRole('columnheader', { name: 'ID' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'ID' })).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'Element' })).toBeTruthy();
     // The used row shows; the 'not directly used' row is hidden by default.
     expect(screen.getByRole('button', { name: 'Show Used' })).toBeTruthy();
@@ -101,22 +106,63 @@ describe('OpEdReader — single voice', () => {
     expect(screen.queryByRole('button', { name: /unused element/i })).toBeNull();
   });
 
-  it('renders document_claims list in the detail card when present (t/2717)', () => {
+  it('lists document_claims, with claim numbers and paragraphs, in a Claims disclosure in the row (t/2717, t/1539)', () => {
     render(<OpEdReader set={makeSet([member({
-      grounding: [{ node_id: 'saf-belief-014', label: 'A belief', category: 'Belief', pov: 'safetyist', relevance: '0.82', how_reflected: 'Grounds the claim', document_claims: ['Safety incidents doubled last year', 'Only 3 labs share proactively'] }],
+      claims: [{ text: 'Only 3 labs share proactively', paragraph: 4 }],
+    grounding: [{ node_id: 'saf-belief-014', label: 'A belief', category: 'Belief', pov: 'safetyist', relevance: '0.82', how_reflected: 'Grounds the claim', document_claims: ['Safety incidents doubled last year', 'Only 3 labs share proactively'] }],
     })])} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show A belief' }));
-    expect(screen.getByText('Addresses these source claims:')).toBeTruthy();
-    expect(screen.getByText('Safety incidents doubled last year')).toBeTruthy();
-    expect(screen.getByText('Only 3 labs share proactively')).toBeTruthy();
+    const summary = screen.getByText('Claims (2)');
+    expect(summary.closest('details')!.hasAttribute('open')).toBe(false);
+    expect(within(summary.closest('details')!).getByText('Safety incidents doubled last year')).toBeTruthy();
+    const item = within(summary.closest('details')!).getByText(/Only 3 labs share proactively/).closest('li')!;
+    expect(item.textContent).toContain('Claim #1');
+    expect(within(item).getByLabelText('Paragraph 4')).toBeTruthy();
+    // the reflection stays visible text in its column
+    expect(screen.getByText('Grounds the claim')).toBeTruthy();
   });
 
-  it('renders nothing for document_claims when absent (t/2717)', () => {
+  it('renders no Claims disclosure when document_claims is absent (t/2717)', () => {
     render(<OpEdReader set={makeSet([member({
       grounding: [{ node_id: 'saf-belief-014', label: 'A belief', category: 'Belief', pov: 'safetyist', relevance: '0.82', how_reflected: 'Grounds the claim' }],
     })])} />);
+    expect(screen.queryByText(/Claims [(]/)).toBeNull();
+  });
+});
+
+describe('OpEdReader — Why rows open the debate node popup (t/1539)', () => {
+  beforeAll(() => { Element.prototype.scrollIntoView = vi.fn(); });
+  const two = () => render(<OpEdReader set={makeSet([member({
+    grounding: [
+      { node_id: 'saf-belief-014', label: 'A belief', category: 'Belief', pov: 'safetyist', relevance: '0.82', how_reflected: 'Grounds the claim' },
+      { node_id: 'acc-belief-001', label: 'Other', category: 'Belief', pov: 'accelerationist', relevance: '0.5', how_reflected: 'Echoed' },
+    ],
+  })])} />);
+
+  it('opens the popup with the aphorism of that node, and switching rows shows the other node', () => {
+    two();
     fireEvent.click(screen.getByRole('button', { name: 'Show A belief' }));
-    expect(screen.queryByText('Addresses these source claims:')).toBeNull();
+    expect(screen.getByRole('dialog').textContent).toContain('“Trust, but verify.”');
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Show Other' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Other' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog').textContent).toContain('“Build it.”');
+  });
+
+  it('Escape closes the popup and returns focus to the row trigger', () => {
+    two();
+    const btn = screen.getByRole('button', { name: 'Show A belief' });
+    fireEvent.click(btn);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('a second press on the same trigger closes it', () => {
+    two();
+    const btn = screen.getByRole('button', { name: 'Show A belief' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
