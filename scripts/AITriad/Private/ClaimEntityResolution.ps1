@@ -45,6 +45,7 @@ function Get-EntityAliasEntry {
     )
     Set-StrictMode -Version Latest
 
+    $policy = Get-EntityAliasPolicy
     $entries = [System.Collections.Generic.List[object]]::new()
     foreach ($e in @($Entities)) {
         if (-not $e -or -not $e.PSObject.Properties['id']) { continue }
@@ -66,12 +67,9 @@ function Get-EntityAliasEntry {
         foreach ($s in $surfaces) {
             # Parity with reconcile_grounding.py load_entities(): raw surface must exceed 2 chars.
             if ($s.Surface.Length -le 2) { continue }
-            $norm = Get-NormalizedName -Name $s.Surface
-            if (-not $norm) { continue }
-            $tokens = $norm -split ' '
-            $pattern = (($tokens | ForEach-Object { [regex]::Escape($_) }) -join "$script:PinnedWhitespaceClass+")
-            $rx = [regex]::new("(?<!\w)$pattern(?!\w)")
-            $entries.Add([pscustomobject]@{ Ref = $ref; Method = $s.Method; Surface = $s.Surface; Regex = $rx })
+            $m = New-EntityAliasMatcher -Surface $s.Surface -Policy $policy      # t/1411: aliasPolicy.json; null for a stop surface
+            if ($null -eq $m) { continue }
+            $entries.Add([pscustomobject]@{ Ref = $ref; Method = $s.Method; Surface = $s.Surface; Regex = $m.Regex; Mode = $m.Mode })
         }
     }
     # Return the array plainly; every caller wraps in @(). A leading unary comma would
@@ -112,14 +110,15 @@ function Resolve-ClaimEntityRef {
     Set-StrictMode -Version Latest
 
     if ([string]::IsNullOrWhiteSpace($Text)) { return @() }
-    $low = $Text.Normalize([System.Text.NormalizationForm]::FormC).ToLowerInvariant()
+    $nfc = $Text.Normalize([System.Text.NormalizationForm]::FormC)
+    $low = $nfc.ToLowerInvariant()
 
     # First-match-per-entity, preserving alias-table order (exact before alias). Track the
     # earliest match offset per ref for a deterministic output ordering.
     $byRef = [ordered]@{}
     foreach ($ae in @($AliasEntries)) {
         if ($byRef.Contains($ae.Ref)) { continue }   # entity already linked by an earlier surface
-        $m = $ae.Regex.Match($low)
+        $m = $ae.Regex.Match($(if ($ae.PSObject.Properties['Mode'] -and $ae.Mode -eq 'exact_case') { $nfc } else { $low }))      # t/1411
         if (-not $m.Success) { continue }
         $byRef[$ae.Ref] = [pscustomobject]@{
             Offset = $m.Index

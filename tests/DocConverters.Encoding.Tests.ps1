@@ -78,6 +78,22 @@ Describe 'PDF converters read tool output as UTF-8 from a file (t/4394)' -Tag 'i
         finally { $env:PYTHONIOENCODING = $null }
     }
 
+    It 't/1444: a path with a non-ASCII character is converted from an ASCII-named temp copy that is removed afterwards; an ASCII path with a plain apostrophe goes through unchanged' {
+        $curly = Join-Path $TestDrive ("Children" + [char]0x2019 + "s Privacy.pdf"); Set-Content -LiteralPath $curly -Value 'not really a pdf'
+        $plain = Join-Path $TestDrive "Children's Privacy.pdf"; Set-Content -LiteralPath $plain -Value 'not really a pdf'
+        $md = ConvertFrom-MarkItDown -FilePath $curly 6>$null
+        $md | Should -BeExactly ($Expected + "`nsecond line")
+        $arg0 = [string]@(Get-StubCalls 'markitdown')[0].Args[0]
+        $arg0 | Should -Not -Be $curly
+        ($arg0 -cmatch '[^\u0000-\u007F]') | Should -BeFalse
+        $arg0 | Should -Match '\.pdf$'
+        Test-Path -LiteralPath $arg0 | Should -BeFalse -Because 'the temp copy is removed'
+        Test-Path -LiteralPath $curly | Should -BeTrue -Because 'the original is untouched'
+        & (Get-Module DocConverters) { $script:StubCalls.Clear() }
+        $null = ConvertFrom-MarkItDown -FilePath $plain 6>$null
+        [string]@(Get-StubCalls 'markitdown')[0].Args[0] | Should -Be $plain
+    }
+
     It 'markitdown: leaves no temp file behind' {
         $null = ConvertFrom-MarkItDown -FilePath $Pdf 6>$null
         $out = (@(Get-StubCalls 'markitdown')[0].Args)[-1]
