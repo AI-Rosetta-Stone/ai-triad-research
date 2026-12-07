@@ -57,6 +57,8 @@ import { EmptyState } from '../shared/EmptyState';
 import { TranscriptOutline } from './TranscriptOutline';
 import { SynthesisTop, SynthesisPointerRow, useSynthesisTop, panelFindOffsets, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
+import { GlossaryProvider } from './glossary/GlossaryContext';
+import type { DebateGlossaryEntry } from './glossary/types';
 import './DebateWorkspace.css';
 
 // ── Phase 7: Context menu state ──────────────────────────
@@ -1091,6 +1093,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const showRemoteOverlay = driverIsRemote && !!activeDebate;
 
   return (
+    <GlossaryProvider debateId={activeDebate.id} generated={(activeDebate as { glossary?: { entries?: DebateGlossaryEntry[] } }).glossary?.entries} community={communityReadOnly}>
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
     {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} synthesisFirst={!!synthTop} />}
     <div className="debate-workspace">
@@ -1209,5 +1212,6 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
       setSelectedRef={setSelectedRef}
     />
     </div>
+    </GlossaryProvider>
   );
 }
