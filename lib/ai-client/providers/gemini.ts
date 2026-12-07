@@ -4,7 +4,7 @@
 import { ActionableError } from '../../debate/errors.js';
 import { makeFetchSignal } from '../retry.js';
 import { fetchWithDiagnostics } from '../instrumentation.js';
-import type { FetchFn, GenerateOptions, ProviderResult, ToolCall, UrlContextMetadata } from '../types.js';
+import type { FetchFn, GenerateOptions, ProviderCallDiagnostics, ProviderResult, ToolCall, UrlContextMetadata } from '../types.js';
 import { DEFAULT_TEMPERATURE } from '../defaults.js';
 import { normalizeStopReason } from './stopReason.js';
 
@@ -81,6 +81,35 @@ interface GeminiUsageMetadata {
   candidatesTokenCount?: number;
   cachedContentTokenCount?: number;
   totalTokenCount?: number;
+  /** Tokens the model spent thinking; billed and counted against maxOutputTokens, but absent from candidatesTokenCount. */
+  thoughtsTokenCount?: number;
+}
+
+/** Default output budget when the caller sets none. */
+const GEMINI_DEFAULT_MAX_OUTPUT_TOKENS = 16384;
+
+/**
+ * Output-budget forensics for one Gemini response (t/1548, mirrors claudeOutputDiagnostics). Forensics only: no
+ * consumer branches on these. On MAX_TOKENS it names the cause: thinking tokens eat the budget before the answer, or a long
+ * answer exhausted it. Not thrown here: callers raise their own truncation error on stopReason.
+ */
+export function geminiOutputDiagnostics(
+  um: GeminiUsageMetadata | undefined,
+  rawStopReason: string | undefined,
+  maxTokensSent: number,
+): Partial<ProviderCallDiagnostics> {
+  const out: Partial<ProviderCallDiagnostics> = {
+    rawStopReason, maxTokensSent, outputTokens: um?.candidatesTokenCount, thoughtsTokenCount: um?.thoughtsTokenCount,
+  };
+  if (rawStopReason === 'MAX_TOKENS') {
+    const thoughts = um?.thoughtsTokenCount ?? 0;
+    const answer = um?.candidatesTokenCount ?? 0;
+    const used = `${thoughts} thinking + ${um?.candidatesTokenCount ?? 'unknown'} answer tokens of maxOutputTokens ${maxTokensSent}`;
+    out.truncationCause = thoughts > answer
+      ? `Thinking exhausted the output budget: ${used}. Raise maxTokens for thinking models (t/1547) or use a non-thinking model.`
+      : `A long answer exhausted the output budget: ${used}. Raise maxTokens or ask for a shorter answer.`;
+  }
+  return out;
 }
 
 /** Maps Gemini's usageMetadata to the ProviderResult usage shape (t/494: shared by the streaming path). */
@@ -112,7 +141,7 @@ export async function generateViaGemini(
 
   const genConfig: Record<string, unknown> = {
     temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
-    maxOutputTokens: opts.maxTokens ?? 16384,
+    maxOutputTokens: opts.maxTokens ?? GEMINI_DEFAULT_MAX_OUTPUT_TOKENS,
   };
   applyJsonMode(genConfig, opts);
 
@@ -148,7 +177,7 @@ export async function generateViaGemini(
 
   let json: {
     candidates?: (Record<string, unknown> & { content: { parts: { text?: string; functionCall?: { name: string; args: Record<string, unknown> } }[] } })[];
-    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number; totalTokenCount?: number };
+    usageMetadata?: GeminiUsageMetadata;
     modelVersion?: string; // provider-reported served identity (t/3677)
   };
   try {
@@ -184,7 +213,8 @@ export async function generateViaGemini(
   const urlContextMetadata = parseUrlContextMetadata(candidate);
   // finishReason lives on the candidate (e.g. "STOP", "MAX_TOKENS", "SAFETY"); typed unknown here.
   const rawStopReason = typeof candidate.finishReason === 'string' ? candidate.finishReason : undefined;
-  return { text, usage, toolCalls, urlContextMetadata, stopReason: normalizeStopReason(rawStopReason), rawStopReason, diagnostics, providerReportedModel: json.modelVersion };
+  const outputDiagnostics = geminiOutputDiagnostics(json.usageMetadata, rawStopReason, genConfig.maxOutputTokens as number);
+  return { text, usage, toolCalls, urlContextMetadata, stopReason: normalizeStopReason(rawStopReason), rawStopReason, diagnostics: { ...diagnostics, ...outputDiagnostics }, providerReportedModel: json.modelVersion };
 }
 
 export async function generateViaGeminiStream(

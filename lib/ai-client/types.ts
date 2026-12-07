@@ -141,6 +141,8 @@ export interface ProviderCallDiagnostics {
   thinkingByteShare?: number;
   /** Set only when the response hit max_tokens: one sentence naming the cause, i.e. thinking exhaustion vs a long answer. */
   truncationCause?: string;
+  /** Gemini only: usageMetadata.thoughtsTokenCount, the tokens spent thinking (they count against maxOutputTokens). */
+  thoughtsTokenCount?: number;
 }
 
 export interface ProviderResult {

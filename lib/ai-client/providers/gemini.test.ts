@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapGeminiError, generateViaGemini, generateViaGeminiStream } from './gemini.js';
+import { mapGeminiError, generateViaGemini, generateViaGeminiStream, geminiOutputDiagnostics } from './gemini.js';
 import { ActionableError } from '../../debate/errors.js';
 import type { FetchFn, GenerateOptions } from '../types.js';
 
@@ -92,6 +92,40 @@ function geminiResponse(text: string, urlContextMetadata?: unknown) {
   if (urlContextMetadata !== undefined) candidate.urlContextMetadata = urlContextMetadata;
   return { candidates: [candidate], usageMetadata: {} };
 }
+
+describe('Gemini output-budget diagnostics (t/1548)', () => {
+  const respond = (finishReason: string, usageMetadata: Record<string, number>) => ({
+    candidates: [{ content: { parts: [{ text: 'partial' }] }, finishReason }],
+    usageMetadata,
+  });
+  const call = (body: unknown, opts: Partial<GenerateOptions> = {}) =>
+    generateViaGemini(makeFetch(body), 'prompt', 'gemini-4-hydrogen', 'key', { timeoutMs: 5000, ...opts });
+
+  it('records the budget sent, thinking tokens and a thinking-exhaustion cause on MAX_TOKENS', async () => {
+    const r = await call(respond('MAX_TOKENS', { candidatesTokenCount: 120, thoughtsTokenCount: 16000, totalTokenCount: 16200 }));
+    expect(r.diagnostics).toMatchObject({ rawStopReason: 'MAX_TOKENS', maxTokensSent: 16384, outputTokens: 120, thoughtsTokenCount: 16000, httpStatus: 200 });
+    expect(r.diagnostics?.truncationCause).toMatch(/^Thinking exhausted the output budget: 16000 thinking \+ 120 answer tokens of maxOutputTokens 16384/);
+  });
+  it('reports the caller maxTokens that was actually sent', async () => {
+    const r = await call(respond('MAX_TOKENS', { candidatesTokenCount: 50, thoughtsTokenCount: 10 }), { maxTokens: 32000 });
+    expect(r.diagnostics?.maxTokensSent).toBe(32000);
+    expect(r.diagnostics?.truncationCause).toMatch(/maxOutputTokens 32000/);
+  });
+  it('names a long answer, not thinking, when the answer dominates', async () => {
+    const r = await call(respond('MAX_TOKENS', { candidatesTokenCount: 15000, thoughtsTokenCount: 1000 }));
+    expect(r.diagnostics?.truncationCause).toMatch(/^A long answer exhausted the output budget/);
+  });
+  it('sets no truncationCause on a normal STOP but still records the budget and thinking tokens', async () => {
+    const r = await call(respond('STOP', { candidatesTokenCount: 200, thoughtsTokenCount: 300 }));
+    expect(r.diagnostics?.truncationCause).toBeUndefined();
+    expect(r.diagnostics).toMatchObject({ rawStopReason: 'STOP', maxTokensSent: 16384, thoughtsTokenCount: 300 });
+  });
+  it('copes with a response that has no usageMetadata', () => {
+    const d = geminiOutputDiagnostics(undefined, 'MAX_TOKENS', 16384);
+    expect(d.thoughtsTokenCount).toBeUndefined();
+    expect(d.truncationCause).toContain('unknown answer tokens of maxOutputTokens 16384');
+  });
+});
 
 describe('generateViaGemini — urlContext', () => {
   it('omits url_context tool when urlContext is not set', async () => {
