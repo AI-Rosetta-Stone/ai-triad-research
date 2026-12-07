@@ -54,6 +54,12 @@ operations/devops/azure/AGENTS.md'
 # different working set than a direct run, producing spurious double-tracked /
 # neither-tracked failures that block every commit on the shared checkout.
 # Same idiom pre-commit already applies to git-dir / git-common-dir (t/2112).
+# t/1471: this script hands MSYS-form paths (/c/...) to the native git.exe (`git -C "$root"`, --work-tree,
+# --git-dir). That only works while MSYS converts them. A caller that exports MSYS_NO_PATHCONV=1 (DeployAzure's
+# sessions do, for /subscriptions/... arguments) turned the conversion off, `git -C /c/...` failed with "cannot
+# change to", main_tracked came back empty and the audit reported both MAIN_OWNED files "NOT tracked", blocking
+# every commit from that shell. The variable is this script's own business only: unset it for this process.
+unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
 root=$(cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd) || {
   echo "agent-file-owner: not inside a git work tree" >&2; exit 2; }
 
