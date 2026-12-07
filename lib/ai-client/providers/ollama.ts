@@ -14,9 +14,15 @@ export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
 /** Alias of OLLAMA_DEFAULT_BASE_URL, kept for existing importers. */
 export const OLLAMA_BASE = OLLAMA_DEFAULT_BASE_URL;
 
-/** The server a call goes to: the caller's `baseUrl`, else the default localhost with a WARN saying the fallback was taken (t/1512). */
+let fallbackWarned = false;
+/** Test hook: lets the once-per-process fallback WARN fire again. */
+export function resetOllamaFallbackWarning(): void { fallbackWarned = false; }
+
+/** The server a call goes to: the caller's `baseUrl`, else the default localhost with a WARN saying the fallback was taken. The WARN fires once per process, on the first call that uses the default (t/1513 ruling). */
 function ollamaBaseFor(opts: GenerateOptions): string {
   if (opts.baseUrl !== undefined) return normalizeOllamaBaseUrl(opts.baseUrl);
+  if (fallbackWarned) return OLLAMA_DEFAULT_BASE_URL;
+  fallbackWarned = true;
   getGlobalRecorder()?.record({
     type: 'system.error',
     component: 'ai-client',

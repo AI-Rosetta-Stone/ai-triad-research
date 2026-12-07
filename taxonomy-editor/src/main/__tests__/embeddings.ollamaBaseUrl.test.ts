@@ -43,6 +43,7 @@ vi.mock('../modelConfigCache.js', () => ({
 }));
 
 import { generateText, generateChatStream } from '../embeddings.js';
+import { resetOllamaFallbackWarning } from '../../../../lib/ai-client/providers/ollama.js';
 
 function ollamaOk(): Response {
   return new Response(JSON.stringify({ model: 'llama3:8b', choices: [{ message: { content: 'hi' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -56,6 +57,7 @@ beforeEach(() => {
   h.fetchMock.mockReset();
   h.fetchMock.mockImplementation(async () => ollamaOk());
   h.records.length = 0;
+  resetOllamaFallbackWarning();
   fs.rmSync(path.join(h.userData, 'preferences.json'), { force: true });
 });
 
@@ -77,5 +79,12 @@ describe('a registry Ollama model reaches the saved server (t/1513)', () => {
     await generateText('hello', 'ollama-test');
     expect(requestedUrls()).toEqual(['http://localhost:11434/v1/chat/completions']);
     expect(h.records.some(r => r.level === 'warn' && /falling back to http:\/\/localhost:11434/.test(r.message ?? ''))).toBe(true);
+  });
+
+  it('WARNs once per process: two default-localhost calls record one fallback WARN', async () => {
+    await generateText('hello', 'ollama-test');
+    await generateText('again', 'ollama-test');
+    expect(requestedUrls()).toEqual(['http://localhost:11434/v1/chat/completions', 'http://localhost:11434/v1/chat/completions']);
+    expect(h.records.filter(r => r.level === 'warn' && /falling back to/.test(r.message ?? ''))).toHaveLength(1);
   });
 });
