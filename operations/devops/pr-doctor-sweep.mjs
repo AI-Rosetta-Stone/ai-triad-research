@@ -11,7 +11,8 @@
 // classes (d, e, f) through the local Interweave chat. An ACTING class (`enqueue`, `rerun`) runs ONLY when named in `--act-classes` (the TL's go,
 // per class); otherwise it is logged as `would act`. `--dry-run` overrides both flags (nothing happens).
 // TOKENS (Security (1)): reads and comments use the reviewer-App token named by `--app-token-env` (the env var must be set by the caller; this file
-// never reads or prints its value). Only `gh run rerun --failed` and enqueue-pr.mjs use the signed-in user's gh. With no App token the sweep falls
+// never prints its value; makeGh reads it once and then DELETES it from process.env, so no child process (enqueue-pr.mjs, the user's gh) inherits it,
+// t/1503 C). Only `gh run rerun --failed` and enqueue-pr.mjs use the signed-in user's gh. With no App token the sweep falls
 // back to the user's gh for reads and comments and WARNs in the log (the fallback Security accepted). The log says which token each kind used.
 // LEDGER (Security (5)): %LOCALAPPDATA%/aitriad/pr-doctor.json, keyed (PR, head, class, action); a failed send or action is not recorded. It is
 // NOT trusted input: missing (without --init-ledger), unparsable or the wrong shape makes the sweep act on NOTHING and ping the DevOps Lead.
@@ -60,6 +61,9 @@ export function parseArgs(argv) {
 /** `gh` as a function; with `tokenEnv` set (and present in the environment) its calls carry that token as GH_TOKEN. The value is never read into a log. */
 export function makeGh(tokenEnv, env = process.env) {
   const token = tokenEnv ? env[tokenEnv] : null;
+  // Security t/1503 (C): the token lives only in this closure from here on. Removing it from the environment means enqueue-pr.mjs and every
+  // other child process (which inherit process.env) never see it; only the App-token gh calls below carry it, as GH_TOKEN.
+  if (tokenEnv && token !== undefined) delete env[tokenEnv];
   return Object.assign(
     (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env }),
     { usesApp: !!token },
