@@ -1,0 +1,309 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1498 (PR doctor 2/3, design t/1495#2, Security's conditions t/1495#5): the PURE core of the PR doctor sweep. Given the
+// classified PRs from pr-facts.mjs, the ledger and the clock, decideActions says what to do about each stuck PR, and applyValve caps
+// the run. Nothing here reads or writes anything: no gh, no files, no chat. The impure runner is pr-doctor-sweep.mjs; every write goes
+// through pr-doctor-gh-write.mjs (a fixed allowlist).
+//
+// Per class (t/1495#2 B.3):
+//  (a) approved-not-armed / armed-not-queued, an approval AT THE CURRENT HEAD, every required context green, not queued -> `enqueue`
+//      (ACTING; once per head). A second drop (the ledger already holds this head's enqueue) pings the owner instead. A PR touching a gate
+//      file is ping-only (TL); an approval only at an OLDER head is the stale-approval ping (d), never an enqueue.
+//  (b) required-check-failed with an infra/rate-limit signature, on an allowlisted (non-deploy) workflow -> `rerun` once per head (ACTING).
+//  (c) stuck-required-run over 90 min -> `rerun` once per head (ACTING), then a ping to the DevOps Lead.
+//  (d) awaiting a reviewer over 2 h at the head, or approvals stale after a push -> ping that role once per head, again after 8 h.
+//  (e) merge-conflict, a real check failure, changes-requested -> ping the owner (no repair).
+//  (f) escalation: the classifier's own escalationLevel (TL_SLA, 6 h) -> ping the Tech Lead once.
+// NEVER (each pinned by a test): a draft; a PR labelled consult-hold, joint-gv, awaiting-pi or no-auto-enqueue (a hold is deliberate, the
+// sweep does nothing); an incident/* PR gets pings only; an acting class not named in config.actClasses is reported as 'would act'.
+// Valve: at most 5 actions per run and 20 per UTC day (applyValve); hitting it pings the DevOps Lead AND Security.
+
+import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
+
+export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
+export const REVIEW_WAIT_HOURS = 2;         // awaiting a reviewer at the current head (d)
+export const REPING_HOURS = 8;              // a reviewer ping is repeated after this long (d)
+export const MAX_ACTIONS_PER_RUN = 5;
+export const MAX_ACTIONS_PER_DAY = 20;
+export const MAX_RERUN_ATTEMPTS = 2;        // a rerun GitHub refuses twice becomes a ping to the DevOps Lead
+
+export const HOLD_LABELS = Object.freeze(['consult-hold', 'joint-gv', 'awaiting-pi', 'no-auto-enqueue']);
+export const ACTING_CLASSES = Object.freeze(['enqueue', 'rerun']);
+/** Security t/1495#5 (4): the rerun is allowed ONLY on these workflows (the four required checks), never on a deploy or a writer. */
+export const RERUN_ALLOWED_PATHS = Object.freeze(Object.values(REQUIRED_CONTEXT_PATHS));
+
+export const COLLABORATORS = Object.freeze({
+  'DevOps Lead': 'cad2074a-520d-414b-a665-d505a9d24de5',
+  'Tech Lead': 'ad4e628f-977f-474e-ae78-f0600f1b1066',
+  Security: 'f76282c8-cab4-442b-8e99-cc75b188af2e',
+  Quality: '28ee1e30-b8a6-42b9-a908-7267533913b6',
+  'Second Opinion': '6034a135-da1c-4ac3-bca7-4c2c61a962d7',
+  Design: 'b3036a9f-409f-454c-9d90-42b3bffeb192',
+});
+const ROLE_NAMES = Object.keys(COLLABORATORS);
+/** The doctor's own comments carry this marker; an approval-looking review body that carries it is never counted (Security: not our own approval). */
+export const DOCTOR_MARKER = '<!-- pr-doctor:';
+
+const shortSha = (s) => String(s ?? '').slice(0, 7);
+export const keyOf = (pr, head, cls, action) => `#${pr}@${String(head).slice(0, 9)}:${cls}:${action}`;
+const episodeKeyOf = (pr, head, cls) => `#${pr}@${String(head).slice(0, 9)}:${cls}`;
+
+/** Fixed message templates. Built ONLY from the PR number, the 7-char head, the class and a fixed sentence: never a PR title, body or review text. */
+export const TEMPLATES = Object.freeze({
+  'comment-enqueue': (a) => `**PR doctor** (automated, t/1495): this PR is approved at head \`${a.sha7}\`, every required check is green and it is not in the merge queue (class \`${a.class}\`), so it was enqueued through enqueue-pr.mjs, pinned to that head.\n${DOCTOR_MARKER}${a.key} -->`,
+  'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
+  'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}`,
+  'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
+  'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}`,
+  'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}`,
+  'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
+  'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,
+});
+
+/**
+ * PURE. The approvals at `headSha` (Lead p/233#683, from #6185: the classifier's hasApproval is ANY approved review, which is not enough).
+ * Only reviews bound to that exact commit count, never one carrying the doctor's marker, and per ROLE (the role the review speaks for, else
+ * the reviewer's login) only the LATEST review at that head decides: an APPROVED later overruled by CHANGES_REQUESTED or DISMISSED is not an approval.
+ */
+export function approvalsAtHead(reviews, headSha) {
+  const latest = new Map();
+  for (const r of reviews ?? []) {
+    if (r.commitId !== headSha || String(r.body ?? '').includes(DOCTOR_MARKER)) continue;
+    if (!['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;   // COMMENTED and PENDING decide nothing
+    const who = roleOfReview(r) ?? `login:${r.login ?? ''}`;
+    const prev = latest.get(who);
+    if (!prev || Date.parse(r.submittedAt ?? 0) >= Date.parse(prev.submittedAt ?? 0)) latest.set(who, r);
+  }
+  // The reviewer App is ONE login for every role, and a change request does not name a role: a CHANGES_REQUESTED or DISMISSED review by the same login
+  // at the same head, submitted at or after an approval, withdraws it (fail safe: never enqueue over a possible block).
+  const blockAt = new Map();
+  for (const r of reviews ?? []) {
+    if (r.commitId !== headSha || !['CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;
+    const t = Date.parse(r.submittedAt ?? 0);
+    if (!(blockAt.get(r.login) >= t)) blockAt.set(r.login, t);
+  }
+  return [...latest.values()].filter((r) => r.state === 'APPROVED' && !(blockAt.get(r.login) >= Date.parse(r.submittedAt ?? 0)));
+}
+
+/** PURE. The role a reviewer-App review speaks for: the fixed vocabulary only, from its first line `Approved (<Role>):`. Else null. */
+export function roleOfReview(review) {
+  const m = /^\s*Approved \(([^)]+)\)/.exec(String(review?.body ?? '').split('\n')[0]);
+  if (!m) return null;
+  const name = m[1].trim();
+  if (name === 'Tech Lead' || name === 'Tech-Lead' || name === 'TL') return 'Tech Lead';
+  if (name === 'Second Opinion' || name === 'SO') return 'Second Opinion';
+  return ROLE_NAMES.includes(name) ? name : null;
+}
+
+/** PURE. Roles whose approval exists only at an OLDER head (approved before a push, not re-approved at the head). */
+export function staleApprovalRoles(reviews, headSha) {
+  const at = new Set(approvalsAtHead(reviews, headSha).map(roleOfReview).filter(Boolean));
+  const stale = new Set();
+  for (const r of reviews ?? []) {
+    if (r.state !== 'APPROVED' || r.commitId === headSha || String(r.body ?? '').includes(DOCTOR_MARKER)) continue;
+    const role = roleOfReview(r);
+    if (role && !at.has(role)) stale.add(role);
+  }
+  return [...stale].sort();
+}
+
+/** PURE. The tier of a PR from its body's first line (`Tier: T0|T1|T2`), or null. */
+export function tierOf(body) {
+  const m = /^Tier:\s*T([012])\b/.exec(String(body ?? '').replace(/^\s+/, '').split('\n')[0].trim());
+  return m ? `T${m[1]}` : null;
+}
+
+/** PURE. The roles a PR with no approval at its head is waiting on, by tier. Unknown tier: Quality (the T1 default, root AGENTS.md). T0 needs none. */
+export function reviewerRolesFor(tier) {
+  if (tier === 'T0') return [];
+  if (tier === 'T2') return ['Quality', 'Second Opinion', 'Tech Lead'];
+  return ['Quality'];
+}
+
+const allRequiredGreen = (runs) => REQUIRED_CONTEXTS.every((name) => {
+  const run = (runs ?? []).find((r) => r.path === REQUIRED_CONTEXT_PATHS[name]);
+  return run && run.status === 'completed' && run.conclusion === 'success';
+});
+
+const hoursSince = (iso, nowMs) => (iso ? (nowMs - Date.parse(iso)) / 3600000 : null);
+
+/** PURE. When the current head started waiting for a review: the head commit time, or the newest required run on it if later. */
+export function waitingSince(item) {
+  const times = [item.facts?.roleReview?.lastPushAt, ...(item.facts?.runs ?? []).filter((r) => RERUN_ALLOWED_PATHS.includes(r.path)).map((r) => r.createdAt)].filter(Boolean).sort();
+  return times.at(-1) ?? null;
+}
+
+/**
+ * PURE. What to do about every classified PR. `items`: [{ number, ok, blocker, healFinding, facts, meta, owner: { to, why }, infra: { [runId]: boolean },
+ * gateFile: boolean, dequeueReason?: string }]. `ledger`: { keys: { [key]: { at, count } }, episodes: { [key]: iso } }.
+ * `config`: { actClasses: Set<'enqueue'|'rerun'>, dryRun: boolean }.
+ * Returns { actions, skipped }. An action is { pr, head, class, action: 'enqueue'|'rerun'|'ping', key, reason, acting, mode: 'act'|'would-act'|'ping', to?, template, runIds?, need? }.
+ */
+export function decideActions(items, ledger, nowMs, config = {}) {
+  const actClasses = config.actClasses ?? new Set();
+  const keys = ledger?.keys ?? {};
+  const episodes = ledger?.episodes ?? {};
+  const actions = [];
+  const skipped = [];
+
+  for (const item of items) {
+    if (!item.ok) { skipped.push({ pr: item.number, reason: `facts-failed: ${item.reason ?? ''}`.trim() }); continue; }
+    const { number: pr, facts, meta } = item;
+    const head = meta.headSha;
+    const labels = facts.labels ?? [];
+    const cls = item.blocker?.class ?? item.healFinding?.class ?? null;
+    const sha7 = shortSha(head);
+    const isIncident = /^incident\//.test(meta.headRef ?? '');
+
+    // ---- the never-list, before anything else ----
+    if (facts.isDraft) { skipped.push({ pr, reason: 'draft' }); continue; }
+    const hold = labels.find((l) => HOLD_LABELS.includes(l));
+    if (hold) { skipped.push({ pr, reason: `hold label ${hold}` }); continue; }
+    if (!cls) continue;
+    if (cls === 'held' || cls === 'consult-hold-aged') { skipped.push({ pr, reason: `class ${cls} is a deliberate hold` }); continue; }
+
+    const add = (a) => {
+      const key = keyOf(pr, head, cls, a.action === 'ping' ? `ping-${a.template}-${a.to ?? ''}` : a.action);
+      const prior = keys[key];
+      if (prior) {
+        const reping = a.action === 'ping' && a.reping && hoursSince(prior.at, nowMs) >= REPING_HOURS;
+        if (!reping) return false;
+      }
+      let acting = ACTING_CLASSES.includes(a.action);
+      let to = a.to;
+      let action = a.action;
+      let template = a.template;
+      // An incident PR gets pings only: an acting action becomes a ping to the DevOps Lead.
+      if (acting && isIncident) { action = 'ping'; acting = false; to = COLLABORATORS['DevOps Lead']; template = 'ping-lead'; a = { ...a, need: `${a.action} was due, but incident PRs get pings only (enqueue by hand).` }; }
+      const mode = acting ? (actClasses.has(action) && !config.dryRun ? 'act' : 'would-act') : 'ping';
+      actions.push({ pr, head, class: cls, action, key, reason: a.reason, acting, mode, to, template, runIds: a.runIds, need: a.need, sha7 });
+      return true;
+    };
+    const pingOwner = (need, reason) => add({ action: 'ping', template: 'ping-owner', to: item.owner?.to ?? COLLABORATORS['DevOps Lead'], need, reason });
+    const pingRole = (role, need, reason) => add({ action: 'ping', template: 'ping-reviewer', to: COLLABORATORS[role], need, reason, reping: true });
+    const pingLead = (need, reason) => add({ action: 'ping', template: 'ping-lead', to: COLLABORATORS['DevOps Lead'], need, reason });
+
+    const reviews = facts.roleReview?.reviews ?? [];
+    const atHead = approvalsAtHead(reviews, head);
+    const green = allRequiredGreen(facts.runs);
+
+    if (cls === 'approved-not-armed' || cls === 'armed-not-queued') {
+      if (!atHead.length) {
+        const stale = staleApprovalRoles(reviews, head);
+        if (stale.length) for (const role of stale) pingRole(role, `its approval was at an older head; please re-approve head ${sha7}`, `approval of ${role} is stale after a push`);
+        else for (const role of reviewerRolesFor(tierOf(facts.body))) pingRole(role, 'no approval at this head', 'no approval at the current head');
+        continue;
+      }
+      if (!green || facts.inMergeQueue || facts.isConflicting) { skipped.push({ pr, reason: 'approved but not enqueueable now (a required check is not green, it is queued, or it conflicts)' }); continue; }
+      if (item.gateFile) { add({ action: 'ping', template: 'ping-tl', to: COLLABORATORS['Tech Lead'], need: 'it touches a gate file and needs the TL gate-change review before it can be enqueued.', reason: 'gate-file PR is ping-only without the TL review' }); continue; }
+      if (keys[keyOf(pr, head, cls, 'enqueue')]) {
+        pingOwner(`it was dropped from the merge queue again after the doctor enqueued it${item.dequeueReason ? ` (GitHub's reason: ${item.dequeueReason})` : ''}. Please look.`, 'second drop at the same head');
+        continue;
+      }
+      add({ action: 'enqueue', reason: `approved at head ${sha7}, all required contexts green, not queued` });
+      continue;
+    }
+
+    if (cls === 'required-check-failed') {
+      const run = (facts.runs ?? []).find((r) => r.path === REQUIRED_CONTEXT_PATHS[item.blocker.detail?.context]);
+      if (run && RERUN_ALLOWED_PATHS.includes(run.path) && item.infra?.[run.id]) {
+        const rerunKey = keyOf(pr, head, cls, 'rerun');
+        if (keys[rerunKey]?.count >= MAX_RERUN_ATTEMPTS || (keys[rerunKey] && keys[rerunKey].done)) pingLead('a re-run did not clear the infra failure', 'rerun already done at this head');
+        else add({ action: 'rerun', runIds: [run.id], reason: `infra/rate-limit signature in ${item.blocker.detail.context}` });
+      } else pingOwner(`a required check failed (${item.blocker.detail?.context ?? 'unknown'}) and it is not an infra failure.`, 'real check failure');
+      continue;
+    }
+
+    if (cls === 'stuck-required-run') {
+      const d = item.blocker.detail ?? {};
+      if (!(d.stuckMinutes > STUCK_RERUN_MINUTES)) { skipped.push({ pr, reason: `required run stuck ${d.stuckMinutes} min (re-run at over ${STUCK_RERUN_MINUTES})` }); continue; }
+      const run = (facts.runs ?? []).find((r) => r.id === d.runId);
+      const rerunKey = keyOf(pr, head, cls, 'rerun');
+      if (!run || !RERUN_ALLOWED_PATHS.includes(run.path)) { pingLead(`a required run is stuck ${d.stuckMinutes} min and is not on the re-run allowlist.`, 'run not allowlisted'); continue; }
+      if (keys[rerunKey]?.done || keys[rerunKey]?.count >= MAX_RERUN_ATTEMPTS) pingLead(`a required run is still stuck ${d.stuckMinutes} min after a re-run (run ${d.runId}).`, 'still stuck after the re-run');
+      else add({ action: 'rerun', runIds: [d.runId], reason: `required run ${d.runId} stuck ${d.stuckMinutes} min` });
+      continue;
+    }
+
+    if (cls === 'merge-conflict') { pingOwner('it has a merge conflict.', 'merge conflict'); continue; }
+    if (cls === 'changes-requested-stale') { pingOwner('changes were requested and nothing was pushed since.', 'changes requested, stale'); continue; }
+    if (cls === 'awaiting-design') { pingRole('Design', 'the Design gate', 'user-facing PR without the Design review'); continue; }
+    if (cls === 'queued-stuck' || cls === 'armed-but-blocked' || cls === 'heal-failed') { pingLead(`class \`${cls}\` needs a person.`, `class ${cls}`); continue; }
+
+    if (cls === 'idle') {
+      // Waiting for a reviewer: green, nothing approved at the head, and waiting over REVIEW_WAIT_HOURS since the head landed.
+      const since = waitingSince(item);
+      if (green && !atHead.length && hoursSince(since, nowMs) > REVIEW_WAIT_HOURS) {
+        const stale = staleApprovalRoles(reviews, head);
+        const roles = stale.length ? stale : reviewerRolesFor(tierOf(facts.body));
+        for (const role of roles) pingRole(role, stale.length ? `its approval was at an older head; please re-approve head ${sha7}` : 'no approval at this head', stale.length ? `approval of ${role} is stale after a push` : `waiting ${Math.round(hoursSince(since, nowMs))} h for a review at the current head`);
+      } else skipped.push({ pr, reason: 'idle but not waiting on a review for over 2 h' });
+      continue;
+    }
+    skipped.push({ pr, reason: `class ${cls} has no doctor action` });
+  }
+
+  // (f) escalation: any unresolved ping class past the classifier's TL SLA goes to the Tech Lead once.
+  for (const item of items) {
+    if (!item.ok || !item.blocker || !item.meta) continue;
+    const cls = item.blocker.class;
+    if (item.facts.isDraft || (item.facts.labels ?? []).some((l) => HOLD_LABELS.includes(l)) || cls === 'held' || cls === 'consult-hold-aged') continue;
+    const ek = episodeKeyOf(item.number, item.meta.headSha, cls);
+    const first = episodes[ek];
+    if (!first) continue;
+    const ageH = (nowMs - Date.parse(first)) / 3600000;
+    if (escalationLevel(cls, ageH) !== 'tl') continue;
+    if (!actions.some((a) => a.pr === item.number && a.class === cls) && !Object.keys(keys).some((k) => k.startsWith(`${ek}:`))) continue; // nothing was ever raised for it
+    const key = keyOf(item.number, item.meta.headSha, cls, 'ping-ping-tl-escalation');
+    if (keys[key]) continue;
+    actions.push({ pr: item.number, head: item.meta.headSha, class: cls, action: 'ping', key, reason: 'unresolved past the TL SLA', acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-tl', need: `still unresolved (${Math.round(ageH)} h). Owner and reviewers were already pinged.`, sha7: shortSha(item.meta.headSha) });
+  }
+  return { actions, skipped };
+}
+
+/**
+ * PURE. The valve: keep at most MAX_ACTIONS_PER_RUN this run and MAX_ACTIONS_PER_DAY per UTC day (counting what the ledger already holds
+ * for today). Returns { run, dropped, hit }. `hit` is a reason string when anything was dropped.
+ */
+export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RUN, perDay = MAX_ACTIONS_PER_DAY } = {}) {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const usedToday = Number(ledger?.days?.[day] ?? 0);
+  const room = Math.max(0, Math.min(perRun, perDay - usedToday));
+  const run = actions.slice(0, room);
+  const dropped = actions.slice(room);
+  let hit = null;
+  if (dropped.length) hit = usedToday + actions.length > perDay && room < perRun ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${actions.length} wanted)`;
+  return { run, dropped, hit };
+}
+
+/** PURE. Is this parsed ledger usable? A ledger the sweep cannot trust makes it act on nothing (Security t/1495#5 (5)). */
+export function ledgerProblem(ledger) {
+  if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)) return 'not an object';
+  if (ledger.version !== 1) return `unknown version ${JSON.stringify(ledger.version)}`;
+  if (!ledger.keys || typeof ledger.keys !== 'object' || Array.isArray(ledger.keys)) return 'keys is not an object';
+  for (const [k, v] of Object.entries(ledger.keys)) {
+    if (!/^#\d+@[0-9a-f]{1,9}:[a-z-]+:[A-Za-z0-9._:@-]+$/.test(k)) return `a key has an unexpected shape`;
+    if (!v || typeof v !== 'object' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return 'an entry has no valid time';
+  }
+  return null;
+}
+
+/** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
+export function recordResults(ledger, { done = [], seen = [] }, nowMs) {
+  const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
+  const at = new Date(nowMs).toISOString();
+  const day = at.slice(0, 10);
+  for (const a of done) {
+    const prior = next.keys[a.key];
+    next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
+    next.days[day] = (next.days[day] ?? 0) + 1;
+  }
+  for (const s of seen) if (!next.episodes[s]) next.episodes[s] = at;
+  return next;
+}
+
+/** PURE. The episode keys to record as first-seen for the blocked PRs of this run. */
+export function episodesToSee(items) {
+  return items.filter((i) => i.ok && i.blocker && !['held', 'consult-hold-aged'].includes(i.blocker.class)).map((i) => episodeKeyOf(i.number, i.meta.headSha, i.blocker.class));
+}
