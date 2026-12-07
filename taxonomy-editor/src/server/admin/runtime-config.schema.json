@@ -171,6 +171,15 @@
         "enabled": { "type": "boolean", "description": "Switches the t/4251 renderer poll gate on. Default false." }
       }
     },
+    "home": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "t/1489: the debates the home page shows, delivered via GET /api/config/client (cached 60 s).",
+      "properties": {
+        "synthesisDebateId": { "type": "string", "pattern": "^([A-Za-z0-9_-]{1,64})?$", "description": "The debate whose synthesis the home page's 'What a debate gives you' section shows. Empty hides the section." },
+        "featuredDebateIds": { "type": "array", "maxItems": 50, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }, "description": "The featured-debate pool, at most 50; the page shows 3 at random (PI D-66). Empty hides the section." }
+      }
+    },
     "debate": {
       "type": "object",
       "additionalProperties": false,

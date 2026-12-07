@@ -13,6 +13,7 @@ import { anonRouteDecision } from './anonAiRoutes.js';
 import { isAnonAllowedRoute } from './security/accessControl.js';
 import * as proxyTiers from './ai/proxyTiers.js';
 import { buildLoginPage, FORBIDDEN_PAGE, loginPageHeaders } from './loginPage.js';
+import { sanitizeReturnPath } from './returnPath.js';
 
 /** The authorized-users lookups (server.ts owns the file cache). */
 export interface AuthGateDeps {
@@ -45,10 +46,26 @@ export interface AuthGateCtx {
   idp: string;
 }
 
-/** AUTH_OPTIONAL mode gate: show login page / 401 unless signed in or anonymous. */
+/** t/1489 (t/1487 home redesign): GET /login is the server-rendered sign-in page (the fallback with the service-worker
+ *  self-heal and the stale-cookie expiry), served here because the home page is now the SPA. A signed-in visitor has nothing
+ *  to sign in to and goes to '/'. `?next=` (validated) is carried to the "Browse without an account" link; the default is
+ *  none, never this URL, which would send that link back to /login. */
+function serveLoginRoute(req: http.IncomingMessage, res: http.ServerResponse, principalName: string): void {
+  if (principalName) { res.writeHead(302, { Location: '/' }); res.end(); return; }
+  let next: string | null = null;
+  try { next = sanitizeReturnPath(new URL(req.url ?? '/login', 'http://local').searchParams.get('next')); } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'auth', level: 'warn', message: 'GET /login: request URL not parseable; serving the login page without a return path (t/1489)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
+  res.writeHead(200, loginPageHeaders(req));
+  res.end(req.method === 'HEAD' ? undefined : buildLoginPage(true, next));
+}
+
+/** AUTH_OPTIONAL mode gate: 401 for an /api call that needs a session; the SPA for a page; /login is the old page. */
 export function enforceOptionalAuthGate(req: http.IncomingMessage, res: http.ServerResponse, ctx: AuthGateCtx): boolean {
   const { principalName, urlPath } = ctx;
-  // Optional mode: show login page unless user signed in or chose anonymous
+  const method = req.method || 'GET';
+  if (urlPath === '/login' && (method === 'GET' || method === 'HEAD')) { serveLoginRoute(req, res, principalName); return true; }
+  // Optional mode: a visitor with no principal and no anonymous cookie gets the SPA (below) or a 401 for /api.
   if (principalName) return false;
   const isAnonymousSession = parseCookies(req).get('auth_anonymous') === '1';
   if (isAnonymousSession) return false;
@@ -61,7 +78,7 @@ export function enforceOptionalAuthGate(req: http.IncomingMessage, res: http.Ser
   // t/1501: skip 401 for routes that don't need a session — isAnonAllowedRoute
   // and freeTierRoute are designed for truly cookie-less anonymous access.
   if (urlPath.startsWith('/api/')) {
-    const m = req.method || 'GET';
+    const m = method;
     // t/475: the one anonymous-route decision (anonRouteDecision), shared with the guard below.
     if (!anonRouteDecision(m, urlPath, proxyTiers.freeTierEnabled(), isAnonAllowedRoute)) {
       recordAuthDenied('no_session', m, urlPath);
@@ -70,9 +87,14 @@ export function enforceOptionalAuthGate(req: http.IncomingMessage, res: http.Ser
       return true;
     }
   }
+  // t/1489: the home page is the web sign-in page. A GET page request from a visitor with no session is served the
+  // SPA (return false: the static handler answers), the same as a guest; its first /api call gets the 401 above and the
+  // bridge mints the guest session (single-flight). A stale EasyAuth cookie is expired by /login and by fresh-login.
+  // GET only: the anonymous route guard that runs next treats any other method (HEAD included) as a write and refuses it, so
+  // a HEAD keeps the old page as before (a guest's HEAD / was already refused there).
+  if (method === 'GET') return false;
   res.writeHead(200, loginPageHeaders(req));
-  // t/1230: a GET page navigation carries its path+query to the anonymous link (validated inside buildLoginPage).
-  res.end(buildLoginPage(true, (req.method || 'GET') === 'GET' ? req.url : null));
+  res.end(buildLoginPage(true, null));
   return true;
 }
 

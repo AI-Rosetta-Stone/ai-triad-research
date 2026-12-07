@@ -36,12 +36,12 @@ beforeEach(async () => {
     const ctx: AuthGateCtx = {
       urlPath, isPublicPath: computeIsPublicPath(urlPath),
       authDisabled: process.env.AUTH_DISABLED === '1', authOptional: process.env.AUTH_OPTIONAL === '1',
-      principalName: '', idp: '',
+      principalName: req.headers['x-test-principal'] ? String(req.headers['x-test-principal']) : '', idp: '', // a test header stands in for the EasyAuth principal
     };
     if (enforceAuthGate(req, res, ctx, DEPS)) return;
     if (enforceAnonRouteGuard(req, res, ctx)) return;
     res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('reached');
+    res.end('reached'); // stands for the dispatcher and the static SPA handler
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -111,5 +111,93 @@ describe('t/616: the real gates over HTTP for anonymous op-ed create', () => {
     const res = await fetch(`${base}/api/admin/health`);
     expect(res.status).toBe(401);
     expect(res.headers.get('x-auth-reason')).toBe('no_session');
+  });
+});
+
+describe('t/1489: the home page is the web sign-in page (optional-auth mode)', () => {
+  const bare = (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, { redirect: 'manual', ...init });
+
+  it('a cookie-less GET / is served by the SPA handler, not the login page; HEAD / keeps the old page', async () => {
+    const get = await bare('/');
+    expect(get.status).toBe(200);
+    expect(await get.text()).toBe('reached');
+    const head = await bare('/', { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('content-type')).toBe('text/html');
+  });
+
+  it('a cookie-less deep link (a page path with a query) also reaches the SPA handler', async () => {
+    expect(await (await bare('/community/draft/abc?x=1')).text()).toBe('reached');
+  });
+
+  it('a cookie-less /api call that needs a session is still 401 no_session, and a non-GET non-API request keeps the old page', async () => {
+    const api = await bare('/api/taxonomy-dirs-needs-session', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+    expect(api.status).toBe(401);
+    expect(api.headers.get('x-auth-reason')).toBe('no_session');
+    const post = await bare('/', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+    expect(post.status).toBe(200);
+    expect(await post.text()).toContain('Browse without an account');
+  });
+
+  it('GET /login serves the login page with no-store, and /login without next does not point the anonymous link back at /login', async () => {
+    const res = await bare('/login');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const html = await res.text();
+    expect(html).toContain('Browse without an account');
+    expect(html).toContain('href="/.auth/anonymous"');
+    expect(html).not.toContain('next=%2Flogin');
+  });
+
+  it('GET /login?next= carries a valid relative path to the anonymous link and drops an off-site one', async () => {
+    const ok = await (await bare('/login?next=%2Fcommunity%2Fdraft%2Fabc')).text();
+    expect(ok).toContain('/.auth/anonymous?next=%2Fcommunity%2Fdraft%2Fabc');
+    const bad = await (await bare('/login?next=https%3A%2F%2Fevil.example%2F')).text();
+    expect(bad).toContain('href="/.auth/anonymous"');
+    expect(bad).not.toContain('evil.example');
+  });
+
+  it('GET /login expires a stale EasyAuth cookie (t/940), and HEAD /login has no body', async () => {
+    const res = await bare('/login', { headers: { cookie: 'AppServiceAuthSession=stale' } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie') ?? '').toContain('AppServiceAuthSession=');
+    const head = await bare('/login', { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+  });
+
+  it('a signed-in visitor at /login goes to /, and a signed-in GET / is untouched', async () => {
+    const login = await bare('/login', { headers: { 'x-test-principal': 'someone' } });
+    expect(login.status).toBe(302);
+    expect(login.headers.get('location')).toBe('/');
+    expect(await (await bare('/', { headers: { 'x-test-principal': 'someone' } })).text()).toBe('reached');
+  });
+
+  it('a guest with the anonymous cookie at /login still sees the login page (an explicit visit)', async () => {
+    const res = await bare('/login', { headers: { cookie: 'auth_anonymous=1' } });
+    expect(await res.text()).toContain('Browse without an account');
+  });
+});
+
+describe('t/1489: required mode and the other modes are unchanged', () => {
+  it('required mode (AUTH_OPTIONAL off, an authorized-users file present) still serves the login page at / and has no /login special case', async () => {
+    delete process.env.AUTH_OPTIONAL;
+    const REQUIRED_DEPS: AuthGateDeps = { getAuthorizedUsers: () => ({ users: [] }), isUserAuthorized: () => true };
+    const srv = http.createServer((req, res) => {
+      const urlPath = normalizedRequestPath(req);
+      const ctx: AuthGateCtx = { urlPath, isPublicPath: computeIsPublicPath(urlPath), authDisabled: false, authOptional: false, principalName: '', idp: '' };
+      if (enforceAuthGate(req, res, ctx, REQUIRED_DEPS)) return;
+      res.writeHead(200); res.end('reached');
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const b = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    try {
+      const home = await fetch(`${b}/`);
+      expect(home.status).toBe(200);
+      const body = await home.text();
+      expect(body).not.toBe('reached');
+      expect(body).not.toContain('Browse without an account'); // required mode: no anonymous link
+      expect((await fetch(`${b}/api/x`)).status).toBe(403);
+    } finally { await new Promise<void>((r) => srv.close(() => r())); }
   });
 });

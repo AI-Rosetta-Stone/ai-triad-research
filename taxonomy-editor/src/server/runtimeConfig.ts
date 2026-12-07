@@ -171,7 +171,19 @@ export interface RuntimeConfig {
   pollGate: {
     enabled: boolean;
   };
+  /** t/1489 (t/1487 home redesign): the debates the home page shows. Delivered to the page by GET /api/config/client. */
+  home: {
+    /** The debate whose synthesis the "What a debate gives you" section shows. '' hides the section. */
+    synthesisDebateId: string;
+    /** The featured-debate POOL, at most HOME_FEATURED_MAX (the page shows 3 of them at random, PI D-66). [] hides the section. */
+    featuredDebateIds: string[];
+  };
 }
+
+/** t/1489 (PI D-66): the most debates in the featured pool; the page shows 3 at random. */
+export const HOME_FEATURED_MAX = 50;
+/** t/1489: a debate id as the home page may be configured with (a UUID or a short slug; nothing that needs encoding). */
+const HOME_DEBATE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 // Mirror of the backend ids in ai-models.json (t/1513). Used to validate admin
 // overrides of tier allowedBackends — must include every backend the system can
@@ -298,6 +310,10 @@ const DEFAULTS: RuntimeConfig = {
   pollGate: {
     enabled: false, // t/4262: off until t/4258 AC2 lands (TL/PI decision, not this ticket)
   },
+  home: {
+    synthesisDebateId: '303ac15c-e15e-44d4-9d63-85a4859296eb', // t/1489: the debate the home page's synthesis section loads
+    featuredDebateIds: [],
+  },
 };
 
 // ── Field validation helpers ──
@@ -337,6 +353,25 @@ function vStr(val: unknown, def: string, field: string, errors: string[]): strin
     return def;
   }
   return val;
+}
+
+/** t/1489: a debate id ('' allowed when `allowEmpty`), else the default with an error. */
+function vDebateId(val: unknown, def: string, allowEmpty: boolean, field: string, errors: string[]): string {
+  if (val === undefined) return def;
+  if (typeof val === 'string' && ((allowEmpty && val === '') || HOME_DEBATE_ID_RE.test(val))) return val;
+  errors.push(`${field}: expected a debate id (letters, digits, _ or -, up to 64)${allowEmpty ? ' or ""' : ''} — using default`);
+  return def;
+}
+
+/** t/1489: the featured debate ids: an array of at most HOME_FEATURED_MAX distinct valid ids, else the default with an error. */
+function vFeaturedIds(val: unknown, def: string[], field: string, errors: string[]): string[] {
+  if (val === undefined) return def;
+  if (!Array.isArray(val)) { errors.push(`${field}: expected an array of debate ids — using default`); return def; }
+  if (val.length > HOME_FEATURED_MAX) { errors.push(`${field}: ${val.length} ids, at most ${HOME_FEATURED_MAX} — using default`); return def; }
+  const bad = val.findIndex(v => typeof v !== 'string' || !HOME_DEBATE_ID_RE.test(v));
+  if (bad >= 0) { errors.push(`${field}[${bad}]: not a valid debate id — using default`); return def; }
+  if (new Set(val).size !== val.length) { errors.push(`${field}: duplicate ids — using default`); return def; }
+  return [...val] as string[];
 }
 
 function vBool(val: unknown, def: boolean, field: string, errors: string[]): boolean {
@@ -432,6 +467,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
   const deb = section(r, 'debate', errors);
   const gen = section(r, 'generation', errors);
   const pg = section(r, 'pollGate', errors);
+  const home = section(r, 'home', errors);
 
   let resilience: RuntimeConfig['resilience'] = {
     circuitThreshold: vNum(res.circuitThreshold, defaults.resilience.circuitThreshold, { min: 1, max: 1_000, integer: true }, 'resilience.circuitThreshold', errors),
@@ -555,6 +591,10 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
     },
     pollGate: {
       enabled: vBool(pg.enabled, defaults.pollGate.enabled, 'pollGate.enabled', errors),
+    },
+    home: {
+      synthesisDebateId: vDebateId(home.synthesisDebateId, defaults.home.synthesisDebateId, true, 'home.synthesisDebateId', errors),
+      featuredDebateIds: vFeaturedIds(home.featuredDebateIds, defaults.home.featuredDebateIds, 'home.featuredDebateIds', errors),
     },
   };
 
@@ -755,6 +795,7 @@ export interface ClientConfig {
   analytics: Pick<RuntimeConfig['analytics'], 'bufferRequeueLimit' | 'IDLE_TIMEOUT_MS' | 'MAX_ENGAGED_MS' | 'ENGAGED_MIN_MS' | 'MIN_VISIT_MS' | 'PULSE_THROTTLE_MS' | 'IDLE_GRACE_MS' | 'CREDIT_WINDOW_MS'>;
   debate: RuntimeConfig['debate'];
   pollGate: RuntimeConfig['pollGate'];
+  home: RuntimeConfig['home'];
 }
 
 /**
@@ -783,5 +824,6 @@ export function getClientConfig(): ClientConfig {
     },
     debate: c.debate,
     pollGate: c.pollGate,
+    home: { synthesisDebateId: c.home.synthesisDebateId, featuredDebateIds: [...c.home.featuredDebateIds] },
   };
 }
