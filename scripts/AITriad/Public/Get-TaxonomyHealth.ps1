@@ -144,7 +144,7 @@ function Get-TaxonomyHealth {
     Write-Host "`n  ORPHAN NODES (zero citations)" -ForegroundColor White
     Write-Host "  $('─' * 40)" -ForegroundColor DarkGray
 
-    $PovOrphans = $Health.OrphanNodes | Where-Object { $_.POV -ne 'situations' }
+    $PovOrphans = @($Health.OrphanNodes | Where-Object { $_.POV -ne 'situations' })   # @(): zero orphans leave $null, which has no Count under strict mode (t/1520)
     if ($PovOrphans.Count -gt 0) {
         foreach ($Node in ($PovOrphans | Sort-Object POV, Id)) {
             Write-Host "   [$($Node.Id)] ($($Node.POV)) $($Node.Label)" -ForegroundColor Yellow
