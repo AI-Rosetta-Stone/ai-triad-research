@@ -1818,10 +1818,10 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production 3>$null } | Should -Throw '*0 jobs are running anywhere in the org*'
             }
         }
-        It 'when the approval is granted the approval wait ends and the run is watched on to completion' {
+        It 'when the approval is granted after 56 minutes (past the hard budget) the run is watched on to completion, the approval time not counted against the budget' {
             $global:RelFake.OnSleep = {
-                if ($global:RelFake.Sleeps -eq 3) { $global:ApvMode = 'none'; $global:RelFake.Runs['700'].Run.status = 'in_progress'; $global:RelFake.Runs['700'].Jobs = @((New-RelJob -Id 7 -Name 'deploy' -Status 'in_progress' -Steps @('a', 'b') -Current 0)) }
-                if ($global:RelFake.Sleeps -eq 6) { & $global:ApvComplete }
+                if ($global:RelFake.Sleeps -eq 28) { $global:ApvMode = 'none'; $global:RelFake.Runs['700'].Run.status = 'in_progress'; $global:RelFake.Runs['700'].Jobs = @((New-RelJob -Id 7 -Name 'deploy' -Status 'in_progress' -Steps @('a', 'b') -Current 0)) }
+                if ($global:RelFake.Sleeps -eq 31) { & $global:ApvComplete }
             }
             InModuleScope AITriad {
                 $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 3>&1
