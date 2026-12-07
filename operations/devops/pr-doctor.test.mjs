@@ -15,11 +15,11 @@ import { classifyPr } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
   decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
-  RERUN_ALLOWED_PATHS, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
+  RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed } from './pr-doctor-gh-write.mjs';
 import { execFileSync } from 'node:child_process';
-import { run, parseArgs, loadLedger, summaryLine, makeGh } from './pr-doctor-sweep.mjs';
+import { run, parseArgs, loadLedger, summaryLine, makeGh, infraSignatureOf } from './pr-doctor-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEAD = COLLABORATORS['DevOps Lead'];
@@ -277,14 +277,16 @@ test('writer: the head is re-read immediately before enqueue; a moved head means
 
 test('BAN: the doctor\'s files contain no `gh pr merge`, no auto-merge mutation, no mutating gh api, no git push', () => {
   const files = ['pr-doctor-decide.mjs', 'pr-doctor-gh-write.mjs', 'pr-doctor-sweep.mjs', 'pr-facts.mjs'];
-  const banned = [/gh\s+pr\s+merge/i, /'pr',\s*'merge'/, /enablePullRequestAutoMerge/, /disablePullRequestAutoMerge/, /\bmutation\s*[({]/, /['"]-X['"]/, /--method/, /['"]--field['"]/, /\bgit\s+push\b/, /'push'\s*[,\]]/, /mergePullRequest/, /--auto\b/];
+  const banned = [/gh\s+pr\s+merge/i, /'pr',\s*'merge'/, /enablePullRequestAutoMerge/, /disablePullRequestAutoMerge/, /\bmutation\s*[({]/, /['"]-X['"]/, /--method/, /['"]--field['"]/, /\bgit\s+push\b/, /'push'\s*[,\]]/, /mergePullRequest/, /--auto\b/, /['"]-[fF]['"]/];
   for (const f of files) {
-    const text = fs.readFileSync(path.join(here, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n');
+    const text = fs.readFileSync(path.join(here, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).filter((l) => !/'api',\s*'graphql'/.test(l)).join('\n');   // the one read-only GraphQL query (readDequeueReason) legitimately passes -f/-F
     for (const re of banned) assert.ok(!re.test(text), `${f} contains ${re}`);
   }
   // the failing arm: the scan really catches them
   assert.ok(banned.some((re) => re.test("execFileSync('gh', ['pr', 'merge', '5'])")));
   assert.ok(banned.some((re) => re.test('gh pr merge --auto 5')));
+  assert.ok(banned.some((re) => re.test("execFileSync('gh', ['api', 'repos/o/r/x', '-f', 'a=b'])")), '-f is caught');
+  assert.ok(banned.some((re) => re.test("execFileSync('gh', ['api', 'repos/o/r/x', '-F', 'a=b'])")), '-F is caught');
 });
 
 // ---------------- the runner ----------------
@@ -498,4 +500,81 @@ test('t/1503 C: after the sweep reads the App token it is gone from process.env:
   const fake = { ...process.env, PATH: process.env.PATH };
   assert.equal(makeGh(null).usesApp, false);
   assert.equal(makeGh(NAME, fake).usesApp, false, 'already removed: a second reader gets nothing');
+});
+
+// ---------------- Quality's survivors (t/1503#4) ----------------
+
+test('t/1503 (1): --dry-run overrides --send-pings: nothing is sent or written, the pings are logged as WOULD', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const it = await itemOf('pr-6185-approvals-stale-after-push', T6185);
+    const { owner, infra, gateFile, ...result } = it;
+    const f = async () => ({ results: [result], calls: { total: 7 } });
+    await run(base(t, { dryRun: true, sendPings: true, actClasses: ACT_ALL }), deps(s, { facts: f, now: () => T6185 }));
+    assert.deepEqual(s.pings, [], 'no ping is sent in a dry run');
+    assert.deepEqual(s.writes, []);
+    assert.ok(s.lines.some((l) => /WOULD ping/.test(l)));
+  } finally { t.done(); }
+});
+
+test('t/1503 (2): the sweep wires gateFile from the PR files: a gate-file PR is NOT enqueued (ping to the Tech Lead); without a gate file the same PR is enqueued', async () => {
+  const gatePath = '.github/workflows/ci.yml';
+  const { isGateFile } = await import('./gate-file-change.mjs');
+  assert.equal(isGateFile(gatePath), true, 'the path used is a real gate file');
+  const mkFacts = async (files) => {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    const { owner, infra, gateFile, ...result } = it;
+    result.facts = { ...result.facts, files };
+    return async () => ({ results: [result], calls: { total: 7 } });
+  };
+  const t = tmpEnv(); let s = spy();
+  try {
+    await run(base(t, { actClasses: new Set(['enqueue']), sendPings: true }), deps(s, { facts: await mkFacts([gatePath, 'README.md']) }));
+    assert.deepEqual(s.writes.filter((w) => w.kind === 'enqueue'), [], 'a gate-file PR is never enqueued by the doctor');
+    assert.ok(s.pings.some((p) => p.to === COLLABORATORS['Tech Lead']), 'the Tech Lead is pinged instead');
+    s = spy();
+    await run(base(t, { actClasses: new Set(['enqueue']), sendPings: true, initLedger: true }), deps(s, { facts: await mkFacts(['README.md']) }));
+    assert.equal(s.writes.filter((w) => w.kind === 'enqueue').length, 1, 'the failing arm: the same PR without a gate file is enqueued');
+  } finally { t.done(); }
+});
+
+test('t/1503 (3): a failed-run log that cannot be read is NOT an infra signature (fail safe: no rerun); a platform signature is', () => {
+  assert.equal(infraSignatureOf(5, () => { throw new Error('HTTP 502'); }), false);
+  assert.equal(infraSignatureOf(5, () => ''), false);
+  assert.equal(infraSignatureOf(5, () => 'step 3\n##[error]The hosted runner encountered an error while running your job'), true);
+  assert.equal(infraSignatureOf(5, () => 'AssertionError: expected 1 to equal 2'), false);
+});
+
+test('t/1503 (4): an unknown kind carrying a PR number and a 40-hex head is refused, never treated as an enqueue', () => {
+  let nodeCalls = 0; let ghCalls = 0;
+  const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: () => { ghCalls += 1; return ''; }, ghUser: () => { ghCalls += 1; return `${'a'.repeat(40)}\n`; }, node: () => { nodeCalls += 1; return ''; } });
+  for (const kind of ['merge', 'enqueueX', 'ENQUEUE', undefined, '']) {
+    assert.throws(() => write({ kind, pr: 7, expectedHead: 'a'.repeat(40), runId: 3, path: RERUN_ALLOWED_PATHS[0] }), NotAllowed);
+  }
+  assert.equal(nodeCalls, 0); assert.equal(ghCalls, 0, 'nothing ran');
+});
+
+test('t/1503 (5a): the comment length cap is 1500: 1500 passes, 1501 is refused', () => {
+  const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', ghUser: () => '', node: () => '' });
+  const body = (n) => `${DOCTOR_MARKER}`.padEnd(n, 'x');
+  assert.deepEqual(write({ kind: 'comment', pr: 5, body: body(1500) }), { ok: true });
+  assert.throws(() => write({ kind: 'comment', pr: 5, body: body(1501) }), /too long/);
+});
+
+test('t/1503 (5b): the reviewer roles by tier: T0 none, T1 and unknown Quality, T2 Quality + Second Opinion + Tech Lead', () => {
+  assert.deepEqual(reviewerRolesFor('T0'), []);
+  assert.deepEqual(reviewerRolesFor('T1'), ['Quality']);
+  assert.deepEqual(reviewerRolesFor(null), ['Quality']);
+  assert.deepEqual(reviewerRolesFor('T2'), ['Quality', 'Second Opinion', 'Tech Lead']);
+});
+
+test('t/1503 (5c): the stuck boundary is OVER 90 minutes: 90 is skipped, 91 is re-run', async () => {
+  assert.equal(STUCK_RERUN_MINUTES, 90);
+  const at = async (minutes) => {
+    const it = await itemOf('pr-6189-required-context-queued-90min', T6189);
+    it.blocker.detail = { ...it.blocker.detail, stuckMinutes: minutes };
+    return decide([it], EMPTY(), T6189, { actClasses: ACT_ALL });
+  };
+  assert.deepEqual((await at(90)).actions, []);
+  assert.deepEqual((await at(91)).actions.map((a) => a.action), ['rerun']);
 });

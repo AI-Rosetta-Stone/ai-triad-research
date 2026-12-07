@@ -35,7 +35,7 @@ $ErrorActionPreference = 'Stop'
 $repo = $Repo
 $wt = Join-Path $repo (Join-Path '.worktrees' $WorktreeName)
 $log = $WrapperLogPath
-$sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker: the sender (chat refuses a send to yourself)
+$sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker: the sender (chat refuses a send to yourself). Same pattern as installation-snapshot, shared-checkout-drift, stuck-pr-ping, worktree-sweep and the watchdog (t/1503#4 (8)).
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'     # DevOps Lead: the recipient
 function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
 function Format-Body([string]$head, [string]$text) { $nl = [Environment]::NewLine; $fence = '`' * 3; return $head + $nl + $nl + $fence + 'text' + $nl + $text + $nl + $fence }
