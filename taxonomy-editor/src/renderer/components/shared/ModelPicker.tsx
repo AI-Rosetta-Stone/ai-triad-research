@@ -10,6 +10,9 @@ import { useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { AI_BACKENDS, MODELS_BY_BACKEND, initAIModels, type AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
+import { useAvailableModels } from '../../hooks/useAvailableModels';
+import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { OllamaOptions, OllamaStateLine, StructuredNote, isOptionOnly, useFirstLiveModel } from './ModelPickerOllama';
 import './ModelPicker.css';
 
 export interface ModelPickerBackendState {
@@ -44,15 +47,25 @@ export interface ModelPickerProps {
   temperature?: ModelPickerTemperature;
   /** Filter models by label (regex test on m.label). Use for "cheap" models in exploration. */
   modelFilter?: (model: { value: string; label: string; title?: string }) => boolean;
+  /** t/1514 (Design t/1518 §3): when an Ollama model is selected, show the one-line "local models can fail the structured steps"
+   *  note. 'debate' for the debate pickers, 'draft' for the op-ed dialog. Omit where Ollama is already allowed (Chat, Ask). */
+  structuredNote?: 'debate' | 'draft';
 }
 
 export function ModelPicker({
-  idPrefix, family, model, onFamilyChange, onModelChange, backendState, defaultModelId, temperature, modelFilter,
+  idPrefix, family, model, onFamilyChange, onModelChange, backendState, defaultModelId, temperature, structuredNote, modelFilter,
 }: ModelPickerProps) {
   const [refreshing, setRefreshing] = useState(false);
+  const avail = useAvailableModels(family);
+  const liveOllama = family === 'ollama' && avail.status !== 'idle'; // false on the hosted build and for every other family
+  const openSettings = useSettingsDialog((s) => s.open);
+  const listed = avail.models.some((m) => m.value === model);
+
+  useFirstLiveModel(liveOllama, avail, listed, model, onModelChange);
 
   async function handleRefresh(): Promise<void> {
     setRefreshing(true);
+    if (liveOllama) { await avail.refresh(); setRefreshing(false); return; } // re-lists the server live; never the registry dry run
     try {
       await api.refreshAIModels({ dryRun: true });
       await initAIModels();
@@ -67,6 +80,10 @@ export function ModelPicker({
     }
     setRefreshing(false);
   }
+
+  const busy = refreshing || (liveOllama && avail.status === 'loading');
+  const stateId = `${idPrefix}-model-state`;
+  const stateLine = liveOllama ? OllamaStateLine({ id: stateId, avail, listed, model, onSetServer: () => openSettings('apiKeys') }) : null;
 
   const modelLabel = (m: { value: string; label: string; title?: string }): string => (m.value === defaultModelId ? `${m.label} (default)` : m.label);
 
@@ -95,17 +112,24 @@ export function ModelPicker({
             })}
           </select>
         </div>
-        <button type="button" className="model-picker-refresh-btn" disabled={refreshing} onClick={() => void handleRefresh()}>
-          {refreshing ? 'Refreshing…' : 'Refresh models'}
+        <button type="button" className="model-picker-refresh-btn" disabled={busy} onClick={() => void handleRefresh()}>
+          {busy ? 'Refreshing…' : 'Refresh models'}
         </button>
       </div>
       <div className="model-picker-field">
         <label className="model-picker-label" htmlFor={`${idPrefix}-model`}>Model</label>
-        <select id={`${idPrefix}-model`} className="model-picker-select" value={model} onChange={(e) => onModelChange(e.target.value)}>
-          {(MODELS_BY_BACKEND[family] ?? [])
-            .filter(m => modelFilter ? modelFilter(m) : true)
-            .map((m) => <option key={m.value} value={m.value} title={m.title}>{modelLabel(m)}</option>)}
+        <select id={`${idPrefix}-model`} className="model-picker-select" value={model}
+          disabled={liveOllama && isOptionOnly(avail)}
+          aria-describedby={stateLine ? stateId : undefined}
+          onChange={(e) => onModelChange(e.target.value)}>
+          {liveOllama
+            ? <OllamaOptions avail={avail} listed={listed} model={model} label={modelLabel} />
+            : (MODELS_BY_BACKEND[family] ?? [])
+                .filter(m => modelFilter ? modelFilter(m) : true)
+                .map((m) => <option key={m.value} value={m.value} title={m.title}>{modelLabel(m)}</option>)}
         </select>
+        {stateLine}
+        <StructuredNote kind={structuredNote} family={family} model={model} />
       </div>
       {temperature && (
         <div className="model-picker-field">
