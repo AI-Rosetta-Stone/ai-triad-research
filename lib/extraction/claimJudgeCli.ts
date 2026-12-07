@@ -5,12 +5,16 @@
  * CLI for the judge gate (t/1267, t/1282): items.json -> verdicts.json + verdicts-detail.json, with the REAL model call.
  *
  *   npx tsx lib/extraction/claimJudgeCli.ts --items <items.json> --out-dir <dir> [--model gemini-3.1-pro-preview]
- *        [--cache <cache.json>] [--repo-root <dir>] --max-usd <n> --confirm-spend
+ *        [--cache <cache.json>] [--repo-root <dir>] [--max-output-tokens <n>] --max-usd <n> --confirm-spend
  *
  * --confirm-spend REQUIRES --max-usd (exit 2 otherwise): a real run always has a cap. The cost so far is checked before
  * every batch; the run stops at the cap, still writes what it judged, and exits 3. A capped run is refused when the
  * model has no price in ai-models.json (unpriced calls cannot be capped). The cache file is saved after every batch,
  * so a stop or crash keeps paid results; its keys include the judge prompt's hash, so a changed prompt misses.
+ *
+ * --max-output-tokens (default 32768) is the model's output ceiling INCLUDING its thinking tokens. At 8192 the pilot's gemini
+ * replies were cut off mid-JSON (t/1474: 120 claims in 7 windows, identical on retry); a reply that stops at the ceiling is
+ * reported as truncated and never parsed (the ai-client rule for stopReason 'max_tokens'). It is part of the cache key.
  *
  * A real run spends money and needs the TL's go (t/1269). Without --confirm-spend the CLI only validates the file and
  * prints how many calls it would make: no client is created and no output directory is written.
@@ -29,7 +33,7 @@ import { gateItemsOf, judgeGateItems } from './claimJudgeGate.js';
 
 const DEFAULT_MODEL = 'gemini-3.1-pro-preview';
 const ENV_KEYS: Record<string, string> = { gemini: 'GEMINI_API_KEY', claude: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY' };
-const USAGE = '--items <items.json> --out-dir <dir> [--model m] [--cache f] [--repo-root d] --max-usd <n> --confirm-spend';
+const USAGE = '--items <items.json> --out-dir <dir> [--model m] [--cache f] [--repo-root d] [--max-output-tokens n] --max-usd <n> --confirm-spend';
 
 type Env = Record<string, string | undefined>;
 
@@ -82,6 +86,17 @@ function spendCap(argv: readonly string[], registry: ModelRegistry, model: strin
   return n;
 }
 
+const DEFAULT_OUTPUT_TOKENS = 32768;
+
+/** The output ceiling, thinking tokens included. */
+function outputCeiling(argv: readonly string[]): number {
+  const raw = argOf(argv, 'max-output-tokens');
+  if (raw === undefined) return DEFAULT_OUTPUT_TOKENS;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1024 || n > 65536) throw refuse(`--max-output-tokens must be an integer from 1024 to 65536, got ${raw}`, ['Pass for example --max-output-tokens 32768']);
+  return n;
+}
+
 function readItems(itemsPath: string): ReturnType<typeof gateItemsOf> {
   try {
     return gateItemsOf(JSON.parse(fs.readFileSync(itemsPath, 'utf8')));
@@ -92,6 +107,33 @@ function readItems(itemsPath: string): ReturnType<typeof gateItemsOf> {
 
 const defaultClient = (registry: ModelRegistry, apiKey: string): ReturnType<NonNullable<CliDeps['createClient']>> =>
   createAIClient({ fetch: globalThis.fetch, resolveApiKey: () => apiKey, onRetryLog: (m) => console.warn(`WARN ${m}`) }, registry);
+
+interface CallResult { text: string; stopReason?: string; rawStopReason?: string; usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number } }
+
+const nn = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
+const sub = (a: number | undefined, ...rest: (number | undefined)[]): number | null =>
+  a === undefined || rest.some((x) => x === undefined) ? null : Math.max(0, a - rest.reduce<number>((n, x) => n + (x as number), 0));
+
+/** One record per model call (t/1474): the provider's stop reason and token counts as reported, with thinking derived
+ *  (Gemini's completion count excludes its thinking tokens), null wherever the provider said nothing. */
+function callRecord(n: number, user: string, r: CallResult, maxTokens: number, cost: number): Record<string, unknown> {
+  const u = r.usage ?? {};
+  const thinking = sub(u.totalTokens, u.promptTokens, u.completionTokens);
+  return {
+    call: n,
+    claims: (user.match(/^Claim \d+:/gm) ?? []).length,
+    stop_reason: nn(r.stopReason),
+    raw_stop_reason: nn(r.rawStopReason),
+    max_tokens: maxTokens,
+    prompt_tokens: nn(u.promptTokens),
+    completion_tokens: nn(u.completionTokens),
+    total_tokens: nn(u.totalTokens),
+    thinking_tokens_derived: thinking,
+    output_tokens_incl_thinking: sub(u.totalTokens, u.promptTokens),
+    reply_chars: r.text.length,
+    cost_usd: Number(cost.toFixed(6)),
+  };
+}
 
 async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promise<number> {
   const log = deps.log ?? ((l: string) => console.log(l));
@@ -107,21 +149,45 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
     return 0;
   }
 
+  const maxTokens = outputCeiling(argv); // refused before any registry, key or client is touched
   const registry = loadModelRegistry(path.resolve(argOf(argv, 'repo-root') ?? process.cwd()));
   const maxUsd = spendCap(argv, registry, model);
   const key = apiKeyFor(registry, model, env);
   const client = (deps.createClient ?? defaultClient)(registry, key);
-  const callParams = { temperature: 0, jsonMode: true, maxTokens: 8192 };
+  const callParams = { temperature: 0, jsonMode: true, maxTokens };
+  // One record per model call, for EVERY call (t/1474, TL p/35#317): truncation is measured, never inferred. Gemini reports
+  // candidatesTokenCount WITHOUT its thinking tokens, so thinking is derived as total - prompt - completion and labelled so.
+  const calls: Record<string, unknown>[] = [];
   const call: JudgeCall = async (req) => {
+    const costBefore = client.getCostSummary().accumulatedCostUsd;
     const r = await client.generateText(req.user, req.model, { ...callParams, systemMessage: req.system, maxCostUsd: maxUsd });
+    calls.push(callRecord(calls.length + 1, req.user, r, maxTokens, client.getCostSummary().accumulatedCostUsd - costBefore));
+    // a reply cut at the output ceiling is incomplete by definition: say so (the caller WARNs and re-asks), never parse it
+    if (r.stopReason === 'max_tokens') {
+      throw new ActionableError({
+        goal: 'Judge a batch of claims',
+        problem: `reply truncated at the output ceiling (maxTokens ${maxTokens}, thinking included)`,
+        location: 'claimJudgeCli → call',
+        nextSteps: ['Raise --max-output-tokens (up to 65536)'],
+      });
+    }
     return r.text;
   };
 
+  // Every reply that gave fewer usable verdicts than claims is kept whole under <out-dir>/unusable/ (t/1474): the WARN line
+  // carries only its first 200 characters, which is not enough to find the cause.
+  let unusableN = 0;
+  const keepUnusable = (info: { raw: string; count: number; usable: number; model: string }): void => {
+    const dir = path.join(outDir, 'unusable');
+    fs.mkdirSync(dir, { recursive: true });
+    unusableN += 1;
+    fs.writeFileSync(path.join(dir, `reply-${String(unusableN).padStart(3, '0')}-${info.usable}of${info.count}.txt`), info.raw);
+  };
   const { cache, save } = fileCache(argOf(argv, 'cache'));
   const overCap = (): boolean => client.getCostSummary().accumulatedCostUsd >= maxUsd;
   let result;
   try {
-    result = await judgeGateItems(items, { model, call, cache, callParams, shouldStop: overCap, onBatch: save, warn: deps.error });
+    result = await judgeGateItems(items, { model, call, cache, callParams, shouldStop: overCap, onBatch: save, warn: deps.error, onUnusable: keepUnusable });
   } finally {
     save();
   }
@@ -129,6 +195,9 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'verdicts.json'), JSON.stringify(result.verdicts, null, 1));
   fs.writeFileSync(path.join(outDir, 'verdicts-detail.json'), JSON.stringify(result.detail, null, 1));
+  fs.writeFileSync(path.join(outDir, 'calls.json'), JSON.stringify(calls, null, 1));
+  const peak = Math.max(0, ...calls.map((c) => Number(c.output_tokens_incl_thinking ?? 0)));
+  log(`claimJudgeCli: ${calls.length} model calls; stop reasons ${JSON.stringify(Object.fromEntries([...new Set(calls.map((c) => String(c.stop_reason)))].map((k) => [k, calls.filter((c) => String(c.stop_reason) === k).length])))}; peak output tokens (thinking included) ${peak} of ${maxTokens}`);
   const cost = client.getCostSummary();
   // The machine-readable record of the spend (t/1460): the stdout line is not the only place the cost is written.
   fs.writeFileSync(path.join(outDir, 'cost.json'), JSON.stringify({ usd: cost.accumulatedCostUsd, unpriced_calls: cost.unpricedCalls, priced_calls: cost.pricedCalls, model, max_usd: maxUsd, judged: Object.keys(result.verdicts).length, errors: result.errors, stopped, items: items.length }, null, 1));

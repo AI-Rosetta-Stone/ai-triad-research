@@ -21,6 +21,8 @@
  * registry's entities in the given statuses (default: approved). `resolver_version` hashes the source files and the
  * policy that decide a hit; `config_hash` hashes the in-scope surfaces, their modes and the statuses, so a registry edit
  * shows up. A request `{ "id", "op": "info" }` returns the two versions and the entity count without scanning.
+ * LAUNCHING: pass an ABSOLUTE path to this file (`npx tsx <relative path>` resolves against the pnpm workspace root, not the
+ * cwd), and on Windows start npx.cmd by its full path (a bare name dies with MODULE_NOT_FOUND on npm-prefix.js; PowerShell p/95#60).
  * Exit codes: 0 stdin closed, 2 refused at startup (bad path or file), 1 unexpected error.
  */
 

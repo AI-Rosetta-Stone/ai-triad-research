@@ -3,6 +3,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   JUDGE_PROMPT,
   JUDGE_PROMPT_HASH,
@@ -15,6 +18,7 @@ import {
   judgeClaims,
   judgeWithRepair,
   parseJudgeResponse,
+  unwrappedArrayCount,
   STOPPED_REASON,
   USER_TEMPLATE_HASH,
   TEMPLATE_SAMPLE_CLAIM,
@@ -87,6 +91,101 @@ describe('parseJudgeResponse', () => {
     const m = parseJudgeResponse(reply({ v: 'fail', label: 'unsupported', reason: long }), 1);
     const v = m.get(1);
     expect(v && v.verdict === 'fail' && v.reason.split(' ').length).toBe(20);
+  });
+});
+
+describe('parseJudgeResponse: a bare JSON array (t/1474)', () => {
+  const entries = [{ n: 1, v: 'accept' }, { n: 2, v: 'fail', label: 'wrong_polarity', reason: 'says not' }];
+  it('parses to the same verdicts as the wrapped form, and calls onUnwrapped once', () => {
+    const onUnwrapped = vi.fn();
+    const bare = parseJudgeResponse(JSON.stringify(entries), 2, onUnwrapped);
+    expect([...bare]).toEqual([...parseJudgeResponse(JSON.stringify({ verdicts: entries }), 2)]);
+    expect(bare.get(2)).toEqual({ verdict: 'fail', label: 'wrong_polarity', reason: 'says not' });
+    expect(onUnwrapped).toHaveBeenCalledTimes(1);
+  });
+  it('does not call onUnwrapped for the wrapped form', () => {
+    const onUnwrapped = vi.fn();
+    parseJudgeResponse(JSON.stringify({ verdicts: entries }), 2, onUnwrapped);
+    expect(onUnwrapped).not.toHaveBeenCalled();
+  });
+  it('tolerates a code fence or prose around the array, and a one-entry array', () => {
+    expect(parseJudgeResponse(['```json', JSON.stringify(entries), '```'].join('\n'), 2).size).toBe(2);
+    expect(parseJudgeResponse(`Sure: ${JSON.stringify([{ n: 1, v: 'accept' }])} done`, 1).get(1)).toEqual({ verdict: 'accept' });
+  });
+  it('handles a missing, duplicate, out-of-range or non-integer n, a bad label and a bad v exactly as the wrapped form does', () => {
+    const bad = [{ n: 1, v: 'fail', label: 'bad', reason: 'x' }, { n: 5, v: 'accept' }, { n: 2, v: 'accept' }, { n: 2, v: 'fail', label: 'unsupported', reason: 'y' }, { v: 'accept' }, { n: 1.5, v: 'accept' }, { n: 3, v: 'maybe' }];
+    const wrapped = parseJudgeResponse(JSON.stringify({ verdicts: bad }), 3);
+    const bare = parseJudgeResponse(JSON.stringify(bad), 3);
+    expect([...bare]).toEqual([...wrapped]);
+    expect([...bare.keys()]).toEqual([2]);
+  });
+  it('an array that is not verdict entries (strings, numbers, nulls, nested arrays) is still unusable and not counted', () => {
+    const onUnwrapped = vi.fn();
+    for (const raw of ['["accept","fail"]', '[1,2,3]', '[null,null]', '[[1,2]]', '[]', '{"verdicts": 3}', '[{"n":1}]']) {
+      expect(parseJudgeResponse(raw, 3, onUnwrapped).size, raw).toBe(0);
+    }
+    expect(onUnwrapped).not.toHaveBeenCalled();
+  });
+  it('cuts a long reason to 20 words in a bare array too', () => {
+    const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
+    const v = parseJudgeResponse(JSON.stringify([{ n: 1, v: 'fail', label: 'unsupported', reason: long }]), 1).get(1);
+    expect(v && v.verdict === 'fail' && v.reason.split(' ').length).toBe(20);
+  });
+  it('judgeClaims judges a batch whose reply is a bare array, WARNs, and counts it', async () => {
+    const warn = vi.fn();
+    const before = unwrappedArrayCount();
+    const call = vi.fn(async () => JSON.stringify([{ n: 1, v: 'accept' }]));
+    const out = await judgeClaims([claim('A.')], { model: 'm', call, warn });
+    expect(out[0]).toMatchObject({ verdict: 'accept' });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(unwrappedArrayCount()).toBe(before + 1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('bare JSON array'));
+  });
+});
+
+describe('parseJudgeResponse: where the JSON ends (t/1474 scanner)', () => {
+  const entries = [{ n: 1, v: 'accept' }, { n: 2, v: 'fail', label: 'unsupported', reason: 'cites "x]" and {y} but not z' }];
+  const wrapped = JSON.stringify({ verdicts: entries }, null, 2);
+  const want = [...parseJudgeResponse(JSON.stringify({ verdicts: entries }), 2)];
+  it('a bracket, brace or escaped quote inside a reason does not end the value early', () => {
+    expect([...parseJudgeResponse(wrapped, 2)]).toEqual(want);
+    expect(want).toHaveLength(2);
+  });
+  it('text AFTER the value that itself holds braces or brackets does not break it (the old first-{-to-last-} slice did)', () => {
+    expect([...parseJudgeResponse(`${wrapped}\n\nNote: I used the {n, v} format [as asked].`, 2)]).toEqual(want);
+    expect([...parseJudgeResponse(`${wrapped}\n${wrapped}`, 2)]).toEqual(want); // a repeated object: the first one counts
+    expect([...parseJudgeResponse('```json\n' + wrapped + '\n```\n```json\n{"x": 1}\n```', 2)]).toEqual(want);
+  });
+  it('text BEFORE the value that holds brackets does not hide it', () => {
+    expect([...parseJudgeResponse(`See [1] and {braces}. ${wrapped}`, 2)]).toEqual(want);
+    expect([...parseJudgeResponse(`Results [for 2 claims]: ${JSON.stringify(entries)}`, 2)]).toEqual(want);
+  });
+  it('an unterminated value or a truncated reply yields nothing, not a throw', () => {
+    expect(parseJudgeResponse(wrapped.slice(0, wrapped.length - 6), 2).size).toBe(0);
+    expect(parseJudgeResponse('{"verdicts": [{"n": 1, "v": "acc', 1).size).toBe(0);
+    expect(parseJudgeResponse('', 1).size).toBe(0);
+  });
+  it('onUnusable receives the whole raw reply when fewer verdicts than claims came back', async () => {
+    const onUnusable = vi.fn();
+    const raw = '{"verdicts": [{"n": 1, "v": "accept"}]}';
+    const out = await judgeClaims([claim('A.'), claim('B.')], { model: 'm', call: async () => raw, warn: vi.fn(), onUnusable });
+    expect(out[0]).toMatchObject({ verdict: 'accept' });
+    expect(onUnusable).toHaveBeenCalledWith({ raw, count: 2, usable: 1, model: 'm' });
+  });
+});
+
+describe('a REAL reply from the pilot that went unusable (t/1474)', () => {
+  // Saved verbatim from the re-run of the 120 unjudged items (gemini-3.1-pro-preview, frozen prompt). It is a well-formed
+  // {"verdicts": [...]} that STOPS mid-entry at n=11 of 20: the model's output was cut off, so no parser can read 20 verdicts
+  // from it. The cause was the 8192 output ceiling (thinking included), not the parser.
+  const real = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 't1474-truncated-reply.txt'), 'utf8');
+  it('is cut off mid-JSON: it ends inside entry 11 and is not valid JSON', () => {
+    expect(real.trimStart().startsWith('{')).toBe(true);
+    expect(() => JSON.parse(real)).toThrow();
+    expect(real.trimEnd().endsWith('"n": 11')).toBe(true);
+  });
+  it('yields no verdicts (a partial reply is never read), so the batch is re-asked rather than half-trusted', () => {
+    expect(parseJudgeResponse(real, 20).size).toBe(0);
   });
 });
 
