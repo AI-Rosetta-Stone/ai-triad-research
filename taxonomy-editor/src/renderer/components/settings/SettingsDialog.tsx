@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { OllamaServerRow } from './OllamaServerRow';
+import { SettingsModelRow } from './SettingsModelRow';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -965,25 +966,13 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
 
             <div className="settings-row">
               <label className="settings-label">Model</label>
-              <div className="settings-model-row">
-                <select
-                  className="settings-select"
-                  value={geminiModel}
-                  onChange={(e) => setGeminiModel(e.target.value as AIModel)}
-                >
-                  {models.map((m) => (
-                    <option key={m.value} value={m.value} title={m.title}>{m.label}</option>
-                  ))}
-                </select>
-                <button
-                  className="btn btn-sm settings-refresh-btn"
-                  onClick={handleRefresh}
-                  disabled={refreshing}
-                  title="Ask each AI provider which models are available and update ai-models.json"
-                >
-                  {refreshing ? 'Refreshing...' : 'Refresh Models'}
-                </button>
-              </div>
+              <SettingsModelRow
+                backend={aiBackend}
+                model={geminiModel}
+                onModelChange={(m) => setGeminiModel(m as AIModel)}
+                refreshing={refreshing}
+                onProviderRefresh={handleRefresh}
+              />
             </div>
 
             <RefreshModelsResult
