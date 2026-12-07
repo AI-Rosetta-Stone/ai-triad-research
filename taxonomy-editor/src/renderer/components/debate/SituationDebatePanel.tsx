@@ -157,14 +157,17 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
           <span className="sit-debate-title-sub">{node.name}</span>
         </div>
         <div className="sit-debate-pov-select">
-          {POVER_INFO.map(p => (
-            <label key={p.id} className={`sit-debate-pov-opt${selected.has(p.id) ? ' active' : ''}`} title={p.desc}>
-              <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} disabled={p.id === 'user' && anonDebatesOff} />
-              <span className="sit-debate-pov-glyph" style={{ color: p.color }}>{p.glyph}</span>
-              <span className="sit-debate-pov-label">{p.label}</span>
-            </label>
-          ))}
-          {POVER_INFO.some(p => p.id === 'user') && (
+          {AI_POVERS.map(id => {
+            const info = POVER_INFO[id];
+            return (
+              <label key={id} className={`sit-debate-pov-opt${selected.has(id) ? ' active' : ''}`} title={info.desc}>
+                <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} disabled={id === 'user' && anonDebatesOff} />
+                <span className="sit-debate-pov-glyph" style={{ color: info.color }}>{info.glyph}</span>
+                <span className="sit-debate-pov-label">{info.label}</span>
+              </label>
+            );
+          })}
+          {POVER_INFO['user'] && (
             <label className="sit-debate-pov-user-opt">
               <input type="checkbox" checked={userIsPover} onChange={(e) => setUserIsPover(e.target.checked)} disabled={anonDebatesOff} />
               <span className="sit-debate-pov-label">User (your input)</span>
@@ -190,7 +193,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         <div className="sit-debate-pacing-row">
           {PACING_PRESETS.map(p => (
             <label key={p.id} className={`sit-debate-pacing-opt${pacing === p.id ? ' active' : ''}`} title={p.desc}>
-              <input type="radio" name="sit-pacing" value={p.id} checked={pacing === pacing} onChange={() => setPacing(p.id)} />
+              <input type="radio" name="sit-pacing" value={p.id} checked={pacing === p.id} onChange={() => setPacing(p.id)} />
               <span>{p.label}</span>
             </label>
           ))}
@@ -247,8 +250,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
 
         {anonDebatesOff && <AnonStartRefusal refusal={{ kind: 'debates_disabled' }} />}
 
-        {launchError && (
-          <div className="sit-debate-error">
+        {launchError && (<div role="alert" className="sit-debate-error">
             <strong>Error</strong>: {launchError}
           </div>
         )}
@@ -256,3 +258,5 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
     </div>
   );
 }
+
+

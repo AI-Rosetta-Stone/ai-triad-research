@@ -49,6 +49,7 @@ vi.mock('../../hooks/useDebateStore', () => {
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   MODELS_BY_BACKEND: { gemini: [{ value: 'gemini-flash', label: 'Gemini Flash' }] },
+  backendForModelWithFallback: (model: string) => 'gemini',
   useTaxonomyStore: () => ({ geminiModel: 'gemini-flash', setActiveTab: mockSetActiveTab }),
 }));
 
@@ -202,3 +203,4 @@ describe('SituationDebatePanel', () => {
     expect(mockOpenDebateWindow).not.toHaveBeenCalled();
   });
 });
+
