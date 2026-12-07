@@ -286,7 +286,6 @@ function IdListInput({ path, draftValue, onSet }: {
   useEffect(() => {
     // Reset or revert changes the draft from outside; re-sync only when it differs from what the text parses to.
     if (JSON.stringify(ids) !== parsedText) setText(ids.join(NL));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(ids)]);
   return (
     <div className="rc-field-input-group">

@@ -35,12 +35,18 @@ const CODES: ReadonlySet<string> = new Set<AnonLimitCode>([
   'anon_oped_voices', 'anon_debate_kind', 'anon_debate_turns', 'anon_debate_unsaved', 'anon_debate_budget', 'anon_debate_daily',
 ]);
 
+const FREE_POOL_STATUS: Readonly<Record<string, number>> = { free_pool_debate_limit: 429, free_pool_exhausted: 429, free_pool_unavailable: 503 };
+
+function freePoolRefusal(status: number, error: unknown): AnonRefusal | null {
+  return typeof error === 'string' && FREE_POOL_STATUS[error] === status ? { kind: 'free_pool', code: error as FreePoolDebateCode } : null;
+}
+
 /** The refusal in a response body, given the HTTP status. Null for anything that isn't one of these. */
 export function anonRefusalFromBody(status: number, body: unknown): AnonRefusal | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as { reason?: unknown; code?: unknown; limit?: unknown; error?: unknown };
-  if ((status === 429 && (b.error === 'free_pool_debate_limit' || b.error === 'free_pool_exhausted'))
-    || (status === 503 && b.error === 'free_pool_unavailable')) return { kind: 'free_pool', code: b.error as FreePoolDebateCode };
+  const pool = freePoolRefusal(status, b.error);
+  if (pool) return pool;
   if (status === 401 && b.reason === 'no_session') return { kind: 'no_session' };
   if (status === 403 && b.reason === 'anon_debates_disabled') return { kind: 'debates_disabled' };
   if (status === 403 && b.reason === 'anon_limit' && typeof b.code === 'string' && CODES.has(b.code)) {
