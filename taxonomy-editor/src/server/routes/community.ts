@@ -198,6 +198,25 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
     }
   });
 
+  // t/1534 (t/1524 H): public read of a community debate's glossary (generated and admin layers, public entry keys only).
+  get('/api/community/debates/:id/glossary', async (req, res) => {
+    try {
+      const id = param(req, 'id', '/api/community/debates/:id/glossary');
+      const glossary = await community.loadCommunityGlossary(id);
+      if (!glossary) { json(res, { found: false }, 200); return; }
+      json(res, { found: true, ...glossary });
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        component: 'server',
+        level: 'error',
+        message: 'Failed to load community debate glossary',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      error(res, String(err), 404);
+    }
+  });
+
   // t/2573: community op-ed reader surface (the module funcs landed with t/2574).
   // Mirrors the debates listing/detail handlers verbatim; `source: 'community'`
   // tags rows the same way the debate listing does.

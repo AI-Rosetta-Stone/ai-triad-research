@@ -15,7 +15,7 @@ import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
 import { assertNotDuplicateSubmission } from './duplicateSubmission.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
-import { projectArgumentNetwork, projectContextSummaries, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
+import { projectArgumentNetwork, projectContextSummaries, projectSessionGlossary, projectGlossaryEntries, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
@@ -480,6 +480,30 @@ async function readCommunityFileWithVersion(
   return content === null ? null : { content, version: '' };
 }
 
+/** t/1534: the public glossary for a community debate: the generated layer (`glossary` in the stored community copy,
+ *  already projected) and the admin layer (`debate-<id>-glossary.json` in the community debates dir), both narrowed to
+ *  the public entry keys here, so an admin stable id (`approved_by`) is never served whatever the file holds. The reader
+ *  merges the layers (suppress and replace key on the normalised term). Null when the debate is not in the community. */
+export async function loadCommunityGlossary(id: string): Promise<{ debate_id: string; version: number; generated: unknown[]; admin: unknown[] } | null> {
+  assertSafeId(id, 'debate id');
+  const item = await loadCommunityItem('debates', id) as Record<string, unknown> | null;
+  if (!item) return null;
+  const backend = getUserContentBackend();
+  const raw = await backend.readFile(path.join(communityDirAndPrefix('debates').dir, `debate-${id}-glossary.json`));
+  let file: Record<string, unknown> = {};
+  if (raw !== null) {
+    try { file = JSON.parse(raw) as Record<string, unknown>; } catch (err) {
+      log.server.warn({ err, debateId: id }, 'Community glossary file is not valid JSON; serving the generated layer only (t/1534)');
+    }
+  }
+  return {
+    debate_id: id,
+    version: typeof file._saveVersion === 'number' ? file._saveVersion : 0,
+    generated: projectSessionGlossary(item.glossary)?.entries ?? [],
+    admin: projectGlossaryEntries(file.entries) ?? [],
+  };
+}
+
 export async function loadCommunityItem(type: CommunityType, id: string): Promise<unknown | null> {
   assertSafeId(id, 'community id'); // block path traversal (M2)
   const backend = getUserContentBackend();
@@ -858,7 +882,8 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
   // community_metadata is set server-side after projection, so it is not listed here.
   debate: new Set([
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
-    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries'
+    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries',
+    'glossary' // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
   ]),
   oped: new Set(['id', 'topic', 'params', 'opeds', 'camps', 'voice_count', 'outlet', 'tag', 'created_at', 'updated_at', 'community_metadata', 'set_id', 'schema_version']),
   inquiry: new Set(), // inquiry handled separately via fieldClassification
@@ -879,6 +904,7 @@ function projectAllowedValue(type: Submission['type'], key: string, value: unkno
   if (type === 'debate' && key === 'adaptive_staging') return projectAdaptiveStaging(value);
   if (type === 'debate' && key === 'argument_network') return projectArgumentNetwork(value);
   if (type === 'debate' && key === 'context_summaries') return projectContextSummaries(value);
+  if (type === 'debate' && key === 'glossary') return projectSessionGlossary(value);
   if (key === 'topic') return projectTopic(value);
   return value;
 }

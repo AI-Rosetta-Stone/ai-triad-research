@@ -161,3 +161,41 @@ export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefin
   if (synthesis !== undefined) out.synthesis = synthesis;
   return out;
 }
+
+/** Entry fields served publicly (HLD t/1524 §4a, SO t/1526#2 condition 1). Fixed by name. `approved_by` is an admin
+ *  stable id and is never served; `suppressed`, `model` and `prompt_version` have no public reader. */
+const COMMUNITY_GLOSSARY_ENTRY_KEYS: ReadonlySet<string> = new Set([
+  'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin', 'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at',
+]);
+const GLOSSARY_MAX_ENTRIES = 500;
+
+/** One glossary entry narrowed to the public keys, as plain JSON. An entry without a string `id` and `term` is dropped. */
+function projectGlossaryEntry(e: unknown): Record<string, unknown> | undefined {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return undefined;
+  const r = e as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.term !== 'string') return undefined;
+  if (r.suppressed === true) return undefined; // a suppressed entry is hidden from readers
+  const out: Record<string, unknown> = {};
+  for (const k of COMMUNITY_GLOSSARY_ENTRY_KEYS) {
+    if (!Object.hasOwn(r, k)) continue;
+    const c = plainJson(r[k], 2);
+    if (c !== undefined) out[k] = c;
+  }
+  return out;
+}
+
+/** Structural projection of a glossary entry list (the generated `session.glossary` and the admin file's entries):
+ *  the allowlisted entry keys only, suppressed entries dropped, bounded in count. Anything that is not an array
+ *  yields undefined. */
+export function projectGlossaryEntries(value: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, GLOSSARY_MAX_ENTRIES).map(projectGlossaryEntry).filter((e): e is Record<string, unknown> => e !== undefined);
+}
+
+/** `session.glossary` (generated layer) as the community copy carries it. Accepts either the entry list or an
+ *  object with `entries`; the output is the same `{ entries }` shape with no file-level audit keys. */
+export function projectSessionGlossary(value: unknown): { entries: Record<string, unknown>[] } | undefined {
+  const list = Array.isArray(value) ? value : (value && typeof value === 'object' ? (value as Record<string, unknown>).entries : undefined);
+  const entries = projectGlossaryEntries(list);
+  return entries ? { entries } : undefined;
+}
