@@ -186,6 +186,7 @@ export const api: AppAPI = {
   loadSummary: (docId) => window.electronAPI.loadSummary(docId),
   loadSnapshot: (sourceId) => window.electronAPI.loadSnapshot(sourceId),
   resolveSourceDocument: (docId) => window.electronAPI.resolveSourceDocument(docId),
+  listOllamaModels: (baseUrl) => window.electronAPI.listOllamaModels(baseUrl),
   loadSourceEvidenceIndex: () => window.electronAPI.loadSourceEvidenceIndex(),
   loadDocTitles: () => window.electronAPI.loadDocTitles(),
   // Optional-chaining fallback: the IPC handler (ElectronMain, t/1998) lands in parallel;

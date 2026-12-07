@@ -12,6 +12,7 @@
  */
 
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
+import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { PovTagProposalsFile, ProposalDecision, ProposalStatus, ApplyProposalDecisionResult } from '@lib/schema/povTagProposals';
 import type { RecountPolicyMembersResult } from '@lib/policy/registryRecount';
 import type { RefreshResult, RefreshAccept } from '@lib/electron-shared/modelDiscovery';
@@ -490,6 +491,8 @@ export interface AppAPI {
   loadSummary: (docId: string) => Promise<unknown | null>;
   loadSnapshot: (sourceId: string) => Promise<{ content: string; signInRequired?: boolean } | null>; // t/678
   resolveSourceDocument: (docId: string) => Promise<SourceDocumentResolution>;
+  /** t/1513: live-list the models on an Ollama server (desktop only; omitted baseUrl = the saved ollamaBaseUrl). */
+  listOllamaModels: (baseUrl?: string) => Promise<{ models: DynamicModelEntry[]; error?: string }>;
 
   // --- Data management ---
   isDataAvailable: () => Promise<boolean>;

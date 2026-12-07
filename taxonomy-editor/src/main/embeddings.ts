@@ -51,11 +51,12 @@ import {
 import type { GenerateOptions, RateLimitType as SharedRateLimitType, FetchFn, UrlContextMetadata, GeminiContent, StopReason, ProviderCallDiagnostics } from '../../../lib/ai-client/index.js';
 import type { ModelEntry, ModelRegistry } from '../../../lib/ai-client/index.js';
 import { assertKeyForBackend } from '../../../lib/ai-client/apiKeyFallback.js';
+import { resolveOllamaTarget } from './ollamaSettings.js';
 import { resolveModelEntry as resolveModelEntryFromCache, getMainRegistry } from './modelConfigCache.js';
 
 // ── Electron net.fetch wrapper ──
 // Electron's net.fetch requires Buffer.from for string bodies in some cases.
-const electronFetch: FetchFn = ((url: RequestInfo | URL, init?: RequestInit) => {
+export const electronFetch: FetchFn = ((url: RequestInfo | URL, init?: RequestInit) => {
   if (init?.body && typeof init.body === 'string') {
     return net.fetch(url as string, { ...init, body: Buffer.from(init.body, 'utf-8') });
   }
@@ -747,7 +748,7 @@ export async function generateText(
   // the registry didn't name.
   const backend = resolveBackend(friendlyModel, resolveRegistry());
   const entry = resolveModelEntry(friendlyModel);
-  const resolvedModel = entry?.apiModelId ?? friendlyModel;
+  const { resolvedModel, baseUrl: ollamaBaseUrl } = await resolveOllamaTarget(friendlyModel, backend, entry?.apiModelId); // t/1513
 
   const apiKey = backend === 'ollama' ? 'ollama-local' : loadApiKey(backend);
   const keySource = backend === 'ollama' ? 'local (no key needed)' : apiKey ? 'Electron encrypted store' : '(not found)';
@@ -782,6 +783,7 @@ export async function generateText(
     ...(signal ? { signal } : {}),
     ...(responseSchema ? { responseSchema } : {}),
     ...(maxTokens !== undefined ? { maxTokens } : {}),
+    ...(ollamaBaseUrl ? { baseUrl: ollamaBaseUrl } : {}),
     identityRegistry: resolveRegistry(), // t/4018: lets callProvider's served-identity classifier warn on divergence
   };
 
@@ -846,7 +848,7 @@ export async function generateChatStream(
   // registry passed explicitly (t/4141): see generateText's identical comment.
   const backend = resolveBackend(friendlyModel, resolveRegistry());
   const entry = resolveModelEntry(friendlyModel);
-  const resolvedModel = entry?.apiModelId ?? friendlyModel;
+  const { resolvedModel, baseUrl: ollamaBaseUrl } = await resolveOllamaTarget(friendlyModel, backend, entry?.apiModelId); // t/1513
 
   const apiKey = backend === 'ollama' ? 'ollama-local' : loadApiKey(backend);
   if (!apiKey) {
@@ -871,6 +873,7 @@ export async function generateChatStream(
       temperature: temperature ?? 0.7,
       timeoutMs: getDefaultTimeout(friendlyModel, resolveRegistry()),
       ...fixedTempOverride(entry),
+      ...(ollamaBaseUrl ? { baseUrl: ollamaBaseUrl } : {}),
       identityRegistry: resolveRegistry(), // t/4018: lets callProvider's served-identity classifier warn on divergence
     };
     const providerResult = backend === 'deepseek'

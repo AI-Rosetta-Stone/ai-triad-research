@@ -5,6 +5,7 @@ import type { Organization, OrganizationEdge } from '@lib/organizations/types';
 import type { EntityDetail, EntitySummary, EntityListQuery } from '@lib/entities/types';
 import type { ContainerMentions } from '@lib/entities/mentionTypes';
 import type { EdgesFile } from '@lib/debate/taxonomyTypes';
+import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { UserPreferences, BriefExportRequest, BriefExportJobView, BriefExportRecord, FetchRelevantNodesPayload, RelevantTaxonomyResult, FetchClaimAttributionPayload, ClaimAttributionResponse, GenerateTextIpcPayload, StartInquiryRequest, InquiryStatusResponse, InquiryResult, InquiryResultSummary, NodeDeleteLogEntry, RefreshModelsRequest, RefreshModelsResponse } from '../bridge/types';
 import type { BriefArtifactName } from '../../../../lib/brief/types';
 import type { StopReason } from '@lib/ai-client/types';
@@ -112,6 +113,8 @@ export interface ElectronAPI {
   discoverSources: () => Promise<unknown[]>;
   loadSummary: (docId: string) => Promise<unknown | null>;
   loadSnapshot: (sourceId: string) => Promise<{ content: string } | null>;
+  /** t/1513: live-list the models on an Ollama server (omitted: the saved ollamaBaseUrl). An unreachable host is `error`, not a rejection. */
+  listOllamaModels: (baseUrl?: string) => Promise<{ models: DynamicModelEntry[]; error?: string }>;
   resolveSourceDocument: (docId: string) => Promise<{ available: boolean; type: 'pdf' | 'markdown' | null; content?: string; path?: string }>;
   loadSourceEvidenceIndex: () => Promise<Record<string, unknown> | null>;
   loadDocTitles: () => Promise<Record<string, string> | null>;

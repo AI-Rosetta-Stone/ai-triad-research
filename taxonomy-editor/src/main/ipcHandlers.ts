@@ -25,12 +25,14 @@ import { registerFlightRecorderHandlers } from './ipc/flightRecorderHandlers.js'
 import { registerCommunityHandlers } from './ipc/communityHandlers.js';
 import { registerSystemHandlers } from './ipc/systemHandlers.js';
 import { registerPrefsHandlers } from './ipc/prefsHandlers.js';
+import { registerOllamaHandlers } from './ipc/ollamaHandlers.js';
 import { registerOpEdHandlers } from './ipc/opedHandlers.js';
 import { registerBriefExportHandlers } from './ipc/briefExportHandlers.js';
 import { registerInquiryHandlers } from './ipc/inquiryHandlers.js';
 
 export function registerIpcHandlers(): void {
   registerPrefsHandlers();
+  registerOllamaHandlers();
   registerTaxonomyHandlers();
   registerSourceHandlers();
   registerAiHandlers();
