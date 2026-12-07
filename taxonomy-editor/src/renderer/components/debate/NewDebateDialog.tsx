@@ -53,6 +53,8 @@ interface NewDebateDialogProps {
   onClose: () => void; initialTopic?: string; initialPovers?: readonly SpeakerId[]; // t/4563 starter-chip prefill (mirrors NewChatDialog); omitted ⇒ unprefilled
   /** t/831: the source debate's audience ('Debate this question'); omitted ⇒ the last-used audience. */
   initialAudience?: DebateAudience;
+  /** t/1491 (Home): open with the source adder already on 'document' or 'url'; omitted ⇒ the plain topic form. */
+  initialSourceType?: 'document' | 'url';
 }
 
 
@@ -967,7 +969,7 @@ function DebateStartHint({ activeModelExcluded }: DebateStartHintProps) {
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
 
-export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialAudience }: NewDebateDialogProps) {
+export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialAudience, initialSourceType }: NewDebateDialogProps) {
   const { createDebate, loadDebate } = useDebateStore(
     useShallow(s => ({ createDebate: s.createDebate, loadDebate: s.loadDebate }))
   );
@@ -976,11 +978,11 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   // Topic / source
   const [topic, setTopic] = useState(seed.topic);
   const [background, setBackground] = useState('');
-  const [sourceType, setSourceType] = useState<DebateSourceType>('topic');
+  const [sourceType, setSourceType] = useState<DebateSourceType>(initialSourceType ?? 'topic'); // t/1491: Home's Attach a document / Use a URL
   const [sourceRef, setSourceRef] = useState('');
   const [sourceContent, setSourceContent] = useState('');
   const [fileName, setFileName] = useState('');
-  const [activeAdder, setActiveAdder] = useState<'none' | 'background' | 'source'>('none');
+  const [activeAdder, setActiveAdder] = useState<'none' | 'background' | 'source'>(initialSourceType ? 'source' : 'none');
 
   // Debaters
   const [selected, setSelected] = useState<Set<SpeakerId>>(seed.povers);

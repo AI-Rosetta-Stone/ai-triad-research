@@ -126,7 +126,7 @@ export default defineConfig({
       // for a new sw.js hourly and on returning to the tab; without that, a long-lived tab never saw deploys.
       registerType: 'prompt',
       workbox: {
-        navigateFallbackDenylist: [/^\/api\//, /^\/.auth\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/.auth\//, /^\/login/], // t/1487: /login is the server's sign-in fallback page; a service worker must not answer it with the SPA shell
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [

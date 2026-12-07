@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useHomeNewDebateRequest } from './useHomeNewDebateRequest';
 import { useEffect, useRef, useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { subscribeRunning, runningCountByTool } from '../../navigation/runningSignal';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
@@ -48,7 +49,7 @@ import { HomeExampleBar } from './HomeExampleBar';
 import './DebateTab.css';
 
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
-type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience };
+type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url' };
 
 // Prop-type aliases derived from the hooks/stores so the extracted presentational
 // sub-components stay in lockstep with the source types (no cross-boundary imports).
@@ -233,6 +234,12 @@ export function DebateTab() {
   const handleDebateTopic = useCallback((topic: string) => {
     void handlePickDebateStarter(topic, undefined, useDebateStore.getState().activeDebate?.audience);
   }, [handlePickDebateStarter]);
+
+  // t/1491: Home's New Debate request (topic and/or source adder), after the same quota pre-check.
+  useHomeNewDebateRequest(checkDebateQuota, useCallback((req) => {
+    setDebatePrefill({ topic: req.topic ?? '', sourceType: req.sourceType });
+    setShowNewDialog(true);
+  }, []));
 
   const closeNewDebateDialog = useCallback(() => {
     setShowNewDialog(false);
@@ -738,7 +745,7 @@ function NewDebateDialogHost({ prefill, onClose }: {
   prefill: DebatePrefill | null;
   onClose: () => void;
 }) {
-  return <NewDebateDialog onClose={onClose} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} />;
+  return <NewDebateDialog onClose={onClose} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} initialSourceType={prefill?.sourceType} />;
 }
 
 // t/4691: the left pane's own branching (toolbar-panel/collapsed handled by the caller; this

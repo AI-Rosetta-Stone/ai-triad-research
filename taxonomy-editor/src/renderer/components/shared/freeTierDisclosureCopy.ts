@@ -33,3 +33,10 @@ export const FREE_TIER_SHORT_LINE =
 export const FREE_TIER_SETTINGS_LINE =
   'Without your own key, AI features use free Gemini access, and Google may use those prompts and responses to ' +
   'improve its products. A key from a billing-enabled Google project avoids this.';
+
+/** t/1487 (TL wording, t/4410 authority): the free-tier line in Home's debate box. The link text is rendered as a link to Settings > API Keys. */
+export const HOME_FREE_TIER_LINE = {
+  before: "AI here runs on Google's free Gemini tier: Google may use your prompts to improve its products, and people may read them. Don't paste confidential text. ",
+  link: 'Use your own billed key',
+  after: ' to opt out.',
+} as const;
