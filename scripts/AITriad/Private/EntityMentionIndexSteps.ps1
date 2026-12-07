@@ -70,22 +70,23 @@ function Get-EmiEntitySurfaces {
 function Add-EmiAliasEntries {
     <#
     .SYNOPSIS
-        Fills $AliasEntries with { EntityRef; Regex } for every in-scope entity surface. Each alias is normalized
+        Fills $AliasEntries with { EntityRef; Regex; Mode } for every in-scope entity surface. Each alias is normalized
         per the D1 parity contract (Get-NormalizedName) and matched against the NFC+lowercased container text,
         tolerating any run of the pinned whitespace set between tokens. No IgnoreCase: the text is pre-lowercased
         with ToLowerInvariant, so casing mirrors D1 exactly. Word boundaries delimit the in-text span.
+        t/1411: lib/entities/aliasPolicy.json decides per surface (New-EntityAliasMatcher): an exact_case surface is matched
+        against the text as written, a stop surface gets no entry.
     #>
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Entities, [string[]]$Status,
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$AliasEntries)
+    $policy = Get-EntityAliasPolicy
     foreach ($e in $Entities) {
         if (-not $e.PSObject.Properties['id']) { continue }
         $ref = [string]$e.id
         foreach ($s in (Get-EmiEntitySurfaces -Entity $e -Status $Status)) {
-            $norm = Get-NormalizedName -Name $s
-            if (-not $norm) { continue }
-            $tokens = $norm -split ' '
-            $pattern = (($tokens | ForEach-Object { [regex]::Escape($_) }) -join "$script:PinnedWhitespaceClass+")
-            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = [regex]::new("(?<!\w)$pattern(?!\w)") })
+            $m = New-EntityAliasMatcher -Surface $s -Policy $policy      # t/1411: null for a stop surface
+            if ($null -eq $m) { continue }
+            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode })
         }
     }
 }
@@ -248,7 +249,8 @@ function Get-EmiContainerScan {
         $sliceable = ($nfc.Length -eq $lower.Length)
         $candidates = [System.Collections.Generic.List[object]]::new()
         foreach ($ae in $AliasEntries) {
-            foreach ($mt in $ae.Regex.Matches($lower)) {
+            $hay = if ($ae.Mode -eq 'exact_case') { $nfc } else { $lower }      # t/1411: exact-case surfaces match the text as written
+            foreach ($mt in $ae.Regex.Matches($hay)) {
                 $quote = if ($sliceable) { $nfc.Substring($mt.Index, $mt.Length) } else { $mt.Value }
                 $candidates.Add([PSCustomObject]@{ Offset = $mt.Index; Length = $mt.Length; Quote = $quote; EntityRef = $ae.EntityRef; By = 'alias' })
             }
