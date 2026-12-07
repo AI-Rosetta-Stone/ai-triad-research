@@ -79,6 +79,33 @@ function HowAnticipated({ items }: { items: string[] }) {
  *  with what attacks and supports each), or both together. */
 export type HowPart = 'plan' | 'claims' | 'all';
 
+/** The plan header: the eyebrow, the counts, the focus and the moves. Nothing when none of them has content, so it is never a bare eyebrow (t/1465). */
+function PlanHeader({ entry, model, counts, nodes }: { entry: TranscriptEntry; model: StatementHowModel; counts: string; nodes: ArgumentNetworkNode[] }) {
+  if (!counts && !model.focus && model.moves.length === 0) return null;
+  return (
+    <header className="sh-header">
+      <div className="claim-map-eyebrow">{speakerLabel(entry.speaker).toUpperCase()} · STATEMENT</div>
+      {counts && <div className="claim-map-counts">{counts}</div>}
+      {model.focus && <div className="sh-focus"><strong>Focus:</strong> {model.focus}</div>}
+      {model.moves.length > 0 && <HowMoves moves={model.moves} nodes={nodes} />}
+    </header>
+  );
+}
+
+function ClaimsList({ model, onGoToClaim }: { model: StatementHowModel; onGoToClaim?: GoToClaim }) {
+  if (model.claims.length === 0) return <div className="claims-empty">No claims extracted for this statement</div>;
+  return (
+    <ol className="claim-map-grid sh-claims" aria-label="Claims and their attacks and supports">
+      {model.claims.map(claim => <ClaimRow key={claim.node.id} claim={claim} onGoToClaim={onGoToClaim} />)}
+    </ol>
+  );
+}
+
+/** True when a statement recorded nothing for its plan: no claims count, focus, moves, assumptions or anticipated responses. */
+function planIsEmpty(model: StatementHowModel, counts: string): boolean {
+  return !counts && !model.focus && model.moves.length === 0 && model.assumptions.length === 0 && model.anticipated.length === 0;
+}
+
 export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }: {
   entry: TranscriptEntry;
   debate: StatementHowDebate | null | undefined;
@@ -86,29 +113,21 @@ export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }:
   onGoToClaim?: GoToClaim;
   part?: HowPart;
 }) {
-  const { nodes, edges } = readDebateHow(debate);
-  if (!nodes || nodes.length === 0) return <div className="claims-empty">No argument network yet</div>;
-  const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
-  const counts = statementCounts(model);
+  const { nodes: networkNodes, edges } = readDebateHow(debate);
   const showPlan = part !== 'claims';
   const showClaims = part !== 'plan';
+  // The claims need the argument network; the plan (focus, moves, assumptions, responses) is the statement's own metadata and does
+  // not, so the Plan tab is not hidden behind "No argument network yet" (t/1465).
+  if (showClaims && !networkNodes?.length) return <div className="claims-empty">No argument network yet</div>;
+  const nodes = networkNodes ?? [];
+  const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
+  const counts = statementCounts(model);
+  // t/1465: a statement with nothing recorded for the plan says so; the Plan tab is never a bare 'SAFETYIST · STATEMENT' header.
+  if (part === 'plan' && planIsEmpty(model, counts)) return <div className="claims-empty">No plan was recorded for this statement</div>;
   return (
     <div className="sh-layout">
-      {showPlan && <header className="sh-header">
-        <div className="claim-map-eyebrow">{speakerLabel(entry.speaker).toUpperCase()} · STATEMENT</div>
-        {counts && <div className="claim-map-counts">{counts}</div>}
-        {model.focus && <div className="sh-focus"><strong>Focus:</strong> {model.focus}</div>}
-        {model.moves.length > 0 && <HowMoves moves={model.moves} nodes={nodes} />}
-      </header>}
-
-      {showClaims && (model.claims.length === 0 ? (
-        <div className="claims-empty">No claims extracted for this statement</div>
-      ) : (
-        <ol className="claim-map-grid sh-claims" aria-label="Claims and their attacks and supports">
-          {model.claims.map(claim => <ClaimRow key={claim.node.id} claim={claim} onGoToClaim={onGoToClaim} />)}
-        </ol>
-      ))}
-
+      {showPlan && <PlanHeader entry={entry} model={model} counts={counts} nodes={nodes} />}
+      {showClaims && <ClaimsList model={model} onGoToClaim={onGoToClaim} />}
       {showPlan && model.assumptions.length > 0 && <HowAssumptions assumptions={model.assumptions} />}
       {showPlan && model.anticipated.length > 0 && <HowAnticipated items={model.anticipated} />}
       {/* t/1318, t/1321: no vocabulary terms or lineage here; they are the Why view's Vocabulary and Intellectual Lineage tabs. */}
