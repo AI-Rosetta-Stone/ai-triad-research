@@ -1,0 +1,125 @@
+# t/1499 (PR doctor 3/3, design t/1495#2): the scheduled wrapper for the PR doctor sweep. Versioned here (t/1383 pattern); the Windows task
+# "AITriad PR doctor" runs a copy in %LOCALAPPDATA%\aitriad (Install-ScheduledTaskScripts.ps1 puts it there). Every 30 minutes it runs
+# `node operations/devops/pr-doctor-sweep.mjs` from its OWN detached origin/main worktree (.worktrees\pr-doctor, created if missing, re-detached every run,
+# never the shared checkout). The t/1396 guard runs first: the worktree path must be its own git top level before any other git call on it.
+#
+# THE DEFAULT IS A DRY RUN: with no switch the sweep only logs what it WOULD do (pr-doctor-sweep.mjs's own default). Going live is a CHANGE OF THE TASK
+# COMMAND LINE, made by the DevOps Lead on the TL's go, one class at a time:  -SendPings  (the ping classes)  and/or  -ActClasses enqueue,rerun.
+# -InitLedger is for the very first run only (a missing ledger is otherwise untrusted: the sweep acts on nothing and pings).
+# TOKENS (Security t/1495#5 (1)): the sweep's reads and comments use the REVIEWER-APP token. This wrapper mints it with Invoke-AsAgentApp (the token lives only
+# for the node run and is revoked after), hands it to node as $env:PR_DOCTOR_APP_TOKEN, and CLEARS GH_TOKEN inside the block, so the user's gh (the only thing
+# allowed to rerun a check or run enqueue-pr.mjs) never carries the App token. If the App token cannot be minted the sweep falls back to the user's gh
+# for reads and comments (the fallback Security accepted) and this wrapper logs a WARN. Nothing here reads or prints a token.
+# ALERTS go to the DevOps Lead, once per NEW state (a state file; a clean run clears it): a node exit that is not 0, or a wrapper failure (the guard refusing,
+# a git failure). The watchdog (pr-doctor-watchdog.ps1) is a SEPARATE task that catches a dead schedule.
+# Register (NOT done by this change; only on the Lead's say, as the user, only when logged on):
+#   schtasks /Create /TN "AITriad PR doctor" /SC DAILY /ST 00:10 /RI 30 /DU 24:00 /TR "pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:\Users\jsnov\AppData\Local\aitriad\pr-doctor.ps1\"" /F
+#   then set ExecutionTimeLimit PT20M, StartWhenAvailable, MultipleInstances IgnoreNew (Set-ScheduledTask), as for 'AITriad installation snapshot'.
+# Remove:  schtasks /Delete /TN "AITriad PR doctor" /F   then delete this file, the state/last-run files and the .worktrees\pr-doctor worktree.
+# The parameters exist so the Pester test can point the script at a temp repo, temp files and a stub chat endpoint; the defaults are what the task uses.
+param(
+    [string]$Repo = 'C:\Users\jsnov\repos\ai-triad-research',
+    [string]$WorktreeName = 'pr-doctor',
+    [string]$LedgerPath = (Join-Path $env:LOCALAPPDATA 'aitriad\pr-doctor.json'),
+    [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'aitriad\pr-doctor.log'),
+    [string]$WrapperLogPath = (Join-Path $env:LOCALAPPDATA 'aitriad\pr-doctor-wrapper.log'),
+    [string]$StatePath = (Join-Path $env:LOCALAPPDATA 'aitriad\pr-doctor-alert-state.json'),
+    [string]$LastRunPath = (Join-Path $env:LOCALAPPDATA 'aitriad\pr-doctor-last-run.json'),
+    [string]$ChatUri = 'http://127.0.0.1:7420/api/mcp',
+    [switch]$SendPings,
+    [string]$ActClasses = '',
+    [switch]$InitLedger,
+    [switch]$NoAppToken
+)
+$ErrorActionPreference = 'Stop'
+$repo = $Repo
+$wt = Join-Path $repo (Join-Path '.worktrees' $WorktreeName)
+$log = $WrapperLogPath
+$sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker: the sender (chat refuses a send to yourself)
+$lead = 'cad2074a-520d-414b-a665-d505a9d24de5'     # DevOps Lead: the recipient
+function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+function Format-Body([string]$head, [string]$text) { $nl = [Environment]::NewLine; $fence = '`' * 3; return $head + $nl + $nl + $fence + 'text' + $nl + $text + $nl + $fence }
+function Get-Hash([string]$t) { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t))).Replace('-', '').Substring(0, 16).ToLowerInvariant() }
+function Send-Ping([string]$body) {
+    try {
+        $a = @{ sender = $sender; to = $lead; body = $body } | ConvertTo-Json -Compress
+        $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
+        $resp = Invoke-RestMethod -Uri $ChatUri -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
+        $out = $resp.result.structuredContent.result.stdout
+        if ($out -and $out -match '"ping"') { Log "pinged the DevOps Lead: $out"; return $true }
+        Log "WARN: ping not confirmed: $out"
+    } catch { Log "WARN: ping failed: $($_.Exception.Message)" }
+    return $false
+}
+function Send-Alert([string]$key, [string]$body) {
+    $prior = $null
+    if (Test-Path -LiteralPath $StatePath) { try { $prior = (Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json).key } catch { Log 'WARN: alert state unreadable; treating this alert as new' } }
+    if ($prior -eq $key) { Log "already pinged for this state ($key)"; return $true }
+    if (Send-Ping $body) { @{ key = $key } | ConvertTo-Json -Compress | Set-Content -LiteralPath $StatePath; return $true }
+    return $false   # not recorded: the next run retries
+}
+function Clear-Alert { if (Test-Path -LiteralPath $StatePath) { Remove-Item -LiteralPath $StatePath -Force } }
+function Write-LastRun([int]$code) { @{ at = (Get-Date).ToUniversalTime().ToString('o'); exit = $code } | ConvertTo-Json -Compress | Set-Content -LiteralPath $LastRunPath }
+try {
+    Log '--- start'
+    # t/1396 guard: the worktree path must be its own git top level, checked before any other git call on it.
+    if (Test-Path $wt) {
+        $top = (& git -C $wt rev-parse --show-toplevel 2>$null | Out-String).Trim()
+        $norm = { param([string]$p) [IO.Path]::GetFullPath($p).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) }
+        if (-not $top -or (& $norm $top) -ine (& $norm $wt)) { throw "WARN-fatal: $wt is not a worktree (git says its top level is '$top'); refusing to run git there (it would act on the repo above it)" }
+    }
+    if (-not (Test-Path $wt)) {
+        & git -C $repo fetch -q origin 2>&1 | Out-Null
+        & git -C $repo worktree add -q --detach $wt origin/main 2>&1 | ForEach-Object { Log "worktree: $_" }
+    }
+    & git -C $wt fetch -q origin 2>&1 | ForEach-Object { Log "fetch: $_" }
+    & git -C $wt checkout -q --detach origin/main 2>&1 | ForEach-Object { Log "checkout: $_" }
+    foreach ($d in 'C:\Program Files\nodejs', 'C:\Program Files\GitHub CLI', 'C:\Program Files\Git\cmd') {
+        if ((Test-Path $d) -and (($env:PATH -split ';') -notcontains $d)) { $env:PATH = "$d;$env:PATH" }
+    }
+    $node = Join-Path $wt 'operations\devops\pr-doctor-sweep.mjs'
+    $nodeArgs = @($node, "--ledger=$LedgerPath", "--log=$LogPath")
+    if ($SendPings) { $nodeArgs += '--send-pings' }
+    if ($ActClasses) { $nodeArgs += "--act-classes=$ActClasses" }
+    if ($InitLedger) { $nodeArgs += '--init-ledger' }
+    $runNode = {
+        param([string[]]$a)
+        $o = @(& node @a 2>&1 | ForEach-Object { "$_" })
+        [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE }
+    }
+    $res = $null
+    $ran = @{ node = $false }   # set once node has started inside the App-token block: a failure after that must NOT run the sweep a second time
+    if (-not $NoAppToken) {
+        try {
+            $mod = Join-Path $wt 'operations\devops\AgentAppToken.psm1'
+            if (-not (Test-Path -LiteralPath $mod)) { throw "AgentAppToken.psm1 not found in the worktree" }
+            Import-Module $mod -Force
+            $res = Invoke-AsAgentApp -Role reviewer -ScriptBlock {
+                # GH_TOKEN is the App token inside this block. Copy it for node's reads and comments, then CLEAR it so the user's gh calls
+                # (rerun, enqueue-pr.mjs) do not carry the App token. The value is never logged.
+                $ran.node = $true
+                $env:PR_DOCTOR_APP_TOKEN = $env:GH_TOKEN
+                $env:GH_TOKEN = $null
+                try { & $runNode (@($nodeArgs) + '--app-token-env=PR_DOCTOR_APP_TOKEN') } finally { $env:PR_DOCTOR_APP_TOKEN = $null }
+            }
+        } catch {
+            Log "WARN: the reviewer-App token could not be used ($($_.Exception.Message.Split([char]10)[0])); running without it: reads and comments fall back to the user's gh."
+            if ($ran.node) { throw }
+        }
+    }
+    if (-not $res) { $res = & $runNode $nodeArgs }
+    $res.Out | ForEach-Object { Log "sweep: $_" }
+    $code = [int]$res.Code
+    Log "node exit $code"
+    Write-LastRun $code
+    if ($code -eq 0) { Clear-Alert; Log 'clean: no alert'; exit 0 }
+    $key = "node-exit-${code}:" + (Get-Hash (($res.Out | Where-Object { $_ -match '^(WARN|valve|.*mode=)' } | Select-Object -Last 5) -join '|'))
+    $null = Send-Alert $key (Format-Body "PR doctor sweep (automated, t/1499) exited $code. See the PR doctor log." (($res.Out | Select-Object -Last 15) -join [Environment]::NewLine))
+    exit 1
+} catch {
+    $msg = $_.Exception.Message
+    Log "ERROR: $msg"
+    try { Write-LastRun 1 } catch { }
+    $null = Send-Alert ('wrapper-error:' + (Get-Hash $msg)) (Format-Body 'PR doctor wrapper ERROR (automated, t/1499): the run did not complete, so no PR was checked.' $msg)
+    exit 1
+}
