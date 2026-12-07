@@ -159,6 +159,10 @@ function Deploy-TaxEditorRelease {
         [string]$VerdictPath,
 
         [Parameter(ParameterSetName = 'Release')]
+        [ValidatePattern('^[0-9]{1,20}$')]
+        [string]$IgnoreOrphanRun,
+
+        [Parameter(ParameterSetName = 'Release')]
         [switch]$EnvBaselineTaken,
 
         [Parameter(ParameterSetName = 'Release')]
@@ -353,7 +357,7 @@ function Deploy-TaxEditorRelease {
                             $st['result'] = 're-attaching to the dispatched prod run'
                             return @{ AlreadyServing = $false; Adopt = $prodState['runId'] }
                         }
-                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -VerdictPath $VerdictPath -GoRef $Go -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force
+                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -VerdictPath $VerdictPath -GoRef $Go -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force -IgnoreOrphanRun $IgnoreOrphanRun
                     }
                 }
                 if ($pp -and $pp['AlreadyServing']) {
