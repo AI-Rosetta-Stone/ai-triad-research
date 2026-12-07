@@ -84,50 +84,69 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
     return { id: req.id, document: '', term, contextBefore: hasSplit ? optStr(req.context_before) : optStr(req.context), contextAfter: hasSplit ? optStr(req.context_after) : '' };
   };
 
-  const handler: BridgeHandler = async (req) => {
-    if (req.op === 'info') return { ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256() };
-    if (req.op === 'locate') {
-      const text = str(req.text, 'text');
-      const contextChars = req.context_chars === undefined ? undefined : Number(req.context_chars);
-      if (contextChars !== undefined && (!Number.isInteger(contextChars) || contextChars < 0 || contextChars > 5000)) throw new BridgeRequestError('invalid_request', '"context_chars" must be an integer from 0 to 5000');
-      const found = locateOccurrences(text, deps.loader.listColloquial(), contextChars);
-      return {
-        ...base,
-        lowercase_length_changed: text.toLowerCase().length !== text.length,
-        occurrences: found.map((o) => ({ term: o.colloquial_term, start: o.offset, end: o.offset + o.length, quote: text.substring(o.offset, o.offset + o.length), context_before: o.context_before, context_after: o.context_after })),
-      };
+  type Req = Record<string, unknown> & { id: string };
+
+  const opInfo = (): Record<string, unknown> => ({ ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256() });
+
+  const opLocate = (req: Req): Record<string, unknown> => {
+    const text = str(req.text, 'text');
+    const contextChars = req.context_chars === undefined ? undefined : Number(req.context_chars);
+    if (contextChars !== undefined && (!Number.isInteger(contextChars) || contextChars < 0 || contextChars > 5000)) throw new BridgeRequestError('invalid_request', '"context_chars" must be an integer from 0 to 5000');
+    const found = locateOccurrences(text, deps.loader.listColloquial(), contextChars);
+    return {
+      ...base,
+      lowercase_length_changed: text.toLowerCase().length !== text.length,
+      occurrences: found.map((o) => ({ term: o.colloquial_term, start: o.offset, end: o.offset + o.length, quote: text.substring(o.offset, o.offset + o.length), context_before: o.context_before, context_after: o.context_after })),
+    };
+  };
+
+  /** The context embedding for the prompt's local scores; a failed embedding is a WARN and the scores are phrase-only. */
+  const embedFor = async (o: Occurrence): Promise<number[] | null> => {
+    if (!deps.embedContext) return null;
+    try {
+      return await deps.embedContext(`${o.contextBefore} ${o.term} ${o.contextAfter}`);
+    } catch (e) {
+      deps.warn?.(`WARN translation: embedding failed for ${o.id}, the prompt shows phrase scores only: ${(e as Error).message}`);
+      return null;
     }
-    if (req.op === 'prompt') {
-      const o = occurrenceOf(req);
-      const col = deps.loader.getColloquial(o.term);
-      const senses = (col?.resolves_to ?? []).map((r) => deps.loader.getStandardized(r.standardized_term)).filter((s): s is NonNullable<typeof s> => s !== null);
-      if (senses.length === 0) throw new BridgeRequestError('unknown_term', `"${o.term}" has no candidate senses in the dictionary`);
-      let emb: number[] | null = null;
-      if (deps.embedContext) {
-        try {
-          emb = await deps.embedContext(`${o.contextBefore} ${o.term} ${o.contextAfter}`);
-        } catch (e) {
-          deps.warn?.(`WARN translation: embedding failed for ${o.id}, the prompt shows phrase scores only: ${(e as Error).message}`);
-        }
-      }
-      const loc = { colloquial_term: o.term, offset: 0, length: o.term.length, context_before: o.contextBefore, context_after: o.contextAfter };
-      const ens = resolveWithEnsemble({ occurrence: loc, candidateSenses: senses, senseEmbeddings: deps.senseEmbeddings, contextEmbedding: emb, config: DEFAULT_ENSEMBLE, routing: DEFAULT_ROUTING });
-      const prompt = buildFallbackPrompt({
-        occurrence: loc,
-        signals: ens.signals,
-        candidateSenses: senses,
-        config: { model: '', max_retries: 0, timeout_seconds: 0, max_candidate_senses: PROMPT_MAX_SENSES } as never,
-        largerContext: `${o.contextBefore} ${o.term} ${o.contextAfter}`.trim(),
-      });
-      // the sense ids the prompt offers (buildFallbackPrompt: top PROMPT_MAX_SENSES by local score): a model answer outside them is rejected by the caller
-      const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical).filter((c) => senses.some((x) => x.canonical_form === c));
-      return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
-    }
-    if (req.op !== undefined && req.op !== 'resolve') throw new BridgeRequestError('unknown_op', `unknown op "${String(req.op)}" (resolve, locate, prompt or info)`);
+  };
+
+  const opPrompt = async (req: Req): Promise<Record<string, unknown>> => {
+    const o = occurrenceOf(req);
+    const col = deps.loader.getColloquial(o.term);
+    const senses = (col?.resolves_to ?? []).map((r) => deps.loader.getStandardized(r.standardized_term)).filter((s): s is NonNullable<typeof s> => s !== null);
+    if (senses.length === 0) throw new BridgeRequestError('unknown_term', `"${o.term}" has no candidate senses in the dictionary`);
+    const emb = await embedFor(o);
+    const loc = { colloquial_term: o.term, offset: 0, length: o.term.length, context_before: o.contextBefore, context_after: o.contextAfter };
+    const ens = resolveWithEnsemble({ occurrence: loc, candidateSenses: senses, senseEmbeddings: deps.senseEmbeddings, contextEmbedding: emb, config: DEFAULT_ENSEMBLE, routing: DEFAULT_ROUTING });
+    const prompt = buildFallbackPrompt({
+      occurrence: loc,
+      signals: ens.signals,
+      candidateSenses: senses,
+      config: { model: '', max_retries: 0, timeout_seconds: 0, max_candidate_senses: PROMPT_MAX_SENSES } as never,
+      largerContext: `${o.contextBefore} ${o.term} ${o.contextAfter}`.trim(),
+    });
+    // the sense ids the prompt offers (buildFallbackPrompt: top PROMPT_MAX_SENSES by local score): a model answer outside them is rejected by the caller
+    const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical).filter((c) => senses.some((x) => x.canonical_form === c));
+    return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
+  };
+
+  const opResolve = async (req: Req): Promise<Record<string, unknown>> => {
     const o = occurrenceOf(req);
     const r = await resolveOccurrence(o, rdeps);
     const camp = typeof req.camp === 'string' && req.camp !== '' ? req.camp : null;
     return { ...base, stage: r.method === 'unresolved' ? 'leftover' : r.method, sense_id: r.sense, top_sense: r.topSense, score: r.topScore, margin: r.margin, camp_default_sense: camp ? campDefaultSense(deps.loader, o.term, camp) : null };
+  };
+
+  const handler: BridgeHandler = async (req) => {
+    switch (req.op) {
+      case 'info': return opInfo();
+      case 'locate': return opLocate(req);
+      case 'prompt': return opPrompt(req);
+      case undefined:
+      case 'resolve': return opResolve(req);
+      default: throw new BridgeRequestError('unknown_op', `unknown op "${String(req.op)}" (resolve, locate, prompt or info)`);
+    }
   };
   return { handler, resolverVersion: version, configHash: deps.configHash };
 }
