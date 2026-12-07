@@ -6,7 +6,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './SituationDebatePanel.css';
 import type { SituationNode } from '../../types/taxonomy';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import { useTaxonomyStore, backendForModelWithFallback, MODELS_BY_BACKEND, type AIBackend } from '../../hooks/useTaxonomyStore';
+import { useTaxonomyStore, backendForModelWithFallback, MODELS_BY_BACKEND, type AIBackend, type AIModel } from '../../hooks/useTaxonomyStore';
 import { ModelPicker } from '../shared/ModelPicker';
 import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
@@ -211,7 +211,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
               family={customFamily}
               model={customModel}
               onFamilyChange={setCustomFamily}
-              onModelChange={(model) => setCustomModel(model as string)}
+              onModelChange={(model) => setCustomModel(model as AIModel)}
               defaultModelId={geminiModel}
               temperature={{
                 value: temperature,
