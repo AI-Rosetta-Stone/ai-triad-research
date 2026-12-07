@@ -1,0 +1,149 @@
+# Tag: ingestion (t/1271)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    Publish-ClaimRunStore (t/1271): claims/v2/<doc> becomes a byte copy of the run store's folder, a replaced run is moved to the archive (never deleted), a failed
+    run is never published, an unchanged file is not a freeze target, and the freeze record's hash is the one freeze_record_check.py computes.
+#>
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    function script:Put([string]$Path, [string]$Text) { New-Item -ItemType Directory -Force -Path (Split-Path $Path -Parent) | Out-Null; [System.IO.File]::WriteAllBytes($Path, [System.Text.UTF8Encoding]::new($false).GetBytes($Text)) }
+    function script:Doc([string]$Store, [string]$Doc, [string]$Run, [bool]$Passed = $true) {
+        script:Put (Join-Path $Store "$Doc/current.json") ('{"run_id":"' + $Run + '"}' + "`n")
+        script:Put (Join-Path $Store "$Doc/runs/$Run/manifest.json") ('{"run_id":"' + $Run + '","checks":{"passed":' + $Passed.ToString().ToLower() + '}}' + "`n")
+        script:Put (Join-Path $Store "$Doc/runs/$Run/claims.jsonl") ('{"claim_id":"' + $Doc + '@a#0","é":"unicode kept"}' + "`n")
+    }
+}
+
+Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
+    BeforeEach {
+        $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $script:Store = Join-Path $script:Root 'store'; $script:Data = Join-Path $script:Root 'data'; $script:Arch = Join-Path $script:Root 'archive'
+        New-Item -ItemType Directory -Force -Path $script:Store, $script:Data, $script:Arch | Out-Null
+        function script:Run([hashtable]$Extra = @{}) { Publish-ClaimRunStore -StoreRoot $script:Store -DataRoot $script:Data -ArchiveRoot $script:Arch @Extra -WarningAction SilentlyContinue }
+    }
+    It 'a dry run writes nothing and plans the targets' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        $r = script:Run
+        $r.Applied | Should -BeFalse
+        @($r.Documents) | Should -Be @('doc-a')
+        @($r.Targets).Count | Should -Be 3
+        Test-Path (Join-Path $script:Data 'claims') | Should -BeFalse
+    }
+    It 'applies: byte copies, a replaced run goes to the archive (not deleted) and its files are removals; the record carries the hash' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        $rec = Join-Path $script:Root 'rec/frozen_t.json'
+        $r = script:Run @{ Apply = $true; FreezeRecordPath = $rec; Ticket = 't/9'; Go = 't/9#2' }
+        $d = Join-Path $script:Data 'claims/v2/doc-a'
+        (Get-Content -Raw (Join-Path $d 'current.json') | ConvertFrom-Json).run_id | Should -Be 'r2'
+        Test-Path (Join-Path $d 'runs/r1') | Should -BeFalse
+        Test-Path (Join-Path $script:Arch 'doc-a/r1/claims.jsonl') | Should -BeTrue
+        @($r.Removals | Sort-Object) | Should -Be @('claims/v2/doc-a/runs/r1/claims.jsonl', 'claims/v2/doc-a/runs/r1/manifest.json')
+        @($r.Archived) | Should -Be @('doc-a/r1')
+        [System.IO.File]::ReadAllBytes((Join-Path $d 'runs/r2/claims.jsonl')) | Should -Be ([System.IO.File]::ReadAllBytes((Join-Path $script:Store 'doc-a/runs/r2/claims.jsonl')))
+        $j = Get-Content -Raw $rec | ConvertFrom-Json
+        $j.ticket | Should -Be 't/9'; $j.go | Should -Be 't/9#2'; $j.sha256 | Should -Be $r.RecordHash
+        @($j.removals).Count | Should -Be 2
+    }
+    It 'an unchanged file is not a target, a second publish changes nothing' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        $null = script:Run @{ Apply = $true }
+        $r = script:Run @{ Apply = $true }
+        @($r.Targets).Count | Should -Be 0
+        @($r.Removals).Count | Should -Be 0
+    }
+    It 'a run whose checks did not pass is skipped with a reason and nothing is written for it' {
+        script:Doc $script:Store 'doc-bad' 'r1' $false
+        script:Doc $script:Store 'doc-ok' 'r1'
+        $r = script:Run @{ Apply = $true }
+        @($r.Documents) | Should -Be @('doc-ok')
+        @($r.Skipped).Count | Should -Be 1
+        $r.Skipped[0].reason | Should -BeLike '*passed checks*'
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-bad') | Should -BeFalse
+    }
+    It 'refuses an archive inside the data repo, and an existing archive target' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        Push-Location $script:Data; try { git init -q 2>$null | Out-Null } finally { Pop-Location }
+        { Publish-ClaimRunStore -StoreRoot $script:Store -DataRoot $script:Data -ArchiveRoot (Join-Path $script:Data 'arch') -WarningAction SilentlyContinue } | Should -Throw '*inside*'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        New-Item -ItemType Directory -Force -Path (Join-Path $script:Arch 'doc-a/r1') | Out-Null
+        { script:Run @{ Apply = $true } } | Should -Throw '*already exists*'
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
+    }
+    It 'a forced copy failure leaves current.json unchanged and archives nothing (t/1271 order)' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        # a directory where the new claims.jsonl must go makes the copy fail
+        New-Item -ItemType Directory -Force -Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/claims.jsonl') | Out-Null
+        { script:Run @{ Apply = $true } } | Should -Throw
+        $d = Join-Path $script:Data 'claims/v2/doc-a'
+        (Get-Content -Raw (Join-Path $d 'current.json') | ConvertFrom-Json).run_id | Should -Be 'r1'
+        Test-Path (Join-Path $d 'runs/r1/claims.jsonl') | Should -BeTrue
+        Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse
+    }
+    It 'current.json is written after every run file and the replaced run is archived after current.json' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        $d = Join-Path $script:Data 'claims/v2/doc-a'
+        $before = [datetime]::UtcNow
+        $null = script:Run @{ Apply = $true }
+        $cur = (Get-Item (Join-Path $d 'current.json')).LastWriteTimeUtc
+        foreach ($f in Get-ChildItem (Join-Path $d 'runs/r2') -File) { $f.LastWriteTimeUtc | Should -BeLessOrEqual $cur }
+        (Get-Item (Join-Path $script:Arch 'doc-a/r1')).LastWriteTimeUtc | Should -BeGreaterOrEqual $before.AddSeconds(-1)
+    }
+    It 'a dry run with an old run present archives and moves nothing' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        $r = script:Run
+        @($r.Archived) | Should -Be @('doc-a/r1')
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2') | Should -BeFalse
+        Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse
+    }
+    It 'a dry run does not write the freeze record' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        $rec = Join-Path $script:Root 'rec/frozen.json'
+        $null = script:Run @{ FreezeRecordPath = $rec; Ticket = 't/9'; Go = 't/9#2' }
+        Test-Path $rec | Should -BeFalse
+    }
+    It 'a same-named run directory is replaced wholesale: a stale file in it is a removal and is gone; non-run files under the doc folder stay' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r2'
+        script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/stale.txt') 'old'
+        script:Put (Join-Path $script:Data 'claims/v2/doc-a/notes.md') 'keep me'
+        $r = script:Run @{ Apply = $true }
+        @($r.Removals) | Should -Be @('claims/v2/doc-a/runs/r2/stale.txt')
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/stale.txt') | Should -BeFalse
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/notes.md') | Should -BeTrue
+    }
+    It 'with two replaced runs, an existing archive target for the second stops before the first is moved' {
+        script:Doc $script:Store 'doc-a' 'r3'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/manifest.json') '{}'
+        New-Item -ItemType Directory -Force -Path (Join-Path $script:Arch 'doc-a/r2') | Out-Null
+        { script:Run @{ Apply = $true } } | Should -Throw '*nothing was written or moved*'
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
+        Test-Path (Join-Path $script:Arch 'doc-a/r1') | Should -BeFalse
+    }
+    It 'a freeze record needs a ticket as well as a go ref' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = ''; Go = 't/9#2' } } | Should -Throw '*-Ticket*'
+    }
+    It 'refuses a freeze record without a ticket and a go ref' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = 't/9'; Go = 'soon' } } | Should -Throw '*-Go*'
+    }
+}
+
+Describe 'Get-ClaimFreezeRecordHash' -Tag 'ingestion' {
+    It 'equals record_hash() of freeze_record_check.py (a vector computed with the Python)' {
+        $h = & (Get-Module AITriad) { Get-ClaimFreezeRecordHash -Targets @('claims/v2/b/x.json', 'claims/v2/a/y_z.jsonl') -Removals @('claims/v2/c/z.json') }
+        $h | Should -Be '227f2083e1fdcd9b3db38d2fb6ae7b67f70eab23e0ac851d83c8e8d4e85040c9'
+    }
+}
