@@ -85,6 +85,11 @@ function Invoke-ClaimNodeCli {
                 $line = $task.Result
                 if ($null -eq $line) { throw 'the child closed its output (EOF)' }
                 if (-not $line.Trim()) { continue }
+                if (-not $line.TrimStart().StartsWith('{')) {
+                    # The real translation CLI's onnxruntime native code writes warnings to stdout; a reply is always a JSON object line.
+                    Write-Warning "Invoke-ClaimNodeCli: skipped a non-JSON stdout line from the bridge: $($line.Substring(0, [Math]::Min(120, $line.Length)))"
+                    continue
+                }
                 $o = $line | ConvertFrom-Json
                 $rid = if ($o.PSObject.Properties['id']) { [string]$o.id } else { '' }
                 if (-not $byId.ContainsKey($rid)) { throw (New-ActionableError -AsErrorRecord -Goal 'Read a bridge reply' -Problem "A reply carries id '$rid', which no pending request has: $($line.Substring(0, [Math]::Min(200, $line.Length)))" -Location 'ClaimNodeCli.ps1: Invoke-ClaimNodeCli' -NextSteps @('This is a protocol fault in the bridge; do not retry')) }

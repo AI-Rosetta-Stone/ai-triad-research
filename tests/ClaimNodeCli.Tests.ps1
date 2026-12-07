@@ -44,6 +44,11 @@ Describe 'Claim node bridge client' -Tag 'ingestion' -Skip:(-not (Get-Command no
         @($r.Replies | ForEach-Object echo) | Should -Be @('one', 'two', 'three')
         $r.Restarts | Should -Be 0
     }
+    It 'skips a non-JSON stdout line (onnxruntime noise) and still returns the reply, without a restart' {
+        $r = script:Run 'noise' @(@{ id = 'a'; text = 'one' })
+        @($r.Replies | ForEach-Object echo) | Should -Be @('one')
+        $r.Restarts | Should -Be 0
+    }
     It 'matches replies by id when the child answers a batch in reverse order' {
         $env:MOCK_BATCH = '3'
         try { $r = script:Run 'reverse' @(@{ id = 'a'; text = 'one' }, @{ id = 'b'; text = 'two' }, @{ id = 'c'; text = 'three' }) } finally { Remove-Item Env:MOCK_BATCH -ErrorAction SilentlyContinue }
