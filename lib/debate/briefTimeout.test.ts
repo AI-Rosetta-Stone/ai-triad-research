@@ -144,6 +144,10 @@ describe('brief timeout grows on retry and is logged (t/1525)', () => {
   });
 
   it('a brief timeout still retries where there is no Buffer global (renderer)', async () => {
+    // A recorder must be set: the log payload (with promptBytes) is only built when one exists.
+    const prev = getGlobalRecorder();
+    const recorder = new FlightRecorder({ capacity: 100, dumpOnError: false });
+    setGlobalRecorder(recorder);
     vi.stubGlobal('Buffer', undefined);
     try {
       const seen: number[] = [];
@@ -157,8 +161,10 @@ describe('brief timeout grows on retry and is logged (t/1525)', () => {
       };
       await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 1000 }, generate);
       expect(seen).toEqual([1000, 1500]);
+      expect(JSON.stringify(recorder.snapshot().events)).toMatch(/"promptBytes":[0-9]+/); // the payload was built without Buffer
     } finally {
       vi.unstubAllGlobals();
+      if (prev) setGlobalRecorder(prev);
     }
   });
 
@@ -169,14 +175,19 @@ describe('brief timeout grows on retry and is logged (t/1525)', () => {
     try {
       let n = 0;
       const generate: StageGenerateFn = async (_p, _m, _o, label) => {
-        if (label.includes('brief') && ++n === 1) throw new DOMException('The operation was aborted', 'AbortError');
+        if (label.includes('brief') && ++n <= 2) throw new DOMException('The operation was aborted', 'AbortError');
         return STAGE_RESPONSES[stageKey(label)];
       };
-      await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 1000 }, generate);
-      const ev = JSON.stringify(recorder.snapshot().events.filter(e => String(e.message).includes('Opening brief timed out')));
-      expect(ev).toContain('"timeoutMs":1000');
-      expect(ev).toContain('"nextTimeoutMs":1500');
-      expect(ev).toMatch(/"promptBytes":[0-9]+/);
+      await runOpeningPipeline({ ...INPUT, briefTimeoutMs: 1000, briefMaxRetries: 3 }, generate);
+      const logged = recorder.snapshot().events
+        .filter(e => String(e.message).includes('Opening brief timed out'))
+        .map(e => e.data as { model: string; timeoutMs: number; nextTimeoutMs: number; promptBytes: number });
+      expect(logged).toHaveLength(2);
+      // Each timeout logs the budget THAT attempt used (not the base), and the next attempt's budget.
+      expect(logged.map(l => l.timeoutMs)).toEqual([1000, 1500]);
+      expect(logged.map(l => l.nextTimeoutMs)).toEqual([1500, 2250]);
+      expect(logged.every(l => l.model === 'test-model')).toBe(true);
+      expect(logged.every(l => Number.isInteger(l.promptBytes) && l.promptBytes > 0)).toBe(true);
     } finally {
       if (prev) setGlobalRecorder(prev);
     }
