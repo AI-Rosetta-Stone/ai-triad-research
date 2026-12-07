@@ -607,48 +607,11 @@ def _assert_corpus_complete(node_count, conflict_count, conflicts_dir, allow_mis
         )
 
 
-def cmd_generate(args):
-    """Rebuild embeddings.json from all taxonomy JSON files and policy registry.
-
-    For taxonomy nodes, produces a weighted combination of five field embeddings:
-      - description (the node description verbatim — Excludes INCLUDED, no label prefix)
-      - assumes (assumption statements joined with ". ")
-      - lineage (deduplicated lineage category labels)
-      - epistemic_type (e.g. "normative prescription")
-      - rhetorical_strategy (e.g. "precautionary framing, moral imperative")
-
-    Each field is encoded raw (normalize_embeddings=False), the fields are
-    weighted-summed, then the combined vector is L2-normalized exactly once.
-    This raw-sum-then-single-normalize composition is deliberate — normalizing
-    per field first would flatten the weight ratios (t/268, see combination site).
-
-    Weights are configurable via --field-weights (DEFAULT_FIELD_WEIGHTS =
-    1/0/0/0/0). Policies and conflicts each use a single embedding of their
-    action/claim text, normalized individually.
-    """
-    nodes = _load_taxonomy_nodes()
-    policies = _load_policy_registry()
-    conflicts = _load_conflict_nodes()
-
-    if not nodes and not policies and not conflicts:
-        print("Error: no taxonomy nodes, policies, or conflicts found.", file=sys.stderr)
-        sys.exit(1)
-
-    # t/2877 — fail loud BEFORE the expensive encode if a whole node class was silently
-    # dropped (e.g. conflicts, via a path/cwd mis-resolution). Never ship a truncated corpus.
-    try:
-        _assert_corpus_complete(
-            len(nodes), len(conflicts), CONFLICTS_DIR,
-            getattr(args, "allow_missing_conflicts", False),
-        )
-    except ValueError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        sys.exit(1)
-
-    # Parse weights
+def _parse_field_weights(spec):
+    """Parse --field-weights (5 values, or the old 3-value form) into a normalised 5-tuple; exits on a bad length."""
     weights = (
-        tuple(float(x) for x in args.field_weights.split(","))
-        if hasattr(args, "field_weights") and args.field_weights
+        tuple(float(x) for x in spec.split(","))
+        if spec
         else DEFAULT_FIELD_WEIGHTS
     )
     if len(weights) == 3:
@@ -657,21 +620,20 @@ def cmd_generate(args):
     if len(weights) != 5:
         print(f"Error: --field-weights requires 5 values (description,assumes,lineage,epistemic,rhetorical), got {len(weights)}", file=sys.stderr)
         sys.exit(1)
-    w_desc, w_assumes, w_lineage, w_epistemic, w_rhetorical = weights
     weight_sum = sum(weights)
     if abs(weight_sum - 1.0) > 0.01:
         print(f"Warning: field weights sum to {weight_sum}, not 1.0. Normalizing.", file=sys.stderr)
-        w_desc, w_assumes, w_lineage, w_epistemic, w_rhetorical = (w / weight_sum for w in weights)
+        weights = tuple(w / weight_sum for w in weights)
+    return weights
 
-    print(
-        f"Field weights: description={w_desc:.2f}, assumes={w_assumes:.2f}, "
-        f"lineage={w_lineage:.2f}, epistemic={w_epistemic:.2f}, rhetorical={w_rhetorical:.2f}",
-        file=sys.stderr,
-    )
 
-    lineage_map = _load_lineage_categories()
-    model = _load_model()
+def _encode_corpus(nodes, policies, conflicts, weights, model, lineage_map):
+    """Encode taxonomy nodes, policies and conflicts into embeddings.json entries (t/1458: shared by generate and update).
 
+    Returns (nodes_dict, dimension, exclusion_count, policy_count, conflict_count). The recipe is the one cmd_generate always used:
+    five raw field encodings, weighted sum, ONE L2 normalisation, a separate normalised exclusion vector, the degenerate flag.
+    """
+    w_desc, w_assumes, w_lineage, w_epistemic, w_rhetorical = weights
     # ── Compose field texts for taxonomy nodes ───────────────────────
     desc_texts = []
     assumes_texts = []
@@ -801,10 +763,66 @@ def cmd_generate(args):
             "pov": "conflict",
             "vector": conflict_vecs[i].tolist(),
         }
+    return nodes_dict, int(all_vecs.shape[1]), excl_count, len(policy_texts), len(conflict_texts)
+
+
+def cmd_generate(args):
+    """Rebuild embeddings.json from all taxonomy JSON files and policy registry.
+
+    For taxonomy nodes, produces a weighted combination of five field embeddings:
+      - description (the node description verbatim — Excludes INCLUDED, no label prefix)
+      - assumes (assumption statements joined with ". ")
+      - lineage (deduplicated lineage category labels)
+      - epistemic_type (e.g. "normative prescription")
+      - rhetorical_strategy (e.g. "precautionary framing, moral imperative")
+
+    Each field is encoded raw (normalize_embeddings=False), the fields are
+    weighted-summed, then the combined vector is L2-normalized exactly once.
+    This raw-sum-then-single-normalize composition is deliberate — normalizing
+    per field first would flatten the weight ratios (t/268, see combination site).
+
+    Weights are configurable via --field-weights (DEFAULT_FIELD_WEIGHTS =
+    1/0/0/0/0). Policies and conflicts each use a single embedding of their
+    action/claim text, normalized individually.
+    """
+    nodes = _load_taxonomy_nodes()
+    policies = _load_policy_registry()
+    conflicts = _load_conflict_nodes()
+
+    if not nodes and not policies and not conflicts:
+        print("Error: no taxonomy nodes, policies, or conflicts found.", file=sys.stderr)
+        sys.exit(1)
+
+    # t/2877 — fail loud BEFORE the expensive encode if a whole node class was silently
+    # dropped (e.g. conflicts, via a path/cwd mis-resolution). Never ship a truncated corpus.
+    try:
+        _assert_corpus_complete(
+            len(nodes), len(conflicts), CONFLICTS_DIR,
+            getattr(args, "allow_missing_conflicts", False),
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    # Parse weights
+    weights = _parse_field_weights(getattr(args, "field_weights", None))
+    w_desc, w_assumes, w_lineage, w_epistemic, w_rhetorical = weights
+
+    print(
+        f"Field weights: description={w_desc:.2f}, assumes={w_assumes:.2f}, "
+        f"lineage={w_lineage:.2f}, epistemic={w_epistemic:.2f}, rhetorical={w_rhetorical:.2f}",
+        file=sys.stderr,
+    )
+
+    lineage_map = _load_lineage_categories()
+    model = _load_model()
+
+    nodes_dict, dimension, excl_count, n_policies, n_conflicts = _encode_corpus(nodes, policies, conflicts, (w_desc, w_assumes, w_lineage, w_epistemic, w_rhetorical), model, lineage_map)
+    n = len(nodes)
 
     output = _build_envelope(
         MODEL_NAME,
-        all_vecs.shape[1],
+        dimension,
         (w_desc, w_assumes, w_lineage, w_epistemic, w_rhetorical),
         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         nodes_dict,
@@ -820,10 +838,123 @@ def cmd_generate(args):
     )
     print(
         f"Wrote {len(nodes_dict)} embeddings ({n} nodes [{excl_count} with exclusion_vector] + "
-        f"{len(policy_texts)} policies + {len(conflict_texts)} conflicts, "
-        f"{all_vecs.shape[1]}d) to {out_path}",
+        f"{n_policies} policies + {n_conflicts} conflicts, "
+        f"{dimension}d) to {out_path}",
         file=sys.stderr,
     )
+
+
+def _read_update_ids(args):
+    """The node ids named by --ids (comma list) and --ids-from-file (one id per line, # comments), de-duplicated in first-seen order."""
+    ids = []
+    if getattr(args, "ids", None):
+        ids.extend(x.strip() for x in args.ids.split(","))
+    if getattr(args, "ids_from_file", None):
+        for line in Path(args.ids_from_file).read_text(encoding="utf-8").splitlines():
+            line = line.split("#", 1)[0].strip()
+            if line:
+                ids.append(line)
+    return list(dict.fromkeys(i for i in ids if i))
+
+
+def _same_entry(old, new, atol=1e-6):
+    """True when an existing embeddings entry and a freshly encoded one are the same to float tolerance (so an unchanged node is not rewritten)."""
+    if old.get("pov") != new.get("pov") or bool(old.get("degenerate")) != bool(new.get("degenerate")):
+        return False
+    for key in ("vector", "exclusion_vector"):
+        a, b = old.get(key), new.get(key)
+        if (a is None) != (b is None):
+            return False
+        if a is not None and (len(a) != len(b) or not np.allclose(a, b, atol=atol, rtol=0)):
+            return False
+    return True
+
+
+def cmd_update(args):
+    """Re-encode ONLY the named node ids and patch embeddings.json (t/1458, for the data-repo workflow t/1457).
+
+    Uses the same recipe as generate (_encode_corpus: _compose_field_texts, the field weights, the single L2 normalisation, the exclusion
+    vector, the degenerate flag) and the same completeness check. An id that is no longer in the taxonomy, the policy registry or the
+    conflicts is REMOVED from the file. An entry whose new vector equals the old to 1e-6 is kept exactly as it was, and when nothing
+    changes the file is not written at all (byte-identical, no churn). Entry order follows the corpus order, as generate writes it; entries not
+    named are never touched. The existing file's model and field weights must match this run's, otherwise the vectors would mix recipes:
+    that case is an error telling you to run generate.
+    """
+    ids = _read_update_ids(args)
+    if not ids:
+        print("Error: update needs --ids and/or --ids-from-file with at least one node id.", file=sys.stderr)
+        sys.exit(1)
+
+    emb_path = Path(args.embeddings).expanduser().resolve() if getattr(args, "embeddings", None) else EMBEDDINGS_FILE
+    if not emb_path.exists():
+        print(f"Error: {emb_path} does not exist; run `generate` first (update patches an existing file).", file=sys.stderr)
+        sys.exit(1)
+    existing = json.loads(emb_path.read_text(encoding="utf-8"))
+    old_nodes = existing.get("nodes", {})
+
+    weights = _parse_field_weights(getattr(args, "field_weights", None))
+    old_w = existing.get("field_weights", {})
+    old_tuple = tuple(old_w.get(k, 0.0) for k in ("description", "assumes", "lineage", "epistemic", "rhetorical"))
+    if existing.get("model") != MODEL_NAME or not np.allclose(old_tuple, weights, atol=1e-9):
+        print(
+            f"Error: {emb_path} was built with model {existing.get('model')!r} and field weights {old_tuple}, "
+            f"but this update uses {MODEL_NAME!r} and {weights}. Mixing recipes would corrupt the file; run `generate` instead.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    nodes = _load_taxonomy_nodes()
+    policies = _load_policy_registry()
+    conflicts = _load_conflict_nodes()
+    if not nodes and not policies and not conflicts:
+        print("Error: no taxonomy nodes, policies, or conflicts found.", file=sys.stderr)
+        sys.exit(1)
+    try:
+        _assert_corpus_complete(len(nodes), len(conflicts), CONFLICTS_DIR, getattr(args, "allow_missing_conflicts", False))
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    corpus_order = [n["id"] for _, n in nodes] + [p["id"] for p in policies] + [c["claim_id"] for c in conflicts]
+    corpus = set(corpus_order)
+    targets = [i for i in ids if i in corpus]
+    removed = [i for i in ids if i not in corpus and i in old_nodes]
+    unknown = [i for i in ids if i not in corpus and i not in old_nodes]
+    for i in unknown:
+        print(f"Warning: id {i} is in neither the corpus nor embeddings.json; ignored.", file=sys.stderr)
+
+    fresh = {}
+    if targets:
+        tset = set(targets)
+        sub_nodes = [(pov, n) for pov, n in nodes if n["id"] in tset]
+        sub_pol = [p for p in policies if p["id"] in tset]
+        sub_con = [c for c in conflicts if c["claim_id"] in tset]
+        fresh, _dim, _ex, _np, _nc = _encode_corpus(sub_nodes, sub_pol, sub_con, weights, _load_model(), _load_lineage_categories())
+
+    patched = {}
+    for i in corpus_order:
+        if i in fresh:
+            patched[i] = old_nodes[i] if (i in old_nodes and _same_entry(old_nodes[i], fresh[i])) else fresh[i]
+        elif i in old_nodes:
+            patched[i] = old_nodes[i]
+        else:
+            print(f"Warning: {i} is in the corpus but not in embeddings.json and was not named; run generate or name it.", file=sys.stderr)
+    stale = [i for i in old_nodes if i not in corpus and i not in removed]
+    for i in stale:
+        patched[i] = old_nodes[i]
+    if stale:
+        print(f"Warning: {len(stale)} entries in embeddings.json are no longer in the corpus and were not named (kept): {', '.join(stale[:10])}", file=sys.stderr)
+
+    if patched == old_nodes and list(patched) == list(old_nodes):
+        print(f"No change: {len(targets)} named id(s) re-encoded, {len(removed)} removed; {emb_path} left untouched.", file=sys.stderr)
+        return
+    out = dict(existing)
+    out["nodes"] = patched
+    out["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    emb_path.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    changed = [i for i in targets if patched[i] is not old_nodes.get(i)]
+    print(f"Updated {emb_path}: {len(changed)} entries re-encoded and changed ({', '.join(changed[:10])}), {len(removed)} removed ({', '.join(removed[:10])}).", file=sys.stderr)
+
 
 
 def cmd_query(args):
@@ -1239,6 +1370,15 @@ def main():
         ),
     )
 
+    # update (t/1458)
+    upd = sub.add_parser("update", help="Re-encode only the named node ids and patch embeddings.json (t/1458)")
+    upd.add_argument("--ids", default=None, help="Comma-separated node, policy or conflict ids to re-encode (an id that left the corpus is removed from the file)")
+    upd.add_argument("--ids-from-file", default=None, help="File with one id per line (# comments allowed)")
+    upd.add_argument("--embeddings", default=None, help="The embeddings.json to patch (default: <taxonomy-dir>/embeddings.json)")
+    upd.add_argument("--field-weights", default=None, help="Must match the weights the file was built with (default: the default weights)")
+    upd.add_argument("--conflicts-dir", default=None, help="Same as generate")
+    upd.add_argument("--allow-missing-conflicts", action="store_true", help="Same as generate")
+
     # query
     q = sub.add_parser("query", help="Semantic search over taxonomy nodes")
     q.add_argument("text", help="The search text to find similar nodes for")
@@ -1321,6 +1461,8 @@ def main():
 
     if args.command == "generate":
         cmd_generate(args)
+    elif args.command == "update":
+        cmd_update(args)
     elif args.command == "query":
         cmd_query(args)
     elif args.command == "find-overlaps":
