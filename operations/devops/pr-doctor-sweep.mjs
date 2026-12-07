@@ -180,6 +180,7 @@ export async function run(o, deps = {}) {
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   const { run: toRun, dropped, hit } = applyValve(actions, ledger, nowMs);
   const done = [];
+  const attempted = [];
   for (const a of toRun) {
     const tag = `#${a.pr} ${a.class} ${a.action}`;
     if (a.action === 'ping') {
@@ -191,7 +192,7 @@ export async function run(o, deps = {}) {
     const call = a.action === 'enqueue' ? { kind: 'enqueue', pr: a.pr, expectedHead: a.head } : { kind: 'rerun', runId: a.runIds[0], path: (items.find((i) => i.number === a.pr).facts.runs.find((r) => r.id === a.runIds[0]) ?? {}).path };
     let r;
     try { r = writer.write(call); } catch (e) { r = { ok: false, reason: `NOT ALLOWED: ${e.message}` }; }
-    if (!r.ok) { errors += 1; append(`WARN: ${tag} failed (${String(r.reason).slice(0, 200)})${r.headMoved ? '' : r.refused ? ' [enqueue-pr refused: final, not retried this head]' : ''}`); if (r.refused) done.push({ ...a, key: a.key }); continue; }
+    if (!r.ok) { errors += 1; if (a.action === 'rerun') attempted.push(a); append(`WARN: ${tag} failed (${String(r.reason).slice(0, 200)})${r.headMoved ? '' : r.refused ? ' [enqueue-pr refused: final, not retried this head]' : ''}`); if (r.refused) done.push({ ...a, key: a.key }); continue; }
     done.push(a);
     append(`ACTED ${a.action} ${tag} token=${tokens[a.action]}`);
     const body = TEMPLATES[`comment-${a.action}`](a);
@@ -206,7 +207,7 @@ export async function run(o, deps = {}) {
 
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), seen: episodesToSee(items) }, nowMs), fsx); }
+    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items) }, nowMs), fsx); }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
   }
   const classes = {};
