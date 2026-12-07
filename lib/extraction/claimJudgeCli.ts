@@ -108,6 +108,30 @@ function readItems(itemsPath: string): ReturnType<typeof gateItemsOf> {
 const defaultClient = (registry: ModelRegistry, apiKey: string): ReturnType<NonNullable<CliDeps['createClient']>> =>
   createAIClient({ fetch: globalThis.fetch, resolveApiKey: () => apiKey, onRetryLog: (m) => console.warn(`WARN ${m}`) }, registry);
 
+interface CallResult { text: string; stopReason?: string; rawStopReason?: string; usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number } }
+
+/** One record per model call (t/1474): the provider's stop reason and token counts as reported, with thinking derived
+ *  (Gemini's completion count excludes its thinking tokens), null wherever the provider said nothing. */
+function callRecord(n: number, user: string, r: CallResult, maxTokens: number, cost: number): Record<string, unknown> {
+  const u = r.usage;
+  const known = u?.totalTokens !== undefined && u.promptTokens !== undefined && u.completionTokens !== undefined;
+  const thinking = known ? Math.max(0, (u.totalTokens as number) - (u.promptTokens as number) - (u.completionTokens as number)) : null;
+  return {
+    call: n,
+    claims: (user.match(/^Claim \d+:/gm) ?? []).length,
+    stop_reason: r.stopReason ?? null,
+    raw_stop_reason: r.rawStopReason ?? null,
+    max_tokens: maxTokens,
+    prompt_tokens: u?.promptTokens ?? null,
+    completion_tokens: u?.completionTokens ?? null,
+    total_tokens: u?.totalTokens ?? null,
+    thinking_tokens_derived: thinking,
+    output_tokens_incl_thinking: u?.completionTokens !== undefined ? u.completionTokens + (thinking ?? 0) : null,
+    reply_chars: r.text.length,
+    cost_usd: Number(cost.toFixed(6)),
+  };
+}
+
 async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promise<number> {
   const log = deps.log ?? ((l: string) => console.log(l));
   const itemsPath = argOf(argv, 'items');
@@ -134,24 +158,16 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   const call: JudgeCall = async (req) => {
     const costBefore = client.getCostSummary().accumulatedCostUsd;
     const r = await client.generateText(req.user, req.model, { ...callParams, systemMessage: req.system, maxCostUsd: maxUsd });
-    const u = r.usage;
-    const thinking = u?.totalTokens !== undefined && u.promptTokens !== undefined && u.completionTokens !== undefined ? Math.max(0, u.totalTokens - u.promptTokens - u.completionTokens) : null;
-    calls.push({
-      call: calls.length + 1,
-      claims: (req.user.match(/^Claim \d+:/gm) ?? []).length,
-      stop_reason: r.stopReason ?? null,
-      raw_stop_reason: r.rawStopReason ?? null,
-      max_tokens: maxTokens,
-      prompt_tokens: u?.promptTokens ?? null,
-      completion_tokens: u?.completionTokens ?? null,
-      total_tokens: u?.totalTokens ?? null,
-      thinking_tokens_derived: thinking,
-      output_tokens_incl_thinking: u?.completionTokens !== undefined ? u.completionTokens + (thinking ?? 0) : null,
-      reply_chars: r.text.length,
-      cost_usd: Number((client.getCostSummary().accumulatedCostUsd - costBefore).toFixed(6)),
-    });
+    calls.push(callRecord(calls.length + 1, req.user, r, maxTokens, client.getCostSummary().accumulatedCostUsd - costBefore));
     // a reply cut at the output ceiling is incomplete by definition: say so (the caller WARNs and re-asks), never parse it
-    if (r.stopReason === 'max_tokens') throw new Error(`reply truncated at the output ceiling (maxTokens ${maxTokens}, thinking included); raise --max-output-tokens`);
+    if (r.stopReason === 'max_tokens') {
+      throw new ActionableError({
+        goal: 'Judge a batch of claims',
+        problem: `reply truncated at the output ceiling (maxTokens ${maxTokens}, thinking included)`,
+        location: 'claimJudgeCli → call',
+        nextSteps: ['Raise --max-output-tokens (up to 65536)'],
+      });
+    }
     return r.text;
   };
 
