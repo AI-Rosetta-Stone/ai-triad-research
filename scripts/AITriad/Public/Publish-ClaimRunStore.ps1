@@ -127,6 +127,15 @@ function Publish-ClaimRunStore {
             }
             $to = Join-Path $dest $relInDoc
             $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+            # E6 perspective_stance is raw-store only (TL p/37#836): the published doc_analysis row has no perspective_stance
+            if ($relInDoc -match '(^|/)enrich/doc_analysis\.[0-9a-f]+\.jsonl$') {
+                $rows = foreach ($ln in @([System.Text.Encoding]::UTF8.GetString($bytes) -split "`n" | Where-Object { $_.Trim() })) {
+                    $o = $ln | ConvertFrom-Json -AsHashtable
+                    $null = $o.Remove('perspective_stance'); $o['perspective_stance_published'] = $false
+                    $o | ConvertTo-Json -Depth 20 -Compress
+                }
+                $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes((@($rows) -join "`n") + "`n")
+            }
             $sh = & $hex $bytes
             $same = (Test-Path -LiteralPath $to -PathType Leaf) -and ((& $hex ([System.IO.File]::ReadAllBytes($to))) -eq $sh)
             if ($same) { continue }

@@ -179,6 +179,9 @@ function ConvertTo-ClaimSegBlocks {
         $pageNo++
         $pg = if ($HasPages) { $pageNo } else { $null }
         $lines = @($page -split "`r?`n")
+        # A pseudo-page (no page markers: a split every 3,000 characters) ends with the newline that terminated its last line. That is not a blank line;
+        # counting it closed a paragraph at every pseudo-page boundary, so a sentence spanning one was cut in two (t/1493 follow-up, CL p/70#449).
+        if (-not $HasPages -and $lines.Count -gt 1 -and $lines[$lines.Count - 1] -eq '') { $lines = @($lines[0..($lines.Count - 2)]) }
         $tailStart = [Math]::Max(0, $lines.Count - $script:ClaimSegFootnoteTail)
         for ($i = 0; $i -lt $lines.Count; $i++) {
             $l = $lines[$i]; $t = $l.Trim()

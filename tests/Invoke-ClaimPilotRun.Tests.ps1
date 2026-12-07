@@ -115,6 +115,15 @@ Describe 'Invoke-ClaimPilotRun' -Tag 'ingestion' {
         @($script:Kinds | Where-Object { $_ -in @('evidence', 'relations', 'analysis') }).Count | Should -Be 0
     }
 
+    It 'the keypoints pass without a stance pass is recorded as not shipped (a not_shipped warning, no file) and the run goes on to the next document' {
+        $r = script:Pilot @{ Passes = @('embeddings', 'keypoints') }
+        $r.Halted | Should -BeNullOrEmpty
+        @($r.Documents).Count | Should -Be 2
+        foreach ($d in $r.Documents) {
+            $d.passes['keypoints'].warnings.not_shipped | Should -BeLike '*no stance pass*'
+            $d.passes['keypoints'].file | Should -BeNullOrEmpty
+        }
+    }
     It 'a stop file halts the run cleanly before the first document: nothing written, Halted names the file; without it the run proceeds' {
         $stop = Join-Path $script:Root 'STOP'; Set-Content -LiteralPath $stop -Value 'BLOCK t/1480'
         $r = script:Pilot @{ StopFile = $stop; Passes = @() }

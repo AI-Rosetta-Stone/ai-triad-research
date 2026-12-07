@@ -147,7 +147,7 @@ function Invoke-ClaimPilotRun {
                         'doc_analysis' { Invoke-ClaimDocAnalysisPass @common -SourcesDir $a.Sources }
                         'entities' { Invoke-ClaimEntityPass -Run $run -Session $a.EntitySession }
                     'vocabulary' { Invoke-ClaimVocabularyPass -Run $run -Session $a.VocabSession -Ledger $a.Ledger -Caller $a.Caller -Model $a.Model -Camp $a.Camp -PriceTable $a.Price -MaxOutputTokensPerCall $a.MaxOut }
-                        'keypoints' { $o = Get-ClaimKeyPointView -Run $run; [pscustomobject]@{ Halted = ''; Rows = @($o.View.groups).Count; Warnings = @{}; File = $o.File } }
+                        'keypoints' { $o = Get-ClaimKeyPointView -Run $run; if ($null -eq $o) { [pscustomobject]@{ Halted = ''; Rows = 0; Warnings = @{ not_shipped = 'no stance pass (D-64: mentions links only)' }; File = $null } } else { [pscustomobject]@{ Halted = ''; Rows = @($o.View.groups).Count; Warnings = @{}; File = $o.File } } }
                     }
                 } $args2
                 }
