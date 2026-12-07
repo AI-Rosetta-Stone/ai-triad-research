@@ -114,6 +114,22 @@ param freePoolDailyCallsCap string = '3600'
 @description('FREE_POOL_DAILY_TOKENS_CAP for staging (t/813). Empty leaves the variable unset (no token cap). The staging key bounds this; proportionate to its calls cap of 300.')
 param freePoolDailyTokensCapStaging string = ''
 
+// ── Anonymous-GET allowlist enforcement on STAGING (t/590, TL p/45#819, t/590#19) ──
+// ANON_GET_ALLOWLIST_ENFORCE=1 turns the deny-by-default anonymous GET gate from report-only (a would-deny is logged
+// and allowed) to enforcing (a 403). Staging first, for a 24 h read by Security; prod rides a later release under the
+// PI's go on that SHA. A PARAMETER, not a hand-applied `--set-env-vars` (t/4728: the next apply would wipe it).
+// It is an entry of stagingEnvOverrides, NOT a separate optional list: Get-BicepBaseEnv.ps1 -NamesOnly builds the
+// managed set from baseEnv + stagingEnvOverrides only, so Sync-StagingEnv.ps1 would treat a variable outside them as an
+// orphan and remove it at every deploy-staging run (SO p/59#303, TL p/45#823).
+// Rollback is the value '0' (the server enforces only on === '1'), a one-line change here or -p anonGetAllowlistEnforceStaging=0
+// on the apply. The value is never empty: an empty ACA env value is not relied on. Prod has NO such parameter and no entry.
+@allowed([
+  '0'
+  '1'
+])
+@description('ANON_GET_ALLOWLIST_ENFORCE for staging only (t/590). 1 enforces; 0 is report-only (the rollback).')
+param anonGetAllowlistEnforceStaging string = '1'
+
 // ── Staging blob-container isolation (t/4738 incident) ──
 // PERMANENT (unlike freePoolDailyCallsCapStaging above, this is the intended isolation, not an
 // incident-only value). `server.ts` wires AzureBlobBackend whenever AZURE_STORAGE_ACCOUNT_URL is
@@ -1168,6 +1184,8 @@ var stagingEnvOverrides = [
   // falls back to /mnt/shared/anon-sessions and staging's own TTL/maxSessions eviction
   // runs over PROD's anonymous session files. Isolates it like the two overrides above.
   { name: 'ANON_SESSION_DIR',    value: '/mnt/staging-state/anon-sessions' }
+  // t/590: enforce the anonymous-GET allowlist on staging first (param above; '0' is the rollback). Prod's baseEnv never carries it.
+  { name: 'ANON_GET_ALLOWLIST_ENFORCE', value: anonGetAllowlistEnforceStaging }
   // github-api writes go to the staging branch, not main (t/2650 class-B isolation)
   { name: 'GITHUB_BRANCH',       value: 'staging' }
   // t/4446 C1: BRANCH_PREFIX was a hardcoded constant shared with prod, so a user signed into
