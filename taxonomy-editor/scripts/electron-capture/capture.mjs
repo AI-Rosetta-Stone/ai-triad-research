@@ -268,7 +268,12 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
 
   const userDataDir = mkdtempSync(join(tmpdir(), 'electron-capture-profile-'));
   const env = { ...allowlistedEnv(process.env), AI_TRIAD_DATA_ROOT: dataRoot, ...(sourcesRoot ? { AI_TRIAD_SOURCES_ROOT: sourcesRoot } : {}) };
-  if (!sourcesRoot) note('WARN: no --sources-root. taxonomy-editor main resolves its sources dir from .aitriad.json (the real tree) and ignores AI_TRIAD_SOURCES_ROOT today (ElectronMain t/1541 follow-up); shots of the Sources views read real sources.');
+  if (!sourcesRoot) {
+    // Prominent on purpose (Security p/246#80): until t/1550 lands this is a real exposure, and it becomes a hard refusal then.
+    const warning = '!!! WARNING: no --sources-root. taxonomy-editor main resolves its sources dir from .aitriad.json (the REAL ai-triad-sources) and ignores AI_TRIAD_SOURCES_ROOT today (t/1550), so this capture READS the real sources tree. Run no scenario that writes under sources. !!!';
+    console.warn(warning);
+    log.push(`${new Date().toISOString()} ${warning}`);
+  }
   const appArgs = [`--user-data-dir=${userDataDir}`];
   const launch = args.dev
     ? { args: [appInfo.dir, ...appArgs], cwd: appInfo.dir, env }
