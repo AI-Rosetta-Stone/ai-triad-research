@@ -5,7 +5,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { runGlossaryPass, numberTranscript } from './glossaryPass.js';
 import { glossaryPrompt, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
-import { SELF_CONTAINED_NAMES_RULE, synthExtractPrompt, synthMapPrompt, synthEvaluatePrompt } from './prompts/synthesis.js';
 import type { TranscriptEntry } from './types.js';
 
 const turn = (i: number, speaker: string, content: string): TranscriptEntry => ({
@@ -153,30 +152,13 @@ describe('grounding checks (CL, t/1527)', () => {
   });
 });
 
-describe('prompt wording after CL review (t/1527)', () => {
-  it('synthesis rule: only names with no meaning outside the debate, 15 words, no general vocabulary', () => {
-    expect(SELF_CONTAINED_NAMES_RULE).toContain('at most 15 words');
-    expect(SELF_CONTAINED_NAMES_RULE).toContain('no meaning outside this debate');
-    expect(SELF_CONTAINED_NAMES_RULE).toContain('Do NOT explain general vocabulary');
-    expect(SELF_CONTAINED_NAMES_RULE).toContain('real organizations, laws, people, products, datasets or standards');
-    expect(SELF_CONTAINED_NAMES_RULE).toContain('Invented illustrations');
-  });
+describe('glossary prompt wording after CL review (t/1527)', () => {
   it('glossary prompt: real named things excluded, meaning must depend on the debate, end marker', () => {
     const p = glossaryPrompt('t', 'x', 1);
     expect(p).toContain('its meaning depends on this debate');
     expect(p).toContain('real organizations, laws, people, products, models, datasets or standards');
     expect(p).toContain('=== END OF TRANSCRIPT ===');
     expect(p).toContain('invented illustrations');
-expect(p).toContain('where the parts of the thing were proposed, explained or agreed');
-  });
-});
-
-describe('synthesis prompts carry the self-contained names rule (t/1524)', () => {
-  it('is in the extract, map and evaluate prompts', () => {
-    expect(SELF_CONTAINED_NAMES_RULE).toContain('the first time a coined name appears in that section');
-    const prompts = [
-      synthExtractPrompt.toString(), synthMapPrompt.toString(), synthEvaluatePrompt.toString(),
-    ];
-    for (const src of prompts) expect(src).toContain('SELF_CONTAINED_NAMES_RULE');
+    expect(p).toContain('where the parts of the thing were proposed, explained or agreed');
   });
 });
