@@ -132,6 +132,17 @@ Describe 'Invoke-ClaimPilotRun' -Tag 'ingestion' {
         @($r.Documents).Count | Should -BeLessOrEqual 1
         $r.Halted | Should -BeLike 'stop file *'
     }
+    It 'a stop file that appears during the stance pass halts at the PASS boundary: stance finishes, evidence_profile and later passes and document 2 do not run' {
+        $stop = Join-Path $script:Root 'STOP3'
+        $mock = $script:Mock
+        $caller = { param($Prompt, $System, $Schema) if (($Schema | ConvertTo-Json -Depth 8 -Compress) -match '"stance"') { Set-Content -LiteralPath $stop -Value x }; & $mock $Prompt $System $Schema }.GetNewClosure()
+        $r = script:Pilot @{ StopFile = $stop; Caller = $caller }
+        $r.Halted | Should -BeLike 'stop file *STOP3'
+        @($r.Documents).Count | Should -Be 1
+        @($r.Documents[0].passes.Keys) | Should -Be @('embeddings', 'stance')
+        @($script:Kinds | Where-Object { $_ -in @('evidence', 'relations', 'analysis') }).Count | Should -Be 0
+        Test-Path (Join-Path $script:Store 'doc-b') | Should -BeFalse
+    }
     It 'a bridge that dies on every call fails the entities pass for each document with a WARN and the run goes on (no throw, no halt)' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
         $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
         $env:MOCK_MODE = 'die_always'
