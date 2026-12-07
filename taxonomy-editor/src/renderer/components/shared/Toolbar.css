@@ -12,7 +12,7 @@
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary); /* t/1483: firmer inactive icon and label (was --text-muted) */
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
   position: relative;
@@ -34,12 +34,17 @@
 
 .toolbar-nav:hover {
   background: var(--bg-hover, var(--bg-hover));
-  color: var(--text-secondary);
+  color: var(--text-primary);
+}
+
+/* t/1483: keyboard focus keeps the existing ring and takes the accent like the active item. */
+.toolbar-nav:focus-visible {
+  color: var(--accent-text);
 }
 
 .toolbar-nav-active {
   background: var(--bg-hover, var(--bg-hover));
-  color: var(--text-primary);
+  color: var(--accent-text); /* t/1483: the theme accent, not --text-primary */
 }
 
 .toolbar-nav-active::before {
