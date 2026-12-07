@@ -214,7 +214,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
         message: 'Failed to load community debate glossary',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, String(err), 404);
+      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 404);
     }
   });
 

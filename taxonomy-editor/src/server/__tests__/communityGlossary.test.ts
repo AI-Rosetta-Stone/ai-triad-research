@@ -8,10 +8,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const files = new Map<string, string>();
 const normalize = (p: string) => p.replace(/\\/g, '/');
+const failReads = new Set<string>();
 
 vi.mock('../storage/fileIO.js', () => ({
   getUserContentBackend: () => ({
-    readFile: vi.fn(async (p: string) => files.get(normalize(p)) ?? null),
+    readFile: vi.fn(async (p: string) => {
+      if ([...failReads].some(f => normalize(p).endsWith(f))) throw new Error('blob unreachable');
+      return files.get(normalize(p)) ?? null;
+    }),
     writeFile: vi.fn(async (p: string, content: string) => { files.set(normalize(p), content); }),
     listDirectory: vi.fn(async (dir: string) => {
       const prefix = `${normalize(dir)}/`;
@@ -98,14 +102,15 @@ describe('glossary projection (t/1534)', () => {
       schema_version: 1, debate_id: communityId, _saveVersion: 1,
       entries: [
         { ...ENTRY, id: 'g-sup', term: ' LADDER ', suppressed: true, definition: 'hidden text', ...PRIVATE },
-        { ...ENTRY, id: 'g-rep', term: 'other  term', origin: 'admin', definition: 'replacement' },
+        { ...ENTRY, id: 'g-rep', term: 'other  term', aliases: [], origin: 'admin', definition: 'replacement' },
       ],
     }));
     const out = await loadCommunityGlossary(communityId);
     expect((out!.generated as { id: string }[]).map(e => e.id)).toEqual(['g-third']);
     const admin = out!.admin as Record<string, unknown>[];
     expect(admin.find(e => e.id === 'g-rep')!.definition).toBe('replacement');
-    expect(admin.find(e => e.id === 'g-sup')).toEqual({ id: 'g-sup', term: ' LADDER ', aliases: ['the ladder'], suppressed: true });
+    expect(admin.find(e => e.id === 'g-sup')).toEqual({ id: 'g-sup', suppressed: true });
+    expect(JSON.stringify(out)).not.toMatch(/ladder/i); // the hidden term and its alias appear nowhere in the public JSON
     expect(JSON.stringify(out)).not.toContain('hidden text');
     expect(JSON.stringify(out)).not.toContain('admin-stable-id');
   });
@@ -118,6 +123,14 @@ describe('glossary projection (t/1534)', () => {
     const rows = await listCommunityDebates() as { id?: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe(communityId);
+  });
+
+  it('fails closed with a 503 when the admin file cannot be read, never serving the generated layer alone', async () => {
+    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY] } });
+    const { communityId } = await approveSubmission('deb-gl');
+    failReads.add(`debate-${communityId}-glossary.json`);
+    await expect(loadCommunityGlossary(communityId)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
+    failReads.clear();
   });
 
   it('returns null for an unknown debate and an empty admin layer when there is no file', async () => {
