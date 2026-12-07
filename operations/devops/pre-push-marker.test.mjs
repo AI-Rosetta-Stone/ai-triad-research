@@ -308,3 +308,28 @@ test('t/1545: a marker whose recorded worktree is not this one is refused (defen
     assert.deepEqual([...x.files].sort(), [ts('a/A.ts'), ts('b/B.ts')]);
   } finally { cleanup(r, e.bin); }
 });
+
+test('t/1545 (2, Lead review): a file a rebase brings in FROM MAIN (in the tree diff, not in base..head) is in the delta even though the pusher never touched it', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    const shared = ts('shared/Shared.ts');
+    commitFiles(r, { [shared]: 'export const s = 1;\n' }, 'main: shared');
+    git(r, 'checkout', '-q', '-b', 'feat/x');
+    const base1 = git(r, 'merge-base', 'main', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: 'import { s } from "../shared/Shared";\nexport const a = s;\n' });
+    assert.equal(hook(r, e, base1, h1).res.status, 0);
+    // main changes Shared.ts (a test of the branch imports it); the pusher rebases onto it and touches nothing else
+    git(r, 'checkout', '-q', 'main');
+    commitFiles(r, { [shared]: 'export const s = 2;\n' }, 'main: shared changed');
+    git(r, 'checkout', '-q', 'feat/x');
+    git(r, 'rebase', '-q', 'main');
+    const h2 = git(r, 'rev-parse', 'HEAD');
+    const base2 = git(r, 'merge-base', 'main', 'HEAD');
+    const inBranchDiff = git(r, 'diff', '--name-only', base2, h2).split('\n');
+    assert.ok(!inBranchDiff.includes(shared), 'precondition: Shared.ts is NOT in base..head after the rebase');
+    const x = hook(r, e, base2, h2);
+    assert.equal(x.res.status, 0, x.out.slice(-1500));
+    assert.ok(x.files.includes(shared), `the main-side file must run; ran: ${x.files.join(', ')}`);
+    assert.match(x.out, /delta run: \d+ files/);
+  } finally { cleanup(r, e.bin); }
+});

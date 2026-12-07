@@ -418,7 +418,7 @@ marker_tree_is_pushed() {
     [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
 
-# marker_prepare <related file>...: sets DELTA_MODE (full|delta) and DELTA_LIST (TAB-separated absolute paths) for the vitest step.
+# marker_prepare: sets DELTA_MODE (full|delta) and DELTA_LIST (TAB-separated absolute paths) for the vitest step.
 marker_prepare() {
   DELTA_MODE=full; DELTA_LIST=""
   if [ "$MARKER_MODE" = off ]; then echo "pre-push: vitest: full run (the pass marker is off: AITRIAD_PREPUSH_MARKER=off)." >&2; return 0; fi
@@ -443,10 +443,14 @@ marker_prepare() {
   if ! git diff --name-only --no-renames --diff-filter=d "$m_tree" "$_mp_head" >"$_mp_chg" 2>/dev/null; then
     rm -f "$_mp_chg"; echo "pre-push: WARN vitest: full run (could not diff the tested tree against the pushed tree)." >&2; return 0
   fi
-  for _mp_f in "$@"; do
-    _mp_rel=${_mp_f#"$ROOT"/}
-    grep -qxF -- "$_mp_rel" "$_mp_chg" && DELTA_LIST="$DELTA_LIST$TAB$_mp_f"
-  done
+  # EVERY differing TypeScript file the plan sends to vitest (taxonomy-editor/src and lib, the same filter plan_for uses), taken from the tree
+  # diff and NOT intersected with the branch's own changes: a file a rebase brought in from main is in the diff but not in base..head, and a
+  # branch test may import it (Lead, t/1545 review of 3e9e493e1).
+  while IFS= read -r _mp_rel; do
+    case "$_mp_rel" in
+      taxonomy-editor/src/*|lib/*) is_ts "$_mp_rel" && DELTA_LIST="$DELTA_LIST$TAB$ROOT/$_mp_rel" ;;
+    esac
+  done <"$_mp_chg"
   rm -f "$_mp_chg"
   DELTA_MODE=delta
   return 0
@@ -497,7 +501,7 @@ for step in $PLAN; do
     vitest-related)
       label="$pkg: vitest related (max ${VITEST_WORKERS} workers)"
       # t/1545: a pass marker from an earlier green run of this branch narrows a retry to the delta (see marker_prepare).
-      marker_prepare "$@"
+      marker_prepare
       VT_LOG=$(mktemp)
       if [ "$DELTA_MODE" = delta ]; then
         if [ -z "$DELTA_LIST" ]; then
