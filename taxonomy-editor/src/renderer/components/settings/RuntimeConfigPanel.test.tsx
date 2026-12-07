@@ -36,7 +36,7 @@ function makeConfig(overrides?: Partial<RuntimeConfig>): RuntimeConfig {
       anonymousTtlMs: 86400000, anonymousMaxSessions: 100, anonymousMaxSizeBytes: 1048576,
       tokenFreshnessThresholdMs: 300000, lockAcquireTimeoutMs: 5000, lockHoldTtlMs: 30000,
       anonOpEdRetentionMs: 3600000, anonOpEdLiveSetLimit: 1, anonOpEdByteCap: 65536, anonOpEdMaxVoices: 1, anonOpEdMaxWords: 400,
-      anonDebateCallCeiling: 200, anonDebatesPerDay: 2, anonDebateSaveMaxBytes: 1572864, anonMintPerIpPerHour: 60,
+      anonDebateCallCeiling: 200, anonDebatesPerDay: 2, anonDebatesPerIpPerDay: 6, anonDebateSaveMaxBytes: 1572864, anonMintPerIpPerHour: 60,
       byokPoolFallbackRpm: 30, dailyTokenPerCallCeilingTokens: 128000, dailyTokenDefaultOutputCapTokens: 8192,
       dailyTokenBytesPerToken: 3, paidFallbackDailyTokens: 1000000,
     },
@@ -213,7 +213,9 @@ describe('RuntimeConfigPanel', () => {
 
 describe('RuntimeConfigPanel field coverage (t/1001)', () => {
   // Sections the panel renders in a bespoke way or not at all; every other server section must be fully listed.
-  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate']);
+  // 'home' (t/1489) holds a debate id and an id list; the panel has no field type for either yet, so it is set through
+  // PUT /api/admin/runtime-config only.
+  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate', 'home']);
 
   // The server's RuntimeConfig interface, read as TEXT (not imported: the dependency boundary keeps the renderer
   // from importing src/server, t/3981). Each top-level `section: {` block lists its keys at four-space indent.

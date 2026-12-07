@@ -72,6 +72,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'lockAcquireTimeoutMs', label: 'Lock Acquire Timeout', type: 'number', unit: 'ms' },
       { key: 'lockHoldTtlMs', label: 'Lock Hold TTL', type: 'number', unit: 'ms' },
       { key: 'anonDebatesPerDay', label: 'Anonymous Debates per Day', type: 'number' },
+      { key: 'anonDebatesPerIpPerDay', label: 'Anonymous Debates per IP / Day', type: 'number' },
       { key: 'anonDebateCallCeiling', label: 'Anonymous Debate Call Ceiling', type: 'number' },
       { key: 'anonDebateSaveMaxBytes', label: 'Anonymous Debate Save Max', type: 'number', unit: 'bytes' },
       { key: 'anonMintPerIpPerHour', label: 'Anonymous Sessions per IP / Hour', type: 'number' },
