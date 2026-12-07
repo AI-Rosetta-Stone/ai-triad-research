@@ -643,6 +643,8 @@ async function buildOpeningContextForSpeaker(
     background: activeDebate.topic?.background || undefined,
     narrativeVoicing: narrativeBlockFor(get, poverId),
     stageTimeoutMs: stageTimeoutFor(speakerModel),
+    // t/1547: thinks_by_default (ai-models.json) governs the brief and stage token budget; without the registry a Gemini thinking model fell back to its 16,384 default and truncated.
+    registry: aiModelsRegistry as unknown as ModelRegistry,
     // t/388: the same selection rule the engine uses (offeredSteelmanRefs, lib/debate/steelman.ts), so desktop and CLI agree.
     steelmanRefsOffered: offeredSteelmanRefs(get().activeDebate?.argument_network?.nodes ?? [], info.pov),
   };
