@@ -81,6 +81,33 @@ Describe 'Remove-ClaimSegPageFurniture' -Tag 'ingestion' {
 }
 
 Describe 'Convert-SnapshotToSegmentStore' -Tag 'ingestion' {
+    It 'does not join across a table-like break (tab or run of spaces) even when the next line is lower case' {
+        $t = "Region`tShare of total`n`nnorth`t12 percent`n`nQuarter figures   rose steadily`n`nnext line is lower case."
+        $s = script:Store $t
+        @($s.log | Where-Object { $_ -like 'hard-wrap joins:*' }).Count | Should -Be 0
+    }
+    It 'does not join after a footnote-marked sentence end, after a heading-like line, or before a table-like line; joins a hyphen wrap' {
+        $t = "Competition drives the rule.2`n`nlowercase start after a footnote-marked end stays a new paragraph.`n`nGovernance of Foundation Models`n`nlowercase after a heading-like line must not join.`n`nThe pro-`n`ncompetitive effect of pro-competitive rules is pro-`n`ncompetitive."
+        $s = script:Store $t
+        $texts = @($s.segments | ForEach-Object { $_.text })
+        ($texts | Where-Object { $_ -like 'Competition drives the rule.2*lowercase*' }).Count | Should -Be 0
+        ($texts | Where-Object { $_ -like 'Governance of Foundation Models*lowercase*' }).Count | Should -Be 0
+        ($texts | Where-Object { $_ -like '*pro-competitive*' }).Count | Should -BeGreaterThan 0
+        @($texts | Where-Object { $_ -like 'The pro-' -or $_ -eq 'competitive.' }).Count | Should -Be 0
+    }
+    It 'joins a blank line that is only a PDF hard wrap (t/1493): one sentence stays one segment; headings, list items and table rows are never joined' {
+        $t = "# Findings`n`nThe regulator proposed a rule for the growing class of intangible`n`ngoods and services across the sector, which firms oppose.`n`nSecond real paragraph starts here. It ends properly.`n`nThe following apply:`n`n- first item runs on`n`n- second item`n`nA line that stops without a stop`n`n| A | B |`n| --- | --- |`n| 1 | 2 |`n`nThe next paragraph is capitalised."
+        $s = script:Store $t
+        $texts = @($s.segments | ForEach-Object { $_.text })
+        ($texts | Where-Object { $_ -like 'The regulator proposed a rule for the growing class of intangible goods and services across the sector, which firms oppose.' }).Count | Should -Be 1
+        ($texts | Where-Object { $_ -eq 'goods and services across the sector, which firms oppose.' }).Count | Should -Be 0
+        ($texts | Where-Object { $_ -eq 'first item runs on' -or $_ -like '- first*' -or $_ -like 'first item*' }).Count | Should -BeGreaterThan 0
+        ($texts | Where-Object { $_ -like '*second item*' }).Count | Should -Be 1
+        ($texts | Where-Object { $_ -eq 'A line that stops without a stop' }).Count | Should -Be 1
+        @($s.segments | Where-Object { $_.kind -eq 'heading' }).Count | Should -Be 1
+        @($s.log | Where-Object { $_ -like 'hard-wrap joins: 1 *' }).Count | Should -Be 1
+        foreach ($g in @($s.segments)) { $s.canonical_text.Substring($g.start, $g.end - $g.start) | Should -BeExactly $g.text }
+    }
     It 'normalises the text to NFC before offsets are assigned, so every segment span indexes the canonical text' {
         $dec = 'Caf' + [char]0x65 + [char]0x301 + ' rules apply. Second sentence here.'
         $s = script:Store ($dec)
