@@ -7,6 +7,13 @@ describe('PovShortLabel (t/1189 follow-up)', () => {
     const { container } = render(<PovShortLabel short="Acc" full="Accelerationist" />);
     expect(container.querySelector('.pov-short-label')).toHaveAttribute('title', 'Accelerationist');
     expect(screen.getByText('Accelerationist')).toBeInTheDocument();
-    expect(container.querySelector('[aria-hidden="true"]')).toHaveTextContent('Acc');
+    expect(container.querySelector('.pov-short-label > span')).toHaveTextContent('Acc');
+  });
+
+  // t/1451 (Design, WCAG 2.5.3): the visible short code is part of the accessible name, so 'click Skp' works.
+  it('keeps the visible short code in the accessible name, not hidden from assistive tech', () => {
+    const { container } = render(<PovShortLabel short="Skp" full="Skeptic" />);
+    expect(container.querySelector('[aria-hidden]')).toBeNull();
+    expect(container.querySelector('.pov-short-label')?.textContent).toBe('Skp Skeptic');
   });
 });

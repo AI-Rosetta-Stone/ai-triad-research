@@ -35,7 +35,8 @@ describe('rowCampChip (t/1307: ACC/SAF/SKP tag, as in the Op-Ed Studies table)',
     for (const [pover, camp, short, full] of cases) {
       const html = renderToStaticMarkup(rowCampChip(myRow({ pover }), 'my'));
       expect(html).toContain(`oped-camptag-${camp}`);
-      expect(html).toContain(`aria-hidden="true">${short}<`);
+      expect(html).toContain(`<span>${short}</span>`); // t/1451: the short code is in the accessible name, not aria-hidden
+      expect(html).not.toContain(`aria-hidden="true">${short}<`);
       expect(html).toContain(`title="${full}"`);
       expect(html).toContain(`>${full}</span>`);
     }
@@ -82,7 +83,7 @@ describe('Chat list Model column (t/1184)', () => {
 describe('rowCampChip as a PerspectiveChip (t/1399)', () => {
   it('is a button named for the camp plus the hidden suffix, with the tag inside', () => {
     render(<div>{rowCampChip(myRow({ pover: 'safetyist' }), 'my')}</div>);
-    const b = screen.getByRole('button', { name: 'Safetyist about this perspective' });
+    const b = screen.getByRole('button', { name: 'Saf Safetyist about this perspective' });
     expect(b).toHaveAttribute('aria-haspopup', 'dialog');
     expect(b.querySelector('.oped-camptag-saf')).not.toBeNull();
   });
@@ -90,7 +91,7 @@ describe('rowCampChip as a PerspectiveChip (t/1399)', () => {
   it('pressing it opens the card and does not trigger the row\'s own click', () => {
     const rowClick = vi.fn();
     render(<div onClick={rowClick}>{rowCampChip(myRow({ pover: 'skeptic' }), 'my')}</div>);
-    fireEvent.click(screen.getByRole('button', { name: /^Skeptic/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Skp Skeptic/ }));
     expect(screen.getByRole('dialog', { name: 'About this perspective' })).toBeInTheDocument();
     expect(rowClick).not.toHaveBeenCalled();
   });

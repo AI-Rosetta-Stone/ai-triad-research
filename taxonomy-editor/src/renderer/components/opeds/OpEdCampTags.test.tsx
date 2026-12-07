@@ -44,7 +44,7 @@ describe('OpEdCampTags about (t/1394, D-36 A): the tag opens the About this pers
     render(<OpEdCampTags camps={['acc', 'saf', 'skp']} about />);
     expect(screen.getAllByRole('button')).toHaveLength(3);
     for (const [camp, full] of [['acc', 'Accelerationist'], ['saf', 'Safetyist'], ['skp', 'Skeptic']] as const) {
-      const b = screen.getByRole('button', { name: `${full} about this perspective` });
+      const b = screen.getByRole('button', { name: `${{acc:'Acc',saf:'Saf',skp:'Skp'}[camp]} ${full} about this perspective` });
       expect(b.className).toContain(`oped-camptag oped-camptag-${camp}`);
       expect(b.className).toContain('perspective-chip');
     }
@@ -52,7 +52,7 @@ describe('OpEdCampTags about (t/1394, D-36 A): the tag opens the About this pers
 
   it('a click opens the card for that camp with its popover summary; the other camps stay closed', async () => {
     render(<OpEdCampTags camps={['acc', 'skp']} about />);
-    await userEvent.click(screen.getByRole('button', { name: 'Skeptic about this perspective' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Skp Skeptic about this perspective' }));
     const c = card()!;
     expect(c).toBeTruthy();
     expect(within(c).getByText(getPerspectiveProfile('skeptic').popoverSummary)).toBeInTheDocument();
@@ -61,14 +61,14 @@ describe('OpEdCampTags about (t/1394, D-36 A): the tag opens the About this pers
 
   it('works for the long camp keys the Op-Ed list uses too', async () => {
     render(<OpEdCampTags camps={['safetyist']} about />);
-    await userEvent.click(screen.getByRole('button', { name: 'Safetyist about this perspective' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Saf Safetyist about this perspective' }));
     expect(within(card()!).getByText(getPerspectiveProfile('safetyist').popoverSummary)).toBeInTheDocument();
   });
 
   it('a click does not reach the list row that holds the tag', () => {
     const onRow = vi.fn();
     render(<div role="row" onClick={onRow}><OpEdCampTags camps={['acc']} about /></div>);
-    fireEvent.click(screen.getByRole('button', { name: 'Accelerationist about this perspective' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Acc Accelerationist about this perspective' }));
     expect(onRow).not.toHaveBeenCalled();
     expect(card()).toBeTruthy();
   });
@@ -76,7 +76,7 @@ describe('OpEdCampTags about (t/1394, D-36 A): the tag opens the About this pers
   it('Enter and Space on a tag do not reach the row key handler (which would open the row), but Tab does', () => {
     const onRowKey = vi.fn();
     render(<div role="row" onKeyDown={onRowKey}><OpEdCampTags camps={['acc']} about /></div>);
-    const b = screen.getByRole('button', { name: 'Accelerationist about this perspective' });
+    const b = screen.getByRole('button', { name: 'Acc Accelerationist about this perspective' });
     fireEvent.keyDown(b, { key: 'Enter' });
     fireEvent.keyDown(b, { key: ' ' });
     expect(onRowKey).not.toHaveBeenCalled();
