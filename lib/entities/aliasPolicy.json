@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_doc": "Alias matching policy for the entity-mention indexer (t/1411, reprocessing phase 0). ONE file read by BOTH runtimes: lib/entities/aliasPolicy.ts and the PowerShell indexer (Add-EmiAliasEntries), so a surface is matched the same way in both. Default is the D1 rule (NFC, lowercase, whitespace-tolerant, word boundaries). A surface listed here, or a single-token surface whose lowercase form is in commonWords, is matched EXACT-CASE instead: only the registry's own spelling counts. A surface in stop is never matched on its own. Evidence for each exactCase entry is corpus-wide counts of case-insensitive versus exact-case hits over the 20,548 summary and fact containers (2026-12-06), not a labelled sample.",
+  "_doc": "Alias matching policy for the entity-mention indexer (t/1411, reprocessing phase 0). ONE file read by BOTH runtimes: lib/entities/aliasPolicy.ts and the PowerShell indexer (Add-EmiAliasEntries), so a surface is matched the same way in both. Default is the D1 rule (NFC, lowercase, whitespace-tolerant, word boundaries). A surface listed here, or a single-token surface whose lowercase form is in commonWords, is matched EXACT-CASE instead: only the registry's own spelling counts. A surface in stop is never matched on its own. Evidence for each exactCase entry is corpus-wide counts of case-insensitive versus exact-case hits over the 20,548 summary and fact containers (2026-12-06), not a labelled sample. 'Polis' is in stop (t/1467): all 3 mentions in the 20,150 containers of the 2026-12-06 export are 'Colorado Governor Jared Polis', so the platform entity ent-415 has no true hit; stop matches that exact surface only, a longer surface such as 'Polis platform' still matches.",
   "commonWords": ["capital", "nature", "aims", "windows", "raise", "bird", "birds", "waterbirds", "scale", "beams", "gospel"],
   "exactCase": [
     "GPT",
@@ -9,5 +9,5 @@
     "Trump",
     "Scale AI"
   ],
-  "stop": []
+  "stop": ["Polis"]
 }

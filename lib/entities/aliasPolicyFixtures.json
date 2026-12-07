@@ -51,6 +51,12 @@
       "entities": [{ "id": "ent-9", "name": "Nature", "aliases": ["Nature journal"], "status": "approved" }],
       "text": "The nature of risk. Nature published the study; the transnational nature of AI; see Nature journal.",
       "quotes": [{ "ref": "ent-9", "quote": "Nature" }, { "ref": "ent-9", "quote": "Nature journal" }]
+    },
+    {
+      "name": "a stop surface is never matched on its own, but a longer surface of the same entity still is (Polis: every corpus mention is Governor Jared Polis, t/1467)",
+      "entities": [{ "id": "ent-415", "name": "Polis", "aliases": ["Polis platform"], "status": "approved" }],
+      "text": "Colorado Governor Jared Polis signed it. The Polis platform gathers opinions.",
+      "quotes": [{ "ref": "ent-415", "quote": "Polis platform" }]
     }
   ]
 }
