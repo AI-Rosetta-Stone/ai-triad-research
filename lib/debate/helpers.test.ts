@@ -19,6 +19,7 @@ import {
   sanitizeTurnSymbols,
 } from './helpers.js';
 import { ActionableError } from './errors.js';
+import { FlightRecorder, getGlobalRecorder, setGlobalRecorder } from '../flight-recorder/index.js';
 
 // ── Helpers ───────────────────────────────────────────────
 
@@ -968,6 +969,22 @@ describe('parseJsonRobust: key missing its opening quote', () => {
     const valid = '{"note": "he said, ok\\": nothing", "k": 1}';
     expect(JSON.parse(valid)).toEqual({ note: 'he said, ok": nothing', k: 1 });
     expect(parseJsonRobust(valid)).toEqual({ note: 'he said, ok": nothing', k: 1 });
+  });
+
+  it('leaves a stray-character glitch (capital before the key) to the salvage path', () => {
+    expect(fixKeysMissingOpenQuote('{"a": 1, Noriginal_x": 2}')).toBe('{"a": 1, Noriginal_x": 2}');
+  });
+
+  it('records a WARN event when the repair was used', () => {
+    const rec = new FlightRecorder({ capacity: 20, dumpOnError: false });
+    const prev = getGlobalRecorder();
+    setGlobalRecorder(rec);
+    try {
+      parseJsonRobust('{"a": 1, b": 2}');
+      expect(JSON.stringify(rec.snapshot().events)).toContain('key-missing-open-quote');
+    } finally {
+      if (prev) setGlobalRecorder(prev);
+    }
   });
 
   it('fixKeysMissingOpenQuote only touches an identifier right after { or ,', () => {

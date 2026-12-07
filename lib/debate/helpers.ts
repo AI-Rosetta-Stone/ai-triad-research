@@ -533,7 +533,9 @@ export interface PoverResponseMeta {
  * only runs once a plain parse has already failed, so valid JSON is never rewritten.
  */
 export function fixKeysMissingOpenQuote(text: string): string {
-  return text.replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)"(\s*:)/g, '$1"$2"$3');
+  // Lower-case snake_case only: an identifier with a stray capital or digit in front (\`Noriginal_disagreement"\`) is a
+  // different glitch that the partial-JSON salvage handles and WARNs about (t/774), so it is left alone here.
+  return text.replace(/([{,]\s*)([a-z_][a-z0-9_]*)"(\s*:)/g, '$1"$2"$3');
 }
 
 /** Try to parse JSON, with repair fallback for LLM formatting issues */
@@ -543,9 +545,19 @@ export function parseJsonRobust(text: string): unknown {
     return JSON.parse(stripped);
   } catch {
     // A key that lost its opening quote: fix just that, then parse (t/1544).
-    try {
-      return JSON.parse(fixKeysMissingOpenQuote(stripped));
-    } catch { /* fall through to the general repair */ }
+    const keyFixed = fixKeysMissingOpenQuote(stripped);
+    if (keyFixed !== stripped) {
+      try {
+        const parsed = JSON.parse(keyFixed);
+        // Fallback taken: say so (AGENTS: log every fallback with a WARN).
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'parseJsonRobust', level: 'warn',
+          message: 'parseJsonRobust restored the opening quote of a key (t/1544)',
+          data: { recovery_strategy: 'key-missing-open-quote', payload_length: text.length },
+        });
+        return parsed;
+      } catch { /* fall through to the general repair */ }
+    }
     // Try with repair (bare newlines, unescaped quotes, trailing commas)
     try {
       return JSON.parse(repairJson(stripped));
