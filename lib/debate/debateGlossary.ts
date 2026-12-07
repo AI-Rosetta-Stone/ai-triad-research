@@ -198,7 +198,7 @@ export function validateDebateGlossary(input: unknown, opts: ValidateGlossaryOpt
   if (!isObject(input)) return { ok: false, issues: [{ field: '', message: 'glossary must be an object' }] };
 
   let bytes = 0;
-  try { bytes = Buffer.byteLength(JSON.stringify(input), 'utf8'); } catch { issues.push({ field: '', message: 'glossary is not serialisable' }); }
+  try { bytes = new TextEncoder().encode(JSON.stringify(input)).length; } catch { issues.push({ field: '', message: 'glossary is not serialisable' }); }
   if (bytes > GLOSSARY_MAX_BYTES) issues.push({ field: '', message: `glossary is larger than ${GLOSSARY_MAX_BYTES} bytes` });
 
   if (input.schema_version !== 1) issues.push({ field: 'schema_version', message: 'must be 1' });

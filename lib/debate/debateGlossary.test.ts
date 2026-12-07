@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   validateDebateGlossary, normalizeGlossaryTerm, glossaryEntryId, GLOSSARY_PUBLIC_ENTRY_FIELDS,
   GLOSSARY_MAX_ENTRIES, GLOSSARY_MAX_BYTES, type DebateGlossary, type DebateGlossaryEntry,
@@ -113,6 +113,15 @@ describe('validateDebateGlossary', () => {
     if (r.ok) {
       expect(r.glossary.entries[0]).not.toHaveProperty('evil');
       expect(r.glossary.entries[0].approved_by).toBe('u-1');
+    }
+  });
+
+  it('works where there is no Buffer global (renderer)', () => {
+    vi.stubGlobal('Buffer', undefined);
+    try {
+      expect(validateDebateGlossary(glossary([entry()])).ok).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
