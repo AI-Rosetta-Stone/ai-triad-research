@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -85,3 +87,11 @@ describe('OpEdCampTags about (t/1394, D-36 A): the tag opens the About this pers
   });
 });
 
+// t/1451 (Design, p/18#374): the tag button measured 49x19 px on prod; jsdom has no layout, so the rule is pinned in the CSS.
+describe('OpEdCampTags target size (t/1451)', () => {
+  it('the tag as a button has a 24 px minimum height', () => {
+    const css = readFileSync(resolve(__dirname, 'OpEdCampTags.css'), 'utf8');
+    const rule = /\.oped-camptag\.perspective-chip\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/min-height:\s*24px/);
+  });
+});
