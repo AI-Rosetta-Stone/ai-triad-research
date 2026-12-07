@@ -152,6 +152,71 @@ describe('containment pins (Quality p/40#103)', () => {
   });
 });
 
+describe('translation bridge: op locate (t/1468, PowerShell p/95#61)', () => {
+  const fixtureWithStatus = () => {
+    const dir = fixtureDictionary();
+    // the fixture's 'risk' term has status do_not_use_bare
+    return dir;
+  };
+
+  it('finds the term with UTF-16 offsets that round-trip through substring, even after an emoji, and echoes the id', async () => {
+    const text = 'Launch 🚀🚀 and the risk of it, plus Risk again.';
+    const r = await ask(bridgeOver(fixtureWithStatus(), null), { id: 'loc-1', op: 'locate', text, context_chars: 5 });
+    expect(r).toMatchObject({ id: 'loc-1', lowercase_length_changed: false });
+    expect(r.occurrences).toHaveLength(2);
+    for (const o of r.occurrences) {
+      expect(text.substring(o.start, o.end)).toBe(o.quote);
+      expect(o.term).toBe('risk');
+      expect(o.context_before.length).toBeLessThanOrEqual(5);
+    }
+    expect(r.occurrences.map((o: { quote: string }) => o.quote)).toEqual(['risk', 'Risk']);
+    expect(r.occurrences[0].start).toBe(text.indexOf('risk'));
+    expect(r.occurrences[0].start).toBe([...text.slice(0, text.indexOf('risk'))].length + 2); // two emoji: +2 UTF-16 units
+  });
+
+  it('an occurrence as returned by locate can be passed straight to resolve', async () => {
+    const b = bridgeOver(fixtureWithStatus(), null);
+    const text = 'the extinction risk catastrophic outcome';
+    const [occ] = (await ask(b, { id: 'l', op: 'locate', text })).occurrences;
+    const res = await ask(b, { id: 'r', ...occ });
+    expect(res).toMatchObject({ id: 'r', stage: 'phrase', sense_id: 'risk_existential' });
+  });
+
+  it('skips a term that is a substring of a longer word, a quoted span and a code span; empty text finds nothing', async () => {
+    const b = bridgeOver(fixtureWithStatus(), null);
+    expect((await ask(b, { id: 'a', op: 'locate', text: 'brisk walk, riskless, risky' })).occurrences).toEqual([]);
+    expect((await ask(b, { id: 'b', op: 'locate', text: 'He said <q canonical-bypass>the risk is high</q> there.' })).occurrences).toEqual([]);
+    expect((await ask(b, { id: 'c', op: 'locate', text: 'use `risk` here' })).occurrences).toEqual([]);
+    expect((await ask(b, { id: 'd', op: 'locate', text: '' })).occurrences).toEqual([]);
+  });
+
+  it("flags a text whose lowercase changes length ('İ' lowercases to two units), and refuses a bad request", async () => {
+    const b = bridgeOver(fixtureWithStatus(), null);
+    expect((await ask(b, { id: 'e', op: 'locate', text: 'İ risk' })).lowercase_length_changed).toBe(true);
+    expect(await ask(b, { id: 'f', op: 'locate' })).toMatchObject({ error: { code: 'invalid_request' } });
+    expect(await ask(b, { id: 'g', op: 'locate', text: 'x', context_chars: -1 })).toMatchObject({ error: { code: 'invalid_request' } });
+    expect(await ask(b, { id: 'h', op: 'locate', text: 'x', context_chars: 'many' })).toMatchObject({ error: { code: 'invalid_request' } });
+  });
+});
+
+describe('translation bridge: camp default and the offered senses (PowerShell p/95#63)', () => {
+  it("returns camp_default_sense for a given camp, null for no camp, an unknown camp or an unknown term; the stage and sense_id do not depend on it", async () => {
+    const b = bridgeOver(fixtureDictionary(), null);
+    const base = { op: 'resolve', term: 'risk', context: 'plain words' };
+    expect(await ask(b, { id: '1', ...base, camp: 'safetyist' })).toMatchObject({ camp_default_sense: 'risk_existential', stage: 'leftover', sense_id: null });
+    expect(await ask(b, { id: '2', ...base, camp: 'accelerationist' })).toMatchObject({ camp_default_sense: 'risk_empirical' });
+    expect((await ask(b, { id: '3', ...base })).camp_default_sense).toBeNull();
+    expect((await ask(b, { id: '4', ...base, camp: 'skeptic' })).camp_default_sense).toBeNull();
+    expect((await ask(b, { id: '5', term: 'nosuchterm', context: 'x', camp: 'safetyist' })).camp_default_sense).toBeNull();
+  });
+
+  it('the prompt reply lists the sense ids it offers, and each of them appears in the prompt text', async () => {
+    const r = await ask(bridgeOver(fixtureDictionary(), async () => [1, 0]), { id: 'p', op: 'prompt', term: 'risk', context: 'plain words' });
+    expect([...r.senses].sort()).toEqual(['risk_empirical', 'risk_existential']);
+    for (const s of r.senses) expect(r.prompt).toContain(`### ${s} `);
+  });
+});
+
 describe('the model-stage prompt template', () => {
   it('has exactly the three placeholders, and rendering substitutes each once without re-expanding values', () => {
     const tpl = fallbackPromptTemplate();

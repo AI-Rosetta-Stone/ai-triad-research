@@ -1,0 +1,39 @@
+{
+  "run_id": "20261206T120000Z-fix001",
+  "doc_id": "doc-a",
+  "snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "canonical_sha256": "b2366288b6f019468f722484a55b7e655982db780e85f75a058dae88bbbc5a4a",
+  "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "sample_hash": null,
+  "config_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "spec_version": "r5.2",
+  "caps": {
+    "usd": 3,
+    "calls": 900
+  },
+  "spend": {
+    "usd": 0.42,
+    "calls": 17
+  },
+  "ledger_ticket": "t/1435",
+  "started_at": "2026-12-06T12:00:00Z",
+  "finished_at": "2026-12-06T12:05:00Z",
+  "aborted": null,
+  "enrich_current": {
+    "stance": "stance.3fa9c01b22de.jsonl"
+  },
+  "judge_rate": 0.1,
+  "audit": {
+    "n": 40,
+    "accepted": 38,
+    "wilson_lower": 0.83,
+    "passed": true
+  },
+  "stance_shipped": false,
+  "checks": {
+    "traceable_rate": 1.0,
+    "passed": true
+  },
+  "claims": 1,
+  "traceable_claims": 1
+}

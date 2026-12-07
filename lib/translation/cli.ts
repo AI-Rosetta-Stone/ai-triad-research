@@ -12,14 +12,25 @@
  *
  *   resolve  { "id", "term", "context_before", "context_after" }      (or "context" alone: all of it before the term)
  *     reply  { "id", "resolver_version", "config_hash", "stage": "phrase"|"ensemble"|"leftover", "sense_id": <string|null>,
- *              "top_sense", "score", "margin" }       sense_id is null for a leftover
+ *              "top_sense", "score", "margin", "camp_default_sense": <string|null> }   sense_id is null for a leftover.
+ *              Optional request field "camp" (e.g. "safetyist"): camp_default_sense is that camp's default sense for the term
+ *              (the dictionary's default_for_camp), or null when no camp was given or the term has none for it.
  *   prompt   { "id", "op": "prompt", "term", "context_before", "context_after" }   the model-stage prompt, rendered
- *     reply  { "id", "resolver_version", "config_hash", "prompt", "prompt_sha256", "prompt_path" }
+ *     reply  { "id", "resolver_version", "config_hash", "prompt", "senses", "prompt_sha256", "prompt_path" }
+ *              `senses` = the candidate sense ids offered in the prompt; reject a model answer whose resolved_to is not one of them
+ *   locate   { "id", "op": "locate", "text", "context_chars"?: 400 }   which dictionary terms occur in a text
+ *     reply  { "id", "resolver_version", "config_hash", "lowercase_length_changed": bool, "occurrences": [ { "term", "start", "end",
+ *              "quote", "context_before", "context_after" } ] }    UTF-16 offsets into `text`, end exclusive, sorted by start.
+ *              Same rule as lib/translation/locator.ts (only terms with status do_not_use_bare; quoted spans and code are
+ *              skipped; boundary characters needed on both sides). `resolve` accepts an occurrence as returned here
+ *              ({term, context_before, context_after}); start, end and quote are ignored.
  *   info     { "id", "op": "info" }  -> versions, prompt_path, prompt_sha256 (the template file, one source: lib/translation/fallbackPrompt.md)
  *
  * `resolver_version` = the stage source hash + config + the embedding model id from sense_embeddings.json + the ONNX model
  * file's sha256 (AI_TRIAD_ONNX_MODEL_DIR or ~/.cache/onnx-models/all-MiniLM-L6-v2), so an embedder change shows up.
  * `config_hash` is the dictionary version (version.json updated_at) plus a hash of sense_embeddings.json.
+ * LAUNCHING: pass an ABSOLUTE path to this file (`npx tsx <relative path>` resolves against the pnpm workspace root, not the
+ * cwd), and on Windows start npx.cmd by its full path (a bare name dies with MODULE_NOT_FOUND on npm-prefix.js; PowerShell p/95#60).
  * The first request is slow (the ONNX model loads once). Exit codes: 0 stdin closed, 2 refused at startup, 1 unexpected.
  */
 
@@ -34,8 +45,9 @@ import { ActionableError } from '../debate/errors.js';
 import { createLoader, type DictionaryLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
 import { resolveWithEnsemble } from './ensemble.js';
+import { locateOccurrences } from './locator.js';
 import { buildFallbackPrompt, FALLBACK_PROMPT_PATH, fallbackPromptSha256 } from './llmFallback.js';
-import { DEFAULT_ENSEMBLE, DEFAULT_ROUTING, resolveOccurrence, resolverVersion, type Occurrence } from './validationScore.js';
+import { campDefaultSense, DEFAULT_ENSEMBLE, DEFAULT_ROUTING, resolveOccurrence, resolverVersion, type Occurrence } from './validationScore.js';
 
 export interface TranslationBridgeDeps {
   loader: DictionaryLoader;
@@ -74,6 +86,17 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
 
   const handler: BridgeHandler = async (req) => {
     if (req.op === 'info') return { ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256() };
+    if (req.op === 'locate') {
+      const text = str(req.text, 'text');
+      const contextChars = req.context_chars === undefined ? undefined : Number(req.context_chars);
+      if (contextChars !== undefined && (!Number.isInteger(contextChars) || contextChars < 0 || contextChars > 5000)) throw new BridgeRequestError('invalid_request', '"context_chars" must be an integer from 0 to 5000');
+      const found = locateOccurrences(text, deps.loader.listColloquial(), contextChars);
+      return {
+        ...base,
+        lowercase_length_changed: text.toLowerCase().length !== text.length,
+        occurrences: found.map((o) => ({ term: o.colloquial_term, start: o.offset, end: o.offset + o.length, quote: text.substring(o.offset, o.offset + o.length), context_before: o.context_before, context_after: o.context_after })),
+      };
+    }
     if (req.op === 'prompt') {
       const o = occurrenceOf(req);
       const col = deps.loader.getColloquial(o.term);
@@ -96,11 +119,15 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
         config: { model: '', max_retries: 0, timeout_seconds: 0, max_candidate_senses: PROMPT_MAX_SENSES } as never,
         largerContext: `${o.contextBefore} ${o.term} ${o.contextAfter}`.trim(),
       });
-      return { ...base, prompt, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
+      // the sense ids the prompt offers (buildFallbackPrompt: top PROMPT_MAX_SENSES by local score): a model answer outside them is rejected by the caller
+      const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical).filter((c) => senses.some((x) => x.canonical_form === c));
+      return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
     }
-    if (req.op !== undefined && req.op !== 'resolve') throw new BridgeRequestError('unknown_op', `unknown op "${String(req.op)}" (resolve, prompt or info)`);
-    const r = await resolveOccurrence(occurrenceOf(req), rdeps);
-    return { ...base, stage: r.method === 'unresolved' ? 'leftover' : r.method, sense_id: r.sense, top_sense: r.topSense, score: r.topScore, margin: r.margin };
+    if (req.op !== undefined && req.op !== 'resolve') throw new BridgeRequestError('unknown_op', `unknown op "${String(req.op)}" (resolve, locate, prompt or info)`);
+    const o = occurrenceOf(req);
+    const r = await resolveOccurrence(o, rdeps);
+    const camp = typeof req.camp === 'string' && req.camp !== '' ? req.camp : null;
+    return { ...base, stage: r.method === 'unresolved' ? 'leftover' : r.method, sense_id: r.sense, top_sense: r.topSense, score: r.topScore, margin: r.margin, camp_default_sense: camp ? campDefaultSense(deps.loader, o.term, camp) : null };
   };
   return { handler, resolverVersion: version, configHash: deps.configHash };
 }
