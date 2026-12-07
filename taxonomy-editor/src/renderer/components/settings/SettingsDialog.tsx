@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { OllamaServerRow } from './OllamaServerRow';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -670,6 +671,17 @@ function RefreshModelsResult({ result, error, onAccept, acceptAllowed }: {
   );
 }
 
+/** t/1514: Ollama's section. Desktop shows the server URL row; the hosted build keeps the old note and never sends a user-supplied
+ *  address to the server (HLD §2.6 (a)). */
+function LocalBackendSection({ label }: { label: string | undefined }) {
+  if (import.meta.env.VITE_TARGET !== 'web') return <OllamaServerRow />;
+  return (
+    <div className="settings-key-section">
+      <span className="settings-label settings-dialog-local-note">{label} runs locally — no API key needed</span>
+    </div>
+  );
+}
+
 interface ApiKeyEntrySectionProps {
   aiBackend: AIBackend;
   hasKey: Record<string, boolean>;
@@ -714,15 +726,7 @@ function ApiKeyEntrySection({
     azure:    { url: 'https://portal.azure.com/#view/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/~/OpenAI', label: 'Azure Portal' },
   };
 
-  if (isLocalBackend) {
-    return (
-      <div className="settings-key-section">
-        <span className="settings-label settings-dialog-local-note">
-          {AI_BACKENDS.find(b => b.value === aiBackend)?.label} runs locally — no API key needed
-        </span>
-      </div>
-    );
-  }
+  if (isLocalBackend) return <LocalBackendSection label={AI_BACKENDS.find(b => b.value === aiBackend)?.label} />;
 
   return (
     <div className="settings-key-section">

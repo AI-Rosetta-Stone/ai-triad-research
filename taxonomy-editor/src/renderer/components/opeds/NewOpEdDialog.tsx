@@ -20,10 +20,11 @@ import { POV_KEYS } from '@lib/debate/types';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import {
-  AI_BACKENDS, MODELS_BY_BACKEND, backendForModelWithFallback, initAIModels, useTaxonomyStore, type AIBackend,
+  AI_BACKENDS, backendForModelWithFallback, useTaxonomyStore, type AIBackend,
 } from '../../hooks/useTaxonomyStore';
 import { useTierInfo, isFreeTier, type TierInfo } from '../../hooks/useTierInfo';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
+import { ModelPicker } from '../shared/ModelPicker';
 import { OpEdTagPicker, opEdTagBlocksStart, opEdTagSelection, type OpEdTagChoice } from './OpEdTagPicker';
 import { registryOrNull } from '../debate/SeatTagPicker';
 import type { PovNode } from '@lib/debate/taxonomyTypes';
@@ -73,7 +74,7 @@ const DEFAULTS = {
   temperature: 0.8,
 };
 
-const OPED_EXCLUDED_BACKENDS = new Set(['ollama']);
+// t/1514 (PI D-71 (a)): Ollama is allowed for op-eds; ModelPicker shows the one-line note on selection.
 
 
 function AutoGrowTextarea({
@@ -97,8 +98,7 @@ function computeActiveModel(freeTier: boolean, tierInfo: TierInfo | null, model:
 }
 
 function computeModelHasKey(hasApiKey: Record<string, boolean>, backend: string, freeTier: boolean, tierInfo: TierInfo | null): boolean {
-  if (OPED_EXCLUDED_BACKENDS.has(backend)) return false;
-  return hasApiKey[backend] !== false || (freeTier && !!tierInfo && tierInfo.allowedBackends.includes(backend));
+  return backend === 'ollama' || hasApiKey[backend] !== false || (freeTier && !!tierInfo && tierInfo.allowedBackends.includes(backend));
 }
 
 /** Normalize a thrown error to the ActionableError shape (Goal/Problem/Location/Next Steps). */
@@ -194,7 +194,6 @@ function OpEdSettingsDrawer({
   const [model, setModel] = useState(initial.model);
   const [temperature, setTemperature] = useState(initial.temperature);
   const [family, setFamily] = useState<AIBackend>(() => backendForModelWithFallback(initial.model));
-  const [refreshing, setRefreshing] = useState(false);
 
   const { dialogRef, titleId } = useDialog({ onCancel: onClose }); // t/4909
 
@@ -357,39 +356,14 @@ function OpEdSettingsDrawer({
             {activeSection === 'model' && (
               <>
                 <h3 className="oped-settings-section-title">Model</h3>
-                <div className="oped-model-row">
-                  <div className="oped-model-field">
-                    <label className="oped-field-label" htmlFor="oped-s-family">Model family</label>
-                    <select
-                      id="oped-s-family"
-                      className="oped-select"
-                      value={family}
-                      onChange={e => {
-                        const fam = e.target.value as AIBackend;
-                        setFamily(fam);
-                        setModel(MODELS_BY_BACKEND[fam]?.[0]?.value ?? model);
-                      }}
-                    >
-                      {AI_BACKENDS.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    className="oped-refresh-btn"
-                    disabled={refreshing}
-                    onClick={async () => {
-                      setRefreshing(true);
-                      try { await api.refreshAIModels({ dryRun: true }); await initAIModels(); } catch { /* telemetry — silent by design */ }
-                      setRefreshing(false);
-                    }}
-                  >{refreshing ? 'Refreshing…' : 'Refresh models'}</button>
-                </div>
-                <div className="oped-settings-field">
-                  <label className="oped-field-label" htmlFor="oped-s-model">Model</label>
-                  <select id="oped-s-model" className="oped-select" value={model} onChange={e => setModel(e.target.value)}>
-                    {(MODELS_BY_BACKEND[family] ?? []).map(m => <option key={m.value} value={m.value} title={m.title}>{m.label}</option>)}
-                  </select>
-                </div>
+                <ModelPicker
+                  idPrefix="oped-s"
+                  family={family}
+                  model={model}
+                  onFamilyChange={setFamily}
+                  onModelChange={setModel}
+                  structuredNote="draft"
+                />
                 <div className="oped-settings-field">
                   <label className="oped-field-label" htmlFor="oped-s-temp">Temperature: {temperature.toFixed(1)}</label>
                   <input

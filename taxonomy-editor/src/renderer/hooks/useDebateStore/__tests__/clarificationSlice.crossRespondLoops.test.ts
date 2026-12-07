@@ -6,6 +6,7 @@
 // processAdaptiveIteration (every exit reason, the recorder events, forced synthesis). crossRespond and requestSynthesis are
 // stubbed on the store and the openings are already delivered, so each run goes straight to the loop. Harness FIRST.
 
+import { ActionableError } from '@lib/debate/errors';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
@@ -241,6 +242,21 @@ describe('runAdaptiveLoop and processAdaptiveIteration (t/1035)', () => {
     real.mockImplementation(async (opts: never) => { calls++; return cross.getMockImplementation()!(opts); });
     await s().runOpeningStatements();
     expect(calls).toBeGreaterThan(0);
+  });
+
+  it('a model that returns invalid JSON for a structured step stops the debate naming the model and the step (t/1514, D-71)', async () => {
+    seed(adaptive());
+    useDebateStore.setState({ debateModel: 'ollama:ab12cd34:llama3.1:8b' } as never);
+    // what parseJsonRobust throws on a mocked model's non-JSON reply (lib/debate/helpers.ts, its wording is load-bearing)
+    const invalidJson = new ActionableError({ goal: 'Parse a JSON object from an AI model response', problem: 'Cannot parse JSON after all repair attempts (strip fences, repair quotes/newlines, extract braces). Input preview: this is not valid json {{{', location: 'parseJsonRobust', nextSteps: ['Retry'] });
+    stubCross((n) => { if (n === 1) throw invalidJson; return statement(n); });
+    synth();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await s().runOpeningStatements();
+    expect(s().debateError).toBe('Debate stopped: llama3.1:8b did not return a valid cross-response. Try a larger model or another family.');
+    expect(s().debateError).not.toMatch(/Cannot parse JSON|Input preview|not valid json/);
+    expect(ended()!.data).toMatchObject({ exit_reason: 'crossRespond_error' });
+    useDebateStore.setState({ debateModel: null } as never);
   });
 
   it('a crossRespond failure ends the loop with a user-facing error and the failure record', async () => {

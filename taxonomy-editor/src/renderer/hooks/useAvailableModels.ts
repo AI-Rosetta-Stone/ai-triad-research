@@ -42,7 +42,7 @@ const liveListingAvailable = (): boolean => import.meta.env.VITE_TARGET !== 'web
 
 /** host:port of an address, never userinfo or a path. Falls back to the text with credentials stripped. */
 export function hostOf(address: string): string {
-  try { return new URL(address).host; } catch { /* not a URL: show it without credentials below */ return stripCredentials(address); }
+  try { return new URL(address).host; } catch { /* telemetry — silent by design: not a URL, so show the text without credentials */ return stripCredentials(address); }
 }
 
 /** Removes `user:pass@` from any address inside a message, so a pasted credential is never echoed (Design t/1518 §1). */
