@@ -48,3 +48,4 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `semantic-tint-tokens.md` | Tinted badges, pills and banners: one solid-hex `-bg`/`-text` token pair per tone (danger, warning, success, info, accent, violet) plus camp tints, all AA in four themes; dark `--color-skp` lift (t/48); new `--input-border` for 3:1 field boundaries (t/66); migration map from hand-rolled `rgba`/`color-mix` pairs (t/124, contrast burn-down t/123) |
 | `debate-statement-how.md` | Per-statement HOW (Layout A): claim grid with per-claim collapse, Focus, planned moves, assumption cards, anticipated responses and convergence, in the Openings card style (t/469) |
 | `design-system.md` | Design system reference (living document) |
+| `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |
