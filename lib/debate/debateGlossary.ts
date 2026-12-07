@@ -1,0 +1,227 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * Debate glossary: the shared type and its one validator (t/1524, t/1527; HLD
+ * engineering/tech-lead/design/t1524-debate-glossary-hld.md §3.2 and §4a).
+ *
+ * Two layers use the same entry type: the generated layer (`session.glossary`, written by the glossary
+ * pass and the backfill) and the admin layer (`debate-<id>-glossary.json`). The server, the desktop main
+ * process and the renderer all validate through `validateDebateGlossary`, so the rules cannot drift.
+ *
+ * Definitions are text only (condition 6): no HTML, Markdown or links, so every reader renders them as
+ * plain text. Generated entries must say which transcript turns they rest on.
+ */
+
+/** Hard bounds (Second Opinion condition 2). Servers apply the same numbers to a PUT body. */
+export const GLOSSARY_MAX_ENTRIES = 200;
+export const GLOSSARY_MAX_TERM_CHARS = 80;
+export const GLOSSARY_MAX_ALIASES = 10;
+export const GLOSSARY_MAX_DEFINITION_WORDS = 60;
+/** Total serialised size of one glossary file or PUT body, in bytes (UTF-8 JSON). */
+export const GLOSSARY_MAX_BYTES = 262_144;
+
+export interface DebateGlossaryEntry {
+  /** 'g-' + slug of the term; unique within a debate. */
+  id: string;
+  /** The display form as first used. */
+  term: string;
+  /** Other surface forms; matched case-insensitively at word boundaries. */
+  aliases: string[];
+  kind: 'text' | 'entity';
+  /** Plain text, at most 60 words; required when kind === 'text'. */
+  definition?: string;
+  /** e.g. 'ent-467'; required when kind === 'entity'. */
+  entity_ref?: string;
+  origin: 'ai' | 'admin';
+  /** Admin entry whose text began as an AI draft. */
+  drafted_by_ai?: boolean;
+  /** Transcript indexes the definition is based on. Required (non-empty) for origin 'ai'. */
+  source_turns: number[];
+  first_turn?: number;
+  /** Admin layer only: hides the generated entry with the same normalised term. */
+  suppressed?: boolean;
+  /** AI provenance. */
+  model?: string;
+  prompt_version?: string;
+  /** Admin stable id. Server-side only: never served to anonymous readers or non-admins (condition 1). */
+  approved_by?: string;
+  /** ISO UTC. */
+  updated_at: string;
+}
+
+export interface DebateGlossary {
+  schema_version: 1;
+  debate_id: string;
+  entries: DebateGlossaryEntry[];
+}
+
+/** The fields a public projection may serve (condition 1). `approved_by` is deliberately absent. */
+export const GLOSSARY_PUBLIC_ENTRY_FIELDS = [
+  'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin',
+  'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at',
+] as const satisfies readonly (keyof DebateGlossaryEntry)[];
+
+export interface GlossaryIssue {
+  /** Dotted path of the offending field, e.g. 'entries[3].definition'. */
+  field: string;
+  message: string;
+}
+
+export type GlossaryValidation =
+  | { ok: true; glossary: DebateGlossary }
+  | { ok: false; issues: GlossaryIssue[] };
+
+export interface ValidateGlossaryOptions {
+  /** Number of transcript entries. When given, source_turns and first_turn must be integers in [0, n). */
+  transcriptLength?: number;
+}
+
+/** Normalise a term for matching, suppress and replace keys: trim, collapse whitespace, lower-case. */
+export function normalizeGlossaryTerm(term: string): string {
+  return term.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** 'g-' + slug of the term (lower-case, non-alphanumerics to '-', trimmed, at most 60 chars). */
+export function glossaryEntryId(term: string): string {
+  const slug = normalizeGlossaryTerm(term).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return `g-${slug || 'term'}`;
+}
+
+const ENTITY_REF_RE = /^ent-[A-Za-z0-9_-]{1,60}$/;
+const ID_RE = /^g-[a-z0-9-]{1,60}$/;
+// Text only: no HTML, Markdown emphasis/code/links, or bare URLs.
+const NON_PLAIN_RE = /[<>`]|\*\*|__|\]\(|\[[^\]]*\]|https?:\/\/|www\./i;
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function wordCount(s: string): number {
+  const t = s.trim();
+  return t === '' ? 0 : t.split(/\s+/).length;
+}
+
+function checkTurnIndex(v: unknown, limit: number | undefined): boolean {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && (limit === undefined || v < limit);
+}
+
+function validateEntry(raw: unknown, at: string, opts: ValidateGlossaryOptions, issues: GlossaryIssue[]): void {
+  const bad = (field: string, message: string) => issues.push({ field: `${at}.${field}`, message });
+  if (!isObject(raw)) { issues.push({ field: at, message: 'must be an object' }); return; }
+  const e = raw;
+  if (typeof e.id !== 'string' || !ID_RE.test(e.id)) bad('id', "must be 'g-' followed by a lower-case slug");
+  if (typeof e.term !== 'string' || e.term.trim().length < 1 || e.term.length > GLOSSARY_MAX_TERM_CHARS) {
+    bad('term', `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
+  }
+  if (!Array.isArray(e.aliases)) bad('aliases', 'must be an array');
+  else {
+    if (e.aliases.length > GLOSSARY_MAX_ALIASES) bad('aliases', `at most ${GLOSSARY_MAX_ALIASES}`);
+    e.aliases.forEach((a, i) => {
+      if (typeof a !== 'string' || a.trim().length < 1 || a.length > GLOSSARY_MAX_TERM_CHARS) {
+        bad(`aliases[${i}]`, `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
+      }
+    });
+  }
+  if (e.kind !== 'text' && e.kind !== 'entity') bad('kind', "must be 'text' or 'entity'");
+  if (e.origin !== 'ai' && e.origin !== 'admin') bad('origin', "must be 'ai' or 'admin'");
+
+  const hasDef = e.definition !== undefined;
+  const hasRef = e.entity_ref !== undefined;
+  if (e.kind === 'text') {
+    if (!hasDef) bad('definition', "required when kind is 'text'");
+    if (hasRef) bad('entity_ref', "not allowed when kind is 'text'");
+  } else if (e.kind === 'entity') {
+    if (!hasRef) bad('entity_ref', "required when kind is 'entity'");
+    if (hasDef) bad('definition', "not allowed when kind is 'entity'");
+  }
+  if (hasDef) {
+    if (typeof e.definition !== 'string' || e.definition.trim() === '') bad('definition', 'must be non-empty text');
+    else {
+      if (wordCount(e.definition) > GLOSSARY_MAX_DEFINITION_WORDS) bad('definition', `at most ${GLOSSARY_MAX_DEFINITION_WORDS} words`);
+      if (NON_PLAIN_RE.test(e.definition)) bad('definition', 'must be plain text (no HTML, Markdown or links)');
+    }
+  }
+  if (hasRef && (typeof e.entity_ref !== 'string' || !ENTITY_REF_RE.test(e.entity_ref))) {
+    bad('entity_ref', "must look like 'ent-<id>'");
+  }
+
+  if (!Array.isArray(e.source_turns)) bad('source_turns', 'must be an array of transcript indexes');
+  else {
+    e.source_turns.forEach((t, i) => {
+      if (!checkTurnIndex(t, opts.transcriptLength)) {
+        bad(`source_turns[${i}]`, opts.transcriptLength === undefined
+          ? 'must be a non-negative integer'
+          : `must be an integer in 0..${opts.transcriptLength - 1}`);
+      }
+    });
+    if (e.origin === 'ai' && e.source_turns.length === 0) bad('source_turns', "required (non-empty) for origin 'ai'");
+  }
+  if (e.first_turn !== undefined && !checkTurnIndex(e.first_turn, opts.transcriptLength)) {
+    bad('first_turn', 'must be an integer within the transcript');
+  }
+  if (e.suppressed !== undefined) {
+    if (typeof e.suppressed !== 'boolean') bad('suppressed', 'must be a boolean');
+    else if (e.suppressed && e.origin !== 'admin') bad('suppressed', "only an 'admin' entry may be suppressed");
+  }
+  if (e.drafted_by_ai !== undefined && typeof e.drafted_by_ai !== 'boolean') bad('drafted_by_ai', 'must be a boolean');
+  for (const f of ['model', 'prompt_version', 'approved_by'] as const) {
+    if (e[f] !== undefined && (typeof e[f] !== 'string' || (e[f] as string).length > 200)) bad(f, 'must be a string of at most 200 characters');
+  }
+  if (typeof e.updated_at !== 'string' || Number.isNaN(Date.parse(e.updated_at))) bad('updated_at', 'must be an ISO date-time string');
+}
+
+const KNOWN_ENTRY_FIELDS: readonly (keyof DebateGlossaryEntry)[] = [
+  ...GLOSSARY_PUBLIC_ENTRY_FIELDS, 'suppressed', 'model', 'prompt_version', 'approved_by',
+];
+
+/** Copy of a validated glossary holding only the known fields, so unknown keys never travel on. */
+function pickKnown(g: DebateGlossary): DebateGlossary {
+  return {
+    schema_version: 1,
+    debate_id: g.debate_id,
+    entries: g.entries.map(e => {
+      const out: Record<string, unknown> = {};
+      for (const f of KNOWN_ENTRY_FIELDS) if (e[f] !== undefined) out[f] = e[f];
+      return out as unknown as DebateGlossaryEntry;
+    }),
+  };
+}
+
+/**
+ * The one glossary validator (server, main and renderer). Returns every issue it finds, each naming its
+ * field, or the glossary itself. Never throws. Unknown extra keys are dropped:
+ * the returned glossary keeps only the known fields.
+ */
+export function validateDebateGlossary(input: unknown, opts: ValidateGlossaryOptions = {}): GlossaryValidation {
+  const issues: GlossaryIssue[] = [];
+  if (!isObject(input)) return { ok: false, issues: [{ field: '', message: 'glossary must be an object' }] };
+
+  let bytes = 0;
+  try { bytes = Buffer.byteLength(JSON.stringify(input), 'utf8'); } catch { issues.push({ field: '', message: 'glossary is not serialisable' }); }
+  if (bytes > GLOSSARY_MAX_BYTES) issues.push({ field: '', message: `glossary is larger than ${GLOSSARY_MAX_BYTES} bytes` });
+
+  if (input.schema_version !== 1) issues.push({ field: 'schema_version', message: 'must be 1' });
+  if (typeof input.debate_id !== 'string' || input.debate_id.length === 0 || input.debate_id.length > 200) {
+    issues.push({ field: 'debate_id', message: 'must be a non-empty string' });
+  }
+  if (!Array.isArray(input.entries)) {
+    issues.push({ field: 'entries', message: 'must be an array' });
+    return { ok: false, issues };
+  }
+  if (input.entries.length > GLOSSARY_MAX_ENTRIES) {
+    issues.push({ field: 'entries', message: `at most ${GLOSSARY_MAX_ENTRIES} entries` });
+    return { ok: false, issues }; // do not walk an oversized array
+  }
+  const seen = new Set<string>();
+  input.entries.forEach((raw, i) => {
+    validateEntry(raw, `entries[${i}]`, opts, issues);
+    const id = isObject(raw) ? raw.id : undefined;
+    if (typeof id === 'string') {
+      if (seen.has(id)) issues.push({ field: `entries[${i}].id`, message: 'duplicate id' });
+      seen.add(id);
+    }
+  });
+  if (issues.length > 0) return { ok: false, issues };
+  return { ok: true, glossary: pickKnown(input as unknown as DebateGlossary) };
+}
