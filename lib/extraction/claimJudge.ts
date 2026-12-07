@@ -139,29 +139,51 @@ function entryVerdict(o: RawEntry): JudgeVerdict | undefined {
   return { verdict: 'fail', label: o.label as FailLabel, reason: typeof o.reason === 'string' ? capWords(o.reason) : '' };
 }
 
-function parseVerdictList(raw: string): unknown[] {
+const tryParse = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The entries the model returned: the wrapped form {"verdicts":[...]} (what the prompt asks for), or a bare top-level
+ *  array of the same entries (t/1474: the model sometimes drops the wrapper). `unwrapped` says which one it was. */
+function parseVerdictList(raw: string): { list: unknown[]; unwrapped: boolean } {
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) return [];
-  try {
-    const list = (JSON.parse(raw.slice(start, end + 1)) as { verdicts?: unknown })?.verdicts;
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
+  if (start >= 0 && end > start) {
+    const list = (tryParse(raw.slice(start, end + 1)) as { verdicts?: unknown } | undefined)?.verdicts;
+    if (Array.isArray(list)) return { list, unwrapped: false };
   }
+  const aStart = raw.indexOf('[');
+  const aEnd = raw.lastIndexOf(']');
+  if (aStart >= 0 && aEnd > aStart) {
+    const list = tryParse(raw.slice(aStart, aEnd + 1));
+    if (Array.isArray(list)) return { list, unwrapped: true };
+  }
+  return { list: [], unwrapped: false };
 }
 
+/** How many responses were read from a bare array (the wrapper dropped) since the process started (t/1474). */
+let unwrappedAccepted = 0;
+export const unwrappedArrayCount = (): number => unwrappedAccepted;
+
 /** Parse the model text for a batch of `count` claims. A claim whose entry is missing or invalid is absent from the
- *  result (the caller re-asks). A reason over 20 words is cut to 20, not rejected. Never throws. */
-export function parseJudgeResponse(raw: string, count: number): Map<number, JudgeVerdict> {
+ *  result (the caller re-asks). A reason over 20 words is cut to 20, not rejected. Never throws. A bare top-level array
+ *  of entries is read like the wrapped form (same per-entry validation, matched by n); `onUnwrapped` is called once for a
+ *  response that was an array and yielded at least one valid entry. */
+export function parseJudgeResponse(raw: string, count: number, onUnwrapped?: () => void): Map<number, JudgeVerdict> {
   const out = new Map<number, JudgeVerdict>();
-  for (const item of parseVerdictList(raw)) {
+  const { list, unwrapped } = parseVerdictList(raw);
+  for (const item of list) {
     const o = (item ?? {}) as RawEntry;
     const n = o.n;
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > count || out.has(n)) continue;
     const v = entryVerdict(o);
     if (v) out.set(n, v);
   }
+  if (unwrapped && out.size > 0) onUnwrapped?.();
   return out;
 }
 
@@ -229,7 +251,10 @@ export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps
       warn(`WARN claimJudge: judge call threw for a batch of ${batch.length} (model ${deps.model}): ${(e as Error).message}`);
       return idx;
     }
-    const parsed = parseJudgeResponse(raw, batch.length);
+    const parsed = parseJudgeResponse(raw, batch.length, () => {
+      unwrappedAccepted += 1;
+      warn(`WARN claimJudge: read a bare JSON array instead of {"verdicts":[...]} (model ${deps.model}); ${unwrappedAccepted} such responses so far this process`);
+    });
     if (parsed.size < batch.length) {
       warn(`WARN claimJudge: ${batch.length - parsed.size} of ${batch.length} verdicts unusable (model ${deps.model}); response starts: ${JSON.stringify(raw.slice(0, RAW_PREFIX_CHARS))}`);
     }

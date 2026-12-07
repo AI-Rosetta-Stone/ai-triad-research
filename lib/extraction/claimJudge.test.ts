@@ -15,6 +15,7 @@ import {
   judgeClaims,
   judgeWithRepair,
   parseJudgeResponse,
+  unwrappedArrayCount,
   STOPPED_REASON,
   USER_TEMPLATE_HASH,
   TEMPLATE_SAMPLE_CLAIM,
@@ -87,6 +88,55 @@ describe('parseJudgeResponse', () => {
     const m = parseJudgeResponse(reply({ v: 'fail', label: 'unsupported', reason: long }), 1);
     const v = m.get(1);
     expect(v && v.verdict === 'fail' && v.reason.split(' ').length).toBe(20);
+  });
+});
+
+describe('parseJudgeResponse: a bare JSON array (t/1474)', () => {
+  const entries = [{ n: 1, v: 'accept' }, { n: 2, v: 'fail', label: 'wrong_polarity', reason: 'says not' }];
+  it('parses to the same verdicts as the wrapped form, and calls onUnwrapped once', () => {
+    const onUnwrapped = vi.fn();
+    const bare = parseJudgeResponse(JSON.stringify(entries), 2, onUnwrapped);
+    expect([...bare]).toEqual([...parseJudgeResponse(JSON.stringify({ verdicts: entries }), 2)]);
+    expect(bare.get(2)).toEqual({ verdict: 'fail', label: 'wrong_polarity', reason: 'says not' });
+    expect(onUnwrapped).toHaveBeenCalledTimes(1);
+  });
+  it('does not call onUnwrapped for the wrapped form', () => {
+    const onUnwrapped = vi.fn();
+    parseJudgeResponse(JSON.stringify({ verdicts: entries }), 2, onUnwrapped);
+    expect(onUnwrapped).not.toHaveBeenCalled();
+  });
+  it('tolerates a code fence or prose around the array, and a one-entry array', () => {
+    expect(parseJudgeResponse(['```json', JSON.stringify(entries), '```'].join('\n'), 2).size).toBe(2);
+    expect(parseJudgeResponse(`Sure: ${JSON.stringify([{ n: 1, v: 'accept' }])} done`, 1).get(1)).toEqual({ verdict: 'accept' });
+  });
+  it('handles a missing, duplicate, out-of-range or non-integer n, a bad label and a bad v exactly as the wrapped form does', () => {
+    const bad = [{ n: 1, v: 'fail', label: 'bad', reason: 'x' }, { n: 5, v: 'accept' }, { n: 2, v: 'accept' }, { n: 2, v: 'fail', label: 'unsupported', reason: 'y' }, { v: 'accept' }, { n: 1.5, v: 'accept' }, { n: 3, v: 'maybe' }];
+    const wrapped = parseJudgeResponse(JSON.stringify({ verdicts: bad }), 3);
+    const bare = parseJudgeResponse(JSON.stringify(bad), 3);
+    expect([...bare]).toEqual([...wrapped]);
+    expect([...bare.keys()]).toEqual([2]);
+  });
+  it('an array that is not verdict entries (strings, numbers, nulls, nested arrays) is still unusable and not counted', () => {
+    const onUnwrapped = vi.fn();
+    for (const raw of ['["accept","fail"]', '[1,2,3]', '[null,null]', '[[1,2]]', '[]', '{"verdicts": 3}', '[{"n":1}]']) {
+      expect(parseJudgeResponse(raw, 3, onUnwrapped).size, raw).toBe(0);
+    }
+    expect(onUnwrapped).not.toHaveBeenCalled();
+  });
+  it('cuts a long reason to 20 words in a bare array too', () => {
+    const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
+    const v = parseJudgeResponse(JSON.stringify([{ n: 1, v: 'fail', label: 'unsupported', reason: long }]), 1).get(1);
+    expect(v && v.verdict === 'fail' && v.reason.split(' ').length).toBe(20);
+  });
+  it('judgeClaims judges a batch whose reply is a bare array, WARNs, and counts it', async () => {
+    const warn = vi.fn();
+    const before = unwrappedArrayCount();
+    const call = vi.fn(async () => JSON.stringify([{ n: 1, v: 'accept' }]));
+    const out = await judgeClaims([claim('A.')], { model: 'm', call, warn });
+    expect(out[0]).toMatchObject({ verdict: 'accept' });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(unwrappedArrayCount()).toBe(before + 1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('bare JSON array'));
   });
 });
 
