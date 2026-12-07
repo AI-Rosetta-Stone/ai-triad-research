@@ -132,11 +132,25 @@ describe('refuseAnonDebateCall with the per-address cap (t/1496)', () => {
     expect(JSON.parse(refused.body)).toMatchObject({ reason: 'anon_limit', code: 'anon_debate_daily', limit: 6, signInRequired: true, retryable: false });
   });
 
-  it('a refused debate never writes the per-visitor record, and the same guest can still start one from another address', async () => {
+  it('a visitor over their own daily limit is refused WITHOUT spending an address slot (Security p/93#320)', async () => {
+    const ip = '203.0.113.55';
+    await callAs(600, 'own-1', ip); await callAs(600, 'own-2', ip); // the visitor's 2 per day: 2 address slots
+    const addressRecord = async () => (await ipStore.read<{ debates: Record<string, number> }>(hashName(ip, new Date().toISOString().slice(0, 10))))!;
+    const before = await addressRecord();
+    for (let i = 3; i <= 12; i++) expect((await callAs(600, `own-${i}`, ip)).status).toBe(403); // ten new ids from the same visitor
+    const after = await addressRecord();
+    expect(after.etag).toBe(before.etag);
+    expect(Object.keys(after.doc.debates)).toEqual(['own-1', 'own-2']);
+    // so the address still has 4 slots for other guests
+    for (let g = 1; g <= 2; g++) for (let d = 1; d <= 2; d++) expect((await callAs(610 + g, `o${g}-${d}`, ip)).status).toBe(200);
+    expect((await callAs(620, 'one-more', ip)).status).toBe(403);
+  });
+
+  it('a debate the address refuses stays refused on its later calls, and the other address is unaffected', async () => {
     const ip = '203.0.113.51';
     for (let i = 1; i <= 6; i++) await callAs(200 + i, `fill-${i}`, ip);
     expect((await callAs(299, 'late', ip)).status).toBe(403);
-    expect(await cookieStore.read(`anon-debate-counter/${new Date().toISOString().slice(0, 10)}/${createHash('sha256').update(guest(299).storageUserId.toLowerCase()).digest('hex')}.json`)).toBeNull();
+    expect((await callAs(299, 'late', ip)).status).toBe(403);
     expect((await callAs(299, 'late', '203.0.113.52')).status).toBe(200);
   });
 

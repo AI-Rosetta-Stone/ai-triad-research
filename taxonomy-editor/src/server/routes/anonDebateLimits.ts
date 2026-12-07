@@ -335,15 +335,18 @@ async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: n
 async function refuseOverCounter(res: ServerResponse, route: string, debateId: string, ipKey?: string): Promise<boolean> {
   const limits = anonDebateLimitsConfig();
   try {
-    // t/1496: the per-ADDRESS daily count first, so a debate it refuses never writes the per-visitor record. It reuses the
-    // per-visitor refusal (code anon_debate_daily, which the client already words), so the 403 body is the same shape.
-    if (ipKey !== undefined) {
-      const ip = await admitAnonIpDebate(ipKey, debateId, limits.debatesPerIpPerDay);
-      if (!ip.admitted) return refuseAnonLimit(res, route, { code: 'anon_debate_daily', detail: 'ip_daily', limit: ip.limit });
-    }
     const admission = await admitAnonDebateCall(getStorageUserId(), debateId, { perDebateCalls: limits.perDebateCalls, debatesPerDay: limits.debatesPerDay });
-    if (admission.admitted) return false;
-    return refuseAnonLimit(res, route, { code: admission.reason === 'budget' ? 'anon_debate_budget' : 'anon_debate_daily', detail: admission.reason, limit: admission.limit });
+    if (!admission.admitted) {
+      return refuseAnonLimit(res, route, { code: admission.reason === 'budget' ? 'anon_debate_budget' : 'anon_debate_daily', detail: admission.reason, limit: admission.limit });
+    }
+    // t/1496: the per-ADDRESS daily count runs SECOND, so a visitor already over their own limit never spends one of the
+    // address's slots (Security p/93#320: six refused ids from one visitor must not lock a shared address). It runs on every
+    // call of the debate, not only the first: an admitted debate is a read with no write, and a debate it refused stays refused.
+    // It reuses the per-visitor refusal (code anon_debate_daily, which the client already words), so the 403 body is the same shape.
+    if (ipKey === undefined) return false;
+    const ip = await admitAnonIpDebate(ipKey, debateId, limits.debatesPerIpPerDay);
+    if (ip.admitted) return false;
+    return refuseAnonLimit(res, route, { code: 'anon_debate_daily', detail: 'ip_daily', limit: ip.limit });
   } catch (err) {
     log.api.warn({ component: 'anon-limits', route, code: (err as { code?: string }).code, err: String(err) }, 'Anonymous debate call refused: the per-visitor counter could not be read or written (fail closed, t/811)');
     getGlobalRecorder()?.record({
