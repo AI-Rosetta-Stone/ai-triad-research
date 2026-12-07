@@ -25,6 +25,9 @@ function Invoke-ClaimPilotRun {
     .PARAMETER Passes
         Which enrichment passes to run, in the fixed order above. Default: the six model-and-view passes. 'entities' (E4) is added when -EntitiesFile (the entity registry json) is given:
         it starts Shared Lib's lib/entities/cli.ts once for the whole run and costs $0.
+    .PARAMETER StopFile
+        A path. If a file exists there, the run halts cleanly at the next document or pass boundary (Halted = 'stop file ...'): nothing half-written,
+        resumable with the same -LedgerPath and -RunId. This is how a quality BLOCK (t/1480) stops the full run without killing the process.
     .PARAMETER DictionaryDir
         The dictionary directory for E5 (vocabulary); makes 'vocabulary' part of the run: it starts Shared Lib's lib/translation/cli.ts once for the run. Leftover terms go to the model under the ledger.
     .PARAMETER CampByDoc
@@ -56,6 +59,7 @@ function Invoke-ClaimPilotRun {
         [string]$EnrichModel,
         [string]$SourcesDir,
         [string]$ArchiveRoot,
+        [string]$StopFile,
         [string]$EntitiesFile,
         [hashtable]$EntityBridgeLaunch,
         [string]$DictionaryDir,
@@ -101,6 +105,7 @@ function Invoke-ClaimPilotRun {
     }
     try {
         foreach ($doc in $DocIds) {
+            if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { $halted = "stop file $StopFile"; break }
             $rec = [ordered]@{ doc_id = $doc; run_id = ''; extraction = ''; checks_passed = $false; passes = [ordered]@{} }
             # The run id this document is written under: $RunId, or $RunId-r2, -r3 ... when an earlier attempt halted on the cap (a written run is
             # immutable, so a resume writes the next id; the ledger's window checkpoints carry the finished windows across).
@@ -127,6 +132,7 @@ function Invoke-ClaimPilotRun {
             if (-not $rec.checks_passed) { Write-Warning "Invoke-ClaimPilotRun: $doc extraction failed its checks (traceable_rate $($mf.checks.traceable_rate)); no enrichment for it."; $docs.Add([pscustomobject]$rec); continue }
 
             foreach ($pass in $want) {
+                if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { $halted = "stop file $StopFile"; break }
                 $args2 = @{ Doc = $doc; Pass = $pass; Store = $StoreRoot; RunId = $docRun; Ledger = $ledger; Caller = $Caller; Model = $EnrichModel; Nodes = $Nodes; NodeVectors = $NodeVectors; Embedder = $Embedder; EntitySession = $entitySession; VocabSession = $vocabSession; Camp = $(if ($CampByDoc.ContainsKey($doc)) { [string]$CampByDoc[$doc] } else { '' }); Price = $PriceTable; MaxOut = $MaxOutputTokensPerCall; Sources = $SourcesDir }
                 try {
                 $r = & $mod {

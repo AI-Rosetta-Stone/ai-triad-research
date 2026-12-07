@@ -115,6 +115,23 @@ Describe 'Invoke-ClaimPilotRun' -Tag 'ingestion' {
         @($script:Kinds | Where-Object { $_ -in @('evidence', 'relations', 'analysis') }).Count | Should -Be 0
     }
 
+    It 'a stop file halts the run cleanly before the first document: nothing written, Halted names the file; without it the run proceeds' {
+        $stop = Join-Path $script:Root 'STOP'; Set-Content -LiteralPath $stop -Value 'BLOCK t/1480'
+        $r = script:Pilot @{ StopFile = $stop; Passes = @() }
+        $r.Halted | Should -BeLike 'stop file *STOP'
+        @($r.Documents).Count | Should -Be 0
+        Test-Path (Join-Path $script:Store 'doc-a') | Should -BeFalse
+        Remove-Item -LiteralPath $stop
+        $r2 = script:Pilot @{ StopFile = $stop; Passes = @() }
+        $r2.Halted | Should -BeNullOrEmpty
+        @($r2.Documents).Count | Should -Be 2
+    }
+    It 'a stop file that appears while the first document runs halts after it, before the second' {
+        $stop = Join-Path $script:Root 'STOP2'
+        $mock = $script:Mock; $r = script:Pilot @{ StopFile = $stop; Passes = @(); Caller = { param($Prompt, $System, $Schema) Set-Content -LiteralPath $stop -Value x; & $mock $Prompt $System $Schema }.GetNewClosure() }
+        @($r.Documents).Count | Should -BeLessOrEqual 1
+        $r.Halted | Should -BeLike 'stop file *'
+    }
     It 'a bridge that dies on every call fails the entities pass for each document with a WARN and the run goes on (no throw, no halt)' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
         $mock = (Resolve-Path (Join-Path $PSScriptRoot 'fixtures' 'node-cli' 'mock-bridge.mjs')).Path
         $env:MOCK_MODE = 'die_always'
