@@ -1,7 +1,7 @@
 # Semantic Tint Tokens
 
 **Author:** Design · **Status:** Tokens landed (#4853 `94da26140`; bkc Skeptic in #4864); per-owner migration in progress under t/123 · **Ticket:** t/124 (parent t/123; folds in t/48 and t/66)
-**Last updated:** 2026-11-10
+**Last updated:** 2026-12-07
 
 ## Problem
 
@@ -72,7 +72,7 @@ Camp text keeps its identity colour (`--color-acc/saf/skp`). Only the tint behin
 | `--color-saf-bg` | `#f0f4f9` | `#222e43` | `#25282c` | `#e5e8ec` |
 | `--color-skp-bg` | `#f6f3f9` | `#292a41` | `#2a272c` | `#ece6eb` |
 
-Each camp colour on its own tint is ≥ 4.62:1 in every theme.
+Each camp colour on its own `--color-X-bg` token is at least 4.62:1 in every theme (this is not the translucent `--tint-X`; see design-system.md).
 
 ### t/48: dark Skeptic
 
