@@ -62,6 +62,13 @@ describe('listOllamaForUi: the real path, with a fake server', () => {
     expect(result.error).toBe("192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list).");
   });
 
+  it('JSON with no models array (another server answering {}) is flagged notOllama, not "connected, no models" (t/1512, lib b6f5d89ac)', async () => {
+    const other: FetchFn = async () => ({ ok: true, status: 200, json: async () => ({ hello: 'world' }) }) as unknown as Response;
+    const result = await listOllamaForUi(REMOTE, (b) => discoverOllamaModels(b, other));
+    expect(result).toMatchObject({ models: [], notOllama: true });
+    expect(result.error).toBe("192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list).");
+  });
+
   it('an HTTP error status comes back as the lib message', async () => {
     const notFound: FetchFn = async () => ({ ok: false, status: 404, json: async () => ({}) }) as unknown as Response;
     const result = await listOllamaForUi(REMOTE, (b) => discoverOllamaModels(b, notFound));
