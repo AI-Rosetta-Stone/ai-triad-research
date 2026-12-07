@@ -182,7 +182,7 @@ function Set-TaxonomyHierarchy {
                 # try/catch lives inside New-TaxonomyParentNode, not here, so it
                 # doesn't add a second decision point to this already-baselined
                 # function (complexity-ratchet, t/3829).
-                $NewObj = New-TaxonomyParentNode -IsCrossCutting $IsCrossCutting -Id $ParentId -Label $Parent.label -Description $Parent.description -Category $Bucket.category
+                $NewObj = New-TaxonomyParentNode -IsCrossCutting $IsCrossCutting -Id $ParentId -Label $Parent.label -Description $Parent.description -Category $Bucket.category -Pov $PovKey
                 if (-not $NewObj) {
                     $Stats.Errors++
                     continue

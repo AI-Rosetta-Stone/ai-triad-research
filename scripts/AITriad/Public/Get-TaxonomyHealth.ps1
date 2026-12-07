@@ -154,6 +154,13 @@ function Get-TaxonomyHealth {
         Write-OK "All POV nodes have at least one citation"
     }
 
+    # ── 4b. Aphorism gap (t/1484) ─────────────────────────────────────────────
+    # A node-creating path that skips Set-NodeAphorism leaves eligible POV nodes without one; WARN so the gap is seen.
+    $AphGap = @(Get-AphorismGap)
+    if ($AphGap.Count -gt 0) {
+        Write-Warn "$($AphGap.Count) eligible POV node(s) have no aphorism (run Invoke-AphorismBatch): $((@($AphGap | Select-Object -First 5 | ForEach-Object { $_.Id }) -join ', '))$(if ($AphGap.Count -gt 5) { ', ...' })"
+    }
+
     # ── 5. High Stance Variance ───────────────────────────────────────────────
     Write-Host "`n  HIGH STANCE VARIANCE (both aligned-family AND opposed-family)" -ForegroundColor White
     Write-Host "  $('─' * 40)" -ForegroundColor DarkGray
