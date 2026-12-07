@@ -85,18 +85,16 @@ function appearsIn(surface: string, haystack: string): boolean {
 }
 
 /**
- * Code checks on a model-built entry (CL, t/1527): the term or an alias must appear verbatim in at least one
- * cited turn, and first_turn becomes the earliest transcript turn where it appears, so first_turn <= every
- * cited turn that contains it. Returns the reason to drop, or undefined (first_turn already repaired).
+ * Code check on a model-built entry (CL, t/1527): the term or an alias must appear verbatim in at least one
+ * turn of the WHOLE transcript. source_turns names the turns the definition's content comes from, which may
+ * differ from the turns that use the name, so the cited turns are not required to contain it. first_turn becomes
+ * the earliest turn where the term or an alias appears. Returns the reason to drop, or undefined.
  */
 function checkGrounding(entry: DebateGlossaryEntry, turns: readonly string[]): string | undefined {
   const surfaces = [entry.term, ...entry.aliases];
-  const cited = entry.source_turns.filter(t => Number.isInteger(t) && t >= 0 && t < turns.length);
-  if (!cited.some(t => surfaces.some(s => appearsIn(s, turns[t])))) {
-    return 'neither the term nor an alias appears verbatim in a cited turn';
-  }
   const first = turns.findIndex(t => surfaces.some(s => appearsIn(s, t)));
-  if (first >= 0) entry.first_turn = first;
+  if (first < 0) return 'neither the term nor an alias appears verbatim in any turn of the transcript';
+  entry.first_turn = first;
   return undefined;
 }
 

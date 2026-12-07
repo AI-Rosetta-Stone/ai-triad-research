@@ -109,11 +109,11 @@ describe('runGlossaryPass', () => {
 });
 
 describe('grounding checks (CL, t/1527)', () => {
-  it('drops a term that appears in none of the cited turns, with a WARN', async () => {
+  it('drops a term that appears in no turn of the transcript, with a WARN naming the reason', async () => {
     const { p, warn } = run(JSON.stringify({ terms: [term(), term({ term: 'the invented name', aliases: [], source_turns: [1, 2] })] }));
     const g = await p;
     expect(g!.entries.map(e => e.term)).toEqual(['the merged design']);
-    expect(warn.mock.calls.some(c => String(c[1]).includes('"the invented name"') && String(c[1]).includes('verbatim'))).toBe(true);
+    expect(warn.mock.calls.some(c => String(c[1]).includes('"the invented name"') && String(c[1]).includes('any turn of the transcript'))).toBe(true);
   });
 
   it('matches a term across a line break or double space in the cited turn', async () => {
@@ -122,7 +122,15 @@ describe('grounding checks (CL, t/1527)', () => {
     expect(g!.entries).toHaveLength(1);
   });
 
-  it('a verbatim alias in a cited turn is enough', async () => {
+  it('keeps a term that appears in the transcript but not in its cited content turns', async () => {
+    // Cited turn 0 holds the content ('Opening.'); the name is used in turns 1 and 2.
+    const g = await run(JSON.stringify({ terms: [term({ source_turns: [0] })] })).p;
+    expect(g!.entries.map(e => e.term)).toEqual(['the merged design']);
+    expect(g!.entries[0].source_turns).toEqual([0]);
+    expect(g!.entries[0].first_turn).toBe(1);
+  });
+
+  it('a verbatim alias in the transcript is enough', async () => {
     const g = await run(JSON.stringify({ terms: [term({ term: 'merged plan', aliases: ['merged design'], source_turns: [2] })] })).p;
     expect(g!.entries).toHaveLength(1);
   });
