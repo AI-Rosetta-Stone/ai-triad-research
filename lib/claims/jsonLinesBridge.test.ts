@@ -41,7 +41,7 @@ describe('jsonLinesBridge.handleLine', () => {
 
 describe('routeLogsToStderr (PowerShell p/95#67)', () => {
   it('sends console.log, info and debug to stderr while on, and restores them after', () => {
-    const origLog = console.log;
+    const orig = { log: console.log, info: console.info, debug: console.debug };
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const undo = routeLogsToStderr();
     console.log('[onnxEmbedding] Using dml EP');
@@ -51,7 +51,9 @@ describe('routeLogsToStderr (PowerShell p/95#67)', () => {
     expect(err).toHaveBeenCalledWith('info line');
     expect(err).toHaveBeenCalledWith('debug line');
     undo();
-    expect(console.log).toBe(origLog);
+    expect(console.log).toBe(orig.log);
+    expect(console.info).toBe(orig.info);
+    expect(console.debug).toBe(orig.debug);
     err.mockRestore();
   });
 });
