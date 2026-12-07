@@ -131,6 +131,22 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
         Test-Path (Join-Path $script:Arch 'doc-a/r1') | Should -BeFalse
     }
+    It 'the published doc_analysis row has no perspective_stance (raw store only); the store copy keeps it' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        $row = '{"doc_id":"doc-a","thesis":"T.","perspective_stance":{"skeptic":{"stance":"mixed","basis":[]}},"schools_of_thought":[]}'
+        script:Put (Join-Path $script:Store 'doc-a/runs/r2/enrich/doc_analysis.abc123.jsonl') ($row + "`
+")
+        script:Put (Join-Path $script:Store 'doc-a/runs/r2/enrich/doc_analysis.calls.abc123.jsonl') ('{"call":1,"perspective_stance":"x"}' + "`
+")
+        $r = script:Run @{ Apply = $true }
+        $pub = Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/doc_analysis.abc123.jsonl') | ConvertFrom-Json
+        $pub.PSObject.Properties['perspective_stance'] | Should -BeNullOrEmpty
+        $pub.perspective_stance_published | Should -BeFalse
+        $pub.thesis | Should -Be 'T.'
+        (Get-Content -Raw (Join-Path $script:Store 'doc-a/runs/r2/enrich/doc_analysis.abc123.jsonl')) | Should -BeLike '*perspective_stance":{"skeptic"*'
+        (Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/doc_analysis.calls.abc123.jsonl')) | Should -BeLike '*perspective_stance":"x"*'
+        $r.FileSha256['claims/v2/doc-a/runs/r2/enrich/doc_analysis.abc123.jsonl'] | Should -Be ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.IO.File]::ReadAllBytes((Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/doc_analysis.abc123.jsonl')))).Replace('-', '').ToLower())
+    }
     It 'a freeze record needs a ticket as well as a go ref' {
         script:Doc $script:Store 'doc-a' 'r2'
         { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = ''; Go = 't/9#2' } } | Should -Throw '*-Ticket*'

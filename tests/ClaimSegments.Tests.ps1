@@ -319,3 +319,21 @@ Describe 'Segmenter rules pinned (Quality p/43#337)' -Tag 'ingestion' {
         }
     }
 }
+
+Describe 'Pseudo-page boundary inside a paragraph (t/1493 follow-up, CL p/70#449)' -Tag 'ingestion' {
+    It 'one long sentence wrapped over many single-newline lines stays one segment across the 3,000-character pseudo-page boundary' {
+        $lines = 1..120 | ForEach-Object { "w" + [string]([char](97 + ($_ % 26))) + [string]([char](97 + [int][Math]::Floor($_ / 26))) + " opens one very long running sentence that never stops for a full stop" }
+        $t = ($lines -join "`n") + " and finally ends here.`n`nNext paragraph."
+        $s = script:Store $t
+        $one = @($s.segments | Where-Object { $_.kind -eq 'sentence' -and $_.text -like 'w*ends here.' })
+        $one.Count | Should -Be 1
+        @($s.segments | Where-Object { $_.kind -eq 'sentence' }).Count | Should -Be 2
+        @($s.log | Where-Object { $_ -like '*pseudo_pages*' }).Count | Should -BeGreaterThan 0
+    }
+    It 'a real blank line at a pseudo-page boundary still ends the paragraph (control)' {
+        $lines = 1..60 | ForEach-Object { "f" + [string]([char](97 + ($_ % 26))) + [string]([char](97 + [int][Math]::Floor($_ / 26))) + " opens the first paragraph that never stops for a full stop" }
+        $t = ($lines -join "`n") + "`n`n" + ((1..60 | ForEach-Object { "G" + [string]([char](97 + ($_ % 26))) + [string]([char](97 + [int][Math]::Floor($_ / 26))) + " opens the second paragraph that never stops either" }) -join "`n") + " and ends.`n"
+        $s = script:Store $t
+        @($s.segments | Where-Object { $_.kind -eq 'sentence' }).Count | Should -BeGreaterThan 1
+    }
+}

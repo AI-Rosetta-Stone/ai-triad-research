@@ -157,8 +157,11 @@ Describe 'E8 key-point view' {
         $g.claims[1].unjudged | Should -BeTrue
         (Get-Content -Raw (Join-Path $script:RunDir 'manifest.json') | ConvertFrom-Json).enrich_current.keypoints | Should -Match '^enrich/keypoints\.'
     }
-    It 'needs the stance pass first' {
-        { script:M { param($Root) Get-ClaimKeyPointView -Run (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a') } @($script:Root) } | Should -Throw '*stance pass*'
+    It 'ships no key points without a stance pass (D-64, mentions links only): warns, returns null, writes no file, does not throw' {
+        $r = script:M { param($Root) $w = $null; $o = Get-ClaimKeyPointView -Run (Get-ClaimEnrichRun -StoreRoot $Root -DocId 'doc-a') -WarningVariable w -WarningAction SilentlyContinue; [pscustomobject]@{ O = $o; W = "$w" } } @($script:Root)
+        $r.O | Should -BeNullOrEmpty
+        $r.W | Should -BeLike '*no stance pass*not shipped*'
+        @(Get-ChildItem -Path $script:Root -Recurse -Filter 'keypoints.*' -ErrorAction SilentlyContinue).Count | Should -Be 0
     }
 }
 

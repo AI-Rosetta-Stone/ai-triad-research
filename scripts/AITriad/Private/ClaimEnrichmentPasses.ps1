@@ -230,7 +230,11 @@ function Get-ClaimKeyPointView {
     param([Parameter(Mandatory)]$Run)
     Set-StrictMode -Version Latest
     $cur = $Run.Manifest.enrich_current
-    if ($null -eq $cur -or -not $cur.PSObject.Properties['stance']) { throw (New-ActionableError -AsErrorRecord -Goal 'Build the key-point view (E8)' -Problem "Run $($Run.RunId) has no stance pass in manifest.enrich_current." -Location 'ClaimEnrichmentPasses.ps1: Get-ClaimKeyPointView' -NextSteps @('Run Invoke-ClaimStancePass first')) }
+    if ($null -eq $cur -or -not $cur.PSObject.Properties['stance']) {
+        # D-64 ships claim-to-node links as 'mentions' only (no stance call), so there is no stance to group by: key points are NOT shipped for this run (TL p/37#835).
+        Write-Warning "Get-ClaimKeyPointView: run $($Run.RunId) of $($Run.DocId) has no stance pass (D-64: mentions links only); key points are not shipped for it and no keypoints file is written."
+        return $null
+    }
     $stanceFile = Join-Path $Run.RunDir $cur.stance
     $stance = @(Get-Content -LiteralPath $stanceFile -Encoding utf8 | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
     $byId = @{}; foreach ($c in @($Run.Claims)) { $byId[[string]$c.claim_id] = $c }
