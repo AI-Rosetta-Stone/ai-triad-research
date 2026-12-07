@@ -13,7 +13,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { rankSimilarEntities, type RankableEntityView } from '../../../../lib/entities/rankSimilarEntities.js';
 import type { EntityVectorStored } from '../../../../lib/entities/entityVectors.js';
 import type { Entity } from '../../../../lib/entities/types.js';
-import type { SimilarEntity } from '../routes/glossary.js';
+import type { SimilarEntitiesResult } from '../routes/glossary.js';
 
 const VECTORS_REL_PATH = path.join('taxonomy', 'Origin', 'entity_embeddings.json');
 const VECTORS_TTL_MS = 5 * 60_000;
@@ -43,10 +43,14 @@ function approvedViews(registry: Map<string, Entity>): RankableEntityView[] {
   }));
 }
 
-/** The up-to-3 entities a term most likely names, alias/name hits first, then by cosine (min 0.60); `preselect` on the top one only. */
-export async function rankEntitiesForTerm(q: string, deps: SimilarityDeps): Promise<SimilarEntity[]> {
-  const registry = await deps.readRegistry();
-  if (!registry) return [];
+const MAX_TERM_CHARS = 200;
+
+/** The up-to-3 entities a term most likely names, alias/name hits first, then by cosine (min 0.60); `preselect` says whether the top one is
+ *  safe to highlight (an alias hit with no collision, or a cosine hit that beats the runner-up by the margin), as the desktop answers. */
+export async function rankEntitiesForTerm(term: string, deps: SimilarityDeps): Promise<SimilarEntitiesResult> {
+  const q = typeof term === 'string' ? term.trim().slice(0, MAX_TERM_CHARS) : '';
+  const registry = q ? await deps.readRegistry() : null;
+  if (!registry) return { candidates: [], preselect: false };
   let envelope: EntityVectorEnvelope | null = null;
   try { envelope = await deps.readVectors(); } catch (err) {
     log.api.warn({ component: 'entity-similarity', reason: 'vectors_unreadable', err: String(err).slice(0, 200) }, 'Entity similarity: the vectors file could not be read; answering alias hits only');
@@ -60,9 +64,13 @@ export async function rankEntitiesForTerm(q: string, deps: SimilarityDeps): Prom
     }
   }
   const ranking = rankSimilarEntities(q, queryVector, approvedViews(registry), (id) => envelope?.vectors?.[id], (id) => envelope?._src_hashes?.[id], sha256);
-  return ranking.candidates.map((c, i) => ({
-    ref: c.ref.id, name: registry.get(c.ref.id)?.name ?? c.ref.id, score: c.score ?? 0, via: c.via, preselect: ranking.preselect && i === 0,
-  }));
+  return {
+    preselect: ranking.preselect,
+    candidates: ranking.candidates.flatMap((c) => {
+      const e = registry.get(c.ref.id);
+      return e ? [{ ref: e.id, via: c.via, ...(c.score !== undefined ? { score: c.score } : {}), name: e.name, entity_type: e.entity_type, description: (e as { description?: string }).description ?? '' }] : [];
+    }),
+  };
 }
 
 let cached: { at: number; envelope: EntityVectorEnvelope } | null = null;

@@ -65,7 +65,7 @@ let base: string;
 beforeAll(async () => {
   registerGlossaryRoutes(router as never, {} as ServerCtx, {
     store, transcriptLength: async (id) => debates[id] ?? null, entityState: async (ref) => entities[ref] ?? null,
-    draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => [{ ref: 'ent-1', name: q, score: 0.9, via: 'embedding', preselect: true }, { ref: 'ent-2', name: 'b', score: 0.7, via: 'embedding', preselect: false }, { ref: 'ent-3', name: 'c', score: 0.65, via: 'embedding', preselect: false }, { ref: 'ent-4', name: 'd', score: 0.61, via: 'embedding', preselect: false }],
+    draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => ({ preselect: true, candidates: [{ ref: 'ent-1', via: 'alias', name: q, entity_type: 'organization', description: 'd1' }, { ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' }, { ref: 'ent-3', via: 'embedding', score: 0.65, name: 'c', entity_type: 'person', description: 'd3' }, { ref: 'ent-4', via: 'embedding', score: 0.61, name: 'd', entity_type: 'person', description: 'd4' }] }),
     now: () => nowValue,
   });
   server = http.createServer((req, res) => {
@@ -348,7 +348,10 @@ describe('GET /api/entities/similar', () => {
     const r = await call('GET', '/api/entities/similar?q=California%20Privacy%20Protection%20Agency');
     expect(r.status).toBe(200);
     expect(r.body.candidates).toHaveLength(3);
-    expect(r.body.candidates[0]).toMatchObject({ ref: 'ent-1', preselect: true });
+    expect(r.body.preselect).toBe(true);
+    expect(r.body.candidates[0]).toEqual({ ref: 'ent-1', via: 'alias', name: 'California Privacy Protection Agency', entity_type: 'organization', description: 'd1' }); // no score key when none was computed
+    expect(r.body.candidates[1]).toEqual({ ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' });
+    expect(Object.keys(r.body).sort()).toEqual(['candidates', 'preselect']);
     expect((await call('GET', '/api/entities/similar')).status).toBe(400);
     expect((await call('GET', `/api/entities/similar?q=${'x'.repeat(201)}`)).status).toBe(400);
   });

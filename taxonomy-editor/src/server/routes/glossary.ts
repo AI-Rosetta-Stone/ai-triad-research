@@ -41,7 +41,10 @@ export interface GlossaryStore {
 
 export interface GlossaryDraftArgs { debateId: string; term: string; turns: number[]; apiKey?: string }
 export interface GlossaryDraftResult { definition: string; source_turns: number[]; model: string; prompt_version: string; tokens: number }
-export interface SimilarEntity { ref: string; name: string; score: number; via: 'alias' | 'embedding'; preselect: boolean }
+/** One suggestion, in exactly the shape the desktop findSimilarEntities returns (ElectronMain t/1530, src/main/debateGlossaryTypes.ts), so
+ *  the bridge hides which side answered. `ref` is the raw token ('ent-467'); `score` is absent when no cosine was computed. */
+export interface SimilarEntity { ref: string; via: 'alias' | 'embedding'; score?: number; name: string; entity_type: string; description: string }
+export interface SimilarEntitiesResult { candidates: SimilarEntity[]; preselect: boolean }
 export type EntityState = 'approved' | 'proposed' | 'deprecated' | 'merged';
 
 export interface GlossaryRouteDeps {
@@ -51,7 +54,7 @@ export interface GlossaryRouteDeps {
   /** The registry state of an entity ref, or null when it does not exist. */
   entityState?: (ref: string) => Promise<EntityState | null>;
   draftTerm?: (args: GlossaryDraftArgs) => Promise<GlossaryDraftResult>;
-  rankSimilar?: (q: string) => Promise<SimilarEntity[]>;
+  rankSimilar?: (q: string) => Promise<SimilarEntitiesResult>;
   now?: () => Date;
 }
 
@@ -302,7 +305,8 @@ async function similarEntities(d: Deps, req: IncomingMessage, res: ServerRespons
   if (q.length < 1 || q.length > 200) { bodyError(res, 'q must be 1 to 200 characters', 'q'); return; }
   try {
     res.setHeader('Cache-Control', 'no-store');
-    json(res, { candidates: (await d.rankSimilar(q)).slice(0, 3) });
+    const found = await d.rankSimilar(q);
+    json(res, { candidates: found.candidates.slice(0, 3), preselect: found.preselect });
   } catch (err) {
     log.api.warn({ component: 'glossary', op: 'similar', err: String(err).slice(0, 200) }, 'Entity similarity search failed');
     respondFailure(res, 'similar search', err);

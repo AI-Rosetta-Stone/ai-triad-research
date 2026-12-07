@@ -43,36 +43,39 @@ beforeEach(() => { warnMock.mockClear(); recordMock.mockClear(); });
 
 describe('rankEntitiesForTerm (t/1529)', () => {
   it('an exact alias hit comes first and is preselected; a cosine hit follows; a far entity, a proposed one and a merged one are never offered', async () => {
-    const out = await rankEntitiesForTerm('CPPA', deps());
+    const { candidates: out, preselect } = await rankEntitiesForTerm('CPPA', deps());
     expect(out.map((c) => c.ref)).toEqual(['ent-467', 'ent-2']);
-    expect(out[0]).toMatchObject({ via: 'alias', name: 'California Privacy Protection Agency', preselect: true });
-    expect(out[1]).toMatchObject({ via: 'embedding', preselect: false });
+    expect(preselect).toBe(true);
+    expect(out[0]).toMatchObject({ ref: 'ent-467', via: 'alias', name: 'California Privacy Protection Agency', description: 'California Privacy Protection Agency description' });
+    expect(out[1]).toMatchObject({ via: 'embedding' });
+    expect(typeof out[1].score).toBe('number');
+    expect(out[0]).not.toHaveProperty('preselect'); // preselect is a property of the result, as on desktop
+    expect(Object.keys(out[1]).sort()).toEqual(['description', 'entity_type', 'name', 'ref', 'score', 'via']);
     expect(out.every((c) => !['ent-3', 'ent-4', 'ent-5'].includes(c.ref))).toBe(true);
   });
 
   it('no alias hit: the nearest by cosine, at most 3, preselect only when it beats the runner-up by the margin', async () => {
-    const out = await rankEntitiesForTerm('the merged design', deps({ embedQuery: async () => unit(1, 0.01) }));
+    const { candidates: out, preselect } = await rankEntitiesForTerm('the merged design', deps({ embedQuery: async () => unit(1, 0.01) }));
     expect(out.length).toBeLessThanOrEqual(3);
     expect(out[0].via).toBe('embedding');
-    expect(typeof out[0].preselect).toBe('boolean');
-    expect(out.slice(1).every((c) => c.preselect === false)).toBe(true);
+    expect(typeof preselect).toBe('boolean');
   });
 
   it('nothing near the term: an empty list, not an error (the editor then offers Draft with AI)', async () => {
-    const out = await rankEntitiesForTerm('zzz', deps({ embedQuery: async () => unit(0, -1) }));
-    expect(out).toEqual([]);
+    const found = await rankEntitiesForTerm('zzz', deps({ embedQuery: async () => unit(0, -1) }));
+    expect(found).toEqual({ candidates: [], preselect: false });
   });
 
   it('a stale vector (the recorded hash no longer matches the entity text) is not trusted: that entity is offered by alias only', async () => {
     const base = deps();
     const envelope = await base.readVectors() as EntityVectorEnvelope;
     envelope._src_hashes['ent-2'] = 'stale';
-    const out = await rankEntitiesForTerm('anything', deps({ readVectors: async () => envelope }));
+    const { candidates: out, preselect } = await rankEntitiesForTerm('anything', deps({ readVectors: async () => envelope }));
     expect(out.map((c) => c.ref)).not.toContain('ent-2');
   });
 
   it('an unreadable vectors file falls back to alias hits only, with a WARN and a flight-recorder record', async () => {
-    const out = await rankEntitiesForTerm('CPPA', deps({ readVectors: async () => { throw new Error('ENOENT'); } }));
+    const { candidates: out, preselect } = await rankEntitiesForTerm('CPPA', deps({ readVectors: async () => { throw new Error('ENOENT'); } }));
     expect(out.map((c) => c.ref)).toEqual(['ent-467']);
     expect(out[0].via).toBe('alias');
     expect(warnMock.mock.calls.some((c) => c[0]?.reason === 'vectors_unreadable')).toBe(true);
@@ -80,12 +83,13 @@ describe('rankEntitiesForTerm (t/1529)', () => {
   });
 
   it('a failed query embedding falls back to alias hits only, logged', async () => {
-    const out = await rankEntitiesForTerm('CPPA', deps({ embedQuery: async () => { throw new Error('model down'); } }));
+    const { candidates: out, preselect } = await rankEntitiesForTerm('CPPA', deps({ embedQuery: async () => { throw new Error('model down'); } }));
     expect(out.map((c) => c.ref)).toEqual(['ent-467']);
     expect(warnMock.mock.calls.some((c) => c[0]?.reason === 'embed_failed')).toBe(true);
   });
 
   it('no registry at all is an empty list', async () => {
-    expect(await rankEntitiesForTerm('CPPA', deps({ readRegistry: async () => null }))).toEqual([]);
+    expect(await rankEntitiesForTerm('CPPA', deps({ readRegistry: async () => null }))).toEqual({ candidates: [], preselect: false });
+    expect(await rankEntitiesForTerm('   ', deps())).toEqual({ candidates: [], preselect: false }); // a blank term is nothing to search
   });
 });
