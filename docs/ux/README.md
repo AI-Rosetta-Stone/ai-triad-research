@@ -49,3 +49,4 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-statement-how.md` | Per-statement HOW (Layout A): claim grid with per-claim collapse, Focus, planned moves, assumption cards, anticipated responses and convergence, in the Openings card style (t/469) |
 | `debate-glossary.md` | Debate glossary: term marking, text and entity popups, Define-this-term editor, Terms list (t/1533, t/1524) |
 | `design-system.md` | Design system reference (living document) |
+| `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |

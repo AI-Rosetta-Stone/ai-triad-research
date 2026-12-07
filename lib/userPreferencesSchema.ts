@@ -10,6 +10,7 @@
 
 import { z } from 'zod';
 import { getGlobalRecorder } from './flight-recorder/index.js';
+import { normalizeOllamaBaseUrl } from './ai-client/ollamaUrl.js';
 
 export const ViewModeSchema = z.enum(['simple', 'advanced']);
 export type ViewMode = z.infer<typeof ViewModeSchema>;
@@ -22,7 +23,18 @@ export type ViewMode = z.infer<typeof ViewModeSchema>;
 // unknown keys intact across the parse so a version-skewed writer preserves fields it doesn't know.
 // (If preferences ever become security-adjacent and unknown keys should be treated as corruption,
 // this is the deliberate line to revisit.)
-export const UserPreferencesSchema = z.object({ viewMode: ViewModeSchema }).passthrough();
+/** The Ollama server URL (t/1512): stored in its normalized form (http/https, no trailing slash). A value that does not
+ *  normalize is DROPPED on its own (`.catch`), not the whole file; validateUserPreferencesOrDefault logs a WARN for it. */
+const OllamaBaseUrlSchema = z.string().transform((v, ctx) => {
+  try {
+    return normalizeOllamaBaseUrl(v);
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'not an http(s) URL' });
+    return z.NEVER;
+  }
+});
+
+export const UserPreferencesSchema = z.object({ viewMode: ViewModeSchema, ollamaBaseUrl: OllamaBaseUrlSchema.optional().catch(undefined) }).passthrough();
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = { viewMode: 'simple' };
@@ -45,7 +57,16 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = { viewMode: 'simple' };
  */
 export function validateUserPreferencesOrDefault(raw: unknown, component: string): UserPreferences {
   const result = UserPreferencesSchema.safeParse(raw);
-  if (result.success) return result.data;
+  if (result.success) {
+    const given = (raw as { ollamaBaseUrl?: unknown } | null)?.ollamaBaseUrl;
+    if (given !== undefined && result.data.ollamaBaseUrl === undefined) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component, level: 'warn',
+        message: `Ignoring preferences.ollamaBaseUrl: it is not a usable http(s) URL; the default Ollama server is used instead`,
+      });
+    }
+    return result.data;
+  }
   const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
   getGlobalRecorder()?.record({
     type: 'system.error', component, level: 'warn',

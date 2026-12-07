@@ -7,16 +7,39 @@ import { fetchWithDiagnostics } from '../instrumentation.js';
 import type { FetchFn, GenerateOptions, ProviderResult } from '../types.js';
 import { DEFAULT_TEMPERATURE } from '../defaults.js';
 import { normalizeStopReason } from './stopReason.js';
+import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ollamaUrl.js';
 
-export const OLLAMA_BASE = 'http://localhost:11434';
+export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
+/** Alias of OLLAMA_DEFAULT_BASE_URL, kept for existing importers. */
+export const OLLAMA_BASE = OLLAMA_DEFAULT_BASE_URL;
+
+let fallbackWarned = false;
+/** Test hook: lets the once-per-process fallback WARN fire again. */
+export function resetOllamaFallbackWarning(): void { fallbackWarned = false; }
+
+/** The server a call goes to: the caller's `baseUrl`, else the default localhost with a WARN saying the fallback was taken. The WARN fires once per process, on the first call that uses the default (t/1513 ruling). */
+function ollamaBaseFor(opts: GenerateOptions): string {
+  if (opts.baseUrl !== undefined) return normalizeOllamaBaseUrl(opts.baseUrl);
+  if (fallbackWarned) return OLLAMA_DEFAULT_BASE_URL;
+  fallbackWarned = true;
+  getGlobalRecorder()?.record({
+    type: 'system.error',
+    component: 'ai-client',
+    level: 'warn',
+    message: `generateViaOllama: no baseUrl given; falling back to ${OLLAMA_DEFAULT_BASE_URL} (a remote server needs GenerateOptions.baseUrl, set from the overlay entry or the ollamaBaseUrl preference)`,
+    data: { fallback: OLLAMA_DEFAULT_BASE_URL },
+  });
+  return OLLAMA_DEFAULT_BASE_URL;
+}
 
 /**
  * Check if Ollama is running locally by hitting the /api/tags endpoint.
  * Returns true if reachable, false otherwise.
  */
-export async function isOllamaAvailable(fetchFn: FetchFn): Promise<boolean> {
+export async function isOllamaAvailable(fetchFn: FetchFn, baseUrl: string = OLLAMA_DEFAULT_BASE_URL): Promise<boolean> {
   try {
-    const res = await fetchFn(`${OLLAMA_BASE}/api/tags`, {
+    const res = await fetchFn(`${normalizeOllamaBaseUrl(baseUrl)}/api/tags`, {
       signal: AbortSignal.timeout(3000),
     });
     return res.ok;
@@ -52,7 +75,7 @@ export async function generateViaOllama(
     reqBody.format = 'json';
   }
 
-  const { response, bodyText, diagnostics } = await fetchWithDiagnostics(fetchFn, `${OLLAMA_BASE}/v1/chat/completions`, {
+  const { response, bodyText, diagnostics } = await fetchWithDiagnostics(fetchFn, `${ollamaBaseFor(opts)}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(reqBody),

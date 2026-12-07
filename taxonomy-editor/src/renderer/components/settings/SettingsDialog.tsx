@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { OllamaServerRow } from './OllamaServerRow';
+import { SettingsModelRow } from './SettingsModelRow';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -670,6 +672,17 @@ function RefreshModelsResult({ result, error, onAccept, acceptAllowed }: {
   );
 }
 
+/** t/1514: Ollama's section. Desktop shows the server URL row; the hosted build keeps the old note and never sends a user-supplied
+ *  address to the server (HLD §2.6 (a)). */
+function LocalBackendSection({ label }: { label: string | undefined }) {
+  if (import.meta.env.VITE_TARGET !== 'web') return <OllamaServerRow />;
+  return (
+    <div className="settings-key-section">
+      <span className="settings-label settings-dialog-local-note">{label} runs locally — no API key needed</span>
+    </div>
+  );
+}
+
 interface ApiKeyEntrySectionProps {
   aiBackend: AIBackend;
   hasKey: Record<string, boolean>;
@@ -714,15 +727,7 @@ function ApiKeyEntrySection({
     azure:    { url: 'https://portal.azure.com/#view/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/~/OpenAI', label: 'Azure Portal' },
   };
 
-  if (isLocalBackend) {
-    return (
-      <div className="settings-key-section">
-        <span className="settings-label settings-dialog-local-note">
-          {AI_BACKENDS.find(b => b.value === aiBackend)?.label} runs locally — no API key needed
-        </span>
-      </div>
-    );
-  }
+  if (isLocalBackend) return <LocalBackendSection label={AI_BACKENDS.find(b => b.value === aiBackend)?.label} />;
 
   return (
     <div className="settings-key-section">
@@ -961,25 +966,13 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
 
             <div className="settings-row">
               <label className="settings-label">Model</label>
-              <div className="settings-model-row">
-                <select
-                  className="settings-select"
-                  value={geminiModel}
-                  onChange={(e) => setGeminiModel(e.target.value as AIModel)}
-                >
-                  {models.map((m) => (
-                    <option key={m.value} value={m.value} title={m.title}>{m.label}</option>
-                  ))}
-                </select>
-                <button
-                  className="btn btn-sm settings-refresh-btn"
-                  onClick={handleRefresh}
-                  disabled={refreshing}
-                  title="Ask each AI provider which models are available and update ai-models.json"
-                >
-                  {refreshing ? 'Refreshing...' : 'Refresh Models'}
-                </button>
-              </div>
+              <SettingsModelRow
+                backend={aiBackend}
+                model={geminiModel}
+                onModelChange={(m) => setGeminiModel(m as AIModel)}
+                refreshing={refreshing}
+                onProviderRefresh={handleRefresh}
+              />
             </div>
 
             <RefreshModelsResult

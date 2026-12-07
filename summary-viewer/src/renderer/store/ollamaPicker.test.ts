@@ -1,0 +1,99 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1517: the Ollama picker states and the Settings Test line, with Design's exact copy (docs/ux/remote-ollama.md).
+import { describe, expect, it } from 'vitest';
+import { OLLAMA_DEFAULT_BASE_URL } from '../../../../lib/ai-client/ollamaUrl';
+import { OLLAMA_DEFAULT_URL, hasHttpScheme } from './ollamaUrlInput';
+import { describeTestResult, hostPort, modelNameFromId, ollamaPickerView, type PickerInput } from './ollamaPicker';
+
+const HOST = 'http://192.168.1.20:11434';
+const live = [
+  { id: 'ollama:aaaaaaaa:qwen3:8b', apiModelId: 'qwen3:8b', label: 'qwen3:8b (8B) Q4_K_M' },
+  { id: 'ollama:aaaaaaaa:llama3.1:70b', apiModelId: 'llama3.1:70b', label: 'llama3.1:70b (70B)' },
+];
+const base: PickerInput = { status: 'loaded', baseUrl: HOST, live, error: null, staticModels: [{ value: 'ollama-static', label: 'Static one' }], current: 'ollama:aaaaaaaa:qwen3:8b' };
+
+describe('the renderer default URL is the lib default', () => {
+  it('matches OLLAMA_DEFAULT_BASE_URL', () => expect(OLLAMA_DEFAULT_URL).toBe(OLLAMA_DEFAULT_BASE_URL));
+  it('hasHttpScheme accepts only http(s)', () => {
+    expect(hasHttpScheme(' http://x:1 ')).toBe(true);
+    expect(hasHttpScheme('HTTPS://x')).toBe(true);
+    expect(hasHttpScheme('192.168.1.20:11434')).toBe(false);
+    expect(hasHttpScheme('ftp://x')).toBe(false);
+  });
+});
+
+describe('hostPort and modelNameFromId', () => {
+  it('shows host and port only, never credentials or a path', () => {
+    expect(hostPort('http://user:pw@192.168.1.20:11434/x/y')).toBe('192.168.1.20:11434');
+    expect(hostPort('not a url with user:pw@host/path')).toBe('host');
+  });
+  it('strips the overlay prefix and leaves other ids', () => {
+    expect(modelNameFromId('ollama:bd38822b:llama3.1:8b')).toBe('llama3.1:8b');
+    expect(modelNameFromId('gemini-3.6-flash')).toBe('gemini-3.6-flash');
+  });
+});
+
+describe('describeTestResult (Design §1)', () => {
+  const ok = (n: number) => ({ baseUrl: HOST, models: Array.from({ length: n }, (_, i) => ({ id: `ollama:a:m${i}`, apiModelId: `m${i}`, label: `m${i}` })) });
+  it('OK, plural and singular', () => {
+    expect(describeTestResult(ok(7))).toEqual({ tone: 'success', text: 'Connected: 7 models.' });
+    expect(describeTestResult(ok(1))).toEqual({ tone: 'success', text: 'Connected: 1 model.' });
+  });
+  it('OK with none', () => {
+    expect(describeTestResult(ok(0))).toEqual({ tone: 'warning', text: 'Connected, but no models are installed on this server.' });
+  });
+  it('unreachable names host and port, the reason and the network hint, not the scheme', () => {
+    const r = describeTestResult({ baseUrl: HOST, models: [], error: `Can't reach Ollama at ${HOST}: connection refused` });
+    expect(r.tone).toBe('danger');
+    expect(r.text).toBe("Can't reach Ollama at 192.168.1.20:11434: connection refused. Check the address, that Ollama is running, and that it listens on the network (OLLAMA_HOST=0.0.0.0).");
+  });
+  it('a timeout reads as no answer', () => {
+    expect(describeTestResult({ baseUrl: HOST, models: [], error: `Can't reach Ollama at ${HOST}: The operation was aborted due to timeout` }))
+      .toEqual({ tone: 'danger', text: 'No answer from 192.168.1.20:11434.' });
+  });
+  it('not Ollama', () => {
+    expect(describeTestResult({ baseUrl: HOST, models: [], error: 'x', notOllama: true }))
+      .toEqual({ tone: 'danger', text: "192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list)." });
+  });
+  it('any other error (an HTTP status) is shown as it is', () => {
+    expect(describeTestResult({ baseUrl: HOST, models: [], error: `Ollama at ${HOST} answered /api/tags with HTTP 404` }).text).toBe(`Ollama at ${HOST} answered /api/tags with HTTP 404`);
+  });
+  it('a long reason is cut, not dumped', () => {
+    const r = describeTestResult({ baseUrl: HOST, models: [], error: `Can't reach Ollama at ${HOST}: ${'x'.repeat(500)}` });
+    expect(r.text.length).toBeLessThan(330);
+  });
+});
+
+describe('ollamaPickerView (Design §2)', () => {
+  it('Loading and idle: one disabled option, polite status line', () => {
+    for (const status of ['loading', 'idle'] as const) {
+      const v = ollamaPickerView({ ...base, status });
+      expect(v).toMatchObject({ disabled: true, options: [{ value: '', label: 'Loading models…' }], line: { text: 'Reading models from 192.168.1.20:11434…', role: 'status' }, offerSetUrl: false });
+    }
+  });
+  it('Loading before any answer has no URL yet, and says "the Ollama server" instead of a blank host', () => {
+    expect(ollamaPickerView({ ...base, status: 'loading', baseUrl: '' }).line?.text).toBe('Reading models from the Ollama server…');
+  });
+  it('Error: disabled, alert line with the reason, offers Set the server URL', () => {
+    const v = ollamaPickerView({ ...base, status: 'error', error: `Can't reach Ollama at ${HOST}: connection refused` });
+    expect(v).toMatchObject({ disabled: true, options: [{ value: '', label: "Ollama isn't reachable" }], offerSetUrl: true, line: { text: "Can't reach Ollama at 192.168.1.20:11434: connection refused.", role: 'alert' } });
+  });
+  it('Empty: disabled, tells how to pull a model', () => {
+    const v = ollamaPickerView({ ...base, status: 'empty', live: [] });
+    expect(v).toMatchObject({ disabled: true, options: [{ value: '', label: 'No models installed' }], line: { text: 'No models on 192.168.1.20:11434. Pull one with “ollama pull <name>” on that machine, then refresh.', role: 'status' } });
+  });
+  it('Loaded: registry entries first, then live models sorted by name; enabled; no line', () => {
+    const v = ollamaPickerView(base);
+    expect(v.options.map((o) => o.value)).toEqual(['ollama-static', 'ollama:aaaaaaaa:llama3.1:70b', 'ollama:aaaaaaaa:qwen3:8b']);
+    expect(v).toMatchObject({ disabled: false, line: null, value: 'ollama:aaaaaaaa:qwen3:8b', offerSetUrl: false });
+  });
+  it('a saved model that is not on this server stays visible, flagged, with a line', () => {
+    const v = ollamaPickerView({ ...base, current: 'ollama:aaaaaaaa:gone:1b' });
+    expect(v.options[0]).toEqual({ value: 'ollama:aaaaaaaa:gone:1b', label: 'gone:1b (not on this server)' });
+    expect(v.value).toBe('ollama:aaaaaaaa:gone:1b');
+    expect(v.line).toEqual({ text: "That model isn't on 192.168.1.20:11434. Pick another.", role: 'status' });
+    expect(v.options).toHaveLength(4);
+  });
+});

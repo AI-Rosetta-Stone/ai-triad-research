@@ -11,7 +11,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { validateUserPreferencesOrDefault, type UserPreferences } from '../../../../lib/userPreferencesSchema.js';
 import { trustedHandle } from './trustedHandle.js';
 
-function prefsFilePath(): string {
+export function prefsFilePath(): string {
   return path.join(app.getPath('userData'), 'preferences.json');
 }
 

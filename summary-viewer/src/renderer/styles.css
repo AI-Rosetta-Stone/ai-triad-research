@@ -49,6 +49,10 @@
   --danger: #ef4444;
   --color-warning: #b45309;
   --color-warning-bg: rgba(180, 83, 9, 0.08);
+  /* t/1517: semantic text tokens (docs/ux/semantic-tint-tokens.md) */
+  --error-text: #B42318;
+  --warning-text: #a16207;
+  --success-text: #15803d;
 
   /* POV Highlight Backgrounds (light) */
   --bg-acc: rgba(39, 174, 96, 0.13);
@@ -84,6 +88,10 @@
   --danger: #ef4444;
   --color-warning: #fbbf24;
   --color-warning-bg: rgba(251, 191, 36, 0.12);
+  /* t/1517: semantic text tokens (docs/ux/semantic-tint-tokens.md) */
+  --error-text: #FCA5A5;
+  --warning-text: #f59e0b;
+  --success-text: #22c55e;
 
   --bg-acc: rgba(39, 174, 96, 0.18);
   --bg-saf: rgba(231, 76, 60, 0.18);
@@ -118,6 +126,10 @@
   --danger: #fb2c36;
   --color-warning: #f59e0b;
   --color-warning-bg: rgba(245, 158, 11, 0.12);
+  /* t/1517: semantic text tokens (docs/ux/semantic-tint-tokens.md) */
+  --error-text: #FF9B9B;
+  --warning-text: #d9a441;
+  --success-text: #00ff4c;
 
   /* POV camp colors — use BKC gradient anchors */
   --color-acc: #4d7a8b;
@@ -2561,6 +2573,37 @@ body {
   font-size: 0.78rem;
   margin-top: 4px;
 }
+
+/* t/1517: Ollama server URL row and live model picker states (docs/ux/remote-ollama.md) */
+.settings-ollama-helper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.settings-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--focus-ring);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.settings-state-line {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.settings-state-line--success { color: var(--success-text); }
+.settings-state-line--warning { color: var(--warning-text); }
+.settings-state-line--danger { color: var(--error-text); }
 
 .settings-model-row {
   display: flex;

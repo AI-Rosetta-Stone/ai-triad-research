@@ -90,7 +90,9 @@ overrides:
   # minimatch closes #472/#473 (GHSA-g3hv-75wg-m249, globparts DoS, vulnerable >=7.0.0 <11.0.1). SELECTOR
   # override so the 3.x and 5.x lines (outside the range) keep their own majors; the 9.x copy
   # (@electron/universal) and the 10.x copies (eslint, typescript-estree, app-builder-lib) move to 11.
-  "minimatch@>=7.0.0 <11.0.8": ">=11.0.8 <12"
+  # t/1540 (Dependabot #531, minimatch 11.0.6 to 11.0.9 fixed in 11.0.10). The selector and the floor were raised from 11.0.8 to 11.0.10;
+  # the capped range keeps the 11 line and the 3.x and 5.x copies stay put.
+  "minimatch@>=7.0.0 <11.0.10": ">=11.0.10 <12"
   # glob closes #465 (GHSA-3g3m-2fjr-6pw4, AbortSignal bypass, vulnerable >=9.0.0 <=14.0.1). Selector so
   # glob 7.x stays put; the 11.x copy under workbox-build moves to 14.
   "glob@>=9.0.0 <14.0.6": ">=14.0.6 <15"
