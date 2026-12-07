@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error -- plain .mjs script without types
-import { allowlistedEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS } from '../electron-capture/capture.mjs';
+import { allowlistedEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots } from '../electron-capture/capture.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'capture-guard-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -224,5 +224,36 @@ describe('--app-dir (t/1541)', () => {
     expect(resolveAppDir('poviewer', root, te).problem).toMatch(/not one of taxonomy-editor, summary-viewer/);
     expect(resolveAppDir(join(scratch, 'elsewhere', 'summary-viewer'), root, te).problem).toMatch(/not one of/);
     expect(resolveAppDir('..', root, te).problem).toMatch(/not one of/);
+  });
+});
+
+describe('--sources-root (t/1541, Security p/246#78)', () => {
+  const checkout = join(scratch, 'srcroot-checkout');
+  const realSources = join(scratch, 'ai-triad-sources');
+  it('protects the sources_root of .aitriad.json and the shell AI_TRIAD_SOURCES_ROOT', () => {
+    mkdirSync(checkout, { recursive: true });
+    mkdirSync(realSources, { recursive: true });
+    writeFileSync(join(checkout, '.aitriad.json'), JSON.stringify({ data_root: '../x', sources_root: '../ai-triad-sources' }));
+    const env = join(scratch, 'env-sources');
+    mkdirSync(env, { recursive: true });
+    const roots = protectedSourcesRoots(checkout, { AI_TRIAD_SOURCES_ROOT: env }, () => {}, checkout);
+    expect(roots).toContain(realpathSync(realSources));
+    expect(roots).toContain(realpathSync(env));
+  });
+  it('refuses a scratch sources dir that is, contains or sits inside the real tree, or inside a repo; passes a plain scratch dir', () => {
+    const plain = join(scratch, 'plain-sources');
+    mkdirSync(plain, { recursive: true });
+    mkdirSync(join(realSources, 'doc-1'), { recursive: true });
+    expect(dataRootProblem(realSources, [realSources], '--sources-root')).toMatch(/--sources-root .* overlaps the real data tree/);
+    expect(dataRootProblem(join(realSources, 'doc-1'), [realSources], '--sources-root')).toMatch(/overlaps/);
+    expect(dataRootProblem(join(scratch, 'missing'), [realSources], '--sources-root')).toMatch(/--sources-root .* does not exist/);
+    expect(dataRootProblem(plain, [realSources], '--sources-root')).toBeNull();
+  });
+  it('the harness refuses --app-dir summary-viewer without --sources-root, and a real-tree --sources-root', () => {
+    const script = join(__dirname, '..', 'electron-capture', 'capture.mjs');
+    const base = ['--scenario', 'x.mjs', '--out', join(scratch, 'out-x'), '--data-root', scratch, '--dev', '--app-dir', 'summary-viewer'];
+    const r = spawnSync(process.execPath, [script, ...base], { encoding: 'utf8' });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/--sources-root <scratch dir> is required with --app-dir summary-viewer/);
   });
 });

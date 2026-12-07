@@ -27,7 +27,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { request } from 'node:http';
@@ -88,19 +88,28 @@ export function mainCheckoutOf(root = repoRoot, warn = console.warn) {
  *  worktree and the main checkout; protecting both is the safe side, and the main checkout's is the real one (t/743).
  *  WARNs through `warn` when the configured data_root exists in neither place, so a guard that protects nothing is visible. */
 export function protectedDataRoots(root = repoRoot, env = process.env, warn = console.warn, mainRoot = mainCheckoutOf(root, warn)) {
+  return protectedRootsFor('data_root', 'AI_TRIAD_DATA_ROOT', root, env, warn, mainRoot);
+}
+
+/** t/1541 (Security p/246#78): the real sources tree (.aitriad.json's sources_root, and this shell's AI_TRIAD_SOURCES_ROOT), by the same rules. */
+export function protectedSourcesRoots(root = repoRoot, env = process.env, warn = console.warn, mainRoot = mainCheckoutOf(root, warn)) {
+  return protectedRootsFor('sources_root', 'AI_TRIAD_SOURCES_ROOT', root, env, warn, mainRoot);
+}
+
+function protectedRootsFor(cfgKey, envVar, root, env, warn, mainRoot) {
   const roots = [];
   let cfgFound = false;
   for (const base of new Set([root, mainRoot])) {
     try {
       const cfg = JSON.parse(readFileSync(join(base, '.aitriad.json'), 'utf8'));
       cfgFound = true;
-      if (cfg.data_root) roots.push(resolve(base, cfg.data_root));
+      if (cfg[cfgKey]) roots.push(resolve(base, cfg[cfgKey]));
     } catch { /* no .aitriad.json here: nothing configured to protect beyond the env var */ }
   }
   if (cfgFound && roots.length > 0 && !roots.some((r) => existsSync(r))) {
-    warn(`WARN electron-capture: .aitriad.json data_root resolves to ${roots.join(' and ')}, which does not exist; the data-root guard protects nothing from it`);
+    warn(`WARN electron-capture: .aitriad.json ${cfgKey} resolves to ${roots.join(' and ')}, which does not exist; the guard for it protects nothing from it`);
   }
-  if (env.AI_TRIAD_DATA_ROOT) roots.push(resolve(env.AI_TRIAD_DATA_ROOT));
+  if (env[envVar]) roots.push(resolve(env[envVar]));
   return [...new Set(roots.map(real))];
 }
 
@@ -113,13 +122,13 @@ export function enclosingRepo(p) {
 }
 
 /** Why `dataRoot` is refused, or null when it is an acceptable scratch copy. */
-export function dataRootProblem(dataRoot, protectedRoots) {
+export function dataRootProblem(dataRoot, protectedRoots, flag = '--data-root') {
   const p = real(dataRoot);
-  if (!existsSync(p)) return `--data-root ${p} does not exist`;
+  if (!existsSync(p)) return `${flag} ${p} does not exist`;
   const hit = protectedRoots.find((r) => isWithin(p, r) || isWithin(r, p));
-  if (hit) return `--data-root ${p} overlaps the real data tree ${hit}; use a scratch copy`;
+  if (hit) return `${flag} ${p} overlaps the real data tree ${hit}; use a scratch copy`;
   const repo = enclosingRepo(p);
-  if (repo) return `--data-root ${p} is inside the git checkout ${repo}; use a plain scratch copy outside any repo so nothing can be pushed`;
+  if (repo) return `${flag} ${p} is inside the git checkout ${repo}; use a plain scratch copy outside any repo so nothing can be pushed`;
   return null;
 }
 
@@ -127,7 +136,7 @@ function main() {
   const { values: args } = parseArgs({
     options: {
       scenario: { type: 'string' }, out: { type: 'string' }, exe: { type: 'string' },
-      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' },
+      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' }, 'sources-root': { type: 'string' },
     },
   });
   const usage = (why) => {
@@ -144,9 +153,15 @@ function main() {
   if (repo) usage(`--out ${out} is inside the git checkout ${repo}; write shots outside any repo`);
   const dataProblem = dataRootProblem(args['data-root'], protectedDataRoots());
   if (dataProblem) usage(dataProblem);
+  // t/1541 (Security p/246#78): summary-viewer reads AI_TRIAD_SOURCES_ROOT, else .aitriad.json's sources_root (the real tree), and writes there.
+  if (app.dir !== teDir && args['sources-root'] === undefined) usage(`--sources-root <scratch dir> is required with --app-dir ${basename(app.dir)}: the app would otherwise read and write the real sources tree`);
+  if (args['sources-root'] !== undefined) {
+    const srcProblem = dataRootProblem(args['sources-root'], protectedSourcesRoots(), '--sources-root');
+    if (srcProblem) usage(srcProblem);
+  }
   const timeoutMs = args['timeout-ms'] === undefined ? 300_000 : Number(args['timeout-ms']);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) usage('--timeout-ms must be a positive number');
-  return { args, out, dataRoot: real(args['data-root']), timeoutMs, app };
+  return { args, out, dataRoot: real(args['data-root']), sourcesRoot: args['sources-root'] === undefined ? undefined : real(args['sources-root']), timeoutMs, app };
 }
 
 /** t/1373: the file package.json's "main" names must exist before Electron starts, or Electron shows its own
@@ -241,7 +256,7 @@ function defaultExe() {
   return join(dir, exe);
 }
 
-async function run({ args, out, dataRoot, timeoutMs, app: appInfo }) {
+async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }) {
   // t/1373: refuse before anything is launched, so no Electron window can appear for an unlaunchable request.
   const preflight = args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
   if (preflight) { console.error(`capture: ${preflight}`); process.exit(2); }
@@ -252,7 +267,8 @@ async function run({ args, out, dataRoot, timeoutMs, app: appInfo }) {
   const note = (m) => { const line = `${new Date().toISOString()} ${m}`; log.push(line); console.log(m); };
 
   const userDataDir = mkdtempSync(join(tmpdir(), 'electron-capture-profile-'));
-  const env = { ...allowlistedEnv(process.env), AI_TRIAD_DATA_ROOT: dataRoot };
+  const env = { ...allowlistedEnv(process.env), AI_TRIAD_DATA_ROOT: dataRoot, ...(sourcesRoot ? { AI_TRIAD_SOURCES_ROOT: sourcesRoot } : {}) };
+  if (!sourcesRoot) note('WARN: no --sources-root. taxonomy-editor main resolves its sources dir from .aitriad.json (the real tree) and ignores AI_TRIAD_SOURCES_ROOT today (ElectronMain t/1541 follow-up); shots of the Sources views read real sources.');
   const appArgs = [`--user-data-dir=${userDataDir}`];
   const launch = args.dev
     ? { args: [appInfo.dir, ...appArgs], cwd: appInfo.dir, env }
