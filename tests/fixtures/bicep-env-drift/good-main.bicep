@@ -23,3 +23,6 @@ var stagingEnvOverrides = [
   { name: 'NODE_ENV', value: 'staging' }
   { name: 'AI_TRIAD_DATA_ROOT', value: aiTriadDataRootStaging }
 ]
+
+// t/1472: -ForStaging derives the managed set from this line and fails closed without it
+var stagingContainerEnv = concat(stagingBaseEnv)

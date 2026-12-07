@@ -11,3 +11,6 @@ var baseEnv = [
 var stagingEnvOverrides = [
   { name: 'AI_TRIAD_DATA_ROOT', value: someResource.properties.unresolvableThing }
 ]
+
+// t/1472: -ForStaging derives the managed set from this line and fails closed without it
+var stagingContainerEnv = concat(stagingBaseEnv)

@@ -144,7 +144,11 @@ if ($NamesOnly) {
                 foreach ($n in $found) { if ($n -notin $allNames) { $allNames.Add($n) } }
             }
         } else {
-            Write-Warning "var stagingContainerEnv = concat(...) not found in $BicepPath; the staging managed-name set is baseEnv + stagingEnvOverrides only (t/1472: extras declared elsewhere would be pruned)"
+            # Fail closed (TL p/9#1457): this set decides which live env vars Sync-StagingEnv deletes, so a short set is fail-open.
+            throw (New-ActionableError -Goal 'Derive the managed staging env names from stagingContainerEnv' `
+                -Problem "'var stagingContainerEnv = concat(...)' was not found in $BicepPath (renamed, or built another way), so the extras it names cannot be read" `
+                -Location 'Get-BicepBaseEnv.ps1, -NamesOnly -ForStaging (t/1472)' `
+                -NextSteps 'Keep the staging container env as var stagingContainerEnv = concat(stagingBaseEnv, <extra vars>), or update this parser deliberately. Never return a short set: Sync-StagingEnv would remove the live env vars it did not read.')
         }
     }
     return [string[]]$allNames

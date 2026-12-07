@@ -225,11 +225,16 @@ var stagingContainerEnv = concat(stagingBaseEnv, [ { name: 'INLINE', value: 'x' 
         { & $script:GetEnv -BicepPath $p -NamesOnly -ForStaging } | Should -Throw '*not a plain var name*'
     }
 
-    It 'WARNS (and returns baseEnv + stagingEnvOverrides) when stagingContainerEnv is not found, so older fixtures keep working' {
+    It 'FAILS CLOSED when the stagingContainerEnv concat line is not found (renamed): ActionableError, not a short set' {
         $p = New-Bicep 'noconcat.bicep' "var unrelated = 1`n"
-        $names = & $script:GetEnv -BicepPath $p -NamesOnly -ForStaging 3>&1
-        ($names | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message | Should -Match 'stagingContainerEnv = concat\(\.\.\.\) not found'
-        ($names | Where-Object { $_ -is [string] }) | Should -Contain 'STAGING_ONLY'
+        { & $script:GetEnv -BicepPath $p -NamesOnly -ForStaging } | Should -Throw '*Goal:*was not found*Resolve:*'
+        $q = New-Bicep 'renamed.bicep' @'
+var stagingExtraFreeTier = [ { name: 'FREE_TIER_GEMINI_KEY', secretRef: 'k' } ]
+var stagingContainerEnvRenamed = concat(stagingBaseEnv, stagingExtraFreeTier)
+'@
+        { & $script:GetEnv -BicepPath $q -NamesOnly -ForStaging } | Should -Throw '*was not found*'
+        # Without -ForStaging nothing changes: the prod set does not read the concat.
+        (& $script:GetEnv -BicepPath $q -NamesOnly) | Should -Contain 'NODE_ENV'
     }
 
     It 'the REAL main.bicep: both staging extras are now in the managed set (they were missing before t/1472, so Sync-StagingEnv would have pruned them)' {
