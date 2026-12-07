@@ -115,6 +115,11 @@ export interface RuntimeConfig {
   pollGate: {
     enabled: boolean;
   };
+  /** t/1489: the debates the home page shows. */
+  home: {
+    synthesisDebateId: string;
+    featuredDebateIds: string[];
+  };
 }
 
 export interface ConfigState {

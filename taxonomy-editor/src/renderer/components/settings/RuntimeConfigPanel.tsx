@@ -17,7 +17,7 @@ const KNOWN_BACKENDS = ['gemini', 'claude', 'groq'];
 interface FieldDef {
   key: string;
   label: string;
-  type: 'number' | 'factor' | 'string' | 'backends' | 'bool';
+  type: 'number' | 'factor' | 'string' | 'backends' | 'bool' | 'idList';
   unit?: string;
 }
 
@@ -157,6 +157,14 @@ export const SECTIONS: SectionDef[] = [
       { key: 'enabled', label: 'Enabled', type: 'bool' },
     ],
   },
+  {
+    key: 'home', label: 'Home page',
+    description: 'The debates the home page shows (t/1489). Leave the synthesis debate blank to hide that section; an empty pool hides the featured section. The page shows 3 of the pool at random.',
+    fields: [
+      { key: 'synthesisDebateId', label: 'Synthesis Debate ID', type: 'string' },
+      { key: 'featuredDebateIds', label: 'Featured Debate Pool (one ID per line, max 50)', type: 'idList' },
+    ],
+  },
 ];
 
 const TIER_KEYS = ['platform', 'byok', 'anonymous', 'free'] as const;
@@ -205,7 +213,7 @@ function FieldIndicators({ field, path, isDirty, isModified, defaultValue, onRes
       {isDirty && <span className="rc-dot rc-dot--dirty" title="Unsaved change" />}
       {isModified && field.type !== 'backends' && (
         <span className="rc-field-default" title={`Default: ${String(defaultValue)}`}>
-          (default: {field.unit && typeof defaultValue === 'number' ? formatUnit(defaultValue, field.unit) : String(defaultValue)})
+          (default: {field.unit && typeof defaultValue === 'number' ? formatUnit(defaultValue, field.unit) : Array.isArray(defaultValue) ? `${defaultValue.length} ids` : String(defaultValue)})
         </span>
       )}
       {isModified && (
@@ -259,6 +267,37 @@ function StringInput({ path, draftValue, onSet }: {
   );
 }
 
+const NL = String.fromCharCode(10);
+
+/** t/1507: an id list edited as text, one id per line (commas and spaces also split). */
+export function parseIdList(text: string): string[] {
+  return text.split(/[\s,]+/).filter(Boolean);
+}
+
+function IdListInput({ path, draftValue, onSet }: {
+  path: string;
+  draftValue: unknown;
+  onSet: (path: string, value: unknown) => void;
+}) {
+  const ids = Array.isArray(draftValue) ? draftValue.map(String) : [];
+  // Keep the raw text locally so a trailing newline survives typing; the draft holds the parsed list.
+  const [text, setText] = useState(ids.join(NL));
+  const parsedText = JSON.stringify(parseIdList(text));
+  useEffect(() => {
+    // Reset or revert changes the draft from outside; re-sync only when it differs from what the text parses to.
+    if (JSON.stringify(ids) !== parsedText) setText(ids.join(NL));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(ids)]);
+  return (
+    <div className="rc-field-input-group">
+      <textarea className="rc-field-input rc-field-textarea" rows={Math.min(Math.max(ids.length + 1, 3), 10)} value={text}
+        spellCheck={false}
+        onChange={e => { setText(e.target.value); onSet(path, parseIdList(e.target.value)); }} />
+      <span className="rc-field-hint">{ids.length} / 50</span>
+    </div>
+  );
+}
+
 function NumberInput({ path, field, draftValue, onSet }: {
   path: string;
   field: FieldDef;
@@ -288,6 +327,7 @@ function FieldInput({ path, field, draftValue, onSet }: {
 }) {
   if (field.type === 'backends') return <BackendsInput path={path} draftValue={draftValue} onSet={onSet} />;
   if (field.type === 'string') return <StringInput path={path} draftValue={draftValue} onSet={onSet} />;
+  if (field.type === 'idList') return <IdListInput path={path} draftValue={draftValue} onSet={onSet} />;
   if (field.type === 'bool') return <BoolInput path={path} draftValue={draftValue} onSet={onSet} />;
   return <NumberInput path={path} field={field} draftValue={draftValue} onSet={onSet} />;
 }

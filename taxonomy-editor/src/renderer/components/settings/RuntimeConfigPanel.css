@@ -296,3 +296,9 @@
 .rc-error { color: #ef4444; }
 
 .rc-empty-padded { padding: 12px 0; }
+
+.rc-field-textarea {
+  font-family: var(--font-mono, monospace);
+  resize: vertical;
+  min-width: 18rem;
+}
