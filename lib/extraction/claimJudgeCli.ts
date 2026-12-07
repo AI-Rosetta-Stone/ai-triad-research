@@ -110,23 +110,26 @@ const defaultClient = (registry: ModelRegistry, apiKey: string): ReturnType<NonN
 
 interface CallResult { text: string; stopReason?: string; rawStopReason?: string; usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number } }
 
+const nn = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
+const sub = (a: number | undefined, ...rest: (number | undefined)[]): number | null =>
+  a === undefined || rest.some((x) => x === undefined) ? null : Math.max(0, a - rest.reduce<number>((n, x) => n + (x as number), 0));
+
 /** One record per model call (t/1474): the provider's stop reason and token counts as reported, with thinking derived
  *  (Gemini's completion count excludes its thinking tokens), null wherever the provider said nothing. */
 function callRecord(n: number, user: string, r: CallResult, maxTokens: number, cost: number): Record<string, unknown> {
-  const u = r.usage;
-  const known = u?.totalTokens !== undefined && u.promptTokens !== undefined && u.completionTokens !== undefined;
-  const thinking = known ? Math.max(0, (u.totalTokens as number) - (u.promptTokens as number) - (u.completionTokens as number)) : null;
+  const u = r.usage ?? {};
+  const thinking = sub(u.totalTokens, u.promptTokens, u.completionTokens);
   return {
     call: n,
     claims: (user.match(/^Claim \d+:/gm) ?? []).length,
-    stop_reason: r.stopReason ?? null,
-    raw_stop_reason: r.rawStopReason ?? null,
+    stop_reason: nn(r.stopReason),
+    raw_stop_reason: nn(r.rawStopReason),
     max_tokens: maxTokens,
-    prompt_tokens: u?.promptTokens ?? null,
-    completion_tokens: u?.completionTokens ?? null,
-    total_tokens: u?.totalTokens ?? null,
+    prompt_tokens: nn(u.promptTokens),
+    completion_tokens: nn(u.completionTokens),
+    total_tokens: nn(u.totalTokens),
     thinking_tokens_derived: thinking,
-    output_tokens_incl_thinking: u?.completionTokens !== undefined ? u.completionTokens + (thinking ?? 0) : null,
+    output_tokens_incl_thinking: sub(u.totalTokens, u.promptTokens),
     reply_chars: r.text.length,
     cost_usd: Number(cost.toFixed(6)),
   };
