@@ -443,3 +443,25 @@ test('args: an unknown acting class or flag is a usage error; --act-classes only
   const t = tmpEnv();
   try { assert.equal(loadLedger(t.ledger).problem.startsWith('missing'), true); assert.equal(loadLedger(t.ledger, { init: true }).problem, null); } finally { t.done(); }
 });
+
+test('a re-run GitHub REFUSES (a queued run cannot be re-run) is an attempt: after MAX_RERUN_ATTEMPTS the DevOps Lead is pinged instead of retrying every 30 minutes forever', async () => {
+  const t = tmpEnv();
+  try {
+    const it = await itemOf('pr-6189-required-context-queued-90min', T6189);
+    const { owner, infra, gateFile, ...result } = it;
+    const f = async () => ({ results: [result], calls: { total: 1 } });
+    const refuse = (s) => { s.writer.write = (c) => { s.writes.push(c); return c.kind === 'rerun' ? { ok: false, reason: 'GitHub refused the re-run: run is still in progress' } : { ok: true }; }; };
+    let s = spy(); refuse(s);
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: f, now: () => T6189 }));
+    assert.equal(s.writes.filter((w) => w.kind === 'rerun').length, 1);
+    s = spy(); refuse(s);
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true, initLedger: false }), deps(s, { facts: f, now: () => T6189 + 1800000 }));
+    assert.equal(s.writes.filter((w) => w.kind === 'rerun').length, 1, 'second attempt');
+    s = spy(); refuse(s);
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true, initLedger: false }), deps(s, { facts: f, now: () => T6189 + 3600000 }));
+    assert.equal(s.writes.filter((w) => w.kind === 'rerun').length, 0, 'no third attempt');
+    assert.deepEqual(s.pings.map((p) => p.to), [LEAD]);
+    const ledger = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.ok(Object.values(ledger.keys).every((k) => !k.done), 'a refused re-run is never marked done');
+  } finally { t.done(); }
+});

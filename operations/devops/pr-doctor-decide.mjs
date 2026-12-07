@@ -168,7 +168,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
       const prior = keys[key];
       if (prior) {
         const reping = a.action === 'ping' && a.reping && hoursSince(prior.at, nowMs) >= REPING_HOURS;
-        if (!reping) return false;
+        const retryRerun = a.action === 'rerun' && !prior.done && prior.count < MAX_RERUN_ATTEMPTS;   // a refused re-run may be tried again, up to the cap
+        if (!reping && !retryRerun) return false;
       }
       let acting = ACTING_CLASSES.includes(a.action);
       let to = a.to;
@@ -290,7 +291,7 @@ export function ledgerProblem(ledger) {
 }
 
 /** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
-export function recordResults(ledger, { done = [], seen = [] }, nowMs) {
+export function recordResults(ledger, { done = [], attempted = [], seen = [] }, nowMs) {
   const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
   const at = new Date(nowMs).toISOString();
   const day = at.slice(0, 10);
@@ -299,6 +300,8 @@ export function recordResults(ledger, { done = [], seen = [] }, nowMs) {
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
     next.days[day] = (next.days[day] ?? 0) + 1;
   }
+  // A re-run GitHub REFUSED is an attempt, not a success: it counts toward MAX_RERUN_ATTEMPTS (then the DevOps Lead is pinged) but is not `done` and not in the day count.
+  for (const a of attempted) next.keys[a.key] = { at, count: (next.keys[a.key]?.count ?? 0) + 1, done: next.keys[a.key]?.done };
   for (const s of seen) if (!next.episodes[s]) next.episodes[s] = at;
   return next;
 }
