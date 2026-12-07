@@ -485,9 +485,12 @@ const OLLAMA_LIST_TIMEOUT_MS = 8000;
 const OLLAMA_SHOW_TIMEOUT_MS = 3000;
 const OLLAMA_SHOW_MAX_MODELS = 50;
 
-/** The context length /api/show reports for `name` (`<arch>.context_length` in model_info), or undefined. A failure is a
- *  per-model gap, not an error: the overlay then uses its default window. */
-async function ollamaContextLength(base: string, name: string, fetchFn: FetchFn): Promise<number | undefined> {
+/** What /api/show reports for one model: its context length and its `capabilities` array (absent on older Ollama). */
+interface OllamaShowInfo { numCtx?: number; capabilities?: string[] }
+
+/** /api/show for `name`. A failure is a per-model gap, not an error: the model keeps the default window and, with no
+ *  capabilities known, is kept (see listOllamaModels). */
+async function ollamaShow(base: string, name: string, fetchFn: FetchFn): Promise<OllamaShowInfo> {
   try {
     const res = await fetchFn(`${base}/api/show`, {
       method: 'POST',
@@ -495,20 +498,22 @@ async function ollamaContextLength(base: string, name: string, fetchFn: FetchFn)
       body: JSON.stringify({ model: name }),
       signal: AbortSignal.timeout(OLLAMA_SHOW_TIMEOUT_MS),
     });
-    if (!res.ok) return undefined;
-    const info = (await res.json() as { model_info?: Record<string, unknown> }).model_info ?? {};
+    if (!res.ok) return {};
+    const body = await res.json() as { model_info?: Record<string, unknown>; capabilities?: unknown };
+    const info = body.model_info ?? {};
     const key = Object.keys(info).find((k) => k.endsWith('.context_length'));
     const n = key === undefined ? undefined : info[key];
-    return typeof n === 'number' && n > 0 ? n : undefined;
+    const caps = Array.isArray(body.capabilities) && body.capabilities.every((c) => typeof c === 'string') ? body.capabilities as string[] : undefined;
+    return { ...(typeof n === 'number' && n > 0 ? { numCtx: n } : {}), ...(caps ? { capabilities: caps } : {}) };
   } catch (e) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'model-discovery', level: 'warn', message: `Ollama /api/show failed for ${name} at ${base}: ${errorMessage(e)}; the model keeps the default context window` });
-    return undefined;
+    return {};
   }
 }
 
 /**
- * The models on the Ollama server at `baseUrl`: GET {baseUrl}/api/tags, plus num_ctx from /api/show for each (up to
- * 50 models). THROWS an ActionableError naming the URL when the server is unreachable or answers badly. Never writes
+ * The models on the Ollama server at `baseUrl`: GET {baseUrl}/api/tags, plus num_ctx and `capabilities` from /api/show for each (up to
+ * 50 models). Models that report capabilities without 'completion' (embedding-only) are left out. THROWS an ActionableError naming the URL when the server is unreachable or answers badly. Never writes
  * ai-models.json (t/1512). A reply that is not an Ollama model list (non-JSON, or JSON with no `models` array) throws a plain SyntaxError.
  */
 export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch): Promise<OllamaModel[]> {
@@ -539,14 +544,21 @@ export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch
     throw new SyntaxError(`${base}/api/tags answered JSON without a models array: this does not look like an Ollama server`);
   }
   const tags = json.models as OllamaTagsEntry[];
-  const ctx = await Promise.all(tags.map((m, i) => (i < OLLAMA_SHOW_MAX_MODELS ? ollamaContextLength(base, m.name, fetchFn) : Promise.resolve(undefined))));
-  return tags.map((m, i): OllamaModel => ({
+  const shown = await Promise.all(tags.map((m, i) => (i < OLLAMA_SHOW_MAX_MODELS ? ollamaShow(base, m.name, fetchFn) : Promise.resolve<OllamaShowInfo>({}))));
+  // A model whose capabilities are reported and do not include 'completion' (an embedding-only model) cannot chat: leave it out.
+  // Where the server does not report capabilities (older Ollama) the model is KEPT, never guessed from its name, and one WARN says so.
+  const unknownCaps = tags.filter((_, i) => shown[i].capabilities === undefined).map((m) => m.name);
+  if (unknownCaps.length > 0) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'model-discovery', level: 'warn', message: `Ollama at ${base} reported no capabilities for ${unknownCaps.length} model(s) (${unknownCaps.slice(0, 5).join(', ')}${unknownCaps.length > 5 ? ', ...' : ''}); kept in the list, so an embedding-only model among them would be offered` });
+  }
+  const chat = tags.map((m, i) => ({ m, i })).filter(({ i }) => shown[i].capabilities === undefined || shown[i].capabilities!.includes('completion'));
+  return chat.map(({ m, i }): OllamaModel => ({
     name: m.name,
     size: m.size ?? 0,
     ...(m.details?.family ? { family: m.details.family } : {}),
     ...(m.details?.parameter_size ? { parameter_size: m.details.parameter_size } : {}),
     ...(m.details?.quantization_level ? { quantization: m.details.quantization_level } : {}),
-    ...(ctx[i] !== undefined ? { num_ctx: ctx[i] } : {}),
+    ...(shown[i].numCtx !== undefined ? { num_ctx: shown[i].numCtx } : {}),
   }));
 }
 

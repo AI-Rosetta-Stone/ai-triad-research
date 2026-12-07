@@ -3,7 +3,9 @@
 
 // t/1512: the runtime overlay for discovered Ollama models, the base URL on the wire, and listing a remote server.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearGlobalRecorder, setGlobalRecorder } from '../flight-recorder/index.js';
+import type { FlightRecorder } from '../flight-recorder/index.js';
 import { clearDynamicModels, dynamicModelId, getDynamicModels, registerDynamicModels, resolveBackend, resolveModel } from './registry.js';
 import type { ModelRegistry } from './registry.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl, ollamaHostHash } from './ollamaUrl.js';
@@ -133,6 +135,31 @@ describe('listOllamaModels and discoverOllamaModels', () => {
   it('throws an ActionableError that names the URL when the server is unreachable or answers non-2xx', async () => {
     await expect(listOllamaModels(REMOTE, async () => { throw new Error('ECONNREFUSED'); })).rejects.toThrow(/Can't reach Ollama at http:\/\/192\.168\.1\.20:11434: ECONNREFUSED/);
     await expect(listOllamaModels(REMOTE, async () => ({ ok: false, status: 404 }) as Response)).rejects.toThrow(/HTTP 404/);
+  });
+  describe('models that cannot chat (capabilities from /api/show)', () => {
+    const record = vi.fn();
+    afterEach(() => clearGlobalRecorder());
+    const names = ['llama3:8b', 'nomic-embed-text:latest', 'old:7b', 'weird:1b'];
+    const caps: Record<string, unknown> = { 'llama3:8b': ['completion', 'tools'], 'nomic-embed-text:latest': ['embedding'], 'old:7b': undefined, 'weird:1b': 'completion' };
+    const capFetch: FetchFn = async (url, init) => {
+      if (String(url).endsWith('/api/tags')) return { ok: true, status: 200, json: async () => ({ models: names.map((name) => ({ name, size: 1 })) }) } as unknown as Response;
+      const model = JSON.parse(String((init as RequestInit).body)).model as string;
+      return { ok: true, status: 200, json: async () => ({ capabilities: caps[model] }) } as unknown as Response;
+    };
+    it('drops a model whose capabilities lack completion; keeps one with completion; keeps one with none reported, with a WARN (no name guessing)', async () => {
+      record.mockClear();
+      setGlobalRecorder({ record } as unknown as FlightRecorder);
+      const models = await listOllamaModels(REMOTE, capFetch);
+      expect(models.map((m) => m.name)).toEqual(['llama3:8b', 'old:7b', 'weird:1b']);
+      const warns = record.mock.calls.map((c) => c[0]).filter((e) => e.level === 'warn' && /no capabilities/.test(e.message));
+      expect(warns).toHaveLength(1);
+      expect(warns[0].message).toContain('2 model(s) (old:7b, weird:1b)');
+    });
+    it('the overlay and the picker list never contain the embedding model', async () => {
+      const entries = await discoverOllamaModels(REMOTE, capFetch);
+      expect(entries.map((e) => e.apiModelId)).toEqual(['llama3:8b', 'old:7b', 'weird:1b']);
+      expect(getDynamicModels('ollama', REMOTE).map((e) => e.apiModelId)).not.toContain('nomic-embed-text:latest');
+    });
   });
   it('a reply that is not an Ollama model list is rejected as a plain SyntaxError (not ActionableError); models: [] stays valid', async () => {
     const reply = (body: unknown): FetchFn => async () => ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
