@@ -48,7 +48,7 @@ function SignInMenu() {
   }, [open]);
   return (
     <div className="home-strip-signin" ref={wrap} onKeyDown={onKeyDown}>
-      <button ref={trigger} type="button" className="home-btn-primary home-strip-signin-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <button ref={trigger} type="button" className="home-btn-primary home-strip-signin-btn" aria-haspopup="menu" aria-expanded={open} aria-label="Sign in to keep your work" onClick={() => setOpen(v => !v)}>
         <span className="home-strip-signin-long">Sign in to keep your work</span>
         <span className="home-strip-signin-short" aria-hidden="true">Sign in</span>
       </button>
