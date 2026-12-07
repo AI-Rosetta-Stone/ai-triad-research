@@ -24,6 +24,10 @@
 //     way. Events and files are paginated, as in the workflow.
 //  4. The 5 s and 3 s re-read waits go through an injectable `sleep` (tests pass a no-op).
 //  5. No stuck-pr-alert comments or labels are read or written here; that is the doctor sweep's job (t/1498), not the fact fetch's.
+//  6. The workflow logs a core.warning when mergeable_state is STILL unknown after its re-read ("approved-not-armed/armed classes suppressed for this scan");
+//     this module has no logger, so that warning is gone (the facts carry the unknown state and the classifier suppresses the same classes).  (Quality, p/119#229)
+//  7. classifyPr puts `files` on the facts object (for an approved-not-armed first result) BEFORE classifyHealLiveness runs; the workflow classifies
+//     the heal finding from facts without `files`. classifyHealLiveness does not read `files`, so the result is the same.  (Quality, p/119#229)
 // The GitHub App token to use is the caller's business (pass a `gh` that carries it).
 //
 // Tests: pr-facts.test.mjs with fixtures under operations/devops/fixtures/pr-facts/ (stub gh, no network).
