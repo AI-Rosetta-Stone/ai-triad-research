@@ -172,6 +172,16 @@
         "enabled": { "type": "boolean", "description": "Switches the t/4251 renderer poll gate on. Default false." }
       }
     },
+    "glossary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "t/1529: limits on the admin glossary 'Draft with AI' call, which spends the server's key.",
+      "properties": {
+        "draftPerAdminPerDay": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Drafts one admin may make per UTC day. Default 20." },
+        "draftDailyTokenCap": { "type": "integer", "minimum": 10000, "maximum": 1000000000, "description": "Server-wide tokens per UTC day on the server's key (the proxy for $1 a day). Default 2,000,000, provisional." },
+        "draftEstimateTokens": { "type": "integer", "minimum": 1000, "maximum": 1000000, "description": "Tokens held per draft before the call; the actual usage replaces it. Default 20,000." }
+      }
+    },
     "home": {
       "type": "object",
       "additionalProperties": false,

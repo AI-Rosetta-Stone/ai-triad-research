@@ -173,6 +173,15 @@ export interface RuntimeConfig {
   pollGate: {
     enabled: boolean;
   };
+  /** t/1529 (t/1524 C): the admin glossary "Draft with AI" limits (HLD §4a cond. 5). */
+  glossary: {
+    /** Drafts one admin may make per UTC day. */
+    draftPerAdminPerDay: number;
+    /** Server-wide tokens per UTC day on the server's key: the proxy for $1 a day (TL t/1529#4). PROVISIONAL until Debate Engine gives the usage id's price (t/1527). */
+    draftDailyTokenCap: number;
+    /** Tokens held per draft before the call (one term plus its turns); the actual usage replaces it afterwards. */
+    draftEstimateTokens: number;
+  };
   /** t/1489 (t/1487 home redesign): the debates the home page shows. Delivered to the page by GET /api/config/client. */
   home: {
     /** The debate whose synthesis the "What a debate gives you" section shows. '' hides the section. */
@@ -312,6 +321,11 @@ const DEFAULTS: RuntimeConfig = {
   },
   pollGate: {
     enabled: false, // t/4262: off until t/4258 AC2 lands (TL/PI decision, not this ticket)
+  },
+  glossary: {
+    draftPerAdminPerDay: 20,
+    draftDailyTokenCap: 2_000_000, // PROVISIONAL (about $1 at a flash-lite blend); Debate Engine states the price on t/1527
+    draftEstimateTokens: 20_000,
   },
   home: {
     synthesisDebateId: '303ac15c-e15e-44d4-9d63-85a4859296eb', // t/1489: the debate the home page's synthesis section loads
@@ -471,6 +485,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
   const gen = section(r, 'generation', errors);
   const pg = section(r, 'pollGate', errors);
   const home = section(r, 'home', errors);
+  const gloss = section(r, 'glossary', errors);
 
   let resilience: RuntimeConfig['resilience'] = {
     circuitThreshold: vNum(res.circuitThreshold, defaults.resilience.circuitThreshold, { min: 1, max: 1_000, integer: true }, 'resilience.circuitThreshold', errors),
@@ -595,6 +610,11 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
     },
     pollGate: {
       enabled: vBool(pg.enabled, defaults.pollGate.enabled, 'pollGate.enabled', errors),
+    },
+    glossary: {
+      draftPerAdminPerDay: vNum(gloss.draftPerAdminPerDay, defaults.glossary.draftPerAdminPerDay, { min: 1, max: 1_000, integer: true }, 'glossary.draftPerAdminPerDay', errors),
+      draftDailyTokenCap: vNum(gloss.draftDailyTokenCap, defaults.glossary.draftDailyTokenCap, { min: 10_000, max: 1_000_000_000, integer: true }, 'glossary.draftDailyTokenCap', errors),
+      draftEstimateTokens: vNum(gloss.draftEstimateTokens, defaults.glossary.draftEstimateTokens, { min: 1_000, max: 1_000_000, integer: true }, 'glossary.draftEstimateTokens', errors),
     },
     home: {
       synthesisDebateId: vDebateId(home.synthesisDebateId, defaults.home.synthesisDebateId, true, 'home.synthesisDebateId', errors),

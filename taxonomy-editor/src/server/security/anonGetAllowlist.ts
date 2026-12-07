@@ -83,6 +83,8 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/debates/quota-status': { class: 'per-visitor', why: 'own debate count' },
   '/api/debates/:id': { class: 'per-visitor', why: 'own debate' },
   '/api/debates/:id/comments': { class: 'per-visitor', why: 'own comments' },
+  '/api/debates/:id/glossary': { class: 'per-visitor', why: 'own debate glossary admin layer; approved_by never served to non-admins (t/1529)' },
+  '/api/entities/similar': { class: 'deny', why: 'admin only; the handler refuses anonymous callers itself (t/1529)' },
   '/api/oped-sets': { class: 'per-visitor', why: 'own op-ed sets (t/500)' },
   '/api/oped-sets/quota-status': { class: 'per-visitor', why: 'own live-set count (t/500 opedQuotaStatus)' },
   '/api/oped-sets/:id': { class: 'per-visitor', why: 'own op-ed set' },

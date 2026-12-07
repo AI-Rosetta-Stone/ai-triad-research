@@ -24,6 +24,7 @@ import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { resolveMergedInto, normalizeEntity, coerceStringArray } from '../../../../lib/entities/entityResolve.js';
 import { resolveRefsThroughDuplicateOf, type ScopedDocLookup } from '../../../../lib/sourceIndex/types.js';
 import * as fileIO from '../storage/fileIO.js';
+import { isHostedAnonymousRequest } from '../security/userContext.js';
 import { getOrganizationById } from '../organizations.js';
 import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
 
@@ -135,6 +136,10 @@ async function resolveEntityRegistryRef(ref: EntityRef): Promise<unknown> {
   if (!registry) return notFound(ref);
   const resolved = resolveMergedInto(ref.id, id => registry.get(id) ?? null, { maxDepth: MAX_MERGE_DEPTH });
   if (!resolved) return notFound(ref);
+  // t/1529 (HLD §4a cond. 4, TL t/1529#4): an unreviewed ('proposed') entity is not shown to a hosted anonymous caller. Same answer
+  // as an unknown ref, so it does not even reveal that the entity exists. Signed-in callers are unchanged (the Entity Browser lists and
+  // opens proposed rows); 'deprecated' stays as before (it is how a merge tombstone resolves).
+  if (isHostedAnonymousRequest() && resolved.record.status === 'proposed') return notFound(ref);
   // t/1964: normalize polymorphic aliases/source_refs before the detail/mention
   // flow renders them — ent-034 "Claude" (the mention target) has aliases: null.
   const record = normalizeEntity(resolved.record);
