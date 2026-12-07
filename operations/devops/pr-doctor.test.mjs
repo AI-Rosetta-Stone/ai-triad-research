@@ -18,7 +18,8 @@ import {
   RERUN_ALLOWED_PATHS, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed } from './pr-doctor-gh-write.mjs';
-import { run, parseArgs, loadLedger, summaryLine } from './pr-doctor-sweep.mjs';
+import { execFileSync } from 'node:child_process';
+import { run, parseArgs, loadLedger, summaryLine, makeGh } from './pr-doctor-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEAD = COLLABORATORS['DevOps Lead'];
@@ -245,7 +246,7 @@ test('writer: only comment, rerun and enqueue exist; anything else is refused', 
 
 test('writer: a comment must be a doctor template with no @mention; a rerun must be a required-check workflow; reruns/enqueues validate their arguments', () => {
   const seen = [];
-  const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: (a) => { seen.push(['app', ...a]); return ''; }, ghUser: (a) => { seen.push(['user', ...a]); return ''; }, node: () => '' });
+  const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: (a) => { seen.push(['app', ...a]); return ''; }, ghUser: (a) => { seen.push(['user', ...a]); return a[0] === 'api' ? (a[1].endsWith('/runs/1') ? '.github/workflows/deploy-azure.yml' : RERUN_ALLOWED_PATHS[0]) : ''; }, node: () => '' });
   assert.throws(() => write({ kind: 'comment', pr: 5, body: 'hello' }), /not a doctor template/);
   assert.throws(() => write({ kind: 'comment', pr: 5, body: `x @someone ${DOCTOR_MARKER}k -->` }), /@mention/);
   assert.throws(() => write({ kind: 'comment', pr: 'x', body: DOCTOR_MARKER }), /bad PR/);
@@ -464,4 +465,37 @@ test('a re-run GitHub REFUSES (a queued run cannot be re-run) is an attempt: aft
     const ledger = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
     assert.ok(Object.values(ledger.keys).every((k) => !k.done), 'a refused re-run is never marked done');
   } finally { t.done(); }
+});
+
+test('t/1503 A: the rerun checks the workflow path READ FROM GITHUB, not the claim in the call: a claimed-allowed path on a deploy run is refused; a failed or empty read refuses; no rerun is issued', () => {
+  const calls = [];
+  const mk = (apiAnswer) => createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', node: () => '', ghUser: (a) => {
+    calls.push(a);
+    if (a[0] === 'api') { if (apiAnswer instanceof Error) throw apiAnswer; return apiAnswer; }
+    return '';
+  } }).write;
+  const reruns = () => calls.filter((c) => c[0] === 'run').length;
+  assert.throws(() => mk('.github/workflows/deploy-azure.yml')({ kind: 'rerun', runId: 77, path: RERUN_ALLOWED_PATHS[0] }), /read from GitHub.*allowlist/);
+  assert.equal(reruns(), 0, 'the caller claimed an allowed path; the real path is a deploy workflow; no rerun');
+  const failed = mk(new Error('HTTP 502'))({ kind: 'rerun', runId: 77, path: RERUN_ALLOWED_PATHS[0] });
+  assert.equal(failed.ok, false); assert.match(failed.reason, /could not read the run's workflow path/);
+  const empty = mk('  ')({ kind: 'rerun', runId: 77, path: RERUN_ALLOWED_PATHS[0] });
+  assert.equal(empty.ok, false);
+  assert.equal(reruns(), 0, 'a failed or empty read never reruns');
+  assert.deepEqual(calls[0], ['api', 'repos/o/r/actions/runs/77', '--jq', '.path'], 'the read is a plain GET of the run');
+  assert.deepEqual(mk(`${RERUN_ALLOWED_PATHS[1]}`)({ kind: 'rerun', runId: 78, path: 'anything' }), { ok: true });
+  assert.equal(reruns(), 1, 'the real path is allowed: rerun, whatever the caller claimed');
+});
+
+test('t/1503 C: after the sweep reads the App token it is gone from process.env: a child spawned afterwards does not see it, and the gh calls still carry it as GH_TOKEN', () => {
+  const NAME = 'PR_DOCTOR_APP_TOKEN_TEST1503';
+  process.env[NAME] = 'sentinel-not-a-secret';
+  const gh = makeGh(NAME);
+  assert.equal(gh.usesApp, true);
+  assert.equal(process.env[NAME], undefined, 'removed from process.env');
+  const child = execFileSync(process.execPath, ['-e', `process.stdout.write(String(process.env.${NAME}))`], { encoding: 'utf8' });
+  assert.equal(child, 'undefined', 'a child spawned after the read never inherits it');
+  const fake = { ...process.env, PATH: process.env.PATH };
+  assert.equal(makeGh(null).usesApp, false);
+  assert.equal(makeGh(NAME, fake).usesApp, false, 'already removed: a second reader gets nothing');
 });

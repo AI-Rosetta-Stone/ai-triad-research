@@ -47,7 +47,13 @@ export function createWriter({ repo, by, ghApp = defaultGh, ghUser = defaultGh, 
     }
     if (call.kind === 'rerun') {
       if (!Number.isInteger(call.runId) || call.runId <= 0) throw new NotAllowed('rerun: bad run id');
-      if (!RERUN_ALLOWED_PATHS.includes(call.path)) throw new NotAllowed(`rerun: workflow ${JSON.stringify(call.path)} is not on the re-run allowlist (the four required checks only)`);
+      // Security t/1503 (A): the caller's `call.path` is a claim, not evidence. Read the run's real workflow path from GitHub right before the
+      // re-run (read-only, user gh) and check THAT. A failed or empty read means no re-run.
+      let realPath;
+      try { realPath = String(ghUser(['api', `repos/${repo}/actions/runs/${call.runId}`, '--jq', '.path'])).trim(); }
+      catch (e) { return { ok: false, reason: `could not read the run's workflow path before the re-run: ${String(e.message).split('\n')[0].slice(0, 160)}` }; }
+      if (!realPath) return { ok: false, reason: 'could not read the run\'s workflow path before the re-run (empty answer); no re-run' };
+      if (!RERUN_ALLOWED_PATHS.includes(realPath)) throw new NotAllowed(`rerun: run ${call.runId} is workflow ${JSON.stringify(realPath)} (read from GitHub), which is not on the re-run allowlist (the four required checks only)`);
       try {
         ghUser(['run', 'rerun', String(call.runId), '--failed', '--repo', repo]);
         return { ok: true };
