@@ -121,6 +121,7 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `Invoke-DebateGroundingBatch` | Generate first-person camp-voice `graph_attributes.debate_grounding` for POV nodes (t/3366); skip-if-present, `-Force`/`-Id`/`-WhatIf`/`-Concurrency`, surgical upsert write |
 | `Invoke-AphorismBatch` | Backfill camp-voiced sober aphorisms (~3-8 words) on POV nodes — presentational only, never a scoring input; skips pillars/deprecated (t/1550) |
 | `New-SyntheticCorpus` | Generate synthetic training data |
+| `Publish-ClaimRunStore` | Make claims/v2/<doc> in a data worktree a byte copy of the run store's folder (replaced runs archived, never deleted) and write the freeze record for the /data-mutation PR (t/1271) |
 | `Invoke-ClaimPilotRun` | Run the v2 claim reprocessing (extraction plus enrichment passes E1-E3, E6-E8) over a list of documents under one capped, resumable ledger (t/1412) |
 | `Export-ClaimJudgeItems` | Write the judge CLI items file (D-40 sample, or the rest of a document) from claim runs; no model call (t/1460) |
 | `Import-ClaimJudgeVerdicts` | Apply the judge CLI verdicts to claim.judge, status and manifest.audit, and record its cost on the ledger (t/1460) |
