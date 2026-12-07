@@ -171,7 +171,7 @@ function Wait-ReleaseRun {
                 Write-ReleaseLog -Ctx $Ctx -Event 'approval' -Detail "run $RunId is awaiting PI approval (environment $envName): $review. Not a stall; the approval clock is separate." -RunId $RunId -Class 'Conflict' -Warn
             }
             elseif ($prevPoll) { $start = $start.AddSeconds(($now - $prevPoll).TotalSeconds) }   # the time spent awaiting a person does not count against the hard budget
-            $lastProgress = $now; $warned = $false
+            $warned = $false   # the stall clock is not consulted while a person is the one being waited on (the loop continues below)
             $apprSec = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'approvalWaitSec' -Default 3600)
             $apprElapsed = ($now - $approvalSince).TotalSeconds
             Update-ReleaseProgress -Ctx $Ctx -Level 2 -Activity $Workflow -Status "Awaiting PI approval (environment $envName), $(Format-ReleaseDuration $apprElapsed) of $(Format-ReleaseDuration $apprSec)" -CurrentOperation $review
