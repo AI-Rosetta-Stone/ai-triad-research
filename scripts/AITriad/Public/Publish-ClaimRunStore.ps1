@@ -82,32 +82,64 @@ function Publish-ClaimRunStore {
         if (Test-Path -LiteralPath $manPath -PathType Leaf) { $mf = [System.IO.File]::ReadAllText($manPath) | ConvertFrom-Json; $passed = $mf.PSObject.Properties['checks'] -and $mf.checks.PSObject.Properties['passed'] -and [bool]$mf.checks.passed }
         if (-not $passed) { $skipped.Add([pscustomobject]@{ doc = $d; reason = "run $runId has no passed checks" }); Write-Warning "Publish-ClaimRunStore: $d run $runId did not pass its checks (or has no manifest); skipped, not published."; continue }
         $dest = Join-Path $claimsRoot $d
-        $srcRuns = @(Get-ChildItem -LiteralPath (Join-Path $src 'runs') -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
-        # runs in the data worktree that the store does not hold: replaced, archived
+        $srcRunsDir = Join-Path $src 'runs'
+        $srcRuns = @(Get-ChildItem -LiteralPath $srcRunsDir -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
+        # runs in the data worktree that the store does not hold: replaced, archived AFTER the new runs and current.json are in place
         $destRunsDir = Join-Path $dest 'runs'
-        foreach ($old in @(Get-ChildItem -LiteralPath $destRunsDir -Directory -ErrorAction SilentlyContinue)) {
-            if ($srcRuns -contains $old.Name) { continue }
+        $replaced = @(Get-ChildItem -LiteralPath $destRunsDir -Directory -ErrorAction SilentlyContinue | Where-Object { $srcRuns -notcontains $_.Name })
+        # every archive target is checked before anything is written or moved for this document, so "nothing was moved" is true
+        foreach ($old in $replaced) {
             $to = Join-Path (Join-Path $ArchiveRoot $d) $old.Name
             if (Test-Path -LiteralPath $to) {
-                throw (New-ActionableError -AsErrorRecord -Goal 'Archive a replaced claim run' -Problem "Archive target already exists: $to" -Location 'Publish-ClaimRunStore.ps1' -NextSteps @('Inspect it; nothing is overwritten and nothing was moved for this document'))
+                throw (New-ActionableError -AsErrorRecord -Goal 'Archive a replaced claim run' -Problem "Archive target already exists: $to" -Location 'Publish-ClaimRunStore.ps1' -NextSteps @("Inspect it; nothing is overwritten, and nothing was written or moved for $d"))
             }
+        }
+        foreach ($old in $replaced) {
             foreach ($f in @(Get-ChildItem -LiteralPath $old.FullName -File -Recurse)) { $removals.Add("claims/v2/$d/" + (& $rel $f.FullName $dest)) }
             $archived.Add("$d/$($old.Name)")
-            if ($Apply) { New-Item -ItemType Directory -Force -Path (Split-Path $to -Parent) | Out-Null; Move-Item -LiteralPath $old.FullName -Destination $to }
         }
-        # files: runs first, current.json last
-        $files = @(Get-ChildItem -LiteralPath $src -File -Recurse | Where-Object { $_.Name -ne 'current.json' -or $_.DirectoryName -ne $src })
-        $ordered = @($files | Where-Object { -not ($_.Name -eq 'current.json' -and $_.DirectoryName -eq $src) }) + @($files | Where-Object { $_.Name -eq 'current.json' -and $_.DirectoryName -eq $src }) + @(Get-Item -LiteralPath $curPath)
-        $seen = @{}
+        # a same-named run directory is replaced wholesale: a file in it that the store's run does not have is a removal (git history keeps it)
+        $stale = [System.Collections.Generic.List[string]]::new()
+        foreach ($rn in $srcRuns) {
+            $dr = Join-Path $destRunsDir $rn
+            foreach ($f in @(Get-ChildItem -LiteralPath $dr -File -Recurse -ErrorAction SilentlyContinue)) {
+                $inRun = & $rel $f.FullName $dr
+                if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $srcRunsDir $rn) $inRun) -PathType Leaf)) { $stale.Add($f.FullName); $removals.Add("claims/v2/$d/" + (& $rel $f.FullName $dest)) }
+            }
+        }
+        # files: every run file first, verified; then the stale files; current.json last; the replaced runs are archived only after it is written
+        $all = @(Get-ChildItem -LiteralPath $src -File -Recurse)
+        $isCur = { param($f) (& $rel $f.FullName $src) -eq 'current.json' }
+        $ordered = @($all | Where-Object { -not (& $isCur $_) }) + @($all | Where-Object { & $isCur $_ })
+        $copied = [System.Collections.Generic.List[object]]::new()
+        $flush = {
+            foreach ($c in $copied) {
+                if ((& $hex ([System.IO.File]::ReadAllBytes($c.To))) -ne $c.Sha) {
+                    throw (New-ActionableError -AsErrorRecord -Goal 'Verify a published claim file' -Problem "The copy at $($c.To) does not match its source." -Location 'Publish-ClaimRunStore.ps1' -NextSteps @('Re-run the publish; current.json was not written and nothing was archived'))
+                }
+            }
+            $copied.Clear()
+        }
         foreach ($f in $ordered) {
-            if ($seen.ContainsKey($f.FullName)) { continue }; $seen[$f.FullName] = $true
             $relInDoc = & $rel $f.FullName $src
+            if ($relInDoc -eq 'current.json') {
+                if ($Apply) { & $flush; foreach ($s in $stale) { Remove-Item -LiteralPath $s -Force } }   # the new runs are all in and verified
+            }
             $to = Join-Path $dest $relInDoc
             $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
-            $same = (Test-Path -LiteralPath $to -PathType Leaf) -and ((& $hex ([System.IO.File]::ReadAllBytes($to))) -eq (& $hex $bytes))
+            $sh = & $hex $bytes
+            $same = (Test-Path -LiteralPath $to -PathType Leaf) -and ((& $hex ([System.IO.File]::ReadAllBytes($to))) -eq $sh)
             if ($same) { continue }
-            $targets.Add("claims/v2/$d/$relInDoc"); $fileSha["claims/v2/$d/$relInDoc"] = & $hex $bytes
-            if ($Apply) { New-Item -ItemType Directory -Force -Path (Split-Path $to -Parent) | Out-Null; [System.IO.File]::WriteAllBytes($to, $bytes) }
+            $targets.Add("claims/v2/$d/$relInDoc"); $fileSha["claims/v2/$d/$relInDoc"] = $sh
+            if ($Apply) { New-Item -ItemType Directory -Force -Path (Split-Path $to -Parent) | Out-Null; [System.IO.File]::WriteAllBytes($to, $bytes); $copied.Add([pscustomobject]@{ To = $to; Sha = $sh }) }
+        }
+        if ($Apply) {
+            & $flush
+            foreach ($old in $replaced) {
+                $to = Join-Path (Join-Path $ArchiveRoot $d) $old.Name
+                New-Item -ItemType Directory -Force -Path (Split-Path $to -Parent) | Out-Null
+                Move-Item -LiteralPath $old.FullName -Destination $to
+            }
         }
         $published.Add($d)
     }

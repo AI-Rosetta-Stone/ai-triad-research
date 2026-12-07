@@ -76,6 +76,65 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         { script:Run @{ Apply = $true } } | Should -Throw '*already exists*'
         Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
     }
+    It 'a forced copy failure leaves current.json unchanged and archives nothing (t/1271 order)' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        # a directory where the new claims.jsonl must go makes the copy fail
+        New-Item -ItemType Directory -Force -Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/claims.jsonl') | Out-Null
+        { script:Run @{ Apply = $true } } | Should -Throw
+        $d = Join-Path $script:Data 'claims/v2/doc-a'
+        (Get-Content -Raw (Join-Path $d 'current.json') | ConvertFrom-Json).run_id | Should -Be 'r1'
+        Test-Path (Join-Path $d 'runs/r1/claims.jsonl') | Should -BeTrue
+        Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse
+    }
+    It 'current.json is written after every run file and the replaced run is archived after current.json' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        $d = Join-Path $script:Data 'claims/v2/doc-a'
+        $before = [datetime]::UtcNow
+        $null = script:Run @{ Apply = $true }
+        $cur = (Get-Item (Join-Path $d 'current.json')).LastWriteTimeUtc
+        foreach ($f in Get-ChildItem (Join-Path $d 'runs/r2') -File) { $f.LastWriteTimeUtc | Should -BeLessOrEqual $cur }
+        (Get-Item (Join-Path $script:Arch 'doc-a/r1')).LastWriteTimeUtc | Should -BeGreaterOrEqual $before.AddSeconds(-1)
+    }
+    It 'a dry run with an old run present archives and moves nothing' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        $r = script:Run
+        @($r.Archived) | Should -Be @('doc-a/r1')
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2') | Should -BeFalse
+        Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse
+    }
+    It 'a dry run does not write the freeze record' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        $rec = Join-Path $script:Root 'rec/frozen.json'
+        $null = script:Run @{ FreezeRecordPath = $rec; Ticket = 't/9'; Go = 't/9#2' }
+        Test-Path $rec | Should -BeFalse
+    }
+    It 'a same-named run directory is replaced wholesale: a stale file in it is a removal and is gone; non-run files under the doc folder stay' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r2'
+        script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/stale.txt') 'old'
+        script:Put (Join-Path $script:Data 'claims/v2/doc-a/notes.md') 'keep me'
+        $r = script:Run @{ Apply = $true }
+        @($r.Removals) | Should -Be @('claims/v2/doc-a/runs/r2/stale.txt')
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/stale.txt') | Should -BeFalse
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/notes.md') | Should -BeTrue
+    }
+    It 'with two replaced runs, an existing archive target for the second stops before the first is moved' {
+        script:Doc $script:Store 'doc-a' 'r3'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/manifest.json') '{}'
+        New-Item -ItemType Directory -Force -Path (Join-Path $script:Arch 'doc-a/r2') | Out-Null
+        { script:Run @{ Apply = $true } } | Should -Throw '*nothing was written or moved*'
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
+        Test-Path (Join-Path $script:Arch 'doc-a/r1') | Should -BeFalse
+    }
+    It 'a freeze record needs a ticket as well as a go ref' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = ''; Go = 't/9#2' } } | Should -Throw '*-Ticket*'
+    }
     It 'refuses a freeze record without a ticket and a go ref' {
         script:Doc $script:Store 'doc-a' 'r2'
         { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = 't/9'; Go = 'soon' } } | Should -Throw '*-Go*'
