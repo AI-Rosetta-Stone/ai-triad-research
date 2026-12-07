@@ -63,6 +63,6 @@ Describe 'anonymous debate per-IP counter lifecycle rules (t/1501)' {
         }
     }
     It 'the new rules are appended after ALL existing rules in the policy (array positions do not move)' {
-        $script:Bicep | Should -Match 'versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules\)'
+        $script:Bicep | Should -Match 'versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules\)'
     }
 }
