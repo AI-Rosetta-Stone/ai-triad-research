@@ -40,7 +40,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { argOf, BridgeRequestError, serveLines, type BridgeHandler } from '../claims/jsonLinesBridge.js';
+import { argOf, BridgeRequestError, routeLogsToStderr, serveLines, type BridgeHandler } from '../claims/jsonLinesBridge.js';
 import { ActionableError } from '../debate/errors.js';
 import { createLoader, type DictionaryLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
@@ -214,6 +214,7 @@ export async function runCli(
 }
 
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+  routeLogsToStderr(); // stdout is the protocol; a dependency's console.log must not corrupt it
   void runCli(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
   });

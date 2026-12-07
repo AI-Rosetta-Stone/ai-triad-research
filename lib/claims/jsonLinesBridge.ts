@@ -70,3 +70,15 @@ export const argOf = (argv: readonly string[], name: string): string | undefined
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : undefined;
 };
+
+/** A bridge process owns stdout for protocol lines only. Anything a dependency prints with console.log, info or debug
+ *  (onnxruntime's "[onnxEmbedding] Using dml EP ...") is sent to stderr instead (PowerShell p/95#67). Call once at start-up
+ *  of the process, never from a library or a test run. Returns a function that undoes it. */
+export function routeLogsToStderr(): () => void {
+  const saved = { log: console.log, info: console.info, debug: console.debug };
+  const toStderr = (...a: unknown[]): void => console.error(...a);
+  console.log = toStderr;
+  console.info = toStderr;
+  console.debug = toStderr;
+  return () => Object.assign(console, saved);
+}

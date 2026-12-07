@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, expect, it } from 'vitest';
-import { BridgeRequestError, handleLine, serveLines } from './jsonLinesBridge';
+import { describe, expect, it, vi } from 'vitest';
+import { BridgeRequestError, handleLine, routeLogsToStderr, serveLines } from './jsonLinesBridge';
 
 const echo = async (req: Record<string, unknown>) => ({ ok: true, got: req.x });
 
@@ -36,5 +36,22 @@ describe('jsonLinesBridge.handleLine', () => {
     async function* lines() { yield '{"id":"a"}'; yield '   '; yield '{"id":"b","x":1}'; }
     expect(await serveLines(lines(), (l) => out.push(l), echo)).toBe(2);
     expect(out.map((l) => JSON.parse(l).id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('routeLogsToStderr (PowerShell p/95#67)', () => {
+  it('sends console.log, info and debug to stderr while on, and restores them after', () => {
+    const origLog = console.log;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const undo = routeLogsToStderr();
+    console.log('[onnxEmbedding] Using dml EP');
+    console.info('info line');
+    console.debug('debug line');
+    expect(err).toHaveBeenCalledWith('[onnxEmbedding] Using dml EP');
+    expect(err).toHaveBeenCalledWith('info line');
+    expect(err).toHaveBeenCalledWith('debug line');
+    undo();
+    expect(console.log).toBe(origLog);
+    err.mockRestore();
   });
 });
