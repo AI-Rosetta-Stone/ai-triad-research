@@ -61,12 +61,12 @@ const isBackgroundSave = (caller: string): boolean =>
 
 declare const __APP_VERSION__: string;
 
-/** t/4888: the minimal shape placeOf.ts's chat resolver needs from a community debate —
- *  deliberately not the full `CommunityDebate` (useCommunityStore.ts), to avoid coupling this
- *  slice to that module for what's purely inert navigation display data. */
 /** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
 export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
 
+/** t/4888: the minimal shape placeOf.ts's chat resolver needs from a community debate —
+ *  deliberately not the full `CommunityDebate` (useCommunityStore.ts), to avoid coupling this
+ *  slice to that module for what's purely inert navigation display data. */
 export interface CommunityDebateRef {
   id: string;
   title: string;

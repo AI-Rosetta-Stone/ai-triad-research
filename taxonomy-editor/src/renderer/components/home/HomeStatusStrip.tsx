@@ -4,13 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { INTRO_TITLE } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
-import { HOME_UPDATE_SLOT_ID } from './homeSlots';
+import { HOME_PERSPECTIVES_ID, HOME_UPDATE_SLOT_ID } from './homeSlots';
 import './HomeStatusStrip.css';
 
 const isWeb = () => import.meta.env.VITE_TARGET === 'web';
 
 const NAV: readonly { label: string; path: string }[] = [
-  { label: 'Perspectives', path: '/taxonomy/acc' },
   { label: 'Chat', path: '/chat' },
   { label: 'Op-Eds', path: '/opeds' },
   { label: 'Taxonomy', path: '/taxonomy/acc' },
@@ -25,17 +24,18 @@ const PROVIDERS: readonly { label: string; id: string }[] = [
 function SignInMenu() {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); trigger.current?.focus(); } }; // focus returns to the button the menu opened from
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
   return (
     <div className="home-strip-signin" ref={wrap}>
-      <button type="button" className="home-btn-primary home-strip-signin-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <button ref={trigger} type="button" className="home-btn-primary home-strip-signin-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}>
         Sign in to keep your work
       </button>
       {open && (
@@ -58,6 +58,7 @@ export function HomeStatusStrip({ onDebate }: { onDebate: () => void }) {
       <span className="home-strip-name">{INTRO_TITLE}</span>
       <nav className="home-strip-nav" aria-label="Home sections">
         <button type="button" className="home-strip-link" onClick={onDebate}>Debate</button>
+        <button type="button" className="home-strip-link" onClick={() => document.getElementById(HOME_PERSPECTIVES_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Perspectives</button>
         {NAV.map(n => (
           <a key={n.label} className="home-strip-link" href={n.path} onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;

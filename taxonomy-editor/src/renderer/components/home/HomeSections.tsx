@@ -13,6 +13,7 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { loadHomeDebate, type HomeDebate } from './homeDebateData';
 import { pickFeatured, type FeaturedCard, type FeaturedRow } from './homeFeatured';
 import { useHomeConfig } from './useHomeConfig';
+import { HOME_PERSPECTIVES_ID } from './homeSlots';
 
 const CAMP_SHORT = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' } as const;
 /** Explicit token names (not built from a prefix), so the theme-token scan sees real references. */
@@ -37,7 +38,7 @@ function AppLink({ path, className = 'home-link', children, onGo }: { path: stri
 
 export function HomePerspectives() {
   return (
-    <section className="home-section" aria-labelledby="home-perspectives-label">
+    <section className="home-section" id={HOME_PERSPECTIVES_ID} aria-labelledby="home-perspectives-label">
       <h2 className="home-section-label" id="home-perspectives-label">Meet the perspectives</h2>
       <p className="home-question">&ldquo;{INTRO_QUESTION}&rdquo;</p>
       <ul className="home-voices">
