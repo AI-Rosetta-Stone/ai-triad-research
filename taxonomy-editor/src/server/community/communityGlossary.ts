@@ -10,7 +10,7 @@ import { projectSessionGlossary, projectGlossaryEntries } from './argumentNetwor
 /** t/1534: the public glossary for a community debate: the generated layer (`glossary` in the stored community copy,
  *  already projected) and the admin layer (`debate-<id>-glossary.json` in the community debates dir), both narrowed to
  *  the public entry keys here, so an admin stable id (`approved_by`) is never served whatever the file holds. The reader
- *  Suppress and replace are applied here, on the normalised term (SO t/1534): a generated entry whose term an admin entry
+ *  Suppress and replace are applied here, on the normalised term or alias (SO t/1534): a generated entry whose term or alias an admin entry
  *  also carries is dropped, and a suppressed admin entry is served as a reduced marker { id, term, aliases, suppressed }
  *  (no definition, no entity_ref) so a reader can tell the term was hidden on purpose. Null when the debate is not in the community. */
 function normTerm(t: unknown): string {
@@ -40,8 +40,9 @@ export async function loadCommunityGlossary(id: string): Promise<{ debate_id: st
     }
   }
   const admin = projectAdminLayer(file.entries);
-  const claimed = new Set(admin.map(e => normTerm(e.term)));
-  const generated = (projectSessionGlossary(item.glossary)?.entries ?? []).filter(e => !claimed.has(normTerm(e.term)));
+  const names = (e: Record<string, unknown>): string[] => [e.term, ...(Array.isArray(e.aliases) ? e.aliases : [])].map(normTerm).filter(n => n !== '');
+  const claimed = new Set(admin.flatMap(names));
+  const generated = (projectSessionGlossary(item.glossary)?.entries ?? []).filter(e => !names(e).some(n => claimed.has(n)));
   return {
     debate_id: id,
     version: typeof file._saveVersion === 'number' ? file._saveVersion : 0,

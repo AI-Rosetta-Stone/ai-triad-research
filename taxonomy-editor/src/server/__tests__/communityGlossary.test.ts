@@ -78,19 +78,20 @@ describe('glossary projection (t/1534)', () => {
     const dir = key.slice(0, key.lastIndexOf('/'));
     files.set(`${dir}/debate-${communityId}-glossary.json`, JSON.stringify({
       schema_version: 1, debate_id: communityId, _saveVersion: 3, updated_by: 'admin-stable-id',
-      entries: [{ ...ENTRY, id: 'g-admin', term: 'rung', origin: 'admin', ...PRIVATE }],
+      entries: [{ ...ENTRY, id: 'g-admin', term: 'rung', aliases: [], origin: 'admin', ...PRIVATE }],
     }));
     const out = await loadCommunityGlossary(communityId);
     expect(out!.version).toBe(3);
     expect(out!.generated).toEqual([ENTRY]);
-    expect(out!.admin).toEqual([{ ...ENTRY, id: 'g-admin', term: 'rung', origin: 'admin' }]);
+    expect(out!.admin).toEqual([{ ...ENTRY, id: 'g-admin', term: 'rung', aliases: [], origin: 'admin' }]);
     expect(JSON.stringify(out)).not.toContain('admin-stable-id');
   });
 
   it('applies an admin suppression and a replacement server-side, serving a reduced marker for the suppressed term', async () => {
     const other = { ...ENTRY, id: 'g-other', term: 'Other Term' };
-    const third = { ...ENTRY, id: 'g-third', term: 'third' };
-    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY, other, third] } });
+    const third = { ...ENTRY, id: 'g-third', term: 'third', aliases: [] };
+    const viaAlias = { ...ENTRY, id: 'g-alias', term: 'different', aliases: ['Ladder'] };
+    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY, other, third, viaAlias] } });
     const { communityId } = await approveSubmission('deb-gl');
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({
