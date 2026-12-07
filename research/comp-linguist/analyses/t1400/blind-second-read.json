@@ -1,0 +1,663 @@
+{
+ "label": "single human reader + model second read, NOT human-validated; the model family is the full run judge (not independent of it)",
+ "model": "gemini-3.1-pro-preview",
+ "thinking": "low",
+ "temperature": 0,
+ "cost_usd": 0.07325,
+ "n_read": 65,
+ "n_no_context": 2,
+ "raw_agreement": "47/65",
+ "kappa": 0.701,
+ "items": [
+  {
+   "term": "regulatory friction",
+   "doc": "blueprint-federal-ai-governance",
+   "quote": "reduce regulatory friction surrounding development or deployment intervention",
+   "mine": "regulatory_friction_obstacle",
+   "model": "regulatory_friction_obstacle",
+   "final": "regulatory_friction_obstacle",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "regulatory friction",
+   "doc": "ai-now-2023-landscape",
+   "quote": "Without regulatory friction277 or even much public oversight, they built an ecosystem",
+   "mine": "regulatory_friction_check",
+   "model": "regulatory_friction_check",
+   "final": "regulatory_friction_check",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "legal personhood",
+   "doc": "liability-ai-agents-2026",
+   "quote": "agents limited legal personhood based on their unique properties, thereby holding the agents themselves accountable for damages",
+   "mine": "legal_personhood_liability",
+   "model": "legal_personhood_liability",
+   "final": "legal_personhood_liability",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "legal personhood",
+   "doc": "is-that-bot-pomeranian-or-wolf",
+   "quote": "granted legal personhood, in the context of the ability to sue or be sued",
+   "mine": "legal_personhood_liability",
+   "model": "legal_personhood_liability",
+   "final": "legal_personhood_liability",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "legal personhood",
+   "doc": "insuring-ai-role-insurance",
+   "quote": "cases where the AI itself has legal personhood",
+   "mine": "legal_personhood_liability",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "insurance footnote; weak cue for any sense"
+  },
+  {
+   "term": "legal personhood",
+   "doc": "mai-models-code-conduct",
+   "quote": "We reject the pursuit of legal personhood, or the idea that models might deserve welfare, or be entitled to rights",
+   "mine": "legal_personhood_rights",
+   "model": "legal_personhood_rights",
+   "final": "legal_personhood_rights",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "legal personhood",
+   "doc": "artificial-intelligence-human-rights-law",
+   "quote": "granting legal personhood implies not only assigning obligations to AI but also recognising duties owed to AI itself",
+   "mine": "legal_personhood_rights",
+   "model": "legal_personhood_liability",
+   "final": "mixed",
+   "adjudicated_to": "neither",
+   "adjudication_note": "window carries both senses: accountability gap then duties owed to AI; excluded from precision"
+  },
+  {
+   "term": "legal personhood",
+   "doc": "ai-legislative-update-feb-6-2026",
+   "quote": "prohibits any AI system from gaining legal personhood",
+   "mine": "ambiguous",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "international-ai-safety-report-2026",
+   "quote": "now have robust empirical evidence",
+   "mine": "empirical_evidence_observed",
+   "model": "empirical_evidence_observed",
+   "final": "empirical_evidence_observed",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "blockchain-enabled-identity-management",
+   "quote": "empirical evidence suggests that a large number of Ethereum-based smart contracts have vulnerabilities",
+   "mine": "empirical_evidence_observed",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "observed vs published-literature not separable here"
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "ai-democracy-dilemma-journal-democracy",
+   "quote": "Empirical evidence shows that citizen-driven ballot initiatives",
+   "mine": "empirical_evidence_observed",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "observed vs published-literature not separable here"
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "dataqualityovermodelcomplexity-2026",
+   "quote": "The empirical evidence presented across multiple domains demonstrates that AI systems perform best when built on clean",
+   "mine": "empirical_evidence_deployment",
+   "model": "empirical_evidence_deployment",
+   "final": "empirical_evidence_deployment",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "state-sovereign-ai-exploring-role",
+   "quote": "empirical evidence that nations and organizations are pursuing customized and sovereign AI",
+   "mine": "empirical_evidence_deployment",
+   "model": "empirical_evidence_deployment",
+   "final": "empirical_evidence_deployment",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "artificial-intelligence-intimacy-develop",
+   "quote": "systematically reviewed and meta-analyzed empirical evidence on the association",
+   "mine": "empirical_evidence_literature",
+   "model": "empirical_evidence_literature",
+   "final": "empirical_evidence_literature",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "theory-economic-regulation-2026",
+   "quote": "A variety of empirical evidence and illustration is also presented",
+   "mine": "empirical_evidence_literature",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "the paper own supporting evidence; not a body of studies and not clearly observation"
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "situational-awareness-decade-ahead-2026",
+   "quote": "my best read of the empirical evidence is that the exponents shake out in favor of explosive",
+   "mine": "ambiguous",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "how-brussels-effect-hinders-innovation",
+   "quote": "limited state resources and a lack of institutional capacity",
+   "mine": "institutional_capacity_state",
+   "model": "institutional_capacity_state",
+   "final": "institutional_capacity_state",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "california-report-frontier-ai-policy",
+   "quote": "Creating institutional capacity to monitor and investigate adverse events",
+   "mine": "institutional_capacity_state",
+   "model": "institutional_capacity_state",
+   "final": "institutional_capacity_state",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "international-ai-safety-report-2026-2026",
+   "quote": "building institutional capacity to respond to novel threats",
+   "mine": "institutional_capacity_state",
+   "model": "institutional_capacity_state",
+   "final": "institutional_capacity_state",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "we-dont-need-wait-ai-disaster",
+   "quote": "giving it institutional capacity and a statistical check that private companies do not have",
+   "mine": "institutional_capacity_organisational",
+   "model": "institutional_capacity_organisational",
+   "final": "institutional_capacity_organisational",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "ai-as-normal-technology-2026",
+   "quote": "strengthening technical and institutional capacity",
+   "mine": "ambiguous",
+   "model": "institutional_capacity_organisational",
+   "final": "ambiguous",
+   "adjudicated_to": "mine",
+   "adjudication_note": "capacity of state bodies and of the research community both listed"
+  },
+  {
+   "term": "moral agency",
+   "doc": "legal-personhood-ai-possible-key-unlocki",
+   "quote": "inherently lack a full moral agency of their own",
+   "mine": "moral_agency_ai",
+   "model": "moral_agency_ai",
+   "final": "moral_agency_ai",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "moral agency",
+   "doc": "something-big-is-happening",
+   "quote": "Automation can transform tasks. It cannot assume moral agency",
+   "mine": "moral_agency_ai",
+   "model": "moral_agency_ai",
+   "final": "moral_agency_ai",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "moral agency",
+   "doc": "artificial-intelligence-human-rights-law",
+   "quote": "mere goal-directed behaviour is inadequate for moral agency without the presence of intentionality",
+   "mine": "moral_agency_ai",
+   "model": "moral_agency_ai",
+   "final": "moral_agency_ai",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "moral agency",
+   "doc": "humanai-interactions-public-sector-decis",
+   "quote": "diminished sense of moral agency, personal responsibility and accountability for the human actor",
+   "mine": "moral_agency_human",
+   "model": "moral_agency_human",
+   "final": "moral_agency_human",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "moral agency",
+   "doc": "can-ai-behave-ethically-during-military",
+   "quote": "Preserving human moral agency",
+   "mine": "moral_agency_human",
+   "model": "moral_agency_human",
+   "final": "moral_agency_human",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "moral agency",
+   "doc": "law-following-ai-designing-ai-agents",
+   "quote": "Corporate Moral Agency at the Convenience of Ethics and Law",
+   "mine": "moral_agency_collective",
+   "model": "moral_agency_collective",
+   "final": "moral_agency_collective",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "societal resilience",
+   "doc": "international-ai-safety-report-2026-2026",
+   "quote": "Societal resilience-building measures to absorb and recover from these shocks",
+   "mine": "societal_resilience_shock",
+   "model": "societal_resilience_shock",
+   "final": "societal_resilience_shock",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "societal resilience",
+   "doc": "international-ai-safety-report-2026-exam",
+   "quote": "broader societal resilience as a complement to technical safeguards",
+   "mine": "societal_resilience_shock",
+   "model": "societal_resilience_shock",
+   "final": "societal_resilience_shock",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "societal resilience",
+   "doc": "do-ai-risks-require-extraordinary-govern",
+   "quote": "building societal resilience to intervene on misuse risks",
+   "mine": "societal_resilience_shock",
+   "model": "societal_resilience_shock",
+   "final": "societal_resilience_shock",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "societal resilience",
+   "doc": "ai-as-normal-technology-2026",
+   "quote": "It is important to redouble efforts to protect the foundations of democracy",
+   "mine": "societal_resilience_foundations",
+   "model": "societal_resilience_foundations",
+   "final": "societal_resilience_foundations",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "societal resilience",
+   "doc": "layered-control-architectures-ai-safety",
+   "quote": "Societal Resilience Layer: Education, Workforce Transition, and Trust",
+   "mine": "societal_resilience_foundations",
+   "model": "societal_resilience_foundations",
+   "final": "societal_resilience_foundations",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "societal resilience",
+   "doc": "potential-future-risks-from-autonomous-a",
+   "quote": "safety and societal resilience research",
+   "mine": "ambiguous",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "seen-unseen-ai-liability-2026",
+   "quote": "without chilling technological progress",
+   "mine": "technological_progress_valued",
+   "model": "technological_progress_valued",
+   "final": "technological_progress_valued",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "tescreal-bundle-eugenics-promise-utopia",
+   "quote": "scientific and technological progress, and economic growth",
+   "mine": "technological_progress_valued",
+   "model": "technological_progress_valued",
+   "final": "technological_progress_valued",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "insuring-ai-role-insurance",
+   "quote": "seeing its earlier awards of liability as threats to technological progress",
+   "mine": "technological_progress_valued",
+   "model": "technological_progress_valued",
+   "final": "technological_progress_valued",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "foundational-challenges-assuring-alignme",
+   "quote": "progress that is biased against labor",
+   "mine": "technological_progress_contested",
+   "model": "technological_progress_contested",
+   "final": "technological_progress_contested",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "big-tech-fooled-america-once-second-time",
+   "quote": "Americans no longer trust that technological progress will make life better",
+   "mine": "technological_progress_contested",
+   "model": "technological_progress_contested",
+   "final": "technological_progress_contested",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "epistemic-boundaries-macroeconomic-reali",
+   "quote": "resist the narrative of inevitable, linear technological progress",
+   "mine": "technological_progress_contested",
+   "model": "technological_progress_contested",
+   "final": "technological_progress_contested",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "artificial-intelligence-systemic-risk",
+   "quote": "As a result of centuries of technological progress it now takes less than 2% of advanced economy employment to feed an entire nation",
+   "mine": "technological_progress_descriptive",
+   "model": "technological_progress_descriptive",
+   "final": "technological_progress_descriptive",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "impact-data-center-construction-urban-en",
+   "quote": "International trends in technological progress: evidence from patent Co-Classification analysis",
+   "mine": "technological_progress_descriptive",
+   "model": "technological_progress_descriptive",
+   "final": "technological_progress_descriptive",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "legal personhood",
+   "doc": "artificial-intelligence-civil-liability-europ",
+   "quote": "the reasons for attributing legal personhood to corporations and other entities are always functional",
+   "mine": "legal_personhood_liability",
+   "model": "legal_personhood_liability",
+   "final": "legal_personhood_liability",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "legal personhood",
+   "doc": "ai-agents-law-2026",
+   "quote": "We do not advocate for legal personhood for AI Agents but look at how agency law may guide",
+   "mine": "legal_personhood_liability",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "the sentence declines to advocate; no cue for liability or rights"
+  },
+  {
+   "term": "legal personhood",
+   "doc": "law-following-ai-designing-ai-agents-obey-hum",
+   "quote": "Litigating Nonhuman Animal Legal Personhood",
+   "mine": "ambiguous",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "standards-eu-ai-act-legitimacy-state-play-fut",
+   "quote": "Empirical evidence at firm level",
+   "mine": "empirical_evidence_literature",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "term sits in a citation title, not used by the author"
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "dark-side-autonomous-intelligence-survey-data",
+   "quote": "empirical evidence from",
+   "mine": "empirical_evidence_literature",
+   "model": "empirical_evidence_literature",
+   "final": "empirical_evidence_literature",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "humanai-interactions-public-sector-decision-m",
+   "quote": "systematic empirical evidence about the prevalence of cognitive biases",
+   "mine": "empirical_evidence_literature",
+   "model": "empirical_evidence_literature",
+   "final": "empirical_evidence_literature",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "philosophy-technology-stanford-encyclopedia-p",
+   "quote": "concluding causal relationships on the basis of empirical evidence",
+   "mine": "empirical_evidence_observed",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "generic philosophy of science use"
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "251122662v2-2026",
+   "quote": "in the absence of empirical evidence on such models",
+   "mine": "empirical_evidence_observed",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "absence of data on models; observed vs literature not separable"
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "world-development-report-2026-artificial-inte",
+   "quote": "where institutional capacity is relatively low",
+   "mine": "institutional_capacity_state",
+   "model": "institutional_capacity_state",
+   "final": "institutional_capacity_state",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "ai-index-report-2026-chapter-3-responsible-ai",
+   "quote": "limited institutional capacity to formalize AI-specific frameworks",
+   "mine": "institutional_capacity_state",
+   "model": "institutional_capacity_state",
+   "final": "institutional_capacity_state",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "legal-policy-approaches-mitigate-catastrophic",
+   "quote": "building technical consensus and institutional capacity",
+   "mine": "ambiguous",
+   "model": "institutional_capacity_organisational",
+   "final": "ambiguous",
+   "adjudicated_to": "mine",
+   "adjudication_note": "standards bodies or industry; no cue"
+  },
+  {
+   "term": "moral agency",
+   "doc": "property-ownership-legal-personhood-artificia",
+   "quote": "a right is attached to moral agency and the ability to shoulder social responsibility",
+   "mine": "moral_agency_ai",
+   "model": "moral_agency_ai",
+   "final": "moral_agency_ai",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "moral agency",
+   "doc": "no-artificial-intelligence-is-not-conscious-2",
+   "quote": "consciousness or moral agency",
+   "mine": "moral_agency_ai",
+   "model": "moral_agency_ai",
+   "final": "moral_agency_ai",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "moral agency",
+   "doc": "philosophy-technology-stanford-encyclopedia-p",
+   "quote": "Neutrality versus moral agency",
+   "mine": "moral_agency_ai",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "a section heading, no sentence"
+  },
+  {
+   "term": "moral agency",
+   "doc": "computing-moral-responsibility-2026",
+   "quote": "reconsidering the idea of moral agency",
+   "mine": "ambiguous",
+   "model": "moral_agency_ai",
+   "final": "moral_agency_ai",
+   "adjudicated_to": "model",
+   "adjudication_note": "TOC continues Can computers be moral agents"
+  },
+  {
+   "term": "moral agency",
+   "doc": "beyond-personhood-evolution-legal-personhood-",
+   "quote": "rather than reflecting moral agency",
+   "mine": "moral_agency_collective",
+   "model": "ambiguous",
+   "final": "ambiguous",
+   "adjudicated_to": "model",
+   "adjudication_note": "general statement about personhood, not clearly any one entity type"
+  },
+  {
+   "term": "societal resilience",
+   "doc": "early-lessons-from-evaluating-frontier-ai-sys",
+   "quote": "key policy interventions for societal resilience",
+   "mine": "societal_resilience_shock",
+   "model": "ambiguous",
+   "final": "societal_resilience_shock",
+   "adjudicated_to": "mine",
+   "adjudication_note": "weak: governments reviewing and evolving their response"
+  },
+  {
+   "term": "societal resilience",
+   "doc": "250412170v1-2026",
+   "quote": "on societal resilience and preparedness",
+   "mine": "societal_resilience_shock",
+   "model": "societal_resilience_foundations",
+   "final": "ambiguous",
+   "adjudicated_to": "neither",
+   "adjudication_note": "both preparedness and democratic institutions in one sentence"
+  },
+  {
+   "term": "societal resilience",
+   "doc": "loss-control-playbook-degrees-dynamics-prepar",
+   "quote": "the resulting consequences for societal resilience and national security",
+   "mine": "societal_resilience_shock",
+   "model": "ambiguous",
+   "final": "societal_resilience_shock",
+   "adjudicated_to": "mine",
+   "adjudication_note": "weak: vulnerability to loss of control"
+  },
+  {
+   "term": "technological progress",
+   "doc": "ai-democracy-mapping-intersections-carnegie-e",
+   "quote": "remarkable technological progress in the power and potential of AI",
+   "mine": "technological_progress_descriptive",
+   "model": "technological_progress_descriptive",
+   "final": "technological_progress_descriptive",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "magnifica-humanitas-safeguarding-human-person",
+   "quote": "technological progress continues alongside covert or overt violations of human dignity",
+   "mine": "technological_progress_contested",
+   "model": "technological_progress_contested",
+   "final": "technological_progress_contested",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "introduction-economics-transformative-ai-2026",
+   "quote": "ongoing surge of technological progress",
+   "mine": "technological_progress_descriptive",
+   "model": "technological_progress_descriptive",
+   "final": "technological_progress_descriptive",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "generative-ai-copyright-training-creation-reg",
+   "quote": "neither hinders technological progress",
+   "mine": "technological_progress_valued",
+   "model": "technological_progress_valued",
+   "final": "technological_progress_valued",
+   "adjudicated_to": "agreed",
+   "adjudication_note": ""
+  },
+  {
+   "term": "technological progress",
+   "doc": "ai-risk-skepticism-comprehensive-survey-2026",
+   "quote": "unprecedented technological progress cannot be compared",
+   "mine": "technological_progress_descriptive",
+   "model": "technological_progress_contested",
+   "final": "technological_progress_descriptive",
+   "adjudicated_to": "mine",
+   "adjudication_note": "weak: progress is unprecedented in size, a descriptive claim"
+  }
+ ]
+}
