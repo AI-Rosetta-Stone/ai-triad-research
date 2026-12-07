@@ -1,0 +1,123 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1514 (t/1511 C, HLD §2.4): the models a picker can offer for one family. Every family gets the registry list. Ollama also gets the
+// models found live on the user's Ollama server (desktop only: the hosted site never sends a user-supplied URL to the server, HLD §2.6 (a)).
+//
+// The live list is read through api.listOllamaModels (the main process registers the same entries in its own overlay, so generation
+// resolves the ids). The renderer registers them in ITS overlay too, since an overlay is per process. The result is cached for the
+// session; refresh() bypasses the cache. Nothing here writes ai-models.json.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '@bridge';
+import { registerDynamicModels, type DynamicModelEntry } from '@lib/ai-client/registry';
+import { OLLAMA_DEFAULT_BASE_URL } from '@lib/ai-client/ollamaUrl';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { MODELS_BY_BACKEND, type AIBackend } from './useTaxonomyStore/slices/settingsSlice';
+
+export interface AvailableModel { value: string; label: string; title?: string }
+
+/** 'idle': not an Ollama family (or the hosted build). 'loading', 'loaded', 'empty' (reachable, no models) and 'error' are the live list's. */
+export type AvailableModelsStatus = 'idle' | 'loading' | 'loaded' | 'empty' | 'error';
+
+export interface AvailableModelsResult {
+  models: AvailableModel[];
+  status: AvailableModelsStatus;
+  /** The user-facing reason when status is 'error', with any credentials in the address removed. */
+  error?: string;
+  /** host:port of the Ollama server, never credentials or a path (Design t/1518 §1). */
+  host: string;
+  /** Re-list live, bypassing the session cache. Resolves when the list has settled. */
+  refresh: () => Promise<void>;
+}
+
+interface Cached { entries: DynamicModelEntry[]; error?: string; host: string }
+let cache: Cached | null = null;
+
+/** Forget the session's live list (the server URL changed). The next Ollama selection re-lists. */
+export function clearOllamaModelsCache(): void { cache = null; }
+
+/** The live list is desktop only. */
+const liveListingAvailable = (): boolean => import.meta.env.VITE_TARGET !== 'web';
+
+/** host:port of an address, never userinfo or a path. Falls back to the text with credentials stripped. */
+export function hostOf(address: string): string {
+  try { return new URL(address).host; } catch { /* not a URL: show it without credentials below */ return stripCredentials(address); }
+}
+
+/** Removes `user:pass@` from any address inside a message, so a pasted credential is never echoed (Design t/1518 §1). */
+export function stripCredentials(text: string): string {
+  return text.replace(/(\bhttps?:\/\/)[^\s/@]*@/gi, '$1');
+}
+
+function sizeHint(name: string): string | undefined {
+  const m = /:(\d+(?:\.\d+)?b)\b/i.exec(name);
+  return m ? m[1].toUpperCase() : undefined;
+}
+
+/** `llama3.1:70b · 70B` when the tag carries a parameter size. */
+function liveLabel(e: DynamicModelEntry): string {
+  const size = sizeHint(e.apiModelId);
+  return size ? `${e.apiModelId} · ${size}` : e.apiModelId;
+}
+
+async function readSavedUrl(): Promise<string> {
+  let host = OLLAMA_DEFAULT_BASE_URL;
+  try {
+    const prefs = await api.getPreferences();
+    const saved = (prefs as { ollamaBaseUrl?: unknown } | null)?.ollamaBaseUrl;
+    if (typeof saved === 'string' && saved) host = saved;
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'useAvailableModels', level: 'warn', message: 'Could not read the saved Ollama server URL; showing the default server', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
+  return host;
+}
+
+async function readLive(host: string): Promise<Cached> {
+  try {
+    const res = await api.listOllamaModels();
+    if (res.error) return { entries: [], error: stripCredentials(res.error), host: hostOf(host) };
+    const base = res.models[0]?.baseUrl ?? host;
+    registerDynamicModels('ollama', res.models.map((m) => ({ name: m.apiModelId, num_ctx: m.contextWindow })), { baseUrl: base });
+    return { entries: res.models, host: hostOf(base) };
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'useAvailableModels', level: 'warn', message: 'Listing Ollama models failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    return { entries: [], error: `Can't reach Ollama at ${hostOf(host)}.`, host: hostOf(host) };
+  }
+}
+
+export function useAvailableModels(family: AIBackend): AvailableModelsResult {
+  const live = family === 'ollama' && liveListingAvailable();
+  const [state, setState] = useState<{ status: AvailableModelsStatus; data: Cached | null }>(() => (
+    live && cache ? { status: cache.error ? 'error' : cache.entries.length === 0 ? 'empty' : 'loaded', data: cache } : { status: live ? 'loading' : 'idle', data: null }
+  ));
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  const load = useCallback(async (): Promise<void> => {
+    setState((s) => ({ status: 'loading', data: s.data }));
+    const url = await readSavedUrl();
+    if (alive.current) setState((s) => ({ status: 'loading', data: s.data ?? { entries: [], host: hostOf(url) } })); // the line names the server while we wait
+    const result = await readLive(url);
+    cache = result;
+    if (alive.current) setState({ status: result.error ? 'error' : result.entries.length === 0 ? 'empty' : 'loaded', data: result });
+  }, []);
+
+  useEffect(() => {
+    if (!live) { setState({ status: 'idle', data: null }); return; }
+    if (cache) { setState({ status: cache.error ? 'error' : cache.entries.length === 0 ? 'empty' : 'loaded', data: cache }); return; }
+    void load();
+  }, [live, load]);
+
+  const registry: AvailableModel[] = (MODELS_BY_BACKEND[family] ?? []).map((m) => ({ value: m.value, label: m.label, title: m.title }));
+  const liveModels: AvailableModel[] = (state.data?.entries ?? [])
+    .slice().sort((a, b) => a.apiModelId.localeCompare(b.apiModelId))
+    .map((e) => ({ value: e.id, label: liveLabel(e) }));
+  return {
+    models: live ? [...registry, ...liveModels] : registry,
+    status: state.status,
+    error: state.data?.error,
+    host: state.data?.host ?? hostOf(OLLAMA_DEFAULT_BASE_URL),
+    refresh: load,
+  };
+}
