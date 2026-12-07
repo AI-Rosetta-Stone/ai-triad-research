@@ -1,0 +1,208 @@
+{
+ "ticket": "t/1422",
+ "status": "DRAFT",
+ "labeller": "Comp-Linguist (one reader, not independent)",
+ "note": "second batch of human-read examples, same method as senses-draft.json; excludes documents of the t/1401 validation set",
+ "rows": [
+  {
+   "term": "legal personhood",
+   "doc": "artificial-intelligence-civil-liability-europ",
+   "quote": "the reasons for attributing legal personhood to corporations and other entities are always functional",
+   "label": "legal_personhood_liability",
+   "note": "functional: identify the entity, separate it formally",
+   "found": true
+  },
+  {
+   "term": "legal personhood",
+   "doc": "ai-agents-law-2026",
+   "quote": "We do not advocate for legal personhood for AI Agents but look at how agency law may guide",
+   "label": "legal_personhood_liability",
+   "note": "agency and fiduciary framing, weak cue",
+   "found": true
+  },
+  {
+   "term": "legal personhood",
+   "doc": "law-following-ai-designing-ai-agents-obey-hum",
+   "quote": "Litigating Nonhuman Animal Legal Personhood",
+   "label": "ambiguous",
+   "note": "a citation title; rights or standing, no cue",
+   "found": true
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "standards-eu-ai-act-legitimacy-state-play-fut",
+   "quote": "Empirical evidence at firm level",
+   "label": "empirical_evidence_literature",
+   "note": "a citation title of a study",
+   "found": true
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "dark-side-autonomous-intelligence-survey-data",
+   "quote": "empirical evidence from",
+   "label": "empirical_evidence_literature",
+   "note": "a survey paper citing recent studies",
+   "found": true
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "humanai-interactions-public-sector-decision-m",
+   "quote": "systematic empirical evidence about the prevalence of cognitive biases",
+   "label": "empirical_evidence_literature",
+   "note": "followed by existing peer-reviewed studies",
+   "found": true
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "philosophy-technology-stanford-encyclopedia-p",
+   "quote": "concluding causal relationships on the basis of empirical evidence",
+   "label": "empirical_evidence_observed",
+   "note": "generic: what is observed",
+   "found": true
+  },
+  {
+   "term": "empirical evidence",
+   "doc": "251122662v2-2026",
+   "quote": "in the absence of empirical evidence on such models",
+   "label": "empirical_evidence_observed",
+   "note": "observations of real models",
+   "found": true
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "world-development-report-2026-artificial-inte",
+   "quote": "where institutional capacity is relatively low",
+   "label": "institutional_capacity_state",
+   "note": "government capacity in developing countries",
+   "found": true
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "ai-index-report-2026-chapter-3-responsible-ai",
+   "quote": "limited institutional capacity to formalize AI-specific frameworks",
+   "label": "institutional_capacity_state",
+   "note": "countries' ability to formalise rules",
+   "found": true
+  },
+  {
+   "term": "institutional capacity",
+   "doc": "legal-policy-approaches-mitigate-catastrophic",
+   "quote": "building technical consensus and institutional capacity",
+   "label": "ambiguous",
+   "note": "state or standards bodies, no cue",
+   "found": true
+  },
+  {
+   "term": "moral agency",
+   "doc": "property-ownership-legal-personhood-artificia",
+   "quote": "a right is attached to moral agency and the ability to shoulder social responsibility",
+   "label": "moral_agency_ai",
+   "note": "whether AI can hold rights",
+   "found": true
+  },
+  {
+   "term": "moral agency",
+   "doc": "no-artificial-intelligence-is-not-conscious-2",
+   "quote": "consciousness or moral agency",
+   "label": "moral_agency_ai",
+   "note": "confusing fluency with agency",
+   "found": true
+  },
+  {
+   "term": "moral agency",
+   "doc": "philosophy-technology-stanford-encyclopedia-p",
+   "quote": "Neutrality versus moral agency",
+   "label": "moral_agency_ai",
+   "note": "technology as agent, a section title",
+   "found": true
+  },
+  {
+   "term": "moral agency",
+   "doc": "computing-moral-responsibility-2026",
+   "quote": "reconsidering the idea of moral agency",
+   "label": "ambiguous",
+   "note": "computing and distributed responsibility, no cue",
+   "found": true
+  },
+  {
+   "term": "moral agency",
+   "doc": "beyond-personhood-evolution-legal-personhood-",
+   "quote": "rather than reflecting moral agency",
+   "label": "moral_agency_collective",
+   "note": "corporations, trusts and environmental entities",
+   "found": true
+  },
+  {
+   "term": "societal resilience",
+   "doc": "early-lessons-from-evaluating-frontier-ai-sys",
+   "quote": "key policy interventions for societal resilience",
+   "label": "societal_resilience_shock",
+   "note": "evaluations to understand emergent risks",
+   "found": true
+  },
+  {
+   "term": "societal resilience",
+   "doc": "250412170v1-2026",
+   "quote": "on societal resilience and preparedness",
+   "label": "societal_resilience_shock",
+   "note": "preparedness for internal AI risks",
+   "found": true
+  },
+  {
+   "term": "societal resilience",
+   "doc": "loss-control-playbook-degrees-dynamics-prepar",
+   "quote": "the resulting consequences for societal resilience and national security",
+   "label": "societal_resilience_shock",
+   "note": "vulnerability to loss of control",
+   "found": true
+  },
+  {
+   "term": "societal resilience",
+   "doc": "prioritizing-risks-from-artificial-intelligen",
+   "quote": "societal resilience requires coordinated action from multiple actors",
+   "label": "ambiguous",
+   "note": "no cue for shock or foundations",
+   "found": true
+  },
+  {
+   "term": "technological progress",
+   "doc": "ai-democracy-mapping-intersections-carnegie-e",
+   "quote": "remarkable technological progress in the power and potential of AI",
+   "label": "technological_progress_descriptive",
+   "note": "a measure of capability growth",
+   "found": true
+  },
+  {
+   "term": "technological progress",
+   "doc": "magnifica-humanitas-safeguarding-human-person",
+   "quote": "technological progress continues alongside covert or overt violations of human dignity",
+   "label": "technological_progress_contested",
+   "note": "progress against human dignity",
+   "found": true
+  },
+  {
+   "term": "technological progress",
+   "doc": "introduction-economics-transformative-ai-2026",
+   "quote": "ongoing surge of technological progress",
+   "label": "technological_progress_descriptive",
+   "note": "excitement and alarm, a neutral description",
+   "found": true
+  },
+  {
+   "term": "technological progress",
+   "doc": "generative-ai-copyright-training-creation-reg",
+   "quote": "neither hinders technological progress",
+   "label": "technological_progress_valued",
+   "note": "a value to protect against the creative economy",
+   "found": true
+  },
+  {
+   "term": "technological progress",
+   "doc": "ai-risk-skepticism-comprehensive-survey-2026",
+   "quote": "unprecedented technological progress cannot be compared",
+   "label": "technological_progress_descriptive",
+   "note": "a claim about the pace",
+   "found": true
+  }
+ ]
+}
