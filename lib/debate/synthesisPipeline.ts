@@ -22,6 +22,8 @@ import { POVER_INFO, POV_KEYS } from './types.js';
 import { formatRecentTranscript, parseJsonRobust } from './helpers.js';
 import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW } from './synthesisPhases.js';
 import { missingArgumentsPrompt, taxonomyRefinementPrompt } from './prompts.js';
+import { runGlossaryPass } from './glossaryPass.js';
+import { callByUsage } from '../ai-client/usageRegistry.js';
 import { generateDialecticTraces } from './dialecticTrace.js';
 import { computeExtractionCoverage } from './calibrationLogger.js';
 import { runNeutralEvaluation, buildSpeakerMapping, resolveEvaluatorModel } from './neutralEvaluator.js';
@@ -235,6 +237,25 @@ export class SynthesisPipeline {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: this.ctx.session?.id, message: 'Missing arguments pass failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       this.ctx.warn('Missing arguments pass', err, 'Non-critical — debate results unaffected');
     }
+  }
+
+  /**
+   * Glossary pass (t/1524): the names the debaters coined, with definitions grounded in cited turns, written to
+   * session.glossary only. A failure logs a WARN and leaves the synthesis and any earlier glossary untouched.
+   */
+  async runGlossaryPass(): Promise<void> {
+    const usageDeps = this.ctx.config.usageDeps;
+    const glossary = await runGlossaryPass({
+      debateId: this.ctx.session.id,
+      topic: this.ctx.session.topic.final,
+      transcript: this.ctx.session.transcript,
+      model: this.ctx.config.model,
+      generate: usageDeps
+        ? async prompt => (await callByUsage('synthesis.glossary', { prompt }, usageDeps)).text
+        : prompt => this.ctx.generate(prompt, 'Glossary pass', 180_000),
+      warn: (op, err, recovery) => this.ctx.warn(op, err, recovery),
+    });
+    if (glossary) this.ctx.session.glossary = glossary;
   }
 
   async runTaxonomyRefinementPass(): Promise<void> {

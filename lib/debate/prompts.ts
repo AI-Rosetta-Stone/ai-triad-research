@@ -20,6 +20,7 @@ export * from './prompts/turn.js';
 export * from './prompts/opening.js';
 export * from './prompts/turn-pipeline.js';
 export * from './prompts/synthesis.js';
+export * from './prompts/glossary.js';
 export * from './prompts/reflection.js';
 export * from './prompts/moderator.js';
 export * from './prompts/topic-crux.js';

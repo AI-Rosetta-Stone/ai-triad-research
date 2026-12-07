@@ -9,6 +9,13 @@ import { DOC_TRUNCATION_LIMIT } from '../constants.js';
 import { getReadingLevel } from './shared-helpers.js';
 import { truncationNotice } from './shared-instructions.js';
 
+/**
+ * t/1524: debaters coin names for what they build together ("the merged design"). A synthesis section is often
+ * read alone, so a coined name must be spelled out where it first appears in that section.
+ */
+export const SELF_CONTAINED_NAMES_RULE = `=== NAMES COINED IN THE DEBATE ===
+Debaters sometimes coin a name for something they built together (for example "the merged design" or "the twelve-month test"). A reader may open any one section on its own, without the rest. In every section that can be read alone ("where_it_landed", each disagreement, each crux), spell out a coined name the first time it appears in that section: say in a few plain words what it refers to, then use the name. Do not assume the reader met the name elsewhere.`;
+
 // ── Multi-phase synthesis prompts (PQ-5) ────────────────
 
 /** Phase 1: Extract core synthesis — agreement, disagreement, cruxes, unresolved questions */
@@ -56,6 +63,8 @@ Identify:
    - "backtracking" (Lewis): runs causal history backwards — "If the 2022 regulation had passed, would the landscape look different?"
    - "normative": asks what follows from adopting a value or rule — "If we adopted the precautionary principle, what would change?"
 5. Questions that remain unresolved
+
+${SELF_CONTAINED_NAMES_RULE}
 
 === NEUTRALIZATION PASS ===
 After completing your analysis, review every free-text field before writing the final JSON:
@@ -126,6 +135,8 @@ Tasks:
    DESCRIPTION RULES: Use domain-specific terminology — no colloquialisms. Every description must include Encompasses: and Excludes: clauses.
 4. Identify existing taxonomy nodes that should be modified based on what this debate revealed — descriptions that are too narrow, categories that are wrong, or nodes that should be split. For each, specify the node ID, modification type, suggested change, and rationale.
 
+${SELF_CONTAINED_NAMES_RULE}
+
 === NEUTRALIZATION PASS ===
 After completing your analysis, review every free-text field before writing the final JSON:
 - PRESERVE: all substantive claims, claim relationships (supported_by, attacked_by), argumentation structure, and taxonomy mappings
@@ -188,6 +199,8 @@ Tasks:
    Weight criteria f and g equally with the existing five when evaluating for a policymaker audience. A technically superior position that cannot be implemented is less valuable to this audience than a feasible one.` : ''}
    If genuinely undecidable, say so and explain what evidence would tip the balance.
 2. Policy implications: For each significant disagreement, identify what concrete policy actions would differ depending on which position prevails.${policyContext ? ` Reference pol-NNN IDs from the policy registry when applicable.${policyContext}` : ''}
+
+${SELF_CONTAINED_NAMES_RULE}
 
 === NEUTRALIZATION PASS ===
 After completing your analysis, review every free-text field before writing the final JSON:
