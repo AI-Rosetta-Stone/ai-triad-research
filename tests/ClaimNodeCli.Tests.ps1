@@ -55,7 +55,7 @@ Describe 'Claim node bridge client' -Tag 'ingestion' -Skip:(-not (Get-Command no
     }
     It 'answers a 40-request batch whose replies and stderr are far larger than a pipe buffer (no write/write deadlock)' {
         $reqs = @(1..40 | ForEach-Object { @{ id = "r$_"; text = ("t$_ " + ("z" * 60000)) } })
-        $r = script:Run 'heavy' $reqs 30
+        $r = script:Run 'heavy' $reqs 20
         @($r.Replies).Count | Should -Be 40
         @($r.Replies | ForEach-Object { $_.echo.Substring(0, $_.echo.IndexOf(' ')) }) | Should -Be @(1..40 | ForEach-Object { "t$_" })
         $r.Restarts | Should -Be 0
