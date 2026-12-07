@@ -1652,4 +1652,96 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             ($r.Warnings -join ' ') | Should -Match 'B6'
         }
     }
+
+    Context 'D1 orphaned prod run: -IgnoreOrphanRun (t/1543)' {
+        BeforeEach {
+            $global:OrphanOther = ('1' * 40)
+            $global:OrphanTitle = "Deploy to Azure (production, sha-$global:OrphanOther)"
+            # The tool's own cancel and force-cancel are refused, as GitHub did in the 2026-12-07 outage.
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = '^run cancel 900'; Do = { $global:RelFake.Cancels.Add('900'); New-RelOut -Exit 1 -Err 'HTTP 409: Cannot cancel a workflow run that is completed' } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'force-cancel'; Do = { New-RelOut -Exit 1 -Err 'HTTP 409: Cannot cancel a workflow run that is not queued yet' } })
+        }
+        AfterAll { Remove-Variable -Name OrphanOther, OrphanTitle -Scope Global -ErrorAction SilentlyContinue }
+
+        It 'ignores ONLY the named run when it is a prod run, 60 min old, with 0 jobs and the tool''s cancel failed; records it, logs a WARN and saves it in the state' {
+            New-RelRun -Id 900 -Workflow 'deploy-azure.yml' -Title $global:OrphanTitle -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-60) -Jobs @()
+            InModuleScope AITriad {
+                $r = Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900'
+                $r.Waited | Should -BeFalse
+                $o = $script:TestCtx.State['orphanIgnored']
+                $o['runId'] | Should -Be '900'
+                $o['jobs'] | Should -Be 0
+                $o['ageMinutes'] | Should -BeGreaterThan 30
+                ($o['cancelAttempts'] -join ';') | Should -Match 'cancel exit 1;force-cancel exit 1'
+            }
+            @($global:RelFake.Calls | Where-Object { $_.Args -match '^run cancel 900' }).Count | Should -Be 1
+            @($global:RelFake.Calls | Where-Object { $_.Args -match 'force-cancel' }).Count | Should -Be 1
+            $global:RelFake.Dispatches.Count | Should -Be 0
+        }
+        It '(a) a run with a job is NOT an orphan: a Stop naming condition a, and no cancel is attempted' {
+            New-RelRun -Id 900 -Workflow 'deploy-azure.yml' -Title $global:OrphanTitle -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-60) -Jobs @((New-RelJob -Id 5 -Name 'resolve' -Status 'queued'))
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900' } | Should -Throw '*condition (a: 0 jobs)*'
+                $script:TestCtx.State.ContainsKey('orphanIgnored') | Should -BeFalse
+            }
+            @($global:RelFake.Calls | Where-Object { $_.Args -match 'cancel' }).Count | Should -Be 0
+        }
+        It '(b) the age floor is MORE than 30 minutes: 10 and exactly 30 are refused, 31 passes' {
+            New-RelRun -Id 900 -Workflow 'deploy-azure.yml' -Title $global:OrphanTitle -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-10) -Jobs @()
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900' } | Should -Throw '*condition (b: older than 30 minutes)*'
+            }
+            $global:RelFake.Runs['900'].Run.created_at = $global:RelFake.Now.AddMinutes(-30).ToString('o')
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900' } | Should -Throw '*condition (b: older than 30 minutes)*'
+            }
+            @($global:RelFake.Calls | Where-Object { $_.Args -match 'cancel' }).Count | Should -Be 0
+            $global:RelFake.Runs['900'].Run.created_at = $global:RelFake.Now.AddMinutes(-31).ToString('o')
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900' } | Should -Not -Throw
+            }
+        }
+        It '(c) a staging run is never ignored: a Stop naming condition c' {
+            New-RelRun -Id 900 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (staging, sha-$global:OrphanOther)" -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-60) -Jobs @()
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900' } | Should -Throw '*condition (c: same environment)*'
+            }
+            @($global:RelFake.Calls | Where-Object { $_.Args -match 'cancel' }).Count | Should -Be 0
+        }
+        It '(d) when the tool''s own cancel WORKS the run is cancelled and nothing is ignored' {
+            New-RelRun -Id 900 -Workflow 'deploy-azure.yml' -Title $global:OrphanTitle -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-60) -Jobs @()
+            $global:RelFake.Handlers.Clear()   # the built-in 'gh run cancel' completes the run
+            InModuleScope AITriad {
+                $r = Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900'
+                $r.Waited | Should -BeFalse
+                $script:TestCtx.State.ContainsKey('orphanIgnored') | Should -BeFalse
+            }
+            $global:RelFake.Cancels | Should -Contain '900'
+        }
+        It 'any OTHER in-flight prod run still blocks D1 (the named orphan does not widen the skip)' {
+            New-RelRun -Id 900 -Workflow 'deploy-azure.yml' -Title $global:OrphanTitle -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-60) -Jobs @()
+            New-RelRun -Id 901 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (production, sha-$('2' * 40))" -Status 'in_progress' -Created $global:RelFake.Now.AddMinutes(-5) -Jobs @((New-RelJob -Id 6 -Name 'deploy' -Status 'in_progress'))
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '900' } | Should -Throw '*Another prod deploy*run 901*'
+            }
+            @($global:RelFake.Calls | Where-Object { $_.Args -match 'cancel 901|runs/901/force-cancel' }).Count | Should -Be 0
+        }
+        It 'without the parameter the orphan blocks D1 as before' {
+            New-RelRun -Id 900 -Workflow 'deploy-azure.yml' -Title $global:OrphanTitle -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-60) -Jobs @()
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha } | Should -Throw '*Another prod deploy*run 900*'
+            }
+        }
+        It 'a run id that is not an in-flight prod deploy for another commit (not found, or the run for THIS sha) is refused, never ignored' {
+            New-RelRun -Id 902 -Workflow 'deploy-azure.yml' -Title "Deploy to Azure (production, sha-$global:RelSha)" -Status 'queued' -Created $global:RelFake.Now.AddMinutes(-60) -Jobs @()
+            InModuleScope AITriad {
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '999' } | Should -Throw '*names no in-flight prod deploy*'
+                { Wait-ReleaseOtherDeploys -Ctx $script:TestCtx -Sha $global:RelSha -IgnoreOrphanRun '902' } | Should -Throw '*names no in-flight prod deploy*'
+            }
+        }
+        It 'the parameter is numeric only and reaches the prod preflight: a non-numeric id is rejected at binding' {
+            { Deploy-TaxEditorRelease -Sha $global:RelSha -Target Production -IgnoreOrphanRun '9; calc' -WhatIf } | Should -Throw '*IgnoreOrphanRun*'
+            (Get-Command Deploy-TaxEditorRelease).Parameters['IgnoreOrphanRun'].ParameterSets.Keys | Should -Contain 'Release'
+        }
+    }
 }
