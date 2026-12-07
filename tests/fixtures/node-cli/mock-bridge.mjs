@@ -11,7 +11,7 @@ process.stderr.write('mock bridge started\n');
 rl.on('line', (line) => {
   if (!line.trim()) return;
   if (mode === 'die_always') process.exit(3);
-  if (mode === 'die_once' && marker && !fs.existsSync(marker)) { fs.writeFileSync(marker, 'x'); process.exit(3); }
+  if (mode === 'die_once' && marker) { let first = false; try { fs.writeFileSync(marker, 'x', { flag: 'wx' }); first = true; } catch { /* already died once */ } if (first) process.exit(3); }
   if (mode === 'noise') console.log('[onnxEmbedding] Using dml EP (stdout noise)');
   if (mode === 'slow') return;
   const req = JSON.parse(line);

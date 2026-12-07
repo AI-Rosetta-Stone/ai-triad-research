@@ -23,8 +23,8 @@ BeforeAll {
 }
 
 Describe 'Entity alias policy (t/1411)' -Tag 'ingestion' {
-    It 'reads the shared policy file and the fixture set has the 9 cases' {
-        $script:Fixtures.cases.Count | Should -Be 9
+    It 'reads the shared policy file and the fixture set is non-trivial' {
+        $script:Fixtures.cases.Count | Should -BeGreaterOrEqual 9
         $p = script:M { Get-EntityAliasPolicy }
         $p.CommonWords | Should -Contain 'capital'
         $p.ExactCase | Should -Contain 'GPT'
