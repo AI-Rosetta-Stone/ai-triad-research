@@ -275,7 +275,7 @@ describe('translation bridge: execution provider (t/1476)', () => {
     expect(onnxIdentity('model-abc', 'gpu')).toBe('model-abc|ep:gpu');
     expect(onnxIdentity(undefined, 'cpu')).toBe('unknown|ep:cpu');
     const mk = (ep: 'cpu' | 'gpu') => createTranslationBridge({ loader: createLoader(fixtureDictionary()), senseEmbeddings: new Map(), embedContext: null, embeddingModelId: 'm', onnxId: onnxIdentity('model-abc', ep), configHash: 'c', warn: () => {} }).resolverVersion;
-    expect(mk('cpu')).toMatch(/|onnx:model-abc|ep:cpu$/);
+    expect(mk('cpu')).toMatch(/\|onnx:model-abc\|ep:cpu$/);
     expect(mk('gpu')).not.toBe(mk('cpu'));
   });
   it('refuses --cpu with --gpu', () => {
