@@ -59,6 +59,18 @@ describe('sign-in menu (t/1491)', () => {
     expect(btn).toHaveFocus();
   });
 
+  it('ArrowDown on the button opens the menu and moves into it; arrows cycle the items (t/1492)', async () => {
+    const user = userEvent.setup();
+    render(<HomeStatusStrip onDebate={() => {}} />);
+    screen.getByRole('button', SIGN_IN).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'GitHub' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Google' })).toHaveFocus();
+    await user.keyboard('{ArrowUp}{ArrowUp}');
+    expect(screen.getAllByRole('menuitem').at(-1)).toHaveFocus(); // wraps from the first item to the last
+  });
+
   it('a click outside closes it; a click inside does not', async () => {
     render(<HomeStatusStrip onDebate={() => {}} />);
     await userEvent.click(screen.getByRole('button', SIGN_IN));
