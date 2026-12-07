@@ -8,12 +8,12 @@ import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { GLOSSARY_MAX_ENTRIES } from '../../../../lib/debate/debateGlossary.js';
 import {
-  GLOSSARY_MAX_ENTRIES,
+  checkDebateGlossary,
   glossaryFileName,
   loadGlossaryFile,
   saveGlossaryFile,
-  validateDebateGlossary,
 } from '../debateGlossaryIO.js';
 import type { DebateGlossary, DebateGlossaryEntry } from '../debateGlossaryTypes.js';
 
@@ -75,40 +75,41 @@ describe('debate glossary file IO (t/1530)', () => {
       ['empty term', { term: '' }, /entries\[0\]\.term/],
       ['term over 80 characters', { term: 'x'.repeat(81) }, /entries\[0\]\.term/],
       ['11 aliases', { aliases: Array.from({ length: 11 }, (_, i) => `a${i}`) }, /entries\[0\]\.aliases/],
-      ['definition over 60 words', { definition: Array.from({ length: 61 }, () => 'w').join(' ') }, /61 words/],
+      ['definition over 60 words', { definition: Array.from({ length: 61 }, () => 'w').join(' ') }, /at most 60 words/],
       ['HTML in a definition', { definition: 'a <b>bold</b> claim' }, /plain text/],
       ['a Markdown link in a definition', { definition: 'see [this](http://x.test)' }, /plain text/],
-      ['text entry with an entity_ref', { entity_ref: 'ent-467' }, /text entry/],
-      ['entity entry with a definition', { kind: 'entity', entity_ref: 'ent-467' }, /entity entry/],
-      ['entity_ref that is not an entity', { kind: 'entity', definition: undefined, entity_ref: 'pol-001' }, /entity_ref must be an entity reference/],
-      ['source_turn beyond the transcript', { source_turns: [TURNS] }, /source_turns has 40/],
-      ['non-integer source_turn', { source_turns: [1.5] }, /source_turns has 1.5/],
+      ['text entry with an entity_ref', { entity_ref: 'ent-467' }, /entries\[0\]\.entity_ref not allowed/],
+      ['entity entry with a definition', { kind: 'entity', entity_ref: 'ent-467' }, /entries\[0\]\.definition not allowed/],
+      ['entity_ref that is not an entity', { kind: 'entity', definition: undefined, entity_ref: 'pol-001' }, /entries\[0\]\.entity_ref/],
+      ['source_turn beyond the transcript', { source_turns: [TURNS] }, /source_turns\[0\] must be an integer in 0\.\.39/],
+      ['non-integer source_turn', { source_turns: [1.5] }, /source_turns\[0\]/],
       ['bad origin', { origin: 'robot' as never }, /origin/],
       ['bad date', { updated_at: 'yesterday' }, /updated_at/],
-      ['id without g- prefix', { id: 'merged' }, /g-/],
+      ['id without g- prefix', { id: 'merged' }, /entries\[0\]\.id/],
     ];
     it.each(cases)('%s', (_name, over, message) => {
-      expect(() => validateDebateGlossary(glossary([entry(over)]), ID, TURNS)).toThrow(message);
+      expect(() => checkDebateGlossary(glossary([entry(over)]), ID, TURNS)).toThrow(message);
     });
 
     it('accepts a valid entity-linked entry', () => {
       const e = entry({ id: 'g-cppa', term: 'California Privacy Protection Agency', kind: 'entity', definition: undefined, entity_ref: 'ent-467' });
       delete e.definition;
-      expect(() => validateDebateGlossary(glossary([e]), ID, TURNS)).not.toThrow();
+      expect(() => checkDebateGlossary(glossary([e]), ID, TURNS)).not.toThrow();
     });
 
     it('refuses a duplicate id, a wrong debate_id and a wrong schema_version', () => {
-      expect(() => validateDebateGlossary(glossary([entry(), entry()]), ID, TURNS)).toThrow(/used twice/);
-      expect(() => validateDebateGlossary({ ...glossary([]), debate_id: 'other' }, ID, TURNS)).toThrow(/debate_id/);
-      expect(() => validateDebateGlossary({ ...glossary([]), schema_version: 2 }, ID, TURNS)).toThrow(/schema_version/);
+      expect(() => checkDebateGlossary(glossary([entry(), entry()]), ID, TURNS)).toThrow(/duplicate id/);
+      expect(() => checkDebateGlossary({ ...glossary([]), debate_id: 'other' }, ID, TURNS)).toThrow(/debate_id/);
+      expect(() => checkDebateGlossary({ ...glossary([]), schema_version: 2 }, ID, TURNS)).toThrow(/schema_version/);
     });
 
-    it('refuses more than 200 entries; 200 maximal entries still fit under the byte backstop', () => {
+    it('refuses more than 200 entries; 200 maximal entries are over the 256 KB limit and nothing is written', () => {
       const many = Array.from({ length: GLOSSARY_MAX_ENTRIES + 1 }, (_, i) => entry({ id: `g-${i}`, term: `t${i}` }));
-      expect(() => validateDebateGlossary(glossary(many), ID, TURNS)).toThrow(/limit is 200/);
+      expect(() => checkDebateGlossary(glossary(many), ID, TURNS)).toThrow(/at most 200 entries/);
       const words = Array.from({ length: 60 }, () => 'wordwordwo').join(' ');
       const full = Array.from({ length: 200 }, (_, i) => entry({ id: `g-${i}`, term: 'x'.repeat(70) + i, definition: words, aliases: Array.from({ length: 10 }, (_, j) => `${'a'.repeat(70)}${i}-${j}`) }));
-      expect(() => saveGlossaryFile(dir, ID, glossary(full), '', TURNS)).not.toThrow();
+      expect(() => saveGlossaryFile(dir, ID, glossary(full), '', TURNS)).toThrow(/larger than 262144 bytes/);
+      expect(fs.existsSync(path.join(dir, glossaryFileName(ID)))).toBe(false);
     });
   });
 });

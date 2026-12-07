@@ -53,9 +53,9 @@ describe('draftGlossaryTerm (t/1530)', () => {
   it.each([
     ['no JSON', async () => ({ text: 'I cannot.' }), /did not return a JSON/],
     ['an empty definition', reply({ definition: '  ' }), /empty definition/],
-    ['over 60 words', reply({ definition: Array.from({ length: 61 }, () => 'w').join(' ') }), /61 words/],
-    ['HTML', reply({ definition: 'a <script>x</script>' }), /markup/],
-    ['a Markdown link', reply({ definition: 'see [x](http://y.test)' }), /markup/],
+    ['over 60 words', reply({ definition: Array.from({ length: 61 }, () => 'w').join(' ') }), /at most 60 words/],
+    ['HTML', reply({ definition: 'a <script>x</script>' }), /plain text/],
+    ['a Markdown link', reply({ definition: 'see [x](http://y.test)' }), /plain text/],
   ])('refuses %s from the model', async (_n, gen, message) => {
     await expect(draftGlossaryTerm(transcript, { debateId: 'd', term: 'merged design' }, gen)).rejects.toThrow(message);
   });
