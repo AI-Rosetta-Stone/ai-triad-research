@@ -189,7 +189,7 @@ export function applyExecutionProvider(argv: readonly string[], env: NodeJS.Proc
 }
 
 /** The embedder identity folded into resolver_version on the real-ONNX path: `<onnx model id>|ep:<cpu|gpu>` (t/1502). */
-export function onnxIdentity(modelId: string | undefined, ep: ExecutionProvider): string {
+export function onnxIdentity(modelId: string | null | undefined, ep: ExecutionProvider): string {
   return `${modelId ?? 'unknown'}|ep:${ep}`;
 }
 
