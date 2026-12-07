@@ -133,6 +133,15 @@ Describe 'E4 entity pass over the bridge' -Tag 'ingestion' -Skip:(-not (Get-Comm
         { script:EntityFault 'badoffset' } | Should -Throw '*not canonical.txt at those offsets*'
         @(Get-ChildItem (Join-Path $script:Root 'doc-a/runs/run-1') -Recurse -Filter 'entities*' -ErrorAction SilentlyContinue).Count | Should -Be 0
     }
+    It 'skips a document whose canonical.txt is not NFC with a WARN and writes no file (the run goes on)' {
+        $dec = 'Alpha Corp met Cafe' + [char]0x301 + ' staff.'
+        [System.IO.File]::WriteAllText((Join-Path $script:Root 'doc-a/runs/run-1/canonical.txt'), $dec)
+        $res = script:EntityPass
+        $res.Warnings.skipped | Should -Be 'canonical_not_nfc'
+        $res.File | Should -BeNullOrEmpty
+        @($res.Rows).Count | Should -Be 0
+        @(Get-ChildItem (Join-Path $script:Root 'doc-a/runs/run-1') -Recurse -Filter 'entities*' -ErrorAction SilentlyContinue).Count | Should -Be 0
+    }
     It 'refuses a reply marked nfc_changed (the offsets would be into another string)' {
         { script:EntityPass 'entity' '1' } | Should -Throw '*not NFC*'
     }

@@ -81,6 +81,14 @@ Describe 'Remove-ClaimSegPageFurniture' -Tag 'ingestion' {
 }
 
 Describe 'Convert-SnapshotToSegmentStore' -Tag 'ingestion' {
+    It 'normalises the text to NFC before offsets are assigned, so every segment span indexes the canonical text' {
+        $dec = 'Caf' + [char]0x65 + [char]0x301 + ' rules apply. Second sentence here.'
+        $s = script:Store ($dec)
+        $s.canonical_text.IsNormalized([System.Text.NormalizationForm]::FormC) | Should -BeTrue
+        $s.canonical_text | Should -Match 'Café'
+        foreach ($g in @($s.segments)) { $s.canonical_text.Substring($g.start, $g.end - $g.start) | Should -BeExactly $g.text }
+        @($s.log) -contains 'normalised to NFC' | Should -BeTrue
+    }
     It 'builds headings, a heading path, sentences, a list, a table and ids in reading order' {
         $t = "# 4 Obligations`n`n## 4.2 Disclosure`n`nFirms must disclose. Critics disagree.`n`nThe following apply:`n`n- first`n- second`n`nTable 1: Shares`n`n| Sector | Share |`n| --- | --- |`n| Finance | 40 |"
         $s = script:Store $t

@@ -89,6 +89,13 @@ Describe 'E5 vocabulary pass' -Tag 'ingestion' -Skip:(-not (Get-Command node -Er
         $resolves.Count | Should -BeGreaterThan 0
         foreach ($q in $resolves) { $q.camp | Should -Be 'saf' }
     }
+    It 'skips a document whose canonical.txt is not NFC with a WARN and writes no vocabulary file' {
+        [System.IO.File]::WriteAllText((Join-Path $script:Root 'doc-a/runs/run-1/canonical.txt'), ('Alignment of Cafe' + [char]0x301 + ' bias.'))
+        $res = script:Vocab
+        $res.Warnings.skipped | Should -Be 'canonical_not_nfc'
+        $res.File | Should -BeNullOrEmpty
+        @($script:Called).Count | Should -Be 0
+    }
     It 'a cap halt in the model stage writes nothing; a resume does not resend the finished unit' {
         # two leftover occurrences (a second claim with bias): cap 1 call
         $r = Join-Path $script:Root 'doc-a/runs/run-1'; $s1len = ('Alignment is hard ' + [char]::ConvertFromUtf32(0x1F600) + ' and bias matters.').Length

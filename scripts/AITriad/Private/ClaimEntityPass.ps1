@@ -19,6 +19,11 @@ function Invoke-ClaimEntityPass {
     param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)]$Session)
     Set-StrictMode -Version Latest
     $canon = [System.IO.File]::ReadAllText((Join-Path $Run.RunDir 'canonical.txt'))
+    if (-not $canon.IsNormalized([System.Text.NormalizationForm]::FormC)) {
+        # t/1412 (pilot defect): a canonical.txt that is not NFC cannot share offsets with the bridge (which works on the NFC form). Skip this document, say so, and let the run go on.
+        Write-Warning "Invoke-ClaimEntityPass: canonical.txt of $($Run.DocId) is not NFC; the entity pass is SKIPPED for it (no entities file)."
+        return [pscustomobject]@{ File = $null; Rows = @(); Halted = ''; Warnings = @{ skipped = 'canonical_not_nfc' }; Hits = 0; SkippedClaims = 0; ConfigSha256 = ''; ResolverVersion = ''; Restarts = $Session.Restarts }
+    }
     $reply = @(Invoke-ClaimNodeCli -Session $Session -Requests @(@{ id = [string]$Run.DocId; text = $canon }))[0]
     if ($reply.PSObject.Properties['error']) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Run the entity pass (E4)' -Problem "The entity bridge refused $($Run.DocId): $($reply.error.code): $($reply.error.message)" -Location 'ClaimEntityPass.ps1: Invoke-ClaimEntityPass' -NextSteps @('Fix the request or the registry and rerun'))
