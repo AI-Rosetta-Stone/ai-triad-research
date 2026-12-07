@@ -265,6 +265,8 @@ function Convert-SnapshotToSegmentStore {
     $rep = Repair-SnapshotMojibake -Text $body
     if ($rep.Variant -ne 'none') { $log.Add("encoding repaired: $($rep.Variant)") }
     $clean = (Remove-MarkdownDataUri -Text $rep.Text).Text
+    # NFC before any offset is assigned (t/1412 pilot defect): the entity and vocabulary bridges work on the NFC form, so spans, claims and bridge offsets only agree when the canonical text is NFC.
+    if (-not $clean.IsNormalized([System.Text.NormalizationForm]::FormC)) { $clean = $clean.Normalize([System.Text.NormalizationForm]::FormC); $log.Add('normalised to NFC') }
     $hy = Join-ClaimSegHyphenBreak -Text $clean
     if ($hy.Joined + $hy.Kept -gt 0) { $log.Add("hyphen breaks: $($hy.Joined) joined, $($hy.Kept) kept (joined form not found elsewhere in the document)") }
 

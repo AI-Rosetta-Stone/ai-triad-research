@@ -24,6 +24,10 @@ function Invoke-ClaimVocabularyPass {
     Assert-ClaimModelPinned -Model $Model
     $canon = [System.IO.File]::ReadAllText((Join-Path $Run.RunDir 'canonical.txt'))
     $docId = [string]$Run.DocId
+    if (-not $canon.IsNormalized([System.Text.NormalizationForm]::FormC)) {
+        Write-Warning "Invoke-ClaimVocabularyPass: canonical.txt of $docId is not NFC; the vocabulary pass is SKIPPED for it (no vocabulary file)."
+        return [pscustomobject]@{ File = $null; Rows = @(); Halted = ''; Warnings = @{ skipped = 'canonical_not_nfc' }; Occurrences = 0; Leftovers = 0; CampDefaults = 0; ConfigSha256 = '' }
+    }
     $bad = { param($r, $what) if ($r.PSObject.Properties['error']) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the vocabulary pass (E5)' -Problem "The translation bridge refused $what`: $($r.error.code): $($r.error.message)" -Location 'ClaimVocabularyPass.ps1' -NextSteps @('Fix the request or the dictionary and rerun')) } }
     $info = @(Invoke-ClaimNodeCli -Session $Session -Requests @(@{ id = "$docId|info"; op = 'info' }))[0]; & $bad $info 'info'
     foreach ($f in 'resolver_version', 'config_hash', 'prompt_sha256') { if (-not $info.PSObject.Properties[$f]) { throw (New-ActionableError -AsErrorRecord -Goal 'Run the vocabulary pass (E5)' -Problem "The bridge's info reply has no $f; it is not lib/translation/cli.ts." -Location 'ClaimVocabularyPass.ps1' -NextSteps @('Start the session with: npx tsx <abs lib/translation/cli.ts> --dictionary <dir>')) } }
