@@ -59,6 +59,8 @@
 }
 .oped-camptag.why-node-card-camp:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .why-node-card-category { font-size: var(--text-sm); color: var(--text-secondary); }
+/* The node's aphorism: a quoted one-liner under the camp tag, above the description. */
+.why-node-card-aphorism { margin: var(--sp-2, 8px) 0 0; font-size: var(--text-md); font-style: italic; line-height: 1.45; color: var(--text-primary); }
 .why-node-card-text { margin: var(--sp-2, 8px) 0 0; font-size: var(--text-md); line-height: 1.45; color: var(--text-primary); }
 .why-node-card-link {
   margin-top: var(--sp-3, 12px);
