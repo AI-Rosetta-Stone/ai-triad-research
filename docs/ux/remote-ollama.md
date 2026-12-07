@@ -32,9 +32,9 @@ Models are read from this server each time you open a model list. No API key is 
 | OK, none | `Connected, but no models are installed on this server.` | warning text token |
 | Unreachable | `Can't reach Ollama at http://host:11434: <reason>. Check the address, that Ollama is running, and that it listens on the network (OLLAMA_HOST=0.0.0.0).` | danger text token |
 | Not Ollama | `http://host:11434 answered, but it doesn't look like Ollama (no model list).` | danger text token |
-| Timeout | `No answer from http://host:11434 after 5 s.` | danger text token |
+| Timeout | `No answer from http://host:11434.` | danger text token |
 
-`<reason>` is the short cause from the bridge (`connection refused`, `timed out`, `not found`, `certificate error`), never a stack or raw JSON. Use the existing semantic tint tokens (`semantic-tint-tokens.md`); no new colours. 5 s is a suggested Test timeout; the lib owns the number.
+`<reason>` is the short cause from the bridge (`connection refused`, `timed out`, `not found`, `certificate error`), never a stack or raw JSON. Use the existing semantic tint tokens (`semantic-tint-tokens.md`); no new colours. The Test timeout belongs to the lib; no UI text states a number.
 
 **Where the URL is shown elsewhere.** Show only host and port (`192.168.1.20:11434`), never credentials or a path, in error lines, so a pasted `user:pass@` is not echoed. The bridge should strip userinfo before it returns a message.
 
