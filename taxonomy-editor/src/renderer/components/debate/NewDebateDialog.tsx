@@ -856,9 +856,9 @@ interface DebateBodyContentProps {
   audience: DebateAudience; handleAudienceChange: (v: DebateAudience) => void;
   basePreset: BuiltInPresetId; isCustom: boolean; handlePresetSelect: (id: BuiltInPresetId) => void;
   openSettings: (section: SettingsSection) => void;
-  handlePickFile: () => void; handleRevertToTopic: () => void;
+  handlePickFile: () => void; handleRevertToTopic: () => void; onUrlBlur: () => void;
 }
-function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic }: DebateBodyContentProps) {
+function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur }: DebateBodyContentProps) {
   return (
     <div className="ndd-dialog-body">
       {activeAdder !== 'source' ? (
@@ -901,7 +901,7 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
             {sourceType === 'url' && (
               <input type="url" className="ndd-input" value={sourceRef}
                 onChange={e => { setSourceRef(e.target.value); if (!e.target.value) handleRevertToTopic(); }}
-                onBlur={() => { if (!sourceRef.trim()) handleRevertToTopic(); }}
+                onBlur={onUrlBlur}
                 placeholder="https://…" autoFocus />
             )}
             <button type="button" className="ndd-adder-collapse" onClick={handleRevertToTopic}>← Use topic instead</button>
@@ -1121,6 +1121,14 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     setActiveAdder('none');
   };
 
+  // t/1491: opened straight into the URL adder (Home), the dialog's own mount moves focus off the autofocused input once; that first blur must not
+  // read as the reader clicking away and drop the adder. Every later blur on an empty field reverts as before.
+  const ignoreFirstUrlBlur = useRef(initialSourceType === 'url');
+  const handleUrlBlur = () => {
+    if (ignoreFirstUrlBlur.current) { ignoreFirstUrlBlur.current = false; return; }
+    if (!sourceRef.trim()) handleRevertToTopic();
+  };
+
   const persistQueue = (next: typeof queuedTopics) => {
     setQueuedTopics(next);
     localStorage.setItem(LS_TOPIC_QUEUE, JSON.stringify(next));
@@ -1258,7 +1266,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
           audience={audience} handleAudienceChange={handleAudienceChange}
           basePreset={basePreset} isCustom={isCustom} handlePresetSelect={handlePresetSelect}
           openSettings={openSettings}
-          handlePickFile={handlePickFile} handleRevertToTopic={handleRevertToTopic}
+          handlePickFile={handlePickFile} handleRevertToTopic={handleRevertToTopic} onUrlBlur={handleUrlBlur}
         />
 
         {/* Footer */}
