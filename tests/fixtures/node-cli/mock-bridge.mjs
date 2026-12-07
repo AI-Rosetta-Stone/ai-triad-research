@@ -19,10 +19,16 @@ rl.on('line', (line) => {
   const fault = process.env.MOCK_FAULT ?? '';
   if (fault === 'error') { console.log(JSON.stringify({ id: req.id, error: { code: 'bad_request', message: 'mock refusal' } })); return; }
   if (mode === 'heavy') {
-    // heavy stderr per request and a ~30 KB reply per request: 40 requests written in one go would fill every pipe on both sides (t/1412 pilot hang).
+    // heavy stderr per request and a ~200 KB reply per request: 40 requests written in one go would fill every pipe on both sides (t/1412 pilot hang).
     process.stderr.write('x'.repeat(100000) + String.fromCharCode(10));
     // a SYNCHRONOUS write, like a Windows pipe in node: it blocks while the pipe is full, so the child stops reading stdin too
-    fs.writeSync(1, JSON.stringify({ id: req.id, echo: req.text, pad: 'y'.repeat(200000) }) + String.fromCharCode(10)); return;
+    // (a loop: a partial write is continued, and EAGAIN on a non-blocking POSIX pipe waits a moment and retries)
+    const out = Buffer.from(JSON.stringify({ id: req.id, echo: req.text, pad: 'y'.repeat(200000) }) + String.fromCharCode(10));
+    for (let off = 0; off < out.length;) {
+      try { off += fs.writeSync(1, out, off, out.length - off); }
+      catch (e) { if (e.code !== 'EAGAIN') throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); }
+    }
+    return;
   }
   if (mode === 'unknown_id') { console.log(JSON.stringify({ id: 'nobody' })); return; }
   if (mode === 'entity') {
