@@ -53,6 +53,13 @@ Describe 'Claim node bridge client' -Tag 'ingestion' -Skip:(-not (Get-Command no
         @($r.Replies | ForEach-Object echo) | Should -Be @('one')
         $r.Restarts | Should -Be 0
     }
+    It 'answers a 40-request batch whose replies and stderr are far larger than a pipe buffer (no write/write deadlock)' {
+        $reqs = @(1..40 | ForEach-Object { @{ id = "r$_"; text = ("t$_ " + ("z" * 60000)) } })
+        $r = script:Run 'heavy' $reqs 30
+        @($r.Replies).Count | Should -Be 40
+        @($r.Replies | ForEach-Object { $_.echo.Substring(0, $_.echo.IndexOf(' ')) }) | Should -Be @(1..40 | ForEach-Object { "t$_" })
+        $r.Restarts | Should -Be 0
+    }
     It 'matches replies by id when the child answers a batch in reverse order' {
         $env:MOCK_BATCH = '3'
         try { $r = script:Run 'reverse' @(@{ id = 'a'; text = 'one' }, @{ id = 'b'; text = 'two' }, @{ id = 'c'; text = 'three' }) } finally { Remove-Item Env:MOCK_BATCH -ErrorAction SilentlyContinue }
@@ -73,7 +80,7 @@ Describe 'Claim node bridge client' -Tag 'ingestion' -Skip:(-not (Get-Command no
         $r.Replies[0].id | Should -Be 'a'
     }
     It 'halts with a resumable error when the child fails twice' {
-        { script:Run 'die_always' @(@{ id = 'a'; text = 'x' }) } | Should -Throw '*failed twice*'
+        { script:Run 'die_always' @(@{ id = 'a'; text = 'x' }) } | Should -Throw '*failed twice*exit code 3*'
     }
     It 'treats a silent child as a failure after the timeout (restart once, then halt)' {
         { script:Run 'slow' @(@{ id = 'a'; text = 'x' }) 2 } | Should -Throw '*failed twice*'

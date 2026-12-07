@@ -78,8 +78,11 @@ function Invoke-ClaimPilotRun {
     $mod = $ExecutionContext.SessionState.Module
     $ledger = New-ClaimLedger -Path $LedgerPath -RunId $RunId -CapUsd $CapUsd -CapCalls $CapCalls
     $order = @('embeddings', 'stance', 'evidence_profile', 'relations', 'doc_analysis', 'keypoints')
-    if ($EntitiesFile -and $Passes -notcontains 'entities') { $Passes = @($Passes) + 'entities' }
-    if ($DictionaryDir -and $Passes -notcontains 'vocabulary') { $Passes = @($Passes) + 'vocabulary' }
+    # -EntitiesFile / -DictionaryDir add their pass only when -Passes was not given: an explicit -Passes entities starts the entity bridge only.
+    if (-not $PSBoundParameters.ContainsKey('Passes')) {
+        if ($EntitiesFile -and $Passes -notcontains 'entities') { $Passes = @($Passes) + 'entities' }
+        if ($DictionaryDir -and $Passes -notcontains 'vocabulary') { $Passes = @($Passes) + 'vocabulary' }
+    }
     $order += 'entities'; $order += 'vocabulary'
     $want = @($order | Where-Object { $Passes -contains $_ })
     $entitySession = $null
@@ -125,6 +128,7 @@ function Invoke-ClaimPilotRun {
 
             foreach ($pass in $want) {
                 $args2 = @{ Doc = $doc; Pass = $pass; Store = $StoreRoot; RunId = $docRun; Ledger = $ledger; Caller = $Caller; Model = $EnrichModel; Nodes = $Nodes; NodeVectors = $NodeVectors; Embedder = $Embedder; EntitySession = $entitySession; VocabSession = $vocabSession; Camp = $(if ($CampByDoc.ContainsKey($doc)) { [string]$CampByDoc[$doc] } else { '' }); Price = $PriceTable; MaxOut = $MaxOutputTokensPerCall; Sources = $SourcesDir }
+                try {
                 $r = & $mod {
                     param($a)
                     $run = Get-ClaimEnrichRun -StoreRoot $a.Store -DocId $a.Doc -RunId $a.RunId
@@ -140,6 +144,15 @@ function Invoke-ClaimPilotRun {
                         'keypoints' { $o = Get-ClaimKeyPointView -Run $run; [pscustomobject]@{ Halted = ''; Rows = @($o.View.groups).Count; Warnings = @{}; File = $o.File } }
                     }
                 } $args2
+                }
+                catch {
+                    # A bridge pass (entities, vocabulary) that fails for ONE document (the bridge died twice, or never answered) is recorded and skipped with a WARN;
+                    # the run goes on with the next document. Any other pass failure still stops the run (t/1412 pilot: one hang stalled all 12 documents).
+                    if ($pass -notin 'entities', 'vocabulary' -or $_.Exception.Message -like '*carries id*') { throw }
+                    Write-Warning "Invoke-ClaimPilotRun: the $pass pass FAILED for $doc and is skipped: $($_.Exception.Message -replace '\s+', ' ')"
+                    $rec.passes[$pass] = [ordered]@{ halted = ''; rows = 0; warnings = @{ failed = ($_.Exception.Message -replace '\s+', ' ') }; file = $null }
+                    continue
+                }
                 $rec.passes[$pass] = [ordered]@{ halted = [string]$r.Halted; rows = @($r.Rows).Count; warnings = $r.Warnings; file = $r.File }
                 if ($r.Halted) { $halted = [string]$r.Halted; break }
             }
