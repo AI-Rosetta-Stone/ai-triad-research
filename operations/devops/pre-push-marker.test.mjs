@@ -293,3 +293,18 @@ test('t/1545: the source keeps the marker outside the repo and logs the count (t
   assert.match(src, /marker_config_hash/);
   assert.doesNotMatch(src, /\.git\/prepush|\$ROOT\/\.prepush/, 'no marker path inside the repo');
 });
+
+test('t/1545: a marker whose recorded worktree is not this one is refused (defence in depth beside the per-worktree file key)', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n' });
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    const mp = path.join(e.marker, markerFiles(e)[0]);
+    fs.writeFileSync(mp, fs.readFileSync(mp, 'utf8').replace(/^root=.*$/m, 'root=/some/other/worktree'));
+    const h2 = commitFiles(r, { [ts('b/B.ts')]: '2\n' });
+    const x = hook(r, e, base, h2);
+    assert.match(x.out, /WARN vitest: full run \(the pass marker is from another worktree\)/);
+    assert.deepEqual([...x.files].sort(), [ts('a/A.ts'), ts('b/B.ts')]);
+  } finally { cleanup(r, e.bin); }
+});
