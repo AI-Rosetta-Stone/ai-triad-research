@@ -4,7 +4,7 @@
 import { ActionableError } from '../debate/errors.js';
 import type { FetchFn, GenerateOptions, ProviderResult, BackendId } from './types.js';
 import type { ModelRegistry } from './registry.js';
-import { resolveModel, resolveTimeout, estimateCost } from './registry.js';
+import { resolveModel, resolveTimeout, estimateCost, withOverlayBaseUrl } from './registry.js';
 import { withRetry, type RetryConfig, CLI_RETRY_CONFIG } from './retry.js';
 import { assertKeyForBackend } from './apiKeyFallback.js';
 import { generateViaGemini } from './providers/gemini.js';
@@ -137,11 +137,10 @@ export function createAIClient(
         requestedModelId: model, // t/3677: caller's friendlyId for the served-identity record
         identityRegistry: registry, // t/3731: the served-identity classifier's cross-check
         ...(fixedTemperature != null ? { fixedTemperature } : {}),
-        ...(opts?.baseUrl === undefined && baseUrl !== undefined ? { baseUrl } : {}), // overlay model's server unless the caller set one (t/1512)
       };
       const t0 = performance.now();
       const result = await withRetry(
-        () => callProvider(deps.fetch, backend, prompt, apiModelId, apiKey, effectiveOpts),
+        () => callProvider(deps.fetch, backend, prompt, apiModelId, apiKey, withOverlayBaseUrl(effectiveOpts, baseUrl)),
         retryConfig,
         `${backend}/${apiModelId}`,
         deps.onRetryLog,

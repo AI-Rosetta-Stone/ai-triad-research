@@ -5,7 +5,7 @@ import { ActionableError } from '../debate/errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { FetchFn, GenerateOptions, ProviderResult, TokenUsage } from './types.js';
 import type { ModelRegistry } from './registry.js';
-import { resolveModel, loadModelRegistry } from './registry.js';
+import { resolveModel, loadModelRegistry, withOverlayBaseUrl } from './registry.js';
 import { withRetry, type RetryConfig, CLI_RETRY_CONFIG } from './retry.js';
 import { callProvider } from './client.js';
 import type { UsageConfig, UsageRegistry } from './usageTypes.js';
@@ -100,7 +100,7 @@ export async function callByUsage(
 
   const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(models, config.model);
 
-  const opts: GenerateOptions = {
+  const opts: GenerateOptions = withOverlayBaseUrl<GenerateOptions>({
     temperature: config.temperature,
     maxTokens: config.maxTokens,
     timeoutMs: config.timeoutMs,
@@ -110,8 +110,7 @@ export async function callByUsage(
     tools: config.tools,
     identityRegistry: models, // t/3731: the served-identity classifier's cross-check
     ...(fixedTemperature != null ? { fixedTemperature } : {}),
-    ...(baseUrl !== undefined ? { baseUrl } : {}), // overlay model (t/1512)
-  };
+  }, baseUrl); // overlay model's server (t/1512)
 
   getGlobalRecorder()?.record({
     type: 'ai.call_by_usage',

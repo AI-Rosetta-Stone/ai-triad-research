@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { ActionableError } from '../debate/errors.js';
+import { ActionableError, errorMessage } from '../debate/errors.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ai-client/ollamaUrl.js';
 import { registerDynamicModels, type DynamicModelEntry } from '../ai-client/registry.js';
 import type { FetchFn } from '../ai-client/types.js';
@@ -500,8 +500,9 @@ async function ollamaContextLength(base: string, name: string, fetchFn: FetchFn)
     const key = Object.keys(info).find((k) => k.endsWith('.context_length'));
     const n = key === undefined ? undefined : info[key];
     return typeof n === 'number' && n > 0 ? n : undefined;
-  } catch {
-    return undefined; // the model keeps the default window; nothing else depends on this value
+  } catch (e) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'model-discovery', level: 'warn', message: `Ollama /api/show failed for ${name} at ${base}: ${errorMessage(e)}; the model keeps the default context window` });
+    return undefined;
   }
 }
 
@@ -518,7 +519,7 @@ export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch
   } catch (e) {
     throw new ActionableError({
       goal: 'List the models on an Ollama server',
-      problem: `Can't reach Ollama at ${base}: ${e instanceof Error ? e.message : String(e)}`,
+      problem: `Can't reach Ollama at ${base}: ${errorMessage(e)}`,
       location: 'modelDiscovery.listOllamaModels',
       nextSteps: ['Check the server is running (ollama serve) and the URL is right', 'For another machine, start Ollama with OLLAMA_HOST=0.0.0.0 and allow the port through its firewall'],
     });

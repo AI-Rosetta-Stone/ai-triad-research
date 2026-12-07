@@ -27,6 +27,7 @@ import {
   withRetry,
   CLI_RETRY_CONFIG,
   resolveModel,
+  withOverlayBaseUrl,
   getDefaultTimeout,
   resolveTimeout,
   getModelMinTimeout,
@@ -342,7 +343,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     const baseTimeoutMs = options?.timeoutMs ?? getDefaultTimeout(model, registry);
     const floorMs = getModelMinTimeout(model, registry);
     const timeoutMs = Math.max(baseTimeoutMs, floorMs);
-    const opts = { ...options, timeoutMs, fixedTemperature, requestedModelId: model, identityRegistry: registry, ...(options?.baseUrl === undefined && baseUrl !== undefined ? { baseUrl } : {}) }; // t/3677/t/3731; overlay server (t/1512)
+    const opts = withOverlayBaseUrl({ ...options, timeoutMs, fixedTemperature, requestedModelId: model, identityRegistry: registry }, baseUrl); // overlay server (t/1512) // t/3677/t/3731
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({
@@ -471,7 +472,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
     const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, request.model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
-    const resolvedReq = { ...request, model: apiModelId, options: { ...request.options, fixedTemperature, ...(request.options?.baseUrl === undefined && baseUrl !== undefined ? { baseUrl } : {}) } };
+    const resolvedReq = { ...request, model: apiModelId, options: withOverlayBaseUrl({ ...request.options, fixedTemperature }, baseUrl) };
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({

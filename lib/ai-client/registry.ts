@@ -123,6 +123,11 @@ export function clearDynamicModels(backend?: 'ollama'): void {
   for (const [id, e] of dynamicModels) if (backend === undefined || e.backend === backend) dynamicModels.delete(id);
 }
 
+/** `opts` with the overlay model's server filled in as `baseUrl`, unless the caller already set one (t/1512). */
+export function withOverlayBaseUrl<T extends { baseUrl?: string }>(opts: T, baseUrl: string | undefined): T {
+  return opts.baseUrl === undefined && baseUrl !== undefined ? { ...opts, baseUrl } : opts;
+}
+
 /** The overlay entry for `id`. THROWS when `id` has the overlay shape (`ollama:`) but no entry: it was never discovered in
  *  this process, so the call cannot know which server to use; passing it on verbatim would be a wrong wire name. */
 function dynamicEntryFor(id: string): DynamicModelEntry | undefined {
