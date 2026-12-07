@@ -97,3 +97,59 @@ export const HOME_HOW_IT_WORKS: readonly HomeStep[] = [
 /** Specimen link text, then the call to action shown after it. */
 export const HOME_SPECIMEN_LINK = 'See a real debate between the three perspectives';
 export const HOME_ASK_YOUR_OWN = 'Now ask your own question';
+
+// ── t/1488 (t/1487 home redesign): the new home page's copy ──
+// Typed character for character from the PI-approved spec (home-redesign-issue.md, "What to build"); nothing here is wording of
+// our own. The names are the cross-owner contract fixed by the TL on t/1487#2. The test pins every string. Quotes and
+// apostrophes are the curly forms where the spec has them.
+
+/** The closing line's second sentence. The home page renders INTRO_CODA, a space, then this; the login page keeps INTRO_CODA alone. */
+export const HOME_CODA_BDI = 'Each camp is modeled as a set of Beliefs, Desires and Intentions drawn from the literature.';
+
+export const HOME_HERO_TITLE = 'Three camps argue about AI. They rarely hear each other.';
+export const HOME_HERO_BODY =
+  'Put a policy question, a draft or an article in front of an Accelerationist, a Safetyist and a Skeptic. ' +
+  'They argue it out over structured rounds, and you see where they agree, where they split, and what would settle it. ' +
+  'The goal is not to provide answers. The goal is to provoke thinking.';
+/** The label of the debate textarea. */
+export const HOME_HERO_LABEL = 'What should they debate?';
+export const HOME_HERO_PLACEHOLDER = 'e.g. Should AI companies be legally liable for harms their models cause?';
+
+/** The three starter chips under "Try:", in order. Clicking one fills the textarea with its text. */
+export const HOME_STARTER_CHIPS: readonly string[] = [
+  'Should labs self-regulate or face binding rules?',
+  'Will AI mostly displace or create jobs?',
+  'Should open-source model weights be restricted?',
+];
+
+export interface HomePersona {
+  /** The toggle button's text. */
+  label: string;
+  /** The sentence shown when the button is selected. */
+  sentence: string;
+  /** The button that scrolls to the debate box. */
+  cta: string;
+}
+
+/** The seven "What would I use it for?" personas, in the spec's order. The FIRST ("Policy staff") is the default selection. */
+export const HOME_PERSONAS: readonly HomePersona[] = [
+  { label: 'Policy staff', sentence: 'Steelman a draft policy from three adversarial viewpoints before it is introduced.', cta: 'Debate my draft' },
+  { label: 'Journalists', sentence: 'Get balanced framing for a story, with sourced claims for each point of view.', cta: 'Debate my story' },
+  { label: 'Researchers', sentence: 'Trace a claim across all three camps back to its source documents, or download the raw data.', cta: 'Debate a claim' },
+  { label: 'Think tanks', sentence: 'Stress-test a position paper against the debate engine before it is published.', cta: 'Debate my paper' },
+  { label: 'AI lab policy teams', sentence: 'Pressure-test a governance proposal against external critique before it reaches legal or comms.', cta: 'Debate my proposal' },
+  { label: 'Educators', sentence: 'Teach structured argument with positions grounded in the literature, not invented pro and con lists.', cta: 'Debate a class topic' },
+  { label: 'Grant-makers', sentence: 'Evaluate a funding thesis against the strongest counterarguments in the field.', cta: 'Debate my thesis' },
+];
+
+export interface HomeMoreWay {
+  title: string;
+  body: string;
+}
+
+/** The three "More ways to work" cards, in the spec's order: Chat, Op-Eds, Taxonomy. */
+export const HOME_MORE_WAYS: readonly HomeMoreWay[] = [
+  { title: 'Chat with one camp', body: 'Go deep with a single perspective: brainstorm with it, learn its reasoning, or work through a decision.' },
+  { title: 'Draft op-eds', body: 'See how each camp would argue your topic in print, at the length and framing of a named outlet.' },
+  { title: 'Explore the taxonomy', body: "Browse each camp's Beliefs, Desires and Intentions, with related positions and source evidence." },
+];
