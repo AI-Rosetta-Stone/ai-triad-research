@@ -106,26 +106,26 @@ function checkTurnIndex(v: unknown, limit: number | undefined): boolean {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && (limit === undefined || v < limit);
 }
 
-function validateEntry(raw: unknown, at: string, opts: ValidateGlossaryOptions, issues: GlossaryIssue[]): void {
-  const bad = (field: string, message: string) => issues.push({ field: `${at}.${field}`, message });
-  if (!isObject(raw)) { issues.push({ field: at, message: 'must be an object' }); return; }
-  const e = raw;
+type Bad = (field: string, message: string) => void;
+type Obj = Record<string, unknown>;
+
+function isShortText(v: unknown): boolean {
+  return typeof v === 'string' && v.trim().length >= 1 && v.length <= GLOSSARY_MAX_TERM_CHARS;
+}
+
+function checkNames(e: Obj, bad: Bad): void {
   if (typeof e.id !== 'string' || !ID_RE.test(e.id)) bad('id', "must be 'g-' followed by a lower-case slug");
-  if (typeof e.term !== 'string' || e.term.trim().length < 1 || e.term.length > GLOSSARY_MAX_TERM_CHARS) {
-    bad('term', `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
-  }
-  if (!Array.isArray(e.aliases)) bad('aliases', 'must be an array');
-  else {
-    if (e.aliases.length > GLOSSARY_MAX_ALIASES) bad('aliases', `at most ${GLOSSARY_MAX_ALIASES}`);
-    e.aliases.forEach((a, i) => {
-      if (typeof a !== 'string' || a.trim().length < 1 || a.length > GLOSSARY_MAX_TERM_CHARS) {
-        bad(`aliases[${i}]`, `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
-      }
-    });
-  }
+  if (!isShortText(e.term)) bad('term', `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
+  if (!Array.isArray(e.aliases)) { bad('aliases', 'must be an array'); return; }
+  if (e.aliases.length > GLOSSARY_MAX_ALIASES) bad('aliases', `at most ${GLOSSARY_MAX_ALIASES}`);
+  e.aliases.forEach((a, i) => {
+    if (!isShortText(a)) bad(`aliases[${i}]`, `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
+  });
+}
+
+function checkKindFields(e: Obj, bad: Bad): void {
   if (e.kind !== 'text' && e.kind !== 'entity') bad('kind', "must be 'text' or 'entity'");
   if (e.origin !== 'ai' && e.origin !== 'admin') bad('origin', "must be 'ai' or 'admin'");
-
   const hasDef = e.definition !== undefined;
   const hasRef = e.entity_ref !== undefined;
   if (e.kind === 'text') {
@@ -135,17 +135,22 @@ function validateEntry(raw: unknown, at: string, opts: ValidateGlossaryOptions, 
     if (!hasRef) bad('entity_ref', "required when kind is 'entity'");
     if (hasDef) bad('definition', "not allowed when kind is 'entity'");
   }
-  if (hasDef) {
+}
+
+function checkDefinition(e: Obj, bad: Bad): void {
+  if (e.definition !== undefined) {
     if (typeof e.definition !== 'string' || e.definition.trim() === '') bad('definition', 'must be non-empty text');
     else {
       if (wordCount(e.definition) > GLOSSARY_MAX_DEFINITION_WORDS) bad('definition', `at most ${GLOSSARY_MAX_DEFINITION_WORDS} words`);
       if (NON_PLAIN_RE.test(e.definition)) bad('definition', 'must be plain text (no HTML, Markdown or links)');
     }
   }
-  if (hasRef && (typeof e.entity_ref !== 'string' || !ENTITY_REF_RE.test(e.entity_ref))) {
+  if (e.entity_ref !== undefined && (typeof e.entity_ref !== 'string' || !ENTITY_REF_RE.test(e.entity_ref))) {
     bad('entity_ref', "must look like 'ent-<id>'");
   }
+}
 
+function checkTurns(e: Obj, bad: Bad, opts: ValidateGlossaryOptions): void {
   if (!Array.isArray(e.source_turns)) bad('source_turns', 'must be an array of transcript indexes');
   else {
     e.source_turns.forEach((t, i) => {
@@ -160,6 +165,9 @@ function validateEntry(raw: unknown, at: string, opts: ValidateGlossaryOptions, 
   if (e.first_turn !== undefined && !checkTurnIndex(e.first_turn, opts.transcriptLength)) {
     bad('first_turn', 'must be an integer within the transcript');
   }
+}
+
+function checkFlagsAndProvenance(e: Obj, bad: Bad): void {
   if (e.suppressed !== undefined) {
     if (typeof e.suppressed !== 'boolean') bad('suppressed', 'must be a boolean');
     else if (e.suppressed && e.origin !== 'admin') bad('suppressed', "only an 'admin' entry may be suppressed");
@@ -169,6 +177,16 @@ function validateEntry(raw: unknown, at: string, opts: ValidateGlossaryOptions, 
     if (e[f] !== undefined && (typeof e[f] !== 'string' || (e[f] as string).length > 200)) bad(f, 'must be a string of at most 200 characters');
   }
   if (typeof e.updated_at !== 'string' || Number.isNaN(Date.parse(e.updated_at))) bad('updated_at', 'must be an ISO date-time string');
+}
+
+function validateEntry(raw: unknown, at: string, opts: ValidateGlossaryOptions, issues: GlossaryIssue[]): void {
+  if (!isObject(raw)) { issues.push({ field: at, message: 'must be an object' }); return; }
+  const bad: Bad = (field, message) => issues.push({ field: `${at}.${field}`, message });
+  checkNames(raw, bad);
+  checkKindFields(raw, bad);
+  checkDefinition(raw, bad);
+  checkTurns(raw, bad, opts);
+  checkFlagsAndProvenance(raw, bad);
 }
 
 const KNOWN_ENTRY_FIELDS: readonly (keyof DebateGlossaryEntry)[] = [

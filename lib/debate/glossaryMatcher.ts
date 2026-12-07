@@ -93,6 +93,25 @@ function collectForms(entries: readonly DebateGlossaryEntry[]): Form[] {
     .sort((a, b) => b.text.length - a.text.length || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0));
 }
 
+/** Claim every free, word-bounded occurrence of `form` in `lowered` (ascending), marking `taken`. */
+function claimOccurrences(lowered: string, form: string, entryId: string, taken: Uint8Array, out: GlossaryMatch[]): void {
+  const needLeft = isWordChar(charAt(form, 0));
+  const needRight = isWordChar(charBefore(form, form.length));
+  let from = 0;
+  for (;;) {
+    const start = lowered.indexOf(form, from);
+    if (start === -1) return;
+    from = start + 1;
+    const end = start + form.length;
+    if (needLeft && isWordChar(charBefore(lowered, start))) continue;
+    if (needRight && isWordChar(charAt(lowered, end))) continue;
+    if (taken.subarray(start, end).some(Boolean)) continue;
+    taken.fill(1, start, end);
+    out.push({ start, end, entryId });
+    from = end;
+  }
+}
+
 /**
  * Every glossary match in `text`, sorted by start offset. Longest match first: a longer form claims its
  * characters before a shorter one is considered, so "the merged design" wins over "design".
@@ -108,25 +127,6 @@ export function findGlossaryMatches(text: string, entries: readonly DebateGlossa
   const taken = new Uint8Array(text.length);
   const matches: GlossaryMatch[] = [];
 
-  for (const { text: form, entry } of forms) {
-    const needLeft = isWordChar(charAt(form, 0));
-    const lastIdx = form.length - 1;
-    const needRight = isWordChar(charBefore(form, lastIdx + 1));
-    let from = 0;
-    for (;;) {
-      const start = lowered.indexOf(form, from);
-      if (start === -1) break;
-      from = start + 1;
-      const end = start + form.length;
-      if (needLeft && isWordChar(charBefore(lowered, start))) continue;
-      if (needRight && isWordChar(charAt(lowered, end))) continue;
-      let free = true;
-      for (let i = start; i < end; i++) if (taken[i]) { free = false; break; }
-      if (!free) continue;
-      taken.fill(1, start, end);
-      matches.push({ start, end, entryId: entry.id });
-      from = end;
-    }
-  }
+  for (const { text: form, entry } of forms) claimOccurrences(lowered, form, entry.id, taken, matches);
   return matches.sort((a, b) => a.start - b.start);
 }

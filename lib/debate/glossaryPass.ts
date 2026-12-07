@@ -16,6 +16,7 @@ import {
 } from './debateGlossary.js';
 import { glossaryPrompt, GLOSSARY_PROMPT_VERSION, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
 import { parseJsonRobust } from './helpers.js';
+import { ActionableError } from './errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export interface GlossaryPassInput {
@@ -25,6 +26,11 @@ export interface GlossaryPassInput {
   model: string;
   /** One model call: prompt in, raw text out. */
   generate: (prompt: string) => Promise<string>;
+  /**
+   * Optional: true when a term (or alias) names a registry entity, so it is not a coined name. A matching
+   * term is dropped with a WARN. Not wired to a registry in the engine yet (t/1527, CL note).
+   */
+  isKnownEntity?: (term: string) => boolean;
   /** Logs a WARN (the pipeline's ctx.warn). */
   warn: (operation: string, error: unknown, recovery: string) => void;
   now?: () => string;
@@ -70,47 +76,104 @@ function toEntry(raw: RawTerm, id: string, input: GlossaryPassInput, at: string)
   };
 }
 
+const squash = (t: string): string => t.toLowerCase().replace(/\s+/g, ' ');
+
+/** Does `surface` appear verbatim (case-insensitive) in `haystack`? */
+function appearsIn(surface: string, haystack: string): boolean {
+  const needle = squash(surface.trim());
+  return needle !== '' && haystack.includes(needle);
+}
+
+/**
+ * Code checks on a model-built entry (CL, t/1527): the term or an alias must appear verbatim in at least one
+ * cited turn, and first_turn becomes the earliest transcript turn where it appears, so first_turn <= every
+ * cited turn that contains it. Returns the reason to drop, or undefined (first_turn already repaired).
+ */
+function checkGrounding(entry: DebateGlossaryEntry, turns: readonly string[]): string | undefined {
+  const surfaces = [entry.term, ...entry.aliases];
+  const cited = entry.source_turns.filter(t => Number.isInteger(t) && t >= 0 && t < turns.length);
+  if (!cited.some(t => surfaces.some(s => appearsIn(s, turns[t])))) {
+    return 'neither the term nor an alias appears verbatim in a cited turn';
+  }
+  const first = turns.findIndex(t => surfaces.some(s => appearsIn(s, t)));
+  if (first >= 0) entry.first_turn = first;
+  return undefined;
+}
+
+type Warn = GlossaryPassInput['warn'];
+
+/** Parse the model output into raw terms. Throws an ActionableError when there is no "terms" list. */
+function parseTerms(text: string): RawTerm[] {
+  const parsed = parseJsonRobust(text) as { terms?: unknown } | null;
+  if (!parsed || !Array.isArray(parsed.terms)) {
+    throw new ActionableError({
+      goal: 'Build the debate glossary',
+      problem: `The glossary pass returned no "terms" list (${String(text).length} characters of output)`,
+      location: 'glossaryPass.parseTerms',
+      nextSteps: ['Check the glossary prompt and the model output', 'The debate keeps its synthesis and has no generated glossary'],
+    });
+  }
+  return parsed.terms as RawTerm[];
+}
+
+/** Drop entries that name a registry entity or are not grounded in their cited turns, with a WARN each. */
+function dropUngrounded(entries: DebateGlossaryEntry[], transcript: readonly TranscriptEntry[], input: GlossaryPassInput): DebateGlossaryEntry[] {
+  const turns = transcript.map(e => squash(String(e.content ?? '')));
+  return entries.filter(e => {
+    const known = input.isKnownEntity?.bind(null);
+    const reason = known && [e.term, ...e.aliases].some(t => known(t))
+      ? 'it names a registry entity, not a name coined in the debate'
+      : checkGrounding(e, turns);
+    if (reason) input.warn('Glossary pass', `Dropped "${e.term}": ${reason}`, 'The term is left out; the rest of the glossary is kept');
+    return !reason;
+  });
+}
+
+/** Validate; drop each failing entry with a WARN naming why, and retry. Undefined when nothing is left. */
+function validateDroppingBad(entries: DebateGlossaryEntry[], debateId: string, transcriptLength: number, warn: Warn): DebateGlossary | undefined {
+  let current = entries;
+  for (let round = 0; round < 3 && current.length > 0; round++) {
+    const result = validateDebateGlossary({ schema_version: 1, debate_id: debateId, entries: current }, { transcriptLength });
+    if (result.ok) return result.glossary;
+    const bad = new Set<number>();
+    for (const issue of result.issues) {
+      const m = /^entries\[(\d+)\]/.exec(issue.field);
+      if (m) bad.add(Number(m[1]));
+    }
+    if (bad.size === 0) {
+      throw new ActionableError({
+        goal: 'Build the debate glossary',
+        problem: `Glossary failed validation: ${result.issues.map(i => `${i.field || 'glossary'}: ${i.message}`).join('; ')}`,
+        location: 'glossaryPass.validateDroppingBad',
+        nextSteps: ['The debate keeps its synthesis and has no generated glossary'],
+      });
+    }
+    for (const i of bad) {
+      const why = result.issues.filter(x => x.field.startsWith(`entries[${i}]`)).map(x => `${x.field}: ${x.message}`).join('; ');
+      warn('Glossary pass', `Dropped "${current[i]?.term ?? '?'}": ${why}`, 'The term is left out; the rest of the glossary is kept');
+    }
+    current = current.filter((_, i) => !bad.has(i));
+  }
+  return undefined;
+}
+
 /**
  * Run the pass. Returns the generated glossary, or undefined when the transcript is empty, the model call
- * or its JSON fails, or no entry survives validation. Every drop and failure logs a WARN.
+ * or its JSON fails, or no entry survives. Every drop and failure logs a WARN.
  */
 export async function runGlossaryPass(input: GlossaryPassInput): Promise<DebateGlossary | undefined> {
   const { transcript, warn } = input;
   if (transcript.length === 0) return undefined;
-  const transcriptLength = transcript.length;
   try {
-    const prompt = glossaryPrompt(input.topic, numberTranscript(transcript), transcriptLength - 1);
-    const text = await input.generate(prompt);
-    const parsed = parseJsonRobust(text) as { terms?: unknown } | null;
-    if (!parsed || !Array.isArray(parsed.terms)) {
-      throw new Error(`The glossary pass returned no "terms" list (${String(text).length} characters of output)`);
-    }
+    const text = await input.generate(glossaryPrompt(input.topic, numberTranscript(transcript), transcript.length - 1));
+    const terms = parseTerms(text);
     const at = (input.now ?? (() => new Date().toISOString()))();
     const used = new Set<string>();
-    let entries = (parsed.terms as RawTerm[])
-      .slice(0, GLOSSARY_PASS_MAX_TERMS)
+    const built = terms.slice(0, GLOSSARY_PASS_MAX_TERMS)
       .map(raw => toEntry(raw ?? {}, uniqueId(String((raw ?? {}).term ?? 'term'), used), input, at));
-
-    // Drop an entry that fails validation (naming why) rather than the whole glossary.
-    for (let round = 0; round < 3 && entries.length > 0; round++) {
-      const result = validateDebateGlossary({ schema_version: 1, debate_id: input.debateId, entries }, { transcriptLength });
-      if (result.ok) {
-        return entries.length > 0 ? { schema_version: 1, debate_id: input.debateId, entries: result.glossary.entries } : undefined;
-      }
-      const bad = new Set<number>();
-      for (const issue of result.issues) {
-        const m = /^entries\[(\d+)\]/.exec(issue.field);
-        if (m) bad.add(Number(m[1]));
-      }
-      if (bad.size === 0) throw new Error(`Glossary failed validation: ${result.issues.map(i => `${i.field || 'glossary'}: ${i.message}`).join('; ')}`);
-      for (const i of bad) {
-        const why = result.issues.filter(x => x.field.startsWith(`entries[${i}]`)).map(x => `${x.field}: ${x.message}`).join('; ');
-        warn('Glossary pass', `Dropped "${entries[i]?.term ?? '?'}": ${why}`, 'The term is left out; the rest of the glossary is kept');
-      }
-      entries = entries.filter((_, i) => !bad.has(i));
-    }
-    if (parsed.terms.length > 0) warn('Glossary pass', 'No term survived validation', 'The debate has no generated glossary');
-    return undefined;
+    const glossary = validateDroppingBad(dropUngrounded(built, transcript, input), input.debateId, transcript.length, warn);
+    if (!glossary && terms.length > 0) warn('Glossary pass', 'No term survived validation', 'The debate has no generated glossary');
+    return glossary;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: input.debateId, message: 'Glossary pass failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     warn('Glossary pass', err, 'Non-critical — the synthesis is unaffected and the debate has no generated glossary');

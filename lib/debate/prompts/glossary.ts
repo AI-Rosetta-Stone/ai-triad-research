@@ -23,9 +23,11 @@ ${topic}
 
 === TRANSCRIPT (each block starts with its turn number) ===
 ${numberedTranscript}
+=== END OF TRANSCRIPT ===
 
-Task: find the names, labels and short phrases the DEBATERS COINED during this debate for something they built, proposed or agreed together (for example "the merged design" or "the twelve-month test"). Include only a name that first appears in the debate and that a reader could not understand without the debate. Do NOT include:
+Task: find the names, labels and short phrases the DEBATERS COINED during this debate for something they built, proposed or agreed together (illustrations only, do not look for these: "the merged design", "the twelve-month test"). Include a name only if its meaning depends on this debate: it first appears here and a reader could not understand it without the debate. Do NOT include:
 - general vocabulary, technical terms or acronyms that exist outside this debate
+- real organizations, laws, people, products, models, datasets or standards (for example the EU AI Act, Anthropic, GPT-4, ImageNet, ISO 27001), even if the debaters use them heavily
 - the names of the three perspectives or of the debaters
 - a phrase used once that needs no explanation
 

@@ -85,8 +85,9 @@ describe('runGlossaryPass', () => {
   });
 
   it('asks for at most the cap and ignores extras', async () => {
-    const many = Array.from({ length: GLOSSARY_PASS_MAX_TERMS + 5 }, (_, i) => term({ term: `name ${i}`, aliases: [] }));
-    const g = await run(JSON.stringify({ terms: many })).p;
+    const many = Array.from({ length: GLOSSARY_PASS_MAX_TERMS + 5 }, (_, i) => term({ term: `name ${i}`, aliases: [], source_turns: [1] }));
+    const names = turn(1, 'safetyist', many.map(m => m.term).join(' and '));
+    const g = await run(JSON.stringify({ terms: many }), { transcript: [turn(0, 'skeptic', 'Opening.'), names] }).p;
     expect(g!.entries).toHaveLength(GLOSSARY_PASS_MAX_TERMS);
   });
 
@@ -107,9 +108,63 @@ describe('runGlossaryPass', () => {
   });
 });
 
+describe('grounding checks (CL, t/1527)', () => {
+  it('drops a term that appears in none of the cited turns, with a WARN', async () => {
+    const { p, warn } = run(JSON.stringify({ terms: [term(), term({ term: 'the invented name', aliases: [], source_turns: [1, 2] })] }));
+    const g = await p;
+    expect(g!.entries.map(e => e.term)).toEqual(['the merged design']);
+    expect(warn.mock.calls.some(c => String(c[1]).includes('"the invented name"') && String(c[1]).includes('verbatim'))).toBe(true);
+  });
+
+  it('matches a term across a line break or double space in the cited turn', async () => {
+    const wrapped = [turn(0, 'accelerationist', 'Opening.'), turn(1, 'safetyist', 'We adopt the merged\n  design now.')];
+    const g = await run(JSON.stringify({ terms: [term({ source_turns: [1] })] }), { transcript: wrapped }).p;
+    expect(g!.entries).toHaveLength(1);
+  });
+
+  it('a verbatim alias in a cited turn is enough', async () => {
+    const g = await run(JSON.stringify({ terms: [term({ term: 'merged plan', aliases: ['merged design'], source_turns: [2] })] })).p;
+    expect(g!.entries).toHaveLength(1);
+  });
+
+  it('sets first_turn to the earliest turn where the term appears, never after a cited turn', async () => {
+    // The model says first_turn 2; the term first appears in turn 1.
+    const g = await run(JSON.stringify({ terms: [term({ source_turns: [2], first_turn: 2 })] })).p;
+    expect(g!.entries[0].first_turn).toBe(1);
+    expect(g!.entries[0].first_turn!).toBeLessThanOrEqual(Math.min(...g!.entries[0].source_turns));
+  });
+
+  it('drops a term the registry knows (injected hook), with a WARN, and keeps the rest', async () => {
+    const { p, warn } = run(
+      JSON.stringify({ terms: [term(), term({ term: 'custodian record', aliases: [], source_turns: [1] })] }),
+      { isKnownEntity: t => t.toLowerCase() === 'custodian record' },
+    );
+    const g = await p;
+    expect(g!.entries.map(e => e.term)).toEqual(['the merged design']);
+    expect(warn.mock.calls.some(c => String(c[1]).includes('registry entity'))).toBe(true);
+  });
+});
+
+describe('prompt wording after CL review (t/1527)', () => {
+  it('synthesis rule: only names with no meaning outside the debate, 15 words, no general vocabulary', () => {
+    expect(SELF_CONTAINED_NAMES_RULE).toContain('at most 15 words');
+    expect(SELF_CONTAINED_NAMES_RULE).toContain('no meaning outside this debate');
+    expect(SELF_CONTAINED_NAMES_RULE).toContain('Do NOT explain general vocabulary');
+    expect(SELF_CONTAINED_NAMES_RULE).toContain('real organizations, laws, people, products, datasets or standards');
+    expect(SELF_CONTAINED_NAMES_RULE).toContain('Illustrations only');
+  });
+  it('glossary prompt: real named things excluded, meaning must depend on the debate, end marker', () => {
+    const p = glossaryPrompt('t', 'x', 1);
+    expect(p).toContain('its meaning depends on this debate');
+    expect(p).toContain('real organizations, laws, people, products, models, datasets or standards');
+    expect(p).toContain('=== END OF TRANSCRIPT ===');
+    expect(p).toContain('illustrations only');
+  });
+});
+
 describe('synthesis prompts carry the self-contained names rule (t/1524)', () => {
   it('is in the extract, map and evaluate prompts', () => {
-    expect(SELF_CONTAINED_NAMES_RULE).toContain('spell out a coined name the first time it appears in that section');
+    expect(SELF_CONTAINED_NAMES_RULE).toContain('the first time a coined name appears in that section');
     const prompts = [
       synthExtractPrompt.toString(), synthMapPrompt.toString(), synthEvaluatePrompt.toString(),
     ];

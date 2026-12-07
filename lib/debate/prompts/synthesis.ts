@@ -14,7 +14,8 @@ import { truncationNotice } from './shared-instructions.js';
  * read alone, so a coined name must be spelled out where it first appears in that section.
  */
 export const SELF_CONTAINED_NAMES_RULE = `=== NAMES COINED IN THE DEBATE ===
-Debaters sometimes coin a name for something they built together (for example "the merged design" or "the twelve-month test"). A reader may open any one section on its own, without the rest. In every section that can be read alone ("where_it_landed", each disagreement, each crux), spell out a coined name the first time it appears in that section: say in a few plain words what it refers to, then use the name. Do not assume the reader met the name elsewhere.`;
+Sometimes the debaters coin a name for something they built or agreed together. Illustrations only (do not look for these): "the merged design", "the twelve-month test". A reader may open any one section on its own. In every section that can be read alone ("where_it_landed", each disagreement, each crux), the first time a coined name appears in that section, say in at most 15 words what it refers to, then use the name.
+Only do this for a name that has no meaning outside this debate. Do NOT explain general vocabulary, technical terms, acronyms, the names of the perspectives, or real organizations, laws, people, products, datasets or standards.`;
 
 // ── Multi-phase synthesis prompts (PQ-5) ────────────────
 
