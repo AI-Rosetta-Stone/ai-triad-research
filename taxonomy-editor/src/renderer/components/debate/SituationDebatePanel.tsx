@@ -154,20 +154,19 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
       <div className="sit-debate-header">
         <div className="sit-debate-title">
           <span className="sit-debate-title-text">Situation Debate</span>
-          <span className="sit-debate-title-sub">{node.name}</span>
+          <span className="sit-debate-title-sub">{node.label}</span>
         </div>
         <div className="sit-debate-pov-select">
           {AI_POVERS.map(id => {
             const info = POVER_INFO[id];
             return (
-              <label key={id} className={`sit-debate-pov-opt${selected.has(id) ? ' active' : ''}`} title={info.desc}>
-                <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} disabled={id === 'user' && anonDebatesOff} />
-                <span className="sit-debate-pov-glyph" style={{ color: info.color }}>{info.glyph}</span>
-                <span className="sit-debate-pov-label">{info.label}</span>
+              <label key={id} className={`sit-debate-pov-opt${selected.has(id) ? ' active' : ''}`} title={info.personality}>
+                <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} disabled={anonDebatesOff} />
+                <span className="sit-debate-pov-label" style={{ color: info.color }}>{info.label}</span>
               </label>
             );
           })}
-          {POVER_INFO['user'] && (
+          {userIsPover && (
             <label className="sit-debate-pov-user-opt">
               <input type="checkbox" checked={userIsPover} onChange={(e) => setUserIsPover(e.target.checked)} disabled={anonDebatesOff} />
               <span className="sit-debate-pov-label">User (your input)</span>
@@ -212,7 +211,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
               family={customFamily}
               model={customModel}
               onFamilyChange={setCustomFamily}
-              onModelChange={setCustomModel}
+              onModelChange={(model) => setCustomModel(model as string)}
               defaultModelId={geminiModel}
               temperature={{
                 value: temperature,
