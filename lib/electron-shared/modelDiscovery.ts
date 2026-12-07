@@ -509,7 +509,7 @@ async function ollamaContextLength(base: string, name: string, fetchFn: FetchFn)
 /**
  * The models on the Ollama server at `baseUrl`: GET {baseUrl}/api/tags, plus num_ctx from /api/show for each (up to
  * 50 models). THROWS an ActionableError naming the URL when the server is unreachable or answers badly. Never writes
- * ai-models.json (t/1512).
+ * ai-models.json (t/1512). A reply that is not an Ollama model list (non-JSON, or JSON with no `models` array) throws a plain SyntaxError.
  */
 export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch): Promise<OllamaModel[]> {
   const base = normalizeOllamaBaseUrl(baseUrl);
@@ -532,8 +532,13 @@ export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch
       nextSteps: ['Verify the URL points at an Ollama server', 'Check the Ollama version'],
     });
   }
-  const json = await resp.json() as { models?: OllamaTagsEntry[] };
-  const tags = json.models ?? [];
+  const json = await resp.json() as { models?: unknown };
+  // A reply without a models array is not an Ollama server (`models: []` is a valid empty server). Thrown as a plain SyntaxError, the
+  // same class a non-JSON body already surfaces as, so a caller can tell "answered but not Ollama" from "unreachable" (t/1512).
+  if (json === null || typeof json !== 'object' || !Array.isArray(json.models)) {
+    throw new SyntaxError(`${base}/api/tags answered JSON without a models array: this does not look like an Ollama server`);
+  }
+  const tags = json.models as OllamaTagsEntry[];
   const ctx = await Promise.all(tags.map((m, i) => (i < OLLAMA_SHOW_MAX_MODELS ? ollamaContextLength(base, m.name, fetchFn) : Promise.resolve(undefined))));
   return tags.map((m, i): OllamaModel => ({
     name: m.name,

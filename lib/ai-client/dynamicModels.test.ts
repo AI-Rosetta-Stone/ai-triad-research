@@ -134,6 +134,18 @@ describe('listOllamaModels and discoverOllamaModels', () => {
     await expect(listOllamaModels(REMOTE, async () => { throw new Error('ECONNREFUSED'); })).rejects.toThrow(/Can't reach Ollama at http:\/\/192\.168\.1\.20:11434: ECONNREFUSED/);
     await expect(listOllamaModels(REMOTE, async () => ({ ok: false, status: 404 }) as Response)).rejects.toThrow(/HTTP 404/);
   });
+  it('a reply that is not an Ollama model list is rejected as a plain SyntaxError (not ActionableError); models: [] stays valid', async () => {
+    const reply = (body: unknown): FetchFn => async () => ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
+    for (const body of [{}, { error: 'x' }, { models: null }, { models: 'llama' }, [], null]) {
+      const err = await listOllamaModels(REMOTE, reply(body)).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SyntaxError);
+      expect(String((err as Error).message)).toMatch(/does not look like an Ollama server/);
+    }
+    await expect(listOllamaModels(REMOTE, async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }) as unknown as Response)).rejects.toBeInstanceOf(SyntaxError);
+    expect(await listOllamaModels(REMOTE, reply({ models: [] }))).toEqual([]);
+    await expect(discoverOllamaModels(REMOTE, reply({}))).rejects.toBeInstanceOf(SyntaxError);
+    expect(getDynamicModels('ollama', REMOTE)).toEqual([]);
+  });
   it('discoverOllamaModels registers the overlay and returns entries a picker can show and a call can resolve', async () => {
     const entries = await discoverOllamaModels(REMOTE, ollamaFetch([]));
     expect(entries.map((e) => e.label)).toEqual(['llama3:8b (8B) Q4_0', 'tiny:1b']);
