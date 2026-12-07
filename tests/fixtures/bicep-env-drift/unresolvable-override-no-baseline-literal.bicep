@@ -12,3 +12,6 @@ var baseEnv = [
 var stagingEnvOverrides = [
   { name: 'ALLOWED_ORIGINS', value: 'https://staging.${someResource.properties.domain}' }
 ]
+
+// t/1472: -ForStaging derives the managed set from this line and fails closed without it
+var stagingContainerEnv = concat(stagingBaseEnv)

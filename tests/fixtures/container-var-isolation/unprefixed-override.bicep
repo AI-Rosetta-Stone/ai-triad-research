@@ -19,3 +19,6 @@ var stagingEnvOverrides = [
   { name: 'AZURE_MULTI_A_CONTAINER', value: 'staging-multi-a' }
   { name: 'AZURE_MULTI_B_CONTAINER', value: 'staging-multi-b' }
 ]
+
+// t/1473: Get-BicepBaseEnv -NamesOnly -ForStaging requires the staging container env concat (fails closed without it).
+var stagingContainerEnv = concat(stagingBaseEnv)

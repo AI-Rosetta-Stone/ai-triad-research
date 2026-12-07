@@ -105,6 +105,52 @@ if ($NamesOnly) {
             }
         }
     }
+    # t/1472: the staging container's env is `var stagingContainerEnv = concat(stagingBaseEnv, <extra vars>...)`. The extras
+    # (stagingExtraFreeTier, stagingExtraFreePoolTokensCap, and any added later) declare entries OUTSIDE baseEnv and
+    # stagingEnvOverrides. Left out of the managed set, Sync-StagingEnv would class them orphans and remove them at every
+    # deploy-staging run. So derive the set from the concat: for every var it names (other than the ones already read above), read
+    # ALL its `name: 'X'` keys, including the `cond ? [ { ... } ] : []` form. A key counts as managed even when the conditional
+    # is empty today, so the entry is not pruned while its param is ''. Fail closed: a named var with no parseable block (not
+    # found, or no name keys) throws, rather than returning a short set that would prune its entries.
+    if ($ForStaging) {
+        if ($content -match '(?s)var stagingContainerEnv\s*=\s*concat\((.*?)\)') {
+            $covered = @('baseEnv', 'stagingEnvOverrides', 'stagingBaseEnv')   # stagingBaseEnv = filter(baseEnv) + stagingEnvOverrides, both read above
+            $named = @($Matches[1] -split ',' | ForEach-Object { ($_ -replace '//.*$', '').Trim() } | Where-Object { $_ })
+            $declStart = '(?m)^(?:var|param|resource|output|module|func|type|targetScope|metadata)\b'
+            foreach ($id in $named) {
+                if ($id -in $covered) { continue }
+                if ($id -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
+                    throw (New-ActionableError -Goal 'Derive the managed staging env names from stagingContainerEnv' `
+                        -Problem "stagingContainerEnv names '$id', which is not a plain var name this parser can follow" `
+                        -Location 'Get-BicepBaseEnv.ps1, -NamesOnly -ForStaging (t/1472)' `
+                        -NextSteps 'Name only plain vars in the concat(...) in main.bicep, or extend the parser deliberately. Never return a short set: Sync-StagingEnv would remove the entries it did not read.')
+                }
+                $start = [regex]::Match($content, "(?m)^var\s+$([regex]::Escape($id))\s*=")
+                $body = $null
+                if ($start.Success) {
+                    $rest = $content.Substring($start.Index + $start.Length)
+                    $next = [regex]::Match($rest, $declStart)
+                    $body = if ($next.Success) { $rest.Substring(0, $next.Index) } else { $rest }
+                    $body = ($body -split "`n" | ForEach-Object { $_ -replace '//.*$', '' }) -join "`n"   # a comment may mention name: 'X'
+                }
+                $found = @()
+                if ($body) { $found = @([regex]::Matches($body, $namePattern) | ForEach-Object { $_.Groups[1].Value }) }
+                if ($found.Count -eq 0) {
+                    throw (New-ActionableError -Goal 'Derive the managed staging env names from stagingContainerEnv' `
+                        -Problem "stagingContainerEnv names '$id' but no parseable `{ name: 'X', ... }` block was found for it ($(if ($start.Success) { 'declared, but it has no name keys' } else { 'no `var` declaration found' }))" `
+                        -Location 'Get-BicepBaseEnv.ps1, -NamesOnly -ForStaging (t/1472)' `
+                        -NextSteps "Declare var $id as an array of { name: 'X', ... } entries (a conditional `cond ? [ {...} ] : []` is fine), or extend the parser. Sync-StagingEnv would otherwise treat its entries as orphans and remove them (t/1472).")
+                }
+                foreach ($n in $found) { if ($n -notin $allNames) { $allNames.Add($n) } }
+            }
+        } else {
+            # Fail closed (TL p/9#1457): this set decides which live env vars Sync-StagingEnv deletes, so a short set is fail-open.
+            throw (New-ActionableError -Goal 'Derive the managed staging env names from stagingContainerEnv' `
+                -Problem "'var stagingContainerEnv = concat(...)' was not found in $BicepPath (renamed, or built another way), so the extras it names cannot be read" `
+                -Location 'Get-BicepBaseEnv.ps1, -NamesOnly -ForStaging (t/1472)' `
+                -NextSteps 'Keep the staging container env as var stagingContainerEnv = concat(stagingBaseEnv, <extra vars>), or update this parser deliberately. Never return a short set: Sync-StagingEnv would remove the live env vars it did not read.')
+        }
+    }
     return [string[]]$allNames
 }
 
