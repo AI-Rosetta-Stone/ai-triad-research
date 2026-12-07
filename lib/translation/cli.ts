@@ -188,6 +188,11 @@ export function applyExecutionProvider(argv: readonly string[], env: NodeJS.Proc
   return 'cpu';
 }
 
+/** The embedder identity folded into resolver_version on the real-ONNX path: `<onnx model id>|ep:<cpu|gpu>` (t/1502). */
+export function onnxIdentity(modelId: string | undefined, ep: ExecutionProvider): string {
+  return `${modelId ?? 'unknown'}|ep:${ep}`;
+}
+
 export function dictionaryConfigHash(dir: string, embText: string): string {
   const versionPath = path.join(dir, 'schema', 'version.json');
   const updated = fs.existsSync(versionPath) ? (JSON.parse(fs.readFileSync(versionPath, 'utf8')) as { updated_at?: string }).updated_at ?? 'unknown' : 'unknown';
@@ -216,7 +221,7 @@ export async function runCli(
       senseEmbeddings: new Map(Object.entries(embFile.entries)),
       embedContext,
       embeddingModelId: embFile.model ?? 'unknown',
-      onnxId: io.embedContext !== undefined ? undefined : `${onnxModelId() ?? 'unknown'}|ep:${ep}`,
+      onnxId: io.embedContext !== undefined ? undefined : onnxIdentity(onnxModelId(), ep),
       configHash: dictionaryConfigHash(dir, embText),
       warn,
     });

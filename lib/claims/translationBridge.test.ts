@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleLine } from './jsonLinesBridge.js';
 import { createLoader } from '../dictionary/loader.js';
 import { containsPhrase, stem } from '../translation/containment.js';
-import { applyExecutionProvider, createTranslationBridge, dictionaryConfigHash, runCli } from '../translation/cli.js';
+import { applyExecutionProvider, createTranslationBridge, onnxIdentity, dictionaryConfigHash, runCli } from '../translation/cli.js';
 import { buildFallbackPrompt, fallbackPromptSha256, fallbackPromptTemplate, FALLBACK_PROMPT_PATH, renderFallbackPrompt } from '../translation/llmFallback.js';
 
 const dirs: string[] = [];
@@ -269,6 +269,14 @@ describe('translation bridge: execution provider (t/1476)', () => {
     const env: NodeJS.ProcessEnv = { AI_TRIAD_ONNX_FORCE_CPU: '1' };
     expect(applyExecutionProvider(['--gpu'], env)).toBe('gpu');
     expect('AI_TRIAD_ONNX_FORCE_CPU' in env).toBe(false);
+  });
+  it('onnxIdentity ends |ep:cpu or |ep:gpu, so the two resolver_versions never look the same (t/1502)', () => {
+    expect(onnxIdentity('model-abc', 'cpu')).toBe('model-abc|ep:cpu');
+    expect(onnxIdentity('model-abc', 'gpu')).toBe('model-abc|ep:gpu');
+    expect(onnxIdentity(undefined, 'cpu')).toBe('unknown|ep:cpu');
+    const mk = (ep: 'cpu' | 'gpu') => createTranslationBridge({ loader: createLoader(fixtureDictionary()), senseEmbeddings: new Map(), embedContext: null, embeddingModelId: 'm', onnxId: onnxIdentity('model-abc', ep), configHash: 'c', warn: () => {} }).resolverVersion;
+    expect(mk('cpu')).toMatch(/|onnx:model-abc|ep:cpu$/);
+    expect(mk('gpu')).not.toBe(mk('cpu'));
   });
   it('refuses --cpu with --gpu', () => {
     expect(() => applyExecutionProvider(['--cpu', '--gpu'], {})).toThrow(/both given/);
