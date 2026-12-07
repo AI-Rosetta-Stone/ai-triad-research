@@ -3,11 +3,12 @@
 
 // t/1529 (t/1524 C, HLD §4a cond. 5): the two limits on the admin "Draft with AI" call, which spends the server's key.
 //   1. A per-admin daily count (default 20): one CAS record per (hash of the admin stable id, UTC day).
-//   2. A server-wide daily TOKEN cap standing in for the $1 a day (TL t/1529#4: a token cap as the proxy, sized from the
-//      usage id's price): one CAS record per UTC day, reserved before the call and settled after it.
+//   2. A server-wide daily DOLLAR cap (default $1), counted in micro-dollars at the model registry's price AT CALL TIME (TL p/16#833:
+//      the price is read at run time, so the cap tightens by itself when a price changes): one CAS record per UTC day, reserved
+//      before the call and settled after it.
 // Both are JsonDocStore records in the default user-content container, under their own top-level prefixes:
 //   glossary-draft-counter/<YYYY-MM-DD>/<sha256 hex of the lower-cased admin id>.json   { count }
-//   glossary-draft-spend/<YYYY-MM-DD>.json                                              { tokens }
+//   glossary-draft-spend/<YYYY-MM-DD>.json                                              { microUsd }
 // A record is only ever read or written for its own UTC day (a settle that lands after midnight goes to the record of the
 // day it RESERVED on), so a 2-day delete-after-modification lifecycle rule is safe (DeployAzure t/1538). The admin id is
 // only ever a hash in a name; the records hold counts, never text.
@@ -27,10 +28,10 @@ export const GLOSSARY_BUDGET_RECORD_INVALID = 'GLOSSARY_BUDGET_RECORD_INVALID';
 const MAX_CAS_RETRIES = 25;
 
 interface CountRecord { count: number }
-interface SpendRecord { tokens: number }
+interface SpendRecord { microUsd: number }
 
-export interface GlossaryDraftLimits { perAdminPerDay: number; dailyTokenCap: number; estimateTokens: number }
-export interface GlossaryDraftReservation { day: string; adminKey: string; estimateTokens: number }
+export interface GlossaryDraftLimits { perAdminPerDay: number; dailyCapMicroUsd: number; estimateMicroUsd: number }
+export interface GlossaryDraftReservation { day: string; adminKey: string; estimateMicroUsd: number }
 export type GlossaryDraftAdmission =
   | { admitted: true; reservation: GlossaryDraftReservation; draftsToday: number }
   | { admitted: false; reason: 'admin_daily' | 'server_budget'; limit: number; resetsAt: string };
@@ -76,9 +77,9 @@ function checkCount(doc: unknown): CountRecord {
 }
 
 function checkSpend(doc: unknown): SpendRecord {
-  const tokens = (doc as { tokens?: unknown } | null)?.tokens;
-  if (typeof doc !== 'object' || doc === null || Array.isArray(doc) || !Number.isSafeInteger(tokens) || (tokens as number) < 0) {
-    throw invalid('The stored spend record is not { tokens: <non-negative integer> }; it was left as it is.', GLOSSARY_BUDGET_RECORD_INVALID);
+  const microUsd = (doc as { microUsd?: unknown } | null)?.microUsd;
+  if (typeof doc !== 'object' || doc === null || Array.isArray(doc) || !Number.isSafeInteger(microUsd) || (microUsd as number) < 0) {
+    throw invalid('The stored spend record is not { microUsd: <non-negative integer> }; it was left as it is.', GLOSSARY_BUDGET_RECORD_INVALID);
   }
   return doc as SpendRecord;
 }
@@ -96,13 +97,13 @@ async function bumpCount(day: string, adminKey: string, delta: 1 | -1, limit: nu
   );
 }
 
-async function reserveTokens(day: string, estimate: number, cap: number): Promise<boolean> {
+async function reserveMicroUsd(day: string, estimate: number, cap: number): Promise<boolean> {
   return spends().rmw<SpendRecord, boolean>(
-    spendName(day), () => ({ tokens: 0 }),
+    spendName(day), () => ({ microUsd: 0 }),
     (raw) => {
       const doc = checkSpend(raw);
-      if (doc.tokens + estimate > cap) return { result: false, skipWrite: true };
-      doc.tokens += estimate;
+      if (doc.microUsd + estimate > cap) return { result: false, skipWrite: true };
+      doc.microUsd += estimate;
       return { result: true };
     },
   );
@@ -110,7 +111,7 @@ async function reserveTokens(day: string, estimate: number, cap: number): Promis
 
 function checkAdmitInput(adminId: unknown, limits: GlossaryDraftLimits, now: unknown): void {
   if (typeof adminId !== 'string' || adminId.length === 0 || adminId.length > 256) throw invalid('The admin id is empty or too long.', GLOSSARY_BUDGET_INVALID_INPUT);
-  if (!positiveInt(limits?.perAdminPerDay) || !positiveInt(limits?.dailyTokenCap) || !positiveInt(limits?.estimateTokens)) {
+  if (!positiveInt(limits?.perAdminPerDay) || !positiveInt(limits?.dailyCapMicroUsd) || !positiveInt(limits?.estimateMicroUsd)) {
     throw invalid('The limits must all be positive integers.', GLOSSARY_BUDGET_INVALID_INPUT);
   }
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw invalid('The clock value is not a valid date.', GLOSSARY_BUDGET_INVALID_INPUT);
@@ -126,17 +127,17 @@ export async function admitGlossaryDraft(adminId: string, limits: GlossaryDraftL
   if (!counted.ok) return { admitted: false, reason: 'admin_daily', limit: limits.perAdminPerDay, resetsAt };
   let reserved: boolean;
   try {
-    reserved = await reserveTokens(day, limits.estimateTokens, limits.dailyTokenCap);
+    reserved = await reserveMicroUsd(day, limits.estimateMicroUsd, limits.dailyCapMicroUsd);
   } catch (err) {
-    log.api.warn({ component: 'glossary-draft-budget', reason: 'reserve_failed', err: String(err).slice(0, 200) }, 'Glossary draft: the token reservation failed; giving the admin count back');
+    log.api.warn({ component: 'glossary-draft-budget', reason: 'reserve_failed', err: String(err).slice(0, 200) }, 'Glossary draft: the spend reservation failed; giving the admin count back');
     await giveBack(day, adminKey);
     throw err;
   }
   if (!reserved) {
     await giveBack(day, adminKey);
-    return { admitted: false, reason: 'server_budget', limit: limits.dailyTokenCap, resetsAt };
+    return { admitted: false, reason: 'server_budget', limit: limits.dailyCapMicroUsd, resetsAt };
   }
-  return { admitted: true, reservation: { day, adminKey, estimateTokens: limits.estimateTokens }, draftsToday: counted.count };
+  return { admitted: true, reservation: { day, adminKey, estimateMicroUsd: limits.estimateMicroUsd }, draftsToday: counted.count };
 }
 
 async function giveBack(day: string, adminKey: string): Promise<void> {
@@ -145,21 +146,21 @@ async function giveBack(day: string, adminKey: string): Promise<void> {
   }
 }
 
-/** Replace the reserved estimate with the tokens the call really used, in the record of the day it reserved on. A failed
- *  call passes 0, which releases the whole reservation and the admin's count. Never throws: it logs, because the call is done. */
-export async function settleGlossaryDraft(reservation: GlossaryDraftReservation, actualTokens: number, failed = false): Promise<void> {
+/** Replace the reserved estimate with what the call really cost, in the record of the day it reserved on. A failed call
+ *  releases the whole reservation and the admin's count. Never throws: it logs, because the call is done. */
+export async function settleGlossaryDraft(reservation: GlossaryDraftReservation, actualMicroUsd: number, failed = false): Promise<void> {
   try {
-    const actual = failed ? 0 : Math.max(0, Math.floor(Number.isFinite(actualTokens) ? actualTokens : reservation.estimateTokens));
+    const actual = failed ? 0 : Math.max(0, Math.floor(Number.isFinite(actualMicroUsd) ? actualMicroUsd : reservation.estimateMicroUsd));
     await spends().rmw<SpendRecord, true>(
-      spendName(reservation.day), () => ({ tokens: 0 }),
+      spendName(reservation.day), () => ({ microUsd: 0 }),
       (raw) => {
         const doc = checkSpend(raw);
-        doc.tokens = Math.max(0, doc.tokens - reservation.estimateTokens + actual);
+        doc.microUsd = Math.max(0, doc.microUsd - reservation.estimateMicroUsd + actual);
         return { result: true };
       },
     );
     if (failed) await giveBack(reservation.day, reservation.adminKey);
   } catch (err) {
-    log.api.warn({ component: 'glossary-draft-budget', reason: 'settle_failed', err: String(err) }, 'Glossary draft: could not settle the token reservation (the estimate stays counted until the day ends)');
+    log.api.warn({ component: 'glossary-draft-budget', reason: 'settle_failed', err: String(err) }, 'Glossary draft: could not settle the spend reservation (the estimate stays counted until the day ends)');
   }
 }

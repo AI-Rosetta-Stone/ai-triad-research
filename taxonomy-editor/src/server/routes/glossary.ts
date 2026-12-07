@@ -22,6 +22,7 @@ import { isAdmin } from '../community/community.js';
 import { getConfig } from '../runtimeConfig.js';
 import { admitGlossaryDraft, settleGlossaryDraft } from '../ai/glossaryDraftBudget.js';
 import { rankEntitiesForTerm, productionSimilarityDeps } from '../ai/entitySimilarity.js';
+import { glossaryPriceFrom, productionPriceSources, type GlossaryPrice, type GlossaryTokenUsage } from '../ai/glossaryDraftPrice.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { log } from '../logger.js';
@@ -40,7 +41,7 @@ export interface GlossaryStore {
 }
 
 export interface GlossaryDraftArgs { debateId: string; term: string; turns: number[]; apiKey?: string }
-export interface GlossaryDraftResult { definition: string; source_turns: number[]; model: string; prompt_version: string; tokens: number }
+export interface GlossaryDraftResult { definition: string; source_turns: number[]; model: string; prompt_version: string; usage: GlossaryTokenUsage }
 /** One suggestion, in exactly the shape the desktop findSimilarEntities returns (ElectronMain t/1530, src/main/debateGlossaryTypes.ts), so
  *  the bridge hides which side answered. `ref` is the raw token ('ent-467'); `score` is absent when no cosine was computed. */
 export interface SimilarEntity { ref: string; via: 'alias' | 'embedding'; score?: number; name: string; entity_type: string; description: string }
@@ -55,6 +56,8 @@ export interface GlossaryRouteDeps {
   entityState?: (ref: string) => Promise<EntityState | null>;
   draftTerm?: (args: GlossaryDraftArgs) => Promise<GlossaryDraftResult>;
   rankSimilar?: (q: string) => Promise<SimilarEntitiesResult>;
+  /** What a draft costs, priced from the model registry at call time. */
+  draftPrice?: GlossaryPrice;
   now?: () => Date;
 }
 
@@ -157,6 +160,7 @@ function resolveDeps(deps: GlossaryRouteDeps): Deps {
     entityState: deps.entityState ?? defaultEntityState,
     draftTerm: deps.draftTerm ?? unavailable('The glossary draft pass'),
     rankSimilar: deps.rankSimilar ?? ((q: string) => rankEntitiesForTerm(q, productionSimilarityDeps())), // t/1537's ranker over the registry and entity_embeddings.json
+    draftPrice: deps.draftPrice ?? glossaryPriceFrom(productionPriceSources()),
     now: deps.now ?? (() => new Date()),
   };
 }
@@ -248,7 +252,9 @@ type Admitted = Extract<Awaited<ReturnType<typeof admitGlossaryDraft>>, { admitt
 /** Reserve the server-key budget for a draft; the reservation, or null after the 429 has been written. */
 async function reserveDraft(d: Deps, res: ServerResponse): Promise<Admitted | null> {
   const cfg = getConfig().glossary;
-  const admission = await admitGlossaryDraft(adminId(), { perAdminPerDay: cfg.draftPerAdminPerDay, dailyTokenCap: cfg.draftDailyTokenCap, estimateTokens: cfg.draftEstimateTokens }, d.now());
+  // The estimate is priced NOW from the registry, so a price change tightens the cap with no code change (TL p/16#833). An unpriced model throws (503).
+  const estimateMicroUsd = await d.draftPrice.estimateMicroUsd({ inputTokens: cfg.draftEstimateInputTokens, outputTokens: cfg.draftEstimateOutputTokens });
+  const admission = await admitGlossaryDraft(adminId(), { perAdminPerDay: cfg.draftPerAdminPerDay, dailyCapMicroUsd: Math.round(cfg.draftDailyUsdCap * 1_000_000), estimateMicroUsd }, d.now());
   if (admission.admitted) return admission;
   const retryAfter = Math.max(1, Math.ceil((Date.parse(admission.resetsAt) - d.now().getTime()) / 1000));
   log.api.warn({ component: 'glossary', reason: admission.reason, limit: admission.limit }, 'Glossary AI draft refused: a daily limit was reached');
@@ -256,8 +262,16 @@ async function reserveDraft(d: Deps, res: ServerResponse): Promise<Admitted | nu
   res.setHeader('Retry-After', String(retryAfter));
   const perAdmin = admission.reason === 'admin_daily';
   error(res, perAdmin ? 'You have used your AI drafts for today' : "Today's AI draft budget is used up", 429, undefined,
-    { code: perAdmin ? 'glossary_draft_limit' : 'glossary_draft_budget', limit: admission.limit, resetsAt: admission.resetsAt });
+    { code: perAdmin ? 'glossary_draft_limit' : 'glossary_draft_budget', limit: admission.reason === 'admin_daily' ? admission.limit : admission.limit / 1_000_000, resetsAt: admission.resetsAt });
   return null;
+}
+
+/** What the call really cost; the estimate when the price cannot be read now (the reservation then stands as the charge). */
+async function actualMicroUsd(d: Deps, usage: GlossaryTokenUsage, fallback: number): Promise<number> {
+  try { return await d.draftPrice.costMicroUsd(usage); } catch (err) {
+    log.api.warn({ component: 'glossary', reason: 'cost_unreadable', err: String(err).slice(0, 200) }, 'Glossary draft: the price could not be read to settle; keeping the reserved estimate as the charge');
+    return fallback;
+  }
 }
 
 /** Run the pass under the reservation and settle it either way; the result, or null after the 502 has been written. */
@@ -270,7 +284,7 @@ async function runDraft(d: Deps, res: ServerResponse, id: string, request: Draft
     if (admitted) await settleGlossaryDraft(admitted.reservation, 0, true);
     throw err;
   }
-  if (admitted) await settleGlossaryDraft(admitted.reservation, result.tokens);
+  if (admitted) await settleGlossaryDraft(admitted.reservation, await actualMicroUsd(d, result.usage, admitted.reservation.estimateMicroUsd));
   const bad = definitionProblem(result.definition);
   if (!bad) return result;
   log.api.warn({ component: 'glossary', reason: 'draft_rejected', why: bad }, 'Glossary AI draft rejected: the model output is not an acceptable definition');

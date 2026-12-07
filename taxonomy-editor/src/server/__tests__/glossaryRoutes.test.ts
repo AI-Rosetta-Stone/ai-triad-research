@@ -9,7 +9,7 @@ import http from 'http';
 import { createHash } from 'crypto';
 import type { AddressInfo } from 'net';
 
-const h = vi.hoisted(() => ({ anon: false, admin: true, authDisabled: false, stable: 'github:admin-1' as string | undefined }));
+const h = vi.hoisted(() => ({ price: { inPer1M: 0.75, outPer1M: 3.75 }, anon: false, admin: true, authDisabled: false, stable: 'github:admin-1' as string | undefined }));
 const warnMock = vi.hoisted(() => vi.fn());
 const infoMock = vi.hoisted(() => vi.fn());
 const recordMock = vi.hoisted(() => vi.fn());
@@ -56,7 +56,7 @@ const TURNS = 40;
 let debates: Record<string, number> = {};
 let entities: Record<string, 'approved' | 'proposed' | 'deprecated' | 'merged'> = {};
 let draftCalls = 0;
-let draftImpl: () => Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string; tokens: number }>;
+let draftImpl: () => Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string; usage: { inputTokens: number; outputTokens: number } }>;
 const FIXED_NOW = new Date('2026-12-07T15:00:00Z');
 let nowValue = FIXED_NOW;
 
@@ -66,6 +66,10 @@ beforeAll(async () => {
   registerGlossaryRoutes(router as never, {} as ServerCtx, {
     store, transcriptLength: async (id) => debates[id] ?? null, entityState: async (ref) => entities[ref] ?? null,
     draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => ({ preselect: true, candidates: [{ ref: 'ent-1', via: 'alias', name: q, entity_type: 'organization', description: 'd1' }, { ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' }, { ref: 'ent-3', via: 'embedding', score: 0.65, name: 'c', entity_type: 'person', description: 'd3' }, { ref: 'ent-4', via: 'embedding', score: 0.61, name: 'd', entity_type: 'person', description: 'd4' }] }),
+    draftPrice: {
+      estimateMicroUsd: async (e) => { if (Number.isNaN(h.price.inPer1M)) throw Object.assign(new Error('unpriced'), { glossaryUnavailable: 'The glossary draft price' }); return Math.ceil(e.inputTokens * h.price.inPer1M + e.outputTokens * h.price.outPer1M); },
+      costMicroUsd: async (u) => Math.ceil(u.inputTokens * h.price.inPer1M + u.outputTokens * h.price.outPer1M),
+    },
     now: () => nowValue,
   });
   server = http.createServer((req, res) => {
@@ -83,8 +87,8 @@ afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); 
 beforeEach(() => {
   h.anon = false; h.admin = true; h.authDisabled = false; h.stable = 'github:admin-1';
   stored = null; writes = 0; nextVersion = 1; debates = { d1: TURNS }; entities = { 'ent-467': 'approved', 'ent-9': 'proposed' };
-  draftCalls = 0; nowValue = FIXED_NOW;
-  draftImpl = async () => ({ definition: 'A name the debaters coined for the merged design.', source_turns: [22, 30], model: 'm', prompt_version: 'p1', tokens: 3000 });
+  draftCalls = 0; nowValue = FIXED_NOW; h.price = { inPer1M: 0.75, outPer1M: 3.75 };
+  draftImpl = async () => ({ definition: 'A name the debaters coined for the merged design.', source_turns: [22, 30], model: 'm', prompt_version: 'p1', usage: { inputTokens: 3000, outputTokens: 200 } });
   setGlossaryDraftStores({ counter: new InMemoryJsonDocStore({ prefix: 'glossary-draft-counter', maxCasRetries: 25 }), spend: new InMemoryJsonDocStore({ prefix: 'glossary-draft-spend', maxCasRetries: 25 }) });
   warnMock.mockClear(); infoMock.mockClear(); recordMock.mockClear();
 });
@@ -277,11 +281,14 @@ describe('POST /api/debates/:id/glossary/draft', () => {
     expect((await draft()).status).toBe(200);
   });
 
-  it('the server-wide token cap: a draft that would pass it is 429 glossary_draft_budget, and the admin is not charged for the refusal', async () => {
-    const cap = getConfig().glossary.draftDailyTokenCap;
-    const est = getConfig().glossary.draftEstimateTokens;
-    const fits = Math.floor(cap / est);
-    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', tokens: est }); // uses exactly its estimate
+  // Debate Engine t/1527#4: synthesis.glossary prices at $0.75 / $3.75 per 1M until 2027-01-01, then double. The estimate is 15,000 in + 4,096 out.
+  const estimateUsd = () => (15_000 * h.price.inPer1M + 4_096 * h.price.outPer1M) / 1_000_000;
+  const exactUsage = { inputTokens: 15_000, outputTokens: 4_096 }; // a draft that costs exactly its estimate
+
+  it('the server-wide $1 a day: about 37 drafts at today\'s price, then 429 glossary_draft_budget, and the refused admin is not charged', async () => {
+    const fits = Math.floor(1 / estimateUsd());
+    expect(fits).toBe(37);
+    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', usage: exactUsage });
     for (let i = 0; i < fits; i++) {
       h.stable = `github:a${i}`; // a different admin each time, so the per-admin limit never binds
       expect((await draft()).status, `draft ${i}`).toBe(200);
@@ -289,9 +296,8 @@ describe('POST /api/debates/:id/glossary/draft', () => {
     h.stable = 'github:late';
     const refused = await draft();
     expect(refused.status).toBe(429);
-    expect(refused.body.code).toBe('glossary_draft_budget');
+    expect(refused.body).toMatchObject({ code: 'glossary_draft_budget', limit: 1 });
     expect(draftCalls).toBe(fits);
-    // the late admin was not charged: their count rolled back, so with the budget freed they still have all 20
     const spend = (setGlossaryDraftStoresForTest.spend as InMemoryJsonDocStore);
     expect(spend._namesForTest()).toEqual(['glossary-draft-spend/2026-12-07.json']);
     const lateName = `glossary-draft-counter/2026-12-07/${createHash('sha256').update('github:late').digest('hex')}.json`;
@@ -299,22 +305,41 @@ describe('POST /api/debates/:id/glossary/draft', () => {
     expect(lateCount?.doc.count ?? 0).toBe(0); // the refusal gave the count back
   });
 
-  it('settling replaces the estimate with the actual tokens, so cheap drafts leave room', async () => {
-    const est = getConfig().glossary.draftEstimateTokens;
-    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', tokens: 100 });
+  it('when the registry price doubles (the 2027-01-01 promo end) the same $1 buys about half as many drafts, with no code change', async () => {
+    h.price = { inPer1M: 1.5, outPer1M: 7.5 };
+    const fits = Math.floor(1 / estimateUsd());
+    expect(fits).toBe(18);
+    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', usage: exactUsage });
+    for (let i = 0; i < fits; i++) { h.stable = `github:p${i}`; expect((await draft()).status, `draft ${i}`).toBe(200); }
+    h.stable = 'github:late2';
+    expect((await draft()).body.code).toBe('glossary_draft_budget');
+    expect(draftCalls).toBe(fits);
+  });
+
+  it('settling replaces the estimate with the real cost, so cheap drafts leave room', async () => {
+    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', usage: { inputTokens: 1000, outputTokens: 100 } });
     for (let i = 0; i < 25; i++) { h.stable = `github:c${i}`; expect((await draft()).status).toBe(200); }
     const spend = setGlossaryDraftStoresForTest.spend as InMemoryJsonDocStore;
-    const rec = await spend.read<{ tokens: number }>('glossary-draft-spend/2026-12-07.json');
-    expect(rec!.doc.tokens).toBe(2500);
-    expect(est).toBeGreaterThan(100);
+    const rec = await spend.read<{ microUsd: number }>('glossary-draft-spend/2026-12-07.json');
+    expect(rec!.doc.microUsd).toBe(25 * Math.ceil(1000 * 0.75 + 100 * 3.75)); // 25 x 1,125 micro-dollars, not 25 x the 26,610 estimate
+  });
+
+  it('an unpriced model (the price cannot be read) is 503 and neither the AI nor the budget is touched', async () => {
+    h.price = { inPer1M: NaN, outPer1M: NaN };
+    const r = await draft();
+    expect(r.status).toBe(503);
+    expect(r.body.code).toBe('GLOSSARY_UNAVAILABLE');
+    expect(draftCalls).toBe(0);
+    const spend = setGlossaryDraftStoresForTest.spend as InMemoryJsonDocStore;
+    expect(spend._namesForTest()).toEqual([]);
   });
 
   it('a failed AI call releases the reservation and the admin count', async () => {
     draftImpl = async () => { throw new Error('provider down'); };
     expect((await draft()).status).toBe(500);
     const spend = setGlossaryDraftStoresForTest.spend as InMemoryJsonDocStore;
-    expect((await spend.read<{ tokens: number }>('glossary-draft-spend/2026-12-07.json'))!.doc.tokens).toBe(0);
-    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', tokens: 100 });
+    expect((await spend.read<{ microUsd: number }>('glossary-draft-spend/2026-12-07.json'))!.doc.microUsd).toBe(0);
+    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', usage: { inputTokens: 100, outputTokens: 10 } });
     for (let i = 0; i < 20; i++) expect((await draft()).status).toBe(200); // all 20 still available
   });
 
@@ -324,7 +349,7 @@ describe('POST /api/debates/:id/glossary/draft', () => {
   });
 
   it('an unusable model definition (a link, or over 60 words) is 502 and still settled', async () => {
-    draftImpl = async () => ({ definition: 'See https://x.example', source_turns: [], model: 'm', prompt_version: 'p', tokens: 100 });
+    draftImpl = async () => ({ definition: 'See https://x.example', source_turns: [], model: 'm', prompt_version: 'p', usage: { inputTokens: 100, outputTokens: 10 } });
     const r = await draft();
     expect(r.status).toBe(502);
     expect(r.body.code).toBe('glossary_draft_unusable');
