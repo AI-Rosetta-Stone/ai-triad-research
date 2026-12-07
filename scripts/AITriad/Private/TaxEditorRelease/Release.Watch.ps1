@@ -108,6 +108,9 @@ function Wait-ReleaseRun {
     $s1Extended = $false
     $s4Alerted = $false
     $s3Logged = $false
+    $approvalSince = $null       # t/1549: when the run began waiting on an environment approval (its own clock, not the stall clock)
+    $approvalReadWarned = $false
+    $prevPoll = $null
     $stallAttempts = if ($StepState -and $StepState.ContainsKey('stallAttempts')) { [int]$StepState['stallAttempts'] } else { 0 }
     $maxStall = if ($Policy -eq 'Idempotent') { [int](Get-ReleasePolicyValue -Ctx $Ctx -Name 'maxStallRestarts' -Default 2) } else { 1 }
     $hardSec = $budget.HardSec
@@ -124,6 +127,7 @@ function Wait-ReleaseRun {
             $lastProgress = $now
             $start = $start + $gap
         }
+        $prevPoll = $lastPoll
         $lastPoll = $now
         $run = Get-ReleaseRun -Ctx $Ctx -RunId $RunId
         $jobs = @(Get-ReleaseRunJobs -Ctx $Ctx -RunId $RunId | Where-Object { $j = $_; -not ($IgnoreJobs | Where-Object { Test-ReleaseJobName -Actual $j.name -Expected $_ }) })
@@ -146,6 +150,40 @@ function Wait-ReleaseRun {
                 Update-ReleaseProgress -Ctx $Ctx -Level 2 -Completed
                 return [pscustomobject]@{ Run = $run; Jobs = $jobs }
             }
+        }
+
+        # t/1549: a run or job 'waiting' may be waiting for a PERSON (the PI's environment approval, D-75), which is not an S1 stall.
+        # While an environment review is pending: say so, keep the stall clock and the hard budget out of it, and run a separate approval clock.
+        # An unreadable pending_deployments is today's behaviour plus a WARN (fail closed).
+        $apv = $null
+        if ($run.status -eq 'waiting' -or @($jobs | Where-Object { $_.status -eq 'waiting' }).Count -gt 0) {
+            $apv = Get-ReleasePendingApproval -Ctx $Ctx -RunId $RunId
+            if (-not $apv.Read -and -not $approvalReadWarned) {
+                Write-ReleaseLog -Ctx $Ctx -Event 'approval' -Detail "run $RunId is waiting but its pending approvals could not be read ($($apv.Error)); classifying the wait as before" -RunId $RunId -Warn
+                $approvalReadWarned = $true
+            }
+        }
+        if ($apv -and $apv.Read -and @($apv.Pending).Count -gt 0) {
+            $envName = @($apv.Pending) -join ', '
+            $review = if (@($apv.Urls).Count -gt 0) { @($apv.Urls)[0] } else { $runUrl }
+            if (-not $approvalSince) {
+                $approvalSince = $now
+                Write-ReleaseLog -Ctx $Ctx -Event 'approval' -Detail "run $RunId is awaiting PI approval (environment $envName): $review. Not a stall; the approval clock is separate." -RunId $RunId -Class 'Conflict' -Warn
+            }
+            elseif ($prevPoll) { $start = $start.AddSeconds(($now - $prevPoll).TotalSeconds) }   # the time spent awaiting a person does not count against the hard budget
+            $lastProgress = $now; $warned = $false
+            $apprSec = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'approvalWaitSec' -Default 3600)
+            $apprElapsed = ($now - $approvalSince).TotalSeconds
+            Update-ReleaseProgress -Ctx $Ctx -Level 2 -Activity $Workflow -Status "Awaiting PI approval (environment $envName), $(Format-ReleaseDuration $apprElapsed) of $(Format-ReleaseDuration $apprSec)" -CurrentOperation $review
+            if ($apprElapsed -gt $apprSec) {
+                throw (New-ReleaseStop -Ctx $Ctx -Class Stalled -Goal "Watch $Workflow run $RunId" -Problem "Run $RunId is still awaiting PI approval (environment $envName) after $(Format-ReleaseDuration $apprSec). The run is fine: it is waiting for a person." -NextSteps @("Approve (or reject) it: $review", 'The run keeps waiting; re-attach with -Resume, which never dispatches again') -Evidence @("pending approval: $envName", $review) -RunId $RunId)
+            }
+            Start-ReleaseSleep -Seconds ([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'pollQueuedSec' -Default 120))
+            continue
+        }
+        elseif ($approvalSince) {
+            Write-ReleaseLog -Ctx $Ctx -Event 'approval' -Detail "run $RunId is no longer awaiting approval after $(Format-ReleaseDuration (($now - $approvalSince).TotalSeconds))" -RunId $RunId
+            $approvalSince = $null; $lastProgress = $now
         }
 
         # Stall thresholds: queued uses its own timeout; a running step uses its own p95-derived one.
