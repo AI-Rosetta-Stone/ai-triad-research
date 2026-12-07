@@ -1,0 +1,335 @@
+{
+  "meta": {
+    "case": "pr-6185-approvals-stale-after-push",
+    "pr": 6185,
+    "asOf": "2026-12-07T01:31:20Z",
+    "expectedClass": "approved-not-armed",
+    "why": "pushed (head 66aa27b) AFTER its approvals (at ccd5b5bc6); the new head is green; the re-approvals at the new head come only at 01:31:25-01:31:30, after this asOf. classifyBlocker counts ANY APPROVED review, so it calls this approved-not-armed: the PR doctor must re-check the approval AT THE HEAD (Security: re-read the head before enqueue)",
+    "recordedAt": "2026-12-07T12:31:49.891Z",
+    "source": "live API data for #6185 (stripped), cut at asOf",
+    "derived": [
+      "pull.* and graphql as for #6196"
+    ]
+  },
+  "api": {
+    "pull": {
+      "number": 6185,
+      "draft": false,
+      "state": "open",
+      "labels": [],
+      "mergeable": true,
+      "mergeable_state": "clean",
+      "auto_merge": null,
+      "body": "Tier: T2\nIsolation: the new parameter feeds ONLY staging's env (an entry of stagingEnvOverrides); prod's baseEnv and containerEnv are untouched and a test pins that. '0' = report-only = the rollback. Merging deploys nothing by itself; the staging deploy applies it, and prod's apply carries the template but changes no prod resource (what-if in the PR comment).\n",
+      "user": {
+        "login": "jpsnover",
+        "type": "User"
+      },
+      "head": {
+        "sha": "66aa27b303ae203ef7a88c94c7b8f4dcf8de5685",
+        "ref": "train/security-20261207c"
+      },
+      "base": {
+        "ref": "main"
+      },
+      "created_at": "2026-12-07T01:23:36Z"
+    },
+    "runs": [
+      {
+        "id": 47729541358,
+        "path": ".github/workflows/ci.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:31:07Z",
+        "run_started_at": "2026-12-07T01:31:07Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729541901,
+        "path": ".github/workflows/merge-approval.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:31:07Z",
+        "run_started_at": "2026-12-07T01:31:07Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729541929,
+        "path": ".github/workflows/tier-check.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:31:07Z",
+        "run_started_at": "2026-12-07T01:31:07Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729541866,
+        "path": ".github/workflows/t1-approval-guard.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:31:07Z",
+        "run_started_at": "2026-12-07T01:31:07Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729540891,
+        "path": ".github/workflows/cl-path-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:31:06Z",
+        "run_started_at": "2026-12-07T01:31:06Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729540897,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:31:06Z",
+        "run_started_at": "2026-12-07T01:31:50Z",
+        "run_attempt": 2,
+        "pull_requests": []
+      },
+      {
+        "id": 47729540881,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:31:06Z",
+        "run_started_at": "2026-12-07T01:31:06Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500341,
+        "path": ".github/workflows/ci.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500384,
+        "path": ".github/workflows/consult-hold-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:31:50Z",
+        "run_attempt": 2,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500359,
+        "path": ".github/workflows/codeql.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500392,
+        "path": ".github/workflows/joint-gv-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500272,
+        "path": ".github/workflows/dependabot-lockfile-heal.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "skipped",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500250,
+        "path": ".github/workflows/foreign-commit-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500348,
+        "path": ".github/workflows/cancel-superseded-runs.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500294,
+        "path": ".github/workflows/cl-path-check.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729500336,
+        "path": ".github/workflows/stray-file-guard.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:45Z",
+        "run_started_at": "2026-12-07T01:30:45Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729497784,
+        "path": ".github/workflows/tier-check.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:43Z",
+        "run_started_at": "2026-12-07T01:30:43Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729497705,
+        "path": ".github/workflows/merge-approval.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:43Z",
+        "run_started_at": "2026-12-07T01:30:43Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      },
+      {
+        "id": 47729497728,
+        "path": ".github/workflows/t1-approval-guard.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-07T01:30:43Z",
+        "run_started_at": "2026-12-07T01:30:43Z",
+        "run_attempt": 1,
+        "pull_requests": []
+      }
+    ],
+    "comments": [
+      {
+        "body": "<!-- tier-check:verdict -->\n**tier-check (advisory)** — declared tier: `T2`\n\n- R5 (advisory): declared Tier: T2 but the consult-hold label is missing\n- R6 (advisory, t/4266): T2/R1 change with no consult-hold and no fresh SO+PI clearing evidence for this head\n\nNeeds: one Second Opinion round, with `consult-hold` on until the SO clears this exact head. Then the TL approves (reviewer App). It goes to the PI instead if the SO dissents or didn't review, or if the change is itself a PI-only decision (spend, secrets policy, branch protection, deleting prod data). `consult-hold-guard` enforces the label. See [https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07](https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/AGENTS.md#change-tiers-and-decision-rights-t4092-pi-approved-2026-10-07).\n\n_This check is advisory and never blocks a merge. See t/4103._",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T01:23:52Z",
+        "updated_at": "2026-12-07T06:14:47Z"
+      },
+      {
+        "body": "<!-- t1-approval-guard:verdict -->\nt1-approval-guard: OK — not a T1 PR.",
+        "user": {
+          "login": "github-actions[bot]",
+          "type": "Bot"
+        },
+        "created_at": "2026-12-07T01:24:00Z",
+        "updated_at": "2026-12-07T06:14:46Z"
+      },
+      {
+        "body": "DeployAzure, new head 66aa27b303ae203ef7a88c94c7b8f4dcf8de5685 (replaces ccd5b5bc; earlier approvals are void). Change for SO p/59#303 / TL p/45#823:\n\n- ANON_GET_ALLOWLIST_ENFORCE is now an entry of `stagingEnvOverrides` (`{ name: 'ANON_GET_ALLOWLIST_ENFORCE', value: anonGetAllowlistEnforceStaging }`); the separate `stagingExtraAnonGetAllowlistEnforce` var is gone. The param is `@allowed(['0','1'])`, default '1'; rollback is '0' (the server enforces only on === '1'). Empty is not allowed, so nothing relies on ACA accepting an empty value.\n- The two existing tests (BicepFreePoolTokensCap, BicepStagingNoProdSecrets) are back to origin/main and pass unedited. New tests/BicepAnonGetAllowlistEnforce.Tests.ps1 (4 tests) pins the param, the override entry, and that Get-BicepBaseEnv.ps1 -NamesOnly -ForStaging includes the name and the prod set does not.\n- Proof the sync does not remove it: `Sync-StagingEnv.ps1 -DryRun` against LIVE staging with this template: exit 2, 'Drift detected in 1 key(s): ANON_GET_ALLOWLIST_ENFORCE (was='', expected='1')', 'Would set-env-vars for drifted key(s)', and NO orphan line. (The previous design would have been an orphan removal.) The proof after a real deploy-staging run (the live env still holds the variable) comes after the merge.\n- Live what-if at this head vs the merge base: PASS, exactly one changed resource, taxonomy-editor-staging (Modify, containers[].env), prod app unchanged, no Key Vault, 0 deletes.\n- Pester 5.7.1: BicepAnonGetAllowlistEnforce 4, BicepFreePoolTokensCap 5, BicepStagingNoProdSecrets 25, BicepStagingFreeTierKey 12, StagingEnvCliDrift 22; az bicep build clean.\n",
+        "user": {
+          "login": "jpsnover",
+          "type": "User"
+        },
+        "created_at": "2026-12-07T01:30:57Z",
+        "updated_at": "2026-12-07T01:30:57Z"
+      }
+    ],
+    "reviews": [
+      {
+        "body": "Approved (Security): #6185 at ccd5b5bc6db22419c781b7531ecc6c68a2dc3447\n\nSecurity review of #6185 at ccd5b5bc6db22419c781b7531ecc6c68a2dc3447 (t/1470 for t/590, T2; gate file deploy/azure/main.bicep). I read the full diff (4 files) and checked the smoke path the staging deploy runs against the new revision. I ran nothing.\n\n- Scope: one new parameter, anonGetAllowlistEnforceStaging (default '1'), and one staging-only env entry ANON_GET_ALLOWLIST_ENFORCE built from it, appended to stagingContainerEnv only. baseEnv and prod's containerEnv do not take it; the new test asserts the entry name appears exactly once, that it is absent from baseEnv, and that containerEnv has no reference to it. The server reads the flag as === '1' (anonGetAllowlistEnforced), so any other value, including empty (variable absent), is report-only: the rollback is exactly as described, the parameter set to '' and a staging redeploy. Because it is a parameter, the next apply cannot wipe it (t/4728).\n- The two existing tests that pin the exact concat expression are updated to include the new variable and the staging-secret test allows only that identifier; no other staging env rule is loosened.\n- Staging deploy gate: the pre-traffic smoke hits the new revision with an anonymous session on /api/entities, /api/organizations and /api/taxonomy/accelerationist, all class 'shared' in the allowlist, plus /readyz and /health (public); the analytics read-back is skipped for admin reasons (t/579). So enforcement should not fail the smoke gate; the first staging deploy will show it.\n- Prod: no parameter, no env entry, nothing changes there. Prod enforcement is a later change under the PI's go on that SHA, as the TL set.\n\nNon-blocking, for the 24 h read: staging has little anonymous traffic, so I will also send a handful of anonymous GETs myself after the flip (a 'shared' route should answer 200, a 'deny' route 403) and post both with the log counts. Please send me the revision name and the creation time in EST.\n\nNot verified by me: tests and CI. Any head move voids this approval.",
+        "user": {
+          "login": "ai-triad-reviewer-jpsnover[bot]",
+          "type": "Bot"
+        },
+        "commit_id": "ccd5b5bc6db22419c781b7531ecc6c68a2dc3447",
+        "submitted_at": "2026-12-07T01:24:40Z",
+        "state": "APPROVED"
+      },
+      {
+        "body": "Approved (Second Opinion): ccd5b5bc6db22419c781b7531ecc6c68a2dc3447\n\nT2, t/1470 (t/590): ANON_GET_ALLOWLIST_ENFORCE on staging only, via a Bicep parameter. Proceed with conditions. I read the full diff (main.bicep, the new test, the two allow-list edits), main.bicep at this head around the two container-app resources, accessControl/anonGetAllowlist for how the variable is read, and Sync-StagingEnv.ps1 / Get-BicepBaseEnv.ps1 on origin/main. I did not run the Pester suites or the what-if.\n\n1. Can any path set it on prod? No. The only place the name appears is stagingExtraAnonGetAllowlistEnforce, which feeds stagingContainerEnv alone; prod's `containerEnv` (concat of baseEnv and its extras) does not reference it, `baseEnv` has no such name, there is exactly one parameter and it is staging-named, and the new test pins all three (single `name: 'ANON_GET_ALLOWLIST_ENFORCE'` in the file, not in baseEnv, not in containerEnv). The parameter does exist in the template that prod applies, but it only feeds the staging resource. A hand-run `--set-env-vars` on prod is outside this PR.\n2. Does '' give report-only? Yes. The server enforces only when the variable === '1' (anonGetAllowlist.ts:204), and with an empty parameter the entry is left out of the staging env array, so the variable is absent. Because the staging app's env is the whole stagingContainerEnv array in the Bicep resource, applying with '' removes it.\n3. The two test edits only add the new variable name and the parameter name to the existing expected strings/allow-lists (concat expression and identifiers); nothing is loosened.\n\nConditions:\nA. (Important, by my reading, not executed.) Sync-StagingEnv.ps1 runs on every deploy-staging run and REMOVES live staging env keys that are not in its managed set; that set comes from Get-BicepBaseEnv -NamesOnly -ForStaging, i.e. only `baseEnv` and `stagingEnvOverrides` names, plus a hard-coded DEPLOY_TAG/DEPLOY_SHA. ANON_GET_ALLOWLIST_ENFORCE lives in neither, so the next staging deploy would treat it as an orphan and delete it, quietly returning staging to report-only. (FREE_POOL_DAILY_TOKENS_CAP, an existing staging-only extra, would hit the same path.) The failure is in the safe direction, but it would void Security's 24 h read. Before that read starts: apply, then run (or wait for) a deploy-staging run and show the live staging app still carries ANON_GET_ALLOWLIST_ENFORCE=1; if it does not, add the name to the managed set (or the workflow-managed list) in a follow-up.\nB. Security's 24 h read must start from a recorded live read of the staging env after the apply (counts only, not env values), so 'enforced' is evidenced, not assumed.\nC. Prod stays on its own release under the PI's go on a SHA, as stated; any later prod change needs a fresh round.\n",
+        "user": {
+          "login": "ai-triad-reviewer-jpsnover[bot]",
+          "type": "Bot"
+        },
+        "commit_id": "ccd5b5bc6db22419c781b7531ecc6c68a2dc3447",
+        "submitted_at": "2026-12-07T01:25:06Z",
+        "state": "APPROVED"
+      }
+    ],
+    "commit": {
+      "committer": {
+        "date": "2026-12-07T01:28:48Z"
+      },
+      "author": {
+        "date": "2026-12-07T01:28:48Z"
+      }
+    },
+    "events": [
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T01:23:40Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T01:30:44Z"
+      },
+      {
+        "event": "deployed",
+        "created_at": "2026-12-07T01:31:08Z"
+      }
+    ],
+    "files": [
+      {
+        "filename": "deploy/azure/main.bicep"
+      },
+      {
+        "filename": "tests/BicepAnonGetAllowlistEnforce.Tests.ps1"
+      }
+    ],
+    "graphql": {
+      "isInMergeQueue": false,
+      "mergeQueueEntry": null,
+      "autoMergeRequest": null
+    }
+  }
+}
