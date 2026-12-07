@@ -334,7 +334,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
   async function doGenerateText(prompt: string, model: string, options?: GenerateOptions): Promise<string> {
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
-    const { apiModelId, backend, fixedTemperature } = resolveModel(registry, model);
+    const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
     // Use registry-driven timeout (tiered default + minTimeoutMs floor from ai-models.json — t/3518 Phase 2).
     // Floor applies even when caller passes an explicit timeout so slow-flagship models can't be
@@ -342,7 +342,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     const baseTimeoutMs = options?.timeoutMs ?? getDefaultTimeout(model, registry);
     const floorMs = getModelMinTimeout(model, registry);
     const timeoutMs = Math.max(baseTimeoutMs, floorMs);
-    const opts = { ...options, timeoutMs, fixedTemperature, requestedModelId: model, identityRegistry: registry }; // t/3677/t/3731
+    const opts = { ...options, timeoutMs, fixedTemperature, requestedModelId: model, identityRegistry: registry, ...(options?.baseUrl === undefined && baseUrl !== undefined ? { baseUrl } : {}) }; // t/3677/t/3731; overlay server (t/1512)
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({
@@ -469,9 +469,9 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
   async function doGenerate(request: GenerateRequest): Promise<GenerateResponse> {
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
-    const { apiModelId, backend, fixedTemperature } = resolveModel(registry, request.model);
+    const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, request.model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
-    const resolvedReq = { ...request, model: apiModelId, options: { ...request.options, fixedTemperature } };
+    const resolvedReq = { ...request, model: apiModelId, options: { ...request.options, fixedTemperature, ...(request.options?.baseUrl === undefined && baseUrl !== undefined ? { baseUrl } : {}) } };
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({

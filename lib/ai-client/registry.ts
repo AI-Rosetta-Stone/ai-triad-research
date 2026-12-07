@@ -4,6 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ActionableError } from '../debate/errors.js';
+import { normalizeOllamaBaseUrl, ollamaHostHash } from './ollamaUrl.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { BackendId, ModelCapabilities, TokenUsage } from './types.js';
 
@@ -65,6 +66,76 @@ const PREFIX_BACKENDS: readonly (readonly [string, BackendId])[] = [
   ['deepseek', 'deepseek'], ['zai', 'zai'], ['moonshot', 'moonshot'], ['xai', 'xai'], ['gemini', 'gemini'],
 ];
 
+
+// ── Runtime overlay for dynamically discovered models (t/1512) ────────────────────────────────────────────────
+// In memory only; ai-models.json is never written. Each process (main, renderer, server) holds its own overlay.
+
+/** A model found at run time on a user-supplied server. `id` is `ollama:<host hash>:<name>`; `apiModelId` is the wire name. */
+export interface DynamicModelEntry {
+  id: string;
+  apiModelId: string;
+  backend: 'ollama';
+  baseUrl: string;
+  label: string;
+  supportsTools: false;
+  contextWindow: number;
+}
+
+/** Context window assumed for a discovered model when the server did not report one. */
+export const DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW = 4096;
+const DYNAMIC_ID_PREFIX = 'ollama:';
+const dynamicModels = new Map<string, DynamicModelEntry>();
+
+/** The overlay id for `name` on the server at `baseUrl`. */
+export function dynamicModelId(baseUrl: string, name: string): string {
+  return `${DYNAMIC_ID_PREFIX}${ollamaHostHash(baseUrl)}:${name}`;
+}
+
+/** Register the models found at `opts.baseUrl`. REPLACES everything previously registered for that host. */
+export function registerDynamicModels(
+  backend: 'ollama',
+  models: readonly { name: string; num_ctx?: number }[],
+  opts: { baseUrl: string },
+): DynamicModelEntry[] {
+  const baseUrl = normalizeOllamaBaseUrl(opts.baseUrl);
+  const hash = ollamaHostHash(baseUrl);
+  for (const [id, e] of dynamicModels) if (e.backend === backend && id.startsWith(`${DYNAMIC_ID_PREFIX}${hash}:`)) dynamicModels.delete(id);
+  const entries = models.map((m): DynamicModelEntry => ({
+    id: dynamicModelId(baseUrl, m.name),
+    apiModelId: m.name,
+    backend,
+    baseUrl,
+    label: m.name,
+    supportsTools: false,
+    contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
+  }));
+  for (const e of entries) dynamicModels.set(e.id, e);
+  return entries;
+}
+
+/** The overlay entries, optionally for one backend and one server. */
+export function getDynamicModels(backend?: 'ollama', baseUrl?: string): DynamicModelEntry[] {
+  const host = baseUrl === undefined ? undefined : `${DYNAMIC_ID_PREFIX}${ollamaHostHash(baseUrl)}:`;
+  return [...dynamicModels.values()].filter((e) => (backend === undefined || e.backend === backend) && (host === undefined || e.id.startsWith(host)));
+}
+
+export function clearDynamicModels(backend?: 'ollama'): void {
+  for (const [id, e] of dynamicModels) if (backend === undefined || e.backend === backend) dynamicModels.delete(id);
+}
+
+/** The overlay entry for `id`. THROWS when `id` has the overlay shape (`ollama:`) but no entry: it was never discovered in
+ *  this process, so the call cannot know which server to use; passing it on verbatim would be a wrong wire name. */
+function dynamicEntryFor(id: string): DynamicModelEntry | undefined {
+  const entry = dynamicModels.get(id);
+  if (entry || !id.startsWith(DYNAMIC_ID_PREFIX)) return entry;
+  throw new ActionableError({
+    goal: `Resolve the model '${id}'`,
+    problem: `'${id}' is a discovered-Ollama id but this process has not discovered that server's models (the overlay is in memory and starts empty)`,
+    location: 'lib/ai-client/registry.ts dynamicEntryFor',
+    nextSteps: ['Run discoverOllamaModels(baseUrl) for that server first (for example at startup, or press Refresh in the model picker)', 'Or pick a registered model'],
+  });
+}
+
 /**
  * The backend an id's prefix names, or `undefined` when no prefix matches. NEVER guesses (t/4101): the old
  * gemini default made any unknown id a gemini call, and that default could flow into key resolution. Use this
@@ -90,6 +161,8 @@ export function inferBackend(model: string): BackendId | undefined {
 export function resolveBackend(model: string, registry: Pick<ModelRegistry, 'models'> | null): BackendId {
   const entry = registry?.models.find((m) => m.id === model);
   if (entry?.backend) return entry.backend as BackendId;
+  const dynamic = dynamicEntryFor(model); // after the registry, before the prefix table (t/1512)
+  if (dynamic) return dynamic.backend;
   const backend = inferBackend(model);
   if (backend) return backend;
   throw new ActionableError({
@@ -103,9 +176,11 @@ export function resolveBackend(model: string, registry: Pick<ModelRegistry, 'mod
   });
 }
 
-export function resolveModel(registry: ModelRegistry, friendlyId: string): { apiModelId: string; backend: string; fixedTemperature?: number } {
+export function resolveModel(registry: ModelRegistry, friendlyId: string): { apiModelId: string; backend: string; fixedTemperature?: number; baseUrl?: string } {
   const entry = registry.models.find(m => m.id === friendlyId);
   if (entry) return { apiModelId: entry.apiModelId, backend: entry.backend, fixedTemperature: entry.fixedTemperature };
+  const dynamic = dynamicEntryFor(friendlyId); // t/1512: backend and wire name from the overlay, never from the prefix
+  if (dynamic) return { apiModelId: dynamic.apiModelId, backend: dynamic.backend, baseUrl: dynamic.baseUrl };
 
   // Fallback (t/3675): no exact ai-models.json entry. resolveBackend infers the backend from the id
   // prefix and THROWS for an unrecognized prefix (t/4101; it used to default to gemini). A prefixed id is

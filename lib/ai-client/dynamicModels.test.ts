@@ -1,0 +1,155 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1512: the runtime overlay for discovered Ollama models, the base URL on the wire, and listing a remote server.
+
+import { afterEach, describe, expect, it } from 'vitest';
+import { clearDynamicModels, dynamicModelId, getDynamicModels, registerDynamicModels, resolveBackend, resolveModel } from './registry.js';
+import type { ModelRegistry } from './registry.js';
+import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl, ollamaHostHash } from './ollamaUrl.js';
+import { generateViaOllama } from './providers/ollama.js';
+import { createAIClient } from './client.js';
+import { discoverOllamaModels, listOllamaModels } from '../electron-shared/modelDiscovery.js';
+import { validateUserPreferencesOrDefault } from '../userPreferencesSchema.js';
+import type { FetchFn } from './types.js';
+
+const REMOTE = 'http://192.168.1.20:11434';
+const registry = { models: [{ id: 'ollama-static', apiModelId: 'static:7b', label: 'S', backend: 'ollama' }] } as unknown as ModelRegistry;
+
+afterEach(() => clearDynamicModels());
+
+const chatReply = { choices: [{ message: { content: 'hi' }, finish_reason: 'stop' }], usage: {}, model: 'llama3:8b' };
+function recordingFetch(urls: string[]): FetchFn {
+  return async (url) => {
+    urls.push(String(url));
+    return { ok: true, status: 200, text: async () => JSON.stringify(chatReply), body: null } as unknown as Response;
+  };
+}
+
+describe('normalizeOllamaBaseUrl and ollamaHostHash', () => {
+  it('canonicalizes: trims, drops the trailing slash, keeps host and port', () => {
+    expect(normalizeOllamaBaseUrl(' http://Host:11434/ ')).toBe('http://host:11434');
+    expect(normalizeOllamaBaseUrl('https://ollama.example.com/base//')).toBe('https://ollama.example.com/base');
+  });
+  it('refuses other schemes, credentials, and junk', () => {
+    for (const bad of ['', 'not a url', 'ftp://h:1', 'file:///etc/passwd', 'http://u:p@h:11434']) expect(() => normalizeOllamaBaseUrl(bad)).toThrow();
+  });
+  it('hash is 8 hex, the same for equivalent spellings, and fixed (a saved overlay id stays valid across processes)', () => {
+    expect(ollamaHostHash('http://h:1/')).toBe(ollamaHostHash('http://h:1'));
+    expect(ollamaHostHash(REMOTE)).toMatch(/^[0-9a-f]{8}$/);
+    expect(ollamaHostHash(REMOTE)).not.toBe(ollamaHostHash(OLLAMA_DEFAULT_BASE_URL));
+    expect(ollamaHostHash('http://localhost:11434')).toBe('bd38822b'); // pinned (FNV-1a checked independently): changing the hash invalidates saved ids
+  });
+});
+
+describe('overlay resolution (registry first, then overlay, never the prefix)', () => {
+  it('resolves the backend and wire name from the overlay and carries the server URL', () => {
+    const [entry] = registerDynamicModels('ollama', [{ name: 'llama3:8b', num_ctx: 8192 }], { baseUrl: REMOTE });
+    expect(entry.id).toBe(dynamicModelId(REMOTE, 'llama3:8b'));
+    expect(entry).toMatchObject({ backend: 'ollama', apiModelId: 'llama3:8b', baseUrl: REMOTE, supportsTools: false, contextWindow: 8192 });
+    expect(resolveBackend(entry.id, registry)).toBe('ollama');
+    expect(resolveModel(registry, entry.id)).toEqual({ apiModelId: 'llama3:8b', backend: 'ollama', baseUrl: REMOTE });
+  });
+  it('a registered model wins over the overlay and carries no baseUrl', () => {
+    registerDynamicModels('ollama', [{ name: 'static:7b' }], { baseUrl: REMOTE });
+    expect(resolveModel(registry, 'ollama-static')).toMatchObject({ apiModelId: 'static:7b', backend: 'ollama' });
+    expect(resolveModel(registry, 'ollama-static').baseUrl).toBeUndefined();
+  });
+  it('an overlay-shaped id that was never discovered FAILS CLOSED, naming the missing entry (not a verbatim wire name)', () => {
+    const id = dynamicModelId(REMOTE, 'llama3:8b');
+    expect(() => resolveModel(registry, id)).toThrow(/has not discovered/);
+    expect(() => resolveBackend(id, registry)).toThrow(/has not discovered/);
+  });
+  it('registering a host again REPLACES that host only', () => {
+    registerDynamicModels('ollama', [{ name: 'a' }, { name: 'b' }], { baseUrl: REMOTE });
+    registerDynamicModels('ollama', [{ name: 'x' }], { baseUrl: 'http://other:11434' });
+    registerDynamicModels('ollama', [{ name: 'a' }], { baseUrl: REMOTE });
+    expect(getDynamicModels('ollama', REMOTE).map((e) => e.apiModelId)).toEqual(['a']);
+    expect(getDynamicModels('ollama', 'http://other:11434').map((e) => e.apiModelId)).toEqual(['x']);
+    expect(getDynamicModels()).toHaveLength(2);
+  });
+  it('an unknown plain id still fails closed', () => {
+    expect(() => resolveBackend('mystery-model', registry)).toThrow(/refusing to guess/);
+  });
+});
+
+describe('the base URL on the wire', () => {
+  const opts = { timeoutMs: 5000 };
+  it('generateViaOllama posts to opts.baseUrl', async () => {
+    const urls: string[] = [];
+    await generateViaOllama(recordingFetch(urls), 'p', 'llama3:8b', '', { ...opts, baseUrl: `${REMOTE}/` });
+    expect(urls).toEqual([`${REMOTE}/v1/chat/completions`]);
+  });
+  it('without baseUrl it uses the default localhost', async () => {
+    const urls: string[] = [];
+    await generateViaOllama(recordingFetch(urls), 'p', 'x', '', opts);
+    expect(urls).toEqual([`${OLLAMA_DEFAULT_BASE_URL}/v1/chat/completions`]);
+  });
+  it('createAIClient fills baseUrl and the wire name from the overlay when only the overlay id is passed', async () => {
+    const [entry] = registerDynamicModels('ollama', [{ name: 'llama3:8b' }], { baseUrl: REMOTE });
+    const urls: string[] = [];
+    const sent: string[] = [];
+    const base = recordingFetch(urls);
+    const fetchFn: FetchFn = async (u, init) => { sent.push(JSON.parse(String((init as RequestInit).body)).model); return base(u, init); };
+    const client = createAIClient({ fetch: fetchFn, resolveApiKey: async () => '' } as never, registry);
+    await client.generateText('p', entry.id, { timeoutMs: 5000 });
+    expect(urls).toEqual([`${REMOTE}/v1/chat/completions`]);
+    expect(sent).toEqual(['llama3:8b']);
+  });
+  it('a baseUrl the caller sets wins over the overlay entry', async () => {
+    const [entry] = registerDynamicModels('ollama', [{ name: 'llama3:8b' }], { baseUrl: REMOTE });
+    const urls: string[] = [];
+    const client = createAIClient({ fetch: recordingFetch(urls), resolveApiKey: async () => '' } as never, registry);
+    await client.generateText('p', entry.id, { timeoutMs: 5000, baseUrl: 'http://elsewhere:1' });
+    expect(urls).toEqual(['http://elsewhere:1/v1/chat/completions']);
+  });
+});
+
+describe('listOllamaModels and discoverOllamaModels', () => {
+  const tags = { models: [
+    { name: 'llama3:8b', size: 4_700_000_000, details: { family: 'llama', parameter_size: '8B', quantization_level: 'Q4_0' } },
+    { name: 'tiny:1b', size: 1 },
+  ] };
+  function ollamaFetch(urls: string[]): FetchFn {
+    return async (url, init) => {
+      urls.push(String(url));
+      if (String(url).endsWith('/api/tags')) return { ok: true, status: 200, json: async () => tags } as unknown as Response;
+      const model = JSON.parse(String((init as RequestInit).body)).model as string;
+      return model === 'llama3:8b'
+        ? ({ ok: true, status: 200, json: async () => ({ model_info: { 'llama.context_length': 8192 } }) } as unknown as Response)
+        : ({ ok: false, status: 500 } as unknown as Response);
+    };
+  }
+  it('lists from the given URL and reads num_ctx where /api/show has it; a failed show is a gap, not an error', async () => {
+    const urls: string[] = [];
+    const models = await listOllamaModels(`${REMOTE}/`, ollamaFetch(urls));
+    expect(urls[0]).toBe(`${REMOTE}/api/tags`);
+    expect(urls.slice(1)).toEqual([`${REMOTE}/api/show`, `${REMOTE}/api/show`]);
+    expect(models).toEqual([
+      { name: 'llama3:8b', size: 4_700_000_000, family: 'llama', parameter_size: '8B', quantization: 'Q4_0', num_ctx: 8192 },
+      { name: 'tiny:1b', size: 1 },
+    ]);
+  });
+  it('throws an ActionableError that names the URL when the server is unreachable or answers non-2xx', async () => {
+    await expect(listOllamaModels(REMOTE, async () => { throw new Error('ECONNREFUSED'); })).rejects.toThrow(/Can't reach Ollama at http:\/\/192\.168\.1\.20:11434: ECONNREFUSED/);
+    await expect(listOllamaModels(REMOTE, async () => ({ ok: false, status: 404 }) as Response)).rejects.toThrow(/HTTP 404/);
+  });
+  it('discoverOllamaModels registers the overlay and returns entries a picker can show and a call can resolve', async () => {
+    const entries = await discoverOllamaModels(REMOTE, ollamaFetch([]));
+    expect(entries.map((e) => e.label)).toEqual(['llama3:8b (8B) Q4_0', 'tiny:1b']);
+    expect(resolveModel(registry, entries[0].id)).toMatchObject({ apiModelId: 'llama3:8b', baseUrl: REMOTE });
+    expect(entries[0].contextWindow).toBe(8192);
+  });
+});
+
+describe('userPreferences.ollamaBaseUrl', () => {
+  it('is stored normalized and round-trips', () => {
+    expect(validateUserPreferencesOrDefault({ viewMode: 'advanced', ollamaBaseUrl: ' http://h:11434/ ' }, 't')).toMatchObject({ viewMode: 'advanced', ollamaBaseUrl: 'http://h:11434' });
+  });
+  it('is optional, and an unusable value is dropped alone: the other preferences survive', () => {
+    expect(validateUserPreferencesOrDefault({ viewMode: 'advanced' }, 't').ollamaBaseUrl).toBeUndefined();
+    const r = validateUserPreferencesOrDefault({ viewMode: 'advanced', ollamaBaseUrl: 'ftp://x' }, 't');
+    expect(r.viewMode).toBe('advanced');
+    expect(r.ollamaBaseUrl).toBeUndefined();
+  });
+});

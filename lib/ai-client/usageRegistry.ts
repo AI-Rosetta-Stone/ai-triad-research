@@ -98,7 +98,7 @@ export async function callByUsage(
     ? renderTemplate(config.messageTemplate, values)
     : config.message ?? '';
 
-  const { apiModelId, backend, fixedTemperature } = resolveModel(models, config.model);
+  const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(models, config.model);
 
   const opts: GenerateOptions = {
     temperature: config.temperature,
@@ -110,6 +110,7 @@ export async function callByUsage(
     tools: config.tools,
     identityRegistry: models, // t/3731: the served-identity classifier's cross-check
     ...(fixedTemperature != null ? { fixedTemperature } : {}),
+    ...(baseUrl !== undefined ? { baseUrl } : {}), // overlay model (t/1512)
   };
 
   getGlobalRecorder()?.record({

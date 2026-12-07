@@ -1,6 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { ActionableError } from '../debate/errors.js';
+import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ai-client/ollamaUrl.js';
+import { registerDynamicModels, type DynamicModelEntry } from '../ai-client/registry.js';
+import type { FetchFn } from '../ai-client/types.js';
 import { assertKeyForBackend, isKeyRoutingRefusal, listingNotConfiguredHint, LISTING_WARN } from '../ai-client/apiKeyFallback.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { findDanglingRefs, findChainlessDefaults, KNOWN_VERBATIM } from '../ai-config/validate.js';
@@ -460,44 +463,110 @@ export async function discoverDeepSeekModels(apiKey: string, rawIds?: Set<string
 
 // ── Ollama: GET /api/tags ──────────────────────────────────────────────────────
 
-interface OllamaModelInfo {
+interface OllamaTagsEntry {
   name: string;
-  model: string;
-  size: number;
-  details: {
-    family: string;
-    parameter_size: string;
-    quantization_level: string;
-  };
+  model?: string;
+  size?: number;
+  details?: { family?: string; parameter_size?: string; quantization_level?: string };
 }
 
-export async function discoverOllamaModels(): Promise<ModelEntry[]> {
-  const resp = await fetch('http://localhost:11434/api/tags', {
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!resp.ok) {
+/** A model on an Ollama server, as /api/tags reports it (t/1512). */
+export interface OllamaModel {
+  name: string;
+  size: number;
+  family?: string;
+  parameter_size?: string;
+  quantization?: string;
+  /** The model's context length from /api/show, when the server reported it. */
+  num_ctx?: number;
+}
+
+const OLLAMA_LIST_TIMEOUT_MS = 8000;
+const OLLAMA_SHOW_TIMEOUT_MS = 3000;
+const OLLAMA_SHOW_MAX_MODELS = 50;
+
+/** The context length /api/show reports for `name` (`<arch>.context_length` in model_info), or undefined. A failure is a
+ *  per-model gap, not an error: the overlay then uses its default window. */
+async function ollamaContextLength(base: string, name: string, fetchFn: FetchFn): Promise<number | undefined> {
+  try {
+    const res = await fetchFn(`${base}/api/show`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: name }),
+      signal: AbortSignal.timeout(OLLAMA_SHOW_TIMEOUT_MS),
+    });
+    if (!res.ok) return undefined;
+    const info = (await res.json() as { model_info?: Record<string, unknown> }).model_info ?? {};
+    const key = Object.keys(info).find((k) => k.endsWith('.context_length'));
+    const n = key === undefined ? undefined : info[key];
+    return typeof n === 'number' && n > 0 ? n : undefined;
+  } catch {
+    return undefined; // the model keeps the default window; nothing else depends on this value
+  }
+}
+
+/**
+ * The models on the Ollama server at `baseUrl`: GET {baseUrl}/api/tags, plus num_ctx from /api/show for each (up to
+ * 50 models). THROWS an ActionableError naming the URL when the server is unreachable or answers badly. Never writes
+ * ai-models.json (t/1512).
+ */
+export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch): Promise<OllamaModel[]> {
+  const base = normalizeOllamaBaseUrl(baseUrl);
+  let resp: Response;
+  try {
+    resp = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(OLLAMA_LIST_TIMEOUT_MS) });
+  } catch (e) {
     throw new ActionableError({
-      goal: 'Discover available Ollama models',
-      problem: `Ollama /api/tags returned HTTP ${resp.status}`,
-      location: 'modelDiscovery.discoverOllamaModels',
-      nextSteps: ['Verify Ollama is running: ollama serve', 'Check Ollama version'],
+      goal: 'List the models on an Ollama server',
+      problem: `Can't reach Ollama at ${base}: ${e instanceof Error ? e.message : String(e)}`,
+      location: 'modelDiscovery.listOllamaModels',
+      nextSteps: ['Check the server is running (ollama serve) and the URL is right', 'For another machine, start Ollama with OLLAMA_HOST=0.0.0.0 and allow the port through its firewall'],
     });
   }
-  const json = await resp.json() as { models: OllamaModelInfo[] };
+  if (!resp.ok) {
+    throw new ActionableError({
+      goal: 'List the models on an Ollama server',
+      problem: `Ollama at ${base} answered /api/tags with HTTP ${resp.status}`,
+      location: 'modelDiscovery.listOllamaModels',
+      nextSteps: ['Verify the URL points at an Ollama server', 'Check the Ollama version'],
+    });
+  }
+  const json = await resp.json() as { models?: OllamaTagsEntry[] };
+  const tags = json.models ?? [];
+  const ctx = await Promise.all(tags.map((m, i) => (i < OLLAMA_SHOW_MAX_MODELS ? ollamaContextLength(base, m.name, fetchFn) : Promise.resolve(undefined))));
+  return tags.map((m, i): OllamaModel => ({
+    name: m.name,
+    size: m.size ?? 0,
+    ...(m.details?.family ? { family: m.details.family } : {}),
+    ...(m.details?.parameter_size ? { parameter_size: m.details.parameter_size } : {}),
+    ...(m.details?.quantization_level ? { quantization: m.details.quantization_level } : {}),
+    ...(ctx[i] !== undefined ? { num_ctx: ctx[i] } : {}),
+  }));
+}
 
-  return (json.models ?? []).map(m => {
+/** List the models at `baseUrl`, register them in this process's overlay, and return the entries (t/1512). */
+export async function discoverOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch): Promise<DynamicModelEntry[]> {
+  const models = await listOllamaModels(baseUrl, fetchFn);
+  const entries = registerDynamicModels('ollama', models, { baseUrl });
+  // The picker label carries the size info the old registry-entry path showed.
+  return entries.map((e, i) => {
+    const m = models[i];
+    const label = `${m.name}${m.parameter_size ? ` (${m.parameter_size})` : ''}${m.quantization ? ` ${m.quantization}` : ''}`;
+    return { ...e, label };
+  });
+}
+
+/** The legacy local-server listing as ai-models.json-shaped entries, for the refresh orchestrator below (default URL only). */
+export async function discoverOllamaRegistryEntries(): Promise<ModelEntry[]> {
+  const models = await listOllamaModels(OLLAMA_DEFAULT_BASE_URL);
+  return models.map(m => {
     const friendlyId = 'ollama-' + m.name
       .replace(/:/g, '-')
       .replace(/[^a-z0-9.-]/gi, '-')
       .toLowerCase();
-    const sizeInfo = m.details?.parameter_size ? ` (${m.details.parameter_size})` : '';
-    const quantInfo = m.details?.quantization_level ? ` ${m.details.quantization_level}` : '';
-    return {
-      id: friendlyId,
-      apiModelId: m.name,
-      label: `${m.name}${sizeInfo}${quantInfo}`,
-      backend: 'ollama',
-    };
+    const sizeInfo = m.parameter_size ? ` (${m.parameter_size})` : '';
+    const quantInfo = m.quantization ? ` ${m.quantization}` : '';
+    return { id: friendlyId, apiModelId: m.name, label: `${m.name}${sizeInfo}${quantInfo}`, backend: 'ollama' };
   });
 }
 
@@ -530,7 +599,7 @@ async function discoverBackend(
   const existing = () => config.models.filter(m => m.backend === backendId);
   if (backendId === 'ollama') {
     try {
-      const models = await discoverOllamaModels();
+      const models = await discoverOllamaRegistryEntries();
       console.log(`[ModelDiscovery] Ollama: discovered ${models.length} local models`);
       return { models, result: { ok: true, count: models.length }, source: 'catalog' };
     } catch (err) {

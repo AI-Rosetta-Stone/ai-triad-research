@@ -127,7 +127,7 @@ export function createAIClient(
           nextSteps: ['Increase the budget cap', 'Start a new session to reset the budget', 'Switch to a cheaper model'],
         });
       }
-      const { apiModelId, backend, fixedTemperature } = resolveModel(registry, model);
+      const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, model);
       const apiKey = await deps.resolveApiKey(backend);
       // Registry-driven per-model temperature constraint (t/2068): the model's
       // fixedTemperature (if any) overrides the caller's temperature so providers send it.
@@ -137,6 +137,7 @@ export function createAIClient(
         requestedModelId: model, // t/3677: caller's friendlyId for the served-identity record
         identityRegistry: registry, // t/3731: the served-identity classifier's cross-check
         ...(fixedTemperature != null ? { fixedTemperature } : {}),
+        ...(opts?.baseUrl === undefined && baseUrl !== undefined ? { baseUrl } : {}), // overlay model's server unless the caller set one (t/1512)
       };
       const t0 = performance.now();
       const result = await withRetry(
