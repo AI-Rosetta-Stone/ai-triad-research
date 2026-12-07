@@ -4,6 +4,8 @@
 // t/196 (Security p/102#112): structural projection of argument_network and topic for the community
 // copy. Used by the debate branch of projectAllowedValue in community.ts.
 
+import { GLOSSARY_PUBLIC_ENTRY_FIELDS, GLOSSARY_MAX_ENTRIES } from '../../../../lib/debate/debateGlossary.js';
+
 /** Argument-network node keys the community renderer reads. Excluded as owner-only: embedding and
  *  attribution_embedding (384-dim vectors, as Crux.embedding), verification_evidence (no community reader),
  *  and the item text and source_doc_id inside evidence_graph (projectArgumentNode keeps scores, ids,
@@ -162,12 +164,9 @@ export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefin
   return out;
 }
 
-/** Entry fields served publicly (HLD t/1524 §4a, SO t/1526#2 condition 1). Fixed by name. `approved_by` is an admin
- *  stable id and is never served; `suppressed`, `model` and `prompt_version` have no public reader. */
-const COMMUNITY_GLOSSARY_ENTRY_KEYS: ReadonlySet<string> = new Set([
-  'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin', 'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at',
-]);
-const GLOSSARY_MAX_ENTRIES = 500;
+/** Entry fields served publicly: the shared list in lib/debate/debateGlossary.ts (HLD t/1524 §4a, SO t/1526#2 condition 1).
+ *  `approved_by` is an admin stable id and is not in it; `suppressed`, `model` and `prompt_version` have no public reader. */
+const COMMUNITY_GLOSSARY_ENTRY_KEYS: ReadonlySet<string> = new Set<string>(GLOSSARY_PUBLIC_ENTRY_FIELDS);
 
 /** One glossary entry narrowed to the public keys, as plain JSON. An entry without a string `id` and `term` is dropped. */
 function projectGlossaryEntry(e: unknown): Record<string, unknown> | undefined {

@@ -5,6 +5,7 @@ import path from 'path';
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
 import { log } from '../logger.js';
 import { loadCommunityItem, communityDirAndPrefix } from './community.js';
+import { normalizeGlossaryTerm } from '../../../../lib/debate/debateGlossary.js';
 import { projectSessionGlossary, projectGlossaryEntries } from './argumentNetworkProjection.js';
 
 /** t/1534: the public glossary for a community debate: the generated layer (`glossary` in the stored community copy,
@@ -14,7 +15,7 @@ import { projectSessionGlossary, projectGlossaryEntries } from './argumentNetwor
  *  also carries is dropped, and a suppressed admin entry is served as a reduced marker { id, term, aliases, suppressed }
  *  (no definition, no entity_ref) so a reader can tell the term was hidden on purpose. Null when the debate is not in the community. */
 function normTerm(t: unknown): string {
-  return typeof t === 'string' ? t.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+  return typeof t === 'string' ? normalizeGlossaryTerm(t) : '';
 }
 
 /** The admin layer as served: public entries, plus a reduced marker for each suppressed entry. */
