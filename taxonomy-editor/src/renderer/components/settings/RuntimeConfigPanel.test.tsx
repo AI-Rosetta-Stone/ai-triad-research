@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { RuntimeConfig, ConfigState } from '../../hooks/useRuntimeConfigStore';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { SECTIONS } from './RuntimeConfigPanel';
+import { SECTIONS, parseIdList } from './RuntimeConfigPanel';
 
 vi.mock('@lib/flight-recorder/index', () => ({
   getGlobalRecorder: () => ({ record: vi.fn() }),
@@ -54,6 +54,7 @@ function makeConfig(overrides?: Partial<RuntimeConfig>): RuntimeConfig {
     cache: { defaultTtlMs: 300000 },
     generation: { opedVoiceTimeoutMs: 360000 },
     pollGate: { enabled: false },
+    home: { synthesisDebateId: 'syn-1', featuredDebateIds: ['a1', 'b2'] },
     ...overrides,
   };
 }
@@ -211,11 +212,43 @@ describe('RuntimeConfigPanel', () => {
   });
 });
 
+describe('RuntimeConfigPanel home section (t/1507)', () => {
+  beforeEach(() => { mockSetField.mockClear(); });
+
+  it('shows the synthesis id and one featured id per line', () => {
+    render(<RuntimeConfigPanel />);
+    expect(screen.getByText('Home page')).toBeInTheDocument();
+    const syn = screen.getByText('Synthesis Debate ID').closest('.rc-field')!.querySelector('input')!;
+    expect(syn).toHaveValue('syn-1');
+    const pool = screen.getByText(/Featured Debate Pool/).closest('.rc-field')!.querySelector('textarea')!;
+    expect(pool).toHaveValue(['a1', 'b2'].join(String.fromCharCode(10)));
+  });
+
+  it('writes the synthesis id as a string', async () => {
+    const user = userEvent.setup();
+    render(<RuntimeConfigPanel />);
+    const syn = screen.getByText('Synthesis Debate ID').closest('.rc-field')!.querySelector('input')!;
+    await user.type(syn, 'x');
+    expect(mockSetField).toHaveBeenLastCalledWith('home.synthesisDebateId', 'syn-1x');
+  });
+
+  it('writes the pool as a list, splitting on newlines, commas and spaces', async () => {
+    const user = userEvent.setup();
+    render(<RuntimeConfigPanel />);
+    const pool = screen.getByText(/Featured Debate Pool/).closest('.rc-field')!.querySelector('textarea')!;
+    await user.type(pool, ', c3  d4');
+    expect(mockSetField).toHaveBeenLastCalledWith('home.featuredDebateIds', ['a1', 'b2', 'c3', 'd4']);
+  });
+
+  it('parseIdList drops blanks', () => {
+    expect(parseIdList(['a', '', ' b,,c '].join(String.fromCharCode(10)))).toEqual(['a', 'b', 'c']);
+    expect(parseIdList('')).toEqual([]);
+  });
+});
+
 describe('RuntimeConfigPanel field coverage (t/1001)', () => {
   // Sections the panel renders in a bespoke way or not at all; every other server section must be fully listed.
-  // 'home' (t/1489) holds a debate id and an id list; the panel has no field type for either yet, so it is set through
-  // PUT /api/admin/runtime-config only.
-  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate', 'home']);
+  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate']);
 
   // The server's RuntimeConfig interface, read as TEXT (not imported: the dependency boundary keeps the renderer
   // from importing src/server, t/3981). Each top-level `section: {` block lists its keys at four-space indent.

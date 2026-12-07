@@ -10,6 +10,8 @@
 // codes: anon_oped_voices, anon_debate_kind, anon_debate_turns, anon_debate_unsaved, anon_debate_budget,
 // anon_debate_daily. Any other 403/401/503 (anon_route_blocked and the rest) is not handled here.
 
+import { isSessionAnonymous } from './sessionAnonymity';
+
 export type AnonLimitCode =
   | 'anon_oped_voices' | 'anon_debate_kind' | 'anon_debate_turns'
   | 'anon_debate_unsaved' | 'anon_debate_budget' | 'anon_debate_daily';
@@ -18,16 +20,33 @@ export type AnonRefusal =
   | { kind: 'limit'; code: AnonLimitCode; limit?: number }
   | { kind: 'no_session' }
   /** t/961: 403 { reason: 'anon_debates_disabled' } — the `anon-debates` flag is OFF; not an `anon_limit` code. */
-  | { kind: 'debates_disabled' };
+  | { kind: 'debates_disabled' }
+  /** t/1510 (t/1494): the shared free pool refused a debate call. Keyed on the body's `error`, not `reason`/`code`. */
+  | { kind: 'free_pool'; code: FreePoolDebateCode };
+
+/** t/1510: POST /api/ai/generate on a debate call (server ai/freePoolBudgetGate.ts):
+ *   429 { error: 'free_pool_debate_limit' }   2 debates already open for this ADDRESS (not this guest)
+ *   429 { error: 'free_pool_exhausted' }      today's shared free budget is spent (resetsAt: next UTC day)
+ *   503 { error: 'free_pool_unavailable' }    the budget store is down: retry shortly
+ *  The server's `message` mentions adding an API key, which a guest cannot do, so the UI words it itself. */
+export type FreePoolDebateCode = 'free_pool_debate_limit' | 'free_pool_exhausted' | 'free_pool_unavailable';
 
 const CODES: ReadonlySet<string> = new Set<AnonLimitCode>([
   'anon_oped_voices', 'anon_debate_kind', 'anon_debate_turns', 'anon_debate_unsaved', 'anon_debate_budget', 'anon_debate_daily',
 ]);
 
+const FREE_POOL_STATUS: Readonly<Record<string, number>> = { free_pool_debate_limit: 429, free_pool_exhausted: 429, free_pool_unavailable: 503 };
+
+function freePoolRefusal(status: number, error: unknown): AnonRefusal | null {
+  return typeof error === 'string' && FREE_POOL_STATUS[error] === status ? { kind: 'free_pool', code: error as FreePoolDebateCode } : null;
+}
+
 /** The refusal in a response body, given the HTTP status. Null for anything that isn't one of these. */
 export function anonRefusalFromBody(status: number, body: unknown): AnonRefusal | null {
   if (!body || typeof body !== 'object') return null;
-  const b = body as { reason?: unknown; code?: unknown; limit?: unknown };
+  const b = body as { reason?: unknown; code?: unknown; limit?: unknown; error?: unknown };
+  const pool = freePoolRefusal(status, b.error);
+  if (pool) return pool;
   if (status === 401 && b.reason === 'no_session') return { kind: 'no_session' };
   if (status === 403 && b.reason === 'anon_debates_disabled') return { kind: 'debates_disabled' };
   if (status === 403 && b.reason === 'anon_limit' && typeof b.code === 'string' && CODES.has(b.code)) {
@@ -62,17 +81,33 @@ export function anonRefusalOf(err: unknown): AnonRefusal | null {
 
 /** True for a refusal whose remedy is signing in. anon_debate_unsaved is not: the debate wasn't saved, and
  *  signing in doesn't fix that (Design p/25#221, item 3). */
-export function refusalOffersSignIn(r: AnonRefusal): boolean {
+export function refusalOffersSignIn(r: AnonRefusal, anonymous: boolean = isSessionAnonymous()): boolean {
+  // A free-pool refusal offers sign-in to a guest only; an outage is retried, not fixed by signing in.
+  if (r.kind === 'free_pool') return anonymous && r.code !== 'free_pool_unavailable';
   return r.kind !== 'limit' || r.code !== 'anon_debate_unsaved';
 }
 
 /** t/961 (Design p/18#197): shown when anonymous debates are switched off, on the refusal and in place of Start. */
 export const ANON_DEBATES_OFF_LINE = 'Anonymous debates are off right now. Sign in to run debates.';
 
+/** t/1510 (TL p/10#765 wording; the exhausted line is the TL's, adapted so it works for a guest: no key to add). */
+export const FREE_POOL_DEBATE_LINES: Record<FreePoolDebateCode, string> = {
+  free_pool_debate_limit: 'Two guest debates are already running from your network. Wait for one to finish, or sign in to run more.',
+  free_pool_exhausted: 'Free debates are used up for today. Sign in, or try again tomorrow.',
+  free_pool_unavailable: 'Free debates are temporarily unavailable. Try again in a moment.',
+};
+/** The same refusals for a signed-in visitor (TL p/10#768): no sign-in to offer, and a key they can add. */
+export const FREE_POOL_DEBATE_LINES_SIGNED_IN: Record<FreePoolDebateCode, string> = {
+  free_pool_debate_limit: 'Two free debates are already running from your network. Wait for one to finish, or add your own AI key in Settings > API Keys.',
+  free_pool_exhausted: 'Free AI access is used up for today. Add your own AI key in Settings > API Keys, or try again tomorrow.',
+  free_pool_unavailable: 'Free AI access is temporarily unavailable. Try again in a moment.',
+};
+
 /** Design's lines, verbatim (t/725#3, p/25#221). Never the server's sentence. */
-export function anonRefusalLine(r: AnonRefusal): string {
+export function anonRefusalLine(r: AnonRefusal, anonymous: boolean = isSessionAnonymous()): string {
   if (r.kind === 'no_session') return 'Your session has ended. Sign in to continue.';
   if (r.kind === 'debates_disabled') return ANON_DEBATES_OFF_LINE;
+  if (r.kind === 'free_pool') return (anonymous ? FREE_POOL_DEBATE_LINES : FREE_POOL_DEBATE_LINES_SIGNED_IN)[r.code];
   switch (r.code) {
     case 'anon_oped_voices': return 'Sign in to create more than one voice at a time.';
     case 'anon_debate_kind': return 'Sign in to run Deep dive and Socratic debates.';

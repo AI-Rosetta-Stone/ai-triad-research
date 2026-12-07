@@ -25,6 +25,19 @@ function SignInMenu() {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const focusFirst = useRef(false);
+  const items = () => Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+  // t/1492: ArrowDown on the button opens the menu and moves into it; arrows then cycle the items (role=menu contract).
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const list = items();
+    if (!open) { if (e.key === 'ArrowDown') { e.preventDefault(); focusFirst.current = true; setOpen(true); } return; }
+    e.preventDefault();
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    list[(at + step + list.length) % list.length]?.focus();
+  };
+  useEffect(() => { if (open && focusFirst.current) { focusFirst.current = false; items()[0]?.focus(); } }, [open]);
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false); };
@@ -34,9 +47,10 @@ function SignInMenu() {
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
   return (
-    <div className="home-strip-signin" ref={wrap}>
-      <button ref={trigger} type="button" className="home-btn-primary home-strip-signin-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}>
-        Sign in to keep your work
+    <div className="home-strip-signin" ref={wrap} onKeyDown={onKeyDown}>
+      <button ref={trigger} type="button" className="home-btn-primary home-strip-signin-btn" aria-haspopup="menu" aria-expanded={open} aria-label="Sign in to keep your work" onClick={() => setOpen(v => !v)}>
+        <span className="home-strip-signin-long">Sign in to keep your work</span>
+        <span className="home-strip-signin-short" aria-hidden="true">Sign in</span>
       </button>
       {open && (
         <div className="home-strip-menu" role="menu">

@@ -1,5 +1,6 @@
 /* t/1491: Home status strip. Max 48 px at 1280; about 96 px or less at 390 (Design t/1492#2 item 6). App tokens only. */
 .home-strip {
+  min-width: 0; box-sizing: border-box;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -21,6 +22,7 @@
 .home-strip-right { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; }
 .home-strip-chip { font-size: var(--text-sm); color: var(--text-muted); padding: 2px 10px; border: 1px solid var(--border-subtle); border-radius: 999px; background: var(--bg-input); white-space: nowrap; }
 .home-strip-signin { position: relative; }
+.home-strip-signin-short { display: none; }
 .home-btn-primary {
   min-height: 32px; padding: 0 14px; border: 1px solid var(--accent-text); border-radius: var(--radius-md);
   background: var(--accent-text); color: var(--bg-primary); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer;
@@ -37,10 +39,13 @@
 @media (max-width: 480px) {
   .home-strip { padding: 4px 16px; gap: 0 12px; }
   .home-strip-link, .home-btn-primary, .home-strip-menu-item { min-height: 44px; }
-  .home-strip-right { margin-left: 0; width: 100%; justify-content: space-between; }
+  .home-strip-right { margin-left: 0; width: 100%; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; min-width: 0; }
+  .home-strip-signin { max-width: 100%; }
+  .home-strip-signin-long { display: none; }
+  .home-strip-signin-short { display: inline; } /* the full label stays the accessible name (the short span is aria-hidden) */
   .home-strip-name { font-size: var(--text-prose); }
-  .home-strip-chip { font-size: var(--text-xs); }
-  .home-strip-signin-btn { padding: 0 10px; white-space: nowrap; }
+  .home-strip-chip { font-size: var(--text-xs); white-space: normal; }
+  .home-strip-signin-btn { padding: 6px 10px; white-space: normal; max-width: 100%; text-align: center; }
   .home-strip-nav { flex-basis: 100%; gap: 0; }
   .home-strip-link { padding: 0 8px; }
 }

@@ -20,3 +20,24 @@ describe('Home styles (t/1491)', () => {
     expect(label).not.toMatch(/text-transform/);
   });
 });
+
+// t/1509: inside the shell the Home column is 326 px at a 390 viewport, so the strip must wrap, not overflow (jsdom has no layout:
+// the rules are asserted as text; the 326 px measurement was taken in Chrome, 114 px tall, scrollWidth 326).
+describe('home status strip at narrow widths (t/1509)', () => {
+  const strip = readFileSync(resolve(__dirname, 'HomeStatusStrip.css'), 'utf8');
+  const narrow = strip.slice(strip.indexOf('@media (max-width: 480px)'));
+  it('wraps the right group and lets the button label shrink to "Sign in"', () => {
+    expect(narrow).toMatch(/\.home-strip-right\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(narrow).toMatch(/\.home-strip-signin-long\s*\{\s*display:\s*none/);
+    expect(narrow).toMatch(/\.home-strip-signin-short\s*\{\s*display:\s*inline/);
+  });
+  it('the sign-in button keeps its full name when the long label is display:none (t/1509, Design p/25#763)', () => {
+    // jsdom has no CSS, so assert the markup: the button names itself, whichever span is shown.
+    const tsx = readFileSync(resolve(__dirname, 'HomeStatusStrip.tsx'), 'utf8');
+    expect(tsx).toMatch(/home-strip-signin-btn"[^>]*aria-label="Sign in to keep your work"/);
+  });
+  it('keeps the strip and its right group shrinkable', () => {
+    expect(strip).toMatch(/\.home-strip\s*\{\s*min-width:\s*0/);
+    expect(narrow).toMatch(/\.home-strip-right\s*\{[^}]*min-width:\s*0/);
+  });
+});
