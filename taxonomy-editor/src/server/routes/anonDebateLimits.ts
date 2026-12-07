@@ -21,7 +21,7 @@ import type { ServerResponse } from 'http';
 import { getStorageUserId, isHostedAnonymousRequest, getAnonymousSessionId } from '../security/userContext.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { admitAnonDebateCall } from '../storage/anonDebateCounter.js';
+import { admitAnonDebateCall, admitAnonIpDebate } from '../storage/anonDebateCounter.js';
 import { getConfig } from '../runtimeConfig.js';
 import { applyDebateDelta } from '../../../../lib/debate/applyDebateDelta.js';
 import type { DebateDelta, DebateSession } from '../../../../lib/debate/types/session.js';
@@ -55,14 +55,14 @@ export const ANON_DEBATE_MAX_TOTAL_ENTRIES = 45;
 let limitsWarned = false;
 /** The three check-C numbers, read from the live config on every call (a reload takes effect with no restart). One WARN per
  *  process lists any that sit at their code default, so an unset value is visible at rollout (Security p/93#150 note 3). */
-export function anonDebateLimitsConfig(): { perDebateCalls: number; debatesPerDay: number; saveMaxBytes: number } {
+export function anonDebateLimitsConfig(): { perDebateCalls: number; debatesPerDay: number; debatesPerIpPerDay: number; saveMaxBytes: number } {
   const s = getConfig().sessions;
   if (!limitsWarned) {
     limitsWarned = true;
     log.api.warn({ component: 'anon-limits', perDebateCalls: s.anonDebateCallCeiling, debatesPerDay: s.anonDebatesPerDay, saveMaxBytes: s.anonDebateSaveMaxBytes },
       'Anonymous debate limits in effect (sessions.anonDebateCallCeiling, anonDebatesPerDay, anonDebateSaveMaxBytes); set them explicitly in runtime-config (t/811)');
   }
-  return { perDebateCalls: s.anonDebateCallCeiling, debatesPerDay: s.anonDebatesPerDay, saveMaxBytes: s.anonDebateSaveMaxBytes };
+  return { perDebateCalls: s.anonDebateCallCeiling, debatesPerDay: s.anonDebatesPerDay, debatesPerIpPerDay: s.anonDebatesPerIpPerDay, saveMaxBytes: s.anonDebateSaveMaxBytes };
 }
 export function _resetAnonDebateLimitsWarnForTest(): void { limitsWarned = false; }
 
@@ -332,12 +332,21 @@ async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: n
 
 /** Check C (t/802): a server-owned per-visitor per-day counter, ONE atomic CAS per admitted call. True when the response was
  *  written. Fails closed: a counter failure is a 503 retryable:true, never an admission. */
-async function refuseOverCounter(res: ServerResponse, route: string, debateId: string): Promise<boolean> {
+async function refuseOverCounter(res: ServerResponse, route: string, debateId: string, ipKey?: string): Promise<boolean> {
   const limits = anonDebateLimitsConfig();
   try {
     const admission = await admitAnonDebateCall(getStorageUserId(), debateId, { perDebateCalls: limits.perDebateCalls, debatesPerDay: limits.debatesPerDay });
-    if (admission.admitted) return false;
-    return refuseAnonLimit(res, route, { code: admission.reason === 'budget' ? 'anon_debate_budget' : 'anon_debate_daily', detail: admission.reason, limit: admission.limit });
+    if (!admission.admitted) {
+      return refuseAnonLimit(res, route, { code: admission.reason === 'budget' ? 'anon_debate_budget' : 'anon_debate_daily', detail: admission.reason, limit: admission.limit });
+    }
+    // t/1496: the per-ADDRESS daily count runs SECOND, so a visitor already over their own limit never spends one of the
+    // address's slots (Security p/93#320: six refused ids from one visitor must not lock a shared address). It runs on every
+    // call of the debate, not only the first: an admitted debate is a read with no write, and a debate it refused stays refused.
+    // It reuses the per-visitor refusal (code anon_debate_daily, which the client already words), so the 403 body is the same shape.
+    if (ipKey === undefined) return false;
+    const ip = await admitAnonIpDebate(ipKey, debateId, limits.debatesPerIpPerDay);
+    if (ip.admitted) return false;
+    return refuseAnonLimit(res, route, { code: 'anon_debate_daily', detail: 'ip_daily', limit: ip.limit });
   } catch (err) {
     log.api.warn({ component: 'anon-limits', route, code: (err as { code?: string }).code, err: String(err) }, 'Anonymous debate call refused: the per-visitor counter could not be read or written (fail closed, t/811)');
     getGlobalRecorder()?.record({
@@ -352,12 +361,12 @@ async function refuseOverCounter(res: ServerResponse, route: string, debateId: s
 
 /** Checks B1 and B on a debate AI call (POST /api/ai/generate with a debateId). True when the response was written;
  *  nothing may be reserved, counted or sent then. */
-export async function refuseAnonDebateCall(res: ServerResponse, debateId: string | undefined, loadOwn: LoadOwnDebate, now: number = Date.now()): Promise<boolean> {
+export async function refuseAnonDebateCall(res: ServerResponse, debateId: string | undefined, loadOwn: LoadOwnDebate, now: number = Date.now(), ipKey?: string): Promise<boolean> {
   if (!debateId || !isHostedAnonymousRequest()) return false;
   const route = 'POST /api/ai/generate';
   if (refuseUnkeyedAnonDebate(res, route)) return true;
   const verdict = await callShapeVerdict(debateId, loadOwn, now, route);
   if (verdict) return refuseAnonLimit(res, route, verdict);
   // The counter runs AFTER the flag, B1, ownership and shape checks, so a call refused earlier creates no record.
-  return refuseOverCounter(res, route, debateId);
+  return refuseOverCounter(res, route, debateId, ipKey);
 }

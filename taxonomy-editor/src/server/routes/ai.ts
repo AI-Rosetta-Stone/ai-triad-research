@@ -36,6 +36,7 @@ import type { TokenHold } from '../security/dailyTokenBudget.js';
 import * as ai from '../ai/aiBackends.js';
 import { callerHasKey } from '../ai/keyPresenceForCaller.js';
 import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate } from './generationContext.js';
+import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
   reserveFreePoolCall, commitFreePoolCall, releaseFreePoolCall, getFreePoolHeadroomSnapshot,
@@ -88,12 +89,13 @@ type ResolvedTier = ReturnType<typeof proxyTiers.resolveTier>;
 
 /** Guard branch: enforce access controls and resolve the execution tier.
  *  Returns false if the handler should proceed; true if access was denied (response written). */
-function enforceGenerateAccess(res: http.ServerResponse, tier: ResolvedTier, backend: AIBackend, debateId: string | undefined, isFree: boolean, limitKey: string): boolean {
+function enforceGenerateAccess(res: http.ServerResponse, tier: ResolvedTier, backend: AIBackend, debateId: string | undefined, isFree: boolean, limitKey: string, search?: boolean): boolean {
   // t/3230: a single anonymous debate drains the shared free Gemini key pool (K=4) → 429 storm
   // → ~485s retry → user-facing 500. Block free-tier debate generation (reversible via the
   // `anon-debates` flag) BEFORE any key/provider call — covers debate rounds AND the fact-check
   // `search` calls (both carry debateId). Authenticated debates + non-debate free-tier untouched.
   if (enforceAnonDebateGate(res, isFree, debateId)) return true;
+  if (enforceFreePoolSearchBlock(res, isFree, debateId, search)) return true; // t/1496: no web search on the free pool
   if (enforceBackendAllowed(res, tier, backend)) return true;
   if (enforceAiRateLimits(res, isFree, limitKey, tier, backend)) return true;
   return false;
@@ -627,10 +629,10 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       // Each guard returns true if access was denied (response already written).
       const rateTier = await tierForRateLimit(tier, backend, clientKey);
       announceRpmLimit(res, rateTier); // t/972: the client paces from its first call
-      if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey)) return;
+      if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search === true)) return;
       // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
       // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
-      if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id))) return;
+      if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), Date.now(), limiterKeyIp(req))) return; // t/1496: the address key bounds debates per client address
 
       // Key injection: free tier → server FREE_TIER_GEMINI_KEY, geo-gated (t/4486, 403 if no
       // keys or restricted region); platform → server-side keys; BYOK → client key, with a

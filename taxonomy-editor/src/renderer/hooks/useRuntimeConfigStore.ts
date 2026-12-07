@@ -56,6 +56,7 @@ export interface RuntimeConfig {
     lockAcquireTimeoutMs: number;
     lockHoldTtlMs: number;
     anonDebatesPerDay: number;
+    anonDebatesPerIpPerDay: number;
     anonDebateCallCeiling: number;
     anonDebateSaveMaxBytes: number;
     anonMintPerIpPerHour: number;

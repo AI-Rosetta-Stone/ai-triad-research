@@ -64,6 +64,8 @@ export interface ClientConfig {
     thresholdFloorMs: number;
     coldStartMultiple: number;
   };
+  /** t/1487: Home's configured debates (runtime config home.*). '' or [] hides the section; absent on a server that predates it. */
+  home?: { synthesisDebateId: string; featuredDebateIds: string[] };
   debate: {
     defaultConfrontationRounds: number;
     defaultArgumentationRounds: number;

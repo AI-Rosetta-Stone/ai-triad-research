@@ -32,6 +32,8 @@ interface NewChatDialogProps {
    *  POVer choice instead of the topic textarea, since the topic is already filled in. */
   initialMode?: ChatMode;
   initialTopic?: string;
+  /** t/1490: the Home page's 'Chat with this camp' preselects the picker's camp. Default is Accelerationist, as before. */
+  initialCamp?: 'accelerationist' | 'safetyist' | 'skeptic';
 }
 const MODES: ChatMode[] = ['brainstorm', 'inform', 'decide'];
 
@@ -41,7 +43,7 @@ const MODE_ICONS: Record<ChatMode, string> = {
   decide: '\u2696\uFE0F',  // scales
 };
 
-export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic }: NewChatDialogProps) {
+export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, initialCamp }: NewChatDialogProps) {
   const { dialogRef, titleId } = useDialog({ onCancel: onClose });
   const { createChat } = useChatStore();
   const [mode, setMode] = useState<ChatMode>(initialMode ?? 'brainstorm');
@@ -50,7 +52,7 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic }:
   // touched it (a plain `CHAT_MODE_TEMPERATURE[mode]` derivation would also reset an edited value).
   const [temperature, setTemperature] = useState<number>(CHAT_MODE_TEMPERATURE[initialMode ?? 'brainstorm']);
   const [temperatureDirty, setTemperatureDirty] = useState(false);
-  const [pover, setPover] = useState<Exclude<SpeakerId, 'user'>>('accelerationist');
+  const [pover, setPover] = useState<Exclude<SpeakerId, 'user'>>(initialCamp ?? 'accelerationist');
   const [chatTag, setChatTag] = useState<SeatTag | undefined>(undefined);
   const [topic, setTopic] = useState(initialTopic ?? '');
   const [creating, setCreating] = useState(false);

@@ -30,6 +30,8 @@ export const ANON_DEBATE_COUNTER_INVALID_INPUT = 'ANON_DEBATE_COUNTER_INVALID_IN
 export const ANON_DEBATE_COUNTER_RECORD_INVALID = 'ANON_DEBATE_COUNTER_RECORD_INVALID';
 
 const PREFIX = 'anon-debate-counter';
+/** t/1496: the per-address record lives under its own prefix, so a lifecycle rule or a name can never mix the two. */
+const IP_PREFIX = 'anon-debate-ip-counter';
 /** Parallel calls from one visitor contend on one record, and only admissions write, so allow more retries than the default 5. */
 const MAX_CAS_RETRIES = 25;
 const STORAGE_ID = /^anon-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +40,7 @@ const DEBATE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 interface CounterRecord { debates: Record<string, number> }
 
 let store: JsonDocStore | null = null;
+let ipStore: JsonDocStore | null = null;
 
 /** The store this module uses. Lazily built on first use (Blob when AZURE_STORAGE_ACCOUNT_URL is set, else in memory with a WARN). */
 function getStore(): JsonDocStore {
@@ -47,6 +50,14 @@ function getStore(): JsonDocStore {
 
 /** Inject a store (boot wiring or tests). Pass `null` to forget it. */
 export function setAnonDebateCounterStore(next: JsonDocStore | null): void { store = next; }
+
+function getIpStore(): JsonDocStore {
+  if (!ipStore) ipStore = createJsonDocStore({ prefix: IP_PREFIX, maxCasRetries: MAX_CAS_RETRIES }).store;
+  return ipStore;
+}
+
+/** Inject the per-address store (tests). Pass `null` to forget it. */
+export function setAnonDebateIpCounterStore(next: JsonDocStore | null): void { ipStore = next; }
 
 function invalid(problem: string, code: string): ActionableError {
   return new ActionableError({
@@ -121,6 +132,42 @@ export async function admitAnonDebateCall(
       }
       doc.debates[debateId] = 1;
       return { result: { admitted: true, debateCalls: 1, debatesToday: Object.keys(doc.debates).length } };
+    },
+  );
+}
+
+export type AnonIpDebateAdmission = { admitted: true; debatesToday: number } | { admitted: false; limit: number };
+
+/**
+ * t/1496 (t/1494): the per-ADDRESS daily debate count. A guest cookie is free to mint (anonMintPerIpPerHour), so the
+ * per-cookie limit alone lets one address start many debates. One record per (client address key, UTC day):
+ * `{ debates: { <debateId>: 1 } }`, under its own prefix, named by a hash of the key (the address never reaches a name or a
+ * log). A debate id already in the record is admitted with no write (one debate is one slot however many calls it makes);
+ * a NEW debate is admitted only while the record holds fewer than `debatesPerIpPerDay` ids, and a refusal never writes.
+ * Same fail-closed rule as admitAnonDebateCall: any storage failure, corrupt record or bad input THROWS.
+ * `ipKey` is the limiter key (httpKit.limiterKeyIp: the rightmost X-Forwarded-For entry behind the hosted proxy, else a fixed bucket).
+ */
+export async function admitAnonIpDebate(
+  ipKey: string, debateId: string, debatesPerIpPerDay: number, now: Date = new Date(),
+): Promise<AnonIpDebateAdmission> {
+  if (typeof ipKey !== 'string' || ipKey.length === 0 || ipKey.length > 128) {
+    throw invalid('The client address key is empty or too long.', ANON_DEBATE_COUNTER_INVALID_INPUT);
+  }
+  if (typeof debateId !== 'string' || !DEBATE_ID.test(debateId) || debateId === '__proto__') {
+    throw invalid('The debate id is empty, too long, or has characters outside [A-Za-z0-9._:-].', ANON_DEBATE_COUNTER_INVALID_INPUT);
+  }
+  if (!positiveInt(debatesPerIpPerDay)) throw invalid('The per-address limit must be a positive integer.', ANON_DEBATE_COUNTER_INVALID_INPUT);
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw invalid('The clock value is not a valid date.', ANON_DEBATE_COUNTER_INVALID_INPUT);
+  const name = `${IP_PREFIX}/${now.toISOString().slice(0, 10)}/${createHash('sha256').update(ipKey.toLowerCase()).digest('hex')}.json`;
+  return getIpStore().rmw<CounterRecord, AnonIpDebateAdmission>(
+    name,
+    () => ({ debates: {} }),
+    (raw) => {
+      const doc = checkRecord(raw);
+      if (Object.hasOwn(doc.debates, debateId)) return { result: { admitted: true, debatesToday: Object.keys(doc.debates).length }, skipWrite: true };
+      if (Object.keys(doc.debates).length >= debatesPerIpPerDay) return { result: { admitted: false, limit: debatesPerIpPerDay }, skipWrite: true };
+      doc.debates[debateId] = 1;
+      return { result: { admitted: true, debatesToday: Object.keys(doc.debates).length } };
     },
   );
 }

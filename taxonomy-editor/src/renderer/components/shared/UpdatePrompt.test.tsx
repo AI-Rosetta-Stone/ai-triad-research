@@ -172,3 +172,48 @@ describe('UpdatePrompt (t/4387)', () => {
     expect(h.updateServiceWorker).not.toHaveBeenCalled();
   });
 });
+
+// t/1491 (t/1487): on Home the prompt is a compact chip portaled into the status strip's slot.
+describe('UpdatePrompt chip in the Home strip (t/1491)', () => {
+  const addSlot = () => { const el = document.createElement('span'); el.id = 'home-update-slot'; document.body.appendChild(el); return el; };
+  afterEach(() => { document.getElementById('home-update-slot')?.remove(); });
+
+  it('with the slot present and a version waiting, it renders the chip inside the slot and no toast', () => {
+    const slot = addSlot();
+    h.needRefresh = true;
+    render(<UpdatePrompt />);
+    expect(slot.textContent).toContain('New version');
+    expect(slot.querySelector('button')).toHaveTextContent('Reload');
+    expect(screen.queryByText('A new version is available.')).toBeNull();
+  });
+
+  it('the chip Reload activates the new version and records it', () => {
+    addSlot();
+    h.needRefresh = true;
+    render(<UpdatePrompt />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(h.updateServiceWorker).toHaveBeenCalledWith(true);
+  });
+
+  it('the chip never reloads over unsaved edits: Reload is disabled', () => {
+    addSlot();
+    h.needRefresh = true; h.dirtySize = 1;
+    render(<UpdatePrompt />);
+    const btn = screen.getByRole('button', { name: 'Reload' });
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  it('with no slot (any other page) it is the floating toast as before', () => {
+    h.needRefresh = true;
+    render(<UpdatePrompt />);
+    expect(screen.getByText('A new version is available.')).toBeInTheDocument();
+  });
+
+  it('with the slot present and nothing waiting, nothing is rendered', () => {
+    const slot = addSlot();
+    render(<UpdatePrompt />);
+    expect(slot.textContent).toBe('');
+  });
+});

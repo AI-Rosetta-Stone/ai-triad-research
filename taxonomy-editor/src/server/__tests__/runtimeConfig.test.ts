@@ -296,9 +296,9 @@ describe('REST-endpoint support — file round-trip (t/927)', () => {
     expect(diffFromDefaults()).toEqual([{ path: 'resilience.circuitThreshold', current: 9, default: 5 }]);
   });
 
-  it('getClientConfig exposes only resilience + flightRecorder subset + analytics + debate + pollGate (AC#5)', () => {
+  it('getClientConfig exposes only resilience + flightRecorder subset + analytics + debate + pollGate + home (AC#5, t/1489)', () => {
     const client = getClientConfig();
-    expect(Object.keys(client).sort()).toEqual(['analytics', 'debate', 'flightRecorder', 'pollGate', 'resilience']);
+    expect(Object.keys(client).sort()).toEqual(['analytics', 'debate', 'flightRecorder', 'home', 'pollGate', 'resilience']);
     expect(Object.keys(client.flightRecorder).sort()).toEqual(['dumpWindowMs', 'maxDumpsPerWindow', 'minDumpIntervalMs']);
     expect(Object.keys(client.analytics)).toEqual(['bufferRequeueLimit', 'IDLE_TIMEOUT_MS', 'MAX_ENGAGED_MS', 'ENGAGED_MIN_MS', 'MIN_VISIT_MS', 'PULSE_THROTTLE_MS', 'IDLE_GRACE_MS', 'CREDIT_WINDOW_MS']);
     expect(client.resilience.circuitThreshold).toBe(5);
@@ -318,5 +318,53 @@ describe('REST-endpoint support — file round-trip (t/927)', () => {
   it('setting pollGate.enabled true in runtime config is reflected in getClientConfig (t/4262)', () => {
     writeConfig({ pollGate: { enabled: true } }, 'tester');
     expect(getClientConfig().pollGate).toEqual({ enabled: true });
+  });
+
+  it('home defaults: the synthesis debate and no featured debates, both in the client config (t/1489)', () => {
+    expect(getDefaults().home).toEqual({ synthesisDebateId: '303ac15c-e15e-44d4-9d63-85a4859296eb', featuredDebateIds: [] });
+    expect(getClientConfig().home).toEqual({ synthesisDebateId: '303ac15c-e15e-44d4-9d63-85a4859296eb', featuredDebateIds: [] });
+  });
+});
+
+describe('home config validation (t/1489)', () => {
+  const run = (home: unknown) => validateAndMerge({ home }, defaults());
+  const FEATURED_DEFAULT: string[] = [];
+
+  it('accepts valid ids, an empty synthesis id (hides the section), and returns a copy of the featured list', () => {
+    const input = ['a1', 'b-2', 'c_3'];
+    const { config, errors } = run({ synthesisDebateId: '', featuredDebateIds: input });
+    expect(errors).toEqual([]);
+    expect(config.home).toEqual({ synthesisDebateId: '', featuredDebateIds: ['a1', 'b-2', 'c_3'] });
+    expect(config.home.featuredDebateIds).not.toBe(input);
+  });
+
+  it('accepts exactly 50 featured ids (the pool) and refuses 51 (falls back to the default, with an error)', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `d${i}`);
+    expect(run({ featuredDebateIds: ids(50) }).errors).toEqual([]);
+    const over = run({ featuredDebateIds: ids(51) });
+    expect(over.config.home.featuredDebateIds).toEqual(FEATURED_DEFAULT);
+    expect(over.errors.join(' | ')).toContain('home.featuredDebateIds');
+  });
+
+  it('refuses duplicates, a non-array, a non-string entry and an id with a character outside [A-Za-z0-9_-]', () => {
+    for (const bad of [['a', 'a'], 'a', ['a', 5], ['a b'], ['../x'], ['x'.repeat(65)], ['']]) {
+      const r = run({ featuredDebateIds: bad });
+      expect(r.config.home.featuredDebateIds, JSON.stringify(bad)).toEqual(FEATURED_DEFAULT);
+      expect(r.errors.length, JSON.stringify(bad)).toBe(1);
+    }
+  });
+
+  it('refuses a synthesis id that is not an id or empty, keeping the default', () => {
+    for (const bad of ['has space', 'a/b', 7, null, 'x'.repeat(65)]) {
+      const r = run({ synthesisDebateId: bad });
+      expect(r.config.home.synthesisDebateId, String(bad)).toBe('303ac15c-e15e-44d4-9d63-85a4859296eb');
+      expect(r.errors.length, String(bad)).toBe(1);
+    }
+  });
+
+  it('a missing home section leaves the defaults and reports nothing', () => {
+    const r = validateAndMerge({}, defaults());
+    expect(r.errors).toEqual([]);
+    expect(r.config.home).toEqual(defaults().home);
   });
 });

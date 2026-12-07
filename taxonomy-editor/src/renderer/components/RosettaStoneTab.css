@@ -1,402 +1,54 @@
-/* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
-/* Licensed under the MIT License. See LICENSE file in the project root. */
-
+/* t/1491 (t/1487 D): the home page. App tokens only (Design t/1492#2); 1080 px column, 32 px side padding, 64 px section gap; at <=480 px:
+   16 px sides, 40 px gap, 24 px top, one-column grids, standalone links 44 px tall (24 px at desktop width). */
+.rosetta-tab { height: 100%; overflow-y: auto; background: var(--bg-primary); color: var(--text-primary); }
+.rosetta-tab-inner.home-main { max-width: 1080px; margin: 0 auto; padding: 56px 32px 32px; display: flex; flex-direction: column; gap: 64px; box-sizing: border-box; }
+.home-section { display: flex; flex-direction: column; gap: 16px; }
+.home-section-label { margin: 0; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: var(--text-muted); }
+.home-question { margin: 0; font-family: var(--font-prose); font-size: var(--text-xl); color: var(--text-primary); }
+.home-voices { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.home-voice { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; border-left: 4px solid; border-radius: var(--radius-md); }
+.home-voice-name { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+/* Derived, Home-only values (Design t/1491): the camp colour mixed 70/30 toward the text colour. The bare camp tokens measured 4.40-4.42:1 on the tint in light and bkc; these are at least 4.5:1 in all four themes. Defined once here, used by .home-voice-name. */
 .rosetta-tab {
-  flex: 1;
-  min-width: 0;
-  overflow-y: auto;
-  height: 100%;
+  --home-camp-label-acc: color-mix(in srgb, var(--color-acc) 70%, var(--text-primary));
+  --home-camp-label-saf: color-mix(in srgb, var(--color-saf) 70%, var(--text-primary));
+  --home-camp-label-skp: color-mix(in srgb, var(--color-skp) 70%, var(--text-primary));
 }
-
-.rosetta-tab-inner {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 48px 32px 72px;
-  box-sizing: border-box;
+.home-voice-name[data-camp='acc'] { color: var(--home-camp-label-acc); }
+.home-voice-name[data-camp='saf'] { color: var(--home-camp-label-saf); }
+.home-voice-name[data-camp='skp'] { color: var(--home-camp-label-skp); }
+.home-voice-line { font-family: var(--font-prose); font-size: var(--text-lg); color: var(--text-primary); }
+.home-voice-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: auto; }
+.home-coda { margin: 0; max-width: 72ch; font-size: var(--text-prose); color: var(--text-secondary); line-height: 1.5; }
+.home-card { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); color: var(--text-primary); }
+.home-card-link { text-decoration: none; }
+.home-card-link:hover { border-color: var(--accent-text); }
+.home-card-title { font-family: var(--font-prose); font-size: var(--text-lg); font-weight: 600; margin: 0; }
+.home-card-body, .home-synth-row, .home-persona-sentence { font-size: var(--text-prose); color: var(--text-secondary); line-height: 1.5; margin: 0; }
+.home-meta { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+.home-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.home-disputes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.home-dispute { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: var(--text-prose); }
+.home-dispute-type { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: var(--text-muted); }
+.home-dispute-settle { font-size: var(--text-sm); color: var(--text-secondary); }
+.home-link { display: inline-flex; align-items: center; min-height: 24px; color: var(--accent-text); text-decoration: underline; }
+.home-link:hover { color: var(--accent-hover); }
+.home-link:focus-visible, .home-card-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.home-link-button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.home-underhood { margin: 0; font-size: var(--text-sm); color: var(--text-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.home-personas { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-persona[aria-pressed='true'] { background: var(--accent-text); border-color: var(--accent-text); color: var(--bg-primary); }
+.home-persona-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.home-persona-cta { min-height: 44px; }
+.home-footer { padding-top: 24px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 8px; }
+.home-footer-name { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+.home-footer-links { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+@media (max-width: 480px) {
+  .rosetta-tab-inner.home-main { padding: 24px 16px 24px; gap: 40px; }
+  .home-voices, .home-grid { grid-template-columns: 1fr; }
+  .home-link { min-height: 44px; }
+  .home-voice-links .home-link { min-height: 44px; }
 }
-
-/* t/4632: title + tagline share one row; the eyebrow above them is gone. */
-.rosetta-tab-hero {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  flex-wrap: wrap;
-  margin-bottom: 28px;
-}
-
-.rosetta-tab-title {
-  margin: 0;
-  font-size: 2.5rem;
-  line-height: 1.1;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.rosetta-tab-tagline {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  padding-left: 24px;
-  border-left: 1px solid var(--border-color);
-}
-
-.rosetta-tab-tagline span {
-  display: block;
-}
-
-.rosetta-tab-specimen {
-  background: var(--bg-secondary, #fff);
-  border: 1px solid var(--border-color, rgba(17, 26, 40, 0.12));
-  border-radius: 14px;
-  padding: 22px 26px;
-  margin-bottom: 40px;
-}
-
-.rosetta-tab-question {
-  margin: 0 0 16px;
-  font-size: 0.9375rem;
-  font-style: italic;
-  color: var(--text-primary);
-}
-
-.rosetta-tab-voices {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rosetta-tab-voice {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.rosetta-tab-voice-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.rosetta-tab-voice-name {
-  font-weight: 600;
-  width: 110px;
-  flex: none;
-  font-size: 0.8438rem;
-}
-
-.rosetta-tab-voice-line {
-  font-size: 0.8438rem;
-  color: var(--text-secondary);
-}
-
-/* t/844 (Design p/25#308): at <=767px the camp name sits above its quote, so the quote gets the
-   full width instead of a ~120px column at one or two words per line. */
-@media (max-width: 767px) {
-  .rosetta-tab-voice {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-
-  .rosetta-tab-voice-name {
-    width: auto;
-  }
-
-  .rosetta-tab-voice-line {
-    /* 19px = the dot (9) plus the gap (10), so the quote lines up under the name. */
-    flex-basis: calc(100% - 19px);
-    margin-left: 19px;
-  }
-}
-
-/* t/4632: closing line below the Skeptic row. */
-.rosetta-tab-specimen-coda {
-  margin: 16px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-color);
-  font-size: 0.9375rem;
-  font-style: italic;
-  color: var(--text-primary);
-}
-
-.rosetta-tab-section-heading {
-  margin: 0 0 20px;
-  font-size: 0.8125rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted, #94a3b8);
-  font-weight: 700;
-}
-
-.rosetta-tab-whofor-intro {
-  margin: 0 0 24px;
-  font-size: 0.8438rem;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.rosetta-tab-whofor-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 28px;
-  margin-bottom: 40px;
-}
-
-.rosetta-tab-whofor-item-wide {
-  grid-column: 1 / -1;
-}
-
-.rosetta-tab-whofor-item h3 {
-  margin: 0 0 4px;
-  font-size: 0.8438rem;
-  color: var(--text-primary);
-}
-
-.rosetta-tab-whofor-item p {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: var(--text-muted, #64748b);
-}
-
-.rosetta-tab-cards {
-  display: grid;
-  /* t/1283 (Design): 4 across at >= 1100 px, 2 at 500-1099, one column below 500. */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
-  margin-bottom: 32px;
-}
-
-.rosetta-tab-card {
-  background: var(--bg-secondary, #fff);
-  border: 1px solid var(--border-color, rgba(17, 26, 40, 0.12));
-  border-radius: 14px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.rosetta-tab-card-image {
-  width: 100%;
-  height: 140px;
-  object-fit: cover;
-  object-position: top;
-  display: block;
-  border-bottom: 1px solid var(--border-color, rgba(17, 26, 40, 0.08));
-}
-
-.rosetta-tab-card-body {
-  padding: 16px 18px 18px;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-.rosetta-tab-card-body h3 {
-  margin: 0 0 8px;
-  font-size: 0.9375rem;
-  color: var(--text-primary);
-}
-
-.rosetta-tab-card-body p {
-  margin: 0 0 14px;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  flex: 1;
-}
-
-.rosetta-tab-card-cta {
-  align-self: flex-start;
-}
-
-/* ── t/1192 (t/1178 Home): intro, how it works, specimen links, Start here, collapsed Who it's for, More row. Layout: Design t/1192#2. ── */
-.rosetta-tab-intro {
-  margin: 0 0 24px;
-  max-width: 64ch;
-  font-size: 1rem;
-  line-height: 1.55;
-  color: var(--text-primary);
-}
-
-.rosetta-tab-how {
-  margin: 0 0 24px;
-}
-
-.rosetta-tab-corpus-count {
-  margin: -8px 0 24px;
-  font-size: var(--text-sm, 0.8125rem);
-  color: var(--text-secondary);
-}
-
-.rosetta-tab-how-label {
-  margin: 0 0 8px;
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--text-secondary);
-}
-
-/* Two or three equal cards in one row from 900 px, stacked below 640 px (the row wraps in between). */
-.rosetta-tab-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 12px;
-}
-
-.rosetta-tab-step {
-  display: grid;
-  grid-template-columns: 22px 1fr;
-  column-gap: 10px;
-  row-gap: 2px;
-  align-items: start;
-  padding: 12px 14px;
-  background: var(--bg-secondary, #fff);
-  border: 1px solid var(--border-color, rgba(17, 26, 40, 0.12));
-  border-radius: 10px;
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  color: var(--text-secondary);
-}
-
-.rosetta-tab-step-badge {
-  grid-row: 1 / span 2;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  font-weight: 700;
-  /* An outlined badge: white on the accent failed AA in the dark theme (contrast-check, 2.54:1); the text colour is a text token. */
-  background: transparent;
-  color: var(--text-primary);
-  border: 1px solid var(--focus-ring);
-}
-
-.rosetta-tab-step-title {
-  color: var(--text-primary);
-  font-size: 0.875rem;
-}
-
-.rosetta-tab-specimen-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 14px 0 0;
-}
-
-.rosetta-tab-link {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-size: 0.875rem;
-  /* A text token, not --focus-ring: the accent is 3.5:1 on the third theme's page background (Design p/25#536). The underline marks it as a link. */
-  color: var(--text-primary);
-  text-decoration: underline;
-  cursor: pointer;
-  text-align: left;
-}
-
-.rosetta-tab-card-start {
-  border-color: var(--focus-ring);
-}
-
-.rosetta-tab-start-label {
-  align-self: flex-start;
-  margin: -2px 0 8px;
-  padding: 1px 8px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  border: 1px solid var(--focus-ring);
-  border-radius: 999px;
-}
-
-.rosetta-tab-whofor {
-  margin: 0 0 28px;
-}
-
-.rosetta-tab-whofor-toggle {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 4px;
-  background: none;
-  border: none;
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-  font: inherit;
-  text-align: left;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.rosetta-tab-whofor-label {
-  font-size: 0.8125rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.rosetta-tab-whofor-summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
-}
-
-#rosetta-tab-whofor-body,
-.rosetta-tab-disclosure-body {
-  padding-top: 16px;
-}
-
-.rosetta-tab-more-heading {
-  margin-top: 8px;
-}
-
-@media (max-width: 1099px) {
-  .rosetta-tab-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 499px) {
-  .rosetta-tab-cards { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 639px) {
-  .rosetta-tab-intro,
-  .rosetta-tab-how { margin-bottom: 16px; }
-  .rosetta-tab-link { min-height: 44px; }
-}
-
-/* t/1293 (Design): the steps stay in one row of equal cards from 900 px up, whatever the pane width leaves (auto-fit wrapped the third card). */
-@media (min-width: 900px) {
-  .rosetta-tab-steps {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-}
-
-/* t/1295 (Design): below 500 px the card preview images are dropped, so a card is not 370-400 px tall and More is not four screens down. */
-@media (max-width: 499px) {
-  .rosetta-tab-card-image { display: none; }
+@media (min-width: 481px) and (max-width: 860px) {
+  .home-voices, .home-grid { grid-template-columns: 1fr; }
 }

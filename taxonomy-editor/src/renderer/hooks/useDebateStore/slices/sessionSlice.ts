@@ -61,6 +61,9 @@ const isBackgroundSave = (caller: string): boolean =>
 
 declare const __APP_VERSION__: string;
 
+/** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
+export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
+
 /** t/4888: the minimal shape placeOf.ts's chat resolver needs from a community debate —
  *  deliberately not the full `CommunityDebate` (useCommunityStore.ts), to avoid coupling this
  *  slice to that module for what's purely inert navigation display data. */
@@ -94,6 +97,10 @@ export interface SessionSlice {
    *  DebateTab's effect opens it into local state via its own handleOpenCommunity, which needs
    *  the full CommunityDebate object this store deliberately doesn't carry. */
   pendingOpenCommunityId: string | null;
+  /** t/1491 (t/1487 D): Home asks the debate tab to open New Debate prefilled (topic, or a source adder); DebateTab consumes and clears it. */
+  pendingNewDebate: HomeDebateRequest | null;
+  requestNewDebate: (req: HomeDebateRequest) => void;
+  clearPendingNewDebate: () => void;
   requestOpenCommunity: (id: string) => void;
   clearPendingOpenCommunity: () => void;
 
@@ -574,6 +581,9 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
   closeCommunityDebateSignal: 0,
   requestCloseCommunityDebate: () => set(s => ({ closeCommunityDebateSignal: s.closeCommunityDebateSignal + 1 })),
   pendingOpenCommunityId: null,
+  pendingNewDebate: null,
+  requestNewDebate: (req) => set({ pendingNewDebate: req }),
+  clearPendingNewDebate: () => set({ pendingNewDebate: null }),
   requestOpenCommunity: (id) => set({ pendingOpenCommunityId: id }),
   clearPendingOpenCommunity: () => set({ pendingOpenCommunityId: null }),
   _saveInFlight: false,

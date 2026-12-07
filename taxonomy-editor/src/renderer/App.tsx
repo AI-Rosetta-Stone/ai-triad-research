@@ -3,6 +3,7 @@
 
 import { useEffect, useState, Suspense, type ReactNode } from 'react';
 import './App.css';
+import { HideOnHome } from './components/home/HideOnHome';
 import { api } from '@bridge';
 import { useAppZoom } from './hooks/useAppZoom';
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
@@ -705,13 +706,13 @@ function MainApp() {
         </div>
       )}
       <GitProgressBanner />
-      <AnonymousBanner />
+      <HideOnHome><AnonymousBanner /></HideOnHome>
       <ResilienceBanner />
       <QuotaBanner />
       <EmbeddingsStaleBanner />
       <OrphanedTagsBanner />
       <RetiredModelBanner />
-      <FreeTierDisclosure />
+      <HideOnHome><FreeTierDisclosure /></HideOnHome>
       {/* Data update banner */}
       {dataUpdate && (
         <div
@@ -829,7 +830,7 @@ function MainApp() {
       <PrecacheToast progress={precacheProgress} onCancel={cancelPrecache} onDismiss={dismissPrecache} />
       <RunToastHost />
       <PerspectiveProfileHost />
-      <WhatsNewToast onOpenChangelog={() => setShowChangelogHelp(true)} />
+      <HideOnHome><WhatsNewToast onOpenChangelog={() => setShowChangelogHelp(true)} /></HideOnHome>
       {showChangelogHelp && <HelpDialog onClose={() => setShowChangelogHelp(false)} initialTab="changelog" />}
       {isMobile && <DiagnosticsDrawer />}
     </div>

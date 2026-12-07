@@ -4,3 +4,9 @@
   color: var(--text-muted);
   margin: 0 6px;
 }
+
+/* t/1491: the compact chip in Home's status strip. */
+.pwa-update-chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--text-secondary); }
+.pwa-update-chip-btn { min-height: 24px; padding: 0 8px; border: 1px solid var(--accent-text); border-radius: var(--radius-sm); background: transparent; color: var(--accent-text); font: inherit; cursor: pointer; }
+.pwa-update-chip-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+@media (max-width: 480px) { .pwa-update-chip-btn { min-height: 44px; } }

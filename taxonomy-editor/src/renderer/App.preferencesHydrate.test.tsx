@@ -28,7 +28,7 @@ vi.mock('@bridge', () => ({
 vi.mock('@lib/flight-recorder/index', () => ({
   getGlobalRecorder: () => ({ record: vi.fn() }),
 }));
-vi.mock('./lib/clientConfig', () => ({ initClientConfig: vi.fn() }));
+vi.mock('./lib/clientConfig', () => ({ initClientConfig: vi.fn(), getClientConfig: () => ({}), onClientConfigRefresh: () => () => {} })); // Home (RosettaStoneTab) reads home.* from it (t/1491)
 vi.mock('./lib/flightRecorderInit', () => ({ initFlightRecorder: vi.fn() }));
 vi.mock('./lib/swEventListener', () => ({ initSwEventListener: vi.fn() }));
 vi.mock('./lib/initAnalyticsSession', () => ({ initAnalyticsSession: vi.fn() }));

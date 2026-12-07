@@ -9,6 +9,8 @@
 //   - Reload is held back while there are unsaved taxonomy edits, so a reload never discards work.
 
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { HOME_UPDATE_SLOT_ID } from '../home/homeSlots';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -64,6 +66,7 @@ export function startUpdateChecks(registration: ServiceWorkerRegistration, swUrl
   return () => { stopInterval(); document.removeEventListener('visibilitychange', onVisible); };
 }
 
+/** t/1491 (t/1487): on Home the prompt is a compact 'New version · Reload' chip in the status strip (it portals into the strip's slot element, which exists only while Home is mounted), not the floating toast. */
 export function UpdatePrompt() {
   const stopChecks = useRef<(() => void) | null>(null);
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
@@ -81,6 +84,24 @@ export function UpdatePrompt() {
   }, [needRefresh]);
 
   if (!needRefresh) return null;
+  const slot = document.getElementById(HOME_UPDATE_SLOT_ID);
+  if (slot) {
+    return createPortal(
+      <span className="pwa-update-chip" role="status">
+        <span>New version</span>
+        <button
+          type="button"
+          className="pwa-update-chip-btn"
+          disabled={hasUnsavedEdits}
+          title={hasUnsavedEdits ? 'You have unsaved changes. Save them before reloading.' : undefined}
+          onClick={() => { recordSw('user reloading into the new app version'); void updateServiceWorker(true); }}
+        >
+          Reload
+        </button>
+      </span>,
+      slot,
+    );
+  }
   return (
     <div className="pwa-update-toast" role="status">
       <span>A new version is available.</span>
