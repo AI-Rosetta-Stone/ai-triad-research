@@ -1744,4 +1744,89 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             (Get-Command Deploy-TaxEditorRelease).Parameters['IgnoreOrphanRun'].ParameterSets.Keys | Should -Contain 'Release'
         }
     }
+
+    Context 'a prod run waiting on the PI environment approval is not an S1 stall (t/1549)' {
+        BeforeEach {
+            $global:ApvUrl = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/deployments/activity_log?environments_filter=production'
+            New-RelRun -Id 700 -Workflow 'deploy-azure.yml' -Title 'Deploy to Azure (production, sha-x)' -Status 'waiting' -Jobs @((New-RelJob -Id 7 -Name 'deploy' -Status 'waiting' -Steps @('Approve')))
+            $global:RelFake.OrgRunning = 0   # an S1 classification would end in the 'outage' stop: any S1 is visible
+            $global:ApvMode = 'pending'
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'actions/runs/700/pending_deployments'; Do = {
+                        switch ($global:ApvMode) {
+                            'pending' { New-RelApi -Body @(@{ environment = @{ name = 'production'; html_url = $global:ApvUrl } }) }
+                            'none' { New-RelApi -Body @() }
+                            'fail' { New-RelApi -Status 403 -Body @{ message = 'Resource not accessible by integration' } }
+                        } } })
+            $complete = { $global:RelFake.Runs['700'].Run.status = 'completed'; $global:RelFake.Runs['700'].Run.conclusion = 'success'; $global:RelFake.Runs['700'].Jobs = @() }
+            Set-Variable -Name ApvComplete -Scope Global -Value $complete
+        }
+        AfterAll { Remove-Variable -Name ApvUrl, ApvMode, ApvComplete -Scope Global -ErrorAction SilentlyContinue }
+
+        It 'a pending environment review is reported as awaiting PI approval with the review URL, is NOT classified S1, and the run is watched to its end' {
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -gt 20) { & $global:ApvComplete } }   # 21 x 120 s, far past the 900 s no-progress limit
+            InModuleScope AITriad {
+                $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 3>&1
+                @($out | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['Run'] })[0].Run.conclusion | Should -Be 'success'
+                $w = (@($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | ForEach-Object { $_.Message }) -join "`n"
+                $w | Should -Match 'awaiting PI approval \(environment production\)'
+                $w | Should -Match ([regex]::Escape($global:ApvUrl))
+                $w | Should -Not -Match 'classified S1'
+            }
+            @($global:RelFake.Calls | Where-Object { $_.Args -match 'actions/runs\?status=in_progress' }).Count | Should -Be 0   # the S1 org-wide count never ran
+        }
+        It 'the approval clock is separate from the hard budget: 80 minutes awaiting approval (past the hard budget) is not a Stalled stop' {
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -gt 40) { & $global:ApvComplete } }
+            InModuleScope AITriad {
+                $script:TestCtx.Durations['policy'] = @{ approvalWaitSec = 100000 }
+                $hard = (Get-ReleaseBudget -Ctx $script:TestCtx -StepKey 'prod').HardSec
+                $hard | Should -BeLessThan 4800
+                (Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production 3>$null).Run.conclusion | Should -Be 'success'
+            }
+        }
+        It 'the approval clock expires at 60 minutes with a Stop that says approval is still pending (not an outage)' {
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -gt 100) { throw 'RUNAWAY: the approval clock never expired' } }
+            InModuleScope AITriad {
+                $e = $null
+                try { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production 3>$null } catch { $e = $_ }
+                $e | Should -Not -BeNullOrEmpty
+                $e.Exception.Message | Should -Match 'still awaiting PI approval \(environment production\)'
+                $e.Exception.Message | Should -Not -Match 'outage|RUNAWAY'
+                ($e.TargetObject['NextSteps'] -join ' ') | Should -Match 'Resume'
+            }
+            $global:RelFake.Sleeps | Should -BeGreaterThan 28
+            $global:RelFake.Sleeps | Should -BeLessThan 40
+        }
+        It 'an unreadable pending_deployments is today''s behaviour plus a WARN: the wait is classified S1 as before' {
+            $global:ApvMode = 'fail'
+            InModuleScope AITriad {
+                $e = $null; $out = $null
+                try { $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 3>&1 } catch { $e = $_ }
+                $e.Exception.Message | Should -Match '0 jobs are running anywhere in the org'
+            }
+        }
+        It 'the unreadable read is logged once as a WARN naming the fallback' {
+            $global:ApvMode = 'fail'
+            InModuleScope AITriad {
+                $w = @()
+                try { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production 3>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.WarningRecord]) { $w += $_.Message } } } catch { }
+                @($w | Where-Object { $_ -match 'pending approvals could not be read' }).Count | Should -Be 1
+            }
+        }
+        It 'a waiting run with NO pending review is still S1 (a real stall), not an approval wait' {
+            $global:ApvMode = 'none'
+            InModuleScope AITriad {
+                { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production 3>$null } | Should -Throw '*0 jobs are running anywhere in the org*'
+            }
+        }
+        It 'when the approval is granted the approval wait ends and the run is watched on to completion' {
+            $global:RelFake.OnSleep = {
+                if ($global:RelFake.Sleeps -eq 3) { $global:ApvMode = 'none'; $global:RelFake.Runs['700'].Run.status = 'in_progress'; $global:RelFake.Runs['700'].Jobs = @((New-RelJob -Id 7 -Name 'deploy' -Status 'in_progress' -Steps @('a', 'b') -Current 0)) }
+                if ($global:RelFake.Sleeps -eq 6) { & $global:ApvComplete }
+            }
+            InModuleScope AITriad {
+                $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 3>&1
+                @($out | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['Run'] })[0].Run.conclusion | Should -Be 'success'
+            }
+        }
+    }
 }
