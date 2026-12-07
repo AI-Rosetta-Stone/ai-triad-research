@@ -199,3 +199,8 @@ export function projectSessionGlossary(value: unknown): { entries: Record<string
   const entries = projectGlossaryEntries(list);
   return entries ? { entries } : undefined;
 }
+
+/** Per-key value projection for the debate keys that need one beyond the common ones (keeps projectAllowedValue small). */
+export function projectDebateExtraKey(key: 'context_summaries' | 'glossary', value: unknown): unknown {
+  return key === 'glossary' ? projectSessionGlossary(value) : projectContextSummaries(value);
+}

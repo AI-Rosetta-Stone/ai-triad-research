@@ -20,6 +20,7 @@ import { rateLimitResponseBody } from '../security/rateLimitResponse.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { getStorageUserId, isAnonymousUser, getStableId } from '../security/userContext.js';
 import * as community from '../community/community.js';
+import { loadCommunityGlossary } from '../community/communityGlossary.js';
 import { revokeCommunityOpedShare, getCommunityOpedShareEntry } from '../community/communityOpedShares.js';
 import { deletePublicCommunityOpEd } from '../storage/communityOpedShareStore.js';
 
@@ -202,7 +203,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/community/debates/:id/glossary', async (req, res) => {
     try {
       const id = param(req, 'id', '/api/community/debates/:id/glossary');
-      const glossary = await community.loadCommunityGlossary(id);
+      const glossary = await loadCommunityGlossary(id);
       if (!glossary) { json(res, { found: false }, 200); return; }
       json(res, { found: true, ...glossary });
     } catch (err) {

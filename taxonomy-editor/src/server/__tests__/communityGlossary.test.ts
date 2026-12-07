@@ -25,7 +25,8 @@ vi.mock('../storage/fileIO.js', () => ({
 vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
-import { approveSubmission, loadCommunityGlossary } from '../community/community.js';
+import { approveSubmission } from '../community/community.js';
+import { loadCommunityGlossary } from '../community/communityGlossary.js';
 import { projectGlossaryEntries, projectSessionGlossary } from '../community/argumentNetworkProjection.js';
 
 const PUBLIC = ['id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin', 'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at'];
