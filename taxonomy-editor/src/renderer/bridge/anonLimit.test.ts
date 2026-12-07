@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   anonRefusalFromBody, anonRefusalOf, anonRefusalLine, refusalOffersSignIn, isRetryableFailure, RETRYABLE_FAILURE_LINE,
+  FREE_POOL_DEBATE_LINES,
   type AnonLimitCode,
 } from './anonLimit';
 import { preStreamFreePoolCode } from './opedFreePool';
@@ -165,5 +166,46 @@ describe('anonRefusalOf on the real bridge error (t/1013)', () => {
     expect(anonRefusalOf(err)).toEqual({ kind: 'limit', code: 'anon_debate_budget' });
     // and a message-only error with no JSON is not a refusal
     expect(anonRefusalOf(Object.assign(new Error('plain failure'), { httpStatus: 403 }))).toBeNull();
+  });
+});
+
+// t/1510 (t/1494; server ai/freePoolBudgetGate.ts): the free pool's refusals of a debate call. The code is in the body's `error`.
+describe('free-pool debate refusals (t/1510)', () => {
+  const bridgeError = (httpStatus: number, body: unknown) =>
+    Object.assign(new Error('x'), { httpStatus, problem: `POST /api/ai/generate failed with HTTP ${httpStatus}: ${JSON.stringify(body)}` });
+  const LIMIT = { error: 'free_pool_debate_limit', message: 'You already have the maximum number of free-tier debates running. Add your own key in Settings → API Keys.' };
+  const EXHAUSTED = { error: 'free_pool_exhausted', message: "Today's free AI capacity is used up. Add your own key in Settings → API Keys.", resetsAt: '2026-12-08T00:00:00.000Z' };
+  const UNAVAILABLE = { error: 'free_pool_unavailable', message: 'Free AI capacity tracking is temporarily unavailable. Add your own key in Settings → API Keys.' };
+
+  it('429 free_pool_debate_limit and free_pool_exhausted, and 503 free_pool_unavailable, are free-pool refusals', () => {
+    expect(anonRefusalFromBody(429, LIMIT)).toEqual({ kind: 'free_pool', code: 'free_pool_debate_limit' });
+    expect(anonRefusalFromBody(429, EXHAUSTED)).toEqual({ kind: 'free_pool', code: 'free_pool_exhausted' });
+    expect(anonRefusalFromBody(503, UNAVAILABLE)).toEqual({ kind: 'free_pool', code: 'free_pool_unavailable' });
+  });
+
+  it('the status must match, and an unknown error code is not a refusal', () => {
+    expect(anonRefusalFromBody(403, LIMIT)).toBeNull();
+    expect(anonRefusalFromBody(503, LIMIT)).toBeNull();
+    expect(anonRefusalFromBody(429, UNAVAILABLE)).toBeNull();
+    expect(anonRefusalFromBody(429, { error: 'something_new' })).toBeNull();
+    expect(anonRefusalFromBody(429, { reason: 'free_pool_debate_limit' })).toBeNull(); // `reason` is not the field
+  });
+
+  it('is read from a bridge error, and the line is ours, never the server sentence (which tells a guest to add a key)', () => {
+    for (const [status, body, code] of [[429, LIMIT, 'free_pool_debate_limit'], [429, EXHAUSTED, 'free_pool_exhausted'], [503, UNAVAILABLE, 'free_pool_unavailable']] as const) {
+      const r = anonRefusalOf(bridgeError(status, body));
+      expect(r).toEqual({ kind: 'free_pool', code });
+      const line = anonRefusalLine(r!);
+      expect(line).toBe(FREE_POOL_DEBATE_LINES[code]);
+      expect(line).not.toMatch(/API Keys|Settings/);
+    }
+  });
+
+  it('the debate-limit and budget lines point a guest to sign in or wait; an outage line does not ask for a sign-in', () => {
+    expect(FREE_POOL_DEBATE_LINES.free_pool_debate_limit).toBe('Two guest debates are already running from your network. Wait for one to finish, or sign in to run more.');
+    expect(FREE_POOL_DEBATE_LINES.free_pool_exhausted).toBe('Free debates are used up for today. Sign in with your own AI key, or try again tomorrow.');
+    expect(refusalOffersSignIn({ kind: 'free_pool', code: 'free_pool_debate_limit' })).toBe(true);
+    expect(refusalOffersSignIn({ kind: 'free_pool', code: 'free_pool_exhausted' })).toBe(true);
+    expect(refusalOffersSignIn({ kind: 'free_pool', code: 'free_pool_unavailable' })).toBe(false);
   });
 });

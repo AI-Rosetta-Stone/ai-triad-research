@@ -254,3 +254,22 @@ describe('mapErrorToUserMessage — bridge ActionableErrors map by httpStatus, n
     expect(mapErrorToUserMessage(new Error('500 Internal Server Error'))).toMatch(/Retrying automatically/);
   });
 });
+
+describe('mapErrorToUserMessage — free-pool debate refusals (t/1510)', () => {
+  it('maps the 429 free_pool_debate_limit body to our guest line, not the server sentence about API keys', () => {
+    const err = Object.assign(new Error('x'), {
+      httpStatus: 429,
+      problem: `POST /api/ai/generate failed with HTTP 429: ${JSON.stringify({ error: 'free_pool_debate_limit', message: 'Add your own key in Settings → API Keys.' })}`,
+    });
+    const line = mapErrorToUserMessage(err);
+    expect(line).toMatch(/^Two guest debates are already running/);
+    expect(line).not.toMatch(/API Keys/);
+  });
+  it('maps the 429 free_pool_exhausted body to the used-up-for-today line', () => {
+    const err = Object.assign(new Error('x'), {
+      httpStatus: 429,
+      problem: `POST /api/ai/generate failed with HTTP 429: ${JSON.stringify({ error: 'free_pool_exhausted', resetsAt: '2026-12-08T00:00:00.000Z' })}`,
+    });
+    expect(mapErrorToUserMessage(err)).toMatch(/^Free debates are used up for today/);
+  });
+});
