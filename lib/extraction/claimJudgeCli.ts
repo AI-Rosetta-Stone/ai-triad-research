@@ -117,11 +117,20 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
     return r.text;
   };
 
+  // Every reply that gave fewer usable verdicts than claims is kept whole under <out-dir>/unusable/ (t/1474): the WARN line
+  // carries only its first 200 characters, which is not enough to find the cause.
+  let unusableN = 0;
+  const keepUnusable = (info: { raw: string; count: number; usable: number; model: string }): void => {
+    const dir = path.join(outDir, 'unusable');
+    fs.mkdirSync(dir, { recursive: true });
+    unusableN += 1;
+    fs.writeFileSync(path.join(dir, `reply-${String(unusableN).padStart(3, '0')}-${info.usable}of${info.count}.txt`), info.raw);
+  };
   const { cache, save } = fileCache(argOf(argv, 'cache'));
   const overCap = (): boolean => client.getCostSummary().accumulatedCostUsd >= maxUsd;
   let result;
   try {
-    result = await judgeGateItems(items, { model, call, cache, callParams, shouldStop: overCap, onBatch: save, warn: deps.error });
+    result = await judgeGateItems(items, { model, call, cache, callParams, shouldStop: overCap, onBatch: save, warn: deps.error, onUnusable: keepUnusable });
   } finally {
     save();
   }

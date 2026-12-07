@@ -139,28 +139,52 @@ function entryVerdict(o: RawEntry): JudgeVerdict | undefined {
   return { verdict: 'fail', label: o.label as FailLabel, reason: typeof o.reason === 'string' ? capWords(o.reason) : '' };
 }
 
-const tryParse = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
+/** The index just past the JSON value that starts at `start` (an opening `{` or `[`), skipping brackets inside strings;
+ *  -1 when it never closes. */
+function endOfValue(raw: string, start: number): number {
+  const stack: string[] = [];
+  let inString = false;
+  for (let i = start; i < raw.length; i++) {
+    const c = raw[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') {
+      if (stack.pop() !== c) return -1;
+      if (stack.length === 0) return i + 1;
+    }
   }
-};
+  return -1;
+}
+
+/** Every top-level JSON object or array in the text, in order, however much prose, fencing or trailing text surrounds
+ *  them. A brace or bracket inside a string (a reason that quotes `}` or `]`), or text after the value that holds a
+ *  brace, does not move where a value ends (the old first-`{`-to-last-`}` slice did). */
+function* jsonValues(raw: string): Generator<unknown> {
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] !== '{' && raw[i] !== '[') continue;
+    const end = endOfValue(raw, i);
+    if (end < 0) continue;
+    try {
+      yield JSON.parse(raw.slice(i, end));
+      i = end - 1;
+    } catch {
+      // not JSON after all (prose with brackets): keep scanning from the next character
+    }
+  }
+}
+
+const isEntry = (x: unknown): boolean => typeof x === 'object' && x !== null && !Array.isArray(x) && 'n' in x;
 
 /** The entries the model returned: the wrapped form {"verdicts":[...]} (what the prompt asks for), or a bare top-level
  *  array of the same entries (t/1474: the model sometimes drops the wrapper). `unwrapped` says which one it was. */
 function parseVerdictList(raw: string): { list: unknown[]; unwrapped: boolean } {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start >= 0 && end > start) {
-    const list = (tryParse(raw.slice(start, end + 1)) as { verdicts?: unknown } | undefined)?.verdicts;
-    if (Array.isArray(list)) return { list, unwrapped: false };
-  }
-  const aStart = raw.indexOf('[');
-  const aEnd = raw.lastIndexOf(']');
-  if (aStart >= 0 && aEnd > aStart) {
-    const list = tryParse(raw.slice(aStart, aEnd + 1));
-    if (Array.isArray(list)) return { list, unwrapped: true };
+  for (const v of jsonValues(raw)) {
+    const wrapped = (v as { verdicts?: unknown } | null)?.verdicts;
+    if (!Array.isArray(v) && Array.isArray(wrapped)) return { list: wrapped, unwrapped: false };
+    if (Array.isArray(v) && v.some(isEntry)) return { list: v, unwrapped: true };
   }
   return { list: [], unwrapped: false };
 }
@@ -218,6 +242,9 @@ export interface JudgeDeps {
   shouldStop?: () => boolean;
   /** Called after every batch, so a caller can persist the cache and partial results as it goes. */
   onBatch?: () => void;
+  /** Called with the full raw reply whenever a call returned fewer usable verdicts than claims, so the cause can be
+   *  found from the real text (t/1474). Never changes a verdict. */
+  onUnusable?: (info: { raw: string; count: number; usable: number; model: string }) => void;
 }
 
 /** The reason on an outcome that was not judged because `shouldStop` said so. */
@@ -256,6 +283,7 @@ export async function judgeClaims(claims: readonly JudgeClaim[], deps: JudgeDeps
       warn(`WARN claimJudge: read a bare JSON array instead of {"verdicts":[...]} (model ${deps.model}); ${unwrappedAccepted} such responses so far this process`);
     });
     if (parsed.size < batch.length) {
+      deps.onUnusable?.({ raw, count: batch.length, usable: parsed.size, model: deps.model });
       warn(`WARN claimJudge: ${batch.length - parsed.size} of ${batch.length} verdicts unusable (model ${deps.model}); response starts: ${JSON.stringify(raw.slice(0, RAW_PREFIX_CHARS))}`);
     }
     const missed: number[] = [];

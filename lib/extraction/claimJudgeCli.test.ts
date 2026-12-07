@@ -125,6 +125,19 @@ describe('runCli (t/1282)', () => {
     expect(keys).not.toContain(wrong);
   });
 
+  it('keeps the whole raw reply under <out-dir>/unusable/ when a reply gives fewer verdicts than claims (t/1474)', async () => {
+    const { items, out } = setup();
+    const raw = JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }); // two items asked, one answered
+    const generateText = vi.fn(async () => ({ text: raw }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
+    await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
+    const dir = path.join(out, 'unusable');
+    const files = fs.readdirSync(dir).sort();
+    expect(files.length).toBeGreaterThanOrEqual(1);
+    expect(files[0]).toMatch(/^reply-001-1of2\.txt$/);
+    expect(fs.readFileSync(path.join(dir, files[0]), 'utf8')).toBe(raw);
+  });
+
   it('stops at the cap: writes what it has and exits 3', async () => {
     const { dir, out } = setup();
     const items = path.join(dir, 'two.json');
