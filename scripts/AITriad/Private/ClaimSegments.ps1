@@ -173,6 +173,7 @@ function ConvertTo-ClaimSegBlocks {
     Set-StrictMode -Version Latest
     $blocks = [System.Collections.Generic.List[object]]::new()
     $para = $null; $list = $null; $table = $null
+    $listWrap = $false
     $pageNo = 0
     foreach ($page in $Pages) {
         $pageNo++
@@ -183,18 +184,32 @@ function ConvertTo-ClaimSegBlocks {
             $l = $lines[$i]; $t = $l.Trim()
             $isBlank = $t.Length -eq 0
             if ($isBlank) {
+                # the same wrap inside a list item (the item does not end a sentence and the next line is lower-case running text)
+                if ($null -ne $list -and $null -eq $para -and $null -eq $table) {
+                    $item = [string]$list.lines[$list.lines.Count - 1]
+                    $itemCore = $item -replace '(?<=[.!?:;"\u201D\u2019)\]])\s*(?:\[\^?\d{1,3}\]|\^?\d{1,3}|[\u00B9\u00B2\u00B3\u2070-\u2079]+)$', ''
+                    if ($itemCore -notmatch '[.!?:;]["\u201D\u2019'')\]]?$' -and $item -notmatch '\t|\s{3,}') {
+                        $nx2 = $null
+                        for ($j = $i + 1; $j -lt $lines.Count; $j++) { if ($lines[$j].Trim().Length -gt 0) { $nx2 = $lines[$j]; break } }
+                        if ($null -ne $nx2 -and $nx2.Trim() -cmatch '^\p{Ll}' -and $nx2.Trim() -notmatch '^(?:[-*+\u2022]|\d{1,3}[.)]|\(?[a-z]\))\s+\S' -and $nx2.Trim() -notmatch '^(?:\||https?://|www\.)' -and $nx2 -notmatch '\t|\s{3,}\S') {
+                            $script:ClaimSegWrapJoined++; $listWrap = $true
+                            if ($script:ClaimSegWrapCapture) { $script:ClaimSegWrapEvents.Add([pscustomobject]@{ before = $item; after = $nx2.Trim() }) }
+                            continue
+                        }
+                    }
+                }
                 # t/1493: a PDF snapshot has a blank line at every hard line wrap. A paragraph that does not end a sentence stays open across the blank line
                 # when the next non-blank line of the page starts in lower case and is not a list item, table row or heading (those start with a marker).
                 if ($null -ne $para -and $null -eq $list -and $null -eq $table) {
                     $lastLine = $para.lines[$para.lines.Count - 1]
                     # a footnote mark after the full stop ("competition.2", "competition.[2]") does not hide the sentence end
                     $core = $lastLine -replace '(?<=[.!?:;"\u201D\u2019)\]])\s*(?:\[\^?\d{1,3}\]|\^?\d{1,3}|[\u00B9\u00B2\u00B3\u2070-\u2079]+)$', ''
-                    $tableLike = $lastLine -match '\t|\s{3,}'
+                    $tableLike = $lastLine -match '\t|\s{3,}' -or $lastLine.Trim() -match '^\d{1,4}$'   # a digits-only line is a page number
                     $headingLike = $para.lines.Count -eq 1 -and $lastLine.Length -le 80 -and $lastLine -cmatch "^(?:[\p{Lu}\d][\p{L}\d'&:,\-]*|of|the|and|for|in|on|to|a|an|or|with|by)(?: (?:[\p{Lu}\d][\p{L}\d'&:,\-]*|of|the|and|for|in|on|to|a|an|or|with|by))*$"
                     if ($core -notmatch '[.!?:;]["\u201D\u2019'')\]]?$' -and -not $tableLike -and -not $headingLike) {
                         $nx = $null
                         for ($j = $i + 1; $j -lt $lines.Count; $j++) { if ($lines[$j].Trim().Length -gt 0) { $nx = $lines[$j]; break } }
-                        if ($null -ne $nx -and $nx.Trim() -cmatch '^\p{Ll}' -and $nx.Trim() -notmatch '^(?:[-*+\u2022]|\d{1,3}[.)]|\(?[a-z]\))\s+\S' -and $nx.Trim() -notmatch '^\|' -and $nx -notmatch '\t|\s{3,}\S') {
+                        if ($null -ne $nx -and $nx.Trim() -cmatch '^\p{Ll}' -and $nx.Trim() -notmatch '^(?:[-*+\u2022]|\d{1,3}[.)]|\(?[a-z]\))\s+\S' -and $nx.Trim() -notmatch '^\|' -and $nx.Trim() -notmatch '^(?:https?://|www\.)' -and $nx -notmatch '\t|\s{3,}\S') {
                             $script:ClaimSegWrapJoined++
                             if ($script:ClaimSegWrapCapture) { $script:ClaimSegWrapEvents.Add([pscustomobject]@{ before = $lastLine; after = $nx.Trim() }) }   # for the review list (t/1493), off in production
                             continue
@@ -221,6 +236,7 @@ function ConvertTo-ClaimSegBlocks {
                 if ($null -eq $list) { $list = [pscustomobject]@{ kind = 'list'; page = $pg; lines = [System.Collections.Generic.List[string]]::new(); flags = @(); level = 0 } }
                 $list.lines.Add($t); continue
             }
+            if ($listWrap -and $null -ne $list) { $list.lines[$list.lines.Count - 1] += ' ' + $t; $listWrap = $false; continue }
             if ($null -ne $list -and $l -match '^\s{2,}\S') { $list.lines[$list.lines.Count - 1] += ' ' + $t; continue }   # continuation of an item
             if ($null -ne $list) { $blocks.Add($list); $list = $null }
             if ($null -eq $para) { $para = [pscustomobject]@{ kind = 'paragraph'; page = $pg; lines = [System.Collections.Generic.List[string]]::new(); flags = @(); level = 0 } }

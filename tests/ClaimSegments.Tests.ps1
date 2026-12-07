@@ -81,6 +81,19 @@ Describe 'Remove-ClaimSegPageFurniture' -Tag 'ingestion' {
 }
 
 Describe 'Convert-SnapshotToSegmentStore' -Tag 'ingestion' {
+    It 'joins a hard wrap inside a list item into that item, but not into a following list item or paragraph' {
+        $t = "The aims are:`n`n- reduce the burden on the`n`nsmall firms that cannot afford it`n- second item ends here.`n`nNext paragraph."
+        $s = script:Store $t
+        $items = @($s.segments | Where-Object { $_.kind -eq 'list_item' } | ForEach-Object { $_.text })
+        $items.Count | Should -Be 2
+        $items[0] | Should -Be 'reduce the burden on the small firms that cannot afford it'
+        @($s.log | Where-Object { $_ -like 'hard-wrap joins: 1 *' }).Count | Should -Be 1
+    }
+    It 'does not merge a page number (digits only) into prose, nor one URL line into the next' {
+        $t = "Text before the page number ends without a stop`nand carries on a second line`n248`n`nlower case text after the number.`n`nSee https://example.org/a/very/long/path`n`nhttps://example.org/second"
+        $s = script:Store $t
+        @($s.log | Where-Object { $_ -like 'hard-wrap joins:*' }).Count | Should -Be 0
+    }
     It 'does not join across a table-like break (tab or run of spaces) even when the next line is lower case' {
         $t = "Region`tShare of total`n`nnorth`t12 percent`n`nQuarter figures   rose steadily`n`nnext line is lower case."
         $s = script:Store $t
