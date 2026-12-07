@@ -337,3 +337,81 @@ Describe 'Pseudo-page boundary inside a paragraph (t/1493 follow-up, CL p/70#449
         @($s.segments | Where-Object { $_.kind -eq 'sentence' }).Count | Should -BeGreaterThan 1
     }
 }
+
+Describe 'Hard-wrap join guards, one test each (t/1475, Quality p/43#487)' -Tag 'ingestion' {
+    BeforeAll {
+        function script:Joins([string]$Text) {
+            $s = script:Store $Text
+            $m = @($s.log | Where-Object { $_ -like 'hard-wrap joins: *' })
+            if ($m.Count -eq 0) { 0 } else { [int](($m[0] -replace '^hard-wrap joins: (\d+) .*$', '$1')) }
+        }
+    }
+    It 'control: an open paragraph followed by a lower-case line joins' {
+        script:Joins "The rule that applies to firms and`n`nregulators alike was adopted." | Should -Be 1
+    }
+    It 'paragraph: a tab in the last line blocks the join' {
+        script:Joins "Region`tfigures rose and`n`nregulators alike was adopted." | Should -Be 0
+    }
+    It 'paragraph: a list marker on the next line (a) item) blocks the join' {
+        script:Joins "The rule that applies to firms and`n`na) regulators alike was adopted." | Should -Be 0
+    }
+    It 'paragraph: a URL or www next line blocks the join' {
+        script:Joins "The rule that applies to firms and`n`nhttps://example.org/path is cited." | Should -Be 0
+        script:Joins "The rule that applies to firms and`n`nwww.example.org is cited." | Should -Be 0
+    }
+    It 'paragraph: a tab or a run of spaces inside the next line blocks the join' {
+        script:Joins "The rule that applies to firms and`n`nregulators`tfigures were adopted." | Should -Be 0
+        script:Joins "The rule that applies to firms and`n`nregulators   figures were adopted." | Should -Be 0
+    }
+    It 'paragraph: an upper-case next line never joins (the lower-case test is case-sensitive)' {
+        script:Joins "The rule that applies to firms and`n`nRegulators alike was adopted." | Should -Be 0
+    }
+    It 'heading guard needs a single-line paragraph: a two-line paragraph whose last line looks like a title still joins' {
+        script:Joins "First line of running text`nGovernance of Foundation Models`n`nlowercase tail continues." | Should -Be 1
+    }
+    It 'heading guard stops at 80 characters: a longer title-case line joins' {
+        $long = 'Governance Of Foundation Models And The Regulation Of Intangible Goods And Services In The Sector Today'
+        $long.Length | Should -BeGreaterThan 80
+        script:Joins "$long`n`nlowercase tail continues." | Should -Be 1
+        script:Joins "Governance of Foundation Models`n`nlowercase tail continues." | Should -Be 0
+    }
+    It 'list item: an item that ends a sentence does not take a lower-case next line' {
+        script:Joins "The aims are:`n`n- reduce the burden on firms.`n`nlowercase line follows." | Should -Be 0
+    }
+    It 'list item: a tab in the item blocks the join' {
+        script:Joins "The aims are:`n`n- reduce`tthe burden on the`n`nsmall firms that cannot afford it." | Should -Be 0
+    }
+    It 'list item: a footnote mark after the full stop does not hide the sentence end' {
+        script:Joins "The aims are:`n`n- reduce the burden on firms.2`n`nlowercase line follows." | Should -Be 0
+    }
+    It 'list item: marker, URL, www and tab next lines block the join' {
+        foreach ($next in 'a) small firms', 'https://example.org/x', 'www.example.org', "small`tfirms") {
+            script:Joins "The aims are:`n`n- reduce the burden on the`n`n$next" | Should -Be 0
+        }
+        script:Joins "The aims are:`n`n- reduce the burden on the`n`nsmall firms that cannot afford it." | Should -Be 1
+    }
+    It 'list item: the wrap flag resets, so the next plain paragraph is not appended to the item' {
+        $s = script:Store "The aims are:`n`n- reduce the burden on the`n`nsmall firms that cannot afford it`nPlain next paragraph."
+        $items = @($s.segments | Where-Object { $_.kind -eq 'list_item' } | ForEach-Object { $_.text })
+        $items.Count | Should -Be 1
+        $items[0] | Should -Not -BeLike '*Plain next*'
+        @($s.segments | Where-Object { $_.text -like 'Plain next paragraph*' }).Count | Should -Be 1
+    }
+}
+
+Describe 'Pseudo-page boundary line (Quality p/8#366 survivors, t/1271 #6222 follow-up)' -Tag 'ingestion' {
+    It 'real form-feed pages are not trimmed: the newline that ends a real page is a blank line, so a lower-case first line of the next page starts a new paragraph (a pseudo-page would be joined)' {
+        $t = "Alpha paragraph that does not stop`n`fbeta continues on the next page and ends here."
+        $s = script:Store $t
+        $texts = @($s.segments | Where-Object { $_.kind -eq 'sentence' } | ForEach-Object { $_.text })
+        $texts.Count | Should -Be 2
+        $texts[0] | Should -Be 'Alpha paragraph that does not stop'
+        $texts[1] | Should -Be 'beta continues on the next page and ends here.'
+    }
+    It 'a document that is only a newline, or one empty page, builds an empty store without error' {
+        foreach ($t in "`n", '', "`f") {
+            { script:Store $t } | Should -Not -Throw
+            @((script:Store $t).segments | Where-Object { $_.kind -eq 'sentence' }).Count | Should -Be 0
+        }
+    }
+}
