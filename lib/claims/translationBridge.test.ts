@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleLine } from './jsonLinesBridge.js';
 import { createLoader } from '../dictionary/loader.js';
 import { containsPhrase, stem } from '../translation/containment.js';
-import { createTranslationBridge, dictionaryConfigHash, runCli } from '../translation/cli.js';
+import { applyExecutionProvider, createTranslationBridge, dictionaryConfigHash, runCli } from '../translation/cli.js';
 import { buildFallbackPrompt, fallbackPromptSha256, fallbackPromptTemplate, FALLBACK_PROMPT_PATH, renderFallbackPrompt } from '../translation/llmFallback.js';
 
 const dirs: string[] = [];
@@ -254,6 +254,36 @@ describe('translation bridge: the offered senses (Quality p/40#112)', () => {
     expect((await ask(b, { id: 'c', term: 'risk', context: 'x', camp: '' })).camp_default_sense).toBeNull();
     expect((await ask(b, { id: 'l1', op: 'locate', text: 'the risk', context_chars: 5000 })).error).toBeUndefined();
     expect(await ask(b, { id: 'l2', op: 'locate', text: 'the risk', context_chars: 5001 })).toMatchObject({ error: { code: 'invalid_request' } });
+  });
+});
+
+describe('translation bridge: execution provider (t/1476)', () => {
+  it('pins the CPU EP by default and with --cpu, by setting AI_TRIAD_ONNX_FORCE_CPU in the given env', () => {
+    for (const argv of [[], ['--dictionary', 'x'], ['--cpu']]) {
+      const env: NodeJS.ProcessEnv = {};
+      expect(applyExecutionProvider(argv, env)).toBe('cpu');
+      expect(env.AI_TRIAD_ONNX_FORCE_CPU).toBe('1');
+    }
+  });
+  it('--gpu opts out: it returns gpu and removes a CPU pin the caller had set', () => {
+    const env: NodeJS.ProcessEnv = { AI_TRIAD_ONNX_FORCE_CPU: '1' };
+    expect(applyExecutionProvider(['--gpu'], env)).toBe('gpu');
+    expect('AI_TRIAD_ONNX_FORCE_CPU' in env).toBe(false);
+  });
+  it('refuses --cpu with --gpu', () => {
+    expect(() => applyExecutionProvider(['--cpu', '--gpu'], {})).toThrow(/both given/);
+  });
+  it('runCli sets the pin in the real process environment before it starts, and exits 2 for both flags', async () => {
+    const before = process.env.AI_TRIAD_ONNX_FORCE_CPU;
+    try {
+      delete process.env.AI_TRIAD_ONNX_FORCE_CPU;
+      await runCli(['--dictionary', path.join(os.tmpdir(), 'no-such-dictionary-t1476')], { input: Readable.from([]), write: () => {}, embedContext: null });
+      expect(process.env.AI_TRIAD_ONNX_FORCE_CPU).toBe('1');
+      expect(await runCli(['--cpu', '--gpu'], { input: Readable.from([]), write: () => {}, embedContext: null })).toBe(2);
+    } finally {
+      if (before === undefined) delete process.env.AI_TRIAD_ONNX_FORCE_CPU;
+      else process.env.AI_TRIAD_ONNX_FORCE_CPU = before;
+    }
   });
 });
 

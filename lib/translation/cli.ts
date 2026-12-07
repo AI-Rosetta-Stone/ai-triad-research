@@ -4,7 +4,7 @@
 /**
  * Term-sense bridge for PowerShell (t/1459, t/1453#8, enrichment pass E5). One long-lived process per pass run:
  *
- *   npx tsx lib/translation/cli.ts [--dictionary <dir>]        (default <data root>/dictionary)
+ *   npx tsx lib/translation/cli.ts [--dictionary <dir>] [--cpu | --gpu]        (default <data root>/dictionary)
  *
  * JSON lines on stdin and stdout (protocol: lib/claims/jsonLinesBridge.ts; every reply echoes the request id). $0: the
  * local stages only (phrase containment, then the embedding ensemble). The MODEL stage is PowerShell's, through its
@@ -28,6 +28,9 @@
  *
  * `resolver_version` = the stage source hash + config + the embedding model id from sense_embeddings.json + the ONNX model
  * file's sha256 (AI_TRIAD_ONNX_MODEL_DIR or ~/.cache/onnx-models/all-MiniLM-L6-v2), so an embedder change shows up.
+ * EXECUTION PROVIDER: the embedder runs on the CPU by default (`--cpu`, accepted as the explicit default). It is then the same on every
+ * machine and cannot die inside a GPU driver (on the pilot machine the DirectML session crashed the process silently on 7 documents, t/1476).
+ * `--gpu` opts back into a GPU EP; resolver_version ends `|ep:cpu` or `|ep:gpu`, so the two never look the same.
  * `config_hash` is the dictionary version (version.json updated_at) plus a hash of sense_embeddings.json.
  * LAUNCHING: pass an ABSOLUTE path to this file (`npx tsx <relative path>` resolves against the pnpm workspace root, not the
  * cwd), and on Windows start npx.cmd by its full path (a bare name dies with MODULE_NOT_FOUND on npm-prefix.js; PowerShell p/95#60).
@@ -168,6 +171,23 @@ function dictionaryDir(argv: readonly string[]): string {
   return path.join(root, 'dictionary');
 }
 
+export type ExecutionProvider = 'cpu' | 'gpu';
+
+/** The embedder's execution provider for this process (t/1476): CPU unless `--gpu`. Sets AI_TRIAD_ONNX_FORCE_CPU in `env`
+ *  (read by lib/embeddings/onnxEmbedding.ts when the model loads), so call it BEFORE the first embedding. */
+export function applyExecutionProvider(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): ExecutionProvider {
+  const gpu = argv.includes('--gpu');
+  if (gpu && argv.includes('--cpu')) {
+    throw new ActionableError({ goal: 'Start the translation bridge', problem: '--cpu and --gpu were both given', location: 'translation/cli', nextSteps: ['Pass at most one of them (CPU is the default)'] });
+  }
+  if (gpu) {
+    delete env.AI_TRIAD_ONNX_FORCE_CPU;
+    return 'gpu';
+  }
+  env.AI_TRIAD_ONNX_FORCE_CPU = '1';
+  return 'cpu';
+}
+
 export function dictionaryConfigHash(dir: string, embText: string): string {
   const versionPath = path.join(dir, 'schema', 'version.json');
   const updated = fs.existsSync(versionPath) ? (JSON.parse(fs.readFileSync(versionPath, 'utf8')) as { updated_at?: string }).updated_at ?? 'unknown' : 'unknown';
@@ -179,6 +199,7 @@ export async function runCli(
   io: { input?: NodeJS.ReadableStream; write?: (line: string) => void; embedContext?: TranslationBridgeDeps['embedContext'] } = {},
 ): Promise<number> {
   try {
+    const ep = applyExecutionProvider(argv);
     const dir = dictionaryDir(argv);
     const embPath = path.join(dir, 'sense_embeddings.json');
     for (const p of [dir, embPath]) {
@@ -195,7 +216,7 @@ export async function runCli(
       senseEmbeddings: new Map(Object.entries(embFile.entries)),
       embedContext,
       embeddingModelId: embFile.model ?? 'unknown',
-      onnxId: io.embedContext !== undefined ? undefined : onnxModelId() ?? undefined,
+      onnxId: io.embedContext !== undefined ? undefined : `${onnxModelId() ?? 'unknown'}|ep:${ep}`,
       configHash: dictionaryConfigHash(dir, embText),
       warn,
     });
