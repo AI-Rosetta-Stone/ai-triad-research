@@ -75,7 +75,7 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
 }
 
 Describe 'the other scheduled scripts carry the same worktree guard (t/1383)' {
-    It '<_> refuses a worktree path that has no .git of its own' -ForEach 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'shared-checkout-drift', 'installation-snapshot' {
+    It '<_> refuses a worktree path that has no .git of its own' -ForEach 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'shared-checkout-drift', 'installation-snapshot', 'pr-doctor' {
         $text = (Get-Content -LiteralPath (Join-Path $script:Dir "$_.ps1") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"   # code only: a comment may mention git -C $wt
         $text | Should -Match 'rev-parse --show-toplevel'
         # the guard comes before the first git call on $wt
@@ -84,7 +84,7 @@ Describe 'the other scheduled scripts carry the same worktree guard (t/1383)' {
 }
 
 Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
-    It 'copies the five scripts to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
+    It 'copies the seven scripts to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
         $d = Join-Path ([IO.Path]::GetTempPath()) ('t1383-inst-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
         New-Item -ItemType Directory -Path $d | Out-Null
         try {
@@ -92,7 +92,7 @@ Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
             (& pwsh -NoProfile -File $i -Destination $d -WhatIf | Out-String) | Should -Match 'would copy'
             @(Get-ChildItem $d).Count | Should -Be 0
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Match 'copied'
-            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be 5
+            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be 7
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Not -Match 'copied'
         } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     }
