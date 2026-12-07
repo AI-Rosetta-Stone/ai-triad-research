@@ -29,6 +29,9 @@ describe('WhyNodePopover aphorism', () => {
     const aph = document.querySelector('.why-node-card-aphorism') as HTMLElement;
     expect(aph.textContent).toBe('“Trust, but verify.”');
     const desc = screen.getByText('Desc');
+    // reading order: title, category, aphorism, description
+    const order = [screen.getByText('Title'), screen.getByText('Belief'), aph, desc];
+    for (let i = 0; i < order.length - 1; i++) expect(order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(aph.compareDocumentPosition(desc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
