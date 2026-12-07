@@ -30,7 +30,7 @@ Describe 'free-pool daily caps as optional env vars (t/813)' {
     It 'staging adds its token cap only when non-empty, from the staging param, and takes no prod extras' {
         Get-VarLine 'stagingExtraFreePoolTokensCap' | Should -Be "empty(freePoolDailyTokensCapStaging) ? [] : [ { name: 'FREE_POOL_DAILY_TOKENS_CAP', value: freePoolDailyTokensCapStaging } ]"
         $line = Get-VarLine 'stagingContainerEnv'
-        $line | Should -Be 'concat(stagingBaseEnv, stagingExtraFreeTier, stagingExtraFreePoolTokensCap)'
+        $line | Should -Be 'concat(stagingBaseEnv, stagingExtraFreeTier, stagingExtraFreePoolTokensCap, stagingExtraAnonGetAllowlistEnforce)'
         $line | Should -Not -MatchExactly '(?<![A-Za-z])extraFreePool(Tokens|Calls)Cap'
     }
 

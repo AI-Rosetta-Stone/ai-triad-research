@@ -114,6 +114,15 @@ param freePoolDailyCallsCap string = '3600'
 @description('FREE_POOL_DAILY_TOKENS_CAP for staging (t/813). Empty leaves the variable unset (no token cap). The staging key bounds this; proportionate to its calls cap of 300.')
 param freePoolDailyTokensCapStaging string = ''
 
+// ── Anonymous-GET allowlist enforcement on STAGING (t/590, TL p/45#819, t/590#19) ──
+// ANON_GET_ALLOWLIST_ENFORCE=1 turns the deny-by-default anonymous GET gate from report-only (a would-deny is logged
+// and allowed) to enforcing (a 403). Staging first, for a 24 h read by Security; prod rides a later release under the
+// PI's go on that SHA. A PARAMETER, not a hand-applied `--set-env-vars` (t/4728: the next apply would wipe it).
+// Roll back by passing '' (the variable is then ABSENT, which is report-only): a one-line change here or a
+// -p anonGetAllowlistEnforceStaging='' on the apply. Prod has NO such parameter and its env list never takes this variable.
+@description('ANON_GET_ALLOWLIST_ENFORCE for staging only (t/590). 1 enforces; empty leaves the variable unset (report-only).')
+param anonGetAllowlistEnforceStaging string = '1'
+
 // ── Staging blob-container isolation (t/4738 incident) ──
 // PERMANENT (unlike freePoolDailyCallsCapStaging above, this is the intended isolation, not an
 // incident-only value). `server.ts` wires AzureBlobBackend whenever AZURE_STORAGE_ACCOUNT_URL is
@@ -1222,7 +1231,9 @@ var stagingBaseEnv = concat(
 var stagingExtraFreeTier = freeTierStagingKeyProvided ? [ { name: 'FREE_TIER_GEMINI_KEY', secretRef: freeTierStagingSecretName } ] : []
 // t/813: staging's token cap, set only when a value is passed (empty = variable absent).
 var stagingExtraFreePoolTokensCap = empty(freePoolDailyTokensCapStaging) ? [] : [ { name: 'FREE_POOL_DAILY_TOKENS_CAP', value: freePoolDailyTokensCapStaging } ]
-var stagingContainerEnv = concat(stagingBaseEnv, stagingExtraFreeTier, stagingExtraFreePoolTokensCap)
+// t/590: staging only; empty = variable absent (report-only).
+var stagingExtraAnonGetAllowlistEnforce = empty(anonGetAllowlistEnforceStaging) ? [] : [ { name: 'ANON_GET_ALLOWLIST_ENFORCE', value: anonGetAllowlistEnforceStaging } ]
+var stagingContainerEnv = concat(stagingBaseEnv, stagingExtraFreeTier, stagingExtraFreePoolTokensCap, stagingExtraAnonGetAllowlistEnforce)
 
 // API 2025-01-01 (was 2024-03-01): first GA version whose Scale type has cooldownPeriod (t/4249).
 resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
