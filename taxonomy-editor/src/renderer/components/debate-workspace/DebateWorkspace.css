@@ -97,7 +97,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
+  /* t/1448: the side gutters shrink to --scroll-gutter (App.css, 8px at 480px and below); 16px elsewhere. Top and bottom stay 16px, so the header's -16px top margin still lines up. */
+  padding: 16px var(--scroll-gutter, 16px);
 }
 .debate-scroll-content > * {
   box-sizing: border-box;
