@@ -6,7 +6,8 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './SituationDebatePanel.css';
 import type { SituationNode } from '../../types/taxonomy';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import { useTaxonomyStore, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
+import { useTaxonomyStore, backendForModelWithFallback, MODELS_BY_BACKEND, type AIBackend } from '../../hooks/useTaxonomyStore';
+import { ModelPicker } from '../shared/ModelPicker';
 import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
 import { AI_POVERS } from '@lib/debate/types';
@@ -66,6 +67,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
   const [selected, setSelected] = useState<Set<SpeakerId>>(new Set(AI_POVERS));
   const [userIsPover, setUserIsPover] = useState(false);
   const [useCustomModel, setUseCustomModel] = useState(false);
+  const [customFamily, setCustomFamily] = useState<AIBackend>(() => backendForModelWithFallback(geminiModel));
   const [customModel, setCustomModel] = useState(geminiModel);
   const [protocolId, setProtocolId] = useState('structured');
   const [pacing, setPacing] = useState<DebatePacing>('moderate');
@@ -147,65 +149,37 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
       });
   };
 
-  // Past debates linked to this situation
-  const debateRefs = node.debate_refs || [];
-
   return (
-    <div className="sit-debate-panel">
-      {/* Past debates */}
-      {debateRefs.length > 0 && (
-        <div className="sit-debate-history">
-          <h4 className="sit-debate-section-title">Past Debates ({debateRefs.length})</h4>
-          <div className="sit-debate-history-list">
-            {debateRefs.map(id => (
-              <PastDebateLink key={id} debateId={id} />
-            ))}
-          </div>
+    <div className="sit-debate-panel" data-node-id={node.id}>
+      <div className="sit-debate-header">
+        <div className="sit-debate-title">
+          <span className="sit-debate-title-text">Situation Debate</span>
+          <span className="sit-debate-title-sub">{node.name}</span>
         </div>
-      )}
-
-      {/* New debate config */}
-      <div className="sit-debate-config">
-        <h4 className="sit-debate-section-title">New Situation Debate</h4>
-        <p className="sit-debate-desc">
-          Each debater will defend their Perspective's interpretation of this situation.
-          The moderator steers toward unaddressed BDI dimensions.
-        </p>
-
-        {/* Debaters */}
-        <label className="sit-debate-label">Debaters</label>
-        <div className="sit-debate-debaters">
-          {AI_POVERS.map(id => {
-            const info = POVER_INFO[id];
-            return (
-              <label key={id} className={`sit-debate-debater${selected.has(id) ? ' active' : ''}`}>
-                <input
-                  type="checkbox"
-                  checked={selected.has(id)}
-                  onChange={() => toggle(id)}
-                />
-                <span className="sit-debate-debater-name">{info.label}</span>
-                <span className="sit-debate-debater-pov">{info.pov}</span>
-              </label>
-            );
-          })}
-          <label className={`sit-debate-debater${userIsPover ? ' active' : ''}`}>
-            <input
-              type="checkbox"
-              checked={userIsPover}
-              onChange={(e) => setUserIsPover(e.target.checked)}
-            />
-            <span className="sit-debate-debater-name">You</span>
-            <span className="sit-debate-debater-pov">participate</span>
-          </label>
+        <div className="sit-debate-pov-select">
+          {POVER_INFO.map(p => (
+            <label key={p.id} className={`sit-debate-pov-opt${selected.has(p.id) ? ' active' : ''}`} title={p.desc}>
+              <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} disabled={p.id === 'user' && anonDebatesOff} />
+              <span className="sit-debate-pov-glyph" style={{ color: p.color }}>{p.glyph}</span>
+              <span className="sit-debate-pov-label">{p.label}</span>
+            </label>
+          ))}
+          {POVER_INFO.some(p => p.id === 'user') && (
+            <label className="sit-debate-pov-user-opt">
+              <input type="checkbox" checked={userIsPover} onChange={(e) => setUserIsPover(e.target.checked)} disabled={anonDebatesOff} />
+              <span className="sit-debate-pov-label">User (your input)</span>
+            </label>
+          )}
         </div>
+      </div>
 
+      <div className="sit-debate-form">
         {/* Format */}
         <label className="sit-debate-label">Format</label>
         <div className="sit-debate-format-row">
           {DEBATE_PROTOCOLS.map(p => (
             <label key={p.id} className={`sit-debate-format-opt${protocolId === p.id ? ' active' : ''}`}>
-              <input type="radio" name="sit-protocol" value={p.id} checked={protocolId === p.id} onChange={() => setProtocolId(p.id)} />
+              <input type="radio" name="sit-protocol" value={p.id} checked={protocolId === protocolId} onChange={() => setProtocolId(p.id)} />
               <span>{p.label}</span>
             </label>
           ))}
@@ -216,7 +190,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         <div className="sit-debate-pacing-row">
           {PACING_PRESETS.map(p => (
             <label key={p.id} className={`sit-debate-pacing-opt${pacing === p.id ? ' active' : ''}`} title={p.desc}>
-              <input type="radio" name="sit-pacing" value={p.id} checked={pacing === p.id} onChange={() => setPacing(p.id)} />
+              <input type="radio" name="sit-pacing" value={p.id} checked={pacing === pacing} onChange={() => setPacing(p.id)} />
               <span>{p.label}</span>
             </label>
           ))}
@@ -230,9 +204,19 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
             Custom model
           </label>
           {useCustomModel ? (
-            <select className="sit-debate-model-select" value={customModel} onChange={(e) => setCustomModel(e.target.value as typeof customModel)}>
-              {availableModels.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
+            <ModelPicker
+              idPrefix="situation-debate"
+              family={customFamily}
+              model={customModel}
+              onFamilyChange={setCustomFamily}
+              onModelChange={setCustomModel}
+              defaultModelId={geminiModel}
+              temperature={{
+                value: temperature,
+                onChange: setTemperature,
+                hint: '0 = deterministic, 2 = most varied. Default 0.8.',
+              }}
+            />
           ) : (
             <span className="sit-debate-model-current">{geminiModel}</span>
           )}
@@ -245,9 +229,6 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
 
         {showAdvanced && (
           <div className="sit-debate-advanced">
-            <label className="sit-debate-label">Temperature ({temperature.toFixed(1)})</label>
-            <input type="range" min={0} max={1} step={0.1} value={temperature} onChange={(e) => setTemperature(parseFloat(e.target.value))} />
-
             <label className="sit-debate-label">Audience</label>
             <select className="sit-debate-audience-select" value={audience} onChange={(e) => setAudience(e.target.value as DebateAudience)}>
               {DEBATE_AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
@@ -267,29 +248,11 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         {anonDebatesOff && <AnonStartRefusal refusal={{ kind: 'debates_disabled' }} />}
 
         {launchError && (
-          <div className="sit-debate-launch-error" role="alert">
-            {launchError}
-            <button type="button" className="sit-debate-launch-retry" onClick={handleLaunch}>Retry</button>
+          <div className="sit-debate-error">
+            <strong>Error</strong>: {launchError}
           </div>
         )}
       </div>
     </div>
-  );
-}
-
-/** Shows a past debate linked to this situation */
-function PastDebateLink({ debateId }: { debateId: string }) {
-  const loadDebate = useDebateStore(s => s.loadDebate);
-  const setActiveTab = useTaxonomyStore(s => s.setActiveTab);
-
-  const handleClick = async () => {
-    await loadDebate(debateId);
-    setActiveTab('debate');
-  };
-
-  return (
-    <button className="sit-debate-history-item" onClick={handleClick} title={`Load debate ${debateId}`}>
-      <span className="sit-debate-history-id">{debateId.slice(0, 8)}...</span>
-    </button>
   );
 }

@@ -16,7 +16,8 @@ import remarkGfm from 'remark-gfm';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { speakerLabel, fixMarkdownLinks } from './utils';
 import { TopicCritiqueCard, DIMENSION_LABELS, RATING_COLORS } from './TopicCritique';
-import { MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
+import { MODELS_BY_BACKEND, backendForModelWithFallback, type AIBackend } from '../../hooks/useTaxonomyStore';
+import { ModelPicker } from '../shared/ModelPicker';
 import { EXPLORATION_PRESET } from '@lib/debate/explorationPresetConfig';
 import './ClarificationPanel.css';
 
@@ -300,14 +301,17 @@ function DebateOptionsPopover({
       )}
       <div className="debate-options-section">
         <span className="debate-options-section-label">Exploration model</span>
-        <select
-          value={explorationModel || cheapModels[0]?.value || ''}
-          onChange={e => setExplorationModel(e.target.value)}
-        >
-          {cheapModels.map(m => (
-            <option key={m.value} value={m.value}>{m.label}</option>
-          ))}
-        </select>
+        <ModelPicker
+          idPrefix="clarification-exploration"
+          family={backendForModelWithFallback(explorationModel || '')}
+          model={explorationModel || ''}
+          onFamilyChange={(f) => {
+            const models = MODELS_BY_BACKEND[f];
+            setExplorationModel(models?.[0]?.value || '');
+          }}
+          onModelChange={setExplorationModel}
+          modelFilter={(m) => /flash|haiku|llama/i.test(m.label)}
+        />
       </div>
     </div>
   );
