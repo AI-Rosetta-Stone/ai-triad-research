@@ -26,6 +26,7 @@ import { getAnonymousSessionStore } from './anonymousSessionStore.js';
 import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
 import type { StorageBackend } from './storageBackend.js';
+import { emptyGlossary, stampAudit, stripAdminFields, validateForWrite, invalidGlossaryError, type GlossaryFile } from './glossaryFile.js';
 
 function getAnonStore() {
   const store = getAnonymousSessionStore();
@@ -683,6 +684,7 @@ export async function deleteDebateSession(id: string): Promise<void> {
   // (excludeFromQuota or listedButExempt) — delete that path too; no-op if absent,
   // since deleteFile is itself a no-op for a missing file (StorageBackend contract).
   await backend.deleteFile(quotaExemptDebatePath(id));
+  await backend.deleteFile(path.join(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
   // removeFromDebateIndex matches purely by id, so it works for either prefix.
   void removeFromDebateIndex(id).catch((err) => { log.server.warn({ err, debateId: id }, 'Debate index removal failed (best-effort)'); });
 }
@@ -721,6 +723,80 @@ export async function saveDebateComments(
   const bodyToWrite = opts !== undefined ? { ...(data as object), _saveVersion: newVersion } : data;
   const json = JSON.stringify(bodyToWrite, null, 2);
   await writeVersionedOrThrowConflict(backend, filePath, json, existing ? existing.version : '', debateId, currentVersion);
+  return { newVersion };
+}
+
+// ── Debate glossary admin layer (t/1528, t/1524 B) ──
+
+export interface GlossaryWriteOpts {
+  /** The version the caller last read (a number, like comments). A mismatch is the 409 (SO condition 8). */
+  expectedVersion: number;
+  /** Admin stable id, stamped on every new or changed entry and on the file; stripped from non-admin reads (condition 9). */
+  actor: string;
+  /** The debate's transcript length, to bound source_turns when the caller has the debate. */
+  turnCount?: number;
+}
+
+/**
+ * ONE helper for the glossary admin file, by (dir, id): the user-dir functions below and Community's community-dir variant
+ * (t/1534, community/debates/debate-<id>-glossary.json) both call it, so the file name, the versioning, the validation and
+ * the audit stamping exist once. A missing file reads as an empty glossary at version 0. A regenerated synthesis never
+ * touches this file: nothing in saveDebateSession or the delta path writes it.
+ */
+export async function readGlossaryFile(
+  backend: StorageBackend, dir: string, debateId: string, opts: { forAdmin: boolean },
+): Promise<GlossaryFile> {
+  assertSafeId(debateId, 'debate id');
+  const raw = await backend.readFile(path.join(dir, `debate-${debateId}-glossary.json`));
+  const g = raw === null ? emptyGlossary(debateId) : JSON.parse(raw) as GlossaryFile;
+  return opts.forAdmin ? g : stripAdminFields(g);
+}
+
+export async function writeGlossaryFile(
+  backend: StorageBackend, dir: string, debateId: string, data: unknown, opts: GlossaryWriteOpts,
+): Promise<{ newVersion: number; glossary: GlossaryFile }> {
+  assertSafeId(debateId, 'debate id');
+  if (typeof opts.actor !== 'string' || opts.actor === '') throw invalidGlossaryError(debateId, ['an admin actor is required to write a glossary']);
+  const nowIso = new Date().toISOString();
+  const checked = validateForWrite(data, debateId, nowIso, { turnCount: opts.turnCount });
+  if (!checked.ok) throw invalidGlossaryError(debateId, checked.problems);
+  const filePath = path.join(dir, `debate-${debateId}-glossary.json`);
+  const { existing, currentVersion } = await resolveVersionedWrite(backend, filePath, debateId, 'debate-glossary', { expectedVersion: opts.expectedVersion });
+  const previous = existing ? JSON.parse(existing.content) as GlossaryFile : null;
+  const newVersion = currentVersion + 1;
+  const stamped = { ...stampAudit(previous, checked.glossary, opts.actor, nowIso), _saveVersion: newVersion };
+  await writeVersionedOrThrowConflict(backend, filePath, JSON.stringify(stamped, null, 2), existing ? existing.version : '', debateId, currentVersion);
+  return { newVersion, glossary: stamped };
+}
+
+/** The signed-in, desktop and anonymous glossary read for the current user's own debate. `forAdmin` is required on purpose. */
+export async function loadDebateGlossary(debateId: string, opts: { forAdmin: boolean }): Promise<GlossaryFile> {
+  assertSafeId(debateId, 'debate id');
+  if (isAnonymousUser()) {
+    const a = getAnonStore();
+    const stored = a ? await a.store.loadDebateGlossary(a.sessionId, debateId) : null;
+    const g = (stored as GlossaryFile | null) ?? emptyGlossary(debateId);
+    return opts.forAdmin ? g : stripAdminFields(g);
+  }
+  return readGlossaryFile(getUserContentBackend(), getDebatesDir(), debateId, opts);
+}
+
+export async function saveDebateGlossary(debateId: string, data: unknown, opts: GlossaryWriteOpts): Promise<{ newVersion: number }> {
+  assertSafeId(debateId, 'debate id');
+  if (isAnonymousUser()) {
+    const a = getAnonStore();
+    if (!a) throw invalidGlossaryError(debateId, ['no anonymous session to write the glossary to']);
+    const nowIso = new Date().toISOString();
+    const checked = validateForWrite(data, debateId, nowIso, { turnCount: opts.turnCount });
+    if (!checked.ok) throw invalidGlossaryError(debateId, checked.problems);
+    const stored = await a.store.loadDebateGlossary(a.sessionId, debateId) as GlossaryFile | null;
+    const currentVersion = stored?._saveVersion ?? 0;
+    if (opts.expectedVersion !== currentVersion) throw debateVersionConflict(debateId, stored ? currentVersion : null);
+    const newVersion = currentVersion + 1;
+    await a.store.saveDebateGlossary(a.sessionId, debateId, { ...stampAudit(stored, checked.glossary, opts.actor, nowIso), _saveVersion: newVersion });
+    return { newVersion };
+  }
+  const { newVersion } = await writeGlossaryFile(getUserContentBackend(), getDebatesDir(), debateId, data, opts);
   return { newVersion };
 }
 
