@@ -55,6 +55,11 @@ export const ENV_ALLOWLIST = [
   'OS', 'LANG', 'LC_ALL', 'TZ', 'DISPLAY', 'XDG_RUNTIME_DIR',
 ];
 
+/** The app's environment: the allowlist plus the two scratch roots, so neither the real data nor the real sources tree is reachable by env (t/1550). */
+export function captureEnv(source, dataRoot, sourcesRoot) {
+  return { ...allowlistedEnv(source), AI_TRIAD_DATA_ROOT: dataRoot, AI_TRIAD_SOURCES_ROOT: sourcesRoot };
+}
+
 export function allowlistedEnv(source) {
   const env = {};
   for (const k of ENV_ALLOWLIST) if (source[k] !== undefined) env[k] = source[k];
@@ -141,7 +146,7 @@ function main() {
   });
   const usage = (why) => {
     if (why) console.error(`capture: ${why}`);
-    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]]');
+    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]]');
     process.exit(2);
   };
   if (!args.scenario || !args.out || !args['data-root']) usage('--scenario, --out and --data-root are required');
@@ -153,15 +158,14 @@ function main() {
   if (repo) usage(`--out ${out} is inside the git checkout ${repo}; write shots outside any repo`);
   const dataProblem = dataRootProblem(args['data-root'], protectedDataRoots());
   if (dataProblem) usage(dataProblem);
-  // t/1541 (Security p/246#78): summary-viewer reads AI_TRIAD_SOURCES_ROOT, else .aitriad.json's sources_root (the real tree), and writes there.
-  if (app.dir !== teDir && args['sources-root'] === undefined) usage(`--sources-root <scratch dir> is required with --app-dir ${basename(app.dir)}: the app would otherwise read and write the real sources tree`);
-  if (args['sources-root'] !== undefined) {
-    const srcProblem = dataRootProblem(args['sources-root'], protectedSourcesRoots(), '--sources-root');
-    if (srcProblem) usage(srcProblem);
-  }
+  // t/1541, t/1550 (Security p/246#78, #80): both apps resolve their sources dir from AI_TRIAD_SOURCES_ROOT first, else .aitriad.json's sources_root
+  // (the real tree), and some features write there. So a scratch sources dir is always required, checked like --data-root.
+  if (args['sources-root'] === undefined) usage(`--sources-root <scratch dir> is required (${basename(app.dir)} would otherwise read and write the real sources tree)`);
+  const srcProblem = dataRootProblem(args['sources-root'], protectedSourcesRoots(), '--sources-root');
+  if (srcProblem) usage(srcProblem);
   const timeoutMs = args['timeout-ms'] === undefined ? 300_000 : Number(args['timeout-ms']);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) usage('--timeout-ms must be a positive number');
-  return { args, out, dataRoot: real(args['data-root']), sourcesRoot: args['sources-root'] === undefined ? undefined : real(args['sources-root']), timeoutMs, app };
+  return { args, out, dataRoot: real(args['data-root']), sourcesRoot: real(args['sources-root']), timeoutMs, app };
 }
 
 /** t/1373: the file package.json's "main" names must exist before Electron starts, or Electron shows its own
@@ -267,13 +271,7 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
   const note = (m) => { const line = `${new Date().toISOString()} ${m}`; log.push(line); console.log(m); };
 
   const userDataDir = mkdtempSync(join(tmpdir(), 'electron-capture-profile-'));
-  const env = { ...allowlistedEnv(process.env), AI_TRIAD_DATA_ROOT: dataRoot, ...(sourcesRoot ? { AI_TRIAD_SOURCES_ROOT: sourcesRoot } : {}) };
-  if (!sourcesRoot) {
-    // Prominent on purpose (Security p/246#80): until t/1550 lands this is a real exposure, and it becomes a hard refusal then.
-    const warning = '!!! WARNING: no --sources-root. taxonomy-editor main resolves its sources dir from .aitriad.json (the REAL ai-triad-sources) and ignores AI_TRIAD_SOURCES_ROOT today (t/1550), so this capture READS the real sources tree. Run no scenario that writes under sources. !!!';
-    console.warn(warning);
-    log.push(`${new Date().toISOString()} ${warning}`);
-  }
+  const env = captureEnv(process.env, dataRoot, sourcesRoot);
   const appArgs = [`--user-data-dir=${userDataDir}`];
   const launch = args.dev
     ? { args: [appInfo.dir, ...appArgs], cwd: appInfo.dir, env }

@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error -- plain .mjs script without types
-import { allowlistedEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots } from '../electron-capture/capture.mjs';
+import { allowlistedEnv, captureEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots } from '../electron-capture/capture.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'capture-guard-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -159,7 +159,8 @@ describe('electron-capture launch preflight (t/1373)', () => {
     const script = join(tree, 'scripts', 'electron-capture', 'capture.mjs');
     copyFileSync(join(__dirname, '..', 'electron-capture', 'capture.mjs'), script);
     const data = join(scratch, 'e2e-data'); mkdirSync(data, { recursive: true });
-    const res = spawnSync(process.execPath, [script, '--scenario', script, '--out', join(scratch, 'e2e-out'), '--data-root', data, '--dev'], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+    const sources = join(scratch, 'e2e-sources'); mkdirSync(sources, { recursive: true });
+    const res = spawnSync(process.execPath, [script, '--scenario', script, '--out', join(scratch, 'e2e-out'), '--data-root', data, '--sources-root', sources, '--dev'], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
     expect(res.status).toBe(2);
     expect(res.stderr).toMatch(/not built/);
     expect(res.stdout).not.toMatch(/launching/);
@@ -249,11 +250,17 @@ describe('--sources-root (t/1541, Security p/246#78)', () => {
     expect(dataRootProblem(join(scratch, 'missing'), [realSources], '--sources-root')).toMatch(/--sources-root .* does not exist/);
     expect(dataRootProblem(plain, [realSources], '--sources-root')).toBeNull();
   });
-  it('the harness refuses --app-dir summary-viewer without --sources-root, and a real-tree --sources-root', () => {
+  it('the harness refuses a run without --sources-root, for either app (t/1550)', () => {
     const script = join(__dirname, '..', 'electron-capture', 'capture.mjs');
-    const base = ['--scenario', 'x.mjs', '--out', join(scratch, 'out-x'), '--data-root', scratch, '--dev', '--app-dir', 'summary-viewer'];
-    const r = spawnSync(process.execPath, [script, ...base], { encoding: 'utf8' });
-    expect(r.status).toBe(2);
-    expect(r.stderr).toMatch(/--sources-root <scratch dir> is required with --app-dir summary-viewer/);
+    for (const extra of [['--dev', '--app-dir', 'summary-viewer'], ['--dev'], []]) {
+      const args = ['--scenario', 'x.mjs', '--out', join(scratch, 'out-x'), '--data-root', scratch, ...extra];
+      const r = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/--sources-root <scratch dir> is required/);
+    }
+  });
+  it('the app environment carries both scratch roots and none of the real ones from the shell', () => {
+    const env = captureEnv({ PATH: 'p', AI_TRIAD_SOURCES_ROOT: 'REAL-SOURCES', AI_TRIAD_DATA_ROOT: 'REAL-DATA', GH_TOKEN: 't' }, 'scratch-data', 'scratch-sources');
+    expect(env).toEqual({ PATH: 'p', AI_TRIAD_DATA_ROOT: 'scratch-data', AI_TRIAD_SOURCES_ROOT: 'scratch-sources' });
   });
 });
