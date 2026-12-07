@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import path from 'path';
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { readGlossaryFile } from '../storage/debateStore.js';
 import { log } from '../logger.js';
 import { loadCommunityItem, communityDirAndPrefix } from './community.js';
 import { normalizeGlossaryTerm } from '../../../../lib/debate/debateGlossary.js';
@@ -32,13 +32,12 @@ export async function loadCommunityGlossary(id: string): Promise<{ debate_id: st
   assertSafeId(id, 'debate id');
   const item = await loadCommunityItem('debates', id) as Record<string, unknown> | null;
   if (!item) return null;
-  const backend = getUserContentBackend();
-  const raw = await backend.readFile(path.join(communityDirAndPrefix('debates').dir, `debate-${id}-glossary.json`));
-  let file: Record<string, unknown> = {};
-  if (raw !== null) {
-    try { file = JSON.parse(raw) as Record<string, unknown>; } catch (err) {
-      log.server.warn({ err, debateId: id }, 'Community glossary file is not valid JSON; serving the generated layer only (t/1534)');
-    }
+  let file: { entries?: unknown; _saveVersion?: number } = {};
+  try {
+    // forAdmin: false strips approved_by and updated_by at the store; the projection below narrows again (defence in depth).
+    file = await readGlossaryFile(getUserContentBackend(), communityDirAndPrefix('debates').dir, id, { forAdmin: false });
+  } catch (err) {
+    log.server.warn({ err, debateId: id }, 'Community glossary file is not readable; serving the generated layer only (t/1534)');
   }
   const admin = projectAdminLayer(file.entries);
   const names = (e: Record<string, unknown>): string[] => [e.term, ...(Array.isArray(e.aliases) ? e.aliases : [])].map(normTerm).filter(n => n !== '');
