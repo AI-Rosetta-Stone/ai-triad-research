@@ -27,6 +27,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
 import type { DocumentEvidence } from '../../../../lib/claims/documentEvidenceTypes.js';
 import { createLocalEvidenceReader } from '../localEvidenceReader.js';
+import { resolveSourcesRoot } from '../sourcesRootResolver.js';
 
 /** Build a doc-title map entry from one source's parsed metadata.json, or null when it
  *  has no title. Extracted verbatim from loadDocTitles (t/1914 complexity split). */
@@ -108,10 +109,8 @@ export function registerSourceHandlers(): void {
     if (_docTitles) return _docTitles;
     try {
       const config = loadDataConfig();
-      const sourcesRoot = config.sources_root
-        ? path.resolve(PROJECT_ROOT, config.sources_root)
-        : null;
-      if (!sourcesRoot || !fs.existsSync(sourcesRoot)) return undefined;
+      const sourcesRoot = resolveSourcesRoot({ env: process.env.AI_TRIAD_SOURCES_ROOT, configRoot: config.sources_root, projectRoot: PROJECT_ROOT });
+      if (!sourcesRoot) return undefined;
       const metaMap: Record<string, { title: string; resolved_url?: string; provenance_label?: string }> = {};
       const dirs = fs.readdirSync(sourcesRoot, { withFileTypes: true });
       for (const entry of dirs) {

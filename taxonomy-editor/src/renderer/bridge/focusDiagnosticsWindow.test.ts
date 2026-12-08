@@ -4,13 +4,18 @@
 // focusDiagnosticsWindow (t/4642) — brings an already-open diagnostics surface to the front.
 // Covers the three bridge-contract arms (focused / not-open / inline) in both builds, plus the
 // closed-reference arm that motivated the ticket (a stale Window reference whose tab was closed).
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => undefined }));
 
 describe('web-bridge focusDiagnosticsWindow', () => {
   let openSpy: ReturnType<typeof vi.spyOn>;
   let innerWidthSpy: ReturnType<typeof vi.spyOn>;
+
+  // t/1546: the first `await import('./web-bridge')` pays the cold transform of the whole bridge graph. Inside the first test that cost counted
+  // against its 5 s timeout, and under a loaded pre-push run (many workers, vitest-lock waits) it overran: that test, and only that one, failed
+  // (reproduced with --testTimeout=400). Paying it once in a hook with its own budget leaves each test only the warm re-evaluation.
+  beforeAll(async () => { await import('./web-bridge'); }, 120_000);
 
   beforeEach(() => {
     vi.resetModules();
