@@ -20,7 +20,8 @@ function TurnButton({ turn }: { turn: number }) {
   return <button type="button" className="glossary-link glossary-turn-btn" aria-label={`Go to statement ${turnLabel(turn)}`} onClick={() => scrollToTurn(turn)}>{turnLabel(turn)}</button>;
 }
 
-function WhereLinks({ turns }: { turns: readonly number[] }) {
+/** `synthesisFollows` is true when the Synthesis link follows: the last item then carries its comma, so a flex gap never opens before it. */
+function WhereLinks({ turns, synthesisFollows }: { turns: readonly number[]; synthesisFollows?: boolean }) {
   const { runs, more } = turnsToShow(turns);
   if (runs.length === 0) return null;
   return (
@@ -29,10 +30,10 @@ function WhereLinks({ turns }: { turns: readonly number[] }) {
         <span key={r.start} className="glossary-turn-item">
           <TurnButton turn={r.start} />
           {r.end !== r.start && <>{r.end === r.start + 1 ? ', ' : '-'}<TurnButton turn={r.end} /></>}
-          {i < runs.length - 1 && ', '}
+          {(i < runs.length - 1 || (synthesisFollows && more === 0)) && ', '}
         </span>
       ))}
-      {more > 0 && <span className="glossary-muted"> +{more} more</span>}
+      {more > 0 && <span className="glossary-muted"> +{more} more{synthesisFollows && ','}</span>}
     </>
   );
 }
@@ -62,8 +63,8 @@ function Row({ row }: { row: TermRow }) {
         <span className="sr-only">{row.mentions === 1 ? '1 mention' : `${row.mentions} mentions`}</span>
       </span>
       <span className="terms-where" data-label="Where">
-        <WhereLinks turns={row.turns} />
-        {row.inSynthesis && <>{row.turns.length > 0 && ', '}<SynthesisButton /></>}
+        <WhereLinks turns={row.turns} synthesisFollows={row.inSynthesis} />
+        {row.inSynthesis && <SynthesisButton />}
       </span>
     </li>
   );
