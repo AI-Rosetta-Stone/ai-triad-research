@@ -332,7 +332,7 @@ The preview below the form is the real reader card (section 3), updating as the 
 |---|---|
 | Entity | As section 3.2 (name, entity type and provenance chips, description clamped to 4 lines with `Show more`, `Open entity`) |
 | Organization | Name, an `Organization` chip, the organization's description clamped to 4 lines with `Show more`, `Open organization` (opens the organization detail) |
-| Vocabulary | The term, a `Vocabulary` chip, then **each perspective's definition** as a short list (camp dot, `As the <camp> uses it`, the definition), up to 3, then `+N more`; no `See other perspectives` button is needed because the card already lists them; `Open vocabulary` opens the Vocabulary view of the term |
+| Vocabulary | The term, a `Vocabulary` chip, then the dictionary's **single definition** for it as plain text (HLD 10.3: one definition string per term, no per-perspective list), `Open vocabulary` (opens the Vocabulary view of the term). This is the registry card; the per-perspective card in a statement (section 11.3) is a different thing and is unchanged |
 | Lineage | The item name, an `Intellectual lineage` chip, then its two category labels as muted text (`Level 1: <L1 label>`, `Level 2: <L2 label>`; lineage items have no other description), `Open lineage`. A row in the search results shows the same two labels as its one-line description |
 
 States are as section 3.2: loading (`Loading…`), error (`Couldn't load this item.` plus `Retry`), not found (`This <kind> no longer exists.`; admins see `Edit`). A merged or renamed item follows the registry's redirect as entities do.
@@ -381,7 +381,7 @@ For any option other than `None`, a checkbox appears under the select: **`Also a
 |---|---|
 | Organization | None (name = the Term, description = the definition) |
 | Entity | `Type` select: person, legislation, event, artifact (required) |
-| Vocabulary term | None if the registry takes one general definition; if it needs per-perspective definitions, the option is disabled with `This registry needs a definition per perspective. Add it from the Vocabulary view.` (TL to confirm) |
+| Vocabulary term | None (the dictionary takes one definition string: the term plus the definition) |
 | Intellectual lineage | `Level 1` and `Level 2` selects from the existing categories (required) |
 
 **Approval state (D-80, default `proposed`).** A new entry may wait for approval. Show it in four places, always in words:
@@ -404,3 +404,5 @@ In the reader Terms section a term linked to a proposed entry stays in **Coined 
 **Accessibility and phone.** The select and the checkbox are native controls with visible labels; the extra fields appear in DOM order directly after the checkbox, and a polite live region announces the approval sentence when it appears. At 390 the select and the extra selects are full width, 44 px high, 16 px text.
 
 **Review:** a term of each kind with the box unticked (kind chip only) and ticked (created, linked, `awaiting approval` on the card, in the toast and in Manage terms); the duplicate banner on `NIST`; the disabled box on the website; a failed create.
+
+**Card fields are an allowlist (HLD 10.3).** The registry cards in 12.4 show only: the name, the kind chip, the one definition or description, and for lineage the L1 and L2 labels (the entity card keeps the type and provenance chips it already has). Nothing else is designed for; a field outside that list is not shown.
