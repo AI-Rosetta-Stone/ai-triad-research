@@ -135,6 +135,18 @@ describe('the audit stamp is stamped by main, not taken from the renderer (t/156
     expect(loadGlossaryFile(dir, ID).glossary.entries[0].updated_at).toBe(T1);
   });
 
+  it('strips a forged approved_by from an unchanged entry that was stored without one (trust boundary)', () => {
+    // A file written before main stamped anything: the stored entry has no approved_by.
+    const stored = glossary([entry()]);
+    fs.writeFileSync(path.join(dir, glossaryFileName(ID)), JSON.stringify(stored, null, 2));
+    const { version } = loadGlossaryFile(dir, ID);
+    // The renderer sends the same entry back, unchanged, with an approved_by it made up.
+    saveGlossaryFile(dir, ID, glossary([entry({ approved_by: 'forged-admin' })]), version, TURNS, { now: T2 });
+    const saved = loadGlossaryFile(dir, ID).glossary.entries[0];
+    expect(saved).not.toHaveProperty('approved_by');
+    expect(saved.updated_at).toBe(entry().updated_at); // unchanged entry keeps its stored time too
+  });
+
   it('keeps the earlier stamp on an unchanged entry (even if the renderer forges a new one) and restamps a changed one', () => {
     const first = saveGlossaryFile(dir, ID, glossary([entry(), entry({ id: 'g-other', term: 'other' })]), '', TURNS, { now: T1, actor: 'first-admin' });
     const forged = glossary([entry({ approved_by: 'forged', updated_at: T2 }), entry({ id: 'g-other', term: 'other', definition: 'Changed.' })]);
