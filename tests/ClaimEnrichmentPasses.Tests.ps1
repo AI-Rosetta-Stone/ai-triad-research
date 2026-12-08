@@ -220,6 +220,14 @@ Describe 'Survivors from the Quality sweep (E2, E8, E6)' {
         $script:Vectors['Reminders work.'] = (script:Vec @{ 0 = 0.9; 1 = 0.3 })   # an earlier test replaces it
     }
     AfterEach { Remove-Item -Recurse -Force $script:Root -ErrorAction SilentlyContinue }
+    It 'a document with ZERO claims runs the embedding and relation passes without throwing (full run, batch 1: Cannot bind argument to parameter Ids because it is an empty array)' {
+        [System.IO.File]::WriteAllText((Join-Path $script:RunDir 'claims.jsonl'), '')
+        { script:Embed } | Should -Not -Throw
+        $res = $null
+        { $script:res = script:Pass 'Invoke-ClaimRelationPass' 3>$null } | Should -Not -Throw
+        @($script:res.Rows).Count | Should -Be 0
+        $script:Called.Count | Should -Be 0
+    }
     It 'E2 pairs: Nearest limits each claim to its closest others (ties by id), the cosine bar is honoured, and the lower id is always A' {
         $v = [double[]]@(1) + [double[]]@(0) * 383
         $same = @{ 'c1' = $v; 'c2' = $v; 'c3' = $v; 'c4' = $v }
