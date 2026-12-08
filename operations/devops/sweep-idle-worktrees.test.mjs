@@ -333,7 +333,8 @@ test('removal is plain `git worktree remove <path>`: never --force, and no other
     const calls = [];
     const git = (args) => { calls.push(args.join(' ')); return r.git(args); };
     await sweep({ remove: true, idleDays: 3, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {} });
-    assert.ok(calls.includes(`worktree remove ${idle}`), calls.join('\n'));
+    const slash = (s) => s.replace(/\\/g, '/').toLowerCase();
+    assert.ok(calls.some((c) => slash(c) === slash(`worktree remove ${idle}`)), calls.join('\n'));
     assert.ok(!calls.some((c) => /--force|\s-f(\s|$)|reset|clean|stash|checkout/.test(c)), 'no force or other destructive call');
   } finally { rm(r.base); }
 });
