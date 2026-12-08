@@ -72,6 +72,9 @@ describe('classifyAiRetry (t/2492) — transient failures retry, terminal ones d
 });
 
 describe('retryReasonLabel (t/2492)', () => {
+  it('words the billing reason (t/1560)', () => {
+    expect(retryReasonLabel('billing')).toBe('could not run because the account has no credits');
+  });
   it('produces distinct human labels per reason', () => {
     expect(retryReasonLabel('rate_limit')).toMatch(/rate limited/i);
     expect(retryReasonLabel('server')).toMatch(/server error/i);

@@ -83,6 +83,8 @@ export async function generateTextWithProgress(
       // and re-throw the tagged error so the caller's catch can bail quietly (t/2508).
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', message: `AI generation cancelled: ${activity}` });
     }
+    // t/1560: debateLoopSlice (answering the user) and debateReflectionSlice call this, not makeStageGenerate: a billing failure pauses the debate there too.
+    if (isBillingFailure(err)) throw pauseForBilling(set, err, activity);
     throw err;
   } finally {
     unsubscribe();
