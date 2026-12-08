@@ -33,7 +33,7 @@ const okResult = (extra: Entry = {}) => ({ stage_diagnostics: [{ stage: 'draft',
 function arrange(statement = LONG, meta: Entry = {}) {
   mockApi.generateText.mockResolvedValue({ text: '{}' });
   vi.mocked(runOpeningPipelineWithRepair).mockResolvedValue(okResult() as never);
-  vi.mocked(assembleOpeningPipelineResult).mockReturnValue({ statement, taxonomyRefs: [{ node_id: 'saf-beliefs-001' }], meta: { policy_refs: [], key_assumptions: ['ka'], my_claims: ['mc'], turn_symbols: ['ts'], ...meta } } as never);
+  vi.mocked(assembleOpeningPipelineResult).mockReturnValue({ statement, taxonomyRefs: [{ node_id: 'saf-beliefs-001' }], meta: { policy_refs: [], key_assumptions: ['ka'], my_claims: ['mc'], turn_symbols: ['ts'], focus_point: 'fp', anticipated_responses: [{ from: 'saf', response: 'ar' }], ...meta } } as never);
 }
 const opening = () => transcript().find(e => e.type === 'opening' && e.speaker === 'skeptic')!;
 
@@ -50,7 +50,7 @@ describe('generateSingleSpeakerOpening and deliverOpeningResult (t/1035)', () =>
     const e = opening();
     expect(e).toMatchObject({ status: 'done', content: LONG, taxonomy_refs: [{ node_id: 'saf-beliefs-001' }], policy_refs: [] });
     expect(e.errorMessage).toBeUndefined();
-    expect(e.metadata).toMatchObject({ key_assumptions: ['ka'], my_claims: ['mc'], turn_symbols: ['ts'] });
+    expect(e.metadata).toMatchObject({ key_assumptions: ['ka'], my_claims: ['mc'], turn_symbols: ['ts'], focus_point: 'fp', anticipated_responses: [{ from: 'saf', response: 'ar' }] });
     expect(transcript().filter(x => x.type === 'opening' && x.speaker === 'skeptic')).toHaveLength(1);
     const added = rec(`Opening delivered for ${LABEL}`)!;
     expect(added).toMatchObject({ type: 'debate.opening_added', component: 'debate-store', level: 'info', debate_id: 'session-1' });
