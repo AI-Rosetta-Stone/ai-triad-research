@@ -31,6 +31,9 @@ export interface GlossaryLink {
   id: string;
 }
 
+/** The registries an entry's kind label or registry-add marker may name (the 'also add' kinds exclude lineage). */
+export type GlossaryRegistryAddKind = 'organization' | 'entity' | 'vocabulary';
+
 export interface DebateGlossaryEntry {
   /** 'g-' + slug of the term; unique within a debate. */
   id: string;
@@ -48,6 +51,10 @@ export interface DebateGlossaryEntry {
    * entry. Writers set `entity_ref` as well for kind 'entity' so readers from before this field keep working.
    */
   link?: GlossaryLink;
+  /** The kind chosen for an entry that has no link (kind 'text'): only a label, shown as the card's kind chip (Design §12.9). */
+  term_kind?: GlossaryLinkKind;
+  /** Set by the save when "also add" created the linked registry item; the item's id is in `link`. Names the same kind as the link. */
+  added_to_registry?: GlossaryRegistryAddKind;
   origin: 'ai' | 'admin';
   /** Admin entry whose text began as an AI draft. */
   drafted_by_ai?: boolean;
@@ -73,7 +80,7 @@ export interface DebateGlossary {
 
 /** The fields a public projection may serve (condition 1). `approved_by` is deliberately absent. */
 export const GLOSSARY_PUBLIC_ENTRY_FIELDS = [
-  'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'link', 'origin',
+  'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'link', 'term_kind', 'added_to_registry', 'origin',
   'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at',
 ] as const satisfies readonly (keyof DebateGlossaryEntry)[];
 
@@ -200,7 +207,21 @@ function linkIdOk(kind: GlossaryLinkKind, id: unknown): boolean {
   return LINK_ID_RE[kind].test(id);
 }
 
+function checkLabels(e: Obj, bad: Bad): void {
+  if (e.term_kind !== undefined) {
+    if (typeof e.term_kind !== 'string' || !(GLOSSARY_LINK_KIND_LIST as readonly string[]).includes(e.term_kind)) {
+      bad('term_kind', `must be one of ${GLOSSARY_LINK_KIND_LIST.join(', ')}`);
+    } else if (e.link !== undefined || e.entity_ref !== undefined) bad('term_kind', 'only an entry without a link has a kind label');
+  }
+  if (e.added_to_registry !== undefined) {
+    if (e.added_to_registry !== 'organization' && e.added_to_registry !== 'entity' && e.added_to_registry !== 'vocabulary') {
+      bad('added_to_registry', 'must be organization, entity or vocabulary');
+    } else if (!isObject(e.link) || e.link.kind !== e.added_to_registry) bad('added_to_registry', "must name the kind of the entry's link");
+  }
+}
+
 function checkLink(e: Obj, bad: Bad, opts: ValidateGlossaryOptions): void {
+  checkLabels(e, bad);
   if (e.link === undefined) return;
   if (!isObject(e.link)) { bad('link', 'must be an object { kind, id }'); return; }
   const kind = e.link.kind;

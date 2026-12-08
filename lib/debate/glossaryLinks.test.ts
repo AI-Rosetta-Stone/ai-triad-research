@@ -193,3 +193,24 @@ describe('an entity still marked proposed', () => {
     expect(resolveLinkCard({ kind: 'entity', id: 'ent-9' }, r).found).toBe(false);
   });
 });
+
+describe('term_kind and added_to_registry (DebateWorkspace t/1625)', () => {
+  const text = (over: Record<string, unknown>) => entry({ kind: 'text', definition: 'Plain.', ...over });
+  it('term_kind labels an entry without a link and is kept publicly', () => {
+    expect(GLOSSARY_PUBLIC_ENTRY_FIELDS).toContain('term_kind');
+    expect(GLOSSARY_PUBLIC_ENTRY_FIELDS).toContain('added_to_registry');
+    const r = validateDebateGlossary(glossary(text({ term_kind: 'organization' })));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.glossary.entries[0].term_kind).toBe('organization');
+  });
+  it('refuses a bad term_kind and a term_kind on a linked entry', () => {
+    expect(validateDebateGlossary(glossary(text({ term_kind: 'taxonomy_node' }))).ok).toBe(false);
+    expect(validateDebateGlossary(glossary(entry({ link: { kind: 'entity', id: 'ent-1' }, term_kind: 'entity' }))).ok).toBe(false);
+  });
+  it('added_to_registry must name the kind of the link', () => {
+    expect(validateDebateGlossary(glossary(entry({ link: { kind: 'organization', id: 'org-1' }, added_to_registry: 'organization' })), ON).ok).toBe(true);
+    expect(validateDebateGlossary(glossary(entry({ link: { kind: 'organization', id: 'org-1' }, added_to_registry: 'entity' })), ON).ok).toBe(false);
+    expect(validateDebateGlossary(glossary(text({ added_to_registry: 'organization' }))).ok).toBe(false);
+    expect(validateDebateGlossary(glossary(entry({ link: { kind: 'lineage', id: 'x' }, added_to_registry: 'lineage' })), ON).ok).toBe(false);
+  });
+});
