@@ -10,7 +10,7 @@
 // refused 503, never "does not exist"). The raw data is cached for a short TTL because loadDictionary has no cache of its own.
 
 import { loadLinkRegistries } from '../../../../lib/linkTargets/loadLinkRegistries.js';
-import { entityToItem, orgToItem, termToItem, lineageToItem } from '../../../../lib/linkTargets/items.js';
+import { entityToItem, orgToItem, termToItem, lineageItemsFromFile } from '../../../../lib/linkTargets/items.js';
 import { LINK_KINDS, type LinkItem, type LinkKind, type RegistryResult } from '../../../../lib/linkTargets/types.js';
 import { makeLineageLookup, type LinkRegistries, type RegistryRecord } from '../../../../lib/debate/glossaryLinks.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
@@ -81,7 +81,7 @@ const itemsOf = (kind: LinkKind, raw: NonNullable<Raw[LinkKind]>): LinkItem[] =>
   if (kind === 'entity') return [...(raw as NonNullable<Raw['entity']>).values()].flatMap((e) => entityToItem(e as never) ?? []);
   if (kind === 'organization') return [...(raw as NonNullable<Raw['organization']>).values()].map((o) => orgToItem(o as never));
   if (kind === 'vocabulary') return [...(raw as NonNullable<Raw['vocabulary']>).values()].map((t) => termToItem(t as never));
-  return Object.keys((raw as NonNullable<Raw['lineage']>).mapping).map(lineageToItem);
+  return lineageItemsFromFile(raw as NonNullable<Raw['lineage']>);
 };
 
 function lookupsFrom(loaded: Partial<Raw>): LinkRegistries {
