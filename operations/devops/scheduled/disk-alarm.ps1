@@ -40,12 +40,31 @@ function Resolve-DiskAlarmPaths {
     }
 }
 
+# The roots to size. Each root is built on its own: one that cannot be built (an empty or odd path, a drive that does not exist on this host) is skipped with a
+# Write-Warning that the caller logs, never an exception that loses the whole folder list. Paths are joined with [IO.Path]::Combine and split with string
+# operations, NOT Join-Path / Split-Path: those resolve a drive-qualified path ('C:\nope\repo') against the host's drives and throw on Linux (CI, #6330).
 function Get-DiskScanRoots {
+    [CmdletBinding()]
     param([string]$Repo)
     $local = $env:LOCALAPPDATA; $home1 = $HOME
-    @('C:\tmp', 'C:\rs', (Join-Path $Repo '.worktrees'), (Join-Path (Split-Path $Repo -Parent) 'ai-triad-data'),
-      $(if ($local) { Join-Path $local 'Temp' }), $(if ($local) { Join-Path $local 'npm-cache' }), $(if ($local) { Join-Path $local 'pnpm' }),
-      $(if ($home1) { Join-Path $home1 '.cache' }), $(if ($home1) { Join-Path $home1 '.npm' })) | Where-Object { $_ }
+    $roots = [System.Collections.Generic.List[string]]::new()
+    $add = {
+        param([string]$Name, [scriptblock]$Build)
+        try { $p = & $Build; if ($p) { $roots.Add([string]$p) } else { Write-Warning "scan root $Name skipped: it could not be built from its inputs" } }
+        catch { Write-Warning "scan root $Name skipped: $($_.Exception.Message)" }
+    }
+    & $add 'C:\tmp' { 'C:\tmp' }
+    & $add 'C:\rs' { 'C:\rs' }
+    & $add '<repo>\.worktrees' { if (-not $Repo) { return $null }; [IO.Path]::Combine($Repo, '.worktrees') }
+    & $add '<repo parent>\ai-triad-data' {
+        if (-not $Repo) { return $null }
+        $t = $Repo.TrimEnd([char]'\', [char]'/'); $i = $t.LastIndexOfAny([char[]]@('\', '/'))
+        if ($i -le 0) { return $null }
+        [IO.Path]::Combine($t.Substring(0, $i), 'ai-triad-data')
+    }
+    if ($local) { foreach ($n in 'Temp', 'npm-cache', 'pnpm') { & $add "LOCALAPPDATA\$n" { [IO.Path]::Combine($local, $n) } } }
+    if ($home1) { foreach ($n in '.cache', '.npm') { & $add "~\$n" { [IO.Path]::Combine($home1, $n) } } }
+    @($roots)
 }
 
 # Bytes under a folder, not following junctions or symlinks (they would double count or leave the tree). Stops at $Deadline and
@@ -133,7 +152,12 @@ function Invoke-DiskAlarm {
     }
     # ping
     $scan = $null
-    try { $scan = & $GetFolders (Get-DiskScanRoots -Repo $Repo) $ScanBudgetSeconds }
+    try {
+        $rootWarnings = $null
+        $roots = Get-DiskScanRoots -Repo $Repo -WarningVariable rootWarnings -WarningAction SilentlyContinue
+        foreach ($w in @($rootWarnings)) { Log "WARN: $w" }
+        $scan = & $GetFolders $roots $ScanBudgetSeconds
+    }
     catch { Log "WARN: the folder scan failed ($($_.Exception.Message)); pinging without the folder list" }
     $lines = @()
     if ($scan) {

@@ -284,3 +284,37 @@ Describe 'dot-sourcing and path defaults without LOCALAPPDATA (the Linux CI runn
         } finally { if ($null -ne $saved) { $env:LOCALAPPDATA = $saved } }
     }
 }
+
+Describe 'Get-DiskScanRoots on any host (the Linux CI failure of #6330: Split-Path on a drive-qualified path)' {
+    It 'a Windows-style repo path builds the roots on every host, with no exception' {
+        $roots = @(Get-DiskScanRoots -Repo 'C:\nope\repo')
+        $roots | Should -Contain 'C:\tmp'
+        ($roots -join ';') | Should -Match 'ai-triad-data'
+        ($roots -join ';') | Should -Match '\.worktrees'
+    }
+    It 'the parent of the repo is the folder that holds ai-triad-data, for both separators' {
+        (@(Get-DiskScanRoots -Repo 'C:\a\b\repo') | Where-Object { $_ -match 'ai-triad-data' }) | Should -Match '^C:.a.b.ai-triad-data$'
+        (@(Get-DiskScanRoots -Repo 'C:/a/b/repo/') | Where-Object { $_ -match 'ai-triad-data' }) | Should -Match '^C:.a.b.ai-triad-data$'
+    }
+    It 'a root that cannot be built is skipped with a warning and the others survive (empty repo)' {
+        $w = $null
+        $roots = @(Get-DiskScanRoots -Repo '' -WarningVariable w -WarningAction SilentlyContinue)
+        $roots | Should -Contain 'C:\rs'
+        ($roots -join ';') | Should -Not -Match 'ai-triad-data'
+        "$w" | Should -Match 'skipped'
+    }
+    It 'Invoke-DiskAlarm logs the skipped root as a WARN and still sends the folder list (a repo with no parent)' {
+        $E = New-Env
+        try {
+            $script:Sent = [System.Collections.Generic.List[object]]::new()
+            $list = $script:Sent; $fb = [long](90 * 1GB); $tb = [long](1000 * 1GB)
+            $seen = [System.Collections.Generic.List[object]]::new()
+            $folders = { param($r, $b) $seen.Add($r); [pscustomobject]@{ Top = @([pscustomobject]@{ Path = 'C:\tmp\big'; GB = 50.5 }); Unscanned = @(); Skipped = 0; Missing = @() } }.GetNewClosure()
+            Invoke-DiskAlarm -ThresholdGB 100 -WorseByGB 10 -Repo '' -LogPath $E.Log -StatePath $E.State -GetDrive { param($d) @{ FreeBytes = $fb; TotalBytes = $tb } }.GetNewClosure() -GetFolders $folders -Send { param($to, $body) $list.Add($body); '{"ping":"p/1#1"}' }.GetNewClosure() | Out-Null
+            $script:Sent[0] | Should -Match 'C:\\tmp\\big'
+            (Get-Content -Raw $E.Log) | Should -Match 'WARN: scan root .* skipped'
+            $seen.Count | Should -Be 1
+            @($seen[0]) | Should -Contain 'C:\tmp'
+        } finally { Remove-Item $E.Dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
