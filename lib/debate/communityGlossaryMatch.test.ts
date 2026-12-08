@@ -1,0 +1,102 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { transcriptSha, matchPlanToFrozen, localSourceFromDisk, type PlanItem, type LocalSource } from './communityGlossaryMatch.js';
+import type { DebateGlossary } from './debateGlossary.js';
+
+// Golden vectors shared with Community's transcriptSha (communityGlossaryWrite.ts): both must produce these hashes.
+const V1 = [{ id: 'a', speaker: 'safetyist', content: 'Line one.\r\nLine two.\rLine three. ' }, { speaker: 'skeptic', content: 'x' }, { id: 3, content: null }];
+const V1_LF = [{ id: 'a', speaker: 'safetyist', content: 'Line one.\nLine two.\nLine three. ' }, { speaker: 'skeptic', content: 'x' }, { id: 3, content: null }];
+const GOLDEN_EMPTY = '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945';
+const GOLDEN_V1 = '71c5032c02417dac6781f8c258a7aa92c76e36e5c4e049a728295a11142d9593';
+
+describe('transcriptSha', () => {
+  it('matches the golden vectors (the same ones Community pins)', () => {
+    expect(transcriptSha([])).toBe(GOLDEN_EMPTY);
+    expect(transcriptSha('not an array')).toBe(GOLDEN_EMPTY);
+    expect(transcriptSha(V1)).toBe(GOLDEN_V1);
+  });
+  it('treats CRLF and lone CR as LF, keeps whitespace, and depends on order and count', () => {
+    expect(transcriptSha(V1)).toBe(transcriptSha(V1_LF));
+    expect(transcriptSha([{ content: 'a ' }])).not.toBe(transcriptSha([{ content: 'a' }]));
+    expect(transcriptSha([{ content: 'a' }, { content: 'b' }])).not.toBe(transcriptSha([{ content: 'b' }, { content: 'a' }]));
+    expect(transcriptSha([{ content: 'a' }])).not.toBe(transcriptSha([{ content: 'a' }, { content: 'a' }]));
+  });
+  it('ignores fields other than id, speaker and content, and tolerates junk entries', () => {
+    expect(transcriptSha([{ id: 'a', speaker: 's', content: 'c', metadata: { x: 1 } }])).toBe(transcriptSha([{ id: 'a', speaker: 's', content: 'c' }]));
+    expect(() => transcriptSha([null, 3, 'x', undefined])).not.toThrow();
+  });
+});
+
+const transcript = [{ id: 't0', speaker: 'a', content: 'We call it the merged design.' }, { id: 't1', speaker: 'b', content: 'ok' }];
+const frozenGlossary: DebateGlossary = {
+  schema_version: 1, debate_id: 'local-1',
+  entries: [{ id: 'g-merged-design', term: 'merged design', aliases: [], kind: 'text', definition: 'The shared proposal.', origin: 'ai', source_turns: [0], first_turn: 0, updated_at: '2026-12-08T00:00:00.000Z' }],
+};
+const item = (over: Partial<PlanItem> = {}): PlanItem => ({ id: 'c1', original_id: 'local-1', transcriptSha: transcriptSha(transcript), transcriptLength: 2, hasGlossary: false, version: 'v1', ...over });
+const local = (over: Partial<LocalSource> = {}): LocalSource => ({
+  transcriptOf: id => (id === 'local-1' ? transcript : undefined),
+  frozenGlossaryOf: id => (id === 'local-1' ? frozenGlossary : undefined),
+  ...over,
+});
+
+describe('matchPlanToFrozen', () => {
+  it('reuses the frozen glossary when the transcripts are equal, with the community id as debate_id and the plan version pinned', () => {
+    const r = matchPlanToFrozen([item()], local());
+    expect(r.needGeneration).toEqual([]);
+    expect(r.entries).toHaveLength(1);
+    expect(r.entries[0]).toMatchObject({ id: 'c1', expectedVersion: 'v1', source: 'frozen', transcriptSha: transcriptSha(transcript) });
+    expect(r.entries[0].glossary.debate_id).toBe('c1');
+    expect(r.entries[0].glossary.entries[0].term).toBe('merged design');
+    expect(frozenGlossary.debate_id).toBe('local-1'); // the frozen object is not mutated
+  });
+  it('always carries expectedVersion (never empty) for every entry', () => {
+    const r = matchPlanToFrozen([item({ id: 'c1', version: 'etag-1' }), item({ id: 'c2', version: 'etag-2' })], local());
+    expect(r.entries.map(e => e.expectedVersion)).toEqual(['etag-1', 'etag-2']);
+  });
+  it('leaves a debate that already has a glossary alone', () => {
+    const r = matchPlanToFrozen([item({ hasGlossary: true })], local());
+    expect(r.alreadyHave).toEqual(['c1']);
+    expect(r.entries).toEqual([]);
+    expect(r.needGeneration).toEqual([]);
+  });
+  it('sends each unmatched case to generation with its reason', () => {
+    const r = matchPlanToFrozen([
+      item({ id: 'no-orig', original_id: null }),
+      item({ id: 'no-local', original_id: 'gone' }),
+      item({ id: 'changed', transcriptSha: 'deadbeef' }),
+      item({ id: 'no-frozen' }),
+    ], local({ frozenGlossaryOf: () => undefined }));
+    expect(Object.fromEntries(r.needGeneration.map(n => [n.id, n.reason]))).toEqual({ 'no-orig': 'no_original_id', 'no-local': 'local_debate_missing', changed: 'transcript_differs', 'no-frozen': 'no_frozen_glossary' });
+    expect(r.entries).toEqual([]);
+  });
+  it('does not reuse a glossary whose turn indexes do not fit the community transcript length', () => {
+    const r = matchPlanToFrozen([item({ transcriptLength: 0 })], local());
+    expect(r.entries).toEqual([]);
+    expect(r.needGeneration[0].reason).toBe('no_frozen_glossary');
+  });
+});
+
+describe('localSourceFromDisk', () => {
+  it('serves transcripts from the debates dir and glossaries only for ok, non-excluded freeze items', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgm-'));
+    try {
+      const debates = path.join(dir, 'debates'); const stage = path.join(dir, 'stage'); fs.mkdirSync(debates); fs.mkdirSync(stage);
+      for (const id of ['ok1', 'excl', 'nt']) fs.writeFileSync(path.join(debates, `debate-${id}.json`), JSON.stringify({ transcript }));
+      for (const id of ['ok1', 'excl']) fs.writeFileSync(path.join(stage, `debate-${id}.json`), JSON.stringify({ glossary: { ...frozenGlossary, debate_id: id } }));
+      const freeze = path.join(dir, 'freeze.json');
+      fs.writeFileSync(freeze, JSON.stringify({ items: [{ file: 'debate-ok1.json', status: 'ok' }, { file: 'debate-excl.json', status: 'ok' }, { file: 'debate-nt.json', status: 'no_terms' }], excluded: ['debate-excl.json'] }));
+      const src = localSourceFromDisk(debates, freeze, stage);
+      expect(src.transcriptOf('ok1')).toEqual(transcript);
+      expect(src.transcriptOf('missing')).toBeUndefined();
+      expect(src.frozenGlossaryOf('ok1')?.debate_id).toBe('ok1');
+      expect(src.frozenGlossaryOf('excl')).toBeUndefined();
+      expect(src.frozenGlossaryOf('nt')).toBeUndefined();
+      expect(src.frozenGlossaryOf('nope')).toBeUndefined();
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
