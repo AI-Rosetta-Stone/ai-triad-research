@@ -51,6 +51,26 @@ describe('other modes', () => {
     expect(webSocketAuthVerdict(reqWith('auth_anonymous=1'), { ...d, principalName: null })).toBe('not_allowlisted');
   });
 
+  it('AUTH_DISABLED=1 decides first: an unauthorised caller is allowed even with an allowlist or AUTH_OPTIONAL and no cookie', () => {
+    const unauth = { hasAllowlist: true, principalName: 'github|99', isUserAuthorized: () => false };
+    expect(webSocketAuthVerdict(reqWith(), deps({ ...unauth, env: { AUTH_DISABLED: '1' } }))).toBe('allowed');
+    expect(webSocketAuthVerdict(reqWith(), deps({ env: { AUTH_DISABLED: '1', AUTH_OPTIONAL: '1' } }))).toBe('allowed');
+  });
+
+  it('only the exact value 1 turns on AUTH_DISABLED or AUTH_OPTIONAL', () => {
+    for (const v of ['0', '', 'true', 'yes']) {
+      expect(webSocketAuthVerdict(reqWith(), deps({ env: { AUTH_DISABLED: v, AUTH_OPTIONAL: '1' } })), `AUTH_DISABLED=${v}`).toBe('no_session');
+      expect(webSocketAuthVerdict(reqWith(), deps({ env: { AUTH_OPTIONAL: v }, hasAllowlist: true })), `AUTH_OPTIONAL=${v}`).toBe('not_allowlisted');
+    }
+  });
+
+  it('the allowlist check receives the principal and the idp header', () => {
+    const seen: Array<[string, string]> = [];
+    const d = deps({ env: {}, hasAllowlist: true, principalName: 'github|42', idp: 'github', isUserAuthorized: (p, i) => { seen.push([p, i]); return true; } });
+    expect(webSocketAuthVerdict(reqWith(), d)).toBe('allowed');
+    expect(seen).toEqual([['github|42', 'github']]);
+  });
+
   it('required-auth with no allowlist configured is open', () => {
     expect(webSocketAuthVerdict(reqWith(), deps({ env: {}, hasAllowlist: false }))).toBe('allowed');
   });
