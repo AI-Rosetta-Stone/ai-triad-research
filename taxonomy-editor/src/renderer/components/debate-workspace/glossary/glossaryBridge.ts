@@ -23,7 +23,7 @@ const bridge: GlossaryBridge = {
   async loadDebateGlossary(debateId, opts) {
     const r = await api.loadDebateGlossary(debateId, opts);
     // `generated` is sent for a community debate only (the server's generated layer, admin replacements applied); own debates merge session.glossary.
-    return { admin: r.glossary, version: r.version, generated: (r as { generated?: DebateGlossaryEntry[] }).generated };
+    return { admin: r.glossary, version: r.version, generated: r.generated };
   },
   async saveDebateGlossary(debateId, glossary, baseVersion) {
     const r = await api.saveDebateGlossary(debateId, glossary, baseVersion);
