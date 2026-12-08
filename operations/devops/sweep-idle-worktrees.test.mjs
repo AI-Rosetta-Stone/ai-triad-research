@@ -454,3 +454,46 @@ test('mergedAtTipFn: true only for a merged PR whose head is exactly the sha; fa
   assert.equal(mergedAtTipFn(null, { ghRun: () => 'not json' })('b', 'x'), null);
   assert.equal(mergedAtTipFn(null, { ghRun: () => '{}' })('b', 'x'), null);
 });
+
+test('the branch summary says "pruned" only for --prune-branches and "would be pruned" otherwise (--remove does not change it)', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'merged-s', 'origin/main']);
+    assert.match(text((await runSweep(r)).res), /branches: 1 would be pruned/);
+    assert.match(text((await runSweep(r, { remove: true })).res), /branches: 1 would be pruned/);
+    assert.match(text((await runSweep(r, { pruneBranches: true })).res), /branches: 1 pruned/);
+  } finally { rm(r.base); }
+});
+
+test('an unconfirmed gone-branch report to the TL is not recorded, so it is sent again next run', async () => {
+  const r = makeRepo();
+  try {
+    goneBranch(r, 'gone-lost');
+    const sent = [];
+    let ok = false;
+    const notify = async (to, body) => { sent.push({ to, body }); return ok; };
+    const first = await runSweep(r, { mergedAtTip: () => false, notify });
+    assert.equal(first.saved['branch:gone-lost'], undefined, 'not recorded');
+    assert.match(text(first.res), /WARN the gone-branch report to the TL was not confirmed/);
+    ok = true; sent.length = 0;
+    const second = await runSweep(r, { mergedAtTip: () => false, notify, state: first.saved });
+    assert.equal(sent.filter((s) => /gone-lost/.test(s.body)).length, 1, 'retried');
+    assert.ok(second.saved['branch:gone-lost']);
+  } finally { rm(r.base); }
+});
+
+test('the unowned-worktree names are reported sorted, whatever order git lists them in', async () => {
+  const r = makeRepo();
+  try {
+    addWt(r, 'zeta', { days: 0 }); addWt(r, 'alpha', { days: 0 }); addWt(r, 'mid', { days: 0 });
+    const reversing = (args) => {
+      const out = r.git(args);
+      if (args[0] === 'worktree' && args[1] === 'list') return out.trim().split(/\n\n/).reverse().join('\n\n') + '\n\n';
+      return out;
+    };
+    const sent = [];
+    const res = await sweep({ remove: false, notify: async (to, body) => { sent.push(body); return true; }, idleDays: 3, git: reversing, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {} });
+    void res;
+    assert.match(sent[0], /alpha, mid, zeta/);
+  } finally { rm(r.base); }
+});
