@@ -29,9 +29,17 @@ export function GlossaryTermView({ entryId, children }: { entryId: string; child
     if (parsed) useDebateStore.getState().setSelectedRef(parsed);
   }, []);
   if (!entry || (entry.kind === 'text' && !entry.definition)) return <>{children}</>;
+  // The trigger is an inline-block button, which drops the spaces at the edges of its text. A find match can clip a term mid-phrase
+  // (' merged '), so the edge spaces are kept outside the button (t/1609).
+  const edge = typeof children === 'string' ? /^(\s*)([\s\S]*?)(\s*)$/.exec(children) : null;
+  const [lead, core, trail] = edge ? [edge[1], edge[2], edge[3]] : ['', children, ''];
   return (
-    <Term entry={entry} isAdmin={actions?.isAdmin} onEdit={actions?.isAdmin ? onEdit : undefined} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>
-      {children}
-    </Term>
+    <>
+      {lead}
+      <Term entry={entry} isAdmin={actions?.isAdmin} onEdit={actions?.isAdmin ? onEdit : undefined} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>
+        {core}
+      </Term>
+      {trail}
+    </>
   );
 }
