@@ -141,8 +141,8 @@
 .terms-row { display: grid; grid-template-columns: minmax(0, 3fr) 4rem 5rem minmax(0, 4fr); gap: 12px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--border-color); font-size: var(--text-sm); }
 .terms-header { color: var(--text-secondary); font-size: var(--text-xs); text-transform: uppercase; }
 .terms-name { overflow-wrap: anywhere; }
-.terms-where { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 2px; }
-.glossary-turn-btn { padding: 0 2px; }
+.terms-where { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; }
+.glossary-turn-btn { padding: 0; }
 .glossary-turn-item { white-space: nowrap; }
 
 @media (max-width: 767px) {
