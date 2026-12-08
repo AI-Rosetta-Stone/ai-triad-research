@@ -35,6 +35,6 @@ export function TermsRowsProvider({ turnTexts, children }: { turnTexts: readonly
     return () => { live = false; };
   }, [refsKey]);
 
-  const value = useMemo<TermsRowsState | null>(() => (entries ? { rows: buildTermRows(entries, turnTexts, info), looking: pending } : null), [entries, turnTexts, info, pending]);
+  const value = useMemo<TermsRowsState | null>(() => (entries ? { rows: buildTermRows(entries, turnTexts, info, glossary?.cards), looking: pending } : null), [entries, turnTexts, info, pending, glossary?.cards]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

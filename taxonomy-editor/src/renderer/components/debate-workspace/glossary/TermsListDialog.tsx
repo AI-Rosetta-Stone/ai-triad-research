@@ -12,6 +12,8 @@ import { glossaryBridge } from './glossaryBridge';
 import { mapSaveError, sourceLabel, turnLabel } from './editorLogic';
 import { scrollToTurn } from './GlossaryTermView';
 import { normTerm } from './matcher';
+import { entryLink } from '@lib/debate/glossaryLinks';
+import { KIND_LABEL } from './linkPickerLogic';
 import type { DebateGlossaryEntry } from './types';
 import '../../shared/DialogOverlay.css';
 import './glossary.css';
@@ -42,6 +44,16 @@ function EntityName({ entityRef }: { entityRef: string | undefined }) {
   if (!entityRef) return null;
   if (!state || state.ref !== entityRef) return <>…</>;
   return <>{state.name ?? `${entityRef} (not available)`}</>;
+}
+
+/** The Definition column of a linked entry: 'Organization: NIST', 'Vocabulary: standards', 'Lineage: <name>'; an unresolved one names its id. */
+function LinkDefinition({ entry }: { entry: DebateGlossaryEntry }) {
+  const cards = useGlossary()?.cards;
+  const link = entryLink(entry);
+  if (!link) return <>Entity: <EntityName entityRef={entry.entity_ref} /></>;
+  if (link.kind === 'entity') return <>Entity: <EntityName entityRef={link.id} /></>;
+  const card = cards?.[entry.id];
+  return <>{KIND_LABEL[link.kind]}: {card?.found ? card.label : `${link.id} (not available)`}</>;
 }
 
 const PREVIEW_CHARS = 120;
@@ -119,7 +131,7 @@ export function TermsListDialog({ onClose, onEdit, onAdd, onDone }: {
                   <tr key={r.entry.id} className={r.hidden ? 'glossary-terms-row-hidden' : undefined}>
                     <td>{r.entry.term}{r.hidden && <span className="glossary-hidden-tag">Hidden</span>}
                       {r.entry.aliases.length > 0 && <div className="glossary-muted">{r.entry.aliases.join(', ')}</div>}</td>
-                    <td title={r.entry.kind === 'text' ? r.entry.definition : undefined}>{r.entry.kind === 'entity' ? <>Entity: <EntityName entityRef={r.entry.entity_ref} /></> : definitionPreview(r.entry.definition)}</td>
+                    <td title={r.entry.kind === 'text' ? r.entry.definition : undefined}>{r.entry.kind === 'entity' ? <LinkDefinition entry={r.entry} /> : definitionPreview(r.entry.definition)}</td>
                     <td>{sourceLabel(r.entry)}</td>
                     <td><TurnLinks turns={r.entry.source_turns} onGo={(t) => { onClose(); scrollToTurn(t); }} /></td>
                     <td>

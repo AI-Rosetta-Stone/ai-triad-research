@@ -10,7 +10,11 @@ import { parseEntityRef } from '@lib/entities/types';
 import { Term } from '../../shared/Term';
 import { useDebateStore } from '../../../hooks/useDebateStore';
 import { useGlossaryActions } from './GlossaryHost';
-import { useGlossaryEntry } from './GlossaryContext';
+import { useGlossary, useGlossaryEntry } from './GlossaryContext';
+import { entryLink } from '@lib/debate/glossaryLinks';
+import { openLinkTarget } from '../../../utils/openLinkTarget';
+import { LinkCardBody } from './LinkCardBody';
+import { KIND_LABEL } from './linkPickerLogic';
 import { turnLabel } from './editorLogic';
 import type { DebateGlossaryEntry } from './types';
 
@@ -22,6 +26,7 @@ export function scrollToTurn(turn: number): void {
 
 export function GlossaryTermView({ entryId, children }: { entryId: string; children: ReactNode }) {
   const entry = useGlossaryEntry(entryId);
+  const cards = useGlossary()?.cards;
   const actions = useGlossaryActions();
   const onEdit = useCallback((e: DebateGlossaryEntry) => actions?.openEditor(e), [actions]);
   const onOpenEntity = useCallback((ref: string) => {
@@ -33,10 +38,18 @@ export function GlossaryTermView({ entryId, children }: { entryId: string; child
   // (' merged '), so the edge spaces are kept outside the button (t/1609).
   const edge = typeof children === 'string' ? /^(\s*)([\s\S]*?)(\s*)$/.exec(children) : null;
   const [lead, core, trail] = edge ? [edge[1], edge[2], edge[3]] : ['', children, ''];
+  // A term linked to an organization, vocabulary term or lineage item shows the resolved link card (an entity link keeps the entity card).
+  const link = entryLink(entry);
+  const card = link && link.kind !== 'entity' ? {
+    body: <LinkCardBody kind={link.kind} card={cards?.[entry.id]} />,
+    actions: (close: (refocus?: boolean) => void) => (
+      <button type="button" className="glossary-link" onClick={() => { void openLinkTarget(link, { onOpenEntity }); close(false); }}>Open {KIND_LABEL[link.kind].toLowerCase()}</button>
+    ),
+  } : undefined;
   return (
     <>
       {lead}
-      <Term entry={entry} isAdmin={actions?.isAdmin} onEdit={actions?.isAdmin ? onEdit : undefined} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>
+      <Term entry={entry} card={card} isAdmin={actions?.isAdmin} onEdit={actions?.isAdmin ? onEdit : undefined} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>
         {core}
       </Term>
       {trail}

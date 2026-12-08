@@ -6,6 +6,7 @@
 import { countWords, GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { uniqueGlossaryId } from '@lib/debate/debateGlossary';
 import { normTerm } from './matcher';
+import { GROUP_LABEL } from './linkPickerLogic';
 import { entryLink } from '@lib/debate/glossaryLinks';
 import type { EntityType, GlossaryLinkKind, OrganizationType, RegistryAddRequest } from '../../../bridge/debateGlossaryTypes';
 
@@ -54,6 +55,7 @@ export function originLine(e: DebateGlossaryEntry): string {
 /** The Terms list's Source column. */
 export function sourceLabel(e: DebateGlossaryEntry): string {
   if (e.origin === 'ai') return 'Generated';
+  if (e.added_to_registry) return `Admin, added to ${GROUP_LABEL[e.added_to_registry]}`;
   return e.drafted_by_ai ? 'AI draft, edited' : 'Admin';
 }
 
