@@ -17,7 +17,7 @@ vi.mock('../../../prompts/debate', () => ({ entrySummarizationPrompt: () => 'pro
 vi.mock('./taxonomyContext', () => ({ findNodeMetaInStore: () => undefined }));
 vi.mock('./docTitles', () => ({ getDocTitles: () => ({}) }));
 
-import { makeStageGenerate } from './generation';
+import { makeStageGenerate, generateTextWithProgress } from './generation';
 import { isPauseError, isBillingFailure, pauseMessageFor, DAILY_LIMIT_MESSAGE } from './guards';
 import { BillingFailureError } from '@lib/debate/billingFailure';
 
@@ -60,6 +60,39 @@ describe('makeStageGenerate on a billing failure (t/1554)', () => {
     await gen('p', 'm', {}, 'turn').catch(() => {});
     generateText.mockRejectedValue(Object.assign(new Error('Service unavailable'), { httpStatus: 503 }));
     await gen('p', 'm', {}, 'turn').catch(() => {});
+    expect(set.mock.calls.some(c => c[0].dailyLimitPaused === true)).toBe(false);
+  });
+});
+
+describe('the details of the pause (t/1560, Quality p/57#471)', () => {
+  const pausing = () => vi.fn((partial: Record<string, unknown>) => { if ('dailyLimitPaused' in partial) state.dailyLimitPaused = partial.dailyLimitPaused as boolean; });
+
+  it('the pause also clears debateGenerating, so the UI stops showing a running step', async () => {
+    generateText.mockRejectedValue(GEMINI_402);
+    const set = pausing();
+    await makeStageGenerate(set, 'm')('p', 'm', {}, 'turn').catch(() => {});
+    expect(set.mock.calls.map(c => c[0]).find(p => p.dailyLimitPaused === true)).toMatchObject({ debateGenerating: null });
+  });
+
+  it('an error that already is a BillingFailureError is rethrown as that same error, not wrapped', async () => {
+    const already = new BillingFailureError({ backend: 'Gemini', detail: 'x' });
+    generateText.mockRejectedValue(already);
+    await expect(makeStageGenerate(pausing(), 'm')('p', 'm', {}, 'turn')).rejects.toBe(already);
+  });
+
+  it('generateTextWithProgress (debateLoopSlice, debateReflectionSlice) pauses on a billing failure too', async () => {
+    generateText.mockRejectedValue(GEMINI_402);
+    const set = pausing();
+    const err = await generateTextWithProgress('p', 'm', 'Safetyist is responding', set).catch((e) => e);
+    expect(err).toBeInstanceOf(BillingFailureError);
+    expect(set.mock.calls.map(c => c[0]).filter(p => p.dailyLimitPaused === true)).toHaveLength(1);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ message: 'debate.paused', data: expect.objectContaining({ reason: 'billing_failure', stage: 'Safetyist is responding' }) }));
+  });
+
+  it('generateTextWithProgress leaves a non-billing failure alone', async () => {
+    generateText.mockRejectedValue(new Error('boom'));
+    const set = pausing();
+    await expect(generateTextWithProgress('p', 'm', 'a', set)).rejects.toThrow('boom');
     expect(set.mock.calls.some(c => c[0].dailyLimitPaused === true)).toBe(false);
   });
 });
