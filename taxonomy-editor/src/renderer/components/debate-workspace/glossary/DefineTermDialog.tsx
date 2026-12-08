@@ -11,7 +11,7 @@ import { glossaryBridge } from './glossaryBridge';
 import type { LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
 import { GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { normTerm, turnsMentioning } from './matcher';
-import { appearsInLine, formFromEntry, isDirty, originLine, validateForm, type EditorForm, type SaveFailure } from './editorLogic';
+import { appearsInLine, blockedNames, formFromEntry, isDirty, originLine, validateForm, type EditorForm, type SaveFailure } from './editorLogic';
 import { AliasField, ChoiceRadios, DefinitionPanel, PreviewCard } from './EditorPanels';
 import { LinkPicker } from './LinkPicker';
 import { useLinkEditor } from './useLinkEditor';
@@ -71,6 +71,8 @@ function EditActions({ adminOverGenerated, onAsk }: { adminOverGenerated: boolea
   );
 }
 
+const termBlock = (blocked: Record<string, string>, term: string): string | null => blocked[term.trim()] ?? null;
+
 function TermField({ inputRef, value, error, onChange }: { inputRef: RefObject<HTMLInputElement | null>; value: string; error: string | null; onChange: (v: string) => void }) {
   const len = value.trim().length;
   return (
@@ -128,6 +130,7 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
 
   const turns = useMemo(() => turnsMentioning(turnTexts, form.term, form.aliases), [turnTexts, form.term, form.aliases]);
   const problem = validateForm(form);
+  const blocked = blockedNames(form);
   const { draft, run: runDraft, edited, meta } = useTermDraft(bridge, glossary, form.term, turns, setForm);
   const { saving, failure, setFailure, save, hide, revert, refusals } = useTermSave({ glossary, form, existing, turns, draftMeta: meta, valid: !problem, onDone, onClose });
 
@@ -148,9 +151,9 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
         <p className="glossary-muted">{introLine(glossary, form, existing)}</p>
         {!canEdit && <p role="alert" className="glossary-error">Glossary editing is not available in this build.</p>}
 
-        <TermField inputRef={termRef} value={form.term} error={fieldError('term')} onChange={(term) => setForm(f => ({ ...f, term }))} />
+        <TermField inputRef={termRef} value={form.term} error={fieldError('term') ?? termBlock(blocked, form.term)} onChange={(term) => setForm(f => ({ ...f, term }))} />
 
-        <AliasField aliases={form.aliases} rejected={refusals.flatMap(r => r.rejectedAliases ?? [])} onChange={(aliases) => setForm(f => ({ ...f, aliases }))} />
+        <AliasField aliases={form.aliases} reasons={blocked} rejected={refusals.flatMap(r => r.rejectedAliases ?? [])} onChange={(aliases) => setForm(f => ({ ...f, aliases }))} />
         <ChoiceRadios choice={form.choice} onChoose={choose}
           linkPanel={(
             <LinkPicker state={le.search.state} groups={le.search.groups} query={le.search.query} onQuery={le.search.setQuery} onRun={(q) => void le.search.run(q)} selected={form.link} current={le.current}

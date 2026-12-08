@@ -171,9 +171,9 @@ describe('kind select and Also add', () => {
 
 describe('save outcomes', () => {
   it('a refusal RESOLVES: the dialog stays open, shows it inline, marks the rejected alias, keeps the text', async () => {
-    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 'v1', refused: [{ entryId: 'g-nist', kind: 'organization', reason: 'name', message: '“the” is a common word that can’t be used as a name.', rejectedAliases: ['the'], existing: { kind: 'organization', id: 'org-014', label: 'NIST' } }] });
+    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 'v1', refused: [{ entryId: 'g-nist', kind: 'organization', reason: 'name', message: '“the” is a common word that can’t be used as a name.', rejectedAliases: ['NIST Inc'], existing: { kind: 'organization', id: 'org-014', label: 'NIST' } }] });
     const { onClose } = await toAddForm();
-    await userEvent.type(screen.getByLabelText('Also known as'), 'the{Enter}');
+    await userEvent.type(screen.getByLabelText('Also known as'), 'NIST Inc{Enter}');
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Also add it to Organizations' }));
     await userEvent.selectOptions(screen.getByLabelText('Type'), 'standards_body');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -181,7 +181,7 @@ describe('save outcomes', () => {
     expect(within(alert.closest('[role=alert]') as HTMLElement).getByRole('button', { name: 'Link to it instead' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Definition')).toHaveValue('A US standards body.');
-    expect(screen.getByText('the').closest('.glossary-chip')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('NIST Inc').closest('.glossary-chip')).toHaveAttribute('aria-invalid', 'true');
   });
   it('a rejected registry add keeps the text and says nothing was saved', async () => {
     bridge.saveDebateGlossary.mockRejectedValue(new Error('disk full'));
@@ -192,5 +192,20 @@ describe('save outcomes', () => {
     expect(await screen.findByText(/Couldn.t add “NIST” to Organizations: disk full\. Nothing was saved\. Untick the box/)).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Definition')).toHaveValue('A US standards body.');
+  });
+});
+
+describe('live name check on Also add (aliasBlockReason)', () => {
+  it('blocks Save and says why next to the alias chip, in the write-time wording, only while Also add is ticked', async () => {
+    await toAddForm();
+    await userEvent.type(screen.getByLabelText('Also known as'), 'the{Enter}');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Also add it to Organizations' }));
+    await userEvent.selectOptions(screen.getByLabelText('Type'), 'standards_body');
+    expect(await screen.findByText('“the” is a common word that can\'t be used as a name')).toBeInTheDocument();
+    expect(screen.getByText('the').closest('.glossary-chip')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Also add it to Organizations' }));
+    expect(screen.queryByText(/common word/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 });

@@ -8,6 +8,7 @@ import { uniqueGlossaryId } from '@lib/debate/debateGlossary';
 import { normTerm } from './matcher';
 import { GROUP_LABEL } from './linkPickerLogic';
 import { entryLink } from '@lib/debate/glossaryLinks';
+import { aliasBlockReason } from '@lib/entities/nameRules';
 import type { EntityType, GlossaryLinkKind, OrganizationType, RegistryAddRequest } from '../../../bridge/debateGlossaryTypes';
 
 /** The on-screen label of a transcript entry: the statement header shows `S${index + 1}` (DebateWorkspace statementId), so a
@@ -96,6 +97,17 @@ export const formFromEntry = (e: DebateGlossaryEntry | undefined, term: string):
   addFields: EMPTY_ADD_FIELDS,
 });
 
+/** Names the registry-add would refuse (the same rule the write applies), by surface, with the wording of the write-time refusal. Only when 'Also add' is ticked. */
+export function blockedNames(f: EditorForm): Record<string, string> {
+  if (f.choice !== 'text' || !f.alsoAdd) return {};
+  const out: Record<string, string> = {};
+  for (const surface of [f.term.trim(), ...f.aliases]) {
+    const reason = surface ? aliasBlockReason(surface) : undefined;
+    if (reason) out[surface] = `“${surface}” ${reason}`;
+  }
+  return out;
+}
+
 export interface FormProblem { field: 'term' | 'aliases' | 'definition' | 'link' | 'type'; message: string }
 
 export function validateForm(f: EditorForm): FormProblem | null {
@@ -106,6 +118,8 @@ export function validateForm(f: EditorForm): FormProblem | null {
   const words = countWords(f.definition);
   if (words === 0) return { field: 'definition', message: 'Definition: write one, or draft one with AI.' };
   if (words > GLOSSARY_LIMITS.definitionWords) return { field: 'definition', message: 'The limit is 60 words.' };
+  const blocked = Object.values(blockedNames(f))[0];
+  if (blocked) return { field: 'aliases', message: blocked };
   if (f.alsoAdd && f.termKind === 'entity' && !f.addFields.entityType) return { field: 'type', message: 'Type: choose what kind of entity it is.' };
   if (f.alsoAdd && f.termKind === 'organization' && !f.addFields.orgType) return { field: 'type', message: 'Type: choose what kind of organization it is.' };
   return null;
