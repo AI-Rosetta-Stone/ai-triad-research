@@ -338,6 +338,85 @@ Describe 'Test-PersonaEndpoints anonymous session (t/1613)' -Tag 'health' {
     }
 }
 
+Describe 'Test-PersonaHandlerReached (t/1630)' -Tag 'health' {
+    It 'reached: 2xx, 400, 404, 413, 422, 429, and a 403 with NO X-Auth-Reason (the handler refused)' {
+        InModuleScope AITriad {
+            foreach ($sc in 200, 204, 400, 404, 413, 422, 429) { Test-PersonaHandlerReached -StatusCode $sc | Should -Be $true }
+            Test-PersonaHandlerReached -StatusCode 403 -AuthReason '' | Should -Be $true
+        }
+    }
+    It 'not reached: 401, a 403 that carries an auth reason (the gate refused), and status 0 (timeout or transport error)' {
+        InModuleScope AITriad {
+            Test-PersonaHandlerReached -StatusCode 401 | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 401 -AuthReason 'no_session' | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 403 -AuthReason 'anon_route_blocked' | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 403 -AuthReason 'no_session' | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 0 | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 0 -AuthReason '' | Should -Be $false
+        }
+    }
+    It 'a 5xx is not reached (the server failed, the gate was not proven)' {
+        InModuleScope AITriad {
+            Test-PersonaHandlerReached -StatusCode 500 | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 504 | Should -Be $false
+        }
+    }
+}
+
+Describe 'Test-PersonaEndpoints AI rows prove the gate without generating (t/1630)' -Tag 'health' {
+    BeforeAll {
+        # The AI rows answer what the test sets; every other path answers 200 (and the cookie-less probe 401 no_session).
+        $global:PE_AiStatus = 400; $global:PE_AiReason = ''
+        $global:PE_AiStub = {
+            param($Path, $Session, $Body)
+            if ($Path -in '/api/ai/generate', '/api/embeddings/compute') {
+                [PSCustomObject]@{ Success = $false; StatusCode = $global:PE_AiStatus; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = $global:PE_AiReason }
+            }
+            elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) {
+                [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = 'no_session' }
+            }
+            elseif ($Path -match '/api/(admin|flight-recorder)') {
+                [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
+            }
+            else { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
+        }
+    }
+
+    It 'sends bodies the handlers refuse (search+debateId; texts:[1]), never a prompt that would generate' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { & $global:PE_AiStub $Path $Session $Body }
+            $null = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/ai/generate' -and $Body.search -eq $true -and $Body.debateId -eq 'persona-matrix' }
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/embeddings/compute' -and @($Body.texts).Count -eq 1 -and $Body.texts[0] -isnot [string] }
+        }
+    }
+
+    It 'a 400 (embeddings) and a handler 403 with no auth reason (generate) PASS the expected-true AI rows' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { & $global:PE_AiStub $Path $Session $Body }
+            $global:PE_AiStatus = 403; $global:PE_AiReason = ''
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null)
+            @($r | Where-Object { $_.Category -eq 'AI' -and -not $_.Pass }).Count | Should -Be 0
+            $global:PE_AiStatus = 400
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null)
+            @($r | Where-Object { $_.Category -eq 'AI' -and -not $_.Pass }).Count | Should -Be 0
+        }
+    }
+
+    It 'a 401, a 403 carrying an auth reason, and status 0 FAIL the AI rows' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { & $global:PE_AiStub $Path $Session $Body }
+            foreach ($case in @(@{ S = 401; R = 'no_session' }, @{ S = 403; R = 'anon_route_blocked' }, @{ S = 403; R = 'no_session' }, @{ S = 0; R = '' })) {
+                $global:PE_AiStatus = $case.S; $global:PE_AiReason = $case.R
+                $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null)
+                $ai = @($r | Where-Object { $_.Category -eq 'AI' })
+                $ai.Count | Should -Be 2
+                @($ai | Where-Object { $_.Pass }).Count | Should -Be 0
+            }
+        }
+    }
+}
+
 Describe 'Test-PersonaEndpoints - manifest' -Tag 'health' {
     It 'FunctionsToExport includes Test-PersonaEndpoints' {
         $manifestPath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psd1'

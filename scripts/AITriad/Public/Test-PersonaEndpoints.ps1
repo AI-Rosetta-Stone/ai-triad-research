@@ -100,11 +100,19 @@ function Test-PersonaEndpoints {
     # Body shapes are minimal smoke payloads; we only care about the auth-gate
     # response, not the success-path data path.
     $Endpoints = @(
+        # t/1630: the AI rows prove the auth gate WITHOUT doing the work (a real model call timed out the prod deploy
+        # gate and spends the free pool on every deploy). Probe = 'handler': a request the HANDLER refuses before any
+        # provider call counts as access, because it got past the anonymous gate (which answers 401 no_session or
+        # 403 anon_route_blocked with X-Auth-Reason). A 2xx would mean the call ran, so it counts too.
+        #  - /api/ai/generate: search:true + debateId makes a free-pool caller hit enforceFreePoolSearchBlock (403 reason
+        #    free_pool_search_blocked, routes/freePoolSearchBlock.ts, before any key or provider call; or 403
+        #    anon_debates_disabled from enforceAnonDebateGate first). The handler has no 400 for a missing prompt.
+        #  - /api/embeddings/compute: texts:[1] gives 400 INVALID_EMBEDDING_INPUT before any compute (routes/ai.ts).
         @{ Method = 'POST'; Path = '/api/ai/generate';                            Cat = 'AI';
-           Body = @{ prompt = 'noop'; maxTokens = 1 };
+           Body = @{ prompt = 'noop'; search = $true; debateId = 'persona-matrix' }; Probe = 'handler';
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
         @{ Method = 'POST'; Path = '/api/embeddings/compute';                     Cat = 'AI';
-           Body = @{ texts = @('noop') };
+           Body = @{ texts = @(1) }; Probe = 'handler';
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
         @{ Method = 'GET';  Path = '/api/flight-recorder/download-merged/none';   Cat = 'Debug';
            Body = $null;
@@ -228,6 +236,10 @@ function Test-PersonaEndpoints {
             # critical property this refinement must not break.
             $ActualAccess = $Http2xx
             $ShellNote = $null
+            if ($Ep.ContainsKey('Probe') -and $Ep.Probe -eq 'handler') {
+                # t/1630: status 0 (timeout or transport error) is never access: Test-PersonaHandlerReached returns false for it (one decision site).
+                $ActualAccess = (Test-PersonaHandlerReached -StatusCode $Check.StatusCode -AuthReason $(if ($Check.PSObject.Properties['AuthReason']) { [string]$Check.AuthReason } else { '' }) )
+            }
             if (-not $Expected -and $Http2xx -and $IsShell) {
                 $ActualAccess = $false
                 $ShellNote = '200-but-SPA-shell — request fell through to sign-in page, no data leak'
