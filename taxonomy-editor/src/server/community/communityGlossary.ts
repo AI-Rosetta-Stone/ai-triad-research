@@ -24,7 +24,7 @@ function projectAdminLayer(entries: unknown): Record<string, unknown>[] {
 
 /** The read backend with the strict read where the backend has one: a transient read failure must throw, not look like
  *  a missing file (which reads as an empty glossary and would publish suppressed entries). */
-function strictReader(backend: StorageBackend): StorageBackend {
+export function strictReader(backend: StorageBackend): StorageBackend {
   const strict = backend.readFileStrict?.bind(backend);
   if (!strict) {
     log.server.warn('Storage backend has no readFileStrict; the community glossary read falls back to the lenient readFile (t/1534)');
@@ -50,7 +50,7 @@ function glossaryUnavailable(id: string): ActionableError {
  *  Fails closed: an unreadable admin file throws a 503 instead of serving the generated layer alone. Null when the debate
  *  is not in the community. With `forAdmin` (the signed-in admin's editor read) both layers come back unmerged and the admin file
  *  as stored, so the editor can show and re-save suppressions; the route must then answer no-store. */
-export async function loadCommunityGlossary(id: string, opts: { forAdmin?: boolean } = {}): Promise<{ debate_id: string; version: number; generated: unknown[]; admin: unknown[] } | null> {
+export async function loadCommunityGlossary(id: string, opts: { forAdmin?: boolean } = {}): Promise<CommunityGlossaryBody | null> {
   assertSafeId(id, 'debate id');
   const item = await loadCommunityItem('debates', id) as Record<string, unknown> | null;
   if (!item) return null;
@@ -66,22 +66,31 @@ export async function loadCommunityGlossary(id: string, opts: { forAdmin?: boole
     });
     throw glossaryUnavailable(id);
   }
+  return composeCommunityGlossary(id, item.glossary, file, opts.forAdmin === true);
+}
+
+export interface CommunityGlossaryBody { debate_id: string; version: number; generated: unknown[]; admin: unknown[] }
+
+/**
+ * The pure core of the community glossary GET: the stored item's generated glossary plus the admin file, merged (public view) or
+ * unmerged (admin editor read). No I/O, so the route and the backfill CLI's public-read check run exactly the same merge, suppress
+ * and projection code over bytes they fetched their own way (t/1639).
+ */
+export function composeCommunityGlossary(
+  id: string, itemGlossary: unknown, file: { entries?: unknown; _saveVersion?: number }, forAdmin: boolean,
+): CommunityGlossaryBody {
   const rawEntries = (Array.isArray(file.entries) ? file.entries : []) as GlossaryLayerEntry[];
-  if (opts.forAdmin === true) {
+  const version = typeof file._saveVersion === 'number' ? file._saveVersion : 0;
+  if (forAdmin) {
     // The editor's read (t/1563): both layers unmerged, the admin file exactly as stored (suppressed entries with their terms,
     // approved_by), so a save can send the admin layer back intact. The route sets no-store; never reachable for a non-admin.
-    return { debate_id: id, version: typeof file._saveVersion === 'number' ? file._saveVersion : 0, generated: projectSessionGlossary(item.glossary)?.entries ?? [], admin: rawEntries };
+    return { debate_id: id, version, generated: projectSessionGlossary(itemGlossary)?.entries ?? [], admin: rawEntries };
   }
-  const generatedIn = (projectSessionGlossary(item.glossary)?.entries ?? []) as unknown as DebateGlossaryEntry[];
+  const generatedIn = (projectSessionGlossary(itemGlossary)?.entries ?? []) as unknown as DebateGlossaryEntry[];
   // mergeGlossaryLayers (lib, SO's rule): generated survivors first (a term the admin claims drops the entry; a claimed alias is
   // stripped), then the admin entries that are not suppressed. The survivors are the leading part of the result.
   const merged = mergeGlossaryLayers(generatedIn, rawEntries);
   const adminShown = rawEntries.filter(a => typeof a.term === 'string' && a.term.trim() !== '' && a.suppressed !== true).length;
   const generated = projectGlossaryEntries(merged.slice(0, merged.length - adminShown)) ?? [];
-  return {
-    debate_id: id,
-    version: typeof file._saveVersion === 'number' ? file._saveVersion : 0,
-    generated,
-    admin: projectAdminLayer(file.entries),
-  };
+  return { debate_id: id, version, generated, admin: projectAdminLayer(file.entries) };
 }
