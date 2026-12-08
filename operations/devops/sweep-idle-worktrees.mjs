@@ -1,0 +1,371 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1594 (t/1592 item 4, PI: stop running out of disk): the WIDER worktree sweep. sweep-landed-worktrees.sh removes only worktrees whose PR
+// merged, so it misses detached, no-PR, closed-PR and out-of-tree ones (83 worktrees, 717 local branches on 2026-12-08). This script covers every
+// entry of `git worktree list` and the local branches. IT DELETES DIRECTORIES, so it is built to refuse:
+//
+//   node operations/devops/sweep-idle-worktrees.mjs [--remove] [--notify] [--idle-days N]
+//
+//   REPORT-ONLY BY DEFAULT. Without --remove it removes nothing and logs `WOULD remove` lines. --remove is the explicit, logged live mode.
+//   A worktree is removed only when ALL hold (every read fails closed: an unreadable fact keeps the worktree, with a WARN):
+//     - it is not the shared checkout, not on the protected list (the scheduled tasks' own worktrees), not locked, and its folder exists;
+//     - it is IDLE over N days (default 3; SWEEP_IDLE_DAYS): the branch tip's commit time, the worktree's creation time (mtime of its .git file)
+//       and every file's mtime (outside node_modules and .git) are all older than that;
+//     - its tree is clean: no tracked change and no untracked file that is not ignored;
+//     - its HEAD is on origin: a branch worktree needs origin/<branch> to contain HEAD (or HEAD in origin/main); a detached one needs HEAD in origin/main;
+//     - removing it would delete nothing git status cannot see: no nested worktree or repo below it, no link/junction, no ignored file outside the
+//       rebuildable-cache allowlist (the same rules as sweep-landed-worktrees.sh, SO p/44#123).
+//   Never --force: `git worktree remove` (no force) is the only removal. Its local branch is deleted only when merged into origin/main or gone on origin.
+//   An idle worktree that is dirty or unpushed is NOT removed: it is REPORTED to its owner (the recorded orca-owner id, worktree-owner-core) once per
+//   state change, with --notify; without it the report is a log line.
+//   REPORT ARM (t/1597, TL-approved): an agent (owner id) with more than 2 worktrees is reported to the owner and the TL. Nothing is deleted for that.
+//   BRANCH PRUNE: a local branch merged into origin/main, or whose upstream is gone and whose tip is idle over N days, is deleted; never one checked
+//   out in any worktree, never main, never one ahead of its upstream or with no upstream and not merged (unpushed).
+//   RUNNING COPY: refuses unless this file equals origin/main's (running-copy-current.mjs), like run-worktree-sweep.mjs.
+//
+// Pure core: parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune. Impure: gatherFacts, run (git, fs and notify injectable).
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readOwner } from './worktree-owner-core.mjs';
+import { checkRunningCopy, currencyRefusalMessage, currencyOkLine, REPO_ROOT } from './running-copy-current.mjs';
+
+export const SELF = 'operations/devops/sweep-idle-worktrees.mjs';
+export const TAG = 'sweep-idle-worktrees:';
+export const DONE_LINE = `${TAG} done`;
+export const TECH_LEAD = 'ad4e628f-977f-474e-ae78-f0600f1b1066';
+export const SENDER = 'd6bbb177-724b-466d-8382-67dd16bb3bb9';
+/** The scheduled tasks' own worktrees (Lead t/1594): never removed or reported. Matched on the folder name. */
+export const PROTECTED_NAMES = Object.freeze(['budget-report', 'installation-snapshot', 'stuck-pr-ping', 'pr-doctor', 'pr-doctor-watchdog', 'main-tools', 'lead-tools']);
+/** Rebuildable output: an ignored path with one of these components does not block a removal. */
+export const CACHE_NAMES = Object.freeze(['node_modules', 'dist', 'out', 'build', 'coverage', '.tsbuildinfo', '.pytest_cache', '__pycache__', '.gate-telemetry', 'release']);
+export const MAX_PER_AGENT = 2;
+export const DAY_MS = 86_400_000;
+export const SCAN_BUDGET_MS = 120_000;
+
+/** PURE. `git worktree list --porcelain` as [{ path, head, branch, detached, locked, bare }]. */
+export function parseWorktrees(porcelain) {
+  const out = [];
+  let cur = null;
+  const push = () => { if (cur) out.push(cur); cur = null; };
+  for (const line of String(porcelain ?? '').split(/\r?\n/)) {
+    if (line.startsWith('worktree ')) { push(); cur = { path: line.slice(9), head: null, branch: null, detached: false, locked: false, bare: false }; }
+    else if (!cur) continue;
+    else if (line.startsWith('HEAD ')) cur.head = line.slice(5);
+    else if (line.startsWith('branch ')) cur.branch = line.slice(7).replace(/^refs\/heads\//, '');
+    else if (line === 'detached') cur.detached = true;
+    else if (line.startsWith('locked')) cur.locked = true;
+    else if (line === 'bare') cur.bare = true;
+  }
+  push();
+  return out;
+}
+
+const norm = (p) => path.resolve(p).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+export const baseName = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop();
+export const isProtected = (p) => PROTECTED_NAMES.includes(baseName(p).toLowerCase());
+
+/** PURE. The ignored paths that are NOT rebuildable cache (those block a removal). */
+export function ignoredOutsideCache(lines) {
+  return (lines ?? []).filter((l) => l && !l.split('/').some((c) => CACHE_NAMES.includes(c) || /\.tsbuildinfo$/.test(c)));
+}
+
+const days = (ms) => (ms / DAY_MS).toFixed(1);
+
+/**
+ * PURE. What to do with one worktree. `f` is its facts; every field may be null when it could not be read (fail closed: keep).
+ * f: { isMain, locked, folderMissing, branch, detached, modified, untracked, pushed, tipMs, bornMs, newestMs, nested, links, ignoredOutside, scanPartial, scanError }
+ * Returns { action: 'remove' | 'keep' | 'report', reason, report?: 'dirty' | 'unpushed' | 'blocked', warn?: true }.
+ */
+export function evaluateWorktree(f, { nowMs, idleDays = 3 }) {
+  if (f.isMain) return { action: 'keep', reason: 'the shared checkout' };
+  if (f.protectedName) return { action: 'keep', reason: 'on the protected list (a scheduled task\'s worktree)' };
+  if (f.locked) return { action: 'keep', reason: 'locked', warn: true };
+  if (f.folderMissing) return { action: 'keep', reason: 'folder missing (git worktree prune is a manual step)', warn: true };
+  const unread = (name, v) => (v === null || v === undefined ? `${name} could not be read; fail closed` : null);
+  for (const [n, v] of [['the branch tip time', f.tipMs], ['the creation time', f.bornMs], ['the newest file time', f.newestMs]]) {
+    const u = unread(n, v);
+    if (u) return { action: 'keep', reason: u, warn: true };
+  }
+  if (f.scanError) return { action: 'keep', reason: `the file scan failed (${f.scanError}); fail closed`, warn: true };
+  if (f.scanPartial) return { action: 'keep', reason: 'the file scan hit its time budget; fail closed', warn: true };
+  const idleMs = idleDays * DAY_MS;
+  const lastMs = Math.max(f.tipMs, f.bornMs, f.newestMs);
+  const age = nowMs - lastMs;
+  if (age < idleMs) return { action: 'keep', reason: `active: last touched ${days(age)} days ago, under ${idleDays}` };
+  for (const [n, v] of [['the tracked-change count', f.modified], ['the untracked-file count', f.untracked], ['whether HEAD is on origin', f.pushed]]) {
+    const u = unread(n, v);
+    if (u) return { action: 'keep', reason: u, warn: true };
+  }
+  if (f.modified > 0 || f.untracked > 0) {
+    return { action: 'report', report: 'dirty', warn: true, reason: `idle ${days(age)} days but not clean: ${f.modified} modified/staged, ${f.untracked} untracked; left in place, commit and push or discard (never git stash)` };
+  }
+  if (!f.pushed) {
+    return { action: 'report', report: 'unpushed', warn: true, reason: `idle ${days(age)} days but HEAD is not on origin${f.branch ? ` (origin/${f.branch} does not contain it)` : ' (detached, not in origin/main)'}; left in place, push it` };
+  }
+  if (f.nested?.length) return { action: 'report', report: 'blocked', warn: true, reason: `idle and pushed but contains another worktree or repo (${f.nested[0]}); removing it would delete that tree` };
+  if (f.links?.length) return { action: 'report', report: 'blocked', warn: true, reason: `idle and pushed but contains a link or junction (${f.links[0]}); not removed (fail closed)` };
+  if (f.ignoredOutside === null || f.ignoredOutside === undefined) return { action: 'keep', reason: 'the ignored-file list could not be read; fail closed', warn: true };
+  if (f.ignoredOutside.length) return { action: 'report', report: 'blocked', warn: true, reason: `idle and pushed but holds ${f.ignoredOutside.length} ignored path(s) outside the cache allowlist (first: ${f.ignoredOutside[0]}); removing it would delete them` };
+  return { action: 'remove', reason: `clean, on origin, idle ${days(age)} days` };
+}
+
+/** PURE. Agents (owner ids) with more than MAX_PER_AGENT worktrees: [{ owner, paths }]. Entries without an owner are returned apart as `unowned`. */
+export function groupOverTwo(entries) {
+  const by = new Map();
+  const unowned = [];
+  for (const e of entries) {
+    if (!e.owner) { unowned.push(e.path); continue; }
+    if (!by.has(e.owner)) by.set(e.owner, []);
+    by.get(e.owner).push(e.path);
+  }
+  return { over: [...by].filter(([, p]) => p.length > MAX_PER_AGENT).map(([owner, paths]) => ({ owner, paths })), unowned };
+}
+
+/**
+ * PURE. Local branches to delete. `branches`: [{ name, sha, track, hasUpstream, tipMs, mergedIntoMain }] where track is git's `%(upstream:track)`
+ * ('', '[ahead 2]', '[gone]', ...). `checkedOut`: Set of branch names held by any worktree. Returns { prune: [{ name, sha, why }], keep: [{ name, why }] }.
+ */
+export function planBranchPrune(branches, { checkedOut, nowMs, idleDays = 3 }) {
+  const prune = []; const keep = [];
+  for (const b of branches) {
+    if (b.name === 'main') { keep.push({ name: b.name, why: 'main' }); continue; }
+    if (checkedOut.has(b.name)) { keep.push({ name: b.name, why: 'checked out in a worktree' }); continue; }
+    if (/ahead/.test(b.track ?? '')) { keep.push({ name: b.name, why: `unpushed commits (${b.track})`, warn: true }); continue; }
+    if (b.mergedIntoMain === null || b.mergedIntoMain === undefined) { keep.push({ name: b.name, why: 'merge state could not be read; fail closed', warn: true }); continue; }
+    if (b.mergedIntoMain) { prune.push({ name: b.name, sha: b.sha, why: 'merged into origin/main' }); continue; }
+    if (/gone/.test(b.track ?? '')) {
+      if (b.tipMs === null || b.tipMs === undefined) { keep.push({ name: b.name, why: 'tip time could not be read; fail closed', warn: true }); continue; }
+      if (nowMs - b.tipMs < idleDays * DAY_MS) { keep.push({ name: b.name, why: `upstream gone but tip under ${idleDays} days old` }); continue; }
+      prune.push({ name: b.name, sha: b.sha, why: `upstream gone on origin, tip ${days(nowMs - b.tipMs)} days old` });
+      continue;
+    }
+    keep.push({ name: b.name, why: b.hasUpstream ? 'on origin, not merged' : 'no upstream and not merged into origin/main: unpushed', warn: !b.hasUpstream });
+  }
+  return { prune, keep };
+}
+
+/** The worktree's git-admin folder name, from its `.git` file (`gitdir: <repo>/.git/worktrees/<name>`), or null. */
+export function adminName(wtPath, readFile = (p) => fs.readFileSync(p, 'utf8')) {
+  try {
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(readFile(path.join(wtPath, '.git')));
+    return m ? baseName(m[1]) : null;
+  } catch { return null; }
+}
+
+/** Walks a worktree (not node_modules, not .git, not links) for the newest file mtime, nested repos and links. Bounded by a deadline. */
+export function scanTree(root, { deadlineMs = Date.now() + SCAN_BUDGET_MS, fsApi = fs } = {}) {
+  let newestMs = 0; const nested = []; const links = []; let partial = false; let error = null;
+  const stack = [{ dir: root, depth: 0 }];
+  while (stack.length) {
+    if (Date.now() > deadlineMs) { partial = true; break; }
+    const { dir, depth } = stack.pop();
+    let entries;
+    try { entries = fsApi.readdirSync(dir, { withFileTypes: true }); } catch (err) { error = `${dir}: ${err.code ?? err.message}`; break; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.name === 'node_modules') continue;
+      if (e.name === '.git') { if (depth > 0) nested.push(p); continue; }
+      try {
+        const st = fsApi.lstatSync(p);
+        if (st.isSymbolicLink() || (e.isDirectory() && st.isDirectory() === false)) { links.push(p); continue; }
+        if (e.isDirectory()) {
+          // A Windows junction reports as a directory to Dirent but carries the reparse flag; realpath differing from the path marks it.
+          let real = p; try { real = fsApi.realpathSync.native ? fsApi.realpathSync.native(p) : fsApi.realpathSync(p); } catch { real = null; }
+          if (real === null || norm(real) !== norm(p)) { links.push(p); continue; }
+          stack.push({ dir: p, depth: depth + 1 });
+        } else if (st.mtimeMs > newestMs) newestMs = st.mtimeMs;
+      } catch (err) { error = `${p}: ${err.code ?? err.message}`; break; }
+    }
+    if (error) break;
+  }
+  return { newestMs: error || partial ? null : newestMs, nested, links, partial, error };
+}
+
+const gitDefault = (cwd) => (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
+const tryGit = (git, args) => { try { return git(args); } catch { return null; } };
+
+/** Reads one worktree's facts. `git` runs in the MAIN checkout; per-worktree reads use `git -C <path>`. Every failed read is null. */
+export function gatherFacts(wt, { git, mainRoot, scan = scanTree, nowMs }) {
+  const f = {
+    isMain: norm(wt.path) === norm(mainRoot), protectedName: isProtected(wt.path), locked: wt.locked, folderMissing: !fs.existsSync(wt.path),
+    branch: wt.branch, detached: wt.detached, modified: null, untracked: null, pushed: null, tipMs: null, bornMs: null, newestMs: null,
+    nested: [], links: [], ignoredOutside: null, scanPartial: false, scanError: null,
+  };
+  if (f.isMain || f.protectedName || f.locked || f.folderMissing) return f;
+  const c = (args) => git(['-C', wt.path, ...args]);
+  const tip = tryGit(git, ['-C', wt.path, 'log', '-1', '--format=%ct', 'HEAD']);
+  if (tip && /^\d+$/.test(tip.trim())) f.tipMs = Number(tip.trim()) * 1000;
+  try { f.bornMs = fs.statSync(path.join(wt.path, '.git')).mtimeMs; } catch { f.bornMs = null; }
+  const s = scan(wt.path, { deadlineMs: nowMs + SCAN_BUDGET_MS });
+  f.newestMs = s.newestMs; f.nested = s.nested; f.links = s.links; f.scanPartial = s.partial; f.scanError = s.error;
+  const st = tryGit(git, ['-C', wt.path, 'status', '--porcelain', '--untracked-files=no']);
+  const ut = tryGit(git, ['-C', wt.path, 'ls-files', '--others', '--exclude-standard']);
+  if (st !== null) f.modified = st.split('\n').filter(Boolean).length;
+  if (ut !== null) f.untracked = ut.split('\n').filter(Boolean).length;
+  const ign = tryGit(git, ['-C', wt.path, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory']);
+  if (ign !== null) f.ignoredOutside = ignoredOutsideCache(ign.split('\n').filter(Boolean));
+  // On origin: origin/<branch> contains HEAD, or HEAD is in origin/main. A failed read is null (fail closed), a clean "no" is false.
+  const head = (wt.head ?? '').trim();
+  if (/^[0-9a-f]{40}$/.test(head)) {
+    const inMain = (() => { try { git(['merge-base', '--is-ancestor', head, 'origin/main']); return true; } catch (e) { return e.status === 1 ? false : null; } })();
+    if (inMain === true) f.pushed = true;
+    else if (wt.branch) {
+      const rb = (() => { try { git(['merge-base', '--is-ancestor', head, `refs/remotes/origin/${wt.branch}`]); return true; } catch (e) { return e.status === 1 ? false : (e.status === 128 ? false : null); } })();
+      f.pushed = rb;
+    } else f.pushed = inMain;
+  }
+  void c;
+  return f;
+}
+
+function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'idle-state.json'); }
+
+/**
+ * Runs the sweep. Injectable: git, notify(to, body) -> boolean, now, owner(wt) -> id, facts(wt) -> facts, state (read/write).
+ * Returns { lines, counts, removed: [], wouldRemove: [], reports: [], over: [], pruned: [] }.
+ */
+export async function sweep({ remove = false, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, log = () => {} } = {}) {
+  const lines = []; const say = (l) => { lines.push(l); log(l); };
+  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], warns: 0, kept: 0 };
+  const warn = (l) => { out.warns++; say(`${TAG} WARN ${l}`); };
+  say(`${TAG} mode=${remove ? 'LIVE (--remove)' : 'report-only'} idle-days=${idleDays} at ${new Date(nowMs).toISOString()}`);
+  const wts = parseWorktrees(git(['worktree', 'list', '--porcelain'])).filter((w) => !w.bare);
+  const state = (() => { try { return readState(); } catch { return {}; } })() ?? {};
+  const nextState = { ...state };
+  const owned = [];
+  for (const wt of wts) {
+    const f = factsOf ? factsOf(wt) : gatherFacts(wt, { git, mainRoot, nowMs });
+    const owner = f.isMain || f.protectedName ? '' : ownerOf(wt);
+    if (!f.isMain && !f.protectedName) owned.push({ path: wt.path, owner });
+    const ev = evaluateWorktree(f, { nowMs, idleDays });
+    const label = `${wt.path}${wt.branch ? ` (${wt.branch})` : wt.detached ? ' (detached)' : ''}`;
+    if (ev.action === 'remove') {
+      if (!remove) { out.wouldRemove.push(wt.path); say(`${TAG} WOULD remove ${label}: ${ev.reason}`); continue; }
+      try {
+        git(['worktree', 'remove', wt.path]);   // never --force
+        out.removed.push(wt.path); say(`${TAG} removed ${label}: ${ev.reason}`);
+      } catch (err) {
+        warn(`could not remove ${label} (${String(err.stderr || err.message).trim().split('\n')[0]}); left in place`);
+      }
+      delete nextState[wt.path];
+    } else if (ev.action === 'report') {
+      const key = `${ev.report}`;
+      out.reports.push({ path: wt.path, owner, kind: ev.report, reason: ev.reason });
+      warn(`${label}: ${ev.reason}`);
+      if (notify && state[wt.path] !== key) {
+        if (!owner) warn(`${label} has no recorded owner, so nothing was sent (${ev.report})`);
+        else {
+          let ok = false;
+          try { ok = await notify(owner, `Worktree sweep (t/1594): ${label} is ${ev.report}. ${ev.reason}`); } catch (err) { warn(`notify ${owner} failed: ${err.message}`); }
+          if (ok) nextState[wt.path] = key; else warn(`notify ${owner} not confirmed; will retry next run`);
+        }
+      } else if (!notify) say(`${TAG} (report only: no --notify, owner ${owner || 'unknown'} not pinged)`);
+    } else {
+      out.kept++;
+      if (ev.warn) warn(`skip ${label}: ${ev.reason}`); else say(`${TAG} skip ${label}: ${ev.reason}`);
+      if (!ev.warn) delete nextState[wt.path];
+    }
+  }
+  // Report arm (t/1597): an agent over two worktrees.
+  const g = groupOverTwo(owned);
+  if (g.unowned.length) say(`${TAG} ${g.unowned.length} worktree(s) have no recorded owner, so they are not counted against anyone`);
+  for (const o of g.over) {
+    out.over.push(o);
+    const msg = `${o.paths.length} worktrees (limit ${MAX_PER_AGENT}): ${o.paths.join('; ')}`;
+    warn(`agent ${o.owner} has more than ${MAX_PER_AGENT} worktrees: ${msg}`);
+    const key = `over:${o.paths.length}`;
+    if (notify && state[`agent:${o.owner}`] !== key) {
+      let ok = true;
+      for (const to of [...new Set([o.owner, TECH_LEAD])]) {
+        try { ok = (await notify(to, `Worktree sweep (t/1594, t/1597): agent ${o.owner} has more than ${MAX_PER_AGENT} worktrees: ${msg}. Nothing is deleted for this; remove the extras you no longer need.`)) && ok; } catch (err) { ok = false; warn(`notify ${to} failed: ${err.message}`); }
+      }
+      if (ok) nextState[`agent:${o.owner}`] = key; else warn(`over-limit report for ${o.owner} not confirmed; will retry next run`);
+    }
+  }
+  for (const k of Object.keys(nextState)) if (k.startsWith('agent:') && !g.over.some((o) => `agent:${o.owner}` === k)) delete nextState[k];
+  // Branch prune.
+  try {
+    const fmt = '%(refname:short)\t%(objectname)\t%(upstream:track)\t%(upstream)\t%(committerdate:unix)';
+    const rows = git(['for-each-ref', `--format=${fmt}`, 'refs/heads']).split('\n').filter(Boolean).map((l) => l.split('\t'));
+    const merged = new Set(git(['for-each-ref', '--format=%(refname:short)', '--merged', 'origin/main', 'refs/heads']).split('\n').filter(Boolean));
+    const branches = rows.map(([name, sha, track, upstream, ct]) => ({ name, sha, track, hasUpstream: Boolean(upstream), tipMs: /^\d+$/.test(ct) ? Number(ct) * 1000 : null, mergedIntoMain: merged.has(name) }));
+    const checkedOut = new Set(wts.map((w) => w.branch).filter(Boolean));
+    const plan = planBranchPrune(branches, { checkedOut, nowMs, idleDays });
+    for (const k of plan.keep.filter((x) => x.warn)) warn(`branch ${k.name} kept: ${k.why}`);
+    for (const p of plan.prune) {
+      if (!remove) { out.wouldPrune.push(p.name); say(`${TAG} WOULD delete local branch ${p.name} (${p.sha}): ${p.why}`); continue; }
+      try { git(['branch', '-D', p.name]); out.pruned.push(p.name); say(`${TAG} deleted local branch ${p.name} (was ${p.sha}): ${p.why}`); }
+      catch (err) { warn(`could not delete branch ${p.name} (${String(err.stderr || err.message).trim().split('\n')[0]})`); }
+    }
+    say(`${TAG} branches: ${plan.prune.length} ${remove ? 'pruned' : 'would be pruned'}, ${plan.keep.length} kept of ${branches.length}`);
+  } catch (err) {
+    warn(`the branch pass could not run (${String(err.stderr || err.message).trim().split('\n')[0]}); no branch was touched`);
+  }
+  try { writeState(nextState); } catch (err) { warn(`could not write the state file (${err.message}); reports may repeat`); }
+  say(`${TAG} worktrees: ${wts.length} listed, ${remove ? `${out.removed.length} removed` : `${out.wouldRemove.length} would be removed`}, ${out.reports.length} reported, ${out.kept} kept, ${out.over.length} agent(s) over the limit`);
+  say(DONE_LINE);
+  void commonDir;
+  return out;
+}
+
+async function sendChat(to, body) {
+  const a = { sender: SENDER, to, body };
+  const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'app_run', arguments: { app: 'chat', command: 'send', args: [JSON.stringify(a)] } } };
+  const r = await fetch('http://127.0.0.1:7420/api/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(rpc) });
+  const j = await r.json();
+  return /"ping"/.test(String(j?.result?.structuredContent?.result?.stdout ?? ''));
+}
+
+/** PURE. CLI args to options, or { error }. */
+export function cliOptions(args, env = process.env) {
+  const o = { remove: false, notify: false, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--remove') o.remove = true;
+    else if (a === '--notify') o.notify = true;
+    else if (a === '--idle-days') { const n = Number(args[++i]); if (!(n >= 1) || !Number.isInteger(n)) return { error: '--idle-days needs a whole number of days, 1 or more' }; o.idleDays = n; }
+    else return { error: `unknown argument ${a}` };
+  }
+  return o;
+}
+
+export async function main(args, { currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now() } = {}) {
+  const o = cliOptions(args);
+  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--notify] [--idle-days N]`); return 1; }
+  const cur = currency({ entries: [SELF] });
+  if (!cur?.ok) { errLog(currencyRefusalMessage(cur ?? { reason: 'no_result', detail: 'the check returned nothing' })); log(JSON.stringify({ ok: false, refused: cur?.reason ?? 'no_result' })); return 1; }
+  log(currencyOkLine(cur));
+  const git = makeGit(REPO_ROOT);
+  let commonDir;
+  try {
+    git(['fetch', '--quiet', '--prune', 'origin']);
+    commonDir = path.resolve(REPO_ROOT, git(['rev-parse', '--git-common-dir']).trim());
+  } catch (err) {
+    errLog(`${TAG} the fetch of origin failed (${String(err.stderr || err.message).trim().split('\n')[0]}); nothing was swept and nothing was removed (fail closed).`);
+    log(JSON.stringify({ ok: false, failed: true, reason: 'fetch_failed' }));
+    return 1;
+  }
+  const mainRoot = path.resolve(commonDir, '..');
+  const sf = stateFile(commonDir);
+  const res = await sweep({
+    remove: o.remove, notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
+    ownerOf: (wt) => { const n = adminName(wt.path); return n ? readOwner(mainRoot, n) : ''; },
+    readState: () => (fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : {}),
+    writeState: (s) => { fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(s)); },
+  });
+  try {
+    const dir = path.join(commonDir, 'worktree-sweep'); fs.mkdirSync(dir, { recursive: true });
+    const lp = path.join(dir, `idle-${new Date(now).toISOString().slice(0, 10)}.log`);
+    fs.appendFileSync(lp, `${res.lines.join('\n')}\n`);
+    log(`${TAG} log ${lp}`);
+  } catch (err) { errLog(`${TAG} WARN could not write the log file (${err.message}); the output above is the record.`); }
+  log(JSON.stringify({ ok: true, mode: o.remove ? 'live' : 'report-only', removed: res.removed.length, wouldRemove: res.wouldRemove.length, reports: res.reports.length, over: res.over.length, pruned: res.pruned.length, wouldPrune: res.wouldPrune.length, warns: res.warns }));
+  return 0;
+}
+
+const isCli = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+if (isCli) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e?.stack ?? e); process.exit(1); });
