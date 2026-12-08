@@ -85,13 +85,13 @@ export function evaluateWorktree(f, { nowMs, idleDays = 3 }) {
   if (f.protectedName) return { action: 'keep', reason: 'on the protected list (a scheduled task\'s worktree)' };
   if (f.locked) return { action: 'keep', reason: 'locked', warn: true };
   if (f.folderMissing) return { action: 'keep', reason: 'folder missing (git worktree prune is a manual step)', warn: true };
+  if (f.scanError) return { action: 'keep', reason: `the file scan failed (${f.scanError}); fail closed`, warn: true };
+  if (f.scanPartial) return { action: 'keep', reason: 'the file scan hit its time budget; fail closed', warn: true };
   const unread = (name, v) => (v === null || v === undefined ? `${name} could not be read; fail closed` : null);
   for (const [n, v] of [['the branch tip time', f.tipMs], ['the creation time', f.bornMs], ['the newest file time', f.newestMs]]) {
     const u = unread(n, v);
     if (u) return { action: 'keep', reason: u, warn: true };
   }
-  if (f.scanError) return { action: 'keep', reason: `the file scan failed (${f.scanError}); fail closed`, warn: true };
-  if (f.scanPartial) return { action: 'keep', reason: 'the file scan hit its time budget; fail closed', warn: true };
   const idleMs = idleDays * DAY_MS;
   const lastMs = Math.max(f.tipMs, f.bornMs, f.newestMs);
   const age = nowMs - lastMs;
@@ -189,7 +189,7 @@ const gitDefault = (cwd) => (args) => execFileSync('git', args, { cwd, encoding:
 const tryGit = (git, args) => { try { return git(args); } catch { return null; } };
 
 /** Reads one worktree's facts. `git` runs in the MAIN checkout; per-worktree reads use `git -C <path>`. Every failed read is null. */
-export function gatherFacts(wt, { git, mainRoot, scan = scanTree, nowMs }) {
+export function gatherFacts(wt, { git, mainRoot, scan = scanTree }) {
   const f = {
     isMain: norm(wt.path) === norm(mainRoot), protectedName: isProtected(wt.path), locked: wt.locked, folderMissing: !fs.existsSync(wt.path),
     branch: wt.branch, detached: wt.detached, modified: null, untracked: null, pushed: null, tipMs: null, bornMs: null, newestMs: null,
@@ -200,7 +200,8 @@ export function gatherFacts(wt, { git, mainRoot, scan = scanTree, nowMs }) {
   const tip = tryGit(git, ['-C', wt.path, 'log', '-1', '--format=%ct', 'HEAD']);
   if (tip && /^\d+$/.test(tip.trim())) f.tipMs = Number(tip.trim()) * 1000;
   try { f.bornMs = fs.statSync(path.join(wt.path, '.git')).mtimeMs; } catch { f.bornMs = null; }
-  const s = scan(wt.path, { deadlineMs: nowMs + SCAN_BUDGET_MS });
+  // The scan budget is PER WORKTREE: counted from now, not from the start of the sweep (a shared deadline skipped every later worktree on the first real run).
+  const s = scan(wt.path, { deadlineMs: Date.now() + SCAN_BUDGET_MS });
   f.newestMs = s.newestMs; f.nested = s.nested; f.links = s.links; f.scanPartial = s.partial; f.scanError = s.error;
   const st = tryGit(git, ['-C', wt.path, 'status', '--porcelain', '--untracked-files=no']);
   const ut = tryGit(git, ['-C', wt.path, 'ls-files', '--others', '--exclude-standard']);
@@ -238,7 +239,7 @@ export async function sweep({ remove = false, notify = null, idleDays = 3, git, 
   const nextState = { ...state };
   const owned = [];
   for (const wt of wts) {
-    const f = factsOf ? factsOf(wt) : gatherFacts(wt, { git, mainRoot, nowMs });
+    const f = factsOf ? factsOf(wt) : gatherFacts(wt, { git, mainRoot });
     const owner = f.isMain || f.protectedName ? '' : ownerOf(wt);
     if (!f.isMain && !f.protectedName) owned.push({ path: wt.path, owner });
     const ev = evaluateWorktree(f, { nowMs, idleDays });
