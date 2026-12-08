@@ -101,9 +101,10 @@ function ClaimsList({ model, onGoToClaim }: { model: StatementHowModel; onGoToCl
   );
 }
 
-/** True when a statement recorded nothing for its plan: no claims count, focus, moves, assumptions or anticipated responses. */
-function planIsEmpty(model: StatementHowModel, counts: string): boolean {
-  return !counts && !model.focus && model.moves.length === 0 && model.assumptions.length === 0 && model.anticipated.length === 0;
+/** True when a statement recorded nothing for its plan: no focus, moves, assumptions or anticipated responses. The claims count is not plan
+ *  content (an opening has claims and no plan), so it does not keep the Plan tab from saying so (t/1629). */
+function planIsEmpty(model: StatementHowModel): boolean {
+  return !model.focus && model.moves.length === 0 && model.assumptions.length === 0 && model.anticipated.length === 0;
 }
 
 export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }: {
@@ -123,7 +124,7 @@ export function StatementHowLayout({ entry, debate, onGoToClaim, part = 'all' }:
   const model = buildStatementHow(entry, nodes, edges, debate?.transcript);
   const counts = statementCounts(model);
   // t/1465: a statement with nothing recorded for the plan says so; the Plan tab is never a bare 'SAFETYIST · STATEMENT' header.
-  if (part === 'plan' && planIsEmpty(model, counts)) return <div className="claims-empty">No plan was recorded for this statement</div>;
+  if (part === 'plan' && planIsEmpty(model)) return <div className="claims-empty">No plan was recorded for this statement</div>;
   return (
     <div className="sh-layout">
       {showPlan && <PlanHeader entry={entry} model={model} counts={counts} nodes={nodes} />}
