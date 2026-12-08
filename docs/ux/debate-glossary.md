@@ -333,7 +333,7 @@ The preview below the form is the real reader card (section 3), updating as the 
 | Entity | As section 3.2 (name, entity type and provenance chips, description clamped to 4 lines with `Show more`, `Open entity`) |
 | Organization | Name, an `Organization` chip, the organization's description clamped to 4 lines with `Show more`, `Open organization` (opens the organization detail) |
 | Vocabulary | The term, a `Vocabulary` chip, then **each perspective's definition** as a short list (camp dot, `As the <camp> uses it`, the definition), up to 3, then `+N more`; no `See other perspectives` button is needed because the card already lists them; `Open vocabulary` opens the Vocabulary view of the term |
-| Lineage | The category name, an `Intellectual lineage` chip, its short description clamped to 4 lines, `Open lineage` |
+| Lineage | The item name, an `Intellectual lineage` chip, then its two category labels as muted text (`Level 1: <L1 label>`, `Level 2: <L2 label>`; lineage items have no other description), `Open lineage`. A row in the search results shows the same two labels as its one-line description |
 
 States are as section 3.2: loading (`Loading…`), error (`Couldn't load this item.` plus `Retry`), not found (`This <kind> no longer exists.`; admins see `Edit`). A merged or renamed item follows the registry's redirect as entities do.
 
