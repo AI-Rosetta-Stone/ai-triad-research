@@ -179,12 +179,10 @@
   white-space: nowrap;
 }
 
-/* t/4634: Element (now the 2nd column, after ID) carries full-length labels (40-90ch) —
-   give it room and let it wrap rather than squeeze; "Reflected in the op-ed" stays compact
-   next to it. */
-.oped-grounding-table th:nth-child(2),
-.oped-grounding-table td:nth-child(2) {
-  width: 32%;
+/* t/1539: Element is the first column and holds the one popup trigger (id and label); give it room and let it wrap. */
+.oped-grounding-table th:nth-child(1),
+.oped-grounding-table td:nth-child(1) {
+  width: 40%;
   min-width: 14rem;
 }
 
@@ -195,11 +193,13 @@
   vertical-align: top;
 }
 
+/* --bg-secondary, not --bg-hover: the camp-coloured id keeps AA on it in all four themes (Design t/1539: four combinations fall under 4.5 on --bg-hover). */
+/* --bg-secondary, not --bg-hover: the camp-coloured id keeps AA on it in all four themes (Design t/1539: four combinations fall under 4.5 on --bg-hover). */
 .oped-grounding-row-active {
-  background: var(--bg-hover);
+  background: var(--bg-secondary);
 }
 
-/* t/382: below 767px each element is a card (ID and element on top, the reflection under it), so the
+/* t/382: below 767px each element is a card (element on top, the reflection under it), so the
    Why table never scrolls sideways at 390px. The headers stay in the DOM for screen readers. */
 @media (max-width: 767px) {
   .oped-grounding-table thead {
@@ -227,130 +227,63 @@
   }
 
   .oped-grounding-table td,
-  .oped-grounding-table td:nth-child(2) {
+  .oped-grounding-table td:nth-child(1) {
     border-bottom: none;
     padding: 0.15rem 0;
     width: 100%;
     min-width: 0;
   }
 
-  .oped-grounding-table td:nth-child(3) {
+  .oped-grounding-table td:nth-child(2) {
     font-size: var(--text-sm);
     color: var(--text-secondary);
   }
 }
 
-/* t/4634: moved from the Element cell to its own ID column — ID style per Design's spec:
-   monospace, 13px, current link color, single line (ids are short fixed-format strings, no
-   need to wrap). */
-.oped-grounding-id-btn {
+/* t/1539: the row's popup trigger, as the debate Why rows: id (camp colour, inline) then the label, in the text colour. */
+.oped-grounding-trigger {
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
-  font-family: var(--font-mono, monospace);
-  font-size: 0.8125rem;
-  color: var(--link-color); /* t/4634#4: --focus-ring measured 2.80-4.05:1 (fails AA); --link-color is 5.17-7.06:1 */
+  font: inherit;
+  color: var(--text-primary);
   text-align: left;
-  white-space: nowrap;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
 }
 
-.oped-grounding-id-btn:hover { text-decoration: underline; }
+.oped-grounding-trigger:hover { text-decoration-style: solid; }
 
-.oped-grounding-id-btn:focus-visible {
+.oped-grounding-trigger:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 2px;
 }
 
-/* Inline element detail card */
-.oped-grounding-card {
-  margin-top: 0.75rem;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 0.75rem;
-  background: var(--bg-secondary, transparent);
-}
-
-.oped-grounding-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.oped-grounding-card-id {
+.oped-grounding-trigger-id {
   font-family: var(--font-mono, monospace);
   font-size: 0.8125rem;
-  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
-.oped-grounding-card-head-actions {
-  display: inline-flex;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.oped-grounding-card-open {
-  background: none;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  color: var(--text-primary);
-  cursor: pointer;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 0.2rem 0.55rem;
-}
-
-.oped-grounding-card-open:hover { background: var(--bg-hover); }
-
-.oped-grounding-card-close {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-muted);
-  font-size: 1.1rem;
-  line-height: 1;
-  padding: 0 0.3rem;
-}
-
-.oped-grounding-card-close:hover { color: var(--text-primary); }
-
-.oped-grounding-card-reflected {
+/* The claim mapping, a small disclosure under the reflection text. */
+.oped-grounding-claims {
+  margin-top: 0.35rem;
   font-size: 0.8125rem;
   color: var(--text-secondary);
-  margin-bottom: 0.6rem;
 }
 
-.oped-grounding-card-reflected-label {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.oped-grounding-card-claims {
-  font-size: 0.8125rem;
+.oped-grounding-claims-summary {
+  cursor: pointer;
   color: var(--text-secondary);
-  margin-bottom: 0.6rem;
-}
-
-.oped-grounding-card-claims-label {
-  font-weight: 600;
-  color: var(--text-primary);
-  display: block;
-  margin-bottom: 0.25rem;
 }
 
 .oped-grounding-card-claims-list {
-  margin: 0;
+  margin: 0.25rem 0 0;
   padding-left: 1.25rem;
 }
 
-.oped-grounding-card-empty {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  padding: 0.5rem 0;
-}
 
 /* New OpEdMember fields (t/2849): byline, disclosure, rhetorical-meta closing section */
 .oped-byline {

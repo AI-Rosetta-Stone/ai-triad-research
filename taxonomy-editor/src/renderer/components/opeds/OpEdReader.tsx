@@ -14,10 +14,8 @@ import type { OpEdSet, OpEdMember, OpEdGroundingRef, PovKey } from '../../../../
 import { resolvePovMeta } from './povResolve';
 import { opedTagScopeText, tagLabelFor } from './opedTagScopeText';
 import { registryOrNull } from '../debate/SeatTagPicker';
-import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { allNodesById, povOfNode } from '../../hooks/useTaxonomyStore/superseded';
-import { NodeDetail } from '../taxonomy/NodeDetail';
-import { SituationDetail } from '../debate/SituationDetail';
+import { nodeIdToTab } from '../debate-workspace/utils';
+import { WhyNodePopover } from '../debate-workspace/WhyNodePopover';
 import { OpEdHowPanel } from './OpEdHowPanel';
 import './OpEdReader.css';
 
@@ -28,83 +26,52 @@ function prefersReducedMotion(): boolean {
 }
 
 // ──────────────────────────────────────────────
-// Inline grounding-element detail card (§6 clickable grounding)
+// Why row trigger and claims disclosure (t/1539: the same node popup as the debate Why view)
 // ──────────────────────────────────────────────
 
-function GroundingDetailCard({ ref, onClose, claims }: { ref: OpEdGroundingRef; onClose: () => void; claims?: { text: string; paragraph: number }[] }) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const state = useTaxonomyStore.getState();
-
-  useEffect(() => {
-    const el = cardRef.current;
-    if (el) el.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  }, []);
-
-  const openInTaxonomy = useCallback((tab: string, id: string) => {
-    // navigateToNode swaps the app to the taxonomy tab and selects the node.
-    (useTaxonomyStore.getState().navigateToNode as (t: string, id: string) => void)(tab, id);
-  }, []);
-
-  // Resolve the node exactly like SearchPreview: situations first, then each POV set.
-  let body: React.ReactNode = <div className="oped-grounding-card-empty">Element not found in the loaded taxonomy.</div>;
-  let openTab: string | null = null;
-
-  if (ref.node_id?.startsWith('sit-')) {
-    const node = state.situations?.nodes.find(n => n.id === ref.node_id);
-    if (node) { body = <SituationDetail node={node} readOnly chipDepth={0} />; openTab = 'situations'; }
-  } else if (ref.node_id) {
-    // t/4355: an op-ed citation shows the exact node it cited, superseded or not.
-    const node = allNodesById(state).get(ref.node_id);
-    const p = povOfNode(state, ref.node_id);
-    if (node && p) { body = <NodeDetail pov={p} node={node} readOnly chipDepth={0} />; openTab = p; }
-  }
-
+/** The row's one popup trigger: the id (in its camp colour) and the label. Opens WhyNodePopover, which reads the node from the taxonomy store
+ *  (lookupPinnedData finds superseded ids, t/4355), so an op-ed citing a superseded node still shows it. */
+function GroundingTrigger({ g, open, onToggle }: { g: OpEdGroundingRef; open: boolean; onToggle: (el: HTMLButtonElement) => void }) {
+  const color = nodeIdToTab(g.node_id).colorVar;
   return (
-    <div ref={cardRef} className="oped-grounding-card">
-      <div className="oped-grounding-card-head">
-        <span className="oped-grounding-card-id">{ref.node_id}</span>
-        <div className="oped-grounding-card-head-actions">
-          {openTab && (
-            <button
-              type="button"
-              className="oped-grounding-card-open"
-              onClick={() => openInTaxonomy(openTab!, ref.node_id)}
-              title="Open this element in the taxonomy tree"
-            >
-              Open in Taxonomy →
-            </button>
-          )}
-          <button type="button" className="oped-grounding-card-close" onClick={onClose} aria-label="Close element detail" title="Close">×</button>
-        </div>
-      </div>
-      {ref.how_reflected && (
-        <div className="oped-grounding-card-reflected">
-          <span className="oped-grounding-card-reflected-label">Reflected in this op-ed:</span> {ref.how_reflected}
-        </div>
-      )}
-      {ref.document_claims && ref.document_claims.length > 0 && (
-        <div className="oped-grounding-card-claims">
-          <span className="oped-grounding-card-claims-label">Addresses these source claims:</span>
-          <ul className="oped-grounding-card-claims-list">
-            {ref.document_claims.map((c, i) => {
-              const matchIdx = claims?.findIndex(cl => cl.text === c) ?? -1;
-              const claimNum = matchIdx >= 0 ? matchIdx + 1 : null;
-              const para = matchIdx >= 0 ? claims![matchIdx].paragraph : null;
-              return (
-                <li key={i}>
-                  {claimNum != null && <strong>Claim #{claimNum} · </strong>}
-                  {c}
-                  {para != null && para > 0 && (
-                    <span className="oped-claim-para" title={`Paragraph ${para}`} aria-label={`Paragraph ${para}`}>¶{para}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {body}
-    </div>
+    <button
+      type="button"
+      className="oped-grounding-trigger"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      title={g.node_id}
+      onClick={e => onToggle(e.currentTarget)}
+    >
+      {/* eslint-disable-next-line local/no-inline-style -- dynamic POV color from nodeIdToTab (as the debate Why rows) */}
+      <span className="oped-grounding-trigger-id" style={color ? { color } : undefined}>{g.node_id}</span>
+      {g.label && <>{' '}<span className="oped-grounding-trigger-label">{g.label}</span></>}
+    </button>
+  );
+}
+
+/** The source claims a taxonomy element addresses, behind a small disclosure in its row (it replaces the old inline detail card's list). */
+function GroundingClaims({ g, claims }: { g: OpEdGroundingRef; claims?: { text: string; paragraph: number }[] }) {
+  if (!g.document_claims || g.document_claims.length === 0) return null;
+  return (
+    <details className="oped-grounding-claims">
+      <summary className="oped-grounding-claims-summary">Claims ({g.document_claims.length})</summary>
+      <ul className="oped-grounding-card-claims-list">
+        {g.document_claims.map((c, i) => {
+          const matchIdx = claims?.findIndex(cl => cl.text === c) ?? -1;
+          const claimNum = matchIdx >= 0 ? matchIdx + 1 : null;
+          const para = matchIdx >= 0 ? claims![matchIdx].paragraph : null;
+          return (
+            <li key={i}>
+              {claimNum != null && <strong>Claim #{claimNum} · </strong>}
+              {c}
+              {para != null && para > 0 && (
+                <span className="oped-claim-para" title={`Paragraph ${para}`} aria-label={`Paragraph ${para}`}>¶{para}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 
@@ -151,16 +118,10 @@ export function sortByRelevance(refs: OpEdGroundingRef[]): OpEdGroundingRef[] {
 }
 
 function GroundingSection({ grounding, claims }: { grounding: OpEdGroundingRef[]; claims?: { text: string; paragraph: number }[] }) {
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [popup, setPopup] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const closePopup = useCallback(() => setPopup(null), []);
   const [showUnused, setShowUnused] = useState(false);
   const [showOther, setShowOther] = useState(false);
-
-  useEffect(() => {
-    if (!expandedId) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setExpandedId(null); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [expandedId]);
 
   if (grounding.length === 0) {
     return <p className="oped-voice-only">Written from voice alone (no taxonomy grounding).</p>;
@@ -177,8 +138,8 @@ function GroundingSection({ grounding, claims }: { grounding: OpEdGroundingRef[]
   const other = used.slice(WHY_TOP);
   const visible = [...top, ...(showOther ? other : []), ...(showUnused ? unused : [])];
 
-  // Only a visible row can stay expanded — hiding the unused set closes any card it owned.
-  const expandedRef = visible.find(g => g.node_id === expandedId) ?? null;
+  // Only a visible row keeps its popup: hiding the unused set closes any popup it owned.
+  const openRef = visible.find(g => g.node_id === popup?.id) ?? null;
 
   return (
     <details className="oped-grounding" open>
@@ -188,32 +149,24 @@ function GroundingSection({ grounding, claims }: { grounding: OpEdGroundingRef[]
           <caption className="sr-only">Why this op-ed says what it says — taxonomy elements it draws on</caption>
           <thead>
             <tr>
-              <th scope="col">ID</th>
               <th scope="col">Element</th>
               <th scope="col">Reflected in the op-ed</th>
             </tr>
           </thead>
           <tbody>
             {visible.map(g => {
-              const isOpen = g.node_id === expandedId;
+              const isOpen = g.node_id === popup?.id;
               return (
                 <tr key={g.node_id} className={isOpen ? 'oped-grounding-row-active' : ''}>
                   <td>
-                    {g.node_id ? (
-                      <button
-                        type="button"
-                        className="oped-grounding-id-btn"
-                        aria-expanded={isOpen}
-                        aria-label={`Show ${g.label || g.node_id}`}
-                        title={g.node_id}
-                        onClick={() => setExpandedId(isOpen ? null : g.node_id)}
-                      >
-                        {g.node_id}
-                      </button>
-                    ) : '—'}
+                    {g.node_id
+                      ? <GroundingTrigger g={g} open={isOpen} onToggle={el => setPopup(isOpen ? null : { id: g.node_id, anchor: el })} />
+                      : (g.label || '—')}
                   </td>
-                  <td>{g.label || '—'}</td>
-                  <td>{g.how_reflected || '(not reported)'}</td>
+                  <td>
+                    {g.how_reflected || '(not reported)'}
+                    <GroundingClaims g={g} claims={claims} />
+                  </td>
                 </tr>
               );
             })}
@@ -240,7 +193,7 @@ function GroundingSection({ grounding, claims }: { grounding: OpEdGroundingRef[]
           {showUnused ? 'Hide' : 'Show'} {unused.length} unused element{unused.length !== 1 ? 's' : ''}
         </button>
       )}
-      {expandedRef && <GroundingDetailCard ref={expandedRef} onClose={() => setExpandedId(null)} claims={claims} />}
+      {openRef && popup && <WhyNodePopover nodeId={openRef.node_id} anchor={popup.anchor} onClose={closePopup} />}
     </details>
   );
 }
