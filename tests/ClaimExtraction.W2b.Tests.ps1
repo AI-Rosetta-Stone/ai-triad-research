@@ -275,6 +275,33 @@ Describe 'Invoke-ClaimModelCall' -Tag 'ingestion' {
             @($shown | Where-Object { $_ -like '*prepayment credits*' }).Count | Should -Be 1
         }
     }
+    It 'the FIRST depleted-credits call in a fresh process gets the Billing error: the once-per-process state exists at import, it is not read unset under strict mode' {
+        $mod = (Resolve-Path (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1')).Path
+        $script = @"
+Import-Module '$mod' -Force -WarningAction SilentlyContinue
+& (Get-Module AITriad) {
+    function Invoke-AIApi { param(`$Prompt, `$SystemInstruction, `$Model, `$Temperature, `$MaxTokens, [switch]`$JsonMode, `$ResponseSchema) Write-Host '{ "error": { "code": 402, "message": "Your prepayment credits are depleted." } }'; `$null }
+    try { Invoke-ClaimModelCall -Prompt 'P' -Model 'gemini-3.5-flash-lite' 6>`$null } catch { `$_.Exception.Message + ' ' + (`$_ | Out-String) }
+}
+"@
+        $out = (& pwsh -NoProfile -Command $script 2>&1 | Out-String)
+        $out | Should -Match 'Billing'
+        $out | Should -Not -Match 'cannot be retrieved because it has not been set'
+    }
+    It 'Test-ClaimBillingText: matches the billing texts, not look-alikes' -ForEach @(
+        @{ T = 'Your prepayment credits are depleted.'; Want = $true }
+        @{ T = 'HTTP 402 payment required'; Want = $true }
+        @{ T = 'Please manage your project and billing account'; Want = $true }
+        @{ T = '{"code": 402}'; Want = $true }
+        @{ T = 'the xbilling account was renamed'; Want = $false }
+        @{ T = 'billingual account'; Want = $false }
+        @{ T = '{"code": 4025}'; Want = $false }
+        @{ T = 'HTTP 503 upstream unavailable'; Want = $false }
+        @{ T = 'retrying after 429'; Want = $false }
+    ) {
+        $t = $T; $w = $Want
+        (InModuleScope AITriad -Parameters @{ X = $t } { param($X) Test-ClaimBillingText $X }) | Should -Be $w
+    }
     It 'a null result without billing text keeps the old message (model id, key and quota)' {
         InModuleScope AITriad {
             $script:ClaimBillingShown = $false

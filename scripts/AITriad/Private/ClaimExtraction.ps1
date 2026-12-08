@@ -47,6 +47,9 @@ function Get-ClaimExtraEvidence {
     @(foreach ($id in @($Claim.evidence)) { if ($SegmentsById.ContainsKey([string]$id)) { foreach ($f in 'table_caption', 'table_header', 'lead_in') { $v = Get-CwField $SegmentsById[[string]$id] $f; if ($v) { [string]$v } } } })
 }
 
+# the billing provider text is shown once per process (Invoke-ClaimModelCall); strict mode needs the state to exist before the first read
+$script:ClaimBillingShown = $false
+
 function Test-ClaimBillingText {
     # True for a provider error text that says the account's credits or billing are the problem (Gemini: 402 'prepayment credits are depleted').
     param([string]$Text)
