@@ -90,7 +90,7 @@ import { classifyAiRetry, parseRetryAfterMs } from '../../../utils/retryClassifi
 import { cosineSimilarity, scoreNodesLexical } from '../../../utils/taxonomyRelevance';
 import { getConfiguredModel, getSpeakerModel } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet, summarizeTranscriptEntry, makeStageGenerate, servedTurnRecorder, routeTurnValidatorHintsIntoSuggestions, getSourceEvidenceIndex, getDocTitles } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isDailyLimitError, DAILY_LIMIT_MESSAGE, isCancellationError } from '../shared/guards';
+import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic, recordSignalHistory, getSignalValue, movingAverageSignal, incrementGapInjectionCount, _gapInjectionCount } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { updateNarrativeSimilarity } from '../shared/narrativeVoicing';
@@ -1261,7 +1261,7 @@ function resolveConvergenceScore(activeDebate: DebateSession): number | null {
 }
 
 function shouldRetryModerator(retryable: boolean, err: unknown, modPass: number, cooldownMs: number, remainingMs: number, maxRetries: number, retryCap: number): boolean {
-  return retryable && !isDailyLimitError(err) && modPass < maxRetries && cooldownMs <= remainingMs && cooldownMs <= retryCap;
+  return retryable && !isPauseError(err) && modPass < maxRetries && cooldownMs <= remainingMs && cooldownMs <= retryCap;
 }
 
 function handleModeratorTerminalError(err: unknown, activeDebate: DebateSession, get: _Get, set: _Set): null {
@@ -1275,8 +1275,8 @@ function handleModeratorTerminalError(err: unknown, activeDebate: DebateSession,
   });
   releaseDebateDriver();
   set({ debateProgress: null });
-  if (isDailyLimitError(err)) {
-    set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true, debateGenerating: null });
+  if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
+    set({ debateError: pauseMessageFor(err), dailyLimitPaused: true, debateGenerating: null });
     getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'debate.paused', data: { reason: 'daily_token_limit' } });
   } else {
     set({ debateError: stopLineOr(err, 'choice of who responds', `Cross-respond selection failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'crossRespond', debateGenerating: null });

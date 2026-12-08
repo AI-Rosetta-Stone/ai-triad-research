@@ -42,7 +42,7 @@ import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, isDailyLimitError, DAILY_LIMIT_MESSAGE, isCancellationError } from '../shared/guards';
+import { createDebateGuard, newAbortController, _abortController, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
@@ -1061,8 +1061,8 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
         message: 'Synthesis failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (isDailyLimitError(err)) {
-        set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+      if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
+        set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
       } else {
         set({ debateError: stopLineOr(err, 'synthesis', `Synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'synthesis' });
       }
@@ -1142,8 +1142,8 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
         message: 'Probing questions generation failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (isDailyLimitError(err)) {
-        set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+      if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
+        set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
       } else {
         set({ debateError: stopLineOr(err, 'set of probing questions', `Probing questions failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'probing' });
       }
@@ -1218,8 +1218,8 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
         message: 'Fact check failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (isDailyLimitError(err)) {
-        set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+      if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
+        set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
       } else {
         set({ debateError: stopLineOr(err, 'fact check', `Fact check failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'factCheck' });
       }

@@ -14,6 +14,15 @@ describe('classifyAiRetry (t/2492) — transient failures retry, terminal ones d
     expect(classifyAiRetry(httpErr(429))).toEqual({ retryable: true, reason: 'rate_limit' });
   });
 
+  it('a billing failure (Gemini 402 credits depleted) is NOT retryable and has its own reason (t/1554)', () => {
+    const gemini = new Error('Gemini API error 402: Your prepayment credits are depleted.');
+    expect(classifyAiRetry(gemini)).toEqual({ retryable: false, reason: 'billing' });
+    expect(classifyAiRetry(Object.assign(new Error('x'), { httpStatus: 402 }))).toEqual({ retryable: false, reason: 'billing' });
+    expect(classifyAiRetry(new Error('Claude API error: Your credit balance is too low'))).toEqual({ retryable: false, reason: 'billing' });
+    // a 429 quota is a rate limit that clears by waiting: still retryable, not billing
+    expect(classifyAiRetry(Object.assign(new Error('You exceeded your current quota'), { httpStatus: 429 }))).toEqual({ retryable: true, reason: 'rate_limit' });
+  });
+
   it('daily-limit is NOT retryable even though it surfaces as 429', () => {
     const err = Object.assign(new Error('Daily limit'), { httpStatus: 429, limitType: 'tokens_per_day' });
     expect(classifyAiRetry(err)).toEqual({ retryable: false, reason: 'non_retryable' });

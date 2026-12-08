@@ -14,10 +14,10 @@
  * the transient-status set here, consider whether lib/ai-client/retry.ts wants the same.
  */
 
-import { isDailyLimitError } from '../hooks/useDebateStore/shared/guards';
+import { isBillingFailure, isDailyLimitError } from '../hooks/useDebateStore/shared/guards';
 
 /** Why a failure was (not) retried — stamped onto FR retry/exhaustion events + banner text. */
-export type RetryReason = 'rate_limit' | 'server' | 'timeout' | 'network' | 'non_retryable';
+export type RetryReason = 'rate_limit' | 'server' | 'timeout' | 'network' | 'billing' | 'non_retryable';
 
 export interface RetryClassification {
   retryable: boolean;
@@ -26,6 +26,13 @@ export interface RetryClassification {
 
 /** HTTP statuses treated as transient server failures (in addition to 429 rate-limiting). */
 const TRANSIENT_SERVER_STATUSES = new Set([502, 503, 504, 529]);
+
+/** An explicit HTTP status: 429 and the transient 5xx retry; any other status is a terminal client/server response (401/403/422/400/500…). */
+function classifyHttpStatus(httpStatus: number): RetryClassification {
+  if (httpStatus === 429) return { retryable: true, reason: 'rate_limit' };
+  if (TRANSIENT_SERVER_STATUSES.has(httpStatus)) return { retryable: true, reason: 'server' };
+  return { retryable: false, reason: 'non_retryable' };
+}
 
 /**
  * Classify an AI-call failure for auto-retry.
@@ -38,15 +45,11 @@ const TRANSIENT_SERVER_STATUSES = new Set([502, 503, 504, 529]);
 export function classifyAiRetry(err: unknown): RetryClassification {
   // Daily-limit is a hard stop even though it surfaces as 429.
   if (isDailyLimitError(err)) return { retryable: false, reason: 'non_retryable' };
+  // t/1554: an account-level billing failure (402) never clears by retrying; it pauses the debate (guards.isPauseError).
+  if (isBillingFailure(err)) return { retryable: false, reason: 'billing' };
 
   const httpStatus = (err as { httpStatus?: number } | null | undefined)?.httpStatus;
-
-  if (httpStatus === 429) return { retryable: true, reason: 'rate_limit' };
-  if (typeof httpStatus === 'number' && TRANSIENT_SERVER_STATUSES.has(httpStatus)) {
-    return { retryable: true, reason: 'server' };
-  }
-  // Any other explicit HTTP status is a terminal client/server response (401/403/422/400/500…).
-  if (typeof httpStatus === 'number') return { retryable: false, reason: 'non_retryable' };
+  if (typeof httpStatus === 'number') return classifyHttpStatus(httpStatus);
 
   // No httpStatus — inspect name/message for timeout and network signatures.
   const name = (err as { name?: string } | null | undefined)?.name ?? '';
@@ -68,6 +71,7 @@ export function retryReasonLabel(reason: RetryReason): string {
     case 'server': return 'hit a temporary server error';
     case 'timeout': return 'timed out';
     case 'network': return 'hit a network error';
+    case 'billing': return 'could not run because the account has no credits';
     default: return 'failed';
   }
 }

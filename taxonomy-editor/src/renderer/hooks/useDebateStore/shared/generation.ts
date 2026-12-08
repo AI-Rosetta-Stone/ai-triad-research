@@ -9,7 +9,8 @@ import { parseAIJson } from '@lib/debate/helpers';
 import { parseEntrySummaries } from '@lib/debate/entrySummaries';
 import { entrySummarizationPrompt } from '../../../prompts/debate';
 import { findNodeMetaInStore } from './taxonomyContext';
-import { _abortController, isCancellationError } from './guards';
+import { _abortController, isCancellationError, isBillingFailure, pauseMessageFor } from './guards';
+import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
 import { ActionableError } from '@lib/debate/errors';
 import { withShort429Retry } from './rateLimitRetry';
 import { debateGenerateText } from './rateLimitRetry'; // t/916: short-429 retry
@@ -236,6 +237,17 @@ export async function getSourceEvidenceIndex(): Promise<Record<string, unknown> 
 // t/4044: the onServed recorder for a speaker's stage-generate lives with the factory it feeds.
 export { servedTurnRecorder } from './failoverTracking';
 
+/** t/1554: the first billing failure on any stage call pauses the debate (the same pause the daily limit uses: the loops stop on it, the partial
+ *  transcript stays, one message with the error's problem and next steps) even when the caller swallows the error. Returns the one error to throw. */
+function pauseForBilling(set: (partial: Record<string, unknown>) => void, err: unknown, label: string): BillingFailureError | Error {
+  const billing = err instanceof BillingFailureError ? err : new BillingFailureError(detectBillingFailure(err) ?? { backend: 'the AI provider', detail: String(err) }, err);
+  if (!useDebateStore.getState().dailyLimitPaused) {
+    set({ debateError: pauseMessageFor(billing), dailyLimitPaused: true, debateGenerating: null });
+    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: useDebateStore.getState().activeDebate?.id, message: 'debate.paused', data: { reason: 'billing_failure', stage: label, backend: billing.backend } });
+  }
+  return isBillingFailureError(err) && !(err instanceof BillingFailureError) ? err : billing;
+}
+
 export function makeStageGenerate(
   set: (partial: Record<string, unknown>) => void,
   model: string,
@@ -279,6 +291,7 @@ export function makeStageGenerate(
       if (isCancellationError(err)) {
         getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', message: `AI generation cancelled: ${label}` });
       }
+      if (isBillingFailure(err)) throw pauseForBilling(set, err, label);
       throw err;
     } finally {
       unsubscribe();
