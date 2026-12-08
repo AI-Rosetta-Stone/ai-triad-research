@@ -4,7 +4,8 @@
 // t/196 (Security p/102#112): structural projection of argument_network and topic for the community
 // copy. Used by the debate branch of projectAllowedValue in community.ts.
 
-import { GLOSSARY_PUBLIC_ENTRY_FIELDS, GLOSSARY_MAX_ENTRIES } from '../../../../lib/debate/debateGlossary.js';
+import { log } from '../logger.js';
+import { GLOSSARY_PUBLIC_ENTRY_FIELDS, GLOSSARY_MAX_ENTRIES, validateDebateGlossary } from '../../../../lib/debate/debateGlossary.js';
 
 /** Argument-network node keys the community renderer reads. Excluded as owner-only: embedding and
  *  attribution_embedding (384-dim vectors, as Crux.embedding), verification_evidence (no community reader),
@@ -191,12 +192,23 @@ export function projectGlossaryEntries(value: unknown): Record<string, unknown>[
   return value.slice(0, GLOSSARY_MAX_ENTRIES).map(projectGlossaryEntry).filter((e): e is Record<string, unknown> => e !== undefined);
 }
 
-/** `session.glossary` (generated layer) as the community copy carries it. Accepts either the entry list or an
- *  object with `entries`; the output is the same `{ entries }` shape with no file-level audit keys. */
-export function projectSessionGlossary(value: unknown): { entries: Record<string, unknown>[] } | undefined {
-  const list = Array.isArray(value) ? value : (value && typeof value === 'object' ? (value as Record<string, unknown>).entries : undefined);
-  const entries = projectGlossaryEntries(list);
-  return entries ? { entries } : undefined;
+/** `session.glossary` (generated layer) as the community copy carries it. The whole object must pass the shared validator
+ *  (lib/debate/debateGlossary.ts: plain-text definitions with no URLs, bounds, ids): a submission is user-supplied and an admin
+ *  approves the debate without seeing the glossary, so an invalid one is dropped whole with a WARN, never published partially
+ *  (SO finding A, TL t/1534). The output keeps schema_version and debate_id (so the stored copy re-validates on read) and `entries` narrowed to the public keys; no file-level audit keys. */
+export function projectSessionGlossary(value: unknown): { schema_version: 1; debate_id: string; entries: Record<string, unknown>[] } | undefined {
+  if (value === undefined || value === null) return undefined;
+  const checked = validateDebateGlossary(value);
+  if (!checked.ok) {
+    const id = (value as { debate_id?: unknown } | null)?.debate_id;
+    log.server.warn(
+      { debateId: typeof id === 'string' ? id : undefined, reason: checked.issues.slice(0, 3).map(i => `${i.field}: ${i.message}`) },
+      'Community submission glossary failed validation; dropped, not published (t/1534)',
+    );
+    return undefined;
+  }
+  const entries = projectGlossaryEntries(checked.glossary.entries);
+  return entries ? { schema_version: 1, debate_id: checked.glossary.debate_id, entries } : undefined;
 }
 
 /** Per-key value projection for the debate keys that need one beyond the common ones (keeps projectAllowedValue small). */

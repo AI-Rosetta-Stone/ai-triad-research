@@ -40,6 +40,8 @@ const ENTRY = {
 };
 const PRIVATE = { approved_by: 'admin-stable-id', model: 'm', prompt_version: 'v1', updated_by: 'admin-stable-id' };
 
+const G = (entries: unknown[]) => ({ schema_version: 1, debate_id: 'deb-gl', entries });
+
 function seed(id: string, data: Record<string, unknown>) {
   files.set(normalize(`/data/community/_submissions/sub-${id}.json`), JSON.stringify({ id, type: 'debate', status: 'pending', submittedBy: 'alice', data }));
 }
@@ -59,15 +61,31 @@ describe('glossary projection (t/1534)', () => {
     expect(JSON.stringify(out)).not.toContain('admin-stable-id');
   });
 
-  it('accepts a list or { entries }, drops suppressed and malformed entries, and rejects non-lists', () => {
-    expect(projectSessionGlossary({ entries: [ENTRY, { ...ENTRY, id: 'g-x', suppressed: true }, { term: 'no id' }, 'junk'], updated_by: 'a' }))
-      .toEqual({ entries: [ENTRY] });
-    expect(projectSessionGlossary([ENTRY])).toEqual({ entries: [ENTRY] });
+  it('projects a valid session glossary to { entries }, dropping suppressed and keys outside the allowlist', () => {
+    expect(projectSessionGlossary({ ...G([ENTRY, { ...ENTRY, id: 'g-x', term: 'x', aliases: [], origin: 'admin', source_turns: [], suppressed: true }]), updated_by: 'a' }))
+      .toEqual({ schema_version: 1, debate_id: 'deb-gl', entries: [ENTRY] });
     expect(projectSessionGlossary('nope')).toBeUndefined();
+    expect(projectSessionGlossary(undefined)).toBeUndefined();
+  });
+
+  it('a glossary that fails the shared validator is dropped whole, never published partially (SO finding A)', async () => {
+    for (const bad of [
+      G([ENTRY, { ...ENTRY, id: 'g-spam', term: 'spam', aliases: [], definition: 'Buy now at https://spam.example/x' }]),
+      [ENTRY], // a bare list has no schema_version or debate_id
+      { ...G([ENTRY]), schema_version: 2 },
+    ]) {
+      expect(projectSessionGlossary(bad)).toBeUndefined();
+    }
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY, { ...ENTRY, id: 'g-spam', term: 'spam', aliases: [], definition: 'Buy now at https://spam.example/x' }]) });
+    const { communityId } = await approveSubmission('deb-gl');
+    const stored = files.get(publishedKey(communityId))!;
+    expect(stored).not.toContain('spam.example');
+    expect(stored).not.toContain('g-ladder'); // the valid entry beside the bad one is not published either
+    expect(JSON.parse(stored)).not.toHaveProperty('glossary');
   });
 
   it('a glossary survives the community copy of a debate, without approved_by', async () => {
-    seed('deb-gl', { ...BASE, glossary: { entries: [{ ...ENTRY, ...PRIVATE }], updated_by: 'admin-stable-id' } });
+    seed('deb-gl', { ...BASE, glossary: G([{ ...ENTRY, ...PRIVATE }]) });
     const { communityId } = await approveSubmission('deb-gl');
     const stored = files.get(publishedKey(communityId))!;
     expect(stored).toContain('g-ladder');
@@ -76,7 +94,7 @@ describe('glossary projection (t/1534)', () => {
   });
 
   it('the public loader returns the generated and admin layers, public keys only', async () => {
-    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY] } });
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
     const { communityId } = await approveSubmission('deb-gl');
     const key = publishedKey(communityId);
     const dir = key.slice(0, key.lastIndexOf('/'));
@@ -95,7 +113,7 @@ describe('glossary projection (t/1534)', () => {
     const other = { ...ENTRY, id: 'g-other', term: 'Other Term' };
     const third = { ...ENTRY, id: 'g-third', term: 'third', aliases: [] };
     const viaAlias = { ...ENTRY, id: 'g-alias', term: 'different', aliases: ['Ladder'] };
-    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY, other, third, viaAlias] } });
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY, other, third, viaAlias]) });
     const { communityId } = await approveSubmission('deb-gl');
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({
@@ -116,7 +134,7 @@ describe('glossary projection (t/1534)', () => {
   });
 
   it('the admin glossary file beside the items is not listed as a debate (Security t/1534)', async () => {
-    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY] } });
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
     const { communityId } = await approveSubmission('deb-gl');
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: communityId, entries: [] }));
@@ -126,7 +144,7 @@ describe('glossary projection (t/1534)', () => {
   });
 
   it('fails closed with a 503 when the admin file cannot be read, never serving the generated layer alone', async () => {
-    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY] } });
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
     const { communityId } = await approveSubmission('deb-gl');
     failReads.add(`debate-${communityId}-glossary.json`);
     await expect(loadCommunityGlossary(communityId)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
