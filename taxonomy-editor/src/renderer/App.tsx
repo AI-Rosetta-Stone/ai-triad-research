@@ -150,39 +150,44 @@ function FileViewerApp() {
 
   console.log('[FileViewer] Render — loading:', loading, 'fileArg:', fileArg?.type, 'hasData:', !!fileArg?.data);
 
+  return renderFileViewerContent(fileArg, loading);
+}
+
+function getHarvestCount(value: unknown): number {
+  return (value as unknown[])?.length ?? 0;
+}
+
+function renderHarvest(fileArg: { type: string; path: string; data?: unknown; error?: string }) {
+  const harvestData = fileArg.data as Record<string, unknown>;
+  const counts = {
+    conflicts: getHarvestCount(harvestData.conflicts),
+    steelmans: getHarvestCount(harvestData.steelmans),
+    verdicts: getHarvestCount(harvestData.verdicts),
+    concepts: getHarvestCount(harvestData.concepts),
+  };
+  console.log('[FileViewer] Rendering harvest with data:', counts);
+  return (
+    <div className="app-harvest-wrap">
+      <h2 className="app-harvest-title">Harvest Review</h2>
+      <p className="app-harvest-path">File: {fileArg.path}</p>
+      <p className="app-harvest-items">
+        Items: {counts.conflicts} conflicts,
+        {' '}{counts.steelmans} steelmans,
+        {' '}{counts.verdicts} verdicts,
+        {' '}{counts.concepts} concepts
+      </p>
+      <Suspense fallback={null}><HarvestDialog onClose={() => window.close()} fileData={harvestData} /></Suspense>
+    </div>
+  );
+}
+
+function renderFileViewerContent(fileArg: { type: string; path: string; data?: unknown; error?: string } | null, loading: boolean) {
   if (loading) return <div className="app-viewer-padding">Loading file...</div>;
-
-  if (fileArg?.error) {
-    return <div className="app-viewer-error">Error loading file: {fileArg.error}<br/>Path: {fileArg.path}</div>;
-  }
-
+  if (fileArg?.error) return <div className="app-viewer-error">Error loading file: {fileArg.error}<br/>Path: {fileArg.path}</div>;
   if (fileArg?.type === 'diagnostics' && fileArg.data) {
     return <Suspense fallback={null}><DiagnosticsWindow initialData={fileArg.data as Record<string, unknown>} /></Suspense>;
   }
-
-  if (fileArg?.type === 'harvest' && fileArg.data) {
-    const harvestData = fileArg.data as Record<string, unknown>;
-    console.log('[FileViewer] Rendering harvest with data:', {
-      conflicts: (harvestData.conflicts as unknown[])?.length ?? 0,
-      steelmans: (harvestData.steelmans as unknown[])?.length ?? 0,
-      verdicts: (harvestData.verdicts as unknown[])?.length ?? 0,
-      concepts: (harvestData.concepts as unknown[])?.length ?? 0,
-    });
-    return (
-      <div className="app-harvest-wrap">
-        <h2 className="app-harvest-title">Harvest Review</h2>
-        <p className="app-harvest-path">File: {fileArg.path}</p>
-        <p className="app-harvest-items">
-          Items: {(harvestData.conflicts as unknown[])?.length ?? 0} conflicts,
-          {' '}{(harvestData.steelmans as unknown[])?.length ?? 0} steelmans,
-          {' '}{(harvestData.verdicts as unknown[])?.length ?? 0} verdicts,
-          {' '}{(harvestData.concepts as unknown[])?.length ?? 0} concepts
-        </p>
-        <Suspense fallback={null}><HarvestDialog onClose={() => window.close()} fileData={harvestData} /></Suspense>
-      </div>
-    );
-  }
-
+  if (fileArg?.type === 'harvest' && fileArg.data) return renderHarvest(fileArg);
   return <div className="app-viewer-padding">
     No file data found.
     <pre className="app-viewer-pre">{JSON.stringify(fileArg, null, 2)}</pre>

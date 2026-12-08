@@ -826,12 +826,46 @@ function handleSteelmanDivergence(
   }
 }
 
+function getSteelmanAssertions(sNode: NewAnNode, get: () => any, speaker: SpeakerId) {
+  const targetPover = normalizeSteelmanTarget(sNode.steelman_of, speaker).target;
+  const asserted = targetPover
+    ? ((get().activeDebate?.commitments?.[targetPover] as CommitmentStore | undefined)?.asserted ?? []).slice(-10)
+    : [];
+  return { targetPover, asserted };
+}
+
+async function validateSteelmanNode(sNode: NewAnNode, get: () => any, set: (partial: any) => void, speaker: SpeakerId): Promise<void> {
+  const { targetPover, asserted } = getSteelmanAssertions(sNode, get, speaker);
+  if (!targetPover || asserted.length === 0) {
+    sNode.steelman_check = { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` };
+    return;
+  }
+
+  const pairs = asserted.map(assertion => ({ text_a: sNode.text, text_b: assertion }));
+  const nliResult = await api.nliClassify(pairs);
+  sNode.steelman_check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
+  const maxEntailment = sNode.steelman_check.max_entailment ?? 0;
+
+  if (sNode.steelman_check.verdict === 'diverges') {
+    handleSteelmanDivergence(sNode, speaker, targetPover, asserted, maxEntailment, get, set);
+  }
+}
+
+function recordSteelmanValidationFailure(nliErr: unknown, steelmanNodes: NewAnNode[], get: () => any, set: (partial: any) => void): void {
+  console.warn('[Steelman] NLI validation failed (non-blocking):', nliErr);
+  for (const sNode of steelmanNodes) {
+    sNode.steelman_check ??= { verdict: 'unchecked', reason: 'NLI check failed this turn' };
+  }
+  pushWarning(get, set, 'Steelman validation skipped this turn');
+}
+
 export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => any, set: (partial: any) => void, speaker: SpeakerId, debate: DebateSession): Promise<void> {
     // Steelman validation (non-blocking). t/3514: the target is normalized first — label values
     // ("Safetyist") used to miss the id-keyed commitments lookup and skip every steelman silently.
     // Every steelman now gets a persisted verdict (faithful / diverges / unchecked + reason).
     const steelmanNodes = newNodes.filter(n => n.steelman_of);
-    if (steelmanNodes.length > 0 && await skipForAnonymous('/api/nli/classify', 'argument-network')) {
+    if (steelmanNodes.length === 0) return;
+    if (await skipForAnonymous('/api/nli/classify', 'argument-network')) {
       // t/723: the server blocks the whole /api/nli/ prefix for anonymous callers, so a request is a wasted 403 and
       // console noise (about 15 per Quick Take). Record an honest verdict instead.
       for (const sNode of steelmanNodes) {
@@ -840,45 +874,22 @@ export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => an
       phaseGuardedSet(get, set, {});
       return;
     }
-    if (steelmanNodes.length > 0) {
-      try {
-        for (const sNode of steelmanNodes) {
-          const targetPover = normalizeSteelmanTarget(sNode.steelman_of, speaker).target;
-          const asserted = targetPover
-            ? ((get().activeDebate?.commitments?.[targetPover] as CommitmentStore | undefined)?.asserted ?? []).slice(-10)
-            : [];
-          if (!targetPover || asserted.length === 0) {
-            sNode.steelman_check = { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` };
-            continue;
-          }
-
-          const pairs = asserted.map(assertion => ({ text_a: sNode.text, text_b: assertion }));
-          const nliResult = await api.nliClassify(pairs);
-          sNode.steelman_check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
-          const maxEntailment = sNode.steelman_check.max_entailment ?? 0;
-
-          if (sNode.steelman_check.verdict === 'diverges') {
-            handleSteelmanDivergence(sNode, speaker, targetPover, asserted, maxEntailment, get, set);
-          }
-        }
-      } catch (nliErr) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          debate_id: debate.id,
-          component: 'debate-store',
-          level: 'warn',
-          message: 'Steelman NLI validation failed',
-          error: { name: (nliErr as Error).name ?? 'Error', message: String(nliErr), stack: (nliErr as Error).stack },
-        });
-        console.warn('[Steelman] NLI validation failed (non-blocking):', nliErr);
-        for (const sNode of steelmanNodes) {
-          sNode.steelman_check ??= { verdict: 'unchecked', reason: 'NLI check failed this turn' };
-        }
-        pushWarning(get, set, 'Steelman validation skipped this turn');
-      }
-      phaseGuardedSet(get, set, {}); // re-render: verdicts were written onto committed nodes
+    try {
+      for (const sNode of steelmanNodes) await validateSteelmanNode(sNode, get, set, speaker);
+    } catch (nliErr) {
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        debate_id: debate.id,
+        component: 'debate-store',
+        level: 'warn',
+        message: 'Steelman NLI validation failed',
+        error: { name: (nliErr as Error).name ?? 'Error', message: String(nliErr), stack: (nliErr as Error).stack },
+      });
+      recordSteelmanValidationFailure(nliErr, steelmanNodes, get, set);
     }
+    phaseGuardedSet(get, set, {}); // re-render: verdicts were written onto committed nodes
 }
+
 
 // ── Inline fact-check helpers ─────────────────────────────────────────────────
 
@@ -1002,6 +1013,47 @@ export function performFactCheckVerdict(
   return true;
 }
 
+async function searchInlineFactCheckEvidence(
+  pNode: NewAnNode, debate: DebateSession, get: () => any, set: (partial: any) => void,
+  fcModel: ReturnType<typeof getConfiguredModel>,
+): Promise<{ webContext: string; webQueries: string[]; webCitations: GroundingCitation[]; webGrounding?: SearchGrounding }> {
+  let webContext = '', webQueries: string[] = [], webCitations: GroundingCitation[] = [];
+  let webGrounding: SearchGrounding | undefined;
+  // Pass 1: web search for evidence (same as manual path)
+  try {
+    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.
+
+Claim: "${pNode.text}"`, fcModel);
+    webContext = searchResult.text;
+    webQueries = searchResult.searchQueries || [];
+    webCitations = searchResult.citations || [];
+    webGrounding = searchResult.grounding;
+  } catch (searchErr) {
+    getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline verify web search failed for ${pNode.id}`, error: { name: (searchErr as Error).name ?? 'Error', message: String(searchErr), stack: (searchErr as Error).stack } });
+    console.warn(`[Verify] Web search failed for ${pNode.id}, proceeding without:`, searchErr);
+    pushWarning(get, set, 'Web verification unavailable for some claims');
+    webContext = '(Web search unavailable)';
+  }
+  return { webContext, webQueries, webCitations, webGrounding };
+}
+
+function buildInlineFactCheckPrompt(pNode: NewAnNode, webContext: string, get: () => any): string {
+  return buildFactCheckPrompt(pNode.text, pNode.text, '',
+    webContext && webContext !== '(Web search unavailable)' ? `=== WEB SEARCH RESULTS ===
+${webContext}` : '',
+    get().activeDebate?.audience, !!webContext && webContext !== '(Web search unavailable)');
+}
+
+async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
+  const fcModel = getConfiguredModel();
+  const { webContext, webQueries, webCitations, webGrounding } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
+  // Pass 2: structured verdict analysis with all evidence
+  const { text: vText } = await debateGenerateText('fact check (verdict)', buildInlineFactCheckPrompt(pNode, webContext, get), fcModel);
+  let vParsed = parseAIJson<{ verdict?: string; explanation?: string; evidence?: string; confidence?: string; discrepancy?: unknown }>(vText);
+  if (!vParsed) vParsed = { verdict: 'unverifiable', evidence: vText.trim() };
+  return performFactCheckVerdict(pNode, vParsed, webContext, webQueries, webCitations, get, set, entryId, debate.id, webGrounding);
+}
+
 export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<void> {
     // Inline empirical claim verification (non-blocking)
     // Uses the same two-pass approach as the manual factCheckSelection path:
@@ -1011,61 +1063,9 @@ export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, 
     let factCheckMutated = false;
     for (const pNode of preciseBeliefs.slice(0, 2)) {
       try {
-        const fcModel = getConfiguredModel();
-
-        // Pass 1: web search for evidence (same as manual path)
-        let webContext = '';
-        let webQueries: string[] = [];
-        let webCitations: GroundingCitation[] = [];
-        let webGrounding: SearchGrounding | undefined;
-        try {
-          const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
-            `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.\n\nClaim: "${pNode.text}"`,
-            fcModel,
-          );
-          webContext = searchResult.text;
-          webQueries = searchResult.searchQueries || [];
-          webCitations = searchResult.citations || [];
-          webGrounding = searchResult.grounding;
-        } catch (searchErr) {
-          getGlobalRecorder()?.record({
-            type: 'system.error',
-            debate_id: debate.id,
-            component: 'debate-store',
-            level: 'warn',
-            message: `Inline verify web search failed for ${pNode.id}`,
-            error: { name: (searchErr as Error).name ?? 'Error', message: String(searchErr), stack: (searchErr as Error).stack },
-          });
-          console.warn(`[Verify] Web search failed for ${pNode.id}, proceeding without:`, searchErr);
-          pushWarning(get, set, 'Web verification unavailable for some claims');
-          webContext = '(Web search unavailable)';
-        }
-
-        // Pass 2: structured verdict analysis with all evidence
-        const verdictPrompt = buildFactCheckPrompt(
-          pNode.text,
-          pNode.text,
-          '',
-          webContext && webContext !== '(Web search unavailable)' ? `=== WEB SEARCH RESULTS ===\n${webContext}` : '',
-          get().activeDebate?.audience,
-          !!webContext && webContext !== '(Web search unavailable)',
-        );
-        const { text: vText } = await debateGenerateText('fact check (verdict)', verdictPrompt, fcModel);
-        let vParsed = parseAIJson<{ verdict?: string; explanation?: string; evidence?: string; confidence?: string; discrepancy?: unknown }>(vText);
-        if (!vParsed) {
-          vParsed = { verdict: 'unverifiable', evidence: vText.trim() };
-        }
-        const mutated = performFactCheckVerdict(pNode, vParsed, webContext, webQueries, webCitations, get, set, entryId, debate.id, webGrounding);
-        if (mutated) factCheckMutated = true;
+        if (await verifyInlineFactCheckNode(pNode, get, set, entryId, debate)) factCheckMutated = true;
       } catch (verifyErr) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          debate_id: debate.id,
-          component: 'debate-store',
-          level: 'warn',
-          message: `Inline verification failed for ${pNode.id}`,
-          error: { name: (verifyErr as Error).name ?? 'Error', message: String(verifyErr), stack: (verifyErr as Error).stack },
-        });
+        getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline verification failed for ${pNode.id}`, error: { name: (verifyErr as Error).name ?? 'Error', message: String(verifyErr), stack: (verifyErr as Error).stack } });
         console.warn(`[Verify] Inline verification failed for ${pNode.id} (non-blocking):`, verifyErr);
         pushWarning(get, set, 'Claim verification skipped');
         pNode.verification_status = 'pending';
@@ -1073,6 +1073,7 @@ export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, 
     }
     void factCheckMutated; // preserved for future use
 }
+
 
 // ── extractClaimsAndUpdateAN helpers ─────────────────────────────────────────
 
