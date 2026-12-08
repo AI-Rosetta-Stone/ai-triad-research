@@ -1,0 +1,140 @@
+# t/1593 (t/1592 item 5, PI: stop running out of disk): a daily check that pings the Tech Lead and the DevOps Lead when the
+# drive has under $ThresholdGB free, with the top 10 folders by size.
+# Run by a Windows scheduled task (the DevOps Lead registers it after the dry-run day; this script registers nothing).
+# READ-ONLY: it measures and pings. It never deletes, moves or cleans anything.
+# State change rule (so a full disk does not ping daily): ping on ok -> low, and on low -> still low but at least $WorseByGB GB
+# less free than at the last ping. Anything else logs one WARN/OK line. Back to ok is recorded (no ping) so the next dip pings again.
+# A ping that is not confirmed does NOT record the state, so the next run retries.
+# The folder scan has a time budget; folders it did not reach are named in a WARN and in the ping (never a silent pass).
+# Same pattern as shared-checkout-drift.ps1: own log, a ping over the local Interweave daemon, installed by Install-ScheduledTaskScripts.ps1.
+# Tests dot-source this file and call Invoke-DiskAlarm with stubs (tests/DiskAlarm.Tests.ps1).
+[CmdletBinding()]
+param(
+    [string]$Drive = 'C',
+    [double]$ThresholdGB = 100,
+    [double]$WorseByGB = 10,
+    [int]$ScanBudgetSeconds = 300,
+    [string]$Repo = 'C:\Users\jsnov\repos\ai-triad-research',
+    [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'aitriad\disk-alarm.log'),
+    [string]$StatePath = (Join-Path $env:LOCALAPPDATA 'aitriad\disk-alarm.state.json')
+)
+$ErrorActionPreference = 'Stop'
+$script:Recipients = @('ad4e628f-977f-474e-ae78-f0600f1b1066', 'cad2074a-520d-414b-a665-d505a9d24de5')   # Tech Lead, DevOps Lead
+$script:Sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'                                                   # DevOps Worker (chat refuses a send to yourself)
+
+function Get-DiskScanRoots {
+    param([string]$Repo)
+    $local = $env:LOCALAPPDATA; $home1 = $HOME
+    @('C:\tmp', 'C:\rs', (Join-Path $Repo '.worktrees'), (Join-Path (Split-Path $Repo -Parent) 'ai-triad-data'),
+      $(if ($local) { Join-Path $local 'Temp' }), $(if ($local) { Join-Path $local 'npm-cache' }), $(if ($local) { Join-Path $local 'pnpm' }),
+      $(if ($home1) { Join-Path $home1 '.cache' }), $(if ($home1) { Join-Path $home1 '.npm' })) | Where-Object { $_ }
+}
+
+# Bytes under a folder, not following junctions or symlinks (they would double count or leave the tree). Stops at $Deadline and
+# reports Partial. An unreadable entry is counted in Skipped (the caller WARNs), never ignored silently.
+function Get-FolderBytes {
+    param([string]$Path, [datetime]$Deadline)
+    $bytes = [long]0; $skipped = 0; $partial = $false
+    $stack = [System.Collections.Generic.Stack[string]]::new(); $stack.Push($Path)
+    while ($stack.Count -gt 0) {
+        if ([datetime]::UtcNow -gt $Deadline) { $partial = $true; break }
+        $dir = $stack.Pop()
+        try {
+            $di = [IO.DirectoryInfo]::new($dir)
+            foreach ($f in $di.EnumerateFiles()) { if (-not $f.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { $bytes += $f.Length } }
+            foreach ($d in $di.EnumerateDirectories()) { if (-not $d.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { $stack.Push($d.FullName) } }
+        } catch { $skipped++ }
+    }
+    [pscustomobject]@{ Bytes = $bytes; Skipped = $skipped; Partial = $partial }
+}
+
+# The immediate children of each root, sized, largest first. { Top; Unscanned; Skipped; Missing }.
+function Get-TopFolders {
+    param([string[]]$Roots, [int]$BudgetSeconds, [int]$Top = 10)
+    $deadline = [datetime]::UtcNow.AddSeconds($BudgetSeconds)
+    $rows = [System.Collections.Generic.List[object]]::new(); $unscanned = [System.Collections.Generic.List[string]]::new(); $skipped = 0; $missing = @()
+    foreach ($root in $Roots) {
+        if (-not (Test-Path -LiteralPath $root)) { $missing += $root; continue }
+        $children = @(Get-ChildItem -LiteralPath $root -Force -Directory -ErrorAction SilentlyContinue | Where-Object { -not $_.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) })
+        foreach ($c in $children) {
+            if ([datetime]::UtcNow -gt $deadline) { $unscanned.Add($c.FullName); continue }
+            $r = Get-FolderBytes -Path $c.FullName -Deadline $deadline
+            $skipped += $r.Skipped
+            if ($r.Partial) { $unscanned.Add($c.FullName + ' (partial)') }
+            $rows.Add([pscustomobject]@{ Path = $c.FullName; GB = [math]::Round($r.Bytes / 1GB, 1) })
+        }
+    }
+    [pscustomobject]@{ Top = @($rows | Sort-Object GB -Descending | Select-Object -First $Top); Unscanned = @($unscanned); Skipped = $skipped; Missing = $missing }
+}
+
+function Send-DiskAlarmPing {
+    param([string]$To, [string]$Body)
+    $a = @{ sender = $script:Sender; to = $To; body = $Body } | ConvertTo-Json -Compress
+    $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
+    $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
+    [string]$resp.result.structuredContent.result.stdout
+}
+
+# PURE. 'ping' | 'record-ok' | 'quiet-low' | 'quiet-ok'. $Previous is the state file's { state, freeGB } or $null.
+function Get-DiskAlarmAction {
+    param([double]$FreeGB, [double]$ThresholdGB, [double]$WorseByGB, $Previous)
+    if ($FreeGB -ge $ThresholdGB) { if ($Previous -and $Previous.state -eq 'low') { return 'record-ok' } else { return 'quiet-ok' } }
+    if (-not $Previous -or $Previous.state -ne 'low') { return 'ping' }
+    if ($FreeGB -le ([double]$Previous.freeGB - $WorseByGB)) { return 'ping' }
+    'quiet-low'
+}
+
+function Invoke-DiskAlarm {
+    param(
+        [string]$Drive = 'C', [double]$ThresholdGB = 100, [double]$WorseByGB = 10, [int]$ScanBudgetSeconds = 300,
+        [string]$Repo, [string]$LogPath, [string]$StatePath,
+        [scriptblock]$GetDrive = { param($d) $i = [IO.DriveInfo]::new($d); @{ FreeBytes = $i.AvailableFreeSpace; TotalBytes = $i.TotalSize } },
+        [scriptblock]$GetFolders = { param($roots, $budget) Get-TopFolders -Roots $roots -BudgetSeconds $budget },
+        [scriptblock]$Send = { param($to, $body) Send-DiskAlarmPing -To $to -Body $body }
+    )
+    function Log([string]$m) { Add-Content -Path $LogPath -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+    New-Item -ItemType Directory -Force -Path (Split-Path $LogPath -Parent) | Out-Null
+    $d = & $GetDrive $Drive
+    $freeGB = [math]::Round($d.FreeBytes / 1GB, 1)
+    $usedPct = if ($d.TotalBytes -gt 0) { [math]::Round(100 * (1 - $d.FreeBytes / $d.TotalBytes), 1) } else { -1 }
+    $prev = $null
+    if (Test-Path -LiteralPath $StatePath) {
+        try { $prev = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json }
+        catch { Log "WARN: state file $StatePath unreadable ($($_.Exception.Message)); treating as no previous state, so a low disk pings now" }
+    }
+    $action = Get-DiskAlarmAction -FreeGB $freeGB -ThresholdGB $ThresholdGB -WorseByGB $WorseByGB -Previous $prev
+    Log ("{0}: free={1} GB used={2}% threshold={3} GB action={4}" -f $Drive, $freeGB, $usedPct, $ThresholdGB, $action)
+    $save = { param($state) (@{ state = $state; freeGB = $freeGB; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $StatePath }
+    switch ($action) {
+        'quiet-ok' { return 0 }
+        'record-ok' { & $save 'ok'; Log "OK: ${Drive}: is back over the threshold ($freeGB GB free); state recorded"; return 0 }
+        'quiet-low' { Log "WARN: ${Drive}: still low ($freeGB GB free, last ping at $($prev.freeGB) GB); not pinging again until it is $WorseByGB GB worse"; return 0 }
+    }
+    # ping
+    $scan = $null
+    try { $scan = & $GetFolders (Get-DiskScanRoots -Repo $Repo) $ScanBudgetSeconds }
+    catch { Log "WARN: the folder scan failed ($($_.Exception.Message)); pinging without the folder list" }
+    $lines = @()
+    if ($scan) {
+        $lines += $scan.Top | ForEach-Object { '- {0,7} GB  {1}' -f $_.GB, $_.Path }
+        if ($scan.Unscanned.Count -gt 0) { Log "WARN: scan time budget ($ScanBudgetSeconds s) reached; $($scan.Unscanned.Count) folder(s) not fully sized"; $lines += "WARN: scan budget reached; $($scan.Unscanned.Count) folder(s) not fully sized (sizes above are lower bounds)." }
+        if ($scan.Skipped -gt 0) { Log "WARN: $($scan.Skipped) folder(s) unreadable during the scan"; $lines += "WARN: $($scan.Skipped) folder(s) were unreadable." }
+        if ($scan.Missing.Count -gt 0) { Log "WARN: scan roots missing: $($scan.Missing -join ', ')" }
+    } else { $lines += 'WARN: no folder list (the scan failed; see the log).' }
+    $body = "Disk alarm (automated, t/1593): $Drive`: has $freeGB GB free ($usedPct% used), under the $ThresholdGB GB threshold.`n`nTop folders by size:`n$($lines -join "`n")`n`nCleanup: the TL's scratch expiry and the worktree sweep (t/1592). This check only reports."
+    $confirmed = 0
+    foreach ($to in $script:Recipients) {
+        try {
+            $out = & $Send $to $body
+            if ($out -and $out -match '"ping"') { $confirmed++; Log "pinged ${to}: $out" } else { Log "WARN: ping to $to not confirmed: $out" }
+        } catch { Log "WARN: ping to $to failed: $($_.Exception.Message)" }
+    }
+    if ($confirmed -eq $script:Recipients.Count) { & $save 'low'; Log 'recorded state low' }
+    else { Log "WARN: only $confirmed of $($script:Recipients.Count) pings confirmed; state NOT recorded, so the next run retries" }
+    return 0
+}
+
+if ($MyInvocation.InvocationName -ne '.') {
+    try { exit (Invoke-DiskAlarm -Drive $Drive -ThresholdGB $ThresholdGB -WorseByGB $WorseByGB -ScanBudgetSeconds $ScanBudgetSeconds -Repo $Repo -LogPath $LogPath -StatePath $StatePath) }
+    catch { try { Add-Content -Path $LogPath -Value ("{0} ERROR: {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $_.Exception.Message) } catch { }; exit 1 }
+}
