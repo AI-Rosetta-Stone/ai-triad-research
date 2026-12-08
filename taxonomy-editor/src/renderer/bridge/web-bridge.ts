@@ -1010,17 +1010,12 @@ const rawApi: AppAPI = {
   deleteDebateSession: (id) => del(`/api/debates/${encodeURIComponent(id)}`).then(() => {}),
   loadDebateComments: (id) => get(`/api/debates/${encodeURIComponent(id)}/comments`),
   saveDebateComments: (id, data) => put(`/api/debates/${encodeURIComponent(id)}/comments`, data).then(() => {}),
-  // t/1531 (HLD 3.6): the PUT is admin-only and carries baseVersion (409 on a stale one); a community debate reads the public route.
-  // The server answers { glossary: null, version: null } when no admin file exists; the bridge hands back the desktop's shape (an empty glossary, version '').
+  // t/1531 (HLD 3.6): the PUT is admin-only, { baseVersion, entries }, '' (no file yet) sent as null; the server answers { glossary: null, version: null } for no file, the bridge returns an empty glossary and ''.
   loadDebateGlossary: async (id, opts) => {
     const res = await get<{ glossary: DebateGlossary | null; version: string | null }>(`/api/${opts?.community ? 'community/debates' : 'debates'}/${encodeURIComponent(id)}/glossary`);
     return { glossary: res.glossary ?? { schema_version: 1, debate_id: id, entries: [] }, version: res.version ?? '' };
   },
-  // The PUT body is { baseVersion, entries } (routes/glossary.ts); '' (no file yet) is sent as null.
-  saveDebateGlossary: async (id, glossary, baseVersion) => {
-    const res = await put<{ version: string }>(`/api/debates/${encodeURIComponent(id)}/glossary`, { baseVersion: baseVersion || null, entries: glossary.entries });
-    return { version: res.version };
-  },
+  saveDebateGlossary: async (id, glossary, baseVersion) => ({ version: (await put<{ version: string }>(`/api/debates/${encodeURIComponent(id)}/glossary`, { baseVersion: baseVersion || null, entries: glossary.entries })).version }),
   draftGlossaryTerm: ({ debateId, ...body }) => post(`/api/debates/${encodeURIComponent(debateId)}/glossary/draft`, body),
   findSimilarEntities: (term) => get(`/api/entities/similar?q=${encodeURIComponent(term)}`),
   // Inquiry (t/3582) — client of routes/inquiry.ts (t/3581); idempotency key rides a header, never the body.
