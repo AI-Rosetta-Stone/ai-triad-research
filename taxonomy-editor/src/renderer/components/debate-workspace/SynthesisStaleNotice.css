@@ -7,7 +7,7 @@
 .syn-stale-link { background: none; border: 0; padding: 0; font: inherit; color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .syn-stale-btn { flex-shrink: 0; padding: var(--sp-2) var(--sp-3); background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md, 6px); cursor: pointer; font: inherit; }
 .syn-stale-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.syn-stale-btn:focus-visible, .syn-stale-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.syn-stale-btn:focus-visible, .syn-stale-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .syn-stale-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 767px) {
   .syn-stale { flex-direction: column; align-items: stretch; }
