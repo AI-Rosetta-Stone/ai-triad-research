@@ -171,6 +171,17 @@ Describe 'Claim judge bridge' -Tag 'ingestion' {
         (Get-Content -Raw (Join-Path $script:RunDir 'manifest.json') | ConvertFrom-Json).audit | Should -BeNullOrEmpty
     }
 
+    It 'a zero-claim document (checks passed, no claims) imports without throwing and stays an empty claims.jsonl (t/1271: batch 1 halted on it)' {
+        $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $script:RunDir = script:NewRun $script:Root 1.0
+        [System.IO.File]::WriteAllText((Join-Path $script:RunDir 'claims.jsonl'), '')
+        $plan = script:M { Get-ClaimJudgeSample -Records @() -RunId 'run-1' -JudgeRate 1.0 -Genre 'unknown' }
+        $mp = Join-Path $script:RunDir 'manifest.json'; $m = Get-Content -Raw $mp | ConvertFrom-Json -AsHashtable
+        $m['judge_plan'] = @{ seed = $plan.Seed; sampled = 0 }; [System.IO.File]::WriteAllText($mp, ($m | ConvertTo-Json -Depth 8))
+        script:WriteVerdicts (Join-Path $script:Root 'v') @()
+        { script:Import (Join-Path $script:Root 'v') } | Should -Not -Throw
+        (Get-Item (Join-Path $script:RunDir 'claims.jsonl')).Length | Should -Be 0
+    }
+
     It 'Wilson lower bound matches known values' {
         (script:M { Get-ClaimWilsonLower -Accepted 3 -N 3 }) | Should -BeGreaterThan 0.438 
         (script:M { Get-ClaimWilsonLower -Accepted 29 -N 29 }) | Should -BeGreaterThan 0.88

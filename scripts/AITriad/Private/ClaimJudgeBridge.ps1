@@ -42,7 +42,7 @@ function Get-ClaimJudgeRunSample {
 function Save-ClaimJudgedRun {
     # Rewrites claims.jsonl and manifest.json of one run (the judge import's only writes).
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)][object[]]$Claims, [AllowNull()]$Audit)
+    param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Claims, [AllowNull()]$Audit)
     Set-StrictMode -Version Latest
     Write-Utf8NoBom -Path (Join-Path $Run.RunDir 'claims.jsonl') -Value (ConvertTo-ClaimJsonl $Claims) -NoNewline
     $mfPath = Join-Path $Run.RunDir 'manifest.json'
