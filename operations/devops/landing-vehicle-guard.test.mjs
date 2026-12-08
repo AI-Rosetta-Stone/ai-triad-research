@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TRAIN_AREAS, PATH_AREAS, suggestTrainArea, branchRefusalMessage, BRANCH_REFUSED_EXIT } from './landing-vehicle.mjs';
@@ -104,4 +105,18 @@ test('hook: node missing WARNs and passes (fail open)', () => {
   if (/BLOCKED/.test(r.stderr)) assert.fail('node was still on the PATH; cannot prove the arm here');
   assert.match(r.stderr, /WARN landing-vehicle name check unavailable/);
   assert.equal(r.status, 0);
+});
+
+test('hook: a name check that crashes (not the refusal exit) WARNs and does not block', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lv-hook-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'operations', 'devops'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.githooks'));
+    fs.copyFileSync(HOOK, path.join(dir, '.githooks', 'pre-push'));
+    fs.writeFileSync(path.join(dir, 'operations', 'devops', 'landing-vehicle.mjs'), 'process.exit(5);\n');
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    const r = spawnSync('sh', [path.join(dir, '.githooks', 'pre-push')], { cwd: dir, encoding: 'utf8', input: `refs/heads/x ${FAKE_SHA} refs/heads/train/community-20261208 ${ZERO}\n` });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /landing-vehicle name check failed to run \(exit 5\); not blocking/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
