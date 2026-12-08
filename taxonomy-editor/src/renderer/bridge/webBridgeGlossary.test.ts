@@ -66,6 +66,30 @@ describe('web-bridge glossary methods (t/1531)', () => {
     expect(JSON.parse(calls()[0].body!)).toEqual({ baseVersion: 'v1', entries: [] }); // the route's body shape, not the whole glossary
   });
 
+  it('saveDebateGlossary with community:true PUTs the admin entries to the community route (t/1563)', async () => {
+    const calls = stubFetch({ ok: true, version: '5', glossary });
+    const entries = [{ id: 'g-sup', term: 'ladder', suppressed: true, aliases: [], kind: 'text', definition: 'd', origin: 'admin', source_turns: [], updated_at: 'x' }];
+    expect(await api.saveDebateGlossary('c1', { ...glossary, entries } as never, '4', { community: true })).toEqual({ version: '5' });
+    expect(calls()[0]).toMatchObject({ method: 'PUT' });
+    expect(calls()[0].url).toMatch(/\/api\/community\/debates\/c1\/glossary$/);
+    expect(JSON.parse(calls()[0].body!)).toEqual({ baseVersion: '4', entries }); // the loaded admin entries, a suppression as a full entry
+  });
+
+  it('saveDebateGlossary without the community option still uses the own-debate route, and sends null when nothing was loaded', async () => {
+    const calls = stubFetch({ version: '1' });
+    await api.saveDebateGlossary('d1', glossary, '', { community: false });
+    expect(calls()[0].url).toMatch(/\/api\/debates\/d1\/glossary$/);
+    expect(JSON.parse(calls()[0].body!).baseVersion).toBeNull();
+  });
+
+  it('a community answer for an admin reader (unmerged generated, the admin file as stored) maps through unchanged (Community p/239#9)', async () => {
+    stubFetch({ found: true, debate_id: 'c1', version: 2, generated: [{ id: 'g-a', term: 'a' }], admin: [{ id: 'g-sup', term: 'ladder', suppressed: true, approved_by: 'admin-id' }] });
+    const out = await api.loadDebateGlossary('c1', { community: true });
+    expect(out.glossary.entries).toEqual([{ id: 'g-sup', term: 'ladder', suppressed: true, approved_by: 'admin-id' }]);
+    expect(out.generated).toEqual([{ id: 'g-a', term: 'a' }]);
+    expect(out.version).toBe('2');
+  });
+
   it('draftGlossaryTerm POSTs to the draft route with the debate id in the path, not the body', async () => {
     const calls = stubFetch({ definition: 'd', source_turns: [3], model: 'm', prompt_version: 'p' });
     await api.draftGlossaryTerm({ debateId: 'd1', term: 'the merged design', turns: [3] });
