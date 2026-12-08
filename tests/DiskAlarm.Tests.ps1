@@ -94,8 +94,8 @@ Describe 'Invoke-DiskAlarm' {
     It 'unreadable folders are a WARN in the log and in the ping' {
         $f = [pscustomobject]@{ Top = @(); Unscanned = @(); Skipped = 3; Missing = @() }
         Invoke-Alarm $script:E 90 -Folders $f
-        & $script:LogText $script:E | Should -Match 'WARN: 3 folder(s) unreadable'
-        $script:Sent[0].Body | Should -Match '3 folder(s) were unreadable'
+        & $script:LogText $script:E | Should -Match 'WARN: 3 folder\(s\) unreadable'
+        $script:Sent[0].Body | Should -Match '3 folder\(s\) were unreadable'
     }
     It 'a corrupt state file WARNs and pings as if there was no state' {
         Set-Content -LiteralPath $script:E.State -Value '{not json'
