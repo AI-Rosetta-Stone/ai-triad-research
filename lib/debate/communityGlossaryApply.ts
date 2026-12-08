@@ -66,7 +66,8 @@ export interface ApplyDeps {
 export type ApplyOutcome =
   | 'written' | 'dry_run'
   | 'skipped_not_in_plan' | 'skipped_transcript_changed' | 'skipped_has_glossary' | 'skipped_not_round_trip' | 'skipped_by_helper'
-  | 'stopped_unverified_restored' | 'stopped_unverified_changed_by_other' | 'stopped_prior_save_failed' | 'stopped_restore_failed' | 'stopped_set_threw';
+  | 'stopped_unverified_restored' | 'stopped_unverified_changed_by_other' | 'stopped_prior_save_failed' | 'stopped_restore_failed' | 'stopped_set_threw'
+  | 'stopped_preread_failed' | 'stopped_preread_save_failed' | 'stopped_preread_mismatch' | 'skipped_missing_before_write' | 'skipped_changed_before_write';
 
 export interface ApplyRecord {
   id: string;
@@ -101,6 +102,7 @@ export function assertDurableDir(dir: string): void {
 }
 
 const priorFile = (dir: string, id: string): string => path.join(dir, `${id}.prior.json`);
+const prereadFile = (dir: string, id: string): string => path.join(dir, `${id}.preread.json`);
 
 function skipFor(e: ApplyEntry, row: FreshPlanRow | undefined): ApplyOutcome | undefined {
   if (!row) return 'skipped_not_in_plan';
@@ -157,6 +159,24 @@ export async function applyGlossaries(entries: readonly ApplyEntry[], plan: read
     const skipped = skipFor(e, row);
     if (skipped) { push({ id: e.id, outcome: skipped }); continue; }
     if (opts.dryRun) { push({ id: e.id, outcome: 'dry_run', priorVersion: row!.version }); continue; }
+    // The bytes are read and saved BEFORE the set (TL/PI precondition, t/1607#23): the item is read here, its exact bytes go to a
+    // durable file and are read back, and only then is the write attempted. A set that then reports different prior bytes is stopped.
+    let pre: { raw: string; version: string } | null;
+    try { pre = await deps.read(e.id); } catch (err) {
+      push({ id: e.id, outcome: 'stopped_preread_failed', reason: String(err) });
+      stopped = true;
+      break;
+    }
+    if (pre === null) { push({ id: e.id, outcome: 'skipped_missing_before_write' }); continue; }
+    if (pre.version !== row!.version) { push({ id: e.id, outcome: 'skipped_changed_before_write', priorVersion: pre.version }); continue; }
+    try {
+      fs.writeFileSync(prereadFile(opts.priorDir, e.id), pre.raw);
+      if (fs.readFileSync(prereadFile(opts.priorDir, e.id), 'utf8') !== pre.raw) throw new Error('read-back differs');
+    } catch (err) {
+      push({ id: e.id, outcome: 'stopped_preread_save_failed', priorVersion: pre.version, reason: String(err) }); // nothing was written yet
+      stopped = true;
+      break;
+    }
     let r: SetResult;
     try {
       r = await deps.set(e.id, e.glossary, { expectedVersion: row!.version, overwrite: false });
@@ -167,6 +187,13 @@ export async function applyGlossaries(entries: readonly ApplyEntry[], plan: read
       break;
     }
     if (r.outcome === 'skipped') { push({ id: e.id, outcome: 'skipped_by_helper', reason: r.reason }); continue; }
+    if (r.priorRaw !== pre.raw) {
+      // The helper's idea of the prior bytes is not what we read and saved: restore from OUR saved bytes, never from the helper's.
+      const outcome = await restoreAfterUnverified(deps, e.id, { ...r, priorRaw: pre.raw });
+      push({ id: e.id, outcome: outcome === 'stopped_unverified_restored' ? 'stopped_preread_mismatch' : outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: r.verified });
+      stopped = true;
+      break;
+    }
     try {
       fs.writeFileSync(priorFile(opts.priorDir, e.id), r.priorRaw);
       if (fs.readFileSync(priorFile(opts.priorDir, e.id), 'utf8') !== r.priorRaw) throw new Error('read-back differs');
