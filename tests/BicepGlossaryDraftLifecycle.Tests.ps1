@@ -59,6 +59,6 @@ Describe 'debate glossary draft-limit lifecycle rules (t/1538)' {
         'glossary-draft-counter/a'.StartsWith('glossary-draft-spend/', [StringComparison]::Ordinal) | Should -BeFalse
     }
     It 'is appended after all existing rules (array positions do not move)' {
-        $script:Bicep | Should -Match 'versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules\)'
+        $script:Bicep | Should -Match 'versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules(, communityDraftLifecycleRules)?\)'
     }
 }
