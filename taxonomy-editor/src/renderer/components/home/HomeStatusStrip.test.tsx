@@ -140,3 +140,30 @@ describe('strip nav (t/1491)', () => {
     expect(document.getElementById('home-update-slot')).not.toBeNull();
   });
 });
+
+describe('sign-in menu details (t/1504, Quality survivors from #6217)', () => {
+  it('ArrowDown on the closed button is default-prevented (the page does not scroll); ArrowUp on it is not', () => {
+    render(<HomeStatusStrip onDebate={() => {}} />);
+    const btn = screen.getByRole('button', SIGN_IN);
+    expect(fireEvent.keyDown(btn, { key: 'ArrowUp' })).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(fireEvent.keyDown(btn, { key: 'ArrowDown' })).toBe(false);
+  });
+  it('ArrowUp inside the open menu is default-prevented and moves to the previous item', async () => {
+    const user = userEvent.setup();
+    render(<HomeStatusStrip onDebate={() => {}} />);
+    screen.getByRole('button', SIGN_IN).focus();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Google' })).toHaveFocus();
+    expect(fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Google' }), { key: 'ArrowUp' })).toBe(false);
+    expect(screen.getByRole('menuitem', { name: 'GitHub' })).toHaveFocus();
+  });
+  it('the button carries both the long label and the short Sign in label (the short one is hidden from the accessibility tree)', () => {
+    render(<HomeStatusStrip onDebate={() => {}} />);
+    const btn = screen.getByRole('button', SIGN_IN);
+    expect(btn.querySelector('.home-strip-signin-long')).toHaveTextContent('Sign in to keep your work');
+    const short = btn.querySelector('.home-strip-signin-short');
+    expect(short).toHaveTextContent(/^Sign in$/);
+    expect(short).toHaveAttribute('aria-hidden', 'true');
+  });
+});

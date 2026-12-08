@@ -46,8 +46,9 @@ export function GlossaryScope({ debate, community, children }: { debate: { id: s
 
 function GlossaryHost({ children }: { children: ReactNode }) {
   const glossary = useGlossary();
-  // A community debate is read-only until the community PUT exists (t/1524#26, a follow-up): no Define this term, no Terms list, no Edit.
-  const isAdmin = useIsAdmin() && !glossary?.community;
+  // An admin can define terms on a community debate too (t/1567): the server returns the admin the unmerged layers and the save goes to the community route.
+  // A non-admin never reaches the editor: no Define this term, no Terms list, no Edit.
+  const isAdmin = useIsAdmin();
   const transcript = useDebateStore(s => s.activeDebate?.transcript);
   const [editor, setEditor] = useState<Editor>(null);
   const [terms, setTerms] = useState(false);

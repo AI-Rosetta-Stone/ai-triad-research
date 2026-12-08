@@ -299,3 +299,47 @@ describe('RuntimeConfigPanel field coverage (t/1001)', () => {
     expect(sessions).toEqual(expect.arrayContaining(['anonDebatesPerDay', 'anonDebateCallCeiling', 'anonDebateSaveMaxBytes']));
   });
 });
+
+describe('RuntimeConfigPanel id-list details (t/1504, Quality survivors from #6217)', () => {
+  const poolField = () => screen.getByText(/Featured Debate Pool/).closest('.rc-field') as HTMLElement;
+  const withIds = (ids: string[]) => ({ ...defaultConfig, home: { ...defaultConfig.home, featuredDebateIds: ids } });
+  const NL = String.fromCharCode(10);
+  beforeEach(() => { mockStoreState = { ...mockStoreState, draft: defaultConfig, serverState: { ...mockStoreState.serverState!, defaults: defaultConfig } }; });
+
+  it('shows the count against the 50-id limit and sizes the textarea from the list (3 to 10 rows)', () => {
+    const { unmount } = render(<RuntimeConfigPanel />);
+    expect(poolField()).toHaveTextContent('2 / 50');
+    expect(poolField().querySelector('textarea')).toHaveAttribute('rows', '3');
+    unmount();
+    mockStoreState = { ...mockStoreState, draft: withIds(Array.from({ length: 6 }, (_, i) => `i${i}`)) };
+    const big = render(<RuntimeConfigPanel />);
+    expect(poolField()).toHaveTextContent('6 / 50');
+    expect(poolField().querySelector('textarea')).toHaveAttribute('rows', '7');
+    big.unmount();
+    mockStoreState = { ...mockStoreState, draft: withIds(Array.from({ length: 30 }, (_, i) => `i${i}`)) };
+    render(<RuntimeConfigPanel />);
+    expect(poolField().querySelector('textarea')).toHaveAttribute('rows', '10');
+  });
+
+  it('a modified pool shows the default as a count of ids, not the id text', () => {
+    mockStoreState = { ...mockStoreState, serverState: { ...mockStoreState.serverState!, defaults: withIds(['d1', 'd2', 'd3']) } };
+    render(<RuntimeConfigPanel />);
+    expect(poolField()).toHaveTextContent('(default: 3 ids)');
+  });
+
+  it('when the draft changes from outside (reset or revert), the textarea shows the new list', () => {
+    const { rerender } = render(<RuntimeConfigPanel />);
+    expect(poolField().querySelector('textarea')).toHaveValue(['a1', 'b2'].join(NL));
+    mockStoreState = { ...mockStoreState, draft: withIds(['z9']) };
+    rerender(<RuntimeConfigPanel />);
+    expect(poolField().querySelector('textarea')).toHaveValue('z9');
+  });
+
+  it('a trailing newline typed by the user survives (the text is not re-synced to the parsed list)', async () => {
+    const user = userEvent.setup();
+    render(<RuntimeConfigPanel />);
+    const ta = poolField().querySelector('textarea')!;
+    await user.type(ta, '{Enter}');
+    expect(ta).toHaveValue(['a1', 'b2'].join(NL) + NL);
+  });
+});

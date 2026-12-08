@@ -229,3 +229,12 @@ describe('free-pool debate refusals (t/1510)', () => {
     } finally { setSessionAnonymous(true); }
   });
 });
+
+describe('free-pool body guard (t/1504, Quality survivor from #6217)', () => {
+  it('a non-string error is never a free-pool refusal, even when it coerces to a known key', () => {
+    expect(anonRefusalFromBody(429, { error: ['free_pool_exhausted'] })).toBeNull();
+    expect(anonRefusalFromBody(429, { error: { toString: () => 'free_pool_exhausted' } })).toBeNull();
+    expect(anonRefusalFromBody(429, { error: 429 })).toBeNull();
+    expect(anonRefusalFromBody(429, { error: 'free_pool_exhausted' })).toEqual({ kind: 'free_pool', code: 'free_pool_exhausted' });
+  });
+});

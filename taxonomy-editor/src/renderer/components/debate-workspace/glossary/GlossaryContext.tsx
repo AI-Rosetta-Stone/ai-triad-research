@@ -77,11 +77,11 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
     const bridge = glossaryBridge();
     if (!bridge || !debateId) throw new Error('Glossary saving is not available in this build.');
     const glossary: DebateGlossary = { schema_version: 1, debate_id: debateId, entries };
-    const r = await bridge.saveDebateGlossary(debateId, glossary, version);
+    const r = await bridge.saveDebateGlossary(debateId, glossary, version, community ? { community: true } : undefined);
     setAdmin(entries);
     setVersion(r.newVersion);
     return r.newVersion;
-  }, [debateId, version]);
+  }, [debateId, version, community]);
 
   // A community debate's generated layer is the server's filtered one (from the bridge), never the raw session.glossary the debate JSON
   // carries (pre-merge fix 1, t/1524#26); the admin array comes untouched, and both go through the same merge as an own debate.
