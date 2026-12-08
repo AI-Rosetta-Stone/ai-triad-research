@@ -47,7 +47,8 @@ function Resolve-ScratchPaths {
 
 function Test-IsLink { param([IO.FileSystemInfo]$Item) [bool]($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) }
 
-function ConvertTo-Canon { param([string]$Path) ([IO.Path]::GetFullPath($Path)).TrimEnd('\', '/').Replace('\', '/').ToLowerInvariant() }
+# Backslashes become '/' BEFORE GetFullPath: on Linux a backslash is an ordinary character, so a Windows-style path with '..' would not collapse and an escape would pass as 'under root'.
+function ConvertTo-Canon { param([string]$Path) ([IO.Path]::GetFullPath($Path.Replace('\', '/'))).Replace('\', '/').TrimEnd('/').ToLowerInvariant() }
 
 # A folder is "under" Root only by real path: the canonical form of the folder (not following links) starts with the canonical Root plus a separator.
 function Test-UnderRoot { param([string]$Path, [string]$Root) (ConvertTo-Canon $Path).StartsWith((ConvertTo-Canon $Root) + '/') }

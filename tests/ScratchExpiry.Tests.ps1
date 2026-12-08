@@ -174,7 +174,7 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
     }
     It 'a git worktree (a .git entry, or listed by git worktree list) is never deleted' {
         $a = New-Ticket $script:S -Ticket 't1'
-        Set-Content (Join-Path $a '.git') 'gitdir: x'; (Get-Item (Join-Path $a '.git')).LastWriteTimeUtc = $script:Now.AddDays(-10); (Get-Item $a).LastWriteTimeUtc = $script:Now.AddDays(-10)
+        Set-Content (Join-Path $a '.git') 'gitdir: x'; [IO.File]::SetLastWriteTimeUtc((Join-Path $a '.git'), $script:Now.AddDays(-10)); [IO.Directory]::SetLastWriteTimeUtc($a, $script:Now.AddDays(-10))
         $b = New-Ticket $script:S -Ticket 't2'
         $c = New-Ticket $script:S -Ticket 't3'
         Invoke-Expiry $script:S -Remove -Worktrees @($b) | Out-Null
