@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { backup, restore, refresh, review, apply, verify, assertNoRunHere, trackPassWarn, changedSinceFreeze, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
+import { backup, restore, refresh, curate, review, apply, verify, assertNoRunHere, trackPassWarn, changedSinceFreeze, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
 import {
   insertGlossary, lfSha, freezeDigest, HASH_FORM, isSystemicFailure, ledgerSummary, runBackfill, memoryLedger, CIRCUIT_BREAKER_FAILURES,
   type BackfillItem, type LedgerLine,
@@ -247,5 +247,41 @@ describe('backup, restore and refresh (TL rulings t/1535)', () => {
     const lines = fs.readFileSync(ledgerPath, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as LedgerLine);
     expect(ledgerSummary(lines).done.has('debate-a.json')).toBe(false);
     expect(ledgerSummary(lines).attempts.get('debate-a.json')).toBe(1);
+  });
+});
+
+describe('curate (reviewer removals and edits)', () => {
+  it('removes a term (a debate left empty drops out), edits a definition, recomputes the digest and clears the review', () => {
+    const rec = setup();
+    const specFile = path.join(dir, 'spec.json');
+    fs.writeFileSync(specFile, JSON.stringify({
+      remove: [{ file: 'debate-a.json', id: 'g-x', reason: 'external name' }],
+      edit: [{ file: 'debate-b.json', id: 'g-x', definition: 'A narrower shared design.' }],
+    }));
+    save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: rec.freeze_digest } });
+    quiet(() => curate(args({ mode: 'curate', specFile })));
+    const after = load();
+    expect(after.fidelity_review).toBeNull();
+    expect(after.freeze_digest).not.toBe(rec.freeze_digest);
+    expect(after.items.find(i => i.file === 'debate-a.json')).toMatchObject({ status: 'no_terms', entries: 0 });
+    expect(fs.existsSync(path.join(stage, 'debate-a.json'))).toBe(false);
+    const b = JSON.parse(fs.readFileSync(path.join(stage, 'debate-b.json'), 'utf8')) as { glossary: { entries: { definition: string }[] } };
+    expect(b.glossary.entries[0].definition).toBe('A narrower shared design.');
+    expect(after.items.find(i => i.file === 'debate-b.json')?.outputSha).toBe(lfSha(fs.readFileSync(path.join(stage, 'debate-b.json'), 'utf8')));
+    expect(after.curation?.map(c => c.action)).toEqual(['remove', 'edit']);
+    // apply then writes only the curated, reviewed set
+    review(args({ reader: 'PI', verdict: 'ok' }));
+    quiet(() => apply(args({ digest: after.freeze_digest })));
+    expect(fs.readFileSync(path.join(debates, 'debate-a.json'), 'utf8')).not.toContain('"glossary"');
+    expect(fs.readFileSync(path.join(debates, 'debate-b.json'), 'utf8')).toContain('A narrower shared design.');
+  });
+  it('refuses a term that is not there and a debate changed since the freeze', () => {
+    setup();
+    const specFile = path.join(dir, 'spec.json');
+    fs.writeFileSync(specFile, JSON.stringify({ remove: [{ file: 'debate-a.json', id: 'g-nope' }], edit: [] }));
+    expect(() => curate(args({ mode: 'curate', specFile }))).toThrow(/no term g-nope/);
+    fs.writeFileSync(specFile, JSON.stringify({ remove: [{ file: 'debate-a.json', id: 'g-x' }], edit: [] }));
+    fs.appendFileSync(path.join(debates, 'debate-a.json'), ' ');
+    expect(() => curate(args({ mode: 'curate', specFile }))).toThrow(/changed since the freeze/);
   });
 });

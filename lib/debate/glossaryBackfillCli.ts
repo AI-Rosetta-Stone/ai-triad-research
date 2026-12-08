@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import { getUsage, callByUsage } from '../ai-client/usageRegistry.js';
 import { resolveRepoRoot } from './taxonomyLoader.js';
 import { runGlossaryPass } from './glossaryPass.js';
-import { validateDebateGlossary } from './debateGlossary.js';
+import { validateDebateGlossary, type DebateGlossary } from './debateGlossary.js';
 import {
   lfSha, HASH_FORM, PassFailure, isSystemicFailure, carryForward, insertGlossary, verifyInsertion, scanTopLevel, runBackfill, estimateRemaining,
   freezeDigest, pickFidelitySample,
@@ -36,7 +36,7 @@ const KNOWN_CASE = 'b6fd58f0';
 
 export interface Args {
   mode: string; debatesDir: string; freeze: string; stageDir?: string; capUsd: number; seed: number; digest?: string;
-  forceOverwrite: boolean; reader?: string; verdict?: string; files: string[]; ref?: string; backupDir?: string; allowTempBackup?: boolean;
+  forceOverwrite: boolean; reader?: string; verdict?: string; files: string[]; ref?: string; backupDir?: string; allowTempBackup?: boolean; specFile?: string;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -46,7 +46,7 @@ function parseArgs(argv: string[]): Args {
   return {
     mode: mode ?? '', debatesDir: get('debates-dir') ?? '', freeze: need('freeze'), stageDir: get('stage-dir'), capUsd: Number(get('cap-usd') ?? 15),
     seed: Number(get('seed') ?? Date.now() % 1_000_000), digest: get('digest'), forceOverwrite: rest.includes('--force-overwrite'),
-    reader: get('reader'), verdict: get('verdict'), files: (get('files') ?? '').split(',').filter(Boolean), ref: get('ref'), backupDir: get('backup-dir'),
+    reader: get('reader'), verdict: get('verdict'), files: (get('files') ?? '').split(',').filter(Boolean), ref: get('ref'), backupDir: get('backup-dir'), specFile: get('spec'),
   };
 }
 
@@ -63,6 +63,8 @@ export interface FreezeRecord {
   fidelity_review: null | FidelityReview;
   /** Files a reviewer rejected: out of the digest and out of apply. */
   excluded: string[];
+  /** Reviewer removals and definition edits applied to the staged outputs (curate). */
+  curation?: { file: string; id: string; action: string; detail: string }[];
   freeze_digest?: string;
   spent_usd?: number;
   items: BackfillItem[];
@@ -398,9 +400,66 @@ export function restore(a: Args): void {
   console.log(JSON.stringify({ mode: 'restore', restored: pick.map(e => e.file) }));
 }
 
+// ── curate: reviewer removals and definition edits (CL t/1535#21) ───
+
+export interface CurationSpec {
+  remove: { file: string; id: string; reason?: string }[];
+  edit: { file: string; id: string; definition: string; reason?: string }[];
+}
+
+/**
+ * Apply a reviewer's removals and definition edits to the staged outputs: each affected staged file is rebuilt from the
+ * ORIGINAL debate text (same insertion rule), re-verified, and its output sha updated. A debate left with no terms drops out
+ * of the digest (status no_terms, staged file removed). The change is recorded in the freeze; the digest is recomputed and the
+ * review cleared, so a new review and a new go name the new digest.
+ */
+export function curate(a: Args): void {
+  const stageDir = a.stageDir ?? fail('Missing --stage-dir');
+  const spec = JSON.parse(fs.readFileSync(a.specFile ?? fail('Missing --spec'), 'utf8')) as CurationSpec;
+  const frozen = loadFreeze(a.freeze);
+  const files = [...new Set([...spec.remove, ...spec.edit].map(x => x.file))];
+  const log: { file: string; id: string; action: string; detail: string }[] = [];
+  let items = frozen.items;
+  for (const file of files) {
+    const item = items.find(i => i.file === file && i.status === 'ok') ?? fail(`${file}: not a completed item of the freeze`);
+    const original = fs.readFileSync(path.join(a.debatesDir, file), 'utf8');
+    if (lfSha(original) !== item.inputSha) fail(`${file}: changed since the freeze; run refresh and run first`);
+    const g = (JSON.parse(fs.readFileSync(path.join(stageDir, file), 'utf8')) as { glossary: DebateGlossary }).glossary;
+    for (const r of spec.remove.filter(x => x.file === file)) {
+      if (!g.entries.some(e => e.id === r.id)) fail(`${file}: no term ${r.id} to remove`);
+      g.entries = g.entries.filter(e => e.id !== r.id);
+      log.push({ file, id: r.id, action: 'remove', detail: r.reason ?? '' });
+    }
+    for (const e of spec.edit.filter(x => x.file === file)) {
+      const entry = g.entries.find(x => x.id === e.id) ?? fail(`${file}: no term ${e.id} to edit`);
+      log.push({ file, id: e.id, action: 'edit', detail: `${entry.definition} => ${e.definition}` });
+      entry.definition = e.definition;
+    }
+    items = items.map(i => (i.file === file ? reCurated(i, g, original, stageDir) : i));
+  }
+  const next: FreezeRecord = { ...frozen, items, fidelity_review: null, curation: [...(frozen.curation ?? []), ...log] };
+  next.freeze_digest = currentDigest(next);
+  saveFreeze(a.freeze, next);
+  console.log(JSON.stringify({ mode: 'curate', changed: files.length, log: log.length, freeze_digest: next.freeze_digest, note: 'review cleared; reviewer re-reads the changed set; new go names the new digest' }, null, 1));
+}
+
+/** The item after curation: rebuilt staged output, or no_terms when nothing is left. */
+function reCurated(item: BackfillItem, g: DebateGlossary, original: string, stageDir: string): BackfillItem {
+  if (g.entries.length === 0) {
+    fs.rmSync(path.join(stageDir, item.file), { force: true });
+    return { file: item.file, status: 'no_terms', inputSha: item.inputSha, dropped: item.dropped, entries: 0 };
+  }
+  const ins = insertGlossary(original, g);
+  if (!ins.ok) fail(`${item.file}: ${ins.reason}`);
+  const check = verifyInsertion(original, ins.text);
+  if (!check.ok) fail(`${item.file}: ${check.problems.join(' | ')}`);
+  fs.writeFileSync(path.join(stageDir, item.file), ins.text);
+  return { ...item, outputSha: lfSha(ins.text), entries: g.entries.length };
+}
+
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2));
-  const needsDir = ['dry-run', 'run', 'apply', 'verify', 'refresh', 'backup', 'restore'].includes(a.mode);
+  const needsDir = ['dry-run', 'run', 'apply', 'verify', 'refresh', 'backup', 'restore', 'curate'].includes(a.mode);
   if (needsDir && !a.debatesDir) fail('Missing --debates-dir');
   if (a.mode === 'dry-run') dryRun(a);
   else if (a.mode === 'run') await run(a);
@@ -409,9 +468,10 @@ async function main(): Promise<void> {
   else if (a.mode === 'apply') apply(a);
   else if (a.mode === 'verify') verify(a);
   else if (a.mode === 'refresh') refresh(a);
+  else if (a.mode === 'curate') curate(a);
   else if (a.mode === 'backup') backup(a);
   else if (a.mode === 'restore') restore(a);
-  else fail('Mode must be dry-run, run, review, exclude, refresh, backup, apply, verify or restore');
+  else fail('Mode must be dry-run, run, review, exclude, refresh, curate, backup, apply, verify or restore');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
