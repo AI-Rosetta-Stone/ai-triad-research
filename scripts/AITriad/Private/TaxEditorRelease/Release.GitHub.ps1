@@ -195,6 +195,27 @@ function Get-ReleaseRunJobs {
     return @($body.jobs)
 }
 
+function Get-ReleasePendingApproval {
+    # t/1549: the environment reviews a run is waiting on (GET actions/runs/<id>/pending_deployments). A prod deploy job is 'waiting'
+    # while the PI has not approved the 'production' environment (D-75); that is a person, not a stall. FAIL CLOSED: a read that fails
+    # returns Read=$false, and the caller keeps today's behaviour (it classifies the wait as before) and WARNs.
+    # Returns { Read; Pending (environment names); Urls; Error }.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$RunId)
+    try {
+        $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunId/pending_deployments" -Goal "Read the pending approvals of run $RunId"
+        $items = @(@($r.Body) | Where-Object { $_ -and $_.PSObject.Properties['environment'] -and $_.environment })
+        $names = @($items | ForEach-Object { [string]$_.environment.name } | Where-Object { $_ })
+        $urls = @($items | ForEach-Object { if ($_.environment.PSObject.Properties['html_url'] -and $_.environment.html_url) { [string]$_.environment.html_url } } | Where-Object { $_ })
+        # Who can approve: the environment's required reviewers (users by login, teams by slug). Empty when GitHub does not list them.
+        $who = @($items | ForEach-Object { foreach ($rv in @(if ($_.PSObject.Properties['reviewers']) { $_.reviewers })) { if ($rv -and $rv.PSObject.Properties['reviewer'] -and $rv.reviewer) { $n = if ($rv.reviewer.PSObject.Properties['login'] -and $rv.reviewer.login) { [string]$rv.reviewer.login } elseif ($rv.reviewer.PSObject.Properties['slug'] -and $rv.reviewer.slug) { "team $($rv.reviewer.slug)" } elseif ($rv.reviewer.PSObject.Properties['name']) { [string]$rv.reviewer.name } else { $null }; if ($n) { $n } } } } | Select-Object -Unique)
+        return [pscustomobject]@{ Read = $true; Pending = $names; Urls = $urls; Reviewers = $who; Error = $null }
+    }
+    catch {
+        return [pscustomobject]@{ Read = $false; Pending = @(); Urls = @(); Reviewers = @(); Error = (([string]$_.Exception.Message) -split "`n")[0] }
+    }
+}
+
 function Get-ReleaseWorkflowRuns {
     # Recent runs of one workflow (newest first), optionally filtered by event and creation time.
     [CmdletBinding()]
